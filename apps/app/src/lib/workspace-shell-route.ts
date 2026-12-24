@@ -1,3 +1,4 @@
+import type { WorkspaceShellInputDto } from "@nech/contracts";
 import { NextResponse, type NextRequest } from "next/server";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "./active-workspace";
 import { NO_STORE_HEADERS } from "./origin";
@@ -32,15 +33,19 @@ export async function handleWorkspaceShellGet(
     request.nextUrl.searchParams.get("conversationId") ?? undefined;
   const strict = request.nextUrl.searchParams.get("strict") === "1";
   const directory = request.nextUrl.searchParams.get("directory") === "1";
+  const unread: Pick<WorkspaceShellInputDto, "includeUnread"> =
+    request.nextUrl.searchParams.get("unread") === "1"
+      ? { includeUnread: true }
+      : {};
 
   const trimmedConvId = conversationIdParam?.trim();
   const trimmedChannel = channelParam?.trim();
 
-  const query =
+  const query: WorkspaceShellInputDto | undefined =
     trimmedConvId !== undefined && trimmedConvId !== ""
-      ? { conversationId: trimmedConvId }
+      ? { conversationId: trimmedConvId, ...unread }
       : trimmedChannel !== undefined && trimmedChannel !== ""
-        ? { channelSlug: trimmedChannel }
+        ? { channelSlug: trimmedChannel, ...unread }
         : directory
           ? { includeDirectory: true, messageLimit: 1 }
           : undefined;

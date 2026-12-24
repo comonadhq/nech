@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
   choose,
+  closeContext,
   field,
   isRecord,
   seedAgentToken,
@@ -140,7 +141,13 @@ test("[control:b03-question-units] each question shows its answer and the state 
   board,
 }) => {
   const { codex, claude, dm, open } = await seedTalk(board);
-  await board.alice.login(page, `communications/${dm}`);
+  await board.alice.login(page);
+  const ticket = Promise.withResolvers<void>();
+  await page.route("**/realtime/ticket", async (route) => {
+    await ticket.promise;
+    await route.continue();
+  });
+  await page.goto(`${board.url}communications/${dm}`);
   const states = [
     ["Which key signs the export?", "Answered"],
     ["Who pays the bill?", "Declined"],
@@ -163,6 +170,11 @@ test("[control:b03-question-units] each question shows its answer and the state 
   await expect(first.locator("strong")).toHaveText("blue key");
   await expect(page.getByText("ask · open")).toHaveCount(0);
 
+  const readAfterResync = page.waitForEvent("requestfinished", (request) =>
+    request.url().includes("/threads/"),
+  );
+  ticket.resolve();
+  await readAfterResync;
   let threadReads = 0;
   page.on("request", (request) => {
     if (request.url().includes("/threads/")) threadReads += 1;
@@ -283,8 +295,8 @@ test("[control:b03-access] a different member, an admin and a guest get nothing 
     await guest.goto(`${board.url}communications/${dm}`);
     await expect(guest).toHaveURL(/\/login\?next=/);
   } finally {
-    await bobContext.close();
-    await guestContext.close();
+    await closeContext(bobContext);
+    await closeContext(guestContext);
   }
 });
 

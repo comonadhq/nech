@@ -1,15 +1,17 @@
 import type { DbFailure } from "./billing";
 import {
   parseConversationId,
+  parseMessageId,
   parseParticipantId,
   parseWorkspaceId,
   type ConversationId,
+  type MessageId,
   type ParticipantId,
   type ParticipantPrincipal,
   type Result,
   type WorkspaceId,
 } from "@nech/auth";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   listChannelInstructionsInTx,
   listDiscoverablePublicChannelsInTx,
@@ -63,6 +65,7 @@ export interface WorkspaceShellQuery {
   readonly conversationId?: ConversationId | undefined;
   readonly messageLimit: number;
   readonly includeDirectory?: boolean | undefined;
+  readonly includeUnread?: boolean | undefined;
 }
 
 export interface WorkspaceShellChannelRecord {
@@ -132,6 +135,22 @@ export type WorkspaceShellActiveConversationRecord =
 
 export type WorkspaceShellMessageRecord = ConversationMessageRecord;
 
+export const MAX_UNREAD_MESSAGES = 200;
+
+export interface WorkspaceShellUnreadMessageRecord {
+  readonly messageId: MessageId;
+  readonly sequence: bigint;
+  readonly threadRootMessageId: MessageId | null;
+  readonly broadcastToChannel: boolean;
+  readonly mentionsViewer: boolean;
+}
+
+export interface WorkspaceShellUnreadRecord {
+  readonly messages: readonly WorkspaceShellUnreadMessageRecord[];
+  readonly firstInFeed: WorkspaceShellUnreadMessageRecord | null;
+  readonly hasMore: boolean;
+}
+
 export interface WorkspaceShellRecord {
   readonly workspace: {
     readonly id: WorkspaceId;
@@ -161,6 +180,7 @@ export interface WorkspaceShellRecord {
   readonly activeConversation: WorkspaceShellActiveConversationRecord | null;
   readonly messages: readonly WorkspaceShellMessageRecord[];
   readonly nextBeforeSequence: bigint | null;
+  readonly unread?: WorkspaceShellUnreadRecord | undefined;
 }
 
 export type WorkspaceShellLoadFailure =
@@ -201,6 +221,30 @@ function isConversationMemberRole(
   return value === "owner" || value === "member" || value === "guest";
 }
 
+function unreadMessageIdsOf(
+  tx: RlsTx,
+  viewer: {
+    readonly workspaceId: WorkspaceId;
+    readonly viewerParticipantId: ParticipantId;
+    readonly conversationId?: ConversationId | undefined;
+  },
+) {
+  const ids = tx
+    .select({ messageId: inboxItems.messageId })
+    .from(inboxItems)
+    .where(
+      and(
+        eq(inboxItems.workspaceId, viewer.workspaceId),
+        eq(inboxItems.recipientParticipantId, viewer.viewerParticipantId),
+        viewer.conversationId === undefined
+          ? undefined
+          : eq(inboxItems.conversationId, viewer.conversationId),
+        isNull(inboxItems.readAt),
+      ),
+    );
+  return sql`array(${ids})`;
+}
+
 async function loadUnreadStatsByConversationInTx(
   tx: RlsTx,
   workspaceId: WorkspaceId,
@@ -209,62 +253,39 @@ async function loadUnreadStatsByConversationInTx(
   readonly unreadByConversation: ReadonlyMap<string, number>;
   readonly unreadMentionsByConversation: ReadonlyMap<string, number>;
 }> {
+  const unreadIds = unreadMessageIdsOf(tx, {
+    workspaceId,
+    viewerParticipantId,
+  });
   const [unreadRows, unreadMentionRows] = await Promise.all([
     tx
       .select({
-        conversationId: inboxItems.conversationId,
+        conversationId: messages.conversationId,
         count: sql<number>`count(*)::integer`,
       })
-      .from(inboxItems)
-      .innerJoin(
-        messages,
-        and(
-          eq(messages.workspaceId, inboxItems.workspaceId),
-          eq(messages.conversationId, inboxItems.conversationId),
-          eq(messages.id, inboxItems.messageId),
-        ),
-      )
+      .from(messages)
       .where(
         and(
-          eq(inboxItems.workspaceId, workspaceId),
-          eq(inboxItems.recipientParticipantId, viewerParticipantId),
-          isNull(inboxItems.readAt),
+          eq(messages.workspaceId, workspaceId),
+          sql`${messages.id} = any(${unreadIds})`,
           isNull(messages.deletedAt),
         ),
       )
-      .groupBy(inboxItems.conversationId),
+      .groupBy(messages.conversationId),
     tx
       .select({
-        conversationId: inboxItems.conversationId,
+        conversationId: messageMentions.conversationId,
         count: sql<number>`count(*)::integer`,
       })
-      .from(inboxItems)
-      .innerJoin(
-        messages,
-        and(
-          eq(messages.workspaceId, inboxItems.workspaceId),
-          eq(messages.conversationId, inboxItems.conversationId),
-          eq(messages.id, inboxItems.messageId),
-        ),
-      )
-      .innerJoin(
-        messageMentions,
-        and(
-          eq(messageMentions.workspaceId, messages.workspaceId),
-          eq(messageMentions.conversationId, messages.conversationId),
-          eq(messageMentions.messageId, messages.id),
-          eq(messageMentions.mentionedParticipantId, viewerParticipantId),
-        ),
-      )
+      .from(messageMentions)
       .where(
         and(
-          eq(inboxItems.workspaceId, workspaceId),
-          eq(inboxItems.recipientParticipantId, viewerParticipantId),
-          isNull(inboxItems.readAt),
-          isNull(messages.deletedAt),
+          eq(messageMentions.workspaceId, workspaceId),
+          eq(messageMentions.mentionedParticipantId, viewerParticipantId),
+          sql`${messageMentions.messageId} = any(${unreadIds})`,
         ),
       )
-      .groupBy(inboxItems.conversationId),
+      .groupBy(messageMentions.conversationId),
   ]);
 
   const unreadByConversation = new Map<string, number>();
@@ -276,6 +297,120 @@ async function loadUnreadStatsByConversationInTx(
     unreadMentionsByConversation.set(row.conversationId, Number(row.count));
   }
   return { unreadByConversation, unreadMentionsByConversation };
+}
+
+async function listUnreadMessagesInTx(
+  tx: RlsTx,
+  query: {
+    readonly workspaceId: WorkspaceId;
+    readonly viewerParticipantId: ParticipantId;
+    readonly conversationId: ConversationId;
+    readonly feedOnly: boolean;
+    readonly limit: number;
+  },
+): Promise<
+  Result<readonly WorkspaceShellUnreadMessageRecord[], StorageFailure>
+> {
+  const rows = await tx
+    .select({
+      messageId: messages.id,
+      sequence: messages.sequence,
+      threadRootMessageId: messages.threadRootMessageId,
+      broadcastToChannel: messages.broadcastToChannel,
+      mentionedParticipantId: messageMentions.mentionedParticipantId,
+    })
+    .from(messages)
+    .leftJoin(
+      messageMentions,
+      and(
+        eq(messageMentions.workspaceId, messages.workspaceId),
+        eq(messageMentions.conversationId, messages.conversationId),
+        eq(messageMentions.messageId, messages.id),
+        eq(messageMentions.mentionedParticipantId, query.viewerParticipantId),
+      ),
+    )
+    .where(
+      and(
+        eq(messages.workspaceId, query.workspaceId),
+        eq(messages.conversationId, query.conversationId),
+        sql`${messages.id} = any(${unreadMessageIdsOf(tx, query)})`,
+        isNull(messages.deletedAt),
+        ...(query.feedOnly
+          ? [
+              or(
+                isNull(messages.threadRootMessageId),
+                eq(messages.broadcastToChannel, true),
+              ),
+            ]
+          : []),
+      ),
+    )
+    .orderBy(asc(messages.sequence))
+    .limit(query.limit);
+
+  const unread: WorkspaceShellUnreadMessageRecord[] = [];
+  for (const row of rows) {
+    const messageId = parseMessageId(row.messageId);
+    const rootId =
+      row.threadRootMessageId === null
+        ? null
+        : parseMessageId(row.threadRootMessageId);
+    if (!messageId.ok || (rootId !== null && !rootId.ok)) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "corrupt unread message row",
+        },
+      };
+    }
+    unread.push({
+      messageId: messageId.value,
+      sequence: row.sequence,
+      threadRootMessageId: rootId === null ? null : rootId.value,
+      broadcastToChannel: row.broadcastToChannel,
+      mentionsViewer: row.mentionedParticipantId !== null,
+    });
+  }
+  return { ok: true, value: unread };
+}
+
+async function loadUnreadInTx(
+  tx: RlsTx,
+  scope: {
+    readonly workspaceId: WorkspaceId;
+    readonly viewerParticipantId: ParticipantId;
+    readonly conversationId: ConversationId;
+  },
+): Promise<Result<WorkspaceShellUnreadRecord, StorageFailure>> {
+  const oldest = await listUnreadMessagesInTx(tx, {
+    ...scope,
+    feedOnly: false,
+    limit: MAX_UNREAD_MESSAGES + 1,
+  });
+  if (!oldest.ok) return oldest;
+  const hasMore = oldest.value.length > MAX_UNREAD_MESSAGES;
+  const listed = oldest.value.slice(0, MAX_UNREAD_MESSAGES);
+  const listedInFeed = listed.find(
+    (message) =>
+      message.threadRootMessageId === null || message.broadcastToChannel,
+  );
+  if (listedInFeed !== undefined || !hasMore) {
+    return {
+      ok: true,
+      value: { messages: listed, firstInFeed: listedInFeed ?? null, hasMore },
+    };
+  }
+  const inFeed = await listUnreadMessagesInTx(tx, {
+    ...scope,
+    feedOnly: true,
+    limit: 1,
+  });
+  if (!inFeed.ok) return inFeed;
+  return {
+    ok: true,
+    value: { messages: listed, firstInFeed: inFeed.value[0] ?? null, hasMore },
+  };
 }
 
 async function loadActiveMembersInTx(
@@ -828,6 +963,16 @@ export async function loadWorkspaceShellInTx(
     nextBeforeSequence = feed.value.nextBeforeSequence;
   }
 
+  const unreadResult =
+    query.includeUnread === true && activeConversationId !== null
+      ? await loadUnreadInTx(tx, {
+          workspaceId: principal.workspaceId,
+          viewerParticipantId: principal.participantId,
+          conversationId: activeConversationId,
+        })
+      : null;
+  if (unreadResult !== null && !unreadResult.ok) return unreadResult;
+
   const agentParticipantIds: string[] = [];
   if (principal.kind !== "external-contact") {
     for (const participant of visibleParticipants) {
@@ -921,6 +1066,7 @@ export async function loadWorkspaceShellInTx(
       activeConversation: enrichedActiveConversation,
       messages: loadedMessages,
       nextBeforeSequence,
+      ...(unreadResult !== null ? { unread: unreadResult.value } : {}),
     },
   };
 }

@@ -148,6 +148,7 @@ describe("B11 requests state machine, committed lazy expiry, idempotency, adminC
         (${webhookAgentPartId}::uuid, ${wsId}::uuid, 'agent', 'member', null, 'Delivery Agent'),
         (${externalContactPartId}::uuid, ${wsId}::uuid, 'external_contact', 'contact', null, 'Guest Assignee'),
         (${otherWsPartId}::uuid, ${wsOtherId}::uuid, 'human', 'owner', ${otherWsUserId}::uuid, 'Other Owner')`;
+    await admin`update public.participants set owner_participant_id = ${ownerPartId}::uuid where workspace_id = ${wsId}::uuid and id = ${webhookAgentPartId}::uuid`;
 
     await admin`
       insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes)

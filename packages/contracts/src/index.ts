@@ -483,6 +483,7 @@ export {
   type PreviewMentionLike,
 } from "./rich-text-preview";
 export * from "./ai-setup";
+export * from "./participant-access";
 export * from "./ai-setup-guide";
 export {
   findReportTag,

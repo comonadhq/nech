@@ -147,6 +147,7 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
         (${legacyAgentPartId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Legacy B07 Agent'),
         (${ownerBPartId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${ownerBUserId}::uuid, 'Owner B')
     `;
+    await admin`update public.participants set owner_participant_id = ${ownerAPartId}::uuid where workspace_id = ${wsAId}::uuid and id = ${legacyAgentPartId}::uuid`;
 
     await admin`
       insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes)
@@ -303,7 +304,7 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
       expect(crossWsCreds.error._tag).toBe("ConnectionUnavailable");
     }
 
-    const updated = await updateConnectionDestination(rlsDb, adminA, {
+    const updated = await updateConnectionDestination(rlsDb, ownerA, {
       connectionId: created.value.connectionId,
       destinationUrl: "https://relay.acme.example/events?secret=never_audit",
       destinationHost: "relay.acme.example",
@@ -518,7 +519,7 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
         credentialId: rot2.value.newCredentialId,
         overlapSeconds: 0,
       }),
-      rotateCredential(rlsDb, adminA, {
+      rotateCredential(rlsDb, ownerA, {
         credentialId: rot2.value.newCredentialId,
         overlapSeconds: 0,
       }),

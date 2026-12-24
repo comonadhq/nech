@@ -206,10 +206,10 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] app-redesign-b03 spec-links matrix, ChangeProof, and formal/AiToAi reference existing files, all 7 criteria, 6 invariants, 6 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/app-redesign/B03.md";
-    const linksPath = ".astack/app-redesign-b03-links.json";
-    const proofPath = ".astack/archive/app-redesign-b03.json";
+  test("[control:spec-trace-valid] app-redesign-b04 spec-links matrix, ChangeProof, and formal/ChatPlace reference existing files, all 7 criteria, 5 invariants, 4 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/app-redesign/B04.md";
+    const linksPath = ".astack/app-redesign-b04-links.json";
+    const proofPath = ".astack/archive/app-redesign-b04.json";
     for (const path of [
       planPath,
       linksPath,
@@ -238,6 +238,9 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/app-redesign-b02.json",
       ".astack/archive/default-handoff-scopes.json",
       ".astack/archive/home-back-history.json",
+      ".astack/archive/app-redesign-b03.json",
+      ".astack/archive/migration-resume-batches.json",
+      ".astack/archive/agent-owner-access.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
@@ -312,7 +315,11 @@ describe("PR CI workflow security and pin invariants", () => {
     const props = [...plan.matchAll(/check:\s*prop\s+([\w.-]+)/g)].map(
       (match) => textValue(match[1]),
     );
-    expect(props).toEqual(["b03-current-state", "b03-never-reopens"]);
+    expect(props).toEqual([
+      "b04-never-pass-unseen",
+      "b04-monotone-position",
+      "b04-outbox-order",
+    ]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
@@ -332,27 +339,27 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("app-redesign-b03");
-    expect(proof.base).toBe("9afa7416cb657ba32be86564510b09a2ce040a89");
+    expect(proof.change).toBe("app-redesign-b04");
+    expect(proof.base).toBe("e8c07600aa0d26c9788a7ac31ce053c7c41061d2");
     const domain = record(proof.domain);
-    expect(domain.context).toBe("Surface");
+    expect(domain.context).toBe("Communication");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "apps/app/src/lib/ai-questions-model.ts",
-      symbol: "QuestionState",
+      path: "apps/app/src/lib/read-position.ts",
+      symbol: "ReadPositionFacts",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/AiToAi.tla");
-    expect(model.config).toBe("formal/AiToAi.cfg");
+    expect(model.module).toBe("formal/ChatPlace.tla");
+    expect(model.config).toBe("formal/ChatPlace.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(6);
+    expect(invariants).toHaveLength(5);
     expect(invariants[0]).toBe("TypeOK");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
@@ -360,7 +367,7 @@ describe("PR CI workflow security and pin invariants", () => {
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter((id) => id !== "TypeOK");
-    expect(safety).toHaveLength(5);
+    expect(safety).toHaveLength(4);
     expect(
       rows(domain.invariants)
         .map((inv) => textValue(inv.modelRef))
@@ -373,18 +380,17 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(6);
+    expect(negatives).toHaveLength(4);
     for (const requiredAction of [
-      "OpenPage",
-      "CloseQuestion",
-      "PassEnd",
-      "AskForState",
-      "ReceiveState",
-      "FailState",
-      "ReadThread",
-      "FailThread",
-      "ShowState",
-      "MessageSide",
+      "MessageArrives",
+      "RefreshPage",
+      "LookAt",
+      "ReloadPage",
+      "SavePosition",
+      "WriteText",
+      "SendText",
+      "FailText",
+      "RetryText",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -449,30 +455,29 @@ describe("PR CI workflow security and pin invariants", () => {
       }),
     ).toEqual([
       {
-        modelAction: "ShowState",
-        path: "apps/app/src/lib/ai-questions-model.ts",
-        symbol: "resolveQuestionState",
+        modelAction: "LookAt",
+        path: "apps/app/src/lib/read-position.ts",
+        symbol: "resolveSeenSample",
       },
       {
-        modelAction: "ReceiveState",
-        path: "apps/app/src/lib/ai-questions-model.ts",
-        symbol: "indexLiveWork",
+        modelAction: "SavePosition",
+        path: "apps/app/src/lib/read-position.ts",
+        symbol: "resolveReadPosition",
       },
       {
-        modelAction: "ReadThread",
-        path: "apps/app/src/lib/ai-questions-model.ts",
-        symbol: "findQuestionClosing",
+        modelAction: "FailText",
+        path: "apps/app/src/lib/outbox.ts",
+        symbol: "reduceOutbox",
       },
       {
-        modelAction: "MessageSide",
-        path: "apps/app/src/components/oversight/message-side-buttons.tsx",
-        symbol: "MessageSideButtons",
+        modelAction: "SendText",
+        path: "apps/app/src/lib/chat-memory.ts",
+        symbol: "createChatMemory",
       },
     ]);
 
     for (const path of [
       "apps/app/src/components/dialogs/workspace-invites-dialog.tsx",
-      "apps/app/src/components/workspace-shell-client.tsx",
       "apps/app/src/components/thread-drawer.tsx",
       "apps/app/src/components/memory/memory-editor.tsx",
     ]) {

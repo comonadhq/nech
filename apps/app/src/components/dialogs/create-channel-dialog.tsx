@@ -28,6 +28,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import { isRecord, readApiError, readJsonSafe } from "../../lib/shared";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 
@@ -62,7 +63,7 @@ export function CreateChannelDialog({
     mutationFn: async () => {
       let response: Response;
       try {
-        response = await fetch(
+        response = await fetchWorkspaceApi(
           `/api/workspaces/${encodeURIComponent(view.workspace.slug)}/channels`,
           {
             method: "POST",

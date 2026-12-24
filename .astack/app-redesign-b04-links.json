@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B04.md"],
+  "tests": [
+    "packages/db/tests/b04-unread.test.ts",
+    "apps/app/tests/b04-read-position.test.ts",
+    "apps/app/tests/b04-outbox.test.ts",
+    "apps/app/tests/b04-chat-memory.test.ts",
+    "apps/app/tests/b04-queues.test.ts",
+    "apps/app/e2e/chat-feed.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "FEED-OPEN-01",
+      "controls": [
+        "b04-unread-list",
+        "b04-unread-access",
+        "b04-unread-limit",
+        "b04-unread-parse",
+        "b04-new-line",
+        "b04-new-line-place",
+        "b04-e2e-open-unread",
+        "b04-e2e-open-newest",
+        "b04-e2e-return",
+        "b04-e2e-seek-again",
+        "b04-e2e-return-early",
+        "b04-e2e-next-thread",
+        "b04-e2e-same-reply",
+        "b04-e2e-failed-refresh",
+        "b04-e2e-return-before-read",
+        "b04-e2e-line-stays",
+        "b04-e2e-second-return"
+      ]
+    },
+    {
+      "criterion": "FEED-READ-01",
+      "controls": [
+        "b04-never-pass-unseen",
+        "b04-monotone-position",
+        "b04-position-end",
+        "b04-seen-sample",
+        "b04-unread-threads",
+        "b04-e2e-unseen-reply",
+        "b04-e2e-mark-all",
+        "b04-e2e-hidden-tab",
+        "b04-e2e-covered",
+        "b04-saver-overlap",
+        "b04-saver-hidden",
+        "b04-e2e-save-retry"
+      ]
+    },
+    {
+      "criterion": "FEED-STILL-01",
+      "controls": [
+        "b04-history-floor",
+        "b04-e2e-still",
+        "b04-history-events",
+        "b04-e2e-release",
+        "b04-queue-press",
+        "b04-queue-stops",
+        "b04-e2e-gap",
+        "b04-e2e-follow-focus"
+      ]
+    },
+    {
+      "criterion": "COMPOSER-KEY-01",
+      "controls": [
+        "b04-send-key",
+        "b04-e2e-send-key",
+        "b04-e2e-phone",
+        "b04-e2e-menu-line"
+      ]
+    },
+    {
+      "criterion": "COMPOSER-SEND-01",
+      "controls": [
+        "b04-outbox-order",
+        "b04-outbox-retry",
+        "b04-outbox-delete",
+        "b04-send-queue",
+        "b04-unsent-place",
+        "b04-e2e-failed-send",
+        "b04-e2e-lost-answer",
+        "b04-outbox-retry-ahead",
+        "b04-failed-elsewhere",
+        "b04-e2e-failed-elsewhere",
+        "b04-outbox-after-sent"
+      ]
+    },
+    {
+      "criterion": "COMPOSER-DRAFT-01",
+      "controls": [
+        "b04-draft-scope",
+        "b04-send-signed-out",
+        "b04-e2e-early-text",
+        "b04-e2e-drafts",
+        "b04-one-person"
+      ]
+    },
+    {
+      "criterion": "FEED-AXE-01",
+      "controls": [
+        "b04-e2e-composer-size",
+        "b04-e2e-axe",
+        "b04-e2e-many-files",
+        "b04-e2e-audit-scroll",
+        "b04-e2e-bar-focus",
+        "b04-e2e-focus-view"
+      ]
+    }
+  ],
+  "exemptions": []
+}

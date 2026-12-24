@@ -35,7 +35,7 @@ export default async function WorkspaceChannelPage({
 
   const outcome = await loadWorkspaceShell(
     workspaceSlug,
-    { channelSlug, messageLimit: 50 },
+    { channelSlug, messageLimit: 50, includeUnread: true },
     { allowFallback: false },
   );
 
@@ -49,6 +49,7 @@ export default async function WorkspaceChannelPage({
       }
       return (
         <WorkspaceShellClient
+          key={outcome.view.activeChannel.conversationId}
           apiOrigin={resolvePublicSnippetApiOrigin()}
           initialView={outcome.view}
           routeKind="channel"

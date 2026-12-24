@@ -26,7 +26,10 @@ import {
   type RefreshIntent,
 } from "../lib/realtime-refresh";
 import { readJsonSafe } from "../lib/shared";
-import { bindActiveTabWorkspace } from "../lib/workspace-fetch";
+import {
+  bindActiveTabWorkspace,
+  fetchWorkspaceApi,
+} from "../lib/workspace-fetch";
 import type { WorkspaceChromeOutcome } from "../lib/workspace-shell";
 import {
   parseWorkspaceShellView,
@@ -34,7 +37,7 @@ import {
 } from "../lib/workspace-shell-model";
 import { WorkspaceChromeShell } from "./chrome/mobile-shell-bar";
 import { fetchOversightSidebarData } from "./chrome/workspace-data-hooks";
-import { usePendingSend, WorkspaceIdentityProvider } from "./providers";
+import { useClearUnsent, WorkspaceIdentityProvider } from "./providers";
 
 export {
   Check,
@@ -172,9 +175,9 @@ function LiveWorkspace({
   const [realtimeStatus, setStatus] =
     React.useState<RealtimeConnectionStatus>("connecting");
   const loop = React.useRef<RealtimeStreamLoopHandle | null>(null);
-  const { clearAllPending } = usePendingSend(workspaceId);
-  const clearPending = React.useRef(clearAllPending);
-  clearPending.current = clearAllPending;
+  const clearUnsent = useClearUnsent();
+  const clearPending = React.useRef(clearUnsent);
+  clearPending.current = clearUnsent;
 
   React.useEffect(() => {
     writeBrowserActiveWorkspaceCookie({ workspaceId });
@@ -187,7 +190,7 @@ function LiveWorkspace({
     enabled: !signingOut && realtimeStatus !== "revoked",
     staleTime: Infinity,
     queryFn: async ({ signal }) => {
-      const response = await fetch(
+      const response = await fetchWorkspaceApi(
         "/api/workspaces/" + encodeURIComponent(workspaceSlug) + "/shell",
         {
           signal,
@@ -336,7 +339,7 @@ function LiveWorkspace({
       await queryClient.cancelQueries();
       await fetch("/api/auth/logout", { method: "POST" });
     } finally {
-      clearAllPending();
+      clearUnsent();
       queryClient.removeQueries();
       window.location.assign("/login");
     }

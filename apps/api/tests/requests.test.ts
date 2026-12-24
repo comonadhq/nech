@@ -160,6 +160,7 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
       (${preB11AgentPartId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'PreB11 Agent'),
       (${mcpAgentPartId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'MCP Agent'),
       (${otherPartId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${otherUserId}::uuid, 'Other Owner')`;
+    await admin`update public.participants set owner_participant_id = ${ownerPartId}::uuid where workspace_id = ${wsAId}::uuid and id = ${webhookAgentPartId}::uuid`;
 
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider, status, destination_url) values
       (${writeOnlyConnId}::uuid, ${wsAId}::uuid, ${writeOnlyAgentPartId}::uuid, 'rest', 'custom', 'active', null),

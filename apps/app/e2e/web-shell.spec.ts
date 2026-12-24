@@ -1,17 +1,21 @@
 import {
-  signOut,
-  isRecord,
+  assertZeroAxeViolations,
+  closeContext,
   createSupabaseUser,
   deleteSupabaseUser,
-  assertZeroAxeViolations,
+  isRecord,
+  signOut,
+  test,
 } from "./support/harness";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type ConsoleMessage, type Page } from "@playwright/test";
 import postgres from "postgres";
+import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 
+const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
 const SERVICE_ROLE_KEY = process.env.NECH_E2E_SUPABASE_SERVICE_ROLE_KEY ?? "";
 const ADMIN_DB_URL =
@@ -593,8 +597,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     const retryText = `Retry-safe message ${randomUUID().slice(0, 8)}`;
     await page.getByLabel("Message #general").fill(retryText);
     await page.getByRole("button", { name: "Send message" }).click();
-    await expect(page.getByText("Message to general not sent")).toBeVisible();
-    await expect(page.getByLabel("Message #general")).toBeDisabled();
+    const unsent = page.getByTestId("unsent-message");
+    await expect(unsent).toHaveAttribute("data-status", "failed");
+    await expect(unsent).toContainText(retryText);
+    await expect(page.getByLabel("Message #general")).toBeEnabled();
+    await expect(page.getByLabel("Message #general")).toHaveValue("");
 
     await page.getByRole("link", { name: /engineering/i }).click();
     await expect(page).toHaveURL(
@@ -603,18 +610,19 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     await expect(
       page.getByRole("heading", { name: "#engineering" }),
     ).toBeVisible();
-    await expect(page.getByLabel("Message #engineering")).toBeDisabled();
-
-    await page.getByRole("button", { name: "Retry send to general" }).click();
-    await expect(
-      page.getByText("Message to general not sent"),
-    ).not.toBeVisible();
+    await expect(page.getByLabel("Message #engineering")).toBeEnabled();
+    await expect(page.getByLabel("Message #engineering")).toHaveValue("");
+    await expect(unsent).toHaveCount(0);
 
     await page.getByRole("link", { name: /general/i }).click();
     await expect(page).toHaveURL(
       `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
     );
-    await expect(page.getByText(retryText)).toBeVisible();
+    await unsent.getByRole("button", { name: "Retry" }).click();
+    await expect(unsent).toHaveCount(0);
+    await expect(
+      page.getByTestId("message-item").filter({ hasText: retryText }),
+    ).toHaveCount(1);
 
     expect(capturedBodies.length).toBe(2);
     expect(capturedBodies[0]?.conversationId).toBe(fixture.convGeneralId);
@@ -669,12 +677,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     const postCommitText = `Post-commit replay ${randomUUID().slice(0, 8)}`;
     await page.getByLabel("Message #general").fill(postCommitText);
     await page.getByRole("button", { name: "Send message" }).click();
-    await expect(page.getByText("Message to general not sent")).toBeVisible();
-
-    await page.getByRole("button", { name: "Retry send to general" }).click();
-    await expect(
-      page.getByText("Message to general not sent"),
-    ).not.toBeVisible();
+    await expect(unsent).toContainText(postCommitText);
+    await expect(unsent).toHaveAttribute("data-status", "failed");
+    await unsent.getByRole("button", { name: "Retry" }).click();
+    await expect(unsent).toHaveCount(0);
     expect(replayResponseBody).toMatchObject({ replayed: true });
     await expect(page.getByText(postCommitText)).toBeVisible();
 
@@ -757,6 +763,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: check.method,
           headers: {
             cookie: cookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             ...(badOrigin !== undefined ? { origin: badOrigin } : {}),
             ...(check.body !== undefined
               ? { "content-type": "application/json" }
@@ -774,6 +781,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         method: "POST",
         headers: {
           cookie: cookieHeader,
+          [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
           origin: WEB_ORIGIN,
           authorization: "Bearer forged-header-token",
           "x-nech-workspace-id": fixture.wsBId,
@@ -794,6 +802,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         method: "POST",
         headers: {
           cookie: cookieHeader,
+          [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
           origin: WEB_ORIGIN,
           "content-type": "application/json",
         },
@@ -812,6 +821,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         method: "POST",
         headers: {
           cookie: cookieHeader,
+          [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
           origin: WEB_ORIGIN,
           "content-type": "application/json",
         },
@@ -1079,8 +1089,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         ownerPage.getByLabel("Message #ops-readiness"),
       ).toBeDisabled();
     } finally {
-      await ownerContext.close();
-      await memberContext.close();
+      await closeContext(ownerContext);
+      await closeContext(memberContext);
     }
   });
 
@@ -1350,6 +1360,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
             method: check.method,
             headers: {
               cookie: aliceCookieHeader,
+              [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
               ...(badOrigin !== undefined ? { origin: badOrigin } : {}),
               ...(check.body !== undefined
                 ? { "content-type": "application/json" }
@@ -1367,6 +1378,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "DELETE",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -1420,6 +1432,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(bobPage).toHaveURL(
         new RegExp(`${WEB_ORIGIN}/w/${fixture.wsASlug}`),
       );
+      await expect(bobPage.getByTestId("realtime-status")).toHaveText("Live");
       const browseCollab = bobPage
         .locator("li")
         .filter({ hasText: collabSlug });
@@ -1428,6 +1441,27 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(bobPage).toHaveURL(
         `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/${collabSlug}`,
       );
+
+      const readGate = Promise.withResolvers<void>();
+      await bobPage.route(
+        `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
+        async (route) => {
+          await readGate.promise;
+          await route.continue();
+        },
+      );
+      const bobPosition = async () => {
+        const [row] = await admin<{ position: string }[]>`
+          select cm.last_read_sequence::text as position
+          from public.conversation_members cm
+          join public.participants p on p.id = cm.participant_id
+          join public.channels c on c.conversation_id = cm.conversation_id
+          where c.slug = ${collabSlug}
+            and c.workspace_id = ${fixture.wsAId}::uuid
+            and p.user_id = ${fixture.bobUserId}::uuid`;
+        return row?.position;
+      };
+      await bobPage.goto("about:blank");
 
       await alicePage.goto(`/w/${fixture.wsASlug}/channels/${collabSlug}`);
       await expect(
@@ -1476,38 +1510,21 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .getByRole("button", { name: "Close thread" })
         .click();
 
-      const markReadSequences: string[] = [];
-      await bobPage.route(
-        `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
-        async (route) => {
-          if (route.request().method() === "POST") {
-            const bodyJson: unknown = route.request().postDataJSON();
-            if (
-              typeof bodyJson === "object" &&
-              bodyJson !== null &&
-              "lastReadSequence" in bodyJson &&
-              typeof bodyJson.lastReadSequence === "string"
-            ) {
-              markReadSequences.push(bodyJson.lastReadSequence);
-            }
-          }
-          await route.continue();
-        },
-      );
-
-      await bobPage.reload();
+      await bobPage.goto(`/w/${fixture.wsASlug}/channels/${collabSlug}`);
       await expect(bobPage.getByText(rootToken)).toBeVisible();
       await expect(bobPage.getByTestId("unread-badge").first()).toContainText(
         "2 (@1)",
       );
-      const markReadBtn = bobPage.getByTestId("mark-read-button");
-      await expect(markReadBtn).toBeVisible();
-      await markReadBtn.click();
-      await expect(markReadBtn).toHaveCount(0);
-      expect(markReadSequences[0]).toBe("1");
+      expect(await bobPosition()).toBe("0");
+      readGate.resolve();
+      await expect.poll(bobPosition).toBe("1");
       await expect(bobPage.getByTestId("unread-badge").first()).toContainText(
         "1",
       );
+      const notice = bobPage.getByTestId("unread-notice");
+      await expect(notice).toContainText("1 new reply in Threads");
+      await bobPage.waitForTimeout(1_000);
+      expect(await bobPosition()).toBe("1");
 
       await bobPage
         .getByTestId("message-feed")
@@ -1522,10 +1539,13 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(
         bobPage.getByTestId("thread-drawer").getByText(initialThreadReplyToken),
       ).toBeVisible();
-      await expect(markReadBtn).toBeVisible();
-      await markReadBtn.click();
-      await expect(markReadBtn).toHaveCount(0);
-      expect(markReadSequences[1]).toBe("2");
+      await expect.poll(bobPosition).toBe("2");
+      await expect(notice).toHaveCount(0);
+      await expect(
+        bobPage
+          .getByRole("link", { name: new RegExp(collabSlug) })
+          .getByTestId("unread-badge"),
+      ).toHaveCount(0);
       await bobPage.unroute(
         `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
       );
@@ -1759,8 +1779,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
-      await bobContext.close();
+      await closeContext(aliceContext);
+      await closeContext(bobContext);
     }
   });
 
@@ -1825,6 +1845,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
             method: "POST",
             headers: {
               cookie,
+              [EXPECTED_PERSON_ID_HEADER]:
+                cookie === bobCookieHeader
+                  ? fixture.bobUserId
+                  : fixture.aliceUserId,
               origin: WEB_ORIGIN,
               "content-type": "application/json",
             },
@@ -1945,6 +1969,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           headers: {
             origin: WEB_ORIGIN,
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             "content-type": "application/json",
             accept: "application/json",
           },
@@ -2181,8 +2206,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
-      await bobContext.close();
+      await closeContext(aliceContext);
+      await closeContext(bobContext);
     }
   });
 
@@ -2469,11 +2494,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
+      await closeContext(aliceContext);
     }
   });
 
-  test("[control:web-b06-read-marker] Mark as read stops at the last Message on the screen and keeps a later Message unread", async ({
+  test("[control:web-b06-read-marker] the read position stops at the last Message that the person saw and keeps a later Message unread until it shows", async ({
     browser,
   }) => {
     const suffix = randomUUID().replace(/-/g, "").slice(0, 8);
@@ -2519,6 +2544,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2550,6 +2576,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: bobCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.bobUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2569,6 +2596,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2596,6 +2624,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2612,7 +2641,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       const stalePauseGate = Promise.withResolvers<void>();
       await bobPage.route("**/v1/realtime/events**", async (route) => {
         await stalePauseGate.promise;
-        await route.abort().catch(() => undefined);
+        await route.continue().catch(() => undefined);
       });
 
       const initialStaleShell = bobPage.waitForResponse(
@@ -2632,8 +2661,32 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
             .filter({ hasText: staleRoot1Token }),
         });
       await expect(staleRoot1CardBob).toBeVisible();
-      await expect(bobPage.getByTestId("mark-read-button")).toContainText(
-        "Mark as read (2)",
+      const staleNotice = bobPage.getByTestId("unread-notice");
+      await expect(staleNotice).toContainText("1 new reply in Threads");
+      await expect
+        .poll(async () => {
+          const [row] = await admin<{ position: string }[]>`
+            select cm.last_read_sequence::text as position
+            from public.conversation_members cm
+            join public.participants p on p.id = cm.participant_id
+            where cm.conversation_id = ${staleConvId}::uuid
+              and p.user_id = ${fixture.bobUserId}::uuid`;
+          return row?.position;
+        })
+        .toBe("1");
+      await expect(
+        bobPage
+          .getByRole("link", { name: new RegExp(staleReadSlug) })
+          .getByTestId("unread-badge"),
+      ).toHaveText("1");
+
+      const shellGate = Promise.withResolvers<void>();
+      await bobPage.route(
+        `**/api/workspaces/${fixture.wsASlug}/shell?*`,
+        async (route) => {
+          await shellGate.promise;
+          await route.continue();
+        },
       );
 
       const staleRoot2Res = await fetch(
@@ -2642,6 +2695,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2665,6 +2719,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2701,17 +2756,19 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(
         bobPage.getByTestId("thread-drawer").getByText(staleReply2Token),
       ).toBeVisible();
-      await bobPage.getByTestId("mark-read-button").click();
-
+      await expect.poll(() => staleMarkReadSeqs).toEqual(["2"]);
+      await bobPage.waitForTimeout(1_000);
+      expect(staleMarkReadSeqs).toEqual(["2"]);
+      await expect(bobPage.getByText(staleRoot2UnseenToken)).toHaveCount(0);
+      shellGate.resolve();
       await expect(bobPage.getByText(staleRoot2UnseenToken)).toBeVisible();
-      expect(staleMarkReadSeqs[0]).toBe("2");
-      await expect(bobPage.getByTestId("mark-read-button")).toContainText(
-        "Mark as read (2)",
-      );
-
-      await bobPage.getByTestId("mark-read-button").click();
-      await expect(bobPage.getByTestId("mark-read-button")).toHaveCount(0);
-      expect(staleMarkReadSeqs[1]).toBe("4");
+      await expect.poll(() => staleMarkReadSeqs.at(-1)).toBe("4");
+      await expect(staleNotice).toHaveCount(0);
+      await expect(
+        bobPage
+          .getByRole("link", { name: new RegExp(staleReadSlug) })
+          .getByTestId("unread-badge"),
+      ).toHaveCount(0);
       await bobPage.unroute(
         `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
       );
@@ -2725,8 +2782,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
-      await bobContext.close();
+      await closeContext(aliceContext);
+      await closeContext(bobContext);
     }
   });
 
@@ -2788,15 +2845,33 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     const eveSseResponses: { readonly url: string; readonly status: number }[] =
       [];
 
+    const eveRefreshPaths = [
+      "shell",
+      "participants",
+      "oversight/conversations",
+    ];
+    const eveWorkspaceRequests: string[] = [];
+    let isEveRemoved = false;
+    const isRefreshThatCrossedTheRemoval = (msg: ConsoleMessage): boolean =>
+      isEveRemoved &&
+      /status of 40[34] /.test(msg.text()) &&
+      eveRefreshPaths.some(
+        (path) =>
+          new URL(msg.location().url).pathname ===
+          `/api/workspaces/${fixture.wsASlug}/${path}`,
+      );
     for (const p of [alicePage, evePage]) {
       p.on("pageerror", (err) => pageErrors.push(err.message));
       p.on("console", (msg) => {
-        if (msg.type() === "error") {
-          consoleErrors.push(msg.text());
-        }
+        if (msg.type() !== "error") return;
+        if (p === evePage && isRefreshThatCrossedTheRemoval(msg)) return;
+        consoleErrors.push(`${msg.text()} ${msg.location().url}`);
       });
     }
     evePage.on("request", (req) => {
+      if (req.url().includes(`/api/workspaces/${fixture.wsASlug}/`)) {
+        eveWorkspaceRequests.push(req.url());
+      }
       if (req.url().includes("/realtime/ticket")) {
         eveTicketRequests.push(req.url());
       }
@@ -2879,9 +2954,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
 
       expect(eveSseResponses.some((r) => r.status === 200)).toBe(true);
       for (const sseUrl of eveSseRequests) {
-        expect(
-          sseUrl.startsWith("http://127.0.0.1:3701/v1/realtime/events"),
-        ).toBe(true);
+        expect(sseUrl.startsWith(`${API_ORIGIN}/v1/realtime/events`)).toBe(
+          true,
+        );
         expect(sseUrl).not.toContain("ticket=");
       }
 
@@ -3090,6 +3165,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -3134,6 +3210,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "PATCH",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -3179,13 +3256,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(evePage.getByText(postRenameUnread)).toBeVisible({
         timeout: 10_000,
       });
-      await expect(evePage.getByTestId("mark-read-button")).toBeVisible({
+      await expect(evePage.getByTestId("unread-badge")).toHaveCount(0, {
         timeout: 10_000,
       });
-      await evePage.getByTestId("mark-read-button").click();
-      await expect(evePage.getByTestId("mark-read-button")).toHaveCount(0, {
-        timeout: 10_000,
-      });
+      await expect(evePage.getByTestId("mark-read-button")).toHaveCount(0);
       await expect(evePage.getByLabel(renamedComposerLabel)).toHaveValue(
         eveRenameDraft,
       );
@@ -3206,6 +3280,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       const ticketsBeforeRevoke = eveTicketRequests.length;
       const sseBeforeRevoke = eveSseRequests.length;
 
+      isEveRemoved = true;
       await admin`
         update public.participants
            set revoked_at = clock_timestamp()
@@ -3218,6 +3293,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         { timeout: 10_000 },
       );
       await expect(evePage.getByTestId("realtime-revoked-alert")).toBeVisible();
+      const requestsBeforeNotice = eveWorkspaceRequests.length;
       await assertZeroAxeViolations(evePage, "B07 realtime revoked alert");
 
       const postRevokeSecret = `POST_REVOKE_SECRET_${suffix}`;
@@ -3234,6 +3310,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await evePage.waitForTimeout(1200);
       expect(eveTicketRequests.length).toBe(ticketsBeforeRevoke);
       expect(eveSseRequests.length).toBe(sseBeforeRevoke);
+      expect(eveWorkspaceRequests.slice(requestsBeforeNotice)).toEqual([]);
       await expect(evePage.getByText(postRevokeSecret)).toHaveCount(0);
 
       const archiveRes = await fetch(
@@ -3242,6 +3319,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "DELETE",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
           },
         },
@@ -3262,8 +3340,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
-      await eveContext.close();
+      await closeContext(aliceContext);
+      await closeContext(eveContext);
       await deleteSupabaseUser(eveUserId);
     }
   });
@@ -3637,7 +3715,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
+      await closeContext(aliceContext);
     }
   });
 
@@ -3819,6 +3897,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: bobCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.bobUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -3851,8 +3930,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
-      await bobContext.close();
+      await closeContext(aliceContext);
+      await closeContext(bobContext);
     }
   });
 
@@ -4035,8 +4114,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         0,
       );
     } finally {
-      await ownerContext.close();
-      await memberContext.close();
+      await closeContext(ownerContext);
+      await closeContext(memberContext);
     }
   });
 
@@ -4112,7 +4191,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         expect(ws2Messages).toHaveLength(0);
       }
     } finally {
-      await context.close();
+      await closeContext(context);
     }
   });
 });

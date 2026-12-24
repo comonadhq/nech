@@ -1,14 +1,16 @@
 import {
-  openWorkspacePage,
-  isRecord,
+  assertZeroAxeViolations,
+  closeContext,
   createSupabaseUser,
   deleteSupabaseUser,
+  isRecord,
+  openWorkspacePage,
   signInPasswordToken,
-  assertZeroAxeViolations,
+  test,
 } from "./support/harness";
 import { randomUUID } from "node:crypto";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import postgres from "postgres";
 
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
@@ -266,6 +268,7 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
     });
 
     await expect(page.getByTestId("request-card").first()).toBeVisible();
+    await page.getByRole("button", { name: "Attach files" }).click();
     const attachChip = page
       .getByTestId("attach-artefact-chip")
       .filter({ hasText: "release-notes.txt (v1)" })
@@ -395,7 +398,7 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
       );
       expect(bystanderZipRes.status()).toBe(404);
     } finally {
-      await carolContext.close();
+      await closeContext(carolContext);
     }
   });
 });

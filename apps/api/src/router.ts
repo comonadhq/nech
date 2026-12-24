@@ -1592,7 +1592,7 @@ export function createAppRouter() {
           access: "human",
           rest: { method: "POST", path: "/v1/connections", status: 201 },
           description:
-            "Create a Connection bound to a new or existing agent or service Participant; members may create owned agent Connections across mcp, rest, webhook, and a2a with optional channel enrollment",
+            "Create a Connection bound to a new or existing agent or service Participant across mcp, rest, webhook, and a2a with optional channel enrollment; on an existing Participant, only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           contract: {
             inputJsonSchema: createConnectionContract.inputJsonSchema,
             outputJsonSchema: createConnectionContract.outputJsonSchema,
@@ -1634,7 +1634,7 @@ export function createAppRouter() {
           access: "human",
           rest: { method: "PATCH", path: "/v1/connections", status: 200 },
           description:
-            "Update an active Connection outbound destination URL, delivery payload mode, or provider slug; members may update owned active agent Connections",
+            "Update an active Connection outbound destination URL, delivery payload mode, or provider slug; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           contract: {
             inputJsonSchema: updateConnectionContract.inputJsonSchema,
             outputJsonSchema: updateConnectionContract.outputJsonSchema,
@@ -1680,7 +1680,7 @@ export function createAppRouter() {
             status: 201,
           },
           description:
-            "Mint a one-time nech_pat_ bearer credential for an active Connection with explicit participant scopes; members may issue credentials on owned active agent Connections",
+            "Mint a one-time nech_pat_ bearer credential for an active Connection with explicit participant scopes; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           secretResponse: true,
           contract: {
             inputJsonSchema: issueCredentialContract.inputJsonSchema,
@@ -1761,7 +1761,7 @@ export function createAppRouter() {
             status: 201,
           },
           description:
-            "Rotate a live bearer credential into a new nech_pat_ successor with bounded overlap and at most two live tokens per lineage; members may rotate credentials on owned active agent Connections",
+            "Rotate a live bearer credential into a new nech_pat_ successor with bounded overlap and at most two live tokens per lineage; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           secretResponse: true,
           contract: {
             inputJsonSchema: rotateCredentialContract.inputJsonSchema,
@@ -1812,7 +1812,7 @@ export function createAppRouter() {
             status: 201,
           },
           description:
-            "Store an encrypted inbound_verify provider secret or mint an encrypted outbound_sign whsec_ secret with bounded 2-secret overlap; members may manage secrets on owned active agent Connections",
+            "Store an encrypted inbound_verify provider secret or mint an encrypted outbound_sign whsec_ secret with bounded 2-secret overlap; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           secretResponse: true,
           contract: {
             inputJsonSchema: setSigningSecretContract.inputJsonSchema,
@@ -2404,7 +2404,7 @@ export function createAppRouter() {
           access: "human",
           rest: { method: "POST", path: "/v1/deliveries/redrive", status: 200 },
           description:
-            "Explicitly redrive a single dead-letter Delivery or a bounded batch up to 50 for an active Connection with audit logging; members may redrive owned active agent Deliveries",
+            "Explicitly redrive a single dead-letter Delivery or a bounded batch up to 50 for an active Connection with audit logging; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           contract: {
             inputJsonSchema: redriveDeliveriesContract.inputJsonSchema,
             outputJsonSchema: redriveDeliveriesContract.outputJsonSchema,
@@ -2427,7 +2427,7 @@ export function createAppRouter() {
           access: "human",
           rest: { method: "POST", path: "/v1/oauth/approve", status: 201 },
           description:
-            "Approve an MCP OAuth 2.1 authorization request as an active human participant for an owned agent MCP Connection or as a Workspace admin",
+            "Approve an MCP OAuth 2.1 authorization request as the Agent Owner of the agent, or as a Workspace owner or admin for a service",
           secretResponse: true,
           contract: {
             inputJsonSchema: approveOAuthContract.inputJsonSchema,

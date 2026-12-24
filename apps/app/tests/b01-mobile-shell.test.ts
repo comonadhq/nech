@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { ChatMemoryProvider } from "../src/components/chat-memory-provider";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -197,7 +198,11 @@ function renderWithAppContext(
       React.createElement(
         PathnameContext.Provider,
         { value: pathname },
-        React.createElement(QueryClientProvider, { client }, node),
+        React.createElement(
+          QueryClientProvider,
+          { client },
+          React.createElement(ChatMemoryProvider, null, node),
+        ),
       ),
     ),
   );

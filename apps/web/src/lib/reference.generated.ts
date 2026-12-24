@@ -15521,6 +15521,14 @@ export const REFERENCE = {
               }
             },
             {
+              "name": "includeUnread",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            },
+            {
               "name": "messageLimit",
               "in": "query",
               "required": false,
@@ -17977,6 +17985,110 @@ export const REFERENCE = {
                             "type": "null"
                           }
                         ]
+                      },
+                      "unread": {
+                        "type": "object",
+                        "properties": {
+                          "messages": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "messageId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "sequence": {
+                                  "type": "string",
+                                  "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                                },
+                                "threadRootMessageId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "broadcastToChannel": {
+                                  "type": "boolean"
+                                },
+                                "mentionsViewer": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "messageId",
+                                "sequence",
+                                "threadRootMessageId",
+                                "broadcastToChannel",
+                                "mentionsViewer"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "firstInFeed": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "messageId": {
+                                    "type": "string",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                    "format": "uuid"
+                                  },
+                                  "sequence": {
+                                    "type": "string",
+                                    "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                                  },
+                                  "threadRootMessageId": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "broadcastToChannel": {
+                                    "type": "boolean"
+                                  },
+                                  "mentionsViewer": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "messageId",
+                                  "sequence",
+                                  "threadRootMessageId",
+                                  "broadcastToChannel",
+                                  "mentionsViewer"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "hasMore": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "messages",
+                          "firstInFeed",
+                          "hasMore"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -20839,7 +20951,7 @@ export const REFERENCE = {
       "/v1/connections": {
         "post": {
           "operationId": "connections.create",
-          "description": "Create a Connection bound to a new or existing agent or service Participant; members may create owned agent Connections across mcp, rest, webhook, and a2a with optional channel enrollment",
+          "description": "Create a Connection bound to a new or existing agent or service Participant across mcp, rest, webhook, and a2a with optional channel enrollment; on an existing Participant, only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -21327,7 +21439,7 @@ export const REFERENCE = {
         },
         "patch": {
           "operationId": "connections.update",
-          "description": "Update an active Connection outbound destination URL, delivery payload mode, or provider slug; members may update owned active agent Connections",
+          "description": "Update an active Connection outbound destination URL, delivery payload mode, or provider slug; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -21569,7 +21681,7 @@ export const REFERENCE = {
       "/v1/connection-credentials": {
         "post": {
           "operationId": "connections.issueCredential",
-          "description": "Mint a one-time nech_pat_ bearer credential for an active Connection with explicit participant scopes; members may issue credentials on owned active agent Connections",
+          "description": "Mint a one-time nech_pat_ bearer credential for an active Connection with explicit participant scopes; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -22308,7 +22420,7 @@ export const REFERENCE = {
       "/v1/connection-credentials/rotate": {
         "post": {
           "operationId": "connections.rotateCredential",
-          "description": "Rotate a live bearer credential into a new nech_pat_ successor with bounded overlap and at most two live tokens per lineage; members may rotate credentials on owned active agent Connections",
+          "description": "Rotate a live bearer credential into a new nech_pat_ successor with bounded overlap and at most two live tokens per lineage; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -22503,7 +22615,7 @@ export const REFERENCE = {
       "/v1/connection-signing-secrets": {
         "post": {
           "operationId": "connections.setSigningSecret",
-          "description": "Store an encrypted inbound_verify provider secret or mint an encrypted outbound_sign whsec_ secret with bounded 2-secret overlap; members may manage secrets on owned active agent Connections",
+          "description": "Store an encrypted inbound_verify provider secret or mint an encrypted outbound_sign whsec_ secret with bounded 2-secret overlap; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -28488,7 +28600,7 @@ export const REFERENCE = {
       "/v1/deliveries/redrive": {
         "post": {
           "operationId": "deliveries.redrive",
-          "description": "Explicitly redrive a single dead-letter Delivery or a bounded batch up to 50 for an active Connection with audit logging; members may redrive owned active agent Deliveries",
+          "description": "Explicitly redrive a single dead-letter Delivery or a bounded batch up to 50 for an active Connection with audit logging; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -28660,7 +28772,7 @@ export const REFERENCE = {
       "/v1/oauth/approve": {
         "post": {
           "operationId": "oauth.approve",
-          "description": "Approve an MCP OAuth 2.1 authorization request as an active human participant for an owned agent MCP Connection or as a Workspace admin",
+          "description": "Approve an MCP OAuth 2.1 authorization request as the Agent Owner of the agent, or as a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -65026,6 +65138,9 @@ export const REFERENCE = {
             "maximum": 100
           },
           "includeDirectory": {
+            "type": "boolean"
+          },
+          "includeUnread": {
             "type": "boolean"
           }
         },

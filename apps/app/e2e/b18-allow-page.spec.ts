@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
+  closeContext,
   field,
   test,
   webOrigin,
@@ -101,6 +102,50 @@ test("[control:b18-allow-page-reuse] a second Allow of the same client keeps one
   await expect(page.getByTestId("oauth-new-ai")).toContainText("Claude Code 2");
 });
 
+test("[control:allow-page-permitted-journey] a Workspace owner can select only their own AI, and reads who can allow a client after the AI gets a new owner", async ({
+  board,
+  page,
+}) => {
+  const addAi = async (name: string, ownerId: string) => {
+    const [ai] = await board.sql`
+      insert into public.participants (workspace_id, kind, role, display_name, owner_participant_id)
+      values (${board.id}, 'agent', 'member', ${name}, ${ownerId})
+      returning id`;
+    const id = field(ai);
+    await board.sql`
+      insert into public.connections (workspace_id, participant_id, transport, provider)
+      values (${board.id}, ${id}, 'mcp', 'codex')`;
+    return id;
+  };
+  const ownAi = await addAi("Codex of Alice", board.alice.id);
+  await addAi("Codex of Bob", board.bob.id);
+  await board.alice.login(page);
+  await openLoopbackAllowPage(page, 41005);
+  await page.getByRole("button", { name: "Change details" }).click();
+  const select = page.getByRole("combobox", { name: "Use this AI" });
+  await select.click();
+  await expect(page.getByRole("option")).toHaveText([
+    "A new AI",
+    "Codex of Alice (Codex)",
+  ]);
+  await page.getByRole("option", { name: "Codex of Alice (Codex)" }).click();
+
+  await board.sql`
+    update public.participants
+       set owner_participant_id = ${board.bob.id}
+     where id = ${ownAi}`;
+  await page.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(
+    page.getByText("Only the owner of an AI can allow a client on it."),
+  ).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/oauth/authorize");
+  const codes = await board.sql`
+    select code_hash
+      from private.oauth_authorization_codes
+     where workspace_id = ${board.id}`;
+  expect(codes).toHaveLength(0);
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   for (const width of [1440, 390]) {
     test(`[control:b18-allow-page-axe] the Allow page passes axe in the ${colorScheme} theme at ${width} px`, async ({
@@ -154,7 +199,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         );
         await check("allow page with a long name and host");
       } finally {
-        await context.close();
+        await closeContext(context);
       }
     });
   }

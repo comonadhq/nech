@@ -1,4 +1,8 @@
-import { matchEarlierApproval, type AiSetupClient } from "@nech/contracts";
+import {
+  canActAsParticipant,
+  matchEarlierApproval,
+  type AiSetupClient,
+} from "@nech/contracts";
 import { parseActiveWorkspaceCookie } from "./active-workspace";
 import {
   listConnectionApprovals,
@@ -82,7 +86,11 @@ export async function loadOAuthWorkspaces(
         role: ws.role,
         mcpConnections: connections.ok
           ? connections.data.connections.filter(
-              (conn) => conn.status === "active" && conn.transport === "mcp",
+              (conn) =>
+                conn.status === "active" &&
+                conn.transport === "mcp" &&
+                conn.participantKind !== "external_contact" &&
+                canActAsParticipant(ws, conn),
             )
           : [],
         earlier,

@@ -244,6 +244,64 @@ describe("B02 pure member multi-transport onboarding, enrollment, OAuth, and MCP
     });
   });
 
+  test("an owner or admin gives no access to the agent of a different person, and still revokes it and manages a service", () => {
+    const allowed = (
+      operation: MemberTransportAccessInput["operation"],
+      target: Pick<
+        MemberTransportAccessInput,
+        "targetParticipantKind" | "targetOwnerParticipantId"
+      >,
+    ) =>
+      (["owner", "admin"] as const).map(
+        (callerRole) =>
+          evaluateMemberTransportAccess({
+            state: makeCaller({ callerRole, callerParticipantId: OWNER_ID }),
+            operation,
+            transport: "webhook",
+            targetActive: true,
+            contactId: null,
+            ...target,
+          })._tag,
+      );
+    const foreignAgent = {
+      targetParticipantKind: "agent",
+      targetOwnerParticipantId: MEMBER_ID,
+    } as const;
+    for (const operation of [
+      "create_connection",
+      "update_connection",
+      "issue_credential",
+      "rotate_credential",
+      "manage_signing_secret",
+      "redrive_deliveries",
+    ] as const) {
+      expect(allowed(operation, foreignAgent)).toEqual(["Denied", "Denied"]);
+      expect(
+        allowed(operation, { ...foreignAgent, targetOwnerParticipantId: null }),
+      ).toEqual(["Denied", "Denied"]);
+      expect(
+        allowed(operation, {
+          ...foreignAgent,
+          targetOwnerParticipantId: OWNER_ID,
+        }),
+      ).toEqual(["Allowed", "Allowed"]);
+      expect(
+        allowed(operation, {
+          ...foreignAgent,
+          targetParticipantKind: "service",
+        }),
+      ).toEqual(["Allowed", "Allowed"]);
+    }
+    for (const operation of [
+      "revoke_connection",
+      "revoke_credential",
+      "revoke_signing_secret",
+      "list_deliveries",
+    ] as const) {
+      expect(allowed(operation, foreignAgent)).toEqual(["Allowed", "Allowed"]);
+    }
+  });
+
   test("[control:b02-channel-enrollment] plans eligible channels, keeps active memberships no-op, blocks archived, unowned private, admin_removed re-entry, and over-cap inputs", async () => {
     const baseChannels: AgentChannelEnrollmentInput["channels"] = [
       {

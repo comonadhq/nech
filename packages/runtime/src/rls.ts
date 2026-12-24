@@ -693,6 +693,7 @@ function createMessageReadScope(
               : {}),
             messageLimit: query.messageLimit,
             includeDirectory: query.includeDirectory,
+            includeUnread: query.includeUnread,
           }),
         mapShellDbFailure,
       ),

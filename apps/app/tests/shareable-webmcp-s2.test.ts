@@ -2332,6 +2332,7 @@ describe("shareable-webmcp-links S2", () => {
 
     const patHtml = renderToStaticMarkup(
       React.createElement(ConnectionCredentialsCard, {
+        canGiveAccess: true,
         connection: {
           connectionId: CONTACT_ID,
           workspaceId: WORKSPACE_ID,

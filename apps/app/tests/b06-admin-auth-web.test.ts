@@ -1,4 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
+import { STILL_READING } from "./still-reading";
+import { ChatMemoryProvider } from "../src/components/chat-memory-provider";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
@@ -128,7 +130,7 @@ function renderWithProviders(
   const queryTree = React.createElement(
     QueryClientProvider,
     { client },
-    wrapped,
+    React.createElement(ChatMemoryProvider, null, wrapped),
   );
   const nuqsProps =
     options?.searchParams !== undefined
@@ -329,6 +331,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     const adminHtml = renderWithProviders(
       React.createElement(ConnectionsAdminClient, {
         workspaceSlug: "team",
+        viewerParticipantId: PART_ID,
+        people: [],
         initialConnections: [SAMPLE_CONN],
       }),
       { queryClient: erroredClient },
@@ -341,6 +345,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     const memberHtml = renderWithProviders(
       React.createElement(MemberConnectionsClient, {
         workspaceSlug: "team",
+        viewerParticipantId: PART_ID,
+        people: [],
         initialConnections: [
           { ...SAMPLE_CONN, transport: "mcp", participantDisplayName: "Scout" },
         ],
@@ -3407,6 +3413,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
           conversationId: CONV_ID,
@@ -3585,6 +3592,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
           conversationId: CONV_ID,
@@ -3740,6 +3748,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
           conversationId: CONV_ID,
@@ -3920,6 +3929,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         setTickRef.current = setTick;
         setTargetRef.current = setTargetId;
         return React.createElement(ThreadDrawer, {
+          reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
           conversationId: CONV_ID,
@@ -4104,6 +4114,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
           conversationId: CONV_ID,
@@ -4296,6 +4307,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
           conversationId: CONV_ID,
@@ -4431,6 +4443,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
           conversationId: CONV_ID,
@@ -4600,6 +4613,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           const [targetId, setTargetId] = React.useState<string | null>(null);
           setTargetRef.current = setTargetId;
           return React.createElement(ThreadDrawer, {
+            reading: STILL_READING,
             workspaceSlug: "team",
             view: SAMPLE_SHELL_VIEW,
             conversationId: CONV_ID,
@@ -4783,6 +4797,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
           conversationId: CONV_ID,
@@ -5501,8 +5516,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           expect(capturedKeys).toHaveLength(1);
           const sentKey = capturedKeys[0] ?? "";
           expect(sentKey.length).toBeGreaterThan(10);
-          expect(audit.statuses).toContain("pending");
-          expect(audit.snapshots.join("\n")).not.toContain(sentKey);
+          expect(audit.snapshots).toEqual([]);
 
           await React.act(async () => {
             resolveSend?.(
@@ -5529,7 +5543,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           await flushDom();
           await flushDom();
 
-          audit.expectCleanAndTransitioned([sentKey]);
+          expect(audit.snapshots).toEqual([]);
           expect(client.getMutationCache().getAll()).toHaveLength(0);
 
           onlineManager.setOnline(false);
@@ -5562,7 +5576,10 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             expect(capturedKeys).toHaveLength(2);
             const offlineKey = capturedKeys[1] ?? "";
             expect(offlineKey.length).toBeGreaterThan(10);
-            audit.expectCleanAndTransitioned([sentKey, offlineKey]);
+            expect(offlineKey).not.toBe(sentKey);
+            expect(audit.snapshots).toEqual([]);
+            expect(mounted.container.textContent).toContain("Not confirmed.");
+            expect(textarea?.disabled).not.toBe(true);
             expect(client.getMutationCache().getAll()).toHaveLength(0);
           } finally {
             onlineManager.setOnline(true);
@@ -5673,6 +5690,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             setRootRef = setRootId;
             setTickRef = setTick;
             return React.createElement(ThreadDrawer, {
+              reading: STILL_READING,
               workspaceSlug: "team",
               view: SAMPLE_SHELL_VIEW,
               conversationId: CONV_ID,
@@ -5875,6 +5893,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           const [tick, setTick] = React.useState(0);
           setRootRef = setRootId;
           return React.createElement(ThreadDrawer, {
+            reading: STILL_READING,
             workspaceSlug: "team",
             view: SAMPLE_SHELL_VIEW,
             conversationId: CONV_ID,
@@ -7494,7 +7513,7 @@ function wrapProviders(
   const queryTree = React.createElement(
     QueryClientProvider,
     { client },
-    wrapped,
+    React.createElement(ChatMemoryProvider, null, wrapped),
   );
   const nuqsProps =
     options?.searchParams !== undefined

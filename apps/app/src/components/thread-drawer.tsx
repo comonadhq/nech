@@ -39,6 +39,7 @@ import {
 } from "../lib/pending-send";
 import {
   buildMessageFeedRows,
+  placeNewLine,
   useClientTimeContext,
 } from "../lib/message-feed-model";
 import { readApiError, readJsonSafe } from "../lib/shared";
@@ -51,10 +52,13 @@ import { ShareDialog } from "./contacts/share-dialog";
 import { shareThreadFactsOf, shareThreadRootsOf } from "./contacts/share-model";
 import { ThreadMemoryActions } from "./memory-client";
 import { MessageComposer, type ActiveMemberOption } from "./message-composer";
-import { FeedDayDivider } from "./feed/message-card-header";
+import { FeedDayDivider, FeedNewLine } from "./feed/message-card-header";
+import { useMessageScroll } from "./feed/use-message-scroll";
+import type { Reading } from "./feed/use-reading";
 import { MessageCard } from "./message-feed";
 import { fetchThreadPage } from "./thread-page";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
+import { fetchWorkspaceApi } from "../lib/workspace-fetch";
 import { useOptionalWorkspaceId, usePendingThreadReply } from "./providers";
 
 function preferNewerThreadRoot(
@@ -140,6 +144,9 @@ interface ThreadDrawerProps {
   readonly conversationId: string;
   readonly threadRootMessageId: string;
   readonly targetMessageId?: string | null;
+  readonly newFromMessageId?: string | null;
+  readonly openedCount?: number;
+  readonly reading: Pick<Reading, "isUnseen" | "reportSeen">;
   readonly refreshTick?: number;
   readonly isChannel: boolean;
   readonly isArchived: boolean;
@@ -150,7 +157,6 @@ interface ThreadDrawerProps {
   readonly onClose: () => void;
   readonly onOpenRevisions: (messageId: string) => void;
   readonly onMutated: () => Promise<void>;
-  readonly onLoadedSequencesChange?: (sequences: readonly string[]) => void;
 }
 
 export function ThreadDrawer({
@@ -159,6 +165,9 @@ export function ThreadDrawer({
   conversationId,
   threadRootMessageId,
   targetMessageId = null,
+  newFromMessageId = null,
+  openedCount = 0,
+  reading,
   refreshTick = 0,
   isChannel,
   isArchived,
@@ -169,11 +178,9 @@ export function ThreadDrawer({
   onClose,
   onOpenRevisions,
   onMutated,
-  onLoadedSequencesChange,
 }: ThreadDrawerProps): React.JSX.Element {
   const queryClient = useQueryClient();
   const threadIdentityKey = `${workspaceSlug}:${conversationId}:${threadRootMessageId}`;
-  const drawerRef = React.useRef<HTMLElement | null>(null);
   const loadMoreAbortRef = React.useRef<AbortController | null>(null);
   const loadMoreSeqRef = React.useRef(0);
   const loadingMoreRef = React.useRef<{ threadKey: string; active: boolean }>({
@@ -810,40 +817,25 @@ export function ThreadDrawer({
     refreshTick,
   ]);
 
-  React.useEffect(() => {
-    if (targetMessageId === null || thread === null) return;
-    const found =
+  const wantedPlace = `${threadIdentityKey}:${targetMessageId ?? ""}:${openedCount}`;
+  const [shownPlace, setShownPlace] = React.useState<string | null>(null);
+  const isTargetLoaded =
+    thread !== null &&
+    (targetMessageId === null ||
       thread.root.id === targetMessageId ||
-      thread.replies.some((reply) => reply.id === targetMessageId);
-    if (!found) return;
-    const node = drawerRef.current?.querySelector(
-      `[data-message-id="${CSS.escape(targetMessageId)}"]`,
-    );
-    if (
-      node instanceof HTMLElement &&
-      typeof node.scrollIntoView === "function"
-    ) {
-      node.scrollIntoView({ block: "nearest" });
-    }
-  }, [targetMessageId, thread]);
-
-  React.useEffect(() => {
-    if (onLoadedSequencesChange === undefined) return;
-    if (thread === null) {
-      onLoadedSequencesChange([]);
-      return;
-    }
-    onLoadedSequencesChange([
-      thread.root.sequence,
-      ...thread.replies.map((reply) => reply.sequence),
-    ]);
-  }, [thread, onLoadedSequencesChange]);
-
-  React.useEffect(() => {
-    return () => {
-      onLoadedSequencesChange?.([]);
-    };
-  }, [onLoadedSequencesChange]);
+      !thread.hasMore ||
+      loadMoreError !== null ||
+      thread.replies.some((reply) => reply.id === targetMessageId));
+  const { contentRef, showMessage, showEnd } = useMessageScroll({
+    isReady: thread !== null && shownPlace === wantedPlace,
+    isUnseen: reading.isUnseen,
+    onSeen: reading.reportSeen,
+  });
+  React.useLayoutEffect(() => {
+    if (!isTargetLoaded || shownPlace === wantedPlace) return;
+    if (targetMessageId !== null) showMessage(targetMessageId);
+    setShownPlace(wantedPlace);
+  }, [isTargetLoaded, showMessage, shownPlace, targetMessageId, wantedPlace]);
 
   async function refreshBoth(): Promise<void> {
     const targetTick = refreshTickRef.current + 1;
@@ -871,7 +863,7 @@ export function ThreadDrawer({
       const reqSeq = ++replySeqRef.current;
 
       try {
-        const response = await fetch(
+        const response = await fetchWorkspaceApi(
           `/api/workspaces/${encodeURIComponent(workspaceSlug)}/messages`,
           {
             method: "POST",
@@ -918,6 +910,7 @@ export function ThreadDrawer({
           state: requestThreadDrain(baseProgress),
         };
         await refreshBoth();
+        if (replySeqRef.current === reqSeq) requestAnimationFrame(showEnd);
       } catch (err: unknown) {
         if (err instanceof DOMException && err.name === "AbortError") {
           setPendingReply({
@@ -984,6 +977,10 @@ export function ThreadDrawer({
         if (settled.shouldResetMutation) {
           sendReplyMutation.reset();
         }
+        requestAnimationFrame(() => {
+          if (document.activeElement === document.body)
+            document.getElementById("thread-reply-input")?.focus();
+        });
       }
     })();
   }
@@ -996,12 +993,19 @@ export function ThreadDrawer({
   const timeContext = useClientTimeContext(timeRefreshKey);
   const rootDeleted = thread?.root.status === "deleted";
   const canReply = view.viewer.canSend && !isArchived && !rootDeleted;
+  const newLineSequence =
+    thread?.replies.find((reply) => reply.id === newFromMessageId)?.sequence ??
+    null;
   const replyRows =
-    thread !== null ? buildMessageFeedRows(thread.replies, timeContext) : [];
+    thread !== null
+      ? placeNewLine(
+          buildMessageFeedRows(thread.replies, timeContext),
+          newLineSequence,
+        )
+      : [];
 
   const panelBody = (
     <aside
-      ref={drawerRef}
       aria-label="Thread panel"
       data-testid="thread-drawer"
       className="flex h-full min-h-0 w-full flex-col bg-surface-subtle"
@@ -1064,7 +1068,7 @@ export function ThreadDrawer({
         </div>
       </div>
 
-      <ScrollArea className="flex-1 px-4 py-4">
+      <ScrollArea key={threadIdentityKey} className="flex-1 px-4 py-4">
         {loading && thread === null ? (
           <p className="text-sm text-ink-muted">Loading thread...</p>
         ) : thread === null && error !== null ? (
@@ -1072,7 +1076,7 @@ export function ThreadDrawer({
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : thread !== null ? (
-          <div className="space-y-4">
+          <div ref={contentRef} className="space-y-4">
             {error !== null ? (
               <Alert tone="danger">
                 <AlertDescription>{error}</AlertDescription>
@@ -1111,6 +1115,8 @@ export function ThreadDrawer({
                             label={row.label}
                           />
                         );
+                      case "new_line":
+                        return <FeedNewLine key="new-line" />;
                       case "message":
                         return (
                           <MessageCard

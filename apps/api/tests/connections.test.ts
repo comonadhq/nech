@@ -129,6 +129,7 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
       (${partAgentAId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Existing Agent A'),
       (${partOwnerBId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${ownerBUserId}::uuid, 'Owner B'),
       (${partAgentBId}::uuid, ${wsBId}::uuid, 'agent', 'member', null, 'Foreign Agent B')`;
+    await admin`update public.participants set owner_participant_id = ${partOwnerAId}::uuid where workspace_id = ${wsAId}::uuid and id = ${partAgentAId}::uuid`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connMachineAId}::uuid, ${wsAId}::uuid, ${partAgentAId}::uuid, 'rest', 'custom'),
       (${connForeignBId}::uuid, ${wsBId}::uuid, ${partAgentBId}::uuid, 'webhook', 'chatgpt')`;

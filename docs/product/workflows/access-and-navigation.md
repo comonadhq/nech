@@ -251,6 +251,16 @@ Trigger: the person opens the account menu.
 
 Result: each page of the app opens in that theme, also the pages before sign-in.
 
+### Choose the send key
+
+Trigger: the person opens the account menu.
+
+1. The menu shows Enter, and Cmd or Ctrl with Enter. The start value is Enter.
+2. The person selects one. The text below the composer shows the key.
+3. The browser keeps the choice in local storage under `nech.send-key`.
+
+Result: the choice applies to each composer in this browser. On a touch screen, Enter always adds a line.
+
 ### Sign out
 
 Trigger: the person selects Sign out in the account menu of the sidebar, the rail or the drawer, or on `/onboarding`.
@@ -263,6 +273,24 @@ Trigger: the person selects Sign out in the account menu of the sidebar, the rai
 Result: the person is signed out. There is no confirmation step. The active Workspace cookie and the sidebar mode stay in the browser.
 
 Failure path: when the auth service cannot revoke the session, the route returns `503` and still clears the cookies. The client opens `/login` and shows no message.
+
+### Sign in as a different person while an old tab is open
+
+Trigger: a second person signs in with one tab, and a tab of the first person is still open in the same browser.
+
+1. Each call of a tab to the app server names the person of that tab.
+2. The server compares this person with the session. For a different person it answers `409` with the code `SESSION_REPLACED`, for a read and for a write.
+3. The old tab loads again at the same address.
+4. The tab shows the account of the second person, and one notice for 20 seconds: "This tab was open for a different account".
+
+Result: the server stores nothing from the old tab. The tab keeps no draft and no unsent text of the first person.
+
+Failure paths:
+
+- When the server refuses the new page too, the tab stays and shows the answer of the server. It does not load again and again.
+- A tab from before this rule names no person. The server answers `428` for each write, and the page shows "Nech changed after you opened this page, so it saved nothing. Copy each text that you did not send, load the page again, and then repeat the step."
+- A link in the old tab can open a page of the second person while the sidebar still shows the first person. The next call of the page repairs it.
+- Sign out works from an old tab. It ends the session of the browser, also for the second person.
 
 ## Functions
 
@@ -415,7 +443,7 @@ The mobile drawer shows the same content without the minimize and collapse butto
 | Contacts                       | Opens the page. It is in People and AI                                                                                                                                                | Owner, admin, owner of an open Channel | `/w/:slug/contacts`                          |
 | Activity                       | Opens the page. It is in Settings                                                                                                                                                     | Owner, admin                           | `/w/:slug/activity`                          |
 | Realtime status                | Shows the state of the realtime stream                                                                                                                                                | Workspace member                       | `POST /api/workspaces/:slug/realtime/ticket` |
-| Account menu                   | Holds the theme and Sign out                                                                                                                                                          | Workspace member                       | `POST /api/auth/logout`                      |
+| Account menu                   | Holds the theme, the send key and Sign out                                                                                                                                            | Workspace member                       | `POST /api/auth/logout`                      |
 
 ### Icon rail
 
@@ -430,7 +458,7 @@ The rail has no direct messages, AI to AI, public Channels to join, or create bu
 | Unread dot        | Marks a Channel with unread Messages. The tooltip shows the count                | Workspace member    | `GET /api/workspaces/:slug/shell`            |
 | Destination icons | Open the first page of each destination. A tooltip shows the name                | Same as the sidebar | `/w/:slug/:view`                             |
 | Realtime status   | Shows `Live`, `Rev` or `Off`                                                     | Workspace member    | `POST /api/workspaces/:slug/realtime/ticket` |
-| Account menu      | Holds the theme and Sign out                                                     | Workspace member    | `POST /api/auth/logout`                      |
+| Account menu      | Holds the theme, the send key and Sign out                                       | Workspace member    | `POST /api/auth/logout`                      |
 
 ### Collapsed sidebar bar
 
@@ -603,5 +631,6 @@ Browser storage:
 | Quick switcher and search          | `src/components/quick-switcher.tsx`, `src/components/search-dialog.tsx`, `src/components/shell/conversation-header.tsx`, `src/app/api/workspaces/[workspaceSlug]/messages/search/route.ts`                                     |
 | Channel and direct message dialogs | `src/components/dialogs/create-channel-dialog.tsx`, `src/components/dialogs/new-dm-dialog.tsx`                                                                                                                                 |
 | Realtime                           | `src/lib/realtime-client.ts`, `src/lib/realtime-ticket-route.ts`                                                                                                                                                               |
-| Status pages                       | `src/components/workspace-unavailable.tsx`, `src/app/forbidden.tsx`, `src/app/not-found.tsx`, `src/app/w/[workspaceSlug]/not-found.tsx`                                                                                        |
+| Status pages                       | `src/components/workspace-unavailable.tsx`, `src/app/forbidden.tsx`, `src/components/forbidden-view.tsx`, `src/app/not-found.tsx`, `src/app/w/[workspaceSlug]/not-found.tsx`                                                   |
+| Person of a tab                    | `src/proxy.ts`, `src/lib/tab-person.ts`, `src/lib/workspace-fetch.ts`, `src/components/signed-in-person.tsx`, `src/components/tab-person.tsx`                                                                                  |
 | Database rules                     | `packages/db/src/workspaces.ts`, `packages/db/src/workspace-shell.ts`, `packages/supabase/supabase/schemas/30_workspace_communication.sql`                                                                                     |

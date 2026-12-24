@@ -23,6 +23,11 @@ import {
   mergeCookies,
   type CookieToSet,
 } from "./lib/supabase-server";
+import {
+  checkTabPerson,
+  EXPECTED_PERSON_ID_HEADER,
+  SESSION_REPLACED_CODE,
+} from "./lib/tab-person";
 
 const CONNECT_PAGE_PATH = "/connect/" + CONNECT_PLACEHOLDER;
 
@@ -72,6 +77,58 @@ function isOAuthPath(pathname: string): boolean {
     pathname === "/api/oauth" ||
     pathname.startsWith("/api/oauth/")
   );
+}
+
+const LIVE_TICKET_PATH = /^\/api\/workspaces\/[^/]+\/realtime\/ticket$/;
+
+function mayOmitPerson({ method, nextUrl }: NextRequest): boolean {
+  return (
+    method === "GET" ||
+    method === "HEAD" ||
+    LIVE_TICKET_PATH.test(nextUrl.pathname)
+  );
+}
+
+function refuseOtherPerson(
+  request: NextRequest,
+  signedInPersonId: string,
+): NextResponse | null {
+  const check = checkTabPerson({
+    expectedPersonId: request.headers.get(EXPECTED_PERSON_ID_HEADER),
+    signedInPersonId,
+  });
+  switch (check) {
+    case "same":
+      return null;
+    case "missing":
+      return mayOmitPerson(request)
+        ? null
+        : NextResponse.json(
+            {
+              error: {
+                code: "INVALID_INPUT",
+                message:
+                  "Nech changed after you opened this page, so it saved nothing. Copy each text that you did not send, load the page again, and then repeat the step.",
+              },
+            },
+            { status: 428 },
+          );
+    case "different":
+      return NextResponse.json(
+        {
+          error: {
+            code: SESSION_REPLACED_CODE,
+            message:
+              "A different person is signed in to this browser now. Nech saved nothing. Load the page again.",
+          },
+        },
+        { status: 409 },
+      );
+    default: {
+      const unhandled: never = check;
+      return unhandled;
+    }
+  }
 }
 
 function applySecurityHeaders(response: NextResponse, pathname: string): void {
@@ -225,7 +282,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       applyCookiesToResponse(response, pendingCookies);
       return response;
     }
-    const response = NextResponse.next({ request });
+    const response =
+      refuseOtherPerson(request, authenticatedUserId) ??
+      NextResponse.next({ request });
     applySecurityHeaders(response, pathname);
     applyCookiesToResponse(response, pendingCookies);
     return response;

@@ -1,5 +1,7 @@
 import { workspaceNavigation } from "../src/lib/navigation-model";
 import { describe, expect, spyOn, test } from "bun:test";
+import { STILL_READING } from "./still-reading";
+import { ChatMemoryProvider } from "../src/components/chat-memory-provider";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   AppRouterContext,
@@ -1414,6 +1416,8 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
           { client: queryClient },
           React.createElement(MemberConnectionsClient, {
             workspaceSlug: "team",
+            viewerParticipantId: OWNER_ID,
+            people: [],
             initialConnections: [sampleConnection],
           }),
         ),
@@ -1917,7 +1921,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       QueryClientProvider,
       { client: queryClient },
       React.createElement(
-        "div",
+        ChatMemoryProvider,
         null,
         React.createElement(WorkspaceMenu, {
           view: shellView,
@@ -1957,13 +1961,9 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
           activeChannel: channelDto,
           activeDm: null,
           activeIsArchived: false,
-          activeUnreadCount: 0,
-          canMarkLoadedRead: false,
-          markingRead: false,
           canManageActiveChannel: true,
           hasActiveConversation: true,
           onSelectSearchHit: () => undefined,
-          onMarkActiveRead: () => undefined,
           onChannelUpdated: () => undefined,
           onChannelArchived: () => undefined,
           onRefresh: () => undefined,
@@ -1976,22 +1976,20 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
             ResizablePanel,
             { id: "workspace-feed-panel", minSize: 35 },
             React.createElement(ConversationComposerFooter, {
+              scope: {
+                workspaceId: shellView.workspace.id,
+                workspaceSlug: "team",
+                conversationId: CONV_ID,
+                participantId: "viewer",
+                label: "Conversation",
+                href: "/w/conversation",
+              },
+              view: shellView,
               activeLabel: "#general",
               activeIsArchived: false,
-              canSend: true,
               conversationReady: true,
               activeMemberOptions: [memberDto],
               attachableArtefacts: [],
-              draftText: "",
-              selectedArtefactVersionIds: [],
-              pendingSend: null,
-              composerError: null,
-              isSending: false,
-              onDraftChange: () => undefined,
-              onSelectedArtefactsChange: () => undefined,
-              onRetryPending: () => undefined,
-              onDiscardPending: () => undefined,
-              onSubmit: () => undefined,
             }),
           ),
           React.createElement(ResizableHandle, {
@@ -2001,6 +1999,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
             ResizablePanel,
             { id: "workspace-thread-panel", defaultSize: 40, minSize: 25 },
             React.createElement(ThreadDrawer, {
+              reading: STILL_READING,
               workspaceSlug: "team",
               view: shellView,
               conversationId: CONV_ID,
@@ -2016,6 +2015,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
           ),
         ),
         React.createElement(ThreadDrawer, {
+          reading: STILL_READING,
           workspaceSlug: "team",
           view: shellView,
           conversationId: CONV_ID,
@@ -2567,6 +2567,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
             },
           },
           React.createElement(ThreadDrawer, {
+            reading: STILL_READING,
             workspaceSlug: "acme",
             view,
             conversationId: CONV_ID,

@@ -1,6 +1,10 @@
 "use client";
 
-import type { ConnectionSummaryDto, DeliverySummaryDto } from "@nech/contracts";
+import type {
+  AccessCaller,
+  ConnectionSummaryDto,
+  DeliverySummaryDto,
+} from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -23,11 +27,18 @@ import {
 } from "@nech/ui";
 import { RefreshCw, RotateCw, ShieldAlert } from "lucide-react";
 import type * as React from "react";
+import {
+  resolveConnectionAccess,
+  resolveRedriveAccess,
+  type ConnectionPerson,
+} from "../../lib/connection-access-model";
 import type { DeliveryStatusFilter } from "../../lib/connections-model";
 import { formatUtcDateTime } from "../../lib/shared";
 import { deliveryBadgeTone } from "./connections-view-model";
 
 export interface DeliveriesTabPanelProps {
+  readonly viewer: AccessCaller;
+  readonly people: readonly ConnectionPerson[];
   readonly connections: readonly ConnectionSummaryDto[];
   readonly connectionById: ReadonlyMap<string, ConnectionSummaryDto>;
   readonly filteredBatchConnection: ConnectionSummaryDto | null;
@@ -50,6 +61,11 @@ export interface DeliveriesTabPanelProps {
 export function DeliveriesTabPanel(
   props: DeliveriesTabPanelProps,
 ): React.JSX.Element {
+  const filtered = props.filteredBatchConnection;
+  const filteredAccess =
+    filtered === null
+      ? null
+      : resolveConnectionAccess(props.viewer, filtered, props.people);
   return (
     <Card>
       <CardHeader>
@@ -126,21 +142,14 @@ export function DeliveriesTabPanel(
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               <span>Reload</span>
             </Button>
-            {props.filteredBatchConnection !== null ? (
+            {filtered !== null && filteredAccess?.kind === "permitted" ? (
               <Button
                 type="button"
                 variant="primary"
                 disabled={
-                  props.redrivingKey !== null ||
-                  props.filteredBatchConnection.status !== "active"
+                  props.redrivingKey !== null || filtered.status !== "active"
                 }
-                onClick={() => {
-                  if (props.filteredBatchConnection !== null) {
-                    void props.onRedriveBatch(
-                      props.filteredBatchConnection.connectionId,
-                    );
-                  }
-                }}
+                onClick={() => void props.onRedriveBatch(filtered.connectionId)}
               >
                 <RotateCw className="h-4 w-4" aria-hidden="true" />
                 <span>Batch redrive</span>
@@ -149,15 +158,25 @@ export function DeliveriesTabPanel(
           </div>
         </div>
 
-        {props.filteredBatchConnection !== null &&
-        (props.filteredBatchConnection.status !== "active" ||
-          props.filteredBatchConnection.activeOutboundSecretCount === 0) ? (
+        {filteredAccess?.kind === "refused" && filtered?.status === "active" ? (
+          <Alert tone="info">
+            <AlertDescription>{filteredAccess.explanation}</AlertDescription>
+          </Alert>
+        ) : null}
+
+        {filtered !== null &&
+        (filtered.status !== "active" ||
+          filtered.activeOutboundSecretCount === 0) ? (
           <Alert tone="warning" data-testid="redrive-connection-warning">
             <AlertTitle>Connection delivery warning</AlertTitle>
             <AlertDescription>
-              {props.filteredBatchConnection.status !== "active"
+              {filtered.status !== "active"
                 ? "This connection is revoked. Dead-letter deliveries cannot be redriven until an active connection is used."
-                : "This connection has zero active outbound signing secrets. Generate an outbound signing secret before redriving so deliveries do not dead-letter again."}
+                : "This connection has zero active outbound signing secrets."}
+              {filtered.status === "active" &&
+              filteredAccess?.kind === "permitted"
+                ? " Generate an outbound signing secret before redriving so deliveries do not dead-letter again."
+                : null}
             </AlertDescription>
           </Alert>
         ) : null}
@@ -190,6 +209,7 @@ export function DeliveriesTabPanel(
               const warnNoSecret =
                 targetConn !== undefined &&
                 targetConn.activeOutboundSecretCount === 0;
+              const redrive = resolveRedriveAccess(props.viewer, targetConn);
               const connRevoked =
                 targetConn !== undefined && targetConn.status !== "active";
               return (
@@ -234,7 +254,8 @@ export function DeliveriesTabPanel(
                       </p>
                     ) : null}
                   </div>
-                  {delivery.status === "dead_letter" ? (
+                  {delivery.status !== "dead_letter" ? null : redrive.kind ===
+                    "permitted" ? (
                     <Button
                       type="button"
                       variant="secondary"
@@ -245,7 +266,11 @@ export function DeliveriesTabPanel(
                       <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Redrive</span>
                     </Button>
-                  ) : null}
+                  ) : redrive.explanation === null ? null : (
+                    <p className="text-xs text-ink-muted">
+                      {redrive.explanation}
+                    </p>
+                  )}
                 </li>
               );
             })}

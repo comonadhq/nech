@@ -1,5 +1,6 @@
 import { ProjectAgentConnectPanel } from "../src/components/conversations/project-agent-connect-panel";
 import { describe, expect, spyOn, test } from "bun:test";
+import { STILL_READING } from "./still-reading";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
@@ -667,6 +668,8 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     const memberHtml = wrap(
       React.createElement(MemberConnectionsClient, {
         workspaceSlug: "team",
+        viewerParticipantId: OWNER_ID,
+        people: [],
         initialConnections: [sampleConnection],
         channels,
         apiOrigin: "https://api.nech.ai",
@@ -698,6 +701,8 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     const adminHtml = wrap(
       React.createElement(ConnectionsAdminClient, {
         workspaceSlug: "team",
+        viewerParticipantId: OWNER_ID,
+        people: [],
         initialConnections: [sampleConnection],
         channels,
         apiOrigin: "https://api.nech.ai",
@@ -1002,6 +1007,8 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
           { client: queryClient },
           React.createElement(ConnectionsAdminClient, {
             workspaceSlug: "team",
+            viewerParticipantId: OWNER_ID,
+            people: [],
             initialConnections: [
               {
                 connectionId: CONN_ID,
@@ -1037,6 +1044,8 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
           { client: new QueryClient() },
           React.createElement(ConnectionsAdminClient, {
             workspaceSlug: "team",
+            viewerParticipantId: OWNER_ID,
+            people: [],
             initialConnections: [
               {
                 connectionId: CONN_ID,
@@ -1072,6 +1081,8 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
           { client: new QueryClient() },
           React.createElement(ConnectionsAdminClient, {
             workspaceSlug: "team",
+            viewerParticipantId: OWNER_ID,
+            people: [],
             initialConnections: [
               {
                 connectionId: CONN_ID,
@@ -1187,16 +1198,26 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
   test("F4b regression: keeps createdGuide visible while new connection list is still refetching and dismisses on revocation", async () => {
     const { shouldDismissCreatedGuide } =
       await import("../src/lib/agent-onboarding-model");
-    expect(shouldDismissCreatedGuide(CONN_ID, [])).toBe(false);
+    const viewer = { participantId: OWNER_ID, role: "member" } as const;
+    const created = {
+      connectionId: CONN_ID,
+      participantKind: "agent",
+      ownerParticipantId: OWNER_ID,
+    } as const;
+    expect(shouldDismissCreatedGuide(CONN_ID, [], viewer)).toBe(false);
     expect(
-      shouldDismissCreatedGuide(CONN_ID, [
-        { connectionId: CONN_ID, status: "active" },
-      ]),
+      shouldDismissCreatedGuide(
+        CONN_ID,
+        [{ ...created, status: "active" }],
+        viewer,
+      ),
     ).toBe(false);
     expect(
-      shouldDismissCreatedGuide(CONN_ID, [
-        { connectionId: CONN_ID, status: "revoked" },
-      ]),
+      shouldDismissCreatedGuide(
+        CONN_ID,
+        [{ ...created, status: "revoked" }],
+        viewer,
+      ),
     ).toBe(true);
     const viewSource = readFileSync(
       resolve(
@@ -1945,6 +1966,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
           },
         },
         React.createElement(MessageFeed, {
+          reading: STILL_READING,
           workspaceSlug: "team",
           view,
           activeLabel: "#general",
@@ -1993,6 +2015,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
 
     const editableCardHtml = renderToStaticMarkup(
       React.createElement(ConnectionDestinationCard, {
+        canGiveAccess: true,
         connection: {
           connectionId: CONN_ID,
           workspaceId: WS_ID,
@@ -2033,6 +2056,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
 
     const lockedCardHtml = renderToStaticMarkup(
       React.createElement(ConnectionDestinationCard, {
+        canGiveAccess: true,
         connection: {
           connectionId: CONN_ID,
           workspaceId: WS_ID,
