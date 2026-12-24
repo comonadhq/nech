@@ -27,7 +27,7 @@ export function dayOfMonth(date: IsoDate): number {
   return new Date(atMidnight(date)).getUTCDate();
 }
 
-export interface PageDate {
+interface PageDate {
   readonly label: "Published" | "Last checked" | "Last change" | "Last updated";
   readonly date: IsoDate;
 }

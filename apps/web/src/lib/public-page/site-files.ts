@@ -25,7 +25,7 @@ import {
 } from "./page-markdown";
 import { plainText, readDocument } from "./read";
 
-export interface MarkdownFile {
+interface MarkdownFile {
   readonly body: string;
   readonly canonical: string;
 }

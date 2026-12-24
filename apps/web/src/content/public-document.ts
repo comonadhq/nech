@@ -41,7 +41,7 @@ export interface ParameterSchema {
   readonly maxLength?: number;
 }
 
-export interface RouteParameter {
+interface RouteParameter {
   readonly name: string;
   readonly in: string;
   readonly required: boolean;

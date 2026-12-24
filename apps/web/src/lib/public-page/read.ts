@@ -72,7 +72,7 @@ export interface ReadRow {
   readonly facts: readonly Line[];
 }
 
-export type ReadStep = Heading &
+type ReadStep = Heading &
   Pick<AgentGuideStep, "codeSample"> & { readonly body: Line };
 
 export interface ReadSource {

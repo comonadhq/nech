@@ -1,4 +1,4 @@
-export interface SectionPlace {
+interface SectionPlace {
   readonly id: string;
   readonly top: number;
 }

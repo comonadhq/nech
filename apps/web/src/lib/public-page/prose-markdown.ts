@@ -6,7 +6,7 @@ import {
   type ProseBlock,
 } from "./read";
 
-export type AddressOf = (target: LinkTarget) => string;
+type AddressOf = (target: LinkTarget) => string;
 
 const ALWAYS = /[\\`*]|<(?=[a-z/!?])/gi;
 const EDGE_UNDERSCORE = /(?<![a-z0-9])_|_(?![a-z0-9])/gi;

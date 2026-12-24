@@ -148,12 +148,7 @@ function Steps({ agent, steps }: Extract<Part, { readonly kind: "steps" }>) {
               <p className="mb-0">
                 <InlineText nodes={body} />
               </p>
-              {codeSample === undefined ? null : (
-                <DocsCode
-                  {...codeSample}
-                  testId={`guide-step-${index + 1}-code`}
-                />
-              )}
+              {codeSample === undefined ? null : <DocsCode {...codeSample} />}
             </div>
           </li>
         ))}

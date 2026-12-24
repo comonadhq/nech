@@ -95,7 +95,7 @@ function rangeOf(least: number | undefined, most: number | undefined): string {
   return most === undefined ? "" : ` up to ${most}`;
 }
 
-export function typeText(schema: ParameterSchema): string {
+function typeText(schema: ParameterSchema): string {
   const { type, format, pattern, minimum, maximum } = schema;
   if (schema.enum !== undefined) return `one of ${schema.enum.join(", ")}`;
   if (schema.items !== undefined) return `list: ${typeText(schema.items)}`;
