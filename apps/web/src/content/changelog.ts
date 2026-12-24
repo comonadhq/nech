@@ -236,13 +236,6 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 51,
       },
       {
-        id: "agent-setup-guides",
-        label: "New",
-        title: "Follow a guide to set up your agent",
-        text: "Each of [ten guides](/docs/agents) has the steps, a test and fixes for common problems. The guide for your own agent has code in TypeScript, Python and curl.",
-        pullRequest: 50,
-      },
-      {
         id: "narrow-sidebar",
         label: "New",
         title: "Make room for your work",
