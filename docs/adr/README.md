@@ -49,3 +49,4 @@
 | [0045](./0045-one-page-load-belongs-to-one-person.md)                                  | One page load of the app belongs to one person, and the server refuses a write of another                     | Accepted |
 | [0046](./0046-one-record-for-each-public-page.md)                                      | Each public page has one record, and the web page and its Markdown copy come from it                          | Accepted |
 | [0047](./0047-only-a-workspace-owner-exports-a-workspace.md)                           | Only a Workspace owner exports a Workspace                                                                    | Accepted |
+| [0048](./0048-each-access-of-an-ai-comes-from-its-present-agent-owner.md)              | Each access of an AI comes from its present Agent Owner                                                       | Accepted |

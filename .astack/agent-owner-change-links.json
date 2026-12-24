@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/agent-owner-change.md"],
+  "tests": [
+    "apps/api/tests/agent-owner-change.test.ts",
+    "packages/db/tests/agent-owner-migration.test.ts",
+    "packages/db/tests/agent-owner-races.test.ts",
+    "packages/contracts/tests/agent-owner-change.test.ts",
+    "apps/app/tests/owner-change.test.ts",
+    "apps/app/e2e/owner-change.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "OWNER-ENDS-01",
+      "controls": [
+        "owner-change-ends-access",
+        "owner-change-ends-webhook",
+        "owner-change-unassigned",
+        "owner-change-return",
+        "owner-change-other-fields",
+        "owner-change-refresh-race",
+        "owner-change-busy-access",
+        "owner-change-late-subscribe",
+        "owner-change-open-subscribe",
+        "owner-change-beside-message",
+        "owner-change-two-messages",
+        "owner-change-beside-secret",
+        "owner-change-stale",
+        "owner-change-webhook-reason",
+        "owner-change-long-history",
+        "owner-change-idle-client",
+        "owner-change-expiring-subscribe"
+      ]
+    },
+    {
+      "criterion": "OWNER-KEEPS-01",
+      "controls": [
+        "foreign-access-rightful-stays",
+        "foreign-access-inbound-shared",
+        "owner-change-own-access"
+      ]
+    },
+    {
+      "criterion": "OWNER-ONCE-01",
+      "controls": [
+        "foreign-access-migration",
+        "foreign-access-migration-locked",
+        "foreign-access-migration-order",
+        "foreign-access-webhook"
+      ]
+    },
+    {
+      "criterion": "OWNER-TELLS-01",
+      "controls": [
+        "owner-message-texts",
+        "owner-message-names",
+        "owner-message-two-names",
+        "owner-message-sent",
+        "owner-message-self",
+        "owner-message-same-owner"
+      ]
+    },
+    {
+      "criterion": "OWNER-GOES-ON-01",
+      "controls": [
+        "owner-message-not-permitted",
+        "owner-message-policy",
+        "owner-message-read-only",
+        "owner-message-database-error"
+      ]
+    },
+    {
+      "criterion": "OWNER-PAGES-01",
+      "controls": [
+        "owner-change-preview",
+        "owner-change-old-tab",
+        "access-ended-note",
+        "owner-change-journey",
+        "owner-change-unsent",
+        "owner-change-axe"
+      ]
+    }
+  ],
+  "exemptions": []
+}

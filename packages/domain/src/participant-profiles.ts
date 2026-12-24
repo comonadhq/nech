@@ -1,5 +1,6 @@
 import type { QuotaExceeded } from "./billing";
 import {
+  type OutboxId,
   parseParticipantId,
   type ParticipantId,
   type ParticipantScope,
@@ -404,6 +405,18 @@ export const AdminUpdateParticipantProfileInputSchema = Schema.Struct({
 
 export const AdminUpdateParticipantProfileResponseSchema = Schema.Struct({
   participant: ParticipantProfileSchema,
+  ownerChange: Schema.optionalKey(
+    Schema.Struct({
+      effect: Schema.String,
+      messages: Schema.Array(
+        Schema.Struct({
+          recipientParticipantId: UuidStringSchema,
+          text: Schema.String,
+          sent: Schema.Boolean,
+        }),
+      ),
+    }),
+  ),
 });
 
 export type ParticipantProfileWire = Schema.Schema.Type<
@@ -508,6 +521,20 @@ export interface ParticipantProfileSnapshot {
   readonly profileRevision: number;
   readonly active: boolean;
   readonly primaryProvider?: string | null | undefined;
+}
+
+export interface OwnerMessageSnapshot {
+  readonly recipientParticipantId: ParticipantId;
+  readonly text: string;
+  readonly sent: boolean;
+  readonly outboxId: OutboxId | null;
+}
+
+export interface AdminUpdatedParticipantSnapshot extends ParticipantProfileSnapshot {
+  readonly ownerChange?: {
+    readonly effect: string;
+    readonly messages: readonly OwnerMessageSnapshot[];
+  };
 }
 
 export interface SelfProfileSnapshot {

@@ -142,7 +142,7 @@ export async function submitProfilePatch(params: {
   readonly self: boolean;
   readonly participantId: string;
   readonly patch: AgentProfilePatchPayload;
-}): Promise<AgentWriteOutcome<GetParticipantResponseDto>> {
+}): Promise<AgentWriteOutcome<model.SavedProfileResponse>> {
   const target = params.self ? "me" : encodeURIComponent(params.participantId);
   const path = `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/participants/${target}`;
   let res: Response;
@@ -182,7 +182,7 @@ export async function submitProfilePatch(params: {
       message: failure?.message ?? "Unable to save changes.",
     };
   }
-  const parsed = model.parseGetParticipantResponse(raw);
+  const parsed = model.parseSavedProfileResponse(raw);
   if (parsed === undefined) {
     return { ok: false, status: null, message: "Invalid workspace receipt." };
   }

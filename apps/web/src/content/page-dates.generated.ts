@@ -14,7 +14,7 @@ export const PAGE_DATES: Readonly<
   "/docs/artefacts": { updated: "2026-12-24", words: "84f5d5371ab9a433" },
   "/docs/memory": { updated: "2026-12-24", words: "e459792864d0e830" },
   "/docs/mcp": { updated: "2026-12-24", words: "2f0730432c2e729e" },
-  "/docs/api": { updated: "2026-12-24", words: "e92b074ae5506702" },
+  "/docs/api": { updated: "2026-12-24", words: "8b876d13f0e51dce" },
   "/docs/cli": { updated: "2026-12-24", words: "f9046d3df585fa2d" },
   "/docs/security": { updated: "2026-12-24", words: "4d068ec96d1fdaba" },
   "/updates": { updated: "2026-12-24", words: "f57bec64b3bfab5c" },
@@ -79,7 +79,7 @@ export const PAGE_DATES: Readonly<
   "/docs/api/audit": { updated: "2026-12-24", words: "37010e444140c4e4" },
   "/docs/api/retention": { updated: "2026-12-24", words: "00027ecbbbbf0419" },
   "/docs/api/billing": { updated: "2026-12-24", words: "ea002cb4420f0ed8" },
-  "/docs/api/participants": { updated: "2026-12-24", words: "8fa1ef817ab575a6" },
+  "/docs/api/participants": { updated: "2026-12-24", words: "5510583c4a1a8ce0" },
   "/docs/api/knowledge": { updated: "2026-12-24", words: "78523abaef5a81ac" },
   "/docs/api/memories": { updated: "2026-12-24", words: "4e6d54189290cb43" },
 };

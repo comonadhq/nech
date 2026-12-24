@@ -2,6 +2,7 @@ import {
   canActAsParticipant,
   type AccessCaller,
   type ConnectionSummaryDto,
+  type CredentialSummaryDto,
   type WorkspaceShellParticipantDto,
 } from "@nech/contracts";
 
@@ -63,4 +64,42 @@ export function resolveRedriveAccess(
         ? "Nobody can send it again until this AI has an owner."
         : "Only the owner of this AI can send it again.",
   };
+}
+
+const ENDED_ACCESS: Readonly<Record<string, string>> = {
+  agent_owner_changed:
+    "The access of this AI ended when its owner changed. The owner must connect it again.",
+  made_by_different_person:
+    "An access of this AI ended, because a different person made it. Only the owner of an AI can give it access. If the AI stopped, the owner must connect it again.",
+};
+
+export function describeEndedAccess(
+  connection: ConnectionSummaryDto,
+  credentials: readonly CredentialSummaryDto[],
+  nowMs: number,
+): string | null {
+  if (connection.status !== "active") return null;
+  const webhookEnded = ENDED_ACCESS[connection.revokeReason ?? ""];
+  if (webhookEnded !== undefined) return webhookEnded;
+
+  const ended = credentials
+    .filter(
+      ({ revokeReason }) => ENDED_ACCESS[revokeReason ?? ""] !== undefined,
+    )
+    .toSorted((a, b) => timeOf(b.revokedAt) - timeOf(a.revokedAt))[0];
+  if (ended === undefined) return null;
+  const worksAgain =
+    (connection.destinationUrl !== null &&
+      connection.activeOutboundSecretCount > 0) ||
+    credentials.some(
+      ({ createdAt, expiresAt, revokedAt }) =>
+        timeOf(createdAt) > timeOf(ended.revokedAt) ||
+        (revokedAt === null &&
+          (expiresAt === null || timeOf(expiresAt) > nowMs)),
+    );
+  return worksAgain ? null : (ENDED_ACCESS[ended.revokeReason ?? ""] ?? null);
+}
+
+function timeOf(instant: string | null): number {
+  return instant === null ? 0 : Date.parse(instant);
 }

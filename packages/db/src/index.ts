@@ -558,7 +558,6 @@ export {
 export {
   adminUpdateParticipantProfile,
   renameAgentInTx,
-  adminUpdateParticipantProfileInTx,
   DEFAULT_PARTICIPANT_DISCOVERY_LIMIT,
   findAgents,
   findAgentsInTx,
@@ -587,6 +586,10 @@ export {
   type ParticipantRoleRecord,
   type ProfilePatchInputRecord,
 } from "./participants";
+export {
+  adminUpdateParticipantInTx,
+  type AdminUpdatedParticipantRecord,
+} from "./agent-owner-change";
 export {
   answerKnowledgeRequest,
   answerKnowledgeRequestInTx,

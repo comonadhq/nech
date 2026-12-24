@@ -5754,6 +5754,14 @@ export interface AdminUpdateParticipantProfileInputDto {
 }
 
 export interface AdminUpdateParticipantProfileResponseDto {
+  readonly ownerChange?: {
+    readonly effect: string;
+    readonly messages: readonly ({
+      readonly recipientParticipantId: string;
+      readonly sent: boolean;
+      readonly text: string;
+    })[];
+  };
   readonly participant: {
     readonly active: boolean;
     readonly capabilities: readonly (string)[];

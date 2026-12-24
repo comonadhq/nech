@@ -636,6 +636,7 @@ import {
   type MemorySearchResponse,
   type MemoryWriteResponse,
   type MemoryWriteResult,
+  type AdminUpdatedParticipantSnapshot,
   type ParticipantProfileSnapshot,
   type SelfProfileSnapshot,
   type PayloadTooLarge,
@@ -4715,10 +4716,24 @@ export function decodeAdminUpdateParticipantProfileInput(
 }
 
 export function encodeAdminUpdateParticipantProfile(
-  snapshot: ParticipantProfileSnapshot,
+  snapshot: AdminUpdatedParticipantSnapshot,
 ): Effect.Effect<AdminUpdateParticipantProfileResponse, OutputEncodingFailure> {
   return adminUpdateParticipantProfileContract.encodeOutput({
     participant: toParticipantProfileWireRecord(snapshot),
+    ...(snapshot.ownerChange === undefined
+      ? {}
+      : {
+          ownerChange: {
+            effect: snapshot.ownerChange.effect,
+            messages: snapshot.ownerChange.messages.map(
+              ({ recipientParticipantId, text, sent }) => ({
+                recipientParticipantId,
+                text,
+                sent,
+              }),
+            ),
+          },
+        }),
   });
 }
 

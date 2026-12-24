@@ -1286,7 +1286,9 @@ export function extractFunctionSpecs(
 }
 
 function normalizeTriggerDef(rawDef: string): string {
-  const collapsed = normalizeSqlOutsideStrings(rawDef, { lowercase: true });
+  const collapsed = normalizeSqlOutsideStrings(rawDef, {
+    lowercase: true,
+  }).replace(/^create or replace trigger /, "create trigger ");
   return collapsed.replace(
     /^(create trigger [a-z_][a-z0-9_]* (?:before|after|instead of) )(.+?)( on [a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*\b)/,
     (_full, prefix: string, events: string, suffix: string) => {
@@ -1305,7 +1307,7 @@ function extractTriggerSpecsFromStatements(
 ): ReadonlyMap<string, TriggerSpec> {
   const specs = new Map<string, TriggerSpec>();
   const triggerPattern =
-    /^create\s+(?:constraint\s+)?trigger\s+([a-z_][a-z0-9_]*)\s+(?:before|after|instead\s+of)\s+[\s\S]+?\s+on\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\b/i;
+    /^create\s+(?:or\s+replace\s+)?(?:constraint\s+)?trigger\s+([a-z_][a-z0-9_]*)\s+(?:before|after|instead\s+of)\s+[\s\S]+?\s+on\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\b/i;
 
   for (const stmt of statements) {
     const match = triggerPattern.exec(stmt);

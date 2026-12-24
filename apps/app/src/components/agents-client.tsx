@@ -23,6 +23,7 @@ import { UUID_PATTERN } from "../lib/return-url";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import { AiSetupDialog } from "./ai-setup/ai-setup-dialog";
 import { AgentProfileCard } from "./agents/agent-profile-card";
+import { describeUnsentOwnerMessages } from "./agents/agents-model";
 import { KnowledgeSources } from "./agents/knowledge-sources";
 import { PeopleDirectory } from "./agents/people-directory";
 import { useAgentsData } from "./agents/use-agents-data";
@@ -196,11 +197,20 @@ export function AgentsClient({
         <AgentProfileCard
           view={view}
           profile={data.profile}
+          original={data.original}
           editing={data.editing}
           self={data.self}
           asking={data.asking}
           profileError={data.profileError}
           writeError={data.writeError}
+          writeNotice={
+            data.unsentOwnerMessages === null
+              ? ""
+              : describeUnsentOwnerMessages(
+                  data.unsentOwnerMessages,
+                  view.participants,
+                )
+          }
           writeBusy={data.writeBusy}
           onStartEdit={data.startEdit}
           onChangeEditing={data.setEditing}

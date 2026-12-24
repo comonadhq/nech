@@ -9,6 +9,7 @@ import {
 import { Alert, AlertDescription } from "@nech/ui";
 import type * as React from "react";
 import {
+  describeEndedAccess,
   resolveConnectionAccess,
   type ConnectionPerson,
 } from "../../lib/connection-access-model";
@@ -48,6 +49,9 @@ export function SelectedConnectionPanel({
 }: SelectedConnectionPanelProps): React.JSX.Element {
   const access = resolveConnectionAccess(viewer, connection, people);
   const canGiveAccess = access.kind === "permitted";
+  const endedAccess = admin.loadingCredentials
+    ? null
+    : describeEndedAccess(connection, admin.credentials, Date.now());
   const presetSlug =
     connection.participantKind === "agent" && connection.status === "active"
       ? isAgentPresetSlug(connection.provider)
@@ -60,6 +64,11 @@ export function SelectedConnectionPanel({
       {access.kind === "refused" && connection.status === "active" ? (
         <Alert tone="info" data-testid="connection-access-note">
           <AlertDescription>{access.explanation}</AlertDescription>
+        </Alert>
+      ) : null}
+      {endedAccess !== null ? (
+        <Alert tone="warning" data-testid="connection-ended-note">
+          <AlertDescription>{endedAccess}</AlertDescription>
         </Alert>
       ) : null}
       {onboarding.createdGuide === null &&
