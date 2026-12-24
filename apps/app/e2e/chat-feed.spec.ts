@@ -544,6 +544,32 @@ test("[control:b04-e2e-return-early] a person who leaves before the position is 
   await expect(page.getByTestId("feed-new-line")).toHaveCount(1);
 });
 
+test("[control:b04-e2e-return-before-read] a Message that came behind another tab gets the New line, also when its read ends after the return", async ({
+  board,
+  page,
+}) => {
+  const { alice, bob } = board;
+  await seedMessages(board, bob, alice, ["Read before"]);
+  await bob.login(page);
+  await waitForPlace(page);
+  await expect(page.getByTestId("feed-new-line")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Knowledge" }).click();
+  await expect(feedOf(page)).toHaveCount(0);
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/shell?*strict=1*", async (route) => {
+    await gate.promise;
+    await route.continue().catch(() => undefined);
+  });
+  await alice.message("Behind the tab");
+  await expect(page.getByTestId("unread-badge")).toHaveText("1");
+  await page.getByRole("tab", { name: "Threads" }).click();
+  await expect(inFeed(page, "Read before")).toBeInViewport();
+  await expect(inFeed(page, "Behind the tab")).toHaveCount(0);
+  gate.resolve();
+  await expect(inFeed(page, "Behind the tab")).toBeInViewport();
+  await expect(page.getByTestId("feed-new-line")).toHaveCount(1);
+});
+
 test("[control:b04-e2e-failed-refresh] a return with a failed refresh keeps the newer page of the server", async ({
   board,
   page,

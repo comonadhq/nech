@@ -106,6 +106,8 @@ export function useReading({
   unread = EMPTY_UNREAD,
   isFresh,
   isFeedShown,
+  loadedCount,
+  refresh,
   isLive,
   onSignedOut,
 }: {
@@ -117,6 +119,8 @@ export function useReading({
   readonly unread?: UnreadMessages | undefined;
   readonly isFresh: boolean;
   readonly isFeedShown: boolean;
+  readonly loadedCount: number;
+  readonly refresh: () => void;
   readonly isLive: boolean;
   readonly onSignedOut: () => void;
 }): Reading {
@@ -148,8 +152,27 @@ export function useReading({
   );
   const wanted = position.kind === "advance" ? position.sequence : null;
 
+  const [wasFeedShown, setWasFeedShown] = React.useState(isFeedShown);
+  const [returnedAtCount, setReturnedAtCount] = React.useState(-1);
+  if (wasFeedShown !== isFeedShown) {
+    setWasFeedShown(isFeedShown);
+    if (isFeedShown) setReturnedAtCount(loadedCount);
+  }
+  const isCatchingUp = loadedCount <= returnedAtCount;
+  const refreshRef = React.useRef(refresh);
+  refreshRef.current = refresh;
   React.useEffect(() => {
-    const isAway = document.visibilityState === "hidden" || !isFeedShown;
+    if (returnedAtCount >= 0) refreshRef.current();
+  }, [returnedAtCount]);
+
+  const wasCatchingUpRef = React.useRef(false);
+  React.useEffect(() => {
+    const isAway =
+      document.visibilityState === "hidden" ||
+      !isFeedShown ||
+      isCatchingUp ||
+      wasCatchingUpRef.current;
+    wasCatchingUpRef.current = isCatchingUp;
     const reader = isAway
       ? "away"
       : view.isAtEnd && hasOpenedRef.current
@@ -171,7 +194,15 @@ export function useReading({
         reader,
       }),
     );
-  }, [isFeedShown, isFresh, lastReadSequence, seen, unseen, view.isAtEnd]);
+  }, [
+    isCatchingUp,
+    isFeedShown,
+    isFresh,
+    lastReadSequence,
+    seen,
+    unseen,
+    view.isAtEnd,
+  ]);
 
   const reportSeen = React.useCallback((messageIds: readonly string[]) => {
     setSeen((known) => new Set([...known, ...messageIds]));

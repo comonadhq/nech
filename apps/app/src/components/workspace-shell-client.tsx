@@ -399,6 +399,10 @@ export function WorkspaceShellClient({
     unread: view.unread,
     isFresh: isLoadedSinceOpen,
     isFeedShown,
+    loadedCount,
+    refresh: () => {
+      void queryClient.refetchQueries({ queryKey: shellQueryKey, exact: true });
+    },
     isLive: chrome.status === "ready" && chrome.realtimeStatus === "connected",
     onSignedOut: () => {
       memory.clear();
