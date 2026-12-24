@@ -144,7 +144,7 @@ describe("GET /v1/connection-approvals", () => {
     return { ws, owner, bot, conn, own };
   }
 
-  test("[control:b18-own-approvals-only] only the person who approved and still owns the active AI reads the approval", async () => {
+  test("[control:b18-own-approvals-only] another member, an admin and the same person in another Workspace read no approval of this person", async () => {
     const f = await base();
     const member = await human(f.ws, "member");
     const adminUser = await human(f.ws, "admin");
@@ -162,7 +162,10 @@ describe("GET /v1/connection-approvals", () => {
     expect(await names(f.ws, member.user)).toEqual([]);
     expect(await names(f.ws, adminUser.user)).toEqual([]);
     expect(await names(otherWs, f.owner.user)).toEqual([]);
+  });
 
+  test("[control:b18-approvals-no-token] a token of an AI cannot read the approvals of its owner", async () => {
+    const f = await base();
     const issued = await app.request("/v1/connection-credentials", {
       method: "POST",
       headers: humanHeaders(f.ws, f.owner.user),
@@ -184,7 +187,9 @@ describe("GET /v1/connection-approvals", () => {
     expect(await machine.json()).toMatchObject({
       error: { code: "FORBIDDEN" },
     });
+  });
 
+  test("[control:b18-approvals-current-owner] a new owner, a revoked connection and a revoked AI end the access to an approval", async () => {
     const transferred = await base();
     const heir = await human(transferred.ws, "member");
     await admin`update public.participants set owner_participant_id = ${heir.id} where id = ${transferred.bot}`;
