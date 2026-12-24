@@ -16,11 +16,15 @@ import { WaysIn } from "../../components/marketing/ways-in";
 import { HomeFaq, WhatIsNech } from "../../components/marketing/what-is-nech";
 import { SiteFooter } from "../../components/site-footer";
 import { HOME_TITLE, homeJsonLd } from "../../lib/entity-copy";
+import { markdownPath } from "../../lib/public-page/page-markdown";
 
 export const metadata: Metadata = {
   title: { absolute: HOME_TITLE },
   description: NECH_PRODUCT_DESCRIPTION,
-  alternates: { canonical: "/" },
+  alternates: {
+    canonical: "/",
+    types: { "text/markdown": markdownPath("/") },
+  },
   openGraph: { ...shareOpenGraph("home"), title: HOME_TITLE, url: "/" },
 };
 

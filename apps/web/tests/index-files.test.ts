@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import * as home from "../src/app/(marketing)/page";
 import * as feed from "../src/app/feed.xml/route";
 import * as llmsFull from "../src/app/llms-full.txt/route";
 import * as llms from "../src/app/llms.txt/route";
@@ -230,6 +231,13 @@ describe("[control:public-feed] feed.xml", () => {
 });
 
 describe("[control:public-head-links] links in the head", () => {
+  test("[control:public-head-links] the home page links its Markdown copy", () => {
+    expect(home.metadata.alternates).toEqual({
+      canonical: "/",
+      types: { "text/markdown": "/index.md" },
+    });
+  });
+
   test("[control:public-head-links] only the updates hub and the changelog link the feed", () => {
     const feedLinkOf = (path: PublicPath) =>
       pageMetadata(path).alternates?.types?.["application/atom+xml"];
