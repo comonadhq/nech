@@ -74,15 +74,23 @@ export function ReportDetail({
     ({ message }) => message.status !== "deleted",
   );
   const root = messages[0]?.message;
-  const isListCurrent =
-    newest === undefined ||
-    Date.parse(newest.message.postedAt) <= Date.parse(report.newestAt);
-  const need = isListCurrent ? report.need : null;
-  const nextSource = !thread.isComplete
-    ? undefined
-    : need === null
-      ? latest
-      : newest;
+  const newestThreadMs =
+    newest === undefined ? null : Date.parse(newest.message.postedAt);
+  const newestListMs = Date.parse(report.newestAt);
+  const isThreadNewer =
+    newestThreadMs !== null && newestThreadMs > newestListMs;
+  const isListNewer = newestThreadMs !== null && newestThreadMs < newestListMs;
+  const { refresh: refreshThread } = thread;
+  React.useEffect(() => {
+    if (isListNewer) void refreshThread();
+  }, [isListNewer, newestListMs, refreshThread]);
+  const need = isThreadNewer ? null : report.need;
+  const nextSource =
+    !thread.isComplete || isListNewer
+      ? undefined
+      : need === null
+        ? latest
+        : newest;
   const nextContent =
     nextSource === undefined ? null : readAgentReport(nextSource.documents);
   const content =
@@ -254,7 +262,12 @@ export function ReportDetail({
                     />
                   )}
                   <dl className="divide-y divide-edge">
-                    {content.facts.map((fact, index) => (
+                    {[
+                      ...content.facts,
+                      ...(nextSource !== latest && content.nextAction !== null
+                        ? [content.nextAction]
+                        : []),
+                    ].map((fact, index) => (
                       <div
                         key={`${fact.label}-${index}`}
                         className="grid gap-1 py-2 sm:grid-cols-[9rem_1fr] sm:gap-4"
