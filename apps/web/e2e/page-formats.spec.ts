@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readSitemapPaths } from "./support/landing";
 
 const ADDRESSES = [
   ["/terms", 200],
@@ -23,3 +24,21 @@ for (const [address, status] of ADDRESSES)
       ]);
     }
   });
+
+test("[control:public-accept] each page of the sitemap answers 200 as HTML and as Markdown", async ({
+  page,
+}) => {
+  const wrong: string[] = [];
+  const paths = await readSitemapPaths(page);
+  for (const path of paths)
+    for (const format of ["text/html", "text/markdown"]) {
+      const answer = await page.request.get(path, {
+        headers: { accept: format },
+      });
+      const type = answer.headers()["content-type"] ?? "no type";
+      if (answer.status() !== 200 || !type.startsWith(format))
+        wrong.push(`${path} for ${format}: ${answer.status()} ${type}`);
+    }
+  expect(paths).toContain("/docs/api/messages");
+  expect(wrong).toEqual([]);
+});
