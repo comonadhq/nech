@@ -51,7 +51,10 @@ describe("[control:public-one-record] the data that a page gives to a search eng
       const html = await viewHtml(path);
       const title = pageText(found(html, /<h1[^>]*>(.*?)<\/h1>/s));
       const facts = found(html, /<ul class="page-facts">(.*?)<\/ul>/s);
-      const shownDate = `${found(facts, /<time datetime="([^"]+)"/i)}T00:00:00Z`;
+      const shownDate = (label: string) => {
+        const day = new RegExp(`${label}: <time datetime="([^"]+)"`, "i");
+        return `${found(facts.replaceAll("<!-- -->", ""), day)}T00:00:00Z`;
+      };
       const url = `${WEBSITE}${path}`;
       expect(structuredData(html)).toEqual([
         {
@@ -64,10 +67,13 @@ describe("[control:public-one-record] the data that a page gives to a search eng
               headline: title,
               description: pageMetadata(path).description,
               url,
-              dateModified: shownDate,
+              dateModified:
+                path === "/changelog" || path.startsWith("/updates/")
+                  ? `${publicPage(path).updated}T00:00:00Z`
+                  : shownDate("Last updated"),
               ...(path.startsWith("/updates/")
                 ? {
-                    datePublished: shownDate,
+                    datePublished: shownDate("Published"),
                     author: {
                       "@type": "Person",
                       name: pageText(

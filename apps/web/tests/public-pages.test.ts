@@ -337,9 +337,13 @@ describe("[control:public-one-record] one record for each address", () => {
 
 describe("[control:public-one-record] outputs of one record", () => {
   test("[control:public-record-outputs] each address has one title, description and date in each output", () => {
+    const inSitemap = new Map(
+      sitemap().map(({ url, lastModified }) => [url, lastModified]),
+    );
     for (const path of PUBLIC_PATHS) {
       const { document, updated } = publicPage(path);
       const url = `https://nech.ai${path}`;
+      expect(inSitemap.get(url)).toBe(updated);
       expect(pageMetadata(path)).toMatchObject({
         title: { absolute: document.metaTitle },
         description: document.description,
@@ -354,7 +358,7 @@ describe("[control:public-one-record] outputs of one record", () => {
         name: document.title,
         description: document.description,
         url,
-        dateModified: `${document.family === "comparison" ? document.checked : updated}T00:00:00Z`,
+        dateModified: `${updated}T00:00:00Z`,
       });
       expect(trail).toMatchObject({
         itemListElement: crumbsOf(path).map(({ name, href }, index) => ({

@@ -220,7 +220,11 @@ describe("[control:public-one-record] one record fills the frame", () => {
   test.each<[PublicPath, string, readonly string[]]>([
     ["/terms", "display", ["Last updated: 2 January 2027"]],
     ["/docs/security", "long", ["Last updated: 2 January 2027"]],
-    ["/compare/slack", "long", ["Last checked: 23 December 2026"]],
+    [
+      "/compare/slack",
+      "long",
+      ["Last checked: 23 December 2026", "Last updated: 2 January 2027"],
+    ],
     [
       "/docs/agents/claude",
       "long",

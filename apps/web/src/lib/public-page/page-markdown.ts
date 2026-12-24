@@ -10,7 +10,7 @@ import { PUBLIC_PATHS } from "../../content/registry";
 import { NOTES_AUTHOR } from "../../content/updates";
 import { recipeSamples, SELF_MADE_RECIPE_GROUPS } from "../agent-guides";
 import { SOURCE_URL } from "../links";
-import { longDate, pageDate } from "./dates";
+import { longDate, pageDates } from "./dates";
 import type { PublicPage } from "./page";
 import type { PageEntry } from "./page-entry";
 import { codeFence, writeInline, writeProse } from "./prose-markdown";
@@ -251,8 +251,9 @@ export function readingMinutes(
 }
 
 function dateLine(document: PublicDocument, updated: IsoDate): string {
-  const { label, date } = pageDate(document, updated);
-  const line = `${label}: ${longDate(date)}`;
+  const line = pageDates(document, updated)
+    .map(({ label, date }) => `${label}: ${longDate(date)}`)
+    .join(". ");
   return document.family === "post"
     ? `By [${NOTES_AUTHOR.name}](${markdownAddress(NOTES_AUTHOR.path)}), ${NOTES_AUTHOR.role}. ${line}. Topic: ${document.topic}`
     : line;

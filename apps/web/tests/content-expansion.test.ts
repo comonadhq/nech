@@ -396,7 +396,10 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
         HitlPost,
         `<li>Published: ${day}</li><li>4-minute read</li><li><a href="/about">Alex Vakhitov</a>, Founder</li><li>Topic: <a href="/updates#topic-oversight">Oversight</a></li>`,
       ],
-      [CompareSlack, `<li>Last checked: ${day}</li>`],
+      [
+        CompareSlack,
+        `<li>Last checked: ${day}</li><li>Last updated: ${dayAfter}</li>`,
+      ],
       [CompareHub, `<li>Last updated: ${dayAfter}</li>`],
       [Terms, `<li>Last updated: ${day}</li>`],
     ] as const)

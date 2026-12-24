@@ -27,14 +27,20 @@ function newestChange({ blocks }: PublicDocument): IsoDate | undefined {
     .at(-1);
 }
 
-export function pageDate(document: PublicDocument, updated: IsoDate): PageDate {
+export function pageDates(
+  document: PublicDocument,
+  updated: IsoDate,
+): readonly PageDate[] {
+  const lastUpdated = { label: "Last updated", date: updated } as const;
   switch (document.family) {
     case "post":
-      return { label: "Published", date: document.published };
+      return [{ label: "Published", date: document.published }];
     case "comparison":
-      return { label: "Last checked", date: document.checked };
+      return [{ label: "Last checked", date: document.checked }, lastUpdated];
     case "changelog":
-      return { label: "Last change", date: newestChange(document) ?? updated };
+      return [
+        { label: "Last change", date: newestChange(document) ?? updated },
+      ];
     case "home":
     case "about":
     case "support":
@@ -43,7 +49,7 @@ export function pageDate(document: PublicDocument, updated: IsoDate): PageDate {
     case "docs":
     case "guide":
     case "reference":
-      return { label: "Last updated", date: updated };
+      return [lastUpdated];
     default:
       return document satisfies never;
   }

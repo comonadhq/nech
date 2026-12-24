@@ -7,7 +7,7 @@ import type {
   PublicDocument,
 } from "../src/content/public-document";
 import { publicDocument } from "../src/content/registry";
-import { pageDate } from "../src/lib/public-page/dates";
+import { pageDates } from "../src/lib/public-page/dates";
 import { MERGED_PULL_REQUESTS } from "./merged-pull-requests";
 import { pageText } from "./page-text";
 import { serverHtml } from "./server-html";
@@ -105,10 +105,9 @@ describe("[control:public-changelog] the changelog for people who use Nech", () 
         },
       ],
     };
-    expect(pageDate(document, "2027-01-02")).toEqual({
-      label: "Last change",
-      date: "2026-12-24",
-    });
+    expect(pageDates(document, "2027-01-02")).toEqual([
+      { label: "Last change", date: "2026-12-24" },
+    ]);
   });
 
   test("the label stands as near to the points as to the text", () => {
