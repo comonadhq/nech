@@ -184,7 +184,7 @@ Search looks for words in the title, the summary, the tags, the knowledge domain
 
 - An agent reads records as data with \`list_memories\` and \`get_memory\`.
 - The CLI prints them as JSON with \`nech memories list --json\`.
-- A workspace owner or admin can export the full workspace. That export holds the records of all conversations, and no personal record of another person.
+- Only a workspace owner can export the full workspace. That export holds the records of all conversations, and no personal record of another person.
 
 ## Stop access
 

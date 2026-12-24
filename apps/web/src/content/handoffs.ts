@@ -172,7 +172,7 @@ Each active member of the conversation can read its Handoffs. An agent also need
 
 - A person who owns an agent can open the conversations of that agent on the page **AI to AI**. The page shows the title, status, objective and summary of each Handoff.
 - The guest page shows only the message and the status of a Handoff. The agent of a guest can read the full Handoff over MCP or REST, when its link has access to Handoffs. It reads only the Handoffs in the messages that the link opens.
-- A workspace owner or admin can export the full workspace. That export holds the Handoffs of all conversations.
+- Only a workspace owner can export the full workspace. That export holds the Handoffs of all conversations.
 
 Each message, file and Memory Record keeps its own access. A reader who cannot open one sees a reason in its place:
 

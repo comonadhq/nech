@@ -42,7 +42,8 @@ Done when. 34 of 34 sitemap addresses answer with Markdown, and 33 of 34 use the
 - In. New docs pages for Handoffs, Artefacts and Memory, from facts that the code proves, and a `/compare` page.
 - In. Copy as Markdown, copy as prompt, `.md` addresses, `Accept: text/markdown`, `llms.txt`, `llms-full.txt`, one feed, JSON-LD, dates and share images.
 - In. One API reference page for each resource group (41 today). `/docs/api` stays as the index.
-- Out. The home page and its animation, except the footer (D19), and the default access of new agents (D22), which has its own PR.
+- Out. The home page and its animation, except the footer (D19) and a few words (D23).
+- Out. The default access of new agents (D22), which has its own PR.
 - Out. The words of the terms and the privacy notice.
 - Out. The portal in `apps/app`, also copy buttons on Artefacts and Handoffs, and the setup prompt and `/start` of B18.
 - Out. The disputed AI Gateway sentence on `/docs/security` (issue #65), the trust pages (issue #32) and a dark theme (`ADR 0037 D1`).
@@ -73,6 +74,7 @@ Done when. 34 of 34 sitemap addresses answer with Markdown, and 33 of 34 use the
 | D20 | rule | The footer, the page data and the replies to waiting list emails use `support@nech.ai` | `alex@comonad.co.uk`, as the landing plan decided | two-way | user R2 | plan |
 | D21 | rule | Alex Vakhitov, Founder, signs the notes. `/about` says "Alex Vakhitov, founder of Nech, writes the update notes." | "Nech team", which no page explains | two-way | user R2 | plan |
 | D22 | rule | New agents get `handoffs:read` and `handoffs:write` by default, in a separate small PR | A docs page that tells each reader to add them | two-way | user R2 | plan |
+| D23 | rule | The home page and three dated notes get true words for the Grok sign-in, the Guest mark, the page "AI to AI" and the guest link. Nothing else on the home page changes. This amends D7, D18 and D19 for these words only | Old words that do not agree with the app | two-way | user R3 | plan |
 
 ## Domain and effects
 
@@ -125,6 +127,7 @@ Proof. `bun run check && bun run test:e2e:ui`
 | 9 | Write the Handoffs, Artefacts and Memory pages | W3 | b | apps/web/src/content/public-paths.ts, apps/web/src/content/registry.ts, apps/web/src/content/handoffs.ts, apps/web/src/content/artefacts.ts, apps/web/src/content/memory.ts, apps/web/src/app/docs/handoffs/, apps/web/src/app/docs/artefacts/, apps/web/src/app/docs/memory/, apps/web/src/components/docs/docs-pages.ts, tests/public-docs-facts.test.ts | D2, D15 | Each limit and status on the pages equals its constant in `packages/domain` | `bun test ./apps/web/tests ./tests` | report |
 | 10 | Draw the share images, and complete the metadata and the JSON-LD | W3 | c | apps/web/src/lib/share-image.tsx, apps/web/src/lib/share-scenes.tsx, packages/contracts/src/share-images.ts, apps/web/src/app/share/, apps/web/src/lib/public-page/page.ts#pageJsonLd | D17 | Each page type has a 1200x630 image, and each page has valid JSON-LD with its own date | `bun test ./apps/web/tests ./apps/app/tests` | report |
 | 11 | Delete the old renderer, and tell IndexNow about changed pages after a deploy | W4 | integrator | apps/web/src/lib/public-page.tsx, apps/web/src/components/agent-guide-view.tsx, apps/web/src/components/project-guide.tsx, tooling/index-now.ts, tooling/release-smoke.ts, .github/workflows/deploy.yml, tests/b24-release-smoke.test.ts, tests/deploy.test.ts | D8, D13 | No file reads a role from text. The smoke test reads one `.md` address and one page with `Accept` | `bun test ./tests ./apps/web/tests` | report |
+| 13 | Correct the old words on the home page and in three notes | W4 | a | apps/web/src/lib/entity-copy.ts, apps/web/src/components/marketing/what-is-nech.tsx, apps/web/src/components/marketing/relay.tsx, apps/web/src/components/marketing/message-row.tsx, apps/web/src/components/marketing/app-preview-rooms.ts, apps/web/src/content/updates.ts, apps/web/tests/old-words.test.ts | D23 | A test compares each word with the app | `bun test ./apps/web/tests` | report |
 | 12 | Add the browser gates, the ADR, the glossary term and the proof | W5 | integrator | apps/web/e2e/, apps/web/playwright.config.ts, .github/workflows/check.yml, tooling/run-web-e2e.ts, docs/adr/0046-one-record-for-each-public-page.md, docs/adr/README.md, docs/runbooks/rollout-rollback.md, CONTEXT.md, .astack/, tests/gates.test.ts | D8, D9, D12 | The sitemap walk passes in Chromium and WebKit at four widths, and the proof is admitted | `bun run check && bun run test:e2e:ui` | report |
 
 ## How each step runs
@@ -179,13 +182,13 @@ Contracts from the spec review. Each row is one named test.
 
 ## Premises
 
-- The proxy on Vercel keeps the HTML and the Markdown of one address apart. Falsifier. After a Markdown request, a normal request to the same address gets Markdown on a preview. The fallback is the `.md` address only.
+- The proxy on Vercel keeps the HTML and the Markdown of one address apart. Falsifier. After a Markdown request, a normal request to the same address gets Markdown on a preview. The fallback is the `.md` address only. The preview of wave 3 gave 474 answers in mixed order, and each one had the correct format.
 - A press can load the control and copy in one gesture in Safari. Falsifier. The WebKit test finds the old clipboard text. The fallback loads the control when the pointer or the focus reaches it.
 - `parseRichText` stays stable for legal text. Falsifier. The digest test of the terms fails after a change for chat.
 
 ## Risks
 
-- Pull requests get no Vercel preview today. One preview by hand is necessary before the merge. Without access, the smoke test after the deploy decides, and `docs/runbooks/rollout-rollback.md` gives the way back.
+- Pull requests get no Vercel preview today. The preview by hand ran after wave 3. The smoke test decides after the deploy, and `docs/runbooks/rollout-rollback.md` gives the way back.
 - The PR is large. The checkpoint pictures and the word digests keep the review small.
 - Other branches that change the API reference or the guides must also run the date tool. It runs in the same script as the reference generator.
 - OpenAI and Anthropic do not document the links that open a chat with a text. The links can stop. Copy stays the main action.

@@ -665,6 +665,16 @@ describe("who can read a document", () => {
     );
   });
 
+  test("only a workspace owner can export the workspace, and each page says so", () => {
+    expect(operationAt("/v1/exports")).toHaveProperty("x-nech-roles", [
+      "owner",
+    ]);
+    for (const path of [HANDOFFS, ARTEFACTS, MEMORY] as const)
+      expect(textOf(path)).toContain(
+        "- Only a workspace owner can export the full workspace.",
+      );
+  });
+
   test("each page names the person who owns an agent, because the view of AI to AI shows all three kinds", () => {
     const { schema } = Schema.decodeUnknownSync(
       Schema.Struct({

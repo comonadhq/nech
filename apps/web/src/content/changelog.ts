@@ -92,6 +92,13 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 99,
       },
       {
+        id: "export-of-a-workspace",
+        label: "Fixed",
+        title: "Only an owner can export a workspace",
+        text: "An export holds private messages, so an admin can no longer make or download one. An admin keeps the other tabs of Activity.",
+        pullRequest: 102,
+      },
+      {
         id: "failed-message",
         label: "Fixed",
         title: "A failed message no longer blocks the chat",

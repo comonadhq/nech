@@ -216,4 +216,9 @@ export const MERGED_PULL_REQUESTS: readonly {
     title:
       "fix(app): refuse a call from a tab of a person who is no longer signed in (#98)",
   },
+  {
+    number: 102,
+    merged: "2026-12-24",
+    title: "fix(db): let only a Workspace owner export a Workspace (#100)",
+  },
 ];
