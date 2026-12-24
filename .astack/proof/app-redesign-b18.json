@@ -1,22 +1,22 @@
 {
   "version": 1,
   "change": "app-redesign-b18",
-  "base": "f2adac7401313d8e1353e609eed8020953ed3703",
+  "base": "bb49374b159f49b2159faf028f0ae7cbb3968f08",
   "scope": [
     {
       "path": ".astack/app-redesign-b18-links.json",
       "obligation": "SETUP-SPOOF-01"
     },
     {
-      "path": ".astack/archive/deploy-smoke-docs-address.json",
+      "path": ".astack/archive/app-redesign-b17.json",
+      "obligation": "SETUP-SPOOF-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b17.json",
       "obligation": "SETUP-SPOOF-01"
     },
     {
       "path": ".astack/proof/app-redesign-b18.json",
-      "obligation": "SETUP-SPOOF-01"
-    },
-    {
-      "path": ".astack/proof/deploy-smoke-docs-address.json",
       "obligation": "SETUP-SPOOF-01"
     },
     {

@@ -330,7 +330,7 @@ describe("PR CI workflow security and pin invariants", () => {
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
     expect(proof.change).toBe("app-redesign-b18");
-    expect(proof.base).toBe("f2adac7401313d8e1353e609eed8020953ed3703");
+    expect(proof.base).toBe("bb49374b159f49b2159faf028f0ae7cbb3968f08");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Communication");
     expect(domain.glossary).toBe("CONTEXT.md");
