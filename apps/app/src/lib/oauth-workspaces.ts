@@ -1,15 +1,15 @@
-import { matchEarlierApproval, type AiSetupClient } from "@nech/contracts";
+import {
+  canActAsParticipant,
+  matchEarlierApproval,
+  type AiSetupClient,
+} from "@nech/contracts";
 import { parseActiveWorkspaceCookie } from "./active-workspace";
 import {
   listConnectionApprovals,
   listConnections,
   listWorkspaces,
 } from "./api-client";
-import {
-  canAllowClientOn,
-  type EarlierAi,
-  type OAuthWorkspaceOption,
-} from "./oauth-consent-model";
+import type { EarlierAi, OAuthWorkspaceOption } from "./oauth-consent-model";
 
 export interface LoadOAuthWorkspacesInput {
   readonly accessToken: string;
@@ -89,7 +89,8 @@ export async function loadOAuthWorkspaces(
               (conn) =>
                 conn.status === "active" &&
                 conn.transport === "mcp" &&
-                canAllowClientOn(ws, conn),
+                conn.participantKind !== "external_contact" &&
+                canActAsParticipant(ws, conn),
             )
           : [],
         earlier,

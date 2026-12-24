@@ -1,3 +1,4 @@
+import { describeAccessRefusal } from "./access-refusal";
 import type { DbFailure } from "./billing";
 import {
   computePkceS256Challenge,
@@ -1096,8 +1097,7 @@ export async function issueOAuthAuthorizationCodeInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason:
-            "Only the owner of an AI can allow a client on it. If this AI has no owner, an owner or admin of the Workspace can set one. Only an owner or admin of the Workspace can allow a client on a service.",
+          reason: describeAccessRefusal("allow a client on it"),
         },
       };
     case "invalid_input":

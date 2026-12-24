@@ -155,6 +155,7 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
       (${contactPartId}::uuid, ${wsId}::uuid, 'external_contact', 'contact', null, 'Guest Contact'),
       (${formerPartId}::uuid, ${wsId}::uuid, 'human', 'member', ${randomUUID()}::uuid, 'Former Member'),
       (${outsiderPartId}::uuid, ${wsId}::uuid, 'human', 'member', ${randomUUID()}::uuid, 'Outsider Peer')`;
+    await admin`update public.participants set owner_participant_id = ${ownerPartId}::uuid where workspace_id = ${wsId}::uuid and id = ${agentAPartId}::uuid`;
 
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider, destination_url) values
       (${connAId}::uuid, ${wsId}::uuid, ${agentAPartId}::uuid, 'mcp', 'chatgpt', null),

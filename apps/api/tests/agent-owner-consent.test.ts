@@ -151,15 +151,18 @@ describe("who can allow a client on an AI", () => {
   };
 
   const TARGETS = {
-    "an existing Connection": (ai: Ai) => ({
-      mode: "existing",
-      connectionId: ai.connectionId,
-    }),
-    "a new Connection on the same AI": (ai: Ai) => ({
-      mode: "existing-participant",
-      participantId: ai.participantId,
-      provider: "codex",
-    }),
+    "an existing Connection": {
+      refusedAction: "allow a client on it",
+      select: (ai: Ai) => ({ mode: "existing", connectionId: ai.connectionId }),
+    },
+    "a new Connection on the same AI": {
+      refusedAction: "add a Connection to it",
+      select: (ai: Ai) => ({
+        mode: "existing-participant",
+        participantId: ai.participantId,
+        provider: "codex",
+      }),
+    },
   } as const;
   type TargetName = keyof typeof TARGETS;
   const TARGET_NAMES = [
@@ -185,7 +188,7 @@ describe("who can allow a client on an AI", () => {
           .digest("base64url"),
         codeChallengeMethod: "S256",
         scopes: ["messages:read"],
-        target: TARGETS[target](ai),
+        target: TARGETS[target].select(ai),
       }),
     });
     if (approved.status !== 201) {
@@ -215,12 +218,12 @@ describe("who can allow a client on an AI", () => {
       ),
     };
   }
-  const REFUSED = {
+  const refusedFor = (action: string) => ({
     allow: 403,
-    refusal:
-      "Only the owner of an AI can allow a client on it. If this AI has no owner, an owner or admin of the Workspace can set one. Only an owner or admin of the Workspace can allow a client on a service.",
+    refusal: `Only the owner of an AI can ${action}. If this AI has no owner, an owner or admin of the Workspace can set one. For a service, only an owner or admin of the Workspace can do this.`,
     clientReadsPrivateText: false,
-  };
+  });
+  const REFUSED = refusedFor("allow a client on it");
   const ALLOWED = { allow: 201, clientReadsPrivateText: true };
 
   for (const role of ["owner", "admin"] as const) {
@@ -232,7 +235,9 @@ describe("who can allow a client on an AI", () => {
         const ai = await aiInPrivateChannel(ws, person);
         expect(await readsAsHuman(ai, manager)).toBe(404);
 
-        expect(await allowAndRead(ai, manager, target)).toEqual(REFUSED);
+        expect(await allowAndRead(ai, manager, target)).toEqual(
+          refusedFor(TARGETS[target].refusedAction),
+        );
         expect(await stored(ai)).toEqual(NOTHING_NEW);
       });
     }

@@ -531,7 +531,7 @@ describe("B02 Agent Ownership, Agent Oversight, and member MCP OAuth SQL", () =>
         }),
       );
       const pat = must(
-        await issueCredential(rlsDb, owner, {
+        await issueCredential(rlsDb, member, {
           connectionId: memberConn.connectionId,
           scopes: ["messages:read"],
         }),

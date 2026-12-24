@@ -1789,7 +1789,7 @@ describe("B02 Member multi-transport agents, #general enrollment, concurrency, a
       );
 
       const secret = must(
-        await setConnectionSecret(fx.rlsDb, fx.owner, TEST_CIPHER, {
+        await setConnectionSecret(fx.rlsDb, fx.member, TEST_CIPHER, {
           connectionId: conn.connectionId,
           purpose: "inbound_verify",
           secret: "inbound-verify-secret-at-least-16-chars",
@@ -1798,7 +1798,7 @@ describe("B02 Member multi-transport agents, #general enrollment, concurrency, a
       );
       const lockedConflict = await updateConnectionProvider(
         fx.rlsDb,
-        fx.owner,
+        fx.member,
         {
           connectionId: conn.connectionId,
           provider: "chatgpt",
@@ -1812,12 +1812,12 @@ describe("B02 Member multi-transport agents, #general enrollment, concurrency, a
         );
       }
       must(
-        await revokeConnectionSecret(fx.rlsDb, fx.owner, {
+        await revokeConnectionSecret(fx.rlsDb, fx.member, {
           secretId: secret.secretId,
         }),
       );
       const unlocked = must(
-        await updateConnectionProvider(fx.rlsDb, fx.owner, {
+        await updateConnectionProvider(fx.rlsDb, fx.member, {
           connectionId: conn.connectionId,
           provider: "claude-code",
         }),

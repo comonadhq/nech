@@ -1,6 +1,6 @@
 begin;
 
-select plan(1108);
+select plan(1109);
 
 select is(
   (
@@ -2230,6 +2230,11 @@ select throws_ok(
   null,
   'private.connection_secrets enforces purpose/credential_id coupling constraint'
 );
+
+update public.participants
+   set owner_participant_id = '20000000-0000-4000-8000-000000000001'
+ where workspace_id = '10000000-0000-4000-8000-000000000001'
+   and id = '20000000-0000-4000-8000-000000000002';
 
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
 select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
@@ -10487,9 +10492,19 @@ select set_config('nech.auth_mode', 'supabase-jwt', true);
 
 set local role nech_tenant;
 select is(
+  (select outcome from private.update_connection_provider_in_tx('40000000-0000-4000-8000-00000000ce01', 'cocode')),
+  'forbidden',
+  '[control:ce-sql-auth] a Workspace owner cannot update the provider of the agent of another person'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000ce02', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-00000000ce02', true);
+set local role nech_tenant;
+select is(
   (select outcome || ':' || coalesce(provider, '') from private.update_connection_provider_in_tx('40000000-0000-4000-8000-00000000ce01', 'cocode')),
   'ok:cocode',
-  '[control:ce-sql-provider] owner updates connection provider from custom to cocode'
+  '[control:ce-sql-provider] the Agent Owner updates connection provider from custom to cocode'
 );
 reset role;
 

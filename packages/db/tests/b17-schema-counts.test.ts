@@ -84,10 +84,10 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       ),
     ).toHaveLength(34);
     expect(
-      readFileSync(join(root, "schemas/99o_agent_owner_consent.sql")),
+      readFileSync(join(root, "schemas/99o_agent_owner_access.sql")),
     ).toEqual(
       readFileSync(
-        join(root, "migrations/20270101000100_agent_owner_consent.sql"),
+        join(root, "migrations/20270101000100_agent_owner_access.sql"),
       ),
     );
     expect(

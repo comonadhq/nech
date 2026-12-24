@@ -52,7 +52,7 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
       addChatExperience !==
         "20261230000100_chat_experience_and_connection_provider.sql" ||
       addClientApprovals !== "20261231000100_client_approvals.sql" ||
-      restrictConsent !== "20270101000100_agent_owner_consent.sql"
+      restrictConsent !== "20270101000100_agent_owner_access.sql"
     )
       throw new Error(
         "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), and Agent Owner consent (34) migrations",
