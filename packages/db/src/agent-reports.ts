@@ -379,24 +379,32 @@ async function loadRootsThatMentionViewerInTx(
         order by mm.created_at desc
         limit ${MAX_CHECKED_MENTIONS}
       ), thread as materialized (
-        select distinct said.conversation_id,
-          coalesce(said.thread_root_message_id, said.id) as root_id
+        select distinct said.conversation_id, said.root_id
         from mentioned
-        join public.messages said
-          on said.workspace_id = ${principal.workspaceId}::uuid
-          and said.conversation_id = mentioned.conversation_id
-          and said.id = mentioned.message_id
+        cross join lateral (
+          select x.conversation_id,
+            coalesce(x.thread_root_message_id, x.id) as root_id
+          from public.messages x
+          where x.workspace_id = ${principal.workspaceId}::uuid
+            and x.conversation_id = mentioned.conversation_id
+            and x.id = mentioned.message_id
+          limit 1
+        ) said
       )
-      select ${storedMessageColumns},
-        case when m.blocks::text ~ ${TAG_TEXT_PATTERN} then m.blocks end as blocks
+      select root.*
       from thread
-      join public.messages m
-        on m.workspace_id = ${principal.workspaceId}::uuid
-        and m.conversation_id = thread.conversation_id
-        and m.id = thread.root_id
-      where m.deleted_at is null
-        and m.kind = 'message'
-        and m.sender_participant_id = any(${toPgUuidArrayLiteral(senderIds)}::uuid[])`),
+      cross join lateral (
+        select ${storedMessageColumns},
+          case when m.blocks::text ~ ${TAG_TEXT_PATTERN} then m.blocks end as blocks
+        from public.messages m
+        where m.workspace_id = ${principal.workspaceId}::uuid
+          and m.conversation_id = thread.conversation_id
+          and m.id = thread.root_id
+          and m.deleted_at is null
+          and m.kind = 'message'
+          and m.sender_participant_id = any(${toPgUuidArrayLiteral(senderIds)}::uuid[])
+        limit 1
+      ) root`),
   );
 }
 
