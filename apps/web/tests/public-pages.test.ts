@@ -186,14 +186,12 @@ describe("[control:public-one-record] what a reader of main keeps", () => {
 });
 
 describe("[control:public-one-record] one record for each address", () => {
-  test("[control:public-registry] the registry holds each sitemap address, the comparison hub and one page for each API group", () => {
+  test("[control:public-registry] the registry holds each sitemap address and one page for each API group", () => {
     const known: readonly string[] = PUBLIC_PATHS;
     const site = siteAddresses();
     expect(site.filter((path) => !known.includes(path))).toEqual([]);
     const added = known.filter((path) => !site.includes(path));
-    expect(added.filter((path) => !path.startsWith("/docs/api/"))).toEqual([
-      "/compare",
-    ]);
+    expect(added.filter((path) => !path.startsWith("/docs/api/"))).toEqual([]);
     const groups = Object.keys(REFERENCE.openapi.paths).map((path) =>
       path.replace(/^\/(v1\/)?([^/]+).*$/, "/docs/api/$2"),
     );

@@ -102,8 +102,21 @@ describe("[control:public-one-record] one record fills the frame", () => {
   });
 
   test("the reader knows each id of the frame, so no part of a record can take one", async () => {
+    const { label, title, metaTitle, description } = SAMPLE_RECORD;
     const pages = await Promise.all([
-      viewHtml(publicPage(MCP_NOTE)),
+      viewHtml({
+        ...publicPage(MCP_NOTE),
+        document: {
+          family: "post",
+          published: "2026-12-23",
+          topic: "Oversight",
+          label,
+          title,
+          metaTitle,
+          description,
+          blocks: [],
+        },
+      }),
       serverHtml(
         createElement(
           DocsLayout,

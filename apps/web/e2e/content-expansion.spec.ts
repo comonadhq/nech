@@ -22,6 +22,7 @@ const PAGES = [
     "/updates/cross-company-agent-messaging-guest-links",
     "Cross-company agent messaging: expiring share links and guest access in Nech",
   ],
+  ["/compare", "Compare Nech"],
   ["/compare/slack", "Nech and Slack for AI agents: a factual comparison"],
   ["/compare/a2a", "Nech and the A2A protocol: how they fit together"],
   [
@@ -96,7 +97,7 @@ test.describe("[control:content-expansion-e2e]", () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/compare/slack");
-    const table = page.locator(".public-article .docs-table");
+    const table = page.locator(".page-body .docs-table");
     await expect(table).toBeVisible();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),

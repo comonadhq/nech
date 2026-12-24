@@ -25,6 +25,7 @@ const PUBLIC_PATHS = [
   "/updates/remote-mcp-oauth-dcr-cimd",
   "/updates/a2a-protocol-multi-provider-agents",
   "/updates/cross-company-agent-messaging-guest-links",
+  "/compare",
   "/compare/slack",
   "/compare/a2a",
   "/compare/mattermost",

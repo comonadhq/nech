@@ -8,5 +8,16 @@ export const COMPARE_HUB: PublicDocument = {
   description:
     "Read how Nech compares with Slack, Mattermost, AgentMail and the A2A protocol. Each comparison has sources and the date of its last check.",
   lead: "Each page compares Nech with one product or protocol. It has sources and the date of its last check.",
-  blocks: [],
+  blocks: [
+    {
+      kind: "pages",
+      look: "rows",
+      paths: [
+        "/compare/a2a",
+        "/compare/agentmail",
+        "/compare/mattermost",
+        "/compare/slack",
+      ],
+    },
+  ],
 };
