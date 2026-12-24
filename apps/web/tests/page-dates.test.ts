@@ -35,11 +35,13 @@ const TEST_COMMITTER = [
   "commit.gpgsign=false",
 ];
 
+const temporaryFolder = () => mkdtempSync(join(tmpdir(), "page-dates-"));
+
 function repositoryWith(
   dates: string,
   main: "holds the file" | "has no file yet" | "is missing",
 ) {
-  const root = mkdtempSync(join(tmpdir(), "page-dates-"));
+  const root = temporaryFolder();
   const file = join(root, DATES_FILE);
   const git = (...args: readonly string[]) => {
     const { success, stderr } = Bun.spawnSync(
@@ -224,6 +226,15 @@ describe("[control:public-page-dates] the date of a page", () => {
       "git fetch origin main:refs/remotes/origin/main",
     );
     expect(read()).toBe(PUBLISHED);
+  });
+
+  test("when git cannot read the folder, the run gives the reason of git and names no fetch", () => {
+    const root = temporaryFolder();
+    mkdirSync(dirname(join(root, DATES_FILE)), { recursive: true });
+    writeFileSync(join(root, DATES_FILE), PUBLISHED);
+    expect(() =>
+      writePageDates({ root, words: new Map([["/terms", A]]), today: TODAY }),
+    ).toThrow(/^git cannot read .*not a git repository/s);
   });
 
   const digestOf = (...blocks: readonly Block[]) =>

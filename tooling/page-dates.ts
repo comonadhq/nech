@@ -157,19 +157,22 @@ export function currentWords(): ReadonlyMap<string, string> {
   );
 }
 
-function gitOutput(root: string, ...args: readonly string[]): string | null {
-  const { success, stdout } = Bun.spawnSync(["git", ...args], {
+function runGit(root: string, ...args: readonly string[]) {
+  const { success, stdout, stderr } = Bun.spawnSync(["git", ...args], {
     cwd: root,
     env: gitEnvironment(),
-    stderr: "ignore",
   });
-  return success ? stdout.toString() : null;
+  return {
+    success,
+    output: stdout.toString(),
+    reason: stderr.toString().trim(),
+  };
 }
 
 function rowsAt(root: string, commit: string): readonly PageDateRow[] | null {
-  const source = gitOutput(root, "show", `${commit}:${DATES_FILE}`);
-  if (source === null) return null;
-  const rows = readRows(source);
+  const { success, output } = runGit(root, "show", `${commit}:${DATES_FILE}`);
+  if (!success) return null;
+  const rows = readRows(output);
   if (rows.length === 0)
     throw new Error(`${commit} has no row in ${DATES_FILE}`);
   return rows;
@@ -179,14 +182,17 @@ function knownRows(
   root: string,
   file: readonly PageDateRow[],
 ): readonly PageDateRow[] {
-  if (gitOutput(root, "rev-parse", "--verify", "--quiet", MAIN) === null)
+  const main = runGit(root, "rev-parse", "--verify", "--quiet", MAIN);
+  if (!main.success)
     throw new Error(
-      `${MAIN} is missing, so no page has a date to compare with. Run git fetch origin main:refs/remotes/${MAIN}`,
+      main.reason === ""
+        ? `${MAIN} is missing, so no page has a date to compare with. Run git fetch origin main:refs/remotes/${MAIN}`
+        : `git cannot read ${root}. ${main.reason}`,
     );
-  const main = rowsAt(root, MAIN);
-  return main === null
+  const published = rowsAt(root, MAIN);
+  return published === null
     ? [...file, ...(rowsAt(root, "HEAD") ?? [])]
-    : [...main, ...file];
+    : [...published, ...file];
 }
 
 function currentDate(): IsoDate {
