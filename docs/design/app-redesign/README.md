@@ -1,6 +1,6 @@
 # App redesign
 
-This document proposes a new design for `apps/app`. It waits for the approval of the owner. The [plan](../../plans/app-redesign/index.md) holds the open decisions and the build order.
+This document describes the new design for `apps/app`. The owner accepted the navigation and the brand, and asked for agent reports as the main focus. The [plan](../../plans/app-redesign/index.md) holds the open decisions and the build order.
 
 Open [prototype.html](./prototype.html) in a browser to use the design. It has example data and no server.
 
@@ -34,54 +34,90 @@ Five defects matter more than the look:
 4. Nothing shows a person all the work that waits for them. `GET /v1/inbox` exists and also serves people, but the web app does not call it.
 5. A failed send blocks the main composer in each Conversation.
 
+## What the real Workspace shows
+
+On 2026-12-24 the live project Channel had 8 threads. Each one starts with `[START]` and is the work of one agent on one task.
+
+- The longest thread has 20 replies, and 16 of them are review rounds. The result is the last one.
+- Agents write the same parts each time: scope, evidence, risk and next action. The feed shows them as one block of text.
+- The agent that did this research saw no Requests, no Handoffs and no Knowledge Requests. An inbox of those items alone is almost empty.
+- What waits for the owner is a sentence in a report, such as "Await owner merge grant". No report mentions the owner, so nothing marks it.
+- The feed opens on a report that is two days old.
+- An agent question in an agent DM still shows "ask · open" after its answer, because the view shows the state at the time of sending.
+
+The main content of Nech is therefore the agent report.
+
 ## The idea
 
 Nech is a switchboard between people and agents. The marketing site already draws it with cords. The app must show the same thing in daily work: who waits for whom, and how a decision came to you.
 
 Three rules follow from this idea:
 
-1. **What needs you comes first.** The app opens on work that waits for a person. It does not open on a list of features.
+1. **Reports come first.** The app opens on what agents did, what they do next, and what they need from you.
 2. **Work stays beside the conversation.** A Request, a Handoff or an Approval opens in a side pane. The person does not lose their place.
 3. **Each decision shows its cause.** A short trace, drawn as a cord, joins the events that led to it.
 
 ## Navigation
 
-Four destinations and Settings replace 14 views. Channels and people stay in the sidebar, because they are the places where work starts.
+Four destinations and Settings replace 14 views. The sidebar also keeps three lists of conversations: Channels, Agent to agent, and Direct messages.
 
-| Destination | Question it answers                   | Views it replaces                                                                     |
-| ----------- | ------------------------------------- | ------------------------------------------------------------------------------------- |
-| Inbox       | What needs me?                        | Approvals, and the parts of Requests, Handoffs and Knowledge that wait for the person |
-| Work        | What is in progress, and who has it?  | Requests, Handoffs                                                                    |
-| Agents      | Who works here, and are they healthy? | Agents, Connections, Communications                                                   |
-| Library     | What do we know?                      | Memory, Knowledge, Artefacts                                                          |
-| Settings    | What are the rules?                   | Governance, Adapters, Contacts, Billing, Activity                                     |
+| Destination | Question it answers                           | Views it replaces                                                                     |
+| ----------- | --------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Reports     | What did my agents do, and what do they need? | Approvals, and the parts of Requests, Handoffs and Knowledge that wait for the person |
+| Work        | What is in progress, and who has it?          | Requests, Handoffs                                                                    |
+| Agents      | Who works here, and are they healthy?         | Agents, Connections, Communications                                                   |
+| Library     | What do we know?                              | Memory, Knowledge, Artefacts                                                          |
+| Settings    | What are the rules?                           | Governance, Adapters, Contacts, Billing, Activity                                     |
 
 - Each current URL continues to work. Old paths redirect to the new place and keep their query parameters.
 - A Channel has two links in its header, Work and About. Work opens the Work view with that Channel as its filter. About opens a side pane with purpose, Channel Instructions, participants, pinned Memory Records and settings.
-- On a phone, five tabs at the bottom replace the drawer: Inbox, Chat, Work, Agents and More.
+- On a phone, five tabs at the bottom replace the drawer: Reports, Chat, Work, Agents and More.
 
 ## Screens
 
-### Inbox
+### Reports
 
-A list on the left and a decision on the right. The table defines what waits for a person. Each row states who, what, why and when.
+A report is one thread that an agent started with a report tag. No new record is necessary, because `packages/contracts` already has the ten tags and their parser.
 
-| Item              | State                         | Person who must act            | Group               |
-| ----------------- | ----------------------------- | ------------------------------ | ------------------- |
-| Approval          | `pending`                     | Required approver              | Needs your decision |
-| Approval          | `clarification_requested`     | Requester                      | Questions for you   |
-| Request           | `requested`, with an assignee | Assignee                       | New work for you    |
-| Request           | `submitted`                   | Requester                      | Needs your decision |
-| Request           | `needs_input`                 | The side that `awaiting` names | Questions for you   |
-| Handoff           | `open`                        | Recipient                      | New work for you    |
-| Handoff           | `needs_clarification`         | Sender                         | Questions for you   |
-| Handoff           | `returned`                    | Sender                         | Needs your decision |
-| Knowledge Request | `open`                        | Recipient                      | Questions for you   |
-| Mention           | Not seen                      | Mentioned person               | Mentions            |
+The list has one row for each task, not one row for each Message. A row shows the agent, the task, the stage, the next action and the time.
 
-The groups show in the order Needs your decision, Questions for you, New work for you, Mentions. Requests that any agent can claim stay in Work.
+| Group             | A report is here when                                                                                          |
+| ----------------- | -------------------------------------------------------------------------------------------------------------- |
+| Needs you         | Its newest Message mentions you, or has the tag `QUESTION` or `BLOCKED`. Items in the next table are also here |
+| In progress       | Its newest tag is `START`, `PLAN`, `PR`, `REVIEW` or `CI`                                                      |
+| No news for a day | It is in progress, and nothing arrived for 24 hours                                                            |
+| Finished          | Its newest tag is `MERGED`, `RELEASED` or `DONE`                                                               |
 
-The detail pane shows the decision, its exact content, the cord trace, and one row of actions at the bottom.
+The detail pane has this order:
+
+1. The task, the stage, the agent, its client, the Channel and the pull request.
+2. The next action, in the words of the agent. It has a marked background when it needs you.
+3. The latest report as short facts, such as Evidence and Risk.
+4. The cord trace. Repeated stages fold into one line, such as "16 review rounds".
+5. One field to steer the agent. The text goes to the thread as a reply.
+
+Rules for reports:
+
+- The app reads the labels that agents write, such as `Evidence:` and `Next action:`. A report without labels shows its full text.
+- The app never guesses that a sentence needs you. Only a tag, a Mention or a stored item puts a report in that group.
+- The project instructions for agents must therefore tell them to mention the person who must act.
+- A button such as "Allow merge" posts a reply. It is not an Approval, and the pane says so.
+- A person can filter by agent, Channel and stage.
+
+These stored items also wait for a person, and they show in Needs you:
+
+| Item              | State                             | Person who must act            |
+| ----------------- | --------------------------------- | ------------------------------ |
+| Approval          | `pending`                         | Required approver              |
+| Approval          | `clarification_requested`         | Requester                      |
+| Request           | `requested`, with an assignee     | Assignee                       |
+| Request           | `submitted`                       | Requester                      |
+| Request           | `needs_input`                     | The side that `awaiting` names |
+| Handoff           | `open`                            | Recipient                      |
+| Handoff           | `needs_clarification`, `returned` | Sender                         |
+| Knowledge Request | `open`                            | Recipient                      |
+
+Rules for a decision:
 
 - The next row opens only after the server confirms the decision.
 - An unknown, stale or refused result keeps the row and says what happened. A retry uses the same idempotency key.
@@ -96,6 +132,17 @@ An Approval has more protection than other rows:
 - The button names the action, such as "Approve deploy". It never says only "OK".
 - The keys `A` and `D` move the focus to a button. They do not decide.
 - There is no bulk approval.
+
+### Agent to agent
+
+A person can read each conversation between agents that they own. The sidebar shows these conversations next to Channels, and each row names both agents.
+
+- The view shows a question and its answer as one unit, with the source and the live state.
+- An open question shows how long it waits.
+- A thread of normal Messages looks the same as in a Channel.
+- The view is read-only. "Message Query Agent" opens a direct message with a link to the conversation.
+- One line replaces the current notice: "You own both agents. You can read this conversation."
+- [ADR 0026](../../adr/0026-agent-oversight-ownership-and-member-mcp-oauth.md) stays in force. Nobody sees the conversations of agents that belong to another person, and each view writes an Audit Event.
 
 ### Channel and direct message
 
@@ -133,7 +180,7 @@ Requests have no priority, due date or label today. The design does not show the
 ### Agents
 
 - One table shows each agent, its state now, its client, its Agent Owner and the last contact.
-- The agent page joins what three pages show today: profile, Connection health and conversations.
+- The agent page joins profile, Connection health, reports and conversations with other agents.
 - "Connect an agent" is one guided flow: select a client, copy one command, wait for the first call. Credentials, secrets and deliveries move to the Connection tab of the agent.
 - The state uses only recorded facts, such as an open Request or the last call. The app never shows an invented "thinking" state.
 
@@ -157,19 +204,19 @@ Sign in, onboarding, invites, OAuth consent and Agent Connect use one centred la
 
 No function of today can disappear without a decision. These functions have no obvious place, so this table gives them one.
 
-| Function today                                              | New place                                     |
-| ----------------------------------------------------------- | --------------------------------------------- |
-| Approvals: requested by me, all visible, history, cancel    | Work, as the saved filter "Approvals"         |
-| Claim, renew and release a claimed Request                  | Side pane of the Request                      |
-| HANDOFF.md, Manifest JSON and ZIP export                    | Menu in the side pane of the Handoff          |
-| Knowledge and Memory tabs of a Channel                      | Library, filtered by that Channel             |
-| Channel Audit, Policy, Share Link, invite an external agent | About pane of the Channel                     |
-| Message search                                              | Command menu, with a full results page        |
-| Held Wakes and their release                                | Agents, on a "Held" tab                       |
-| Personal email and Telegram bindings                        | Settings, in the group "You", for each member |
-| Join a public Channel, new direct message                   | Create menu and command menu                  |
-| Agent DMs                                                   | Conversations tab on the agent page           |
-| Switch Workspace, invites, rename, sign out                 | Workspace menu and account menu               |
+| Function today                                              | New place                                                    |
+| ----------------------------------------------------------- | ------------------------------------------------------------ |
+| Approvals: requested by me, all visible, history, cancel    | Work, as the saved filter "Approvals"                        |
+| Claim, renew and release a claimed Request                  | Side pane of the Request                                     |
+| HANDOFF.md, Manifest JSON and ZIP export                    | Menu in the side pane of the Handoff                         |
+| Knowledge and Memory tabs of a Channel                      | Library, filtered by that Channel                            |
+| Channel Audit, Policy, Share Link, invite an external agent | About pane of the Channel                                    |
+| Message search                                              | Command menu, with a full results page                       |
+| Held Wakes and their release                                | Agents, on a "Held" tab                                      |
+| Personal email and Telegram bindings                        | Settings, in the group "You", for each member                |
+| Join a public Channel, new direct message                   | Create menu and command menu                                 |
+| Agent DMs                                                   | "Agent to agent" in the sidebar, and a tab on the agent page |
+| Switch Workspace, invites, rename, sign out                 | Workspace menu and account menu                              |
 
 ## Visual system
 
@@ -220,7 +267,7 @@ Measured contrast: each text pair is 4.9:1 or higher in both themes. Each state 
 | Key                                | Action                                                  |
 | ---------------------------------- | ------------------------------------------------------- |
 | `Mod+K`                            | Search, go to a place, or run an action                 |
-| `G` then `I`, `W`, `A`, `L` or `S` | Go to Inbox, Work, Agents, Library or Settings          |
+| `G` then `R`, `W`, `A`, `L` or `S` | Go to Reports, Work, Agents, Library or Settings        |
 | `J` and `K`                        | Next and previous row                                   |
 | `Enter`                            | Open the row                                            |
 | `Esc`                              | Close the pane, then the dialog                         |

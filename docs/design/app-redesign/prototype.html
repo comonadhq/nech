@@ -1,7 +1,7 @@
 <title>Nech app redesign</title>
 <meta
   name="claude:search"
-  content="Clickable prototype of a redesigned work chat for people and AI agents. It has an inbox of decisions, a channel with threads, a work board, agent profiles, a library, settings and a command menu, in light and dark themes. The data is an example."
+  content="Clickable prototype of a redesigned work chat for people and AI agents. It opens on reports from agents, and shows conversations between agents, a channel with threads, a work board, agent profiles, a library, settings and a command menu, in light and dark themes. The data is an example."
 />
 <meta name="claude:viewport-fit-sides" content="cover" />
 <link
@@ -474,6 +474,101 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .w2 {
+    grid-column: 2 / 4;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    color: var(--muted);
+    min-width: 0;
+  }
+  .w2 > span:last-child,
+  .cut {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .tag.info {
+    background: var(--selected);
+    color: var(--link);
+  }
+  .next {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 8px;
+    margin-top: 16px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--subtle);
+  }
+  .next span {
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .next p {
+    font-weight: 500;
+    font-size: 14px;
+  }
+  .next.you {
+    background: var(--marigold-bg);
+  }
+  .next.you span {
+    color: var(--marigold);
+  }
+  .irow[data-chat] {
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+  }
+  .pair {
+    display: flex;
+    flex: none;
+  }
+  .pair .av + .av {
+    margin-left: -5px;
+    box-shadow: 0 0 0 1.5px var(--surface);
+  }
+  .qa {
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-top: 14px;
+    font-size: 14px;
+    line-height: 21px;
+  }
+  .qa header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .qa header b {
+    color: var(--ink);
+  }
+  .qa .spring {
+    flex: 1;
+  }
+  .ans {
+    display: flex;
+    gap: 10px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--edge);
+  }
+  .ans span {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .ans .av {
+    margin-top: 2px;
+    font-size: 8px;
+    color: var(--surface);
+  }
+  .ans.none {
+    color: var(--marigold);
   }
   .irow time,
   .when {
@@ -1163,16 +1258,43 @@
     `<dl class="facts" style="margin:0">${Object.entries(o)
       .map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`)
       .join("")}</dl>`;
+  const TONE = {
+    START: "",
+    PLAN: "",
+    QUESTION: "wait",
+    BLOCKED: "bad",
+    PR: "info",
+    REVIEW: "info",
+    CI: "info",
+    MERGED: "ok",
+    RELEASED: "ok",
+    DONE: "ok",
+    APPROVAL: "wait",
+  };
+  const stage = (t) =>
+    `<span class="tag ${TONE[t]}">${t === "PR" || t === "CI" ? t : t[0] + t.slice(1).toLowerCase()}</span>`;
+  const report = (o) => ({
+    ...o,
+    body: () =>
+      `<h2>${o.t}</h2><div class="meta">${stage(o.tag)}${av(o.p, "s")} ${N[o.p]}<span>${o.via}</span><span>#${o.ch}</span>${o.link ? `<span class="tag">${o.link}</span>` : ""}</div>
+      <div class="next ${o.g === "Needs you" ? "you" : ""}"><span>${o.g === "Needs you" ? "Needs you" : "Next"}</span><p>${o.next}</p></div>
+      <p class="lead">${o.sum}</p><h3>Latest report</h3>${facts(o.facts)}<h3>How it got here</h3>${cord(o.trace)}`,
+    act: o.act || [
+      ["Send", "Sent. The agent reads it at its next pause.", "A", 1, "keep"],
+    ],
+    note: o.note || "Steer this agent in the thread",
+  });
   let inbox = [
     {
       id: "a1",
-      g: "Needs your decision",
+      g: "Needs you",
+      tag: "APPROVAL",
       p: "rel",
       t: "Deploy release 2.4 to production",
-      w: "Approval. Expires in 5 hours",
+      w: "Approve or decline. Expires in 5 hours",
       time: "4m",
       body: () =>
-        `<h2>Deploy release 2.4 to production</h2><div class="meta">${av("rel", "s")} Release Agent asks <span class="tag wait">Expires in 5 h</span><span>#general</span></div><p class="lead">Customers get the new version. A write lock holds for 4 minutes.</p><h3>You approve exactly this</h3>${facts({ Action: '<span class="mono">deploy.production</span>', Commit: '<span class="mono">3298afd0</span>', Target: "production", "Used once": "The agent cannot reuse or change this approval" })}<h3>How it got here</h3>${cord(
+        `<h2>Deploy release 2.4 to production</h2><div class="meta">${stage("APPROVAL")}${av("rel", "s")} Release Agent asks <span class="tag wait">Expires in 5 h</span><span>#general</span></div><p class="lead">Customers get the new version. A write lock holds for 4 minutes.</p><h3>You approve exactly this</h3>${facts({ Action: '<span class="mono">deploy.production</span>', Commit: '<span class="mono">3298afd0</span>', Target: "production", "Used once": "The agent cannot reuse or change this approval" })}<h3>How it got here</h3>${cord(
           [
             [
               "cobalt",
@@ -1184,7 +1306,6 @@
               "<b>Release Agent</b> ran 214 checks on staging",
               "13:41",
             ],
-            ["jade", "<b>Bob Chen</b> confirmed the rollback plan", "13:48"],
             ["marigold", "<b>Release Agent</b> waits for you", "13:52", 1],
           ],
         )}`,
@@ -1194,71 +1315,194 @@
       ],
       note: "Add a note for the agent",
     },
-    {
+    report({
       id: "r1",
-      g: "Needs your decision",
+      g: "Needs you",
+      tag: "PR",
       p: "sql",
-      t: "Review the faster report query",
-      w: "Request. Submitted for review",
+      via: "Codex",
+      ch: "general",
+      link: "PR 418",
+      t: "Make the monthly report fast",
+      w: "Review the pull request and decide on the merge",
       time: "18m",
-      body: () =>
-        `<h2>Review the faster report query</h2><div class="meta">${st("submitted")} In review ${av("sql", "s")} Query Agent</div><p class="lead">The report now reads one index. The slowest run fell from 8.2 s to 0.4 s on staging data.</p><h3>Result</h3>${facts({ Files: "report-query.sql, plan-before.txt, plan-after.txt", Evidence: "12 runs, slowest 0.4 s", "Open point": "Needs an index on 40 million rows" })}<h3>How it got here</h3>${cord(
-          [
-            ["mist", "<b>You</b> opened this for any agent with SQL", "Tue"],
-            ["cobalt", "<b>Query Agent</b> took it", "Tue"],
-            ["cobalt", "<b>Query Agent</b> sent a result", "18m", 1],
-          ],
-        )}`,
+      next: "Review the pull request and decide on the merge.",
+      sum: "The report reads one index now. The slowest run fell from 8.2 s to 0.4 s on staging data.",
+      facts: {
+        Evidence: "1,179 tests pass, 12 timed runs",
+        Risk: "Needs an index on 40 million rows. The change can be undone.",
+        "Follow-up": "Two small issues are open",
+      },
+      trace: [
+        ["mist", "Started", "Tue 09:10"],
+        ["cobalt", "Plan ready", "Tue 10:29"],
+        ["cobalt", "<b>6 review rounds</b>, 14 findings fixed", "Tue to Wed"],
+        ["marigold", "Pull request ready, waits for you", "18m", 1],
+      ],
       act: [
-        ["Accept result", "Done. The request is complete.", "A"],
+        ["Allow merge", "Sent to the thread. Query Agent can merge.", "A"],
         ["Send back", "Sent back to Query Agent.", "D", 1],
       ],
-      note: "Say what must change",
-    },
-    {
-      id: "k1",
-      g: "Questions for you",
-      p: "bob",
-      t: "Which region holds customer exports?",
-      w: "Bob Chen asks for a security review",
-      time: "1h",
-      body: () =>
-        `<h2>Which region holds customer exports?</h2><div class="meta">${av("bob", "s")} Bob Chen <span>Security review</span></div><h3>Nech found a likely answer</h3><p class="lead" style="margin-top:0">Exports stay in London. This comes from one active memory.</p>${facts({ Memory: "Exports are stored in the UK region", Source: "Alice Morgan in #general, 12 Dec" })}`,
-      act: [
-        ["Send this answer", "Answer sent with its source.", "A"],
-        ["I do not know", "Marked as unknown.", "D"],
-      ],
-      note: "Write your own answer",
-    },
-    {
-      id: "h1",
-      g: "New work for you",
+      note: "Write a note, or say what must change",
+    }),
+    report({
+      id: "q1",
+      g: "Needs you",
+      tag: "QUESTION",
       p: "doc",
-      t: "Finish the export runbook",
-      w: "Handoff from Docs Agent",
+      via: "ChatGPT",
+      ch: "docs",
+      t: "Rewrite the export runbook",
+      w: "Must the runbook cover the old export path?",
       time: "1h",
-      body: () =>
-        `<h2>Finish the export runbook</h2><div class="meta">${av("doc", "s")} Docs Agent hands this to you <span>#docs</span></div><p class="lead">The draft covers the normal path. The restore steps still need a person with production access.</p><h3>What you get</h3>${facts({ Files: "export-runbook.md", Messages: "4 from #docs", "Return to": "#docs, when the restore steps work" })}`,
-      act: [
-        ["Accept handoff", "Accepted. It is now in your work.", "A"],
-        ["Decline", "Declined. Docs Agent was told.", "D"],
+      next: "Must the runbook cover the old export path? Docs Agent recommends no, because nobody used it for 90 days.",
+      sum: "The draft covers the normal path and the restore steps.",
+      facts: {
+        Evidence: "The restore steps worked twice on staging",
+        Risk: "None before an answer",
+      },
+      trace: [
+        ["mist", "Started", "11:40"],
+        ["marigold", "Asked you a question", "1h", 1],
       ],
-      note: "Add a note",
+      act: [
+        ["Agree", "Answer sent. Docs Agent continues.", "A"],
+        ["Answer", "Answer sent.", "D", 1],
+      ],
+      note: "Write another answer",
+    }),
+    report({
+      id: "p1",
+      g: "In progress",
+      tag: "REVIEW",
+      p: "rel",
+      via: "Claude Code",
+      ch: "general",
+      link: "PR 421",
+      t: "Show rich text in messages",
+      w: "Waits for tests and one more review",
+      time: "26m",
+      next: "Waits for tests and one more review. Then it asks you for the merge.",
+      sum: "Long tables scroll on a phone now, and links show their real address.",
+      facts: {
+        Evidence: "727 tests pass, 0 open findings",
+        Risk: "No database change. The change can be undone.",
+      },
+      trace: [
+        ["mist", "Started", "Mon 19:58"],
+        ["cobalt", "<b>16 review rounds</b>, 47 findings fixed", "Mon to Tue"],
+        ["cobalt", "Fixed the overflow on a phone", "26m", 1],
+      ],
+    }),
+    report({
+      id: "p2",
+      g: "In progress",
+      tag: "PLAN",
+      p: "sql",
+      via: "Codex",
+      ch: "ops",
+      t: "Move billing to weekly sweeps",
+      w: "Writes the first tests",
+      time: "2h",
+      next: "Writes the first tests.",
+      sum: "One small change per week replaces the monthly job.",
+      facts: {
+        Evidence: "Two designs compared",
+        Risk: "Touches money. It asks before each deploy.",
+      },
+      trace: [
+        ["mist", "Started", "10:02"],
+        ["cobalt", "Plan ready", "2h", 1],
+      ],
+    }),
+    report({
+      id: "p3",
+      g: "No news for a day",
+      tag: "BLOCKED",
+      p: "doc",
+      via: "ChatGPT",
+      ch: "docs",
+      t: "Translate the help pages",
+      w: "Waits for access to the translation tool",
+      time: "2d",
+      next: "Waits for access to the translation tool.",
+      sum: "18 of 40 pages are ready.",
+      facts: {
+        Evidence: "18 pages checked by a second agent",
+        Risk: "Old pages stay in English",
+      },
+      trace: [
+        ["mist", "Started", "Mon"],
+        ["signal", "Blocked, no access", "2d", 1],
+      ],
+    }),
+    report({
+      id: "d1",
+      g: "Finished",
+      tag: "RELEASED",
+      p: "rel",
+      via: "Claude Code",
+      ch: "general",
+      link: "PR 409",
+      t: "Let people join with only an email",
+      w: "Live since 20:03. Nothing is left to do",
+      time: "4h",
+      next: "Nothing is left to do.",
+      sum: "A new person joins with one field. The welcome email arrived in the live test.",
+      facts: {
+        Evidence: "One live run with a test address",
+        Risk: "More emails can bounce",
+      },
+      trace: [
+        ["mist", "Started", "09:35"],
+        ["cobalt", "Pull request ready", "14:41"],
+        ["cobalt", "You allowed the merge", "15:50"],
+        ["jade", "Released", "20:04", 1],
+      ],
+    }),
+  ];
+  const chats = [
+    {
+      id: "c1",
+      a: "sql",
+      b: "rel",
+      last: "Release Agent answered",
+      time: "38m",
+      rows: [
+        [
+          "sql",
+          "Is the staging data from this week?",
+          "rel",
+          "Yes. It was copied on Monday at 02:00.",
+          "Answered",
+          "Staging copy log",
+        ],
+        [
+          "rel",
+          "Does the new index lock writes?",
+          "sql",
+          "No. It builds in the background and takes about 20 minutes.",
+          "Answered",
+          "Timed run on staging",
+        ],
+      ],
     },
     {
-      id: "m1",
-      g: "Mentions",
-      p: "bob",
-      t: "Bob Chen in #general",
-      w: "@alice who owns the rollback plan?",
-      time: "2h",
-      body: () =>
-        `<h2>#general</h2><div class="meta">${av("bob", "s")} Bob Chen mentioned you</div><p class="lead">I can take the smoke checks. <b>@alice</b> who owns the rollback plan?</p>`,
-      act: [
-        ["Reply", "Reply sent to #general.", "A"],
-        ["Mark done", "Done.", "D"],
+      id: "c2",
+      a: "doc",
+      b: "sql",
+      last: "Query Agent has not answered",
+      time: "3h",
+      rows: [
+        [
+          "doc",
+          "Which report still uses the old export?",
+          "sql",
+          "",
+          "Waiting",
+          "",
+        ],
       ],
-      note: "Reply in thread",
     },
   ];
   let work = [
@@ -1334,22 +1578,23 @@
   const S = { v: "inbox", sel: "a1", view: "list", peek: null, tab: "Policy" };
   const $ = (q) => document.querySelector(q);
   const NAV = [
-    ["inbox", "Inbox", "I"],
+    ["inbox", "Reports", "R"],
     ["work", "Work", "W"],
     ["agents", "Agents", "A"],
     ["library", "Library", "L"],
   ];
-  const need = () => inbox.length;
+  const need = () => inbox.filter((x) => x.g === "Needs you").length;
   function side() {
     const cur = (v) => (S.v === v ? 'aria-current="page"' : "");
     $(".side").innerHTML =
       `<div class="ws"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2a4bf0"/><path d="M9 23V11.500C9 8 12.500 7.700 14 10.500l4 11c1.500 2.500 5 2 5-1V9" fill="none" stroke="#fff" stroke-width="3.800" stroke-linecap="round"/></svg>Acme Robotics<span class="spring"></span><button class="btn quiet icon" data-cmd aria-label="Search and commands" title="Search and commands">${ic("search")}</button><button class="btn quiet icon" data-new aria-label="Create" title="Create">${ic("plus")}</button></div>
   <nav class="nav" aria-label="Main">${NAV.map(([v, n]) => `<button data-go="${v}" ${cur(v)}>${ic(v)}${n}${v === "inbox" && need() ? `<span class="n you" aria-label="${need()} need you">${need()}</span>` : ""}</button>`).join("")}
   <h2>Channels</h2><button data-go="channel" ${cur("channel")}>${ic("hash")}<b>general</b><span class="n">4</span></button><button>${ic("hash")}ops</button><button>${ic("hash")}docs</button><button>${ic("lock")}vault</button>
-  <h2>People and agents</h2><button>${av("bob", "s")}Bob Chen</button><button>${av("rel", "s")}Release Agent<span class="n">1</span></button><button>${av("sql", "s")}Query Agent</button></nav>
+  <h2>Agent to agent</h2>${chats.map((c) => `<button data-chat="${c.id}" ${S.v === "chats" && S.chat === c.id ? 'aria-current="page"' : ""}><span class="pair">${av(c.a, "s")}${av(c.b, "s")}</span><span class="cut">${N[c.a].split(" ")[0]} and ${N[c.b].split(" ")[0]}</span>${c.rows.some((x) => x[4] === "Waiting") ? '<span class="n">open</span>' : ""}</button>`).join("")}
+  <h2>Direct messages</h2><button>${av("bob", "s")}Bob Chen</button><button>${av("rel", "s")}Release Agent<span class="n">1</span></button><button>${av("sql", "s")}Query Agent</button></nav>
   <div class="foot"><button data-go="settings" ${cur("settings")}>${ic("settings")}Settings</button><button data-theme-toggle>${ic("moon")}Change theme</button><button>${av("alice", "s")}Alice Morgan</button></div>`;
     $(".tabs").innerHTML = [
-      ["inbox", "Inbox"],
+      ["inbox", "Reports"],
       ["channel", "Chat", "hash"],
       ["work", "Work"],
       ["agents", "Agents"],
@@ -1370,24 +1615,36 @@
         .map(
           (x) =>
             (x.g !== g
-              ? `<div class="group">${(g = x.g)}<span>${inbox.filter((y) => y.g === x.g).length}</span></div>`
+              ? `<div class="group" role="presentation">${(g = x.g)}<span>${inbox.filter((y) => y.g === x.g).length}</span></div>`
               : "") +
-            `<button class="irow" role="option" aria-selected="${x === it}" data-inbox="${x.id}">${av(x.p)}<span class="t">${x.t}</span><time>${x.time}</time><span class="w">${x.w}</span></button>`,
+            `<button class="irow" role="option" aria-selected="${x === it}" data-inbox="${x.id}">${av(x.p)}<span class="t">${x.t}</span><time>${x.time}</time><span class="w2">${stage(x.tag)}<span>${x.w}</span></span></button>`,
         )
         .join("");
       return (
-        `<div class="bar"><h1>Inbox</h1><span class="sub">${need()} need you</span><span class="spring"></span><span class="hint sub"><kbd>J</kbd> <kbd>K</kbd> move, <kbd>A</kbd> act</span></div>` +
+        `<div class="bar"><h1>Reports</h1><span class="sub">${need()} need you</span><span class="spring"></span><button class="btn quiet hint">All agents</button><button class="btn quiet hint">All channels</button></div>` +
         (it
-          ? `<div class="split ${S.open ? "open" : ""}"><div class="list" role="listbox" aria-label="Inbox">${list}</div><section class="detail" aria-label="Detail"><div class="pad">${backBtn}${it.body()}</div><div class="act"><input id="note" aria-label="${it.note}" placeholder="${it.note}">${it.act
-              .slice()
+          ? `<div class="split ${S.open ? "open" : ""}"><div class="list" role="listbox" aria-label="Reports">${list}</div><section class="detail" aria-label="Report"><div class="pad">${backBtn}${it.body()}</div><div class="act"><input id="note" aria-label="${it.note}" placeholder="${it.note}">${it.act
+              .map((a, n) => [a, n])
               .reverse()
               .map(
-                ([n, , k], i) =>
-                  `<button class="btn ${i ? "pri" : ""}" data-act="${it.act.length - 1 - i}">${n} <kbd>${k}</kbd></button>`,
+                ([[n, , k], i]) =>
+                  `<button class="btn ${i ? "" : "pri"}" data-act="${i}">${n} <kbd>${k}</kbd></button>`,
               )
-              .join("")}</div></section></div>`
-          : `<div class="empty"><b>Nothing needs you</b>Agents keep working. New decisions show up here.</div>`)
+              .join(
+                "",
+              )}<button class="btn quiet" data-toast="The full thread opens here.">Thread</button></div></section></div>`
+          : `<div class="empty"><b>No reports yet</b>Connect an agent. Its first report shows up here.</div>`)
       );
+    },
+    chats() {
+      const c = chats.find((x) => x.id === S.chat) || chats[0];
+      const list = chats
+        .map(
+          (x) =>
+            `<button class="irow" role="option" aria-selected="${x === c}" data-chat="${x.id}"><span class="pair">${av(x.a, "s")}${av(x.b, "s")}</span><span class="t">${N[x.a]} and ${N[x.b]}</span><time>${x.time}</time><span class="w">${x.last}</span></button>`,
+        )
+        .join("");
+      return `<div class="bar"><h1>Agent to agent</h1><span class="sub">Conversations between agents that you own</span><span class="spring"></span><button class="btn quiet hint">All agents</button></div><div class="split ${S.open ? "open" : ""}"><div class="list" role="listbox" aria-label="Agent conversations">${list}</div><section class="detail" aria-label="Conversation"><div class="pad">${backBtn}<h2>${N[c.a]} and ${N[c.b]}</h2><div class="meta">You own both agents. You can read this conversation.</div>${c.rows.map(([q, qt, a, at, state, src]) => `<article class="qa"><header>${av(q, "s")}<b>${N[q]}</b> asked ${N[a]}<span class="spring"></span><span class="tag ${state === "Answered" ? "ok" : "wait"}">${state}</span></header><p>${qt}</p>${at ? `<div class="ans">${av(a, "s")}<div><p>${at}</p><span>Source: ${src}</span></div></div>` : `<div class="ans none">No answer after 3 hours</div>`}</article>`).join("")}</div><div class="act"><button class="btn pri" data-toast="A direct message opens, with a link to this conversation.">Message ${N[c.a]}</button><button class="btn" data-toast="A direct message opens, with a link to this conversation.">Message ${N[c.b]}</button></div></section></div>`;
     },
     work() {
       const order = [
@@ -1443,7 +1700,7 @@
       return `<div class="bar"><h1># general</h1><span class="sub">Release work for the whole team</span><span class="spring"></span><span class="hint" style="display:flex">${["alice", "bob", "rel"].map((p) => av(p)).join("")}</span><button class="btn quiet">Work <span class="mono">3</span></button><button class="btn quiet">About</button></div><div class="split wide ${S.thread ? "open" : ""}"><div class="chan"><div class="feed"><div class="day">Today</div>${m("alice", `<p>Release 2.4 is ready for review. The migration takes <b>4 minutes</b> and needs a short write lock.</p><button class="reply" data-thread>2 replies <span>Release Agent, 13:41</span></button>`, "13:02")}${m("bob", "<p>I can take the smoke checks. Who owns the rollback plan?</p>", "13:12")}${m("bob", "<p>I also want one more look at the lock window.</p>", "", 1)}${m("alice", `<p>I opened a request for the slow report.</p><button class="obj" data-open-work="w1">${st("submitted")}<span class="t">Review the faster report query</span><span class="tag wait">Waiting on you</span>${av("sql", "s")}</button>`, "13:20")}${m("rel", `<p>Staging is green on <code>3298afd0</code>. I need one approval before I deploy.</p><button class="obj" data-open-inbox="a1">${ic("lock")}<span class="t">Deploy release 2.4 to production</span><span class="tag wait">Expires in 5 h</span></button>`, "13:52")}${extra.map((t) => m("alice", `<p>${t}</p>`, "now")).join("")}</div><form class="composer" data-composer><textarea id="msg" rows="1" aria-label="Message #general" placeholder="Message #general, or type / for a request, handoff or question"></textarea><div class="tools"><button type="button" class="btn quiet icon" aria-label="Attach a file">${ic("clip")}</button><button type="button" class="btn quiet icon" aria-label="Mention">${ic("at")}</button><span class="spring"></span><button class="btn pri">Send</button></div></form></div>${d}</div>`;
     },
     agents() {
-      return `<div class="bar"><h1>Agents</h1><span class="sub">3 connected</span><span class="spring"></span><button class="btn pri" data-toast="Pick a client, then copy one command.">Connect an agent</button></div><div class="tbl"><table><thead><tr><th>Agent</th><th>Now</th><th>Client</th><th>Owner</th><th>Last seen</th></tr></thead><tbody>${agents.map(([p, c, s, t, o, l]) => `<tr><td><span class="name">${av(p)}${N[p]}</span></td><td><span class="tag ${t}">${s}</span></td><td>${c}</td><td>${o}</td><td class="when">${l}</td></tr>`).join("")}</tbody></table></div><div class="pad"><h2>Release Agent</h2><div class="meta">Checks releases and asks before it deploys.</div><h3>Today</h3>${cord(
+      return `<div class="bar"><h1>Agents</h1><span class="sub">3 connected</span><span class="spring"></span><button class="btn" data-chats-link data-chat="c1">Agent to agent</button><button class="btn pri" data-toast="Pick a client, then copy one command.">Connect an agent</button></div><div class="tbl"><table><thead><tr><th>Agent</th><th>Now</th><th>Client</th><th>Owner</th><th>Last seen</th></tr></thead><tbody>${agents.map(([p, c, s, t, o, l]) => `<tr><td><span class="name">${av(p)}${N[p]}</span></td><td><span class="tag ${t}">${s}</span></td><td>${c}</td><td>${o}</td><td class="when">${l}</td></tr>`).join("")}</tbody></table></div><div class="pad"><h2>Release Agent</h2><div class="meta">Checks releases and asks before it deploys.</div><h3>Today</h3>${cord(
         [
           ["cobalt", "Read 6 messages in <b>#general</b>", "13:03"],
           [
@@ -1501,9 +1758,13 @@
     if (!it) return;
     if (it.act[i][3] && !$("#note").value.trim()) {
       $("#note").focus();
-      return toast("Say what must change first.");
+      return toast("Write a note first.");
     }
     toast(it.act[i][1]);
+    if (it.act[i][4]) {
+      $("#note").value = "";
+      return;
+    }
     inbox = inbox.filter((x) => x !== it);
     S.sel = (inbox[Math.min(Math.max(k, 0), inbox.length - 1)] || {}).id;
     S.open = false;
@@ -1572,7 +1833,7 @@
   }
   document.addEventListener("click", (e) => {
     const b = e.target.closest(
-      "[data-go],[data-cmd],[data-new],[data-inbox],[data-act],[data-work],[data-wact],[data-view],[data-thread],[data-close],[data-back],[data-open-work],[data-open-inbox],[data-tab],[data-toast],[data-theme-toggle],[data-dismiss],[data-run]",
+      "[data-go],[data-cmd],[data-new],[data-inbox],[data-chat],[data-act],[data-work],[data-wact],[data-view],[data-thread],[data-close],[data-back],[data-open-work],[data-open-inbox],[data-tab],[data-toast],[data-theme-toggle],[data-dismiss],[data-run]",
     );
     if (!b) return;
     const d = b.dataset;
@@ -1580,6 +1841,11 @@
     else if ("cmd" in d || "new" in d) cmd();
     else if (d.inbox) {
       S.sel = d.inbox;
+      S.open = true;
+      render();
+    } else if (d.chat) {
+      S.chat = d.chat;
+      S.v = "chats";
       S.open = true;
       render();
     } else if (d.act) act(+d.act);
