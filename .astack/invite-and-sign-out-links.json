@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/invite-and-sign-out.md"],
+  "tests": [
+    "apps/app/e2e/invite-and-sign-out.spec.ts",
+    "apps/api/tests/b21-m7-exit-acceptance.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "INVITE-SHOWN-01",
+      "controls": ["invite-shown"]
+    },
+    {
+      "criterion": "SIGN-OUT-ONE-01",
+      "controls": ["sign-out-one-device"]
+    },
+    {
+      "criterion": "NOTICE-WAIT-01",
+      "controls": ["b21-m7-exit-acceptance"]
+    }
+  ],
+  "exemptions": []
+}
