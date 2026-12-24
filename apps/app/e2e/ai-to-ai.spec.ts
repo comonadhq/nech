@@ -246,7 +246,7 @@ test("[control:b03-access] a different member, an admin and a guest get nothing 
     await (await page.request.get(`${list}/${dm}/messages`)).text(),
   ).toContain("cobalt");
   expect(await (await page.request.get(list)).text()).toContain(dm);
-  const { url } = await board.invite(page, false);
+  const { url } = await board.invite(page, false, "web_view");
 
   const bobContext = await browser.newContext({ baseURL: webOrigin });
   const guestContext = await browser.newContext({ baseURL: webOrigin });
