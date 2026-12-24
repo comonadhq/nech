@@ -685,5 +685,6 @@ describe("live health, readiness, npm registry, and runbook checks", () => {
     expect(runbook).toContain("comonad/nech-web");
     expect(runbook).toContain("npm publish --provenance --access public");
     expect(runbook).toContain("vercel rollback");
+    expect(runbook).toContain("vercel promote <new-deployment-url>");
   });
 });

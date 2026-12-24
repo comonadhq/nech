@@ -24,7 +24,13 @@ Use this procedure for automated `main` releases through `.github/workflows/depl
 4. To trigger a manual release on `main`, run `workflow_dispatch` on `deploy.yml` with `force_scanner`, `skip_migrations`, or `publish_cli` inputs as needed. Set `publish_cli` to `false` if an npm outage blocks the registry lookup. Set `force_scanner` to `true` to redeploy `nech-scanner`.
 5. If a release fails, restore the previous Fly image with `fly deploy -a nech-api -c infrastructure/fly/fly.toml --image <previous-image>` and revert `nech-scanner` if it changed.
 6. Restore each affected Vercel deployment with `vercel rollback <previous-deployment-url>` in `comonad/nech-app` or `comonad/nech-web`. In `apps/worker`, promote the previous Trigger.dev version with `npx trigger.dev@4.9.1 promote <previous-version> --env prod`.
-7. Keep additive database migrations in place unless a separate forward-fix migration is approved.
+7. End each Vercel rollback when the release with the fix is deployed. A rollback turns off the [automatic assignment of the production domains](https://vercel.com/docs/instant-rollback), so a new deployment does not go live until you do this:
+   - Take the address of the new deployment from the job `deploy-app` or `deploy-web` of the newest `deploy` run.
+   - Run `vercel promote <new-deployment-url>` in the same project. This also turns the automatic assignment on again.
+   - Run the job `smoke` of that run again. `announce-pages` then runs again too. Before this step, both jobs read the website of the rollback, so their results say nothing about the new one.
+8. Keep additive database migrations in place unless a separate forward-fix migration is approved.
+
+A website from before the Markdown copies has no `/terms.md`. While a rollback keeps such a website live, `smoke` is red for each release, also for a release that changes only the API or the app.
 
 ### Public pages in two formats
 
@@ -46,7 +52,8 @@ To announce the changed pages to search engines again:
 
 1. Open the `deploy` run and read the output of the job `announce-pages`. It lists each address that it sent, or the reason why it sent nothing.
 2. When the job is red, get its number with `gh run view <run-id> --json jobs --jq '.jobs[] | {name, databaseId}'`.
-3. Run it again with `gh run rerun --job <databaseId>`. It sends the same addresses. If you do nothing, the next deploy sends them.
+3. When that run is the newest deploy, run the job again with `gh run rerun --job <databaseId>`. It sends the same addresses. If you do nothing, the next deploy sends them.
+4. When a newer deploy exists, do nothing. That deploy already sent the addresses. An old job that runs again counts as the newest announcement, so the next deploy compares with the wrong list.
 
 ## Verify
 
