@@ -1,0 +1,124 @@
+import { describe, expect, test } from "bun:test";
+import { createElement } from "react";
+import Home from "../src/app/(marketing)/page";
+import { PublicPageView } from "../src/components/public-page-view";
+import type { PublicPath } from "../src/content/public-paths";
+import { PUBLIC_PATHS } from "../src/content/registry";
+import { pageMetadata, publicPage } from "../src/lib/public-page/page";
+import { pageText } from "./page-text";
+import { serverHtml } from "./server-html";
+
+const WEBSITE = "https://nech.ai";
+const INNER_PATHS = PUBLIC_PATHS.filter((path) => path !== "/");
+const NOTE = "/updates/remote-mcp-oauth-dcr-cimd";
+
+function expectedType(path: PublicPath): string {
+  if (path === "/about") return "AboutPage";
+  if (path === "/support") return "ContactPage";
+  if (path === "/updates" || path === "/compare") return "CollectionPage";
+  if (path.startsWith("/updates/")) return "BlogPosting";
+  return path.startsWith("/docs") ? "TechArticle" : "WebPage";
+}
+
+function found(html: string, pattern: RegExp): string {
+  const [, text] = pattern.exec(html) ?? [];
+  if (text === undefined) throw new Error(`no ${pattern.source} on the page`);
+  return text;
+}
+
+function structuredData(html: string): readonly object[] {
+  return [
+    ...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs),
+  ].map(([, json = ""]) => JSON.parse(json));
+}
+
+function visibleCrumbs(html: string, path: PublicPath) {
+  const trail = found(html, /<nav aria-label="Breadcrumb">(.*?)<\/nav>/s);
+  return [...trail.matchAll(/<li>(.*?)<\/li>/gs)].map(([, crumb = ""]) => {
+    const [, href = path] = /href="([^"]+)"/.exec(crumb) ?? [];
+    return { name: pageText(crumb), item: new URL(href, WEBSITE).href };
+  });
+}
+
+const viewHtml = (path: PublicPath) =>
+  serverHtml(createElement(PublicPageView, publicPage(path)));
+
+describe("[control:public-one-record] the data that a page gives to a search engine", () => {
+  test.each(INNER_PATHS)(
+    "%s has exactly the facts that the page shows, with absolute addresses",
+    async (path) => {
+      const html = await viewHtml(path);
+      const title = pageText(found(html, /<h1[^>]*>(.*?)<\/h1>/s));
+      const facts = found(html, /<ul class="page-facts">(.*?)<\/ul>/s);
+      const shownDate = `${found(facts, /<time datetime="([^"]+)"/i)}T00:00:00Z`;
+      const url = `${WEBSITE}${path}`;
+      expect(structuredData(html)).toEqual([
+        {
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": expectedType(path),
+              "@id": `${url}#page`,
+              name: title,
+              headline: title,
+              description: pageMetadata(path).description,
+              url,
+              dateModified: shownDate,
+              ...(path.startsWith("/updates/")
+                ? {
+                    datePublished: shownDate,
+                    author: {
+                      "@type": "Person",
+                      name: pageText(
+                        found(facts, /<a href="\/about">(.*?)<\/a>/),
+                      ),
+                      jobTitle: "Founder",
+                      url: `${WEBSITE}/about`,
+                    },
+                  }
+                : {}),
+              isPartOf: { "@id": `${WEBSITE}/#website` },
+              publisher: { "@id": `${WEBSITE}/#organization` },
+            },
+            {
+              "@type": "BreadcrumbList",
+              itemListElement: visibleCrumbs(html, path).map(
+                (crumb, index) => ({
+                  "@type": "ListItem",
+                  position: index + 1,
+                  ...crumb,
+                }),
+              ),
+            },
+          ],
+        },
+      ]);
+    },
+    20_000,
+  );
+
+  test("the home page describes the company and the site one time, with the ids that each page names", async () => {
+    const home = await serverHtml(createElement(Home));
+    const described = home.matchAll(
+      /"@type":"(Organization|WebSite)"(?:,"@id":"([^"]+)")?/g,
+    );
+    expect([...described].map(([, type, id]) => [type, id])).toEqual([
+      ["Organization", `${WEBSITE}/#organization`],
+      ["WebSite", `${WEBSITE}/#website`],
+    ]);
+  });
+});
+
+describe("[control:public-one-record] the head of a page", () => {
+  test("a note is an article with its author and both dates, and another page is a part of the website", () => {
+    expect(pageMetadata(NOTE).openGraph).toMatchObject({
+      type: "article",
+      publishedTime: "2026-12-23T00:00:00Z",
+      modifiedTime: "2026-12-23T00:00:00Z",
+      authors: ["https://nech.ai/about"],
+    });
+    expect(pageMetadata("/compare/slack").openGraph).toMatchObject({
+      type: "website",
+    });
+  });
+});

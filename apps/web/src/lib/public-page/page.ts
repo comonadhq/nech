@@ -12,6 +12,7 @@ import type { PublicPath } from "../../content/public-paths";
 import { PUBLIC_PATHS, publicDocument } from "../../content/registry";
 import { NOTES_AUTHOR } from "../../content/updates";
 import { FEED } from "../links";
+import { pageDate } from "./dates";
 import { pageEntries } from "./page-entry";
 import { markdownPath } from "./page-markdown";
 import { pageShareImage } from "./page-share";
@@ -136,6 +137,8 @@ function schemaTypeOf(document: PublicDocument) {
 
 export function pageJsonLd({ path, document, updated }: PublicPage) {
   const url = `${NECH_WEBSITE_URL}${path}`;
+  const modified =
+    document.family === "post" ? updated : pageDate(document, updated).date;
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -146,7 +149,7 @@ export function pageJsonLd({ path, document, updated }: PublicPage) {
         headline: document.title,
         description: document.description,
         url,
-        dateModified: atMidnight(updated),
+        dateModified: atMidnight(modified),
         ...(document.family === "post"
           ? {
               datePublished: atMidnight(document.published),

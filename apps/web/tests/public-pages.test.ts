@@ -349,7 +349,7 @@ describe("[control:public-one-record] outputs of one record", () => {
         name: document.title,
         description: document.description,
         url,
-        dateModified: `${updated}T00:00:00Z`,
+        dateModified: `${document.family === "comparison" ? document.checked : updated}T00:00:00Z`,
       });
       expect(trail).toMatchObject({
         itemListElement: crumbsOf(path).map(({ name, href }, index) => ({
