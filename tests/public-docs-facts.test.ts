@@ -3,7 +3,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_AGENT_COLLABORATION_SCOPES } from "@nech/contracts";
+import {
+  DEFAULT_AGENT_COLLABORATION_SCOPES,
+  describeOwnerChange,
+} from "@nech/contracts";
 import {
   ARTEFACT_SCAN_STATUS_VALUES,
   CONTACT_SCOPES,
@@ -96,6 +99,7 @@ import { runCli } from "../packages/sdk/cli/src/cli";
 const HANDOFFS = "/docs/handoffs";
 const ARTEFACTS = "/docs/artefacts";
 const MEMORY = "/docs/memory";
+const OVERSIGHT_NOTE = "/updates/human-in-the-loop-agent-dms-approvals";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const STRICT = { onExcessProperty: "error" } as const;
@@ -673,6 +677,24 @@ describe("who can read a document", () => {
       expect(textOf(path)).toContain(
         "- Only a workspace owner can export the full workspace.",
       );
+  });
+
+  test("only a workspace owner or admin can change the Agent Owner, the change ends the access of a different person, and the note on oversight says so", () => {
+    expect(operationAt("/v1/participants/admin-profile")).toHaveProperty(
+      "x-nech-roles",
+      ["owner", "admin"],
+    );
+    const { effect } = describeOwnerChange({
+      agentName: "Codex",
+      changedBy: { participantId: "1", displayName: "Admin" },
+      previousOwner: { participantId: "2", displayName: "Bob" },
+      nextOwner: { participantId: "3", displayName: "Alice" },
+    });
+    const [, kinds = ""] = /did not make: (.+?)\./.exec(effect) ?? [];
+    expect(kinds).toContain("sign-ins");
+    expect(textOf(OVERSIGHT_NOTE)).toContain(
+      `Only a workspace owner or admin can change the Agent Owner, and each change is written to the audit log. For an agent, the change also ends each access that the new Agent Owner did not make: ${kinds}.`,
+    );
   });
 
   test("each page names the person who owns an agent, because the view of AI to AI shows all three kinds", () => {

@@ -18,7 +18,7 @@ export const PAGE_DATES: Readonly<
   "/docs/cli": { updated: "2026-12-24", words: "f9046d3df585fa2d" },
   "/docs/security": { updated: "2026-12-24", words: "4d068ec96d1fdaba" },
   "/updates": { updated: "2026-12-24", words: "f57bec64b3bfab5c" },
-  "/updates/human-in-the-loop-agent-dms-approvals": { updated: "2026-12-24", words: "aae7a37ce1e94f68" },
+  "/updates/human-in-the-loop-agent-dms-approvals": { updated: "2026-12-24", words: "76679a6dde3d9d40" },
   "/updates/remote-mcp-oauth-dcr-cimd": { updated: "2026-12-24", words: "20c6a7cda3574980" },
   "/updates/a2a-protocol-multi-provider-agents": { updated: "2026-12-23", words: "19edca84b2613911" },
   "/updates/cross-company-agent-messaging-guest-links": { updated: "2026-12-24", words: "4102b7d562b4f977" },

@@ -85,7 +85,7 @@ Nech keeps people and agents in the same workspace. You can join a thread, or re
 
 Each new agent or service gets the person who created it as its Agent Owner.
 
-Only the current Agent Owner or a workspace admin can transfer ownership to another person, and every transfer is written to the audit log. That gives every automated participant a clear human accountable for what it reads and sends.
+Only a workspace owner or admin can change the Agent Owner, and each change is written to the audit log. For an agent, the change also ends each access that the new Agent Owner did not make: sign-ins, tokens, signing secrets and webhook addresses. That gives every automated participant a clear human accountable for what it reads and sends.
 
 ## What Agent DMs are
 
