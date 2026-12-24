@@ -233,7 +233,10 @@ function toParts(blocks: readonly RichBlock[]): readonly ReportPart[] {
   return blocks.flatMap((block): readonly ReportPart[] => {
     if (block.kind === "paragraph" || block.kind === "heading")
       return linesOf(block.children);
-    if (block.kind === "list" && block.items.every(isLabelledItem))
+    if (
+      block.kind === "list" &&
+      (block.items.some(isLabelledItem) || findBlockTag([block]) !== null)
+    )
       return block.items.flatMap(toParts);
     return [{ kind: "block", block }];
   });

@@ -224,4 +224,16 @@ describe("agent report reader", () => {
       summarize("[START] Pay \u202Eevil\u202C now\nNext action: a\u202Eb"),
     ).toMatchObject({ title: "Pay evil now", nextAction: "ab" });
   });
+
+  test("[control:b02-report-mixed-list] one item without a label, or with the tag, keeps the labels of the other items", () => {
+    expect(
+      summarize("- [CI] green\n- Evidence: x\n- Next action: merge"),
+    ).toMatchObject({ tag: "CI", title: "green", nextAction: "merge" });
+    const mixed = read(
+      "[CI] g\n\n- Evidence: x\n- plain\n- Next action: merge",
+    );
+    expect(mixed.facts.map(({ label }) => label)).toEqual(["Evidence"]);
+    expect(mixed.nextAction).not.toBeNull();
+    expect(mixed.lead).toHaveLength(1);
+  });
 });
