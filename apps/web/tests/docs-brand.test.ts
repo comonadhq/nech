@@ -140,6 +140,16 @@ describe("[control:docs-brand-overview] overview and agent directory", () => {
       ).toHaveLength(2);
   });
 
+  test("the line on the owners of the names is small and muted below the tiles", () => {
+    const line = siteRules.find(
+      ({ selector }) => selector === ".docs-tiles + p",
+    )?.declarations;
+    expect([line?.get("font-size"), line?.get("color")]).toEqual([
+      "0.875rem",
+      "var(--nech-color-ink-muted)",
+    ]);
+  });
+
   test("the agent hub shows the logo of each agent in its row", () => {
     const html = renderToStaticMarkup(createElement(AgentsDocsHubPage));
     for (const slug of AGENT_PRESET_SLUGS) {

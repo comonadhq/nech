@@ -151,6 +151,11 @@
     margin-block: 1.75rem 1.5rem;
   }
 
+  .docs-tiles + p {
+    font-size: 0.875rem;
+    color: var(--nech-color-ink-muted);
+  }
+
   .docs-tile-link {
     display: grid;
     justify-items: center;
