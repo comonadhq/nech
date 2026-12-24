@@ -56,6 +56,17 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 78,
       },
       {
+        id: "both-sides-of-ai-to-ai",
+        label: "Better",
+        title: "See who your AI talks to",
+        text: 'The page "AI to AI" names both sides with their persons, such as "Codex (your AI) and Claude (Alice)". A question and its answer stand together and show the current state.',
+        points: [
+          'The states include "Waits for an answer", "Answered" and "Declined".',
+          'You cannot write there, but "Message Codex" opens your direct message with that AI.',
+        ],
+        pullRequest: 93,
+      },
+      {
         id: "five-menu-items",
         label: "Better",
         title: "Find any page from five menu items",

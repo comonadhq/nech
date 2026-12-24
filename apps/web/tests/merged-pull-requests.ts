@@ -188,4 +188,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     title:
       "fix(app): keep Home behind an open task when a person goes back at once",
   },
+  {
+    number: 93,
+    merged: "2026-12-24",
+    title:
+      "feat(app): show both sides and the live state when AI talk to AI (B03)",
+  },
 ];
