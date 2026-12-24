@@ -236,16 +236,19 @@ describe("Feed rows", () => {
         submission: submission("a"),
         afterSequence: "5",
         status: { kind: "failed", reason: "Offline" },
+        mayHaveArrived: false,
       },
       {
         submission: submission("b"),
         afterSequence: "5",
         status: { kind: "failed", reason: "Offline" },
+        mayHaveArrived: false,
       },
       {
         submission: submission("c"),
         afterSequence: "8",
-        status: { kind: "sent", messageId: "m9" },
+        status: { kind: "sent", messageId: "m9", sequence: "7" },
+        mayHaveArrived: false,
       },
     ];
     expect(names(placeUnsent(rows(3, 5, 8), outbox))).toEqual([
@@ -289,10 +292,10 @@ describe("Feed rows", () => {
       }),
     ).toBe(true);
     for (const type of ["message.updated", "message.deleted"] as const) {
-      expect(isReloaded({ ...facts, type, revision: 1 })).toBe(true);
-      expect(
-        isReloaded({ ...facts, type, revision: 1, conversationId: "other" }),
-      ).toBe(false);
+      expect(isReloaded({ ...facts, type })).toBe(true);
+      expect(isReloaded({ ...facts, type, conversationId: "other" })).toBe(
+        false,
+      );
     }
   });
 
