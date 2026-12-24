@@ -101,7 +101,7 @@ function partTexts(part: Part): readonly string[] {
       return SELF_MADE_RECIPE_GROUPS.flatMap((group) => [
         group.title,
         group.summary,
-        group.endpointSummary,
+        ...group.endpoints,
         group.authNote,
         ...recipeSamples(group).flatMap(codeTexts),
       ]);

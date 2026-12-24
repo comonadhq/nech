@@ -406,7 +406,7 @@ test("the guide for an own agent shows its first group of recipes before any scr
   const texts = [
     group.title,
     group.summary,
-    ...group.endpointSummary.split(" · "),
+    ...group.endpoints,
     group.authNote,
     ...recipeSamples(group).map(({ code }) => code),
   ].map(plainWords);

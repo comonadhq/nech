@@ -6,7 +6,7 @@ export function RecipeIntro({
   id,
   title,
   summary,
-  endpointSummary,
+  endpoints,
   authNote,
 }: SelfMadeRecipeGroup) {
   return (
@@ -16,7 +16,7 @@ export function RecipeIntro({
         <GuideText text={summary} />
       </p>
       <ul className="docs-handle mb-3 space-y-1">
-        {endpointSummary.split(" · ").map((endpoint) => (
+        {endpoints.map((endpoint) => (
           <li key={endpoint}>{endpoint}</li>
         ))}
       </ul>

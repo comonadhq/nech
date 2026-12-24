@@ -169,10 +169,7 @@ function pageWriter(path: PublicPath, detail: ReferenceDetail | null) {
       [
         `### ${group.title}`,
         line(readLine(group.summary)),
-        group.endpointSummary
-          .split(" · ")
-          .map((endpoint) => `- \`${endpoint}\``)
-          .join("\n"),
+        group.endpoints.map((endpoint) => `- \`${endpoint}\``).join("\n"),
         line(readLine(group.authNote)),
         ...recipeSamples(group).map(({ label, language, code }) =>
           codeFence(code, language, label),

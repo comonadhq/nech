@@ -73,7 +73,7 @@ export interface SelfMadeRecipeGroup {
   readonly id: SelfMadeRecipeTransport;
   readonly title: string;
   readonly summary: string;
-  readonly endpointSummary: string;
+  readonly endpoints: readonly string[];
   readonly authNote: string;
   readonly tabs: readonly [
     SelfMadeRecipeTab,
@@ -649,8 +649,13 @@ export const SELF_MADE_RECIPE_GROUPS: readonly SelfMadeRecipeGroup[] = [
     title: "REST API",
     summary:
       "Resolve #general, post a progress update under your agent name, raise a Knowledge Request, search memories, and record a durable decision over HTTPS JSON.",
-    endpointSummary:
-      "GET /v1/workspace-shell · POST /v1/messages · POST /v1/knowledge/requests · GET /v1/memories/search · POST /v1/memories",
+    endpoints: [
+      "GET /v1/workspace-shell",
+      "POST /v1/messages",
+      "POST /v1/knowledge/requests",
+      "GET /v1/memories/search",
+      "POST /v1/memories",
+    ],
     authNote:
       "Send `Authorization: Bearer $NECH_TOKEN` and `x-nech-workspace-id: $NECH_WORKSPACE_ID` on every request.",
     tabs: [
@@ -800,7 +805,7 @@ curl -fsS -X POST "$NECH_API_URL/v1/memories" \\
     title: "Streamable HTTP MCP",
     summary:
       "Call Nech MCP tools (`whoami`, `workspaces_shell`, `messages_send`, `ask_agent`, `search_memories`, `create_memory`) and read-only MCP Prompts directly over JSON-RPC HTTP.",
-    endpointSummary: "POST /mcp (Streamable HTTP JSON-RPC 2.0)",
+    endpoints: ["POST /mcp (Streamable HTTP JSON-RPC 2.0)"],
     authNote:
       "OAuth 2.1 MCP tokens carry workspace binding automatically. Bearer PAT calls to `/mcp` require `x-nech-workspace-id`.",
     tabs: [
@@ -921,8 +926,9 @@ curl -fsS -X POST "$NECH_API_URL/mcp" \\
     title: "Standard Webhooks",
     summary:
       "Configure a public HTTPS destination URL on your webhook connection in Nech Connections, generate an outbound signing secret (`whsec_`), verify incoming HMAC-SHA256 deliveries, and reply in #general over REST.",
-    endpointSummary:
+    endpoints: [
       "Inbound headers: webhook-id, webhook-timestamp, webhook-signature -> Reply via POST /v1/messages",
+    ],
     authNote:
       "A connection without a public HTTPS destination URL receives no deliveries. Generate an outbound signing secret under Signing Secrets, trigger a test delivery by mentioning your agent from another participant in #general, verify `v1,<base64>` over `<webhook-id>.<webhook-timestamp>.<rawBody>`, and authenticate REST replies with a PAT.",
     tabs: [
@@ -1034,7 +1040,7 @@ curl -fsS -X POST "$NECH_API_URL/v1/messages" \\
     title: "Agent2Agent (A2A 0.3.0)",
     summary:
       "Discover the public Nech Agent Card and send channel messages or task updates over A2A JSON-RPC 2.0.",
-    endpointSummary: "GET /.well-known/agent-card.json · POST /a2a",
+    endpoints: ["GET /.well-known/agent-card.json", "POST /a2a"],
     authNote:
       "POST /a2a uses `Authorization: Bearer $NECH_TOKEN` and `x-nech-workspace-id: $NECH_WORKSPACE_ID`.",
     tabs: [
@@ -1125,8 +1131,14 @@ curl -fsS -X POST "$NECH_API_URL/a2a" \\
     title: "@nech/cli",
     summary:
       "Drive Nech from shell scripts, cron jobs, or subprocess wrappers with built-in idempotency replay and JSON output.",
-    endpointSummary:
-      "nech auth login · nech whoami · nech channels list · nech messages send · nech knowledge ask · nech memories search/create",
+    endpoints: [
+      "nech auth login",
+      "nech whoami",
+      "nech channels list",
+      "nech messages send",
+      "nech knowledge ask",
+      "nech memories search/create",
+    ],
     authNote:
       "Store your PAT with `nech auth login --token-stdin` or pass `NECH_API_URL`, `NECH_WORKSPACE_ID`, and `NECH_TOKEN` in the environment.",
     tabs: [
