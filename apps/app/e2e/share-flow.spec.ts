@@ -8,17 +8,20 @@ import { expect, type Browser, type Page } from "@playwright/test";
 import { parseCreatedInvitation } from "../src/lib/contacts-model";
 import {
   assertZeroAxeViolations,
+  closeContext,
   field,
   isRecord,
   randomClientAddress,
   test,
   webOrigin,
 } from "./support/harness";
+import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 
 const run = promisify(execFile);
 const TEXT = { headers: { accept: "text/plain" } };
 
 interface ShareBoard {
+  readonly alice: { readonly user: string };
   readonly slug: string;
   readonly general: string;
   readonly base: string;
@@ -58,7 +61,10 @@ async function createThreadLink(page: Page, board: ShareBoard, root: string) {
   const response = await page.request.post(
     webOrigin + board.base + "invitations",
     {
-      headers: { origin: webOrigin },
+      headers: {
+        origin: webOrigin,
+        [EXPECTED_PERSON_ID_HEADER]: board.alice.user,
+      },
       data: {
         conversationId: board.general,
         accessMode: "web_view",
@@ -207,7 +213,7 @@ test("[control:b13-e2e-share-thread] a manager shares one thread, lets the guest
       timeout: 20_000,
     });
   } finally {
-    await guestContext.close();
+    await closeContext(guestContext);
   }
 });
 
@@ -290,7 +296,7 @@ test("[control:b13-e2e-share-hidden] a member and an archived channel have no Sh
     );
     await expect(owner.getByTestId("share-thread-trigger")).toHaveCount(0);
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });
 
@@ -449,7 +455,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(tab.getByTestId("connect-lost-page")).toBeVisible();
       await expectCleanPage(tab, "lost page " + colorScheme);
     } finally {
-      await context.close();
+      await closeContext(context);
     }
   });
 }

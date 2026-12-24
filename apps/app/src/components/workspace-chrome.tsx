@@ -26,7 +26,10 @@ import {
   type RefreshIntent,
 } from "../lib/realtime-refresh";
 import { readJsonSafe } from "../lib/shared";
-import { bindActiveTabWorkspace } from "../lib/workspace-fetch";
+import {
+  bindActiveTabWorkspace,
+  fetchWorkspaceApi,
+} from "../lib/workspace-fetch";
 import type { WorkspaceChromeOutcome } from "../lib/workspace-shell";
 import {
   parseWorkspaceShellView,
@@ -34,12 +37,7 @@ import {
 } from "../lib/workspace-shell-model";
 import { WorkspaceChromeShell } from "./chrome/mobile-shell-bar";
 import { fetchOversightSidebarData } from "./chrome/workspace-data-hooks";
-import { useChatMemory } from "./chat-memory-provider";
-import {
-  useClearPendingReplies,
-  useClearUnsent,
-  WorkspaceIdentityProvider,
-} from "./providers";
+import { useClearUnsent, WorkspaceIdentityProvider } from "./providers";
 
 export {
   Check,
@@ -192,7 +190,7 @@ function LiveWorkspace({
     enabled: !signingOut && realtimeStatus !== "revoked",
     staleTime: Infinity,
     queryFn: async ({ signal }) => {
-      const response = await fetch(
+      const response = await fetchWorkspaceApi(
         "/api/workspaces/" + encodeURIComponent(workspaceSlug) + "/shell",
         {
           signal,
@@ -207,17 +205,6 @@ function LiveWorkspace({
   });
 
   const viewerParticipantId = view.viewer.participantId;
-  const memory = useChatMemory();
-  const clearPendingReplies = useClearPendingReplies();
-  const clearReplies = React.useRef(clearPendingReplies);
-  clearReplies.current = clearPendingReplies;
-  React.useEffect(() => {
-    const entered = memory.enterWorkspace({
-      workspaceId,
-      participantId: viewerParticipantId,
-    });
-    if (entered === "new-person") clearReplies.current();
-  }, [memory, workspaceId, viewerParticipantId]);
   const oversightSidebarQuery = useQuery<InitialOversightSidebarData>({
     queryKey: ["oversight", workspaceId, "sidebar"],
     ...(initial.initialOversight !== undefined

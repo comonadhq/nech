@@ -29,6 +29,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, Trash2, UserPlus } from "lucide-react";
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import {
   beginEphemeralMutation,
   cancelEphemeralMutation,
@@ -159,7 +160,7 @@ export function WorkspaceInvitesDialog({
     queryFn: async ({ signal }) => {
       let response: Response;
       try {
-        response = await fetch(
+        response = await fetchWorkspaceApi(
           `/api/workspaces/${encodeURIComponent(workspaceSlug)}/invites`,
           {
             method: "GET",
@@ -198,7 +199,7 @@ export function WorkspaceInvitesDialog({
 
       let response: Response;
       try {
-        response = await fetch(
+        response = await fetchWorkspaceApi(
           `/api/workspaces/${encodeURIComponent(pending.targetWorkspaceSlug)}/invites`,
           {
             method: "POST",
@@ -248,7 +249,7 @@ export function WorkspaceInvitesDialog({
     mutationFn: async (inviteId) => {
       let response: Response;
       try {
-        response = await fetch(
+        response = await fetchWorkspaceApi(
           `/api/workspaces/${encodeURIComponent(workspaceSlug)}/invites?inviteId=${encodeURIComponent(inviteId)}`,
           {
             method: "DELETE",

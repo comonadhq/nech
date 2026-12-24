@@ -1,10 +1,11 @@
 import { expect } from "@playwright/test";
 import {
-  test,
   assertZeroAxeViolations,
   choose,
+  closeContext,
   field,
   isRecord,
+  test,
 } from "./support/harness";
 
 test("[control:b16-agents-ui] [control:b16-knowledge-ui] edits profiles, asks in a DM, cancels and answers with five outcomes and live redaction", async ({
@@ -142,6 +143,6 @@ test("[control:b16-agents-ui] [control:b16-knowledge-ui] edits profiles, asks in
       }
     }
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });

@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import {
   assertZeroAxeViolations,
+  closeContext,
   redeemInvitation,
   test,
 } from "./support/harness";
@@ -94,7 +95,7 @@ test.describe("[control:b18-e2e-contacts] Contacts", () => {
       await expect(member.getByText("403 Forbidden")).toBeVisible();
       await assertZeroAxeViolations(member, "Contacts forbidden");
     } finally {
-      await context.close();
+      await closeContext(context);
     }
   });
 });

@@ -1,4 +1,10 @@
 import { EXPECTED_WORKSPACE_ID_HEADER } from "./active-workspace";
+import { readJsonSafe } from "./shared";
+import {
+  EXPECTED_PERSON_ID_HEADER,
+  isSessionReplaced,
+  tabPerson,
+} from "./tab-person";
 
 interface ActiveTabWorkspace {
   readonly workspaceId: string;
@@ -61,56 +67,44 @@ function extractWorkspaceSlugFromRequestUrl(
   }
 }
 
-function hasExpectedWorkspaceHeader(headers: HeadersInit | undefined): boolean {
-  if (headers === undefined) return false;
-  if (headers instanceof Headers) {
-    return headers.has(EXPECTED_WORKSPACE_ID_HEADER);
-  }
-  if (Array.isArray(headers)) {
-    return headers.some(
-      (pair) => pair[0].toLowerCase() === EXPECTED_WORKSPACE_ID_HEADER,
-    );
-  }
-  return Object.keys(headers).some(
-    (key) => key.toLowerCase() === EXPECTED_WORKSPACE_ID_HEADER,
-  );
+function findBoundWorkspaceId(input: string | URL): string | null {
+  return activeTabWorkspace !== null &&
+    extractWorkspaceSlugFromRequestUrl(input) ===
+      activeTabWorkspace.workspaceSlug
+    ? activeTabWorkspace.workspaceId
+    : null;
 }
 
-function mergeExpectedWorkspaceHeader(
-  headers: HeadersInit | undefined,
-  workspaceId: string,
-): HeadersInit {
-  if (headers === undefined) {
-    return { [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId };
-  }
-  if (headers instanceof Headers) {
-    const copy = new Headers(headers);
-    copy.set(EXPECTED_WORKSPACE_ID_HEADER, workspaceId);
-    return copy;
-  }
-  if (Array.isArray(headers)) {
-    return [...headers, [EXPECTED_WORKSPACE_ID_HEADER, workspaceId]];
-  }
-  return {
-    ...headers,
-    [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId,
-  };
+function isOwnServer(input: string | URL): boolean {
+  return typeof input === "string" && input.startsWith("/")
+    ? !input.startsWith("//")
+    : new URL(input).origin === window.location.origin;
 }
 
-export function fetchWorkspaceApi(
+function nameTabIdentity(
+  input: string | URL,
+  init: RequestInit | undefined,
+): RequestInit | undefined {
+  const personId = isOwnServer(input) ? tabPerson.getId() : null;
+  const workspaceId = findBoundWorkspaceId(input);
+  if (personId === null && workspaceId === null) return init;
+  const headers = new Headers(init?.headers);
+  if (personId !== null) headers.set(EXPECTED_PERSON_ID_HEADER, personId);
+  if (workspaceId !== null && !headers.has(EXPECTED_WORKSPACE_ID_HEADER))
+    headers.set(EXPECTED_WORKSPACE_ID_HEADER, workspaceId);
+  return { ...init, headers };
+}
+
+export async function fetchWorkspaceApi(
   input: string | URL,
   init?: RequestInit,
 ): Promise<Response> {
-  const bound = activeTabWorkspace;
-  if (bound === null || hasExpectedWorkspaceHeader(init?.headers)) {
-    return fetch(input, init);
-  }
-  const slug = extractWorkspaceSlugFromRequestUrl(input);
-  if (slug === null || slug !== bound.workspaceSlug) {
-    return fetch(input, init);
-  }
-  return fetch(input, {
-    ...init,
-    headers: mergeExpectedWorkspaceHeader(init?.headers, bound.workspaceId),
-  });
+  const response = await fetch(input, nameTabIdentity(input, init));
+  if (response.ok) tabPerson.confirm();
+  else if (
+    response.status === 409 &&
+    isSessionReplaced(await readJsonSafe(response.clone()))
+  )
+    tabPerson.leave();
+  return response;
 }

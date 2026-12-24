@@ -1,8 +1,9 @@
 import { expect, type Page } from "@playwright/test";
 import {
-  test,
-  field,
   assertZeroAxeViolations as scan,
+  closeContext,
+  field,
+  test,
 } from "./support/harness";
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
@@ -79,7 +80,7 @@ test.describe("[control:b21-e2e-governance] Governance", () => {
       await expect(button(member, "Edit policy")).toHaveCount(0);
       await scan(member, "member preview");
     } finally {
-      await context.close();
+      await closeContext(context);
     }
   });
   test("live policy refresh preserves a draft across conflict and rebase", async ({
@@ -117,7 +118,7 @@ test.describe("[control:b21-e2e-governance] Governance", () => {
       await expect(effective).toHaveText("1");
       await scan(page, "effective after save");
     } finally {
-      await context.close();
+      await closeContext(context);
     }
   });
 });

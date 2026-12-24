@@ -3,11 +3,13 @@ import { expect, type Page } from "@playwright/test";
 import { parseCreatedInvitation } from "../src/lib/contacts-model";
 import {
   assertZeroAxeViolations,
+  closeContext,
   field,
   seedAgentToken,
   test,
   webOrigin,
 } from "./support/harness";
+import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 
 const apiOrigin = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 
@@ -754,7 +756,7 @@ test.describe("Rich message presentation E2E", () => {
       ).toHaveCount(0);
       await expect(ssrLongCard).toContainText("Expanded again line 28");
     } finally {
-      await ssrContext.close();
+      await closeContext(ssrContext);
     }
 
     const noObserverContext = await browser.newContext();
@@ -819,7 +821,7 @@ test.describe("Rich message presentation E2E", () => {
       await expect(noObserverDialog).toHaveCount(0);
       expect(feedErrors).toEqual([]);
     } finally {
-      await noObserverContext.close();
+      await closeContext(noObserverContext);
     }
 
     const inviteRes = await page.request.post(
@@ -828,6 +830,7 @@ test.describe("Rich message presentation E2E", () => {
         headers: {
           origin: webOrigin,
           "x-nech-expected-workspace-id": board.id,
+          [EXPECTED_PERSON_ID_HEADER]: board.alice.user,
         },
         data: {
           conversationId: board.general,
@@ -908,7 +911,7 @@ test.describe("Rich message presentation E2E", () => {
         "Rich messages Guest View without ResizeObserver",
       );
     } finally {
-      await guestContext.close();
+      await closeContext(guestContext);
     }
   });
 
@@ -1008,6 +1011,7 @@ test.describe("Rich message presentation E2E", () => {
         headers: {
           origin: webOrigin,
           "x-nech-expected-workspace-id": board.id,
+          [EXPECTED_PERSON_ID_HEADER]: board.alice.user,
         },
         data: {
           conversationId: board.general,
@@ -1056,7 +1060,7 @@ test.describe("Rich message presentation E2E", () => {
       );
       await assertZeroAxeViolations(guestPage, "Sender Harness Guest View");
     } finally {
-      await guestContext.close();
+      await closeContext(guestContext);
     }
   });
 
@@ -1324,7 +1328,7 @@ test.describe("Rich message presentation E2E", () => {
       ).toEqual([]);
       await assertZeroAxeViolations(page, "Chat UX desktop LA timezone");
     } finally {
-      await laContext.close();
+      await closeContext(laContext);
     }
 
     const tokyoMobileCtx = await browser.newContext({
@@ -1469,6 +1473,7 @@ test.describe("Rich message presentation E2E", () => {
           headers: {
             origin: webOrigin,
             "x-nech-expected-workspace-id": board.id,
+            [EXPECTED_PERSON_ID_HEADER]: board.alice.user,
           },
           data: {
             conversationId: board.general,

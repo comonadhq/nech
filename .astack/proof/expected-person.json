@@ -1,0 +1,502 @@
+{
+  "version": 1,
+  "change": "expected-person",
+  "base": "3d7f30b5c826211f3442ddc47d3911c472d27050",
+  "scope": [
+    {
+      "path": ".astack/archive/agent-owner-access.json",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": ".astack/expected-person-links.json",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": ".astack/proof/agent-owner-access.json",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": ".astack/proof/expected-person.json",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": ".github/workflows/check.yml",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/e2e/ai-to-ai.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/b03-oversight.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/b10-oauth-connections.spec.ts",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/e2e/b11-requests-feed.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/b15-handoff-memories.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/b16-agents-knowledge.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/b16-pool-claims.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/b18-allow-page.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/b18-contacts.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/b21-approvals.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/b21-governance.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/b22-billing.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/b23-compliance.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/expected-person.spec.ts",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/e2e/m4-workflows.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/rich-messages.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/share-flow.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/shareable-webmcp-links.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/support/harness.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/theme-navigation.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/web-shell.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/src/app/forbidden.tsx",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/src/app/invite/layout.tsx",
+      "obligation": "PERSON-RELOAD-01"
+    },
+    {
+      "path": "apps/app/src/app/oauth/layout.tsx",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/src/app/onboarding/layout.tsx",
+      "obligation": "PERSON-RELOAD-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/layout.tsx",
+      "obligation": "PERSON-RELOAD-01"
+    },
+    {
+      "path": "apps/app/src/components/auth/auth-api.ts",
+      "obligation": "PERSON-RELOAD-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-data-hooks.ts",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-menu.tsx",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-sidebar.tsx",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/dialogs/channel-settings-dialog.tsx",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/dialogs/create-channel-dialog.tsx",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/dialogs/new-dm-dialog.tsx",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/dialogs/workspace-invites-dialog.tsx",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card-api.ts",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/use-feed-history.ts",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/use-reading.ts",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/forbidden-view.tsx",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-api.ts",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/providers.tsx",
+      "obligation": "PERSON-RELOAD-01"
+    },
+    {
+      "path": "apps/app/src/components/quick-switcher.tsx",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/signed-in-person.tsx",
+      "obligation": "PERSON-RELOAD-01"
+    },
+    {
+      "path": "apps/app/src/components/tab-person.tsx",
+      "obligation": "PERSON-RELOAD-01"
+    },
+    {
+      "path": "apps/app/src/components/thread-drawer.tsx",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/thread-page.ts",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-chrome.tsx",
+      "obligation": "PERSON-RELOAD-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/src/lib/chat-memory.ts",
+      "obligation": "PERSON-RELOAD-01"
+    },
+    {
+      "path": "apps/app/src/lib/realtime-client.ts",
+      "obligation": "PERSON-EACH-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/lib/send-message.ts",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/src/lib/supabase-server.ts",
+      "obligation": "PERSON-RELOAD-01"
+    },
+    {
+      "path": "apps/app/src/lib/tab-person.ts",
+      "obligation": "PERSON-RELOAD-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-fetch.ts",
+      "obligation": "PERSON-EACH-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/proxy.ts",
+      "obligation": "PERSON-EACH-WRITE-01"
+    },
+    {
+      "path": "apps/app/tests/b04-chat-memory.test.ts",
+      "obligation": "PERSON-RELOAD-01"
+    },
+    {
+      "path": "apps/app/tests/brand-mark.test.ts",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "apps/app/tests/tab-person.test.ts",
+      "obligation": "PERSON-EACH-WRITE-01"
+    },
+    {
+      "path": "docs/adr/0031-workspace-naming-rename-and-switching.md",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "docs/adr/0045-one-page-load-belongs-to-one-person.md",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "docs/plans/expected-person.md",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "docs/runbooks/rollout-rollback.md",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "formal/TabPerson.cfg",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "formal/TabPerson.tla",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "tests/e2e-parts.test.ts",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "tooling/run-web-e2e.ts",
+      "obligation": "PERSON-REFUSE-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/expected-person.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/tab-person.ts",
+      "symbol": "PersonCheck"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Message",
+      "Thread",
+      "Workspace Invite",
+      "External Contact"
+    ],
+    "invariants": [
+      {
+        "name": "A stored text always has the person who wrote it as its sender",
+        "modelRef": "TextKeepsItsAuthor"
+      },
+      {
+        "name": "A write that names no person stores nothing",
+        "modelRef": "OldClientStoresNothing"
+      },
+      {
+        "name": "A tab never holds the text of a different person",
+        "modelRef": "NoTextOfAnother"
+      },
+      {
+        "name": "The server never refuses the person who is signed in",
+        "modelRef": "SamePersonIsNeverRefused"
+      },
+      {
+        "name": "A refused tab does not load again without an end",
+        "modelRef": "OneReloadWithoutAnAnswer"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/expected-person-links.json",
+      "criteria": [
+        "PERSON-REFUSE-01",
+        "PERSON-EACH-WRITE-01",
+        "PERSON-RELOAD-01",
+        "PERSON-SAME-01",
+        "PERSON-OLD-CLIENT-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0045-one-page-load-belongs-to-one-person.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0045-one-page-load-belongs-to-one-person.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0045-one-page-load-belongs-to-one-person.md",
+        "decision": "D3"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The header, the session, the mark in the browser and the stop for reloads behind one check on the server and one object in the page.",
+    "callersKnow": [
+      "checkTabPerson tells if the page and the session have the same person, a different one, or no name.",
+      "fetchWorkspaceApi names the person of the page and loads the tab again after a refusal.",
+      "createTabPerson keeps the person of one page load and permits one reload before the server accepts a call."
+    ],
+    "deletionTest": "Without checkTabPerson and fetchWorkspaceApi, each of the 73 writes and each caller repeats the comparison and the reload.",
+    "alternatives": [
+      {
+        "name": "A comparison in the shared helper of the Workspace routes",
+        "rejectedBecause": "It does not see \"Create workspace\", the join by invite and the Allow page, and it does not know the method."
+      },
+      {
+        "name": "The Participant ID as the name of the person",
+        "rejectedBecause": "It changes with the Workspace, so a tab that moved to a second Workspace hides a new person."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/tab-person.ts",
+          "symbol": "checkTabPerson"
+        },
+        "modelAction": "AcceptText"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/proxy.ts",
+          "symbol": "proxy"
+        },
+        "modelAction": "RefuseCall"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/workspace-fetch.ts",
+          "symbol": "fetchWorkspaceApi"
+        },
+        "modelAction": "WriteText"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/tab-person.ts",
+          "symbol": "createTabPerson"
+        },
+        "modelAction": "LoadPage"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/tab-person.tsx",
+          "symbol": "TabPerson"
+        },
+        "modelAction": "OpenLayoutOfSession"
+      }
+    ],
+    "omitted": [
+      "The access rule of each route. It runs after this check and does not change.",
+      "The guest pages. They have their own check of the guest tab."
+    ]
+  },
+  "model": {
+    "module": "formal/TabPerson.tla",
+    "config": "formal/TabPerson.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two persons, one browser tab, an old or a new client, and a browser with or without storage."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "TextKeepsItsAuthor",
+      "OldClientStoresNothing",
+      "NoTextOfAnother",
+      "SamePersonIsNeverRefused",
+      "OneReloadWithoutAnAnswer"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/TabPerson.tla",
+      "action": "AcceptText",
+      "original": "  /\\ CheckPerson = \"same\"",
+      "replacement": "  /\\ CheckPerson # \"missing\"",
+      "defect": "N01: A server that accepts a text from a tab of a different person",
+      "expect": {
+        "kind": "invariant",
+        "name": "TextKeepsItsAuthor"
+      }
+    },
+    {
+      "file": "formal/TabPerson.tla",
+      "action": "AcceptText",
+      "original": "  /\\ CheckPerson = \"same\"",
+      "replacement": "  /\\ CheckPerson # \"different\"",
+      "defect": "N02: A write that names no person goes through in silence",
+      "expect": {
+        "kind": "invariant",
+        "name": "OldClientStoresNothing"
+      }
+    },
+    {
+      "file": "formal/TabPerson.tla",
+      "action": "RefuseCall",
+      "original": "          /\\ draft' = Nobody\n          /\\ marked' = TRUE",
+      "replacement": "          /\\ draft' = draft\n          /\\ marked' = TRUE",
+      "defect": "N03: A tab that keeps the text of the first person after a refusal",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoTextOfAnother"
+      }
+    },
+    {
+      "file": "formal/TabPerson.tla",
+      "action": "RefuseCall",
+      "original": "  /\\ CheckPerson # \"same\"",
+      "replacement": "  /\\ TRUE",
+      "defect": "N04: A server that refuses the person who is signed in",
+      "expect": {
+        "kind": "invariant",
+        "name": "SamePersonIsNeverRefused"
+      }
+    },
+    {
+      "file": "formal/TabPerson.tla",
+      "action": "RefuseCall",
+      "original": " /\\ ~unconfirmed /\\ storage",
+      "replacement": " /\\ storage",
+      "defect": "N05: A tab that loads again after each refusal without an end",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneReloadWithoutAnAnswer"
+      }
+    }
+  ],
+  "limits": [
+    "Tabs from before the deploy store nothing, but about 12 of their dialogs show a fixed text and not the advice to load the page again.",
+    "A download link cannot name its person. Its audit row names the person who is signed in.",
+    "The model has one call at a time. The browser controls examine reads, sends and live events that cross."
+  ]
+}
