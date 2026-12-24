@@ -333,6 +333,17 @@ describe("reading aids", () => {
     ).toBe("static");
   });
 
+  test.each([
+    [".page-body :is(h2, h3)", "break-after"],
+    [".site-footer-company", "break-inside"],
+  ])("on paper, %s stays with its text", (part, property) => {
+    const rule = siteRules.find(
+      ({ context, selector }) =>
+        context.includes("@media print") && selector === part,
+    );
+    expect(rule?.declarations.get(property)).toBe("avoid");
+  });
+
   test("a day number stays readable when the browser removes the brass picture behind it", () => {
     for (const medium of ["@media (forced-colors: active)", "@media print"]) {
       const socket = siteRules.find(
