@@ -339,14 +339,17 @@ begin
         select coalesce(pg_catalog.array_agg(k.id), '{}')
           into v_credentials
           from private.credentials k
-          join private.oauth_refresh_tokens r
-            on r.workspace_id = p_workspace_id and r.access_credential_id = k.id
          where k.workspace_id = p_workspace_id
            and k.connection_id = v_access.connection_id
            and k.token_prefix = 'nech_mcp_'
            and k.revoked_at is null
            and k.expires_at > v_now
-           and r.family_id = v_access.access_id::uuid;
+           and v_access.access_id::uuid = (
+             select r.family_id
+               from private.oauth_refresh_tokens r
+              where r.workspace_id = p_workspace_id
+                and r.access_credential_id = k.id
+           );
         with ended as (
           update private.oauth_refresh_tokens r
              set revoked_at = v_now, revocation_reason = 'credential_revoked'

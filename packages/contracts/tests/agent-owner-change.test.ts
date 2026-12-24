@@ -65,7 +65,7 @@ test("[control:owner-message-names] a name with syntax adds no link, mention, li
     allowInternalWorkspaceLinks: true,
     workspaceOrigins: ["https://app.nech.ai"],
     workspaceSlug: "acme",
-    accessibleChannelSlugs: new Set(["general", "2026-roadmap"]),
+    accessibleChannelSlugs: new Set(["general", "2026-roadmap", "3k-club"]),
     mentions: [],
   } as const;
   for (const name of [
@@ -74,6 +74,7 @@ test("[control:owner-message-names] a name with syntax adds no link, mention, li
     "<https://evil.example>",
     "#general",
     "Codex #2026-roadmap",
+    "#3\u212A-club",
     "**Codex**",
     "_Codex_",
     "~~Codex~~",

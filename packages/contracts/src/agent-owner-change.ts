@@ -30,7 +30,7 @@ const NO_LINKS: RichTextPolicy = {
   mentions: [],
 };
 const MENTION_OR_CHANNEL =
-  /(?:^|[^A-Za-z0-9._%+@-])@|#(?!\d+(?![\w-]))[\p{L}\p{N}]/u;
+  /(?:^|[^A-Za-z0-9._%+@-])@|#(?!\d+(?![\w-]))[\p{L}\p{N}]/iu;
 
 function oneLine(name: string): string {
   return name.replace(/\s+/g, " ").trim();
