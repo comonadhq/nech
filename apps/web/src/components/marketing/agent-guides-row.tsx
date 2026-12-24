@@ -1,4 +1,7 @@
-import { AGENT_GUIDE_CATALOG } from "../../lib/agent-guides";
+import {
+  AGENT_GUIDE_CATALOG,
+  formatTransportLabel,
+} from "../../lib/agent-guides";
 import { TRADEMARK_NOTICE } from "../../lib/entity-copy";
 import { ProductLogo } from "../product-logo";
 
@@ -28,7 +31,7 @@ export function AgentGuidesRow() {
               <span className="font-medium">{guide.displayName}</span>
               <span aria-hidden="true" className="mk-directory-leader" />
               <span className="text-sm text-ink-muted">
-                {guide.defaultTransport.toUpperCase()}
+                {formatTransportLabel(guide.defaultTransport)}
               </span>
             </a>
           </li>

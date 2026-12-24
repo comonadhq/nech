@@ -8,6 +8,7 @@ import {
 } from "@nech/contracts";
 import {
   AGENT_GUIDES_BY_SLUG,
+  formatTransportLabel,
   NECH_MCP_PROMPT_GUIDES,
   type AgentGuide,
 } from "../lib/agent-guides";
@@ -195,10 +196,10 @@ export function guideDocument(slug: AgentPresetSlug): PublicDocument {
     lead: `${guide.summary} [Go to the steps](#${HEADING_IDS["Step-by-step setup"]})`,
     facts: [
       guide.categoryLabel,
-      `Default: ${guide.defaultTransport.toUpperCase()}`,
+      `Default: ${formatTransportLabel(guide.defaultTransport)}`,
       guide.signInLabel,
       `Supported transports: ${guide.supportedTransports
-        .map((transport) => transport.toUpperCase())
+        .map(formatTransportLabel)
         .join(", ")}`,
     ],
     headingIds: { ...HEADING_IDS, ...recipes.headingIds },

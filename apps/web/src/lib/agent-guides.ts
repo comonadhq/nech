@@ -124,6 +124,23 @@ export function formatAuthKindLabel(authKind: AgentPresetAuthKind): string {
   }
 }
 
+export function formatTransportLabel(transport: AgentPresetTransport): string {
+  switch (transport) {
+    case "mcp":
+      return "MCP";
+    case "rest":
+      return "REST";
+    case "webhook":
+      return "Webhook";
+    case "a2a":
+      return "A2A";
+    default: {
+      const unhandled: never = transport;
+      return unhandled;
+    }
+  }
+}
+
 const projectTools = [
   "whoami",
   "workspaces_shell",

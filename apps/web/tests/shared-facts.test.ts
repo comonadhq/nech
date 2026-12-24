@@ -49,7 +49,7 @@ describe("a fact that stands on more than one page", () => {
       "Connect Grok with a sign-in on grok.com, or connect a custom tool runtime with a bearer PAT over MCP, REST API or signed webhooks.",
       "Default: MCP",
       "OAuth 2.1 PKCE or bearer PAT",
-      "Supported transports: MCP, WEBHOOK, REST",
+      "Supported transports: MCP, Webhook, REST",
     ]);
   });
 
