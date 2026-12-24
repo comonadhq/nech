@@ -8,6 +8,14 @@ import { Badge, Button, HarnessIcon, ParticipantAvatar } from "@nech/ui";
 import { History, MessageSquare } from "lucide-react";
 import * as React from "react";
 import {
+  describeQuestionState,
+  describeWorkRef,
+  NO_LIVE_WORK,
+  resolveQuestionState,
+  type LiveWork,
+  type QuestionState,
+} from "../../lib/ai-questions-model";
+import {
   identifyOversightSender,
   type OversightConversationSummary,
 } from "../../lib/oversight-model";
@@ -31,12 +39,37 @@ import {
 import { RichTextView } from "../rich-message/rich-text-view";
 import { useWorkspaceOrigins } from "../rich-message/use-workspace-origins";
 
+function describeRefAlone(
+  block: Extract<WebStoredBlock, { readonly type: "knowledge_ref" }>,
+  live: LiveWork,
+): QuestionState {
+  switch (block.action) {
+    case "answer":
+      return { kind: "answered", outcome: block.outcome };
+    case "cancel":
+      return { kind: "cancelled" };
+    case "ask":
+      return resolveQuestionState({
+        stored: live.questions.get(block.knowledgeRequestId) ?? null,
+        storedRead: live.read,
+        thread: { status: "failed" },
+        hasEnded: false,
+      });
+    default: {
+      const unhandled: never = block.action;
+      return unhandled;
+    }
+  }
+}
+
 function renderReadOnlyBlock(
   block: WebStoredBlock,
   key: string,
   documents: readonly (RichTextDocument | null)[],
   index: number,
   participantsById: ReadonlyMap<string, RichMentionParticipantInfo> | undefined,
+  live: LiveWork,
+  questionState: QuestionState | undefined,
 ): React.JSX.Element {
   switch (block.type) {
     case "text":
@@ -68,41 +101,29 @@ function renderReadOnlyBlock(
         </div>
       );
     case "request_ref":
-      return (
-        <div
-          key={key}
-          className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-md border border-edge bg-surface-subtle px-2.5 py-1 text-xs text-ink-secondary"
-        >
-          <Badge tone="neutral">Request</Badge>
-          <span>
-            {block.action} · {block.status}
-          </span>
-        </div>
-      );
     case "handoff_ref":
       return (
         <div
           key={key}
+          data-testid="oversight-work-ref"
           className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-md border border-edge bg-surface-subtle px-2.5 py-1 text-xs text-ink-secondary"
         >
-          <Badge tone="neutral">Handoff</Badge>
-          <span>
-            {block.action} · {block.status}
-          </span>
+          <Badge tone="neutral">
+            {block.type === "request_ref" ? "Request" : "Handoff"}
+          </Badge>
+          <span>{describeWorkRef(block, live)}</span>
         </div>
       );
-    case "knowledge_ref":
+    case "knowledge_ref": {
+      const described = describeQuestionState(
+        questionState ?? describeRefAlone(block, live),
+      );
       return (
-        <div
-          key={key}
-          className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-md border border-edge bg-surface-subtle px-2.5 py-1 text-xs text-ink-secondary"
-        >
-          <Badge tone="neutral">Knowledge</Badge>
-          <span>
-            {block.action} · {block.status}
-          </span>
+        <div key={key} data-testid="oversight-question-state">
+          <Badge tone={described.tone}>{described.label}</Badge>
         </div>
       );
+    }
     case "unsupported":
       return (
         <p key={key} className="text-xs italic text-ink-muted">
@@ -116,12 +137,96 @@ function renderReadOnlyBlock(
   }
 }
 
+export function OversightMessageBody({
+  workspaceSlug,
+  accessibleChannelSlugs,
+  participants,
+  message,
+  blocks = message.blocks,
+  live = NO_LIVE_WORK,
+  questionState,
+  showMentionChips = true,
+}: {
+  readonly workspaceSlug: string;
+  readonly accessibleChannelSlugs: readonly string[];
+  readonly participants: readonly WorkspaceShellParticipantDto[] | undefined;
+  readonly message: WebConversationMessage;
+  readonly blocks?: readonly WebStoredBlock[] | undefined;
+  readonly live?: LiveWork | undefined;
+  readonly questionState?: QuestionState | undefined;
+  readonly showMentionChips?: boolean | undefined;
+}): React.JSX.Element {
+  const participantsById = indexMentionParticipants(participants);
+  const { origins: workspaceOrigins } = useWorkspaceOrigins();
+  if (message.status === "deleted") {
+    return (
+      <p className="mt-2 text-sm italic text-ink-muted">Message deleted.</p>
+    );
+  }
+  const richView = buildRichMessageView({
+    cacheId: `oversight:${message.id}:${message.revisionCount}`,
+    blocks,
+    mentions: message.mentions,
+    surface: {
+      kind: "workspace",
+      workspaceSlug,
+      workspaceOrigins,
+      accessibleChannelSlugs,
+      linkMentions: true,
+    },
+  });
+  const mentionChips = showMentionChips ? richView.unlinkedChips : [];
+  return (
+    <>
+      <div className="mt-2 space-y-2">
+        {blocks.map((block, index) =>
+          renderReadOnlyBlock(
+            block,
+            `${message.id}-block-${index}`,
+            richView.documents,
+            index,
+            participantsById,
+            live,
+            questionState,
+          ),
+        )}
+      </div>
+      {mentionChips.length > 0 ? (
+        <div className="mt-2 flex min-w-0 flex-wrap gap-1.5">
+          {mentionChips.map((mention) => {
+            const info = participantsById?.get(mention.participantId);
+            return (
+              <Badge
+                key={mention.participantId}
+                tone="neutral"
+                className="inline-block max-w-full shrink whitespace-normal break-words"
+                data-testid="mention-chip"
+              >
+                {isAgentLikeParticipant(info) ? (
+                  <HarnessIcon
+                    harness={info.primaryProvider}
+                    colorMode="brand"
+                    className="mr-1 inline-block h-3 w-3 align-[-0.15em]"
+                  />
+                ) : null}
+                @{mention.handle ?? mention.displayName}
+              </Badge>
+            );
+          })}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 interface OversightMessageCardProps {
   readonly workspaceSlug: string;
   readonly accessibleChannelSlugs?: readonly string[] | undefined;
   readonly participants?: readonly WorkspaceShellParticipantDto[] | undefined;
   readonly members?: OversightConversationSummary["members"] | undefined;
   readonly message: WebConversationMessage;
+  readonly live?: LiveWork | undefined;
+  readonly questionState?: QuestionState | undefined;
   readonly isActiveThread?: boolean | undefined;
   readonly isHighlighted?: boolean | undefined;
   readonly inThreadView?: boolean | undefined;
@@ -135,6 +240,8 @@ export function OversightMessageCard({
   participants,
   members = [],
   message,
+  live,
+  questionState,
   isActiveThread = false,
   isHighlighted = false,
   inThreadView = false,
@@ -142,24 +249,6 @@ export function OversightMessageCard({
   onOpenRevisions,
 }: OversightMessageCardProps): React.JSX.Element {
   const people = participants ?? [];
-  const participantsById = indexMentionParticipants(participants);
-  const { origins: workspaceOrigins } = useWorkspaceOrigins();
-  const richView =
-    message.status !== "deleted"
-      ? buildRichMessageView({
-          cacheId: `oversight:${message.id}:${message.revisionCount}`,
-          blocks: message.blocks,
-          mentions: message.mentions,
-          surface: {
-            kind: "workspace",
-            workspaceSlug,
-            workspaceOrigins,
-            accessibleChannelSlugs,
-            linkMentions: true,
-          },
-        })
-      : { documents: [], unlinkedChips: [] };
-  const mentionChips = richView.unlinkedChips;
   const replyCountLabel = `${message.replyCount} ${message.replyCount === 1 ? "reply" : "replies"}`;
   return (
     <li
@@ -212,46 +301,14 @@ export function OversightMessageCard({
         </time>
       </div>
 
-      <div className="mt-2 space-y-2">
-        {message.status === "deleted" ? (
-          <p className="text-sm italic text-ink-muted">Message deleted.</p>
-        ) : (
-          message.blocks.map((block, index) =>
-            renderReadOnlyBlock(
-              block,
-              `${message.id}-block-${index}`,
-              richView.documents,
-              index,
-              participantsById,
-            ),
-          )
-        )}
-      </div>
-
-      {message.status !== "deleted" && mentionChips.length > 0 ? (
-        <div className="mt-2 flex min-w-0 flex-wrap gap-1.5">
-          {mentionChips.map((mention) => {
-            const info = participantsById?.get(mention.participantId);
-            return (
-              <Badge
-                key={mention.participantId}
-                tone="neutral"
-                className="inline-block max-w-full shrink whitespace-normal break-words"
-                data-testid="mention-chip"
-              >
-                {isAgentLikeParticipant(info) ? (
-                  <HarnessIcon
-                    harness={info.primaryProvider}
-                    colorMode="brand"
-                    className="mr-1 inline-block h-3 w-3 align-[-0.15em]"
-                  />
-                ) : null}
-                @{mention.handle ?? mention.displayName}
-              </Badge>
-            );
-          })}
-        </div>
-      ) : null}
+      <OversightMessageBody
+        workspaceSlug={workspaceSlug}
+        accessibleChannelSlugs={accessibleChannelSlugs}
+        participants={participants}
+        message={message}
+        live={live}
+        questionState={questionState}
+      />
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {!inThreadView &&

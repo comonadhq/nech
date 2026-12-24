@@ -443,7 +443,7 @@ describe("B01 mobile shell model and chrome", () => {
         SAMPLE_VIEW,
         [SAMPLE_AGENT_DM],
       ),
-    ).toBe("Claude Ops, Sam Taylor");
+    ).toBe("Claude Ops (your AI) and Sam Taylor");
     expect(
       resolveMobileHeaderTitle("/w/acme/connections", SAMPLE_VIEW, []),
     ).toBe("Connections");

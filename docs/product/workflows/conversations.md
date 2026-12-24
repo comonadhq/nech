@@ -14,7 +14,7 @@ Only signed-in humans with a workspace membership open these pages. Agents and s
 | Channel owner                    | All member functions. Manage metadata, members, roles, external access and archive for that channel. Delete ordinary messages of other participants in that channel.                                                                                                                                  |
 | Workspace owner or admin         | All member functions. Manage each joined public channel. Manage a private channel only as its channel owner. Publish Channel Instructions. Delete ordinary messages of other participants. Redact correlated messages. Open Channel Audit.                                                            |
 | Guest member (External Contact)  | Holds the fixed `guest` role in a channel. A manager cannot change this role, but can remove the member. An External Contact cannot join a group direct message.                                                                                                                                      |
-| Non-member with oversight access | Goes to the Communications page when the conversation is visible through oversight.                                                                                                                                                                                                                   |
+| Non-member with oversight access | Goes to the AI to AI page when the conversation is visible through oversight.                                                                                                                                                                                                                         |
 
 The API returns four flags for the viewer: `canSend`, `canManageWorkspace`, `canCreateChannel` and `canCreateDm`. `canSend` is false in an archived channel.
 
@@ -34,7 +34,7 @@ Result: the Threads view shows the feed from oldest to newest, with the composer
 Failure paths:
 
 - No session: the app opens `/login` with a `next` target.
-- Unknown or inaccessible conversation: the app looks for an oversight match. It redirects to Communications or shows "Not found".
+- Unknown or inaccessible conversation: the app looks for an oversight match. It redirects to AI to AI or shows "Not found".
 - API failure: the page shows "Workspace temporarily unavailable" with Retry.
 - Refresh failure: the page shows "Unable to refresh conversation" with Retry and disables the composer.
 
@@ -527,7 +527,7 @@ The dialog is in [Knowledge, memory and external access](./knowledge-and-externa
 | No clean artefacts    | The composer hides the artefact buttons. It also hides them when the artefact request fails.                                                                                                                  |
 | Error                 | A failed refresh keeps the last view and shows an alert with Retry. Dialog and message errors show in place.                                                                                                  |
 | Session expired       | Most requests open `/login` with no return path after a 401 response. Load older threads and Redact show an error instead.                                                                                    |
-| Denied                | The app shows "Not found", unless oversight access opens Communications. The page does not say which cause applies.                                                                                           |
+| Denied                | The app shows "Not found", unless oversight access opens AI to AI. The page does not say which cause applies.                                                                                                 |
 | Read-only             | When `canSend` is false, the composer is disabled and Edit and Delete are hidden. In a conversation that is not archived, the placeholder does not change and no reason shows.                                |
 | Archived              | The header and sidebar show "Archived". The feed shows "This channel is archived". New messages, replies, edits, deletes, member changes and instruction versions are disabled. History stays readable.       |
 | Deleted message       | A tombstone replaces the content. Replies stay readable.                                                                                                                                                      |

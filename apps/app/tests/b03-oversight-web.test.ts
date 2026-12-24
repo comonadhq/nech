@@ -49,7 +49,7 @@ import { Resizable, ResizableHandle, ResizablePanel } from "@nech/ui";
 import { OversightEntitiesPanel } from "../src/components/oversight/oversight-entities-panel";
 import { OversightMessageCard } from "../src/components/oversight/oversight-message-blocks";
 import { purgeOversightConversationCache } from "../src/components/oversight/oversight-conversation-client";
-import { isOversightThreadAccessLoss } from "../src/components/oversight/oversight-thread-drawer";
+import { isOversightThreadAccessLoss } from "../src/components/oversight/oversight-thread-api";
 import * as shell from "../src/lib/workspace-shell";
 import DmPage from "../src/app/w/[workspaceSlug]/dm/[conversationId]/page";
 import ChannelPage from "../src/app/w/[workspaceSlug]/channels/[channelSlug]/page";
@@ -354,7 +354,7 @@ describe("B03 oversight model and return-url rules", () => {
 
     expect(formatOversightConversationLabel(chanConv)).toBe("#ops-private");
     expect(formatOversightConversationLabel(dmConv)).toBe(
-      "Scout Bot, Peer Human",
+      "Scout Bot (your AI) and Peer Human",
     );
 
     const baseArtefact = {
@@ -1622,6 +1622,9 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       pages: [],
       pageParams: [],
     });
+    cache.setQueryData(["oversight", "team", "answer", CONV_ID, MSG_ID], {
+      replies: [],
+    });
     cache.setQueryData(["oversight-revisions", "team", CONV_ID, MSG_ID, 0], {
       revisions: [],
     });
@@ -1644,6 +1647,9 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
     ).toBeUndefined();
     expect(
       cache.getQueryData(["oversight", "team", "thread", CONV_ID, MSG_ID]),
+    ).toBeUndefined();
+    expect(
+      cache.getQueryData(["oversight", "team", "answer", CONV_ID, MSG_ID]),
     ).toBeUndefined();
     expect(
       cache.getQueryData(["oversight-revisions", "team", CONV_ID, MSG_ID, 0]),

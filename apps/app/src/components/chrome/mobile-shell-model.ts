@@ -214,7 +214,7 @@ const WORKSPACE_VIEW_LABELS: Readonly<Record<string, string>> = {
   approvals: "Approvals",
   governance: "Governance",
   adapters: "Adapters",
-  communications: "Communications",
+  communications: "AI to AI",
   agents: "Agents",
   knowledge: "Knowledge",
   memory: "Memory",
@@ -270,9 +270,9 @@ export function resolveMobileHeaderTitle(
     const decoded = decodeSegment(second);
     const agentDm = agentDms.find((item) => item.conversationId === decoded);
     if (agentDm !== undefined) {
-      return formatOversightConversationLabel(agentDm);
+      return formatOversightConversationLabel(agentDm, view.participants);
     }
-    return "Communications";
+    return "AI to AI";
   }
 
   return WORKSPACE_VIEW_LABELS[first] ?? view.workspace.name;

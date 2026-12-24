@@ -14,6 +14,10 @@ import {
 } from "@nech/ui";
 import { Download, Lock } from "lucide-react";
 import * as React from "react";
+import {
+  describeQuestionState,
+  resolveQuestionState,
+} from "../../lib/ai-questions-model";
 import { canDownloadOversightArtefact } from "../../lib/oversight-model";
 import { formatUtcDateTime } from "../../lib/shared";
 
@@ -29,6 +33,7 @@ interface OversightEntitiesPanelProps {
   readonly entities: OversightListEntitiesResponseDto | null;
   readonly loading: boolean;
   readonly error: string | null;
+  readonly onRetry?: (() => void) | undefined;
 }
 
 export function OversightEntitiesPanel({
@@ -37,6 +42,7 @@ export function OversightEntitiesPanel({
   entities,
   loading,
   error,
+  onRetry,
 }: OversightEntitiesPanelProps): React.JSX.Element {
   const encodedSlug = encodeURIComponent(workspaceSlug);
 
@@ -49,6 +55,17 @@ export function OversightEntitiesPanel({
     return (
       <Alert tone="danger">
         <AlertDescription>{error}</AlertDescription>
+        {onRetry === undefined ? null : (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="mt-3"
+            onClick={onRetry}
+          >
+            Try again
+          </Button>
+        )}
       </Alert>
     );
   }
@@ -139,17 +156,27 @@ export function OversightEntitiesPanel({
         </p>
       ) : (
         <div className="space-y-3">
-          {entities.knowledgeRequests.map((kr) => (
-            <Card key={kr.id}>
-              <CardHeader>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <CardTitle as="h3">{kr.question}</CardTitle>
-                  <Badge tone="neutral">{kr.status}</Badge>
-                </div>
-                <CardDescription>{kr.purpose}</CardDescription>
-              </CardHeader>
-            </Card>
-          ))}
+          {entities.knowledgeRequests.map((kr) => {
+            const state = describeQuestionState(
+              resolveQuestionState({
+                stored: kr,
+                storedRead: "read",
+                thread: { status: "loading" },
+                hasEnded: false,
+              }),
+            );
+            return (
+              <Card key={kr.id}>
+                <CardHeader>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <CardTitle as="h3">{kr.question}</CardTitle>
+                    <Badge tone={state.tone}>{state.label}</Badge>
+                  </div>
+                  <CardDescription>{kr.purpose}</CardDescription>
+                </CardHeader>
+              </Card>
+            );
+          })}
         </div>
       );
 
