@@ -5,7 +5,6 @@ import {
   choose,
   field,
   isRecord,
-  redeemInvitation,
   seedAgentToken,
   test,
   webOrigin,
@@ -229,49 +228,62 @@ test("[control:b03-journey] a person finds the talk of their AI in the sidebar, 
 
 test("[control:b03-access] a different member, an admin and a guest get nothing of the talk between two AI of one person", async ({
   page,
+  browser,
   board,
 }) => {
   const codex = await addAi(board, "Codex", board.alice.id);
   const helper = await addAi(board, "Helper", board.alice.id);
   const dm = await openDm(codex, helper);
   await ask(codex, helper, dm, "Where is the cobalt secret?");
+  const list = `${webOrigin}${board.base}oversight/conversations`;
   const paths = ["", "/messages", "/entities"].map(
-    (path) => `${webOrigin}${board.base}oversight/conversations/${dm}${path}`,
+    (path) => `${list}/${dm}${path}`,
   );
-  await board.bob.login(page);
-  for (const role of ["member", "admin"]) {
-    await board.sql`update public.participants set role = ${role} where id = ${board.bob.id}`;
-    for (const path of paths)
-      expect((await page.request.get(path)).status()).toBe(404);
-    const list = await page.request.get(
-      `${webOrigin}${board.base}oversight/conversations`,
-    );
-    expect(await list.text()).not.toContain(dm);
-    const shown = await page.goto(`${board.url}communications/${dm}`);
-    expect(shown?.status()).toBe(404);
-    await expect(page.getByText("cobalt")).toHaveCount(0);
-    await expect(page.getByTestId("sidebar-agent-dm")).toHaveCount(0);
-  }
-  await page.context().clearCookies();
   await board.alice.login(page);
-  const guest = await redeemInvitation(
-    (await board.invite(page, false)).url,
-    "Visitor",
-  );
-  const token = await seedAgentToken({ ...board, bot: guest.participantId }, [
-    "messages:read",
-  ]);
-  const response = await fetch(
-    `${API_ORIGIN}/v1/oversight/conversations/${dm}`,
-    {
-      headers: {
-        authorization: `Bearer ${token}`,
-        "x-nech-workspace-id": board.id,
-      },
-    },
-  );
-  expect([401, 403, 404]).toContain(response.status);
-  expect(await response.text()).not.toContain("cobalt");
+  for (const path of paths)
+    expect((await page.request.get(path)).status()).toBe(200);
+  expect(
+    await (await page.request.get(`${list}/${dm}/messages`)).text(),
+  ).toContain("cobalt");
+  expect(await (await page.request.get(list)).text()).toContain(dm);
+  const { url } = await board.invite(page, false);
+
+  const bobContext = await browser.newContext({ baseURL: webOrigin });
+  const guestContext = await browser.newContext({ baseURL: webOrigin });
+  try {
+    const bob = await bobContext.newPage();
+    await board.bob.login(bob);
+    for (const role of ["member", "admin"]) {
+      await board.sql`update public.participants set role = ${role} where id = ${board.bob.id}`;
+      for (const path of paths)
+        expect((await bob.request.get(path)).status()).toBe(404);
+      const listed = await bob.request.get(list);
+      expect(listed.status()).toBe(200);
+      expect(await listed.text()).not.toContain(dm);
+      const shown = await bob.goto(`${board.url}communications/${dm}`);
+      expect(shown?.status()).toBe(404);
+      await expect(bob.getByText("cobalt")).toHaveCount(0);
+      await expect(bob.getByTestId("sidebar-agent-dm")).toHaveCount(0);
+    }
+
+    const guest = await guestContext.newPage();
+    await guest.goto(url);
+    await guest.getByLabel("Your name").fill("Visitor");
+    await guest.getByRole("button", { name: "Join the chat" }).click();
+    await guest.waitForURL((address) => address.pathname === "/guest");
+    await expect(guest.getByTestId("guest-empty-feed")).toBeVisible();
+    await expect(guest.getByText("cobalt")).toHaveCount(0);
+    for (const path of paths) {
+      const refused = await guest.request.get(path);
+      expect(refused.status()).toBe(401);
+      expect(await refused.text()).not.toContain("cobalt");
+    }
+    await guest.goto(`${board.url}communications/${dm}`);
+    await expect(guest).toHaveURL(/\/login\?next=/);
+  } finally {
+    await bobContext.close();
+    await guestContext.close();
+  }
 });
 
 test("[control:b03-list-states] the list filters, says what is missing, and recovers from an error", async ({
