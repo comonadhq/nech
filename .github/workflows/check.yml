@@ -86,7 +86,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [app-1, app-2, website]
+        part: [app-1, app-2, website-1, website-2]
     steps:
       - name: Reserve the ports of local Supabase
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55329
@@ -102,6 +102,9 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Install Playwright Chromium
         run: bunx --no-install playwright install --with-deps chromium
+      - name: Install Playwright WebKit
+        if: matrix.part == 'website-2'
+        run: bunx --no-install playwright install --with-deps webkit
       - name: Start local Supabase
         run: bun run supabase:start
       - name: Run web E2E and axe-core baseline

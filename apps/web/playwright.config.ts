@@ -28,5 +28,10 @@ export default defineConfig({
         isMobile: true,
       },
     },
+    {
+      name: "webkit",
+      testMatch: /page-(actions|formats)\.spec\.ts/,
+      use: { ...devices["Desktop Safari"] },
+    },
   ],
 });
