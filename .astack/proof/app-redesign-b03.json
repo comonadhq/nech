@@ -40,6 +40,10 @@
       "obligation": "AITOAI-ACCESS-01"
     },
     {
+      "path": "apps/app/e2e/rich-messages.spec.ts",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
       "path": "apps/app/e2e/theme-navigation.spec.ts",
       "obligation": "AITOAI-SIDES-01"
     },
