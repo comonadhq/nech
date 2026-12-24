@@ -7,8 +7,10 @@ const LONG_DATE = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 
+export const atMidnight = (date: IsoDate) => `${date}T00:00:00Z`;
+
 export function longDate(date: IsoDate): string {
-  return LONG_DATE.format(new Date(`${date}T00:00:00Z`));
+  return LONG_DATE.format(new Date(atMidnight(date)));
 }
 
 export interface PageDate {

@@ -12,7 +12,7 @@ import type { PublicPath } from "../../content/public-paths";
 import { PUBLIC_PATHS, publicDocument } from "../../content/registry";
 import { NOTES_AUTHOR } from "../../content/updates";
 import { FEED } from "../links";
-import { pageDate } from "./dates";
+import { atMidnight, pageDate } from "./dates";
 import { pageEntries } from "./page-entry";
 import { markdownPath } from "./page-markdown";
 import { pageShareImage } from "./page-share";
@@ -59,8 +59,6 @@ export function noteAfter(path: PublicPath) {
     }
   );
 }
-
-const atMidnight = (date: IsoDate) => `${date}T00:00:00Z`;
 
 const AUTHOR_ADDRESS = `${NECH_WEBSITE_URL}${NOTES_AUTHOR.path}`;
 

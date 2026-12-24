@@ -9,6 +9,7 @@ import { PUBLIC_PATHS } from "../../content/registry";
 import { NOTES_AUTHOR } from "../../content/updates";
 import { HOW_GROK_SIGNS_IN, HOW_MCP_CLIENTS_SIGN_IN } from "../entity-copy";
 import { FEED, SOURCE_URL, STATUS_URL } from "../links";
+import { atMidnight } from "./dates";
 import { publicPage, type PublicPage } from "./page";
 import { pageEntries, type PageEntry } from "./page-entry";
 import { hasFullFile, markdownAddress, pageMarkdown } from "./page-markdown";
@@ -173,8 +174,6 @@ const inXml = (text: string) =>
 
 const element = (name: string, text: string) =>
   `<${name}>${inXml(text)}</${name}>`;
-
-const atMidnight = (date: IsoDate) => `${date}T00:00:00Z`;
 
 const person = (name: string, address: string) =>
   `<author>${element("name", name)}${element("uri", address)}</author>`;
