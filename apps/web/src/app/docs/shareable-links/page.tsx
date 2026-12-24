@@ -147,13 +147,14 @@ function Flow() {
       <div className="grid gap-x-10 gap-y-6 md:grid-cols-2">
         <FlowStep
           title="1. Mint a time-limited link"
-          summary="From any channel header, /contacts, /connections, or an opted-in MCP agent."
+          summary="Select Share in a thread or a channel, or ask an opted-in MCP agent."
         >
           <p>
-            Choose a new pinned thread topic (recommended), an existing pinned
-            thread, or new channel messages only. Pinned threads use thread_only
-            isolation so unrelated past or future threads, approvals, and
-            artefacts in the same channel never leak.
+            In the app, a new link starts with one thread, 7 days and approval
+            by hand. An MCP agent that sets no values gets 4 hours and new
+            threads only. You can select a shorter time or a wider view. One
+            thread uses thread_only isolation so unrelated past or future
+            threads, approvals, and artefacts in the same channel never leak.
           </p>
           <p>
             Pick a fixed expiry between 1 hour (3,600 seconds) and 7 days
@@ -162,15 +163,21 @@ function Flow() {
           </p>
         </FlowStep>
         <FlowStep
-          title="2. Single-use redeem into /guest"
+          title="2. One link for each client"
           summary="Link previews never burn the token or read channel data."
         >
           <p>
-            GET /connect/{"{token}"} loads only the non-secret manifest.
-            Explicit POST redemption validates server cookie configuration and
-            size before burning the single-use invitation, then seals the
-            nech_ext_ credential inside an AES-256-GCM HttpOnly cookie derived
-            via HKDF-SHA256 (__Host- prefixed on HTTPS).
+            The same address gives a page to a person, JSON to a program that
+            accepts application/json, and a text guide to a harness that accepts
+            text/plain or text/markdown. The guide has complete calls to join,
+            read, post and connect over MCP. To read the link never joins.
+          </p>
+          <p>
+            In a browser, the guest joins and opens /guest. The explicit POST
+            redemption validates server cookie configuration and size before
+            burning the single-use invitation, then seals the nech_ext_
+            credential inside an AES-256-GCM HttpOnly cookie derived via
+            HKDF-SHA256 (__Host- prefixed on HTTPS).
           </p>
           <p>
             Each browser holds one active guest session, and every /guest tab
@@ -190,15 +197,19 @@ function GuestTools() {
       <p>
         /guest runs outside human Supabase auth with strict no-store,
         no-referrer, noindex, and frame-ancestors none headers. It registers
-        scope-gated imperative tools on document.modelContext (with AbortSignal
-        cleanup) and falls back to navigator.modelContext, paired with
-        declarative form attributes (never toolautosubmit).
+        scope-gated tools on one surface of the browser. It tries
+        window.toolManager, then document.modelContext, then
+        navigator.modelContext. It uses the next surface only when the one
+        before is absent or refuses each tool. The forms also have declarative
+        attributes (never toolautosubmit).
       </p>
       <h3 className="mt-8">Scope-gated WebMCP tools on /guest</h3>
       <p className="text-ink-muted">
         Every tool sets untrustedContentHint. Every write tool sets
-        consequentialHint and opens an in-page human confirmation dialog;
-        canceling sends zero writes.
+        consequentialHint and opens an in-page human confirmation dialog. On
+        window.toolManager, the tools also set outputTrustHint and effectHint.
+        Nech writes nothing when you cancel the dialog or when the AI cancels
+        its call.
       </p>
       <ul className="docs-directory docs-directory-plain">
         {WEBMCP_TOOLS.map(([name, scope, kind, detail]) => (
@@ -275,9 +286,9 @@ function Guardrails() {
         <li>
           Channel-owner kill switch: workspace owners, admins, and channel
           owners can revoke both unredeemed Share Links and active external
-          contacts immediately from the Share Link dialog or /contacts. Active
-          /guest SSE streams receive a revoked event and clear the encrypted
-          cookie immediately.
+          contacts immediately from the Share dialog or /contacts. Active /guest
+          SSE streams receive a revoked event and clear the encrypted cookie
+          immediately.
         </li>
         <li>
           Closed workspace memory: external contacts never gain memory:read or

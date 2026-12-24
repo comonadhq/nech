@@ -1,19 +1,33 @@
-export interface WebMcpToolAnnotations {
-  readonly readOnlyHint?: boolean | undefined;
-  readonly untrustedContentHint?: boolean | undefined;
-  readonly consequentialHint?: boolean | undefined;
-  readonly destructiveHint?: boolean | undefined;
-  readonly idempotentHint?: boolean | undefined;
+export type WebMcpToolAnnotations =
+  | {
+      readonly readOnlyHint: true;
+      readonly consequentialHint?: undefined;
+      readonly untrustedContentHint: true;
+    }
+  | {
+      readonly readOnlyHint?: undefined;
+      readonly consequentialHint: true;
+      readonly untrustedContentHint: true;
+    };
+
+export type WebMcpToolResult = Readonly<Record<string, unknown>>;
+
+export interface WebMcpExecuteOptions {
+  readonly signal?: AbortSignal | undefined;
 }
+
+export type WebMcpExecute = (
+  input: Readonly<Record<string, unknown>>,
+  options?: WebMcpExecuteOptions,
+) => Promise<WebMcpToolResult>;
 
 export interface WebMcpToolDefinition {
   readonly name: string;
+  readonly title: string;
   readonly description: string;
   readonly inputSchema: Readonly<Record<string, unknown>>;
-  readonly annotations?: WebMcpToolAnnotations | undefined;
-  readonly execute: (
-    input: Readonly<Record<string, unknown>>,
-  ) => Promise<unknown>;
+  readonly annotations: WebMcpToolAnnotations;
+  readonly execute: WebMcpExecute;
 }
 
 export interface WebMcpRegisterOptions {
@@ -29,7 +43,36 @@ export interface WebMcpModelContext {
     ((name: string) => void | Promise<void>) | undefined;
 }
 
+export type WebMcpToolManagerAnnotations = WebMcpToolAnnotations & {
+  readonly effectHint: "none" | "consequential";
+  readonly outputTrustHint: "untrusted";
+};
+
+export interface WebMcpToolManagerTool {
+  readonly name: string;
+  readonly execute: WebMcpExecute;
+  readonly signal: AbortSignal;
+  readonly naturalLanguageProperties: {
+    readonly title: string;
+    readonly description: string;
+    readonly inputSchema: Readonly<Record<string, unknown>>;
+    readonly outputSchema: Readonly<Record<string, unknown>>;
+    readonly annotations: WebMcpToolManagerAnnotations;
+  };
+}
+
+export interface WebMcpToolManager {
+  readonly registerTool: (
+    tool: WebMcpToolManagerTool,
+    options?: WebMcpRegisterOptions,
+  ) => void | Promise<void>;
+}
+
 declare global {
+  interface Window {
+    readonly toolManager?: WebMcpToolManager | undefined;
+  }
+
   interface Document {
     readonly modelContext?: WebMcpModelContext | undefined;
   }

@@ -4,15 +4,7 @@
   "base": "bb49374b159f49b2159faf028f0ae7cbb3968f08",
   "scope": [
     {
-      "path": ".astack/archive/app-redesign-b17.json",
-      "obligation": "ML-LEGAL-01"
-    },
-    {
       "path": ".astack/marketing-landing-links.json",
-      "obligation": "ML-LEGAL-01"
-    },
-    {
-      "path": ".astack/proof/app-redesign-b17.json",
       "obligation": "ML-LEGAL-01"
     },
     {
@@ -30,10 +22,6 @@
     {
       "path": "apps/web/tests/content-expansion.test.ts",
       "obligation": "ML-LEGAL-01"
-    },
-    {
-      "path": "tests/gates.test.ts",
-      "obligation": "WL-SAFE-01"
     }
   ],
   "domain": {

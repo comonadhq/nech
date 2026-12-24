@@ -206,10 +206,10 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] app-redesign-b17 spec-links matrix, ChangeProof, and formal/PeopleAndAi reference existing files, all 7 criteria, 3 invariants, 2 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/app-redesign/B17.md";
-    const linksPath = ".astack/app-redesign-b17-links.json";
-    const proofPath = ".astack/archive/app-redesign-b17.json";
+  test("[control:spec-trace-valid] app-redesign-b13 spec-links matrix, ChangeProof, and formal/OneInvitationLink reference existing files, all 7 criteria, 4 invariants, 3 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/app-redesign/B13.md";
+    const linksPath = ".astack/app-redesign-b13-links.json";
+    const proofPath = ".astack/proof/app-redesign-b13.json";
     for (const path of [
       planPath,
       linksPath,
@@ -230,6 +230,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/chat-experience-and-avatars.json",
       ".astack/archive/app-redesign-b01.json",
       ".astack/archive/deploy-smoke-docs-address.json",
+      ".astack/archive/app-redesign-b17.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
@@ -304,7 +305,11 @@ describe("PR CI workflow security and pin invariants", () => {
     const props = [...plan.matchAll(/check:\s*prop\s+([\w.-]+)/g)].map(
       (match) => textValue(match[1]),
     );
-    expect(props).toEqual(["b17-directory-complete", "b17-answers-now"]);
+    expect(props).toEqual([
+      "b13-connect-format",
+      "b13-guide-injection",
+      "b13-share-start-values",
+    ]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
@@ -324,27 +329,27 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("app-redesign-b17");
-    expect(proof.base).toBe("f2adac7401313d8e1353e609eed8020953ed3703");
+    expect(proof.change).toBe("app-redesign-b13");
+    expect(proof.base).toBe("e19cd5306f7a84eec8e282f74581180a872a7939");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Surface");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "apps/app/src/lib/people-directory-model.ts",
-      symbol: "DirectoryGroup",
+      path: "apps/app/src/lib/connect-route.ts",
+      symbol: "ConnectRoute",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/PeopleAndAi.tla");
-    expect(model.config).toBe("formal/PeopleAndAi.cfg");
+    expect(model.module).toBe("formal/OneInvitationLink.tla");
+    expect(model.config).toBe("formal/OneInvitationLink.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(3);
+    expect(invariants).toHaveLength(4);
     expect(invariants[0]).toBe("TypeOK");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
@@ -352,7 +357,7 @@ describe("PR CI workflow security and pin invariants", () => {
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter((id) => id !== "TypeOK");
-    expect(safety).toHaveLength(2);
+    expect(safety).toHaveLength(3);
     expect(
       rows(domain.invariants)
         .map((inv) => textValue(inv.modelRef))
@@ -365,12 +370,14 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(2);
+    expect(negatives).toHaveLength(3);
     for (const requiredAction of [
-      "PostMessage",
-      "PassTime",
-      "LoadDirectory",
-      "ReadMessage",
+      "Read",
+      "Join",
+      "LetIn",
+      "StopLink",
+      "StopGuest",
+      "Register",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -435,24 +442,39 @@ describe("PR CI workflow security and pin invariants", () => {
       }),
     ).toEqual([
       {
-        modelAction: "PostMessage",
-        path: "packages/db/src/messaging.ts",
-        symbol: "appendMessageInTx",
+        modelAction: "Read",
+        path: "packages/contracts/src/connect-guide.ts",
+        symbol: "connectFormatOf",
       },
       {
-        modelAction: "PassTime",
-        path: "apps/app/src/lib/people-directory-model.ts",
-        symbol: "formatLastContact",
+        modelAction: "Read",
+        path: "packages/contracts/src/connect-guide.ts",
+        symbol: "renderConnectGuide",
       },
       {
-        modelAction: "LoadDirectory",
-        path: "apps/app/src/lib/people-directory-model.ts",
-        symbol: "groupPeopleDirectory",
+        modelAction: "Join",
+        path: "packages/contracts/src/connect-guide.ts",
+        symbol: "renderJoinedGuide",
       },
       {
-        modelAction: "ReadMessage",
-        path: "packages/db/src/messaging.ts",
-        symbol: "listConversationMessagesInTx",
+        modelAction: "Join",
+        path: "apps/app/src/components/connect/use-connect-join.ts",
+        symbol: "useConnectJoin",
+      },
+      {
+        modelAction: "LetIn",
+        path: "apps/app/src/components/contacts/use-share-dialog.ts",
+        symbol: "useShareDialog",
+      },
+      {
+        modelAction: "StopGuest",
+        path: "apps/app/src/components/contacts/share-dialog-access-list.tsx",
+        symbol: "ShareDialogAccessList",
+      },
+      {
+        modelAction: "Register",
+        path: "apps/app/src/lib/webmcp-guest.ts",
+        symbol: "registerGuestWebMcpBridge",
       },
     ]);
 

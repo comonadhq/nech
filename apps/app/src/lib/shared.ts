@@ -120,6 +120,12 @@ export function mergeCookies(
   }
 }
 
+export function describeConnectLimit(retryAfter: string | null): string {
+  return retryAfter === null
+    ? "Too many people use this service now. Try again in one minute."
+    : `Too many people use this service now. Try again in ${retryAfter} seconds.`;
+}
+
 export function formatUtcDateTime(iso: string | null): string {
   if (iso === null) return "None";
   const date = new Date(iso);

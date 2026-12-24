@@ -84,7 +84,7 @@ function stripGuestBffFields(
 ): Readonly<Record<string, unknown>> {
   const cleaned: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(body)) {
-    if (key === "guestSession" || key === "includeApiToken") continue;
+    if (key === "guestSession") continue;
     cleaned[key] = value;
   }
   return cleaned;
@@ -119,7 +119,6 @@ function sealWebViewRedemptionResponse(
     readonly conversationName: string;
     readonly fallbackExpiresAt: string;
     readonly canonicalOrigin: string;
-    readonly includeApiToken: boolean;
   },
 ): NextResponse {
   const hardExpiresAt =
@@ -164,18 +163,16 @@ function sealWebViewRedemptionResponse(
     );
   }
 
-  const responseBody = options.includeApiToken
-    ? { ...parsed, guestSessionEstablished: true }
-    : {
-        status: "redeemed" as const,
-        contact: parsed.contact,
-        credential: {
-          expiresAt: parsed.credential.expiresAt,
-          token: null,
-        },
-        domainVerification: parsed.domainVerification,
-        guestSessionEstablished: true,
-      };
+  const responseBody = {
+    status: "redeemed" as const,
+    contact: parsed.contact,
+    credential: {
+      expiresAt: parsed.credential.expiresAt,
+      token: null,
+    },
+    domainVerification: parsed.domainVerification,
+    guestSessionEstablished: true,
+  };
   const response = NextResponse.json(responseBody, {
     status: 201,
     headers: CONNECT_RESPONSE_HEADERS,
@@ -206,8 +203,8 @@ export async function POST(
   if (body instanceof Response) return body;
 
   const wantsGuestSession = body.guestSession === true;
-  const includeApiToken = body.includeApiToken === true;
-  const hasBffWrapper = "guestSession" in body || "includeApiToken" in body;
+  const wantsToken = body.guestSession === false;
+  const hasBffWrapper = "guestSession" in body;
   const displayName =
     typeof body.displayName === "string" ? body.displayName.trim() : "";
   const handle =
@@ -248,7 +245,7 @@ export async function POST(
         "Invalid redemption response.",
       );
     }
-    if (parsedReplay.contact.accessMode === "web_view") {
+    if (parsedReplay.contact.accessMode === "web_view" && !wantsToken) {
       return sealWebViewRedemptionResponse(parsedReplay, {
         displayName,
         workspaceName: "Workspace",
@@ -258,7 +255,6 @@ export async function POST(
           parsedReplay.credential.expiresAt ??
           "",
         canonicalOrigin,
-        includeApiToken,
       });
     }
     return relayConnectResult(replay);
@@ -279,7 +275,7 @@ export async function POST(
     );
   }
 
-  if (manifest.accessMode === "api") {
+  if (manifest.accessMode === "api" || wantsToken) {
     if (wantsGuestSession) {
       return jsonError(
         400,
@@ -339,6 +335,5 @@ export async function POST(
     conversationName: manifest.conversation.name,
     fallbackExpiresAt: manifest.hardExpiresAt ?? manifest.expiresAt,
     canonicalOrigin,
-    includeApiToken,
   });
 }

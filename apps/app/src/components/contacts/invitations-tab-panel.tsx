@@ -12,6 +12,17 @@ import {
 import type * as React from "react";
 import { formatUtcDateTime } from "../../lib/shared";
 import { ConfirmAction } from "../workspace-chrome";
+import { describeShareScope, describeShareWindow } from "./share-model";
+
+const STATUS_WORDS = {
+  live: "Open",
+  redeemed: "Used",
+  revoked: "Stopped",
+  expired: "Ended",
+} satisfies Record<
+  ListInvitationsResponseDto["invitations"][number]["status"],
+  string
+>;
 
 export interface InvitationsTabPanelProps {
   readonly invitations: ListInvitationsResponseDto | undefined;
@@ -49,35 +60,34 @@ export function InvitationsTabPanel({
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2 font-medium">
                   {channelName(item.conversationId)}
-                  <Badge>{item.status}</Badge>
-                  {item.accessMode === "web_view" ? (
-                    <Badge tone="warning">Guest Web View + WebMCP</Badge>
-                  ) : null}
-                  {item.historyMode === "thread_only" ? (
-                    <Badge tone="accent">Pinned thread</Badge>
-                  ) : null}
+                  <Badge>{STATUS_WORDS[item.status]}</Badge>
+                  <Badge>
+                    {item.accessMode === "web_view"
+                      ? "Browser or AI"
+                      : "AI only"}
+                  </Badge>
+                  <Badge>{describeShareWindow(item.historyMode)}</Badge>
                 </div>
                 <p className="text-sm text-ink-muted">
                   Created {formatUtcDateTime(item.createdAt)} UTC ·{" "}
                   {item.hardExpiresAt !== null
-                    ? `Hard expiry ${formatUtcDateTime(item.hardExpiresAt)} UTC`
-                    : `Expires ${formatUtcDateTime(item.expiresAt)} UTC`}
+                    ? `Access ends on ${formatUtcDateTime(item.hardExpiresAt)} UTC`
+                    : `Link ends on ${formatUtcDateTime(item.expiresAt)} UTC`}
                 </p>
                 <p className="text-sm">
-                  History window · {item.historyMode} ·{" "}
                   {item.requireApproval
-                    ? "Approval required"
-                    : "Automatic approval"}
+                    ? "A manager lets the guest in"
+                    : "The guest is in at once"}
                 </p>
                 <div className="flex flex-wrap gap-1">
                   {item.scopes.map((scope) => (
-                    <Badge key={scope}>{scope}</Badge>
+                    <Badge key={scope}>{describeShareScope(scope)}</Badge>
                   ))}
                 </div>
               </div>
               {item.status === "live" && managed.has(item.conversationId) ? (
                 <ConfirmAction
-                  label="Revoke invitation"
+                  label="Stop link"
                   disabled={busy}
                   onConfirm={() => void onRevoke(item.id)}
                 />

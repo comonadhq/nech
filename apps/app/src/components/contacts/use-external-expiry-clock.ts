@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import type { ContactRow, InvitationRow } from "../../lib/contacts-model";
-import { findNextExternalExpiryMs } from "./share-channel-model";
+import { findNextExternalExpiryMs } from "./external-access";
 
 const MAX_EXPIRY_TIMER_MS = 2_147_483_000;
 
