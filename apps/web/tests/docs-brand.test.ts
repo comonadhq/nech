@@ -281,10 +281,10 @@ describe("[control:docs-brand-reference] reference pages", () => {
     const mcp = referenceRows(
       await serverHtml(createElement(McpReference)),
     ).map(textOf);
-    expect(mcp).toEqual(
-      REFERENCE.mcpTools.map(
-        ({ name, scope }) => `${name} ${scope.join(", ")}`,
-      ),
+    expect(mcp.toSorted()).toEqual(
+      REFERENCE.mcpTools
+        .map(({ name, scope }) => `${name} ${scope.join(", ")}`)
+        .toSorted(),
     );
   });
 
@@ -292,8 +292,8 @@ describe("[control:docs-brand-reference] reference pages", () => {
     const cli = referenceRows(
       await serverHtml(createElement(CliReference)),
     ).map(textOf);
-    expect(cli.map((row) => row.split(" ")[0])).toEqual(
-      REFERENCE.cliOperations.map(({ id }) => id),
+    expect(cli.map((row) => row.split(" ")[0]).toSorted()).toEqual(
+      REFERENCE.cliOperations.map(({ id }) => id).toSorted(),
     );
     expect(cli.filter((row) => !row.includes(" "))).toEqual([]);
     expect(cli).toEqual(

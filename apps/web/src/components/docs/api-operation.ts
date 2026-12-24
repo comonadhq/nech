@@ -45,6 +45,14 @@ function textsAt(source: object, key: string): readonly string[] {
   );
 }
 
+export function routeOfTool(tool: string): ApiRoute {
+  const route = API_OPERATIONS.find(({ operation }) =>
+    textsAt(operation, "x-nech-mcp-tool").includes(tool),
+  );
+  if (route === undefined) throw new Error(`No API route has the tool ${tool}`);
+  return route;
+}
+
 function needsBearerToken(operation: object): boolean {
   const schemes: unknown = Reflect.get(operation, "security");
   return Array.isArray(schemes) && schemes.length > 0;

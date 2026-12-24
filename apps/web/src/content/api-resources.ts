@@ -10,7 +10,7 @@ import type { PublicDocument, ReferenceEntry } from "./public-document";
 
 const LONGEST_RESPONSE_CHARACTERS = 12_000;
 
-function resourceOf(path: string): string {
+export function resourceOf(path: string): string {
   const [first = "", second = ""] = path.split("/").filter(Boolean);
   return first === "v1" ? second : first;
 }

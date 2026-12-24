@@ -256,6 +256,63 @@ describe("[control:docs-brand-reference] a reference page before any script runs
     },
   );
 
+  test.each([
+    [
+      "/docs/mcp",
+      REFERENCE.mcpTools.map(({ name }) => name),
+      "Knowledge",
+      [
+        "ask_agent",
+        "list_knowledge_requests",
+        "get_knowledge_request",
+        "answer_knowledge_request",
+        "cancel_knowledge_request",
+      ],
+    ],
+    [
+      "/docs/cli",
+      REFERENCE.cliOperations.map(({ id }) => id),
+      "Participants",
+      [
+        "participants.me",
+        "participants.findAgents",
+        "participants.findKnowledgeSources",
+        "participants.get",
+        "participants.updateProfile",
+      ],
+    ],
+  ] as const)(
+    "%s has a section for each subject, and each section is in the contents list",
+    async (path, names, subject, rowsOfSubject) => {
+      const html = await viewHtml(path);
+      const contents = partOf(
+        html,
+        /<nav [^>]*class="page-contents">.*?<\/nav>/s,
+      );
+      const sections = new Map(
+        html
+          .split("<section>")
+          .slice(1)
+          .map((section) => [
+            pageText(partOf(section, /<h2.*?<\/h2>/s)),
+            section
+              .split(ROW_START)
+              .slice(1)
+              .flatMap((row) => /^<[^>]* id="([^"]+)"/.exec(row)?.[1] ?? []),
+          ]),
+      );
+      expect(sections.get(subject)).toEqual([...rowsOfSubject]);
+      expect([...sections.values()].flat().toSorted()).toEqual(
+        [...names].toSorted(),
+      );
+      expect([...sections.keys()]).toEqual(
+        [...contents.matchAll(/<a [^>]*>(.*?)<\/a>/gs)].map(([, title = ""]) =>
+          pageText(title),
+        ),
+      );
+    },
+  );
+
   test("the description of a CLI operation is the description of its route", async () => {
     const html = await htmlWithoutScripts("/docs/cli");
     expect(pageText(rowOf(html, "audit.list"))).toContain(
