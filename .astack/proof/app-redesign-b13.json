@@ -72,6 +72,10 @@
       "obligation": "SHARE-FORMAT-01"
     },
     {
+      "path": "apps/app/src/app/connect/[token]/page.tsx",
+      "obligation": "SHARE-FORMAT-01"
+    },
+    {
       "path": "apps/app/src/components/chrome/workspace-controls.tsx",
       "obligation": "SHARE-ONE-01"
     },
@@ -213,6 +217,10 @@
     },
     {
       "path": "apps/app/src/lib/contacts-model.ts",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/src/lib/shared.ts",
       "obligation": "SHARE-ONE-01"
     },
     {

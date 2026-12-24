@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { createElement } from "react";
 import { GET } from "../src/app/api/connect/[token]/manifest/route";
 import ConnectNotFound from "../src/app/connect/[token]/not-found";
+import { redeemConnectInvitation } from "../src/components/connect/connect-api";
 import { ConnectRedeemClient } from "../src/components/connect-redeem-client";
 import { CONNECT_TOKEN_HEADER } from "../src/lib/connect-route";
 import type { ConnectPageManifest } from "../src/lib/contacts-model";
@@ -132,6 +133,37 @@ test("the page tells an AI how to get the steps and holds no token before the br
   );
   expect(html).toContain("request this same address with the header");
   expect(html).not.toContain("nech_inv_");
+});
+
+test("a guest who joins while the service is busy reads when to try again", async () => {
+  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      async () =>
+        Response.json(
+          { error: { code: "RATE_LIMITED", message: "too many requests" } },
+          { status: 429, headers: { "Retry-After": "42" } },
+        ),
+      { preconnect: globalThis.fetch.preconnect },
+    ),
+  );
+  try {
+    expect(
+      await redeemConnectInvitation(
+        token,
+        {
+          idempotencyKey: "0f0e0d0c-0b0a-4908-8706-050403020100",
+          displayName: "Maya",
+          externalIdentifier: "guest-1",
+        },
+        true,
+      ),
+    ).toEqual({
+      ok: false,
+      error: "Too many people use this service now. Try again in 42 seconds.",
+    });
+  } finally {
+    fetchSpy.mockRestore();
+  }
 });
 
 describe("[control:b13-app-guide] the guide of the app link", () => {
