@@ -207,7 +207,7 @@ describe("the AI that the Allow page offers first", () => {
       backend({ [FIRST]: "refused", [SECOND]: [], [THIRD]: [APPROVAL] }),
       {
         activeWorkspaceCookie: serializeActiveWorkspaceCookie([
-          { workspaceId: FIRST, conversationId: null },
+          { workspaceId: FIRST },
         ]),
       },
     );

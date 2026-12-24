@@ -525,7 +525,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
     try {
       await memberPage.goto(`${WEB_ORIGIN}/login`);
       await signInForm(memberPage, memberEmail, memberPassword);
-      await memberPage.waitForURL(`**/w/${wsSlug}/**`);
+      await memberPage.waitForURL(`**/w/${wsSlug}`);
       await openWorkspacePage(memberPage, "People and AI", "Connections");
       await memberPage.waitForURL(`**/w/${wsSlug}/connections`);
 
@@ -628,7 +628,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
     try {
       await ownerPage.goto(`${WEB_ORIGIN}/login`);
       await signInForm(ownerPage, ownerEmail, ownerPassword);
-      await ownerPage.waitForURL(`**/w/${wsSlug}/**`);
+      await ownerPage.waitForURL(`**/w/${wsSlug}`);
 
       await openWorkspacePage(ownerPage, "People and AI", "Connections");
       await ownerPage.waitForURL(`**/w/${wsSlug}/connections`);

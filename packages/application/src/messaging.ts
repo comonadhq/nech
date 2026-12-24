@@ -1,5 +1,12 @@
 import { chargeContactMessage } from "./agent-connect";
 import type { ConversationId, ParticipantPrincipal } from "@nech/auth";
+import {
+  classifyAgentReport,
+  pageAgentReports,
+  type AgentReportFactsSnapshot,
+  type AgentReportListing,
+  type AgentReportQuery,
+} from "@nech/domain";
 import { Forbidden, InvalidInput } from "@nech/domain";
 import type {
   AddConversationMemberCommand,
@@ -112,6 +119,12 @@ export interface MessageReadScope {
     query: ListThreadMessagesQuery,
   ) => Effect.Effect<
     ThreadMessagesSnapshot,
+    MessageQueryFailure | StorageUnavailable
+  >;
+  readonly listAgentReportFacts: (
+    query: AgentReportQuery,
+  ) => Effect.Effect<
+    AgentReportFactsSnapshot,
     MessageQueryFailure | StorageUnavailable
   >;
   readonly pollInbox: (
@@ -303,6 +316,37 @@ export function listConversationMessages(
   });
 }
 
+export function listAgentReports(
+  query: AgentReportQuery,
+  now: Date,
+): Effect.Effect<
+  AgentReportListing,
+  Unauthenticated | MessageQueryFailure | StorageUnavailable,
+  ParticipantInvocation | UnitOfWork
+> {
+  return Effect.gen(function* () {
+    const invocation = yield* ParticipantInvocation;
+    const principal = yield* invocation.currentPrincipal;
+    const unitOfWork = yield* UnitOfWork;
+    const { facts, hasOlderReports } = yield* unitOfWork.readSnapshot(
+      principal,
+      (scope) => scope.listAgentReportFacts(query),
+    );
+    const viewer = {
+      participantId: principal.participantId,
+      observedAt: query.cursor?.observedAt ?? now,
+    };
+    return {
+      ...pageAgentReports(
+        facts.map((fact) => classifyAgentReport(fact, viewer)),
+        query,
+        viewer,
+      ),
+      hasOlderReports,
+    };
+  });
+}
+
 export function editMessage(
   command: EditMessageCommand,
 ): Effect.Effect<
@@ -447,6 +491,14 @@ export interface MessagingServiceShape {
     Unauthenticated | MessageQueryFailure | StorageUnavailable,
     ParticipantInvocation
   >;
+  readonly listReports: (
+    query: AgentReportQuery,
+    now: Date,
+  ) => Effect.Effect<
+    AgentReportListing,
+    Unauthenticated | MessageQueryFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
   readonly listThread: (
     query: ListThreadMessagesQuery,
   ) => Effect.Effect<
@@ -519,6 +571,10 @@ export const MessagingServiceLive: Layer.Layer<
         ),
       list: (query) =>
         listConversationMessages(query).pipe(
+          Effect.provideService(UnitOfWork, unitOfWork),
+        ),
+      listReports: (query, now) =>
+        listAgentReports(query, now).pipe(
           Effect.provideService(UnitOfWork, unitOfWork),
         ),
       listThread: (query) =>

@@ -11,8 +11,8 @@ import {
 import {
   BookOpen,
   ClipboardCheck,
+  House,
   Settings,
-  ShieldCheck,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -25,7 +25,7 @@ import {
 } from "../../lib/navigation-model";
 
 const GROUP_ICONS: Readonly<Record<NavigationGroupId, LucideIcon>> = {
-  approvals: ShieldCheck,
+  home: House,
   work: ClipboardCheck,
   people: Users,
   library: BookOpen,
