@@ -697,9 +697,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       fixture.alicePassword,
       "/login?next=%2F%2Fevil.example%2Fpwn",
     );
-    await expect(page).toHaveURL(
-      `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
-    );
+    await expect(page).toHaveURL(`${WEB_ORIGIN}/w/${fixture.wsASlug}`);
 
     const cookies = await context.cookies(WEB_ORIGIN);
     const cookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
