@@ -113,15 +113,21 @@ export function HomeClient({
 
   const listRef = React.useRef<HTMLDivElement>(null);
   const headingRef = React.useRef<HTMLHeadingElement>(null);
-  const focusAfterChange = React.useRef<"detail" | string | null>(null);
+  const isOwnHistoryEntry = React.useRef(false);
+  const keepsFocus = React.useRef(false);
+  const lastOpenId = React.useRef(openId);
   React.useEffect(() => {
-    const target = focusAfterChange.current;
-    if (target === null) return;
-    focusAfterChange.current = null;
-    if (target !== "detail") {
+    const closedId = lastOpenId.current;
+    lastOpenId.current = openId;
+    if (keepsFocus.current || closedId === openId) {
+      keepsFocus.current = false;
+      return;
+    }
+    if (openId === null) {
+      isOwnHistoryEntry.current = false;
       listRef.current
         ?.querySelector<HTMLElement>(
-          `[data-report-row="${CSS.escape(target)}"]`,
+          `[data-report-row="${CSS.escape(closedId ?? "")}"]`,
         )
         ?.focus();
       return;
@@ -131,11 +137,13 @@ export function HomeClient({
 
   function changeFilters(next: Parameters<typeof setUrl>[0]) {
     setHeld(null);
+    keepsFocus.current = openId !== null;
+    isOwnHistoryEntry.current = false;
     void setUrl({ ...next, report: null });
   }
   function open(report: AgentReportDto) {
-    focusAfterChange.current = "detail";
     setPinnedId(report.rootMessageId);
+    if (openId === null) isOwnHistoryEntry.current = true;
     void setUrl(
       { report: report.rootMessageId },
       { history: openId === null ? "push" : "replace" },
@@ -143,9 +151,9 @@ export function HomeClient({
   }
   function close() {
     if (openId === null) return;
-    focusAfterChange.current = openId;
     setPinnedId(openId);
-    void setUrl({ report: null });
+    if (isOwnHistoryEntry.current) window.history.back();
+    else void setUrl({ report: null });
   }
   useShortcut("escape", close, { when: () => openId !== null });
 

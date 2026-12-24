@@ -287,6 +287,15 @@ test("[control:b02-home-phone] on a phone a task opens over the list, and Back a
   await expect(page.getByTestId("report-title")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(row(page, "Make search fast")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("report-title")).toBeFocused();
+  const entries = await page.evaluate(() => window.history.length);
+  await page.goBack();
+  await expect(row(page, "Make search fast")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "All tasks" }).click();
+  await expect(row(page, "Make search fast")).toBeFocused();
+  expect(await page.evaluate(() => window.history.length)).toBe(entries);
 });
 
 test("[control:b02-home-keyboard] J, K and Enter open a task, and the keys stay text in the reply field", async ({
