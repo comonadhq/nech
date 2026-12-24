@@ -206,10 +206,10 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] app-redesign-b01 spec-links matrix, ChangeProof, and formal/AppThemeAndNavigation reference existing files, all 7 criteria, 3 invariants, 2 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/app-redesign/B01.md";
-    const linksPath = ".astack/app-redesign-b01-links.json";
-    const proofPath = ".astack/proof/app-redesign-b01.json";
+  test("[control:spec-trace-valid] app-redesign-b17 spec-links matrix, ChangeProof, and formal/PeopleAndAi reference existing files, all 7 criteria, 3 invariants, 2 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/app-redesign/B17.md";
+    const linksPath = ".astack/app-redesign-b17-links.json";
+    const proofPath = ".astack/proof/app-redesign-b17.json";
     for (const path of [
       planPath,
       linksPath,
@@ -228,6 +228,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/marketing-landing.json",
       ".astack/archive/waiting-list-open.json",
       ".astack/archive/chat-experience-and-avatars.json",
+      ".astack/archive/app-redesign-b01.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
@@ -302,7 +303,7 @@ describe("PR CI workflow security and pin invariants", () => {
     const props = [...plan.matchAll(/check:\s*prop\s+([\w.-]+)/g)].map(
       (match) => textValue(match[1]),
     );
-    expect(props).toEqual(["b01-navigation-complete", "b01-theme-contrast"]);
+    expect(props).toEqual(["b17-directory-complete", "b17-answers-now"]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
@@ -322,23 +323,23 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("app-redesign-b01");
-    expect(proof.base).toBe("3298afd0164130d14e8dc2326d26980de4b01666");
+    expect(proof.change).toBe("app-redesign-b17");
+    expect(proof.base).toBe("e19cd5306f7a84eec8e282f74581180a872a7939");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Surface");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "apps/app/src/lib/navigation-model.ts",
-      symbol: "NavigationGroup",
+      path: "apps/app/src/lib/people-directory-model.ts",
+      symbol: "DirectoryGroup",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/AppThemeAndNavigation.tla");
-    expect(model.config).toBe("formal/AppThemeAndNavigation.cfg");
+    expect(model.module).toBe("formal/PeopleAndAi.tla");
+    expect(model.config).toBe("formal/PeopleAndAi.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
@@ -365,11 +366,10 @@ describe("PR CI workflow security and pin invariants", () => {
     const negatives = rows(proof.negative);
     expect(negatives).toHaveLength(2);
     for (const requiredAction of [
-      "ChooseTheme",
-      "ChangeDevice",
-      "Reload",
-      "OpenPage",
-      "ShowDefaultItem",
+      "PostMessage",
+      "PassTime",
+      "LoadDirectory",
+      "ReadMessage",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -434,29 +434,24 @@ describe("PR CI workflow security and pin invariants", () => {
       }),
     ).toEqual([
       {
-        modelAction: "ShowDefaultItem",
-        path: "apps/app/src/lib/use-list-selection.ts",
-        symbol: "useListSelection",
+        modelAction: "PostMessage",
+        path: "packages/db/src/messaging.ts",
+        symbol: "appendMessageInTx",
       },
       {
-        modelAction: "ChooseTheme",
-        path: "packages/ui/src/components/color-scheme.tsx",
-        symbol: "useColorScheme",
+        modelAction: "PassTime",
+        path: "apps/app/src/lib/people-directory-model.ts",
+        symbol: "formatLastContact",
       },
       {
-        modelAction: "Reload",
-        path: "packages/ui/src/components/color-scheme.tsx",
-        symbol: "ColorSchemeProvider",
+        modelAction: "LoadDirectory",
+        path: "apps/app/src/lib/people-directory-model.ts",
+        symbol: "groupPeopleDirectory",
       },
       {
-        modelAction: "ChangeDevice",
-        path: "packages/design-tokens/src/css.ts",
-        symbol: "renderDesignTokensCss",
-      },
-      {
-        modelAction: "OpenPage",
-        path: "apps/app/src/lib/navigation-model.ts",
-        symbol: "workspaceNavigation",
+        modelAction: "ReadMessage",
+        path: "packages/db/src/messaging.ts",
+        symbol: "listConversationMessagesInTx",
       },
     ]);
 

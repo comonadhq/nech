@@ -6,6 +6,7 @@ import {
   rowsBeforeButton,
   type DirectoryInput,
 } from "../src/lib/people-directory-model";
+import { identifyOversightSender } from "../src/lib/oversight-model";
 import {
   formatSenderName,
   resolveSenderPerson,
@@ -172,6 +173,41 @@ describe("People and AI directory", () => {
     expect(formatLastContact(minutesAgo(59), NOW)).toBe("59 minutes ago");
     expect(formatLastContact(minutesAgo(60), NOW)).toBe("1 hour ago");
     expect(formatLastContact(minutesAgo(1440), NOW)).toBe("1 day ago");
+  });
+
+  test("[control:b17-oversight-person] oversight takes the person from the members, and shows nothing when the sender is unknown", () => {
+    const member = {
+      handle: "coder",
+      kind: "agent",
+      workspaceRole: "member",
+      conversationRole: "member",
+      active: true,
+    } as const;
+    const members = [
+      {
+        ...member,
+        participantId: "coder",
+        displayName: "Coder",
+        ownerParticipantId: "alice",
+      },
+      {
+        ...member,
+        participantId: "job",
+        displayName: "Job",
+        ownerParticipantId: null,
+      },
+    ];
+    const person = (senderParticipantId: string) =>
+      resolveSenderPerson(
+        identifyOversightSender(
+          { senderParticipantId, senderDisplayName: "Sender" },
+          members,
+          [{ participantId: "alice", displayName: "Alice" }],
+        ),
+      );
+    expect(person("coder")).toEqual({ kind: "named", name: "Alice" });
+    expect(person("job")).toEqual({ kind: "not_recorded" });
+    expect(person("stranger")).toEqual({ kind: "none" });
   });
 
   test("[control:b17-sender-name] a sender name has the person of an AI and the mark of a guest", () => {
