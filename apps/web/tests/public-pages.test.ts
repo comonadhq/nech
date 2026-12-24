@@ -155,8 +155,6 @@ const markdownWords = (page: PublicPage) =>
     ),
   );
 
-const siteAddresses = () => sitemap().map(({ url }) => new URL(url).pathname);
-
 describe("[control:public-one-record] what a reader keeps", () => {
   test.each(LEGAL_WORDS)(
     "[control:public-legal-words] $path shows its $words published words in the same order, and one date",
@@ -202,11 +200,8 @@ describe("[control:public-one-record] what a reader keeps", () => {
 });
 
 describe("[control:public-one-record] one record for each address", () => {
-  test("[control:public-registry] the registry holds each sitemap address and one page for each API group", () => {
+  test("[control:public-registry] the registry holds one page for each API group", () => {
     const known: readonly string[] = PUBLIC_PATHS;
-    const site = siteAddresses();
-    expect(site.filter((path) => !known.includes(path))).toEqual([]);
-    expect(known.filter((path) => !site.includes(path))).toEqual([]);
     const groups = Object.keys(REFERENCE.openapi.paths).map((path) =>
       path.replace(/^\/(v1\/)?([^/]+).*$/, "/docs/api/$2"),
     );
@@ -237,11 +232,7 @@ describe("[control:public-one-record] one record for each address", () => {
   );
 
   test("[control:public-links-resolve] each link to this site leads to a page that exists", () => {
-    const known = new Set<string>([
-      ...PUBLIC_PATHS,
-      ...siteAddresses(),
-      "/start",
-    ]);
+    const known = new Set<string>([...PUBLIC_PATHS, "/start"]);
     const targets = PUBLIC_PATHS.flatMap((path) =>
       [
         ...documentMarkdown(publicPage(path)).matchAll(

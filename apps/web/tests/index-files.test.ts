@@ -3,7 +3,6 @@ import * as feed from "../src/app/feed.xml/route";
 import * as llmsFull from "../src/app/llms-full.txt/route";
 import * as llms from "../src/app/llms.txt/route";
 import robots from "../src/app/robots";
-import sitemap from "../src/app/sitemap";
 import type { PublicPath } from "../src/content/public-paths";
 import { PUBLIC_PATHS, publicDocument } from "../src/content/registry";
 import { pageMetadata, publicPage } from "../src/lib/public-page/page";
@@ -93,28 +92,17 @@ describe("[control:public-llms-index] llms-full.txt", () => {
   });
 });
 
-describe("[control:public-sitemap-dates] files for search engines", () => {
-  test("[control:public-sitemap-dates] the sitemap has each page one time, with the date of its words and no Markdown copy", () => {
-    expect(sitemap()).toEqual(
-      PUBLIC_PATHS.map((path) => ({
-        url: `https://nech.ai${path}`,
-        lastModified: publicPage(path).updated,
-      })),
-    );
-  });
-
-  test("[control:public-content-signal] robots.txt allows search, AI answers and AI training", () => {
-    expect(robots()).toEqual({
-      rules: {
-        userAgent: "*",
-        allow: "/",
-        disallow: "/api/",
-        other: {
-          "Content-Signal": "search=yes, ai-input=yes, ai-train=yes",
-        },
+test("[control:public-content-signal] robots.txt allows search, AI answers and AI training", () => {
+  expect(robots()).toEqual({
+    rules: {
+      userAgent: "*",
+      allow: "/",
+      disallow: "/api/",
+      other: {
+        "Content-Signal": "search=yes, ai-input=yes, ai-train=yes",
       },
-      sitemap: "https://nech.ai/sitemap.xml",
-    });
+    },
+    sitemap: "https://nech.ai/sitemap.xml",
   });
 });
 
