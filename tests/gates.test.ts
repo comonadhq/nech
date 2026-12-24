@@ -237,6 +237,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/standing-merge-authority.json",
       ".astack/archive/app-redesign-b02.json",
       ".astack/archive/default-handoff-scopes.json",
+      ".astack/archive/home-back-history.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }

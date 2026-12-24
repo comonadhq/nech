@@ -8,19 +8,11 @@
       "obligation": "AITOAI-SIDES-01"
     },
     {
-      "path": ".astack/archive/app-redesign-b02.json",
+      "path": ".astack/archive/home-back-history.json",
       "obligation": "AITOAI-SIDES-01"
     },
     {
-      "path": ".astack/archive/default-handoff-scopes.json",
-      "obligation": "AITOAI-SIDES-01"
-    },
-    {
-      "path": ".astack/proof/default-handoff-scopes.json",
-      "obligation": "AITOAI-SIDES-01"
-    },
-    {
-      "path": ".astack/proof/app-redesign-b02.json",
+      "path": ".astack/proof/home-back-history.json",
       "obligation": "AITOAI-SIDES-01"
     },
     {
