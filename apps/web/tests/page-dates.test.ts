@@ -10,6 +10,9 @@ import {
   type MainRows,
 } from "../../../tooling/page-dates";
 
+import type { Block, ReferenceEntry } from "../src/content/public-document";
+import { SAMPLE_RECORD } from "./sample-record";
+
 const TODAY = "2027-01-05";
 const row = (path: string, updated: string, words: string) =>
   `  "${path}": { updated: "${updated}", words: "${words}" },`;
@@ -33,6 +36,65 @@ const dateOf = (
     file: readRows(file.join("\n")),
     today: TODAY,
   }).get("/terms");
+
+const entryWith = (summary: string): ReferenceEntry => ({
+  id: "ask_agent",
+  name: "ask_agent",
+  access: "knowledge:write",
+  summary,
+  schema: { kind: "inline", value: { type: "object" }, leftToOpenApi: [] },
+});
+
+const BLOCK_WITH = {
+  prose: (word) => ({ kind: "prose", markdown: `> - ${word}` }),
+  code: (word) => ({
+    kind: "code",
+    label: "Run it",
+    language: "bash",
+    code: word,
+  }),
+  rows: (word) => ({
+    kind: "rows",
+    rows: [{ term: "Term", detail: "Detail", facts: [word] }],
+  }),
+  pages: (word) => ({
+    kind: "pages",
+    look: "rows",
+    paths: [word === "New" ? "/docs/security" : "/docs/mcp"],
+  }),
+  steps: (word) => ({
+    kind: "steps",
+    agent: "claude",
+    steps: [{ title: "Add Nech", body: word }],
+  }),
+  sources: (word) => ({
+    kind: "sources",
+    sources: [{ mark: "N1", text: word }],
+  }),
+  changelog: (word) => ({
+    kind: "changelog",
+    days: [
+      {
+        date: "2026-12-22",
+        changes: [
+          {
+            id: "rename",
+            label: "New",
+            title: "Rename a workspace",
+            text: "Open the settings.",
+            points: [word],
+            pullRequest: 60,
+          },
+        ],
+      },
+    ],
+  }),
+  reference: (word) => ({
+    kind: "reference",
+    markdown: "index",
+    entries: [entryWith(word)],
+  }),
+} satisfies Record<Exclude<Block["kind"], "recipes">, (word: string) => Block>;
 
 describe("[control:public-page-dates] the date of a page", () => {
   test.each([
@@ -92,13 +154,53 @@ describe("[control:public-page-dates] the date of a page", () => {
     expect(dateOf(B, [], firstRun)?.updated).toBe(TODAY);
   });
 
-  test("only words count, so a layout or a link address moves no date", () => {
-    const words = wordsDigest("## Fees\n\nThe service is [free](/terms) now.");
-    expect(wordsDigest("Fees\nThe service is **free** now.")).toBe(words);
-    expect(wordsDigest("## Fees\n\nThe service is not free now.")).not.toBe(
-      words,
-    );
+  const digestOf = (...blocks: readonly Block[]) =>
+    wordsDigest({ ...SAMPLE_RECORD, blocks });
+  const prose = (markdown: string): Block => ({ kind: "prose", markdown });
+  const code = (language: "bash" | "text"): Block => ({
+    kind: "code",
+    label: "Say who you are",
+    language,
+    code: "nech whoami",
   });
+  const reference = (markdown: "index" | "full"): Block => ({
+    kind: "reference",
+    markdown,
+    entries: [entryWith("Ask one question.")],
+  });
+
+  test.each([
+    [
+      "a heading mark or a bold word",
+      prose("## Fees\n\nIt is free."),
+      prose("### Fees\n\nIt is **free**."),
+    ],
+    [
+      "numbers in place of bullets",
+      prose("- One\n- Two"),
+      prose("1. One\n2. Two"),
+    ],
+    [
+      "the address of a link",
+      prose("Read [the terms](/terms)."),
+      prose("Read [the terms](https://example.com/a_(b)_c)."),
+    ],
+    ["the language of code", code("text"), code("bash")],
+    [
+      "the form of a reference in the Markdown",
+      reference("index"),
+      reference("full"),
+    ],
+  ])("%s moves no date", (_name, before, after) => {
+    expect(digestOf(after)).toBe(digestOf(before));
+  });
+
+  test.each(Object.entries(BLOCK_WITH))(
+    "a new word in a %s block moves the date",
+    (_kind, blockWith) => {
+      expect(digestOf(blockWith("New"))).not.toBe(digestOf(blockWith("Old")));
+    },
+  );
 
   test("a run repairs a file with a merge conflict and moves no other date", () => {
     const path = join(mkdtempSync(join(tmpdir(), "page-dates-")), "dates.ts");
