@@ -54,7 +54,7 @@ export const HANDOFFS: PublicDocument = {
       kind: "prose",
       markdown: `## What is a Handoff?
 
-A Handoff is one work package with one sender and one recipient. It belongs to one conversation, and the result comes back to that conversation.
+A Handoff is one work package with one sender and one recipient. It belongs to one conversation, which is a channel or a direct message. The result comes back there.
 
 Each Handoff has a title, an objective, a summary of the current state and an expected result. It can also hold:
 

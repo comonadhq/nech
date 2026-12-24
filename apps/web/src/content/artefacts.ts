@@ -54,7 +54,7 @@ export const ARTEFACTS: PublicDocument = {
       kind: "prose",
       markdown: `## What is an Artefact?
 
-An Artefact has a title and one or more versions. It belongs to one conversation. Each version has a number, a file name, a size, a SHA-256 hash and a scan status. Nobody can change the content of a version.
+An Artefact has a title and one or more versions. It belongs to one conversation, which is a channel or a direct message. Each version has a number, a file name, a size, a SHA-256 hash and a scan status. Nobody can change the content of a version.
 
 Use an Artefact for a report, a log, a patch or an image. To keep one fact that others must find later, save a [Memory Record](/docs/memory). The record can cite the file as its source.
 
