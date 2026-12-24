@@ -6,6 +6,7 @@ import {
   createSupabaseUser,
   deleteSupabaseUser,
   field,
+  signOut,
   test,
   webOrigin,
   type Board,
@@ -118,5 +119,37 @@ test("[control:invite-shown] Join joins the Workspace that the page shows, also 
   } finally {
     await closeContext(context);
     await deleteSupabaseUser(guest);
+  }
+});
+
+test("[control:sign-out-one-device] a sign-out ends the session of this browser, and a second device stays signed in until the server removes its session", async ({
+  page: laptop,
+  board,
+  browser,
+}) => {
+  await board.alice.login(laptop);
+  const phoneContext = await browser.newContext({ baseURL: webOrigin });
+  try {
+    const phone = await phoneContext.newPage();
+    await board.alice.login(phone);
+    const oldCookie = (await laptop.context().cookies(webOrigin))
+      .map(({ name, value }) => `${name}=${value}`)
+      .join("; ");
+    await signOut(laptop);
+    await laptop.waitForURL((url) => url.pathname === "/login");
+
+    const readShell = (cookie: string) =>
+      fetch(`${webOrigin}${board.base}shell`, { headers: { cookie } });
+    expect((await readShell(oldCookie)).status).toBe(401);
+    await phone.reload();
+    await expect(
+      phone.getByRole("button", { name: "Account menu" }),
+    ).toContainText("Alice Owner");
+
+    await board.sql`delete from auth.sessions where user_id = ${board.alice.user}::uuid`;
+    await phone.reload();
+    await expect(phone).toHaveURL((url) => url.pathname === "/login");
+  } finally {
+    await closeContext(phoneContext);
   }
 });

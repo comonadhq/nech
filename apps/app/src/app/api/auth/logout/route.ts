@@ -39,7 +39,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   let revocationFailed = false;
   try {
-    const { error } = await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut({ scope: "local" });
     if (error !== null && isRetryableAuthError(error)) {
       revocationFailed = true;
     }

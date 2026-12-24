@@ -271,7 +271,7 @@ Trigger: the person selects Sign out in the account menu of the sidebar, the rai
 3. The route clears the session, pending Workspace Invite and pending OAuth cookies.
 4. The client clears its cached data and opens `/login`.
 
-Result: the person is signed out. There is no confirmation step. The active Workspace cookie and the sidebar mode stay in the browser.
+Result: the person is signed out in this browser. A session on a different device stays. There is no confirmation step. The active Workspace cookie and the sidebar mode stay in the browser.
 
 Failure path: when the auth service cannot revoke the session, the route returns `503` and still clears the cookies. The client opens `/login` and shows no message.
 
