@@ -48,6 +48,7 @@ import { JsonLd } from "./json-ld";
 import type { ContentsEntry } from "./page-frame/contents-links";
 import { ChangeDay, DateCord } from "./page-frame/date-rail";
 import { NoteCord } from "./page-frame/note-cord";
+import { PageCord } from "./page-frame/page-cord";
 import { PageFrame, type PageFrameProps } from "./page-frame/page-frame";
 import { RecipePanels } from "./recipe-panels";
 import { InlineText, RichProse } from "./rich-prose";
@@ -432,6 +433,7 @@ export function PublicPageView(page: PublicPage) {
       next={family === "post" ? noteAfter(path) : undefined}
       closing={family !== "legal"}
     >
+      <PageCord family={family} />
       <PublicPageBody document={document} />
       <JsonLd data={pageJsonLd(page)} />
     </PageFrame>

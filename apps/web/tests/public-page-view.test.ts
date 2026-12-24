@@ -10,7 +10,7 @@ import {
 } from "../src/components/public-page-view";
 import type { PublicDocument } from "../src/content/public-document";
 import type { PublicPath } from "../src/content/public-paths";
-import { publicDocument } from "../src/content/registry";
+import { PUBLIC_PATHS, publicDocument } from "../src/content/registry";
 import { FRAME_IDS } from "../src/lib/public-page/ids";
 import { publicPage, type PublicPage } from "../src/lib/public-page/page";
 import { HEADINGS_ON_MAIN } from "./headings-on-main";
@@ -241,6 +241,18 @@ describe("[control:public-one-record] one record fills the frame", () => {
       ]);
     },
   );
+
+  test("each page has a still cord picture, except the home page and the legal pages", async () => {
+    const paths = PUBLIC_PATHS.filter((path) => path !== "/");
+    const htmls = await Promise.all(
+      paths.map((path) => viewHtml(publicPage(path))),
+    );
+    expect(
+      paths.filter(
+        (_path, index) => !htmls[index]?.includes("docs-strand-core"),
+      ),
+    ).toEqual(["/privacy", "/terms"]);
+  });
 
   test("a note in the text has the space of a paragraph below it", async () => {
     const html = await serverHtml(

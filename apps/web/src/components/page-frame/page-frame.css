@@ -163,7 +163,7 @@
   }
 
   .page-body > h2:first-child,
-  .page-body > section:first-child > h2:first-child {
+  .page-body > :is(section:first-child, .page-cord + section) > h2:first-child {
     margin-top: 0;
   }
 
@@ -342,6 +342,39 @@
   .note-cord .docs-strand-shine {
     stroke-dashoffset: calc(var(--docs-cord-width) * 0.17);
     translate: none;
+  }
+
+  .page-cord {
+    margin-bottom: 2.25rem;
+  }
+
+  .page-cord > .note-cord {
+    margin-block: 0;
+  }
+
+  .page-cord-joined {
+    --joined-cord-size: 1rem;
+    max-width: var(--page-wide);
+    container-type: inline-size;
+  }
+
+  .page-frame-docs .page-cord-joined {
+    --joined-cord-size: 0.75rem;
+  }
+
+  .page-cord-joined > .note-cord {
+    --note-cord-size: min(var(--joined-cord-size), 100cqi / 48);
+    margin-right: 0;
+  }
+
+  .page-cord-joined .note-cord-rise {
+    width: calc(100% - var(--note-cord-size) * 48);
+  }
+
+  .note-cord .note-cord-other-end {
+    right: 0;
+    left: auto;
+    scale: -1 1;
   }
 
   .page-next {
@@ -860,7 +893,7 @@
       margin-top: 2.5rem;
     }
 
-    .page-body:has(> .note-cord-unplugged) {
+    .page-body:has(> :is(.note-cord-unplugged, .page-cord)) {
       margin-top: 2rem;
     }
 

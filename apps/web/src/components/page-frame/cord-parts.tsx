@@ -68,35 +68,73 @@ const HANG_WIDTH = 576;
 const RISE_WIDTH = 524;
 const SOCKET = { x: 46, y: 52 };
 
-export function HangingCord({
-  look,
-  height,
-  hang,
-  rise,
-  tip,
-  angle,
-}: {
-  readonly look: string;
+interface CordEnd {
   readonly height: number;
   readonly hang: string;
-  readonly rise: string;
   readonly tip: Point;
   readonly angle: number;
+}
+
+function HangingEnd({
+  height,
+  hang,
+  tip,
+  angle,
+  className,
+}: CordEnd & { readonly className: string }) {
+  return (
+    <svg viewBox={`0 0 ${HANG_WIDTH} ${height}`} className={className}>
+      <BrassSocket center={SOCKET} radius={46} />
+      <CordPath d={hang} />
+      <CordPlug tip={tip} angle={angle} width={24} />
+    </svg>
+  );
+}
+
+export function HangingCord({
+  look,
+  rise,
+  ...end
+}: CordEnd & {
+  readonly look: string;
+  readonly rise: string;
 }) {
   return (
     <div aria-hidden="true" className={`note-cord ${look}`}>
       <svg
-        viewBox={`${HANG_WIDTH} 0 ${RISE_WIDTH} ${height}`}
+        viewBox={`${HANG_WIDTH} 0 ${RISE_WIDTH} ${end.height}`}
         preserveAspectRatio="none"
         className="note-cord-rise"
       >
         <CordPath d={rise} />
       </svg>
-      <svg viewBox={`0 0 ${HANG_WIDTH} ${height}`} className="note-cord-hang">
-        <BrassSocket center={SOCKET} radius={46} />
-        <CordPath d={hang} />
-        <CordPlug tip={tip} angle={angle} width={24} />
+      <HangingEnd {...end} className="note-cord-hang" />
+    </div>
+  );
+}
+
+export const PLUGGED_END = {
+  height: 156,
+  hang: "M577 134H576C380 134 190 97 46 52",
+  tip: { x: 46, y: 52 },
+  angle: 197.4,
+} as const satisfies CordEnd;
+
+export function JoiningCord({ look }: { readonly look: string }) {
+  return (
+    <div aria-hidden="true" className={`note-cord ${look}`}>
+      <svg
+        viewBox={`0 0 1 ${PLUGGED_END.height}`}
+        preserveAspectRatio="none"
+        className="note-cord-rise"
+      >
+        <CordPath d="M0 134H1" />
       </svg>
+      <HangingEnd {...PLUGGED_END} className="note-cord-hang" />
+      <HangingEnd
+        {...PLUGGED_END}
+        className="note-cord-hang note-cord-other-end"
+      />
     </div>
   );
 }
