@@ -28,6 +28,7 @@ import {
   type WorkspaceId,
 } from "@nech/auth";
 import { sql } from "drizzle-orm";
+import { describeAccessRefusal } from "./access-refusal";
 import {
   isRecord,
   parseBytea,
@@ -404,6 +405,39 @@ export async function isWorkspaceAdminInTx(
   }
 }
 
+async function readAccessTargetInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  participantId: ParticipantId,
+): Promise<
+  | {
+      readonly mayActAs: boolean;
+      readonly revoked: boolean;
+      readonly human: boolean;
+    }
+  | undefined
+> {
+  const [target] = await tx.execute(
+    sql`select
+      private.may_act_as_participant(caller.id, caller.role, target.kind, target.owner_participant_id) as may_act_as,
+      target.revoked_at is not null as revoked,
+      target.kind = 'human' as human
+      from public.participants target
+      join public.participants caller
+        on caller.workspace_id = target.workspace_id
+       and caller.id = ${principal.participantId}::uuid
+     where target.workspace_id = ${principal.workspaceId}::uuid
+       and target.id = ${participantId}::uuid`,
+  );
+  return isRecord(target)
+    ? {
+        mayActAs: target.may_act_as === true,
+        revoked: target.revoked === true,
+        human: target.human === true,
+      }
+    : undefined;
+}
+
 export async function assertCanCreateConnectionTargetInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
@@ -448,18 +482,12 @@ export async function assertCanCreateConnectionTargetInTx(
     return { ok: true, value: undefined };
   }
 
-  if (isAdmin) {
-    return { ok: true, value: undefined };
-  }
-
-  const targetRows = await tx.execute(
-    sql`select kind, owner_participant_id, revoked_at
-      from public.participants
-     where workspace_id = ${principal.workspaceId}::uuid
-       and id = ${participant.participantId}::uuid`,
+  const target = await readAccessTargetInTx(
+    tx,
+    principal,
+    participant.participantId,
   );
-  const target = targetRows[0];
-  if (!isRecord(target)) {
+  if (target === undefined || (isAdmin && (target.revoked || target.human))) {
     return {
       ok: false,
       error: {
@@ -468,16 +496,12 @@ export async function assertCanCreateConnectionTargetInTx(
       },
     };
   }
-  if (
-    target.kind !== "agent" ||
-    target.revoked_at !== null ||
-    target.owner_participant_id !== principal.participantId
-  ) {
+  if (!target.mayActAs || target.revoked) {
     return {
       ok: false,
       error: {
         _tag: "Forbidden",
-        reason: "caller is not authorized to attach a connection to this agent",
+        reason: describeAccessRefusal("add a Connection to it"),
       },
     };
   }
@@ -494,7 +518,17 @@ export async function assertCanManageConnectionInTx(
     principal,
     connectionId,
   );
-  if (!existing.ok) return existing;
+  if (!existing.ok) {
+    return existing.error._tag === "Forbidden"
+      ? {
+          ok: false,
+          error: {
+            _tag: "Forbidden",
+            reason: describeAccessRefusal("change its webhook address"),
+          },
+        }
+      : existing;
+  }
   if (existing.value.status !== "active" || existing.value.revokedAt !== null) {
     return {
       ok: false,
@@ -510,6 +544,20 @@ export async function assertCanManageConnectionInTx(
       error: {
         _tag: "ContactWebhookManagedByContact",
         reason: "contact_webhook_managed_by_contact",
+      },
+    };
+  }
+  const target = await readAccessTargetInTx(
+    tx,
+    principal,
+    existing.value.participantId,
+  );
+  if (target?.mayActAs !== true) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: describeAccessRefusal("change its webhook address"),
       },
     };
   }
@@ -839,8 +887,7 @@ export async function createConnectionInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason:
-            "workspace admin or agent owner authority required to create connections",
+          reason: describeAccessRefusal("add a Connection to it"),
         },
       };
     case "invalid_input":
@@ -1152,8 +1199,7 @@ export async function updateConnectionDestinationInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason:
-            "workspace admin or agent owner authority required to update connections",
+          reason: describeAccessRefusal("change its webhook address"),
         },
       };
     case "invalid_input":
@@ -1281,8 +1327,7 @@ export async function updateConnectionProviderInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason:
-            "workspace admin or agent owner authority required to update connections",
+          reason: describeAccessRefusal("change its provider"),
         },
       };
     case "invalid_input":
@@ -1385,7 +1430,13 @@ export async function setConnectionPayloadModeInTx(
     case "updated":
       return { ok: true, value: outcome };
     case "forbidden":
-      return { ok: false, error: { _tag: "Forbidden", reason: outcome } };
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason: describeAccessRefusal("change its payload mode"),
+        },
+      };
     case "not_found":
       return {
         ok: false,
@@ -1578,8 +1629,7 @@ export async function issueCredentialInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason:
-            "workspace admin or agent owner authority required to issue credentials",
+          reason: describeAccessRefusal("make a token for it"),
         },
       };
     case "invalid_input":
@@ -1940,8 +1990,7 @@ export async function rotateCredentialInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason:
-            "workspace admin or agent owner authority required to rotate credentials",
+          reason: describeAccessRefusal("replace its token"),
         },
       };
     case "invalid_input":
@@ -2324,8 +2373,7 @@ export async function setConnectionSecretInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason:
-            "workspace admin or agent owner authority required to configure signing secrets",
+          reason: describeAccessRefusal("set its signing secret"),
         },
       };
     case "invalid_input":

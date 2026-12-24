@@ -8,6 +8,7 @@ import {
   type Result,
   type WorkspaceId,
 } from "@nech/auth";
+import { canActAsParticipant } from "@nech/contracts";
 import { Effect, Schema } from "effect";
 import {
   GetApprovalResponseSchema,
@@ -453,7 +454,16 @@ export function evaluateMemberConnectionAccess(
     return isAdmin ? "allowed" : "forbidden";
   }
   if (isAdmin) {
-    return "allowed";
+    const givesAccess =
+      input.operation === "create" || input.operation === "oauth_approve";
+    return givesAccess &&
+      input.target !== null &&
+      !canActAsParticipant(
+        { participantId: input.actorParticipantId, role: input.actorRole },
+        input.target,
+      )
+      ? "forbidden"
+      : "allowed";
   }
   if (input.actorRole !== "member") {
     return "forbidden";

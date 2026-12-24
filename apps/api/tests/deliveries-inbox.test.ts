@@ -150,6 +150,7 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       (${partGuestAId}::uuid, ${wsAId}::uuid, 'external_contact', 'contact', null, 'Guest A'),
       (${partOwnerBId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${ownerBUserId}::uuid, 'Dana Owner B'),
       (${partAgentBId}::uuid, ${wsBId}::uuid, 'agent', 'member', null, 'Agent B')`;
+    await admin`update public.participants set owner_participant_id = ${partOwnerAId}::uuid where workspace_id = ${wsAId}::uuid and id = ${partAgentAId}::uuid`;
 
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider, status, revoked_at, destination_url) values
       (${connAgentAId}::uuid, ${wsAId}::uuid, ${partAgentAId}::uuid, 'webhook', 'custom', 'active', null, 'https://hooks.example.test/agent-a'),

@@ -1,6 +1,7 @@
 import type { Result } from "@nech/auth";
 import {
   AGENT_PRESETS_BY_SLUG,
+  canActAsParticipant,
   MEMORY_SCOPE_RULE,
   OUTSIDE_CLAIM_RULE,
   OUTSIDE_SHARE_RULE,
@@ -36,11 +37,23 @@ export type MemberTransportOperation =
   | "revoke_credential"
   | "revoke_oauth_family"
   | "manage_signing_secret"
+  | "revoke_signing_secret"
   | "list_deliveries"
   | "redrive_deliveries"
   | "list_held_wakes"
   | "release_held_wake"
   | "reseal_secret";
+
+const ACCESS_GIVING_OPERATIONS: ReadonlySet<MemberTransportOperation> = new Set(
+  [
+    "create_connection",
+    "update_connection",
+    "issue_credential",
+    "rotate_credential",
+    "manage_signing_secret",
+    "redrive_deliveries",
+  ],
+);
 
 export interface MemberTransportAccessInput {
   readonly state: MemberOnboardingState;
@@ -116,6 +129,21 @@ export function evaluateMemberTransportAccess(
         input.tokenPrefix !== "nech_mcp_"
       ) {
         return { _tag: "NotOAuth", allowDnsLookup: false };
+      }
+      if (
+        ACCESS_GIVING_OPERATIONS.has(input.operation) &&
+        !canActAsParticipant(
+          {
+            participantId: state.callerParticipantId,
+            role: state.callerRole,
+          },
+          {
+            participantKind: input.targetParticipantKind,
+            ownerParticipantId: input.targetOwnerParticipantId,
+          },
+        )
+      ) {
+        return { _tag: "Denied", reason: "not_owner", allowDnsLookup: false };
       }
       return {
         _tag: "Allowed",

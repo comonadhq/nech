@@ -20948,7 +20948,7 @@ export const REFERENCE = {
       "/v1/connections": {
         "post": {
           "operationId": "connections.create",
-          "description": "Create a Connection bound to a new or existing agent or service Participant; members may create owned agent Connections across mcp, rest, webhook, and a2a with optional channel enrollment",
+          "description": "Create a Connection bound to a new or existing agent or service Participant across mcp, rest, webhook, and a2a with optional channel enrollment; on an existing Participant, only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -21436,7 +21436,7 @@ export const REFERENCE = {
         },
         "patch": {
           "operationId": "connections.update",
-          "description": "Update an active Connection outbound destination URL, delivery payload mode, or provider slug; members may update owned active agent Connections",
+          "description": "Update an active Connection outbound destination URL, delivery payload mode, or provider slug; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -21678,7 +21678,7 @@ export const REFERENCE = {
       "/v1/connection-credentials": {
         "post": {
           "operationId": "connections.issueCredential",
-          "description": "Mint a one-time nech_pat_ bearer credential for an active Connection with explicit participant scopes; members may issue credentials on owned active agent Connections",
+          "description": "Mint a one-time nech_pat_ bearer credential for an active Connection with explicit participant scopes; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -22417,7 +22417,7 @@ export const REFERENCE = {
       "/v1/connection-credentials/rotate": {
         "post": {
           "operationId": "connections.rotateCredential",
-          "description": "Rotate a live bearer credential into a new nech_pat_ successor with bounded overlap and at most two live tokens per lineage; members may rotate credentials on owned active agent Connections",
+          "description": "Rotate a live bearer credential into a new nech_pat_ successor with bounded overlap and at most two live tokens per lineage; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -22612,7 +22612,7 @@ export const REFERENCE = {
       "/v1/connection-signing-secrets": {
         "post": {
           "operationId": "connections.setSigningSecret",
-          "description": "Store an encrypted inbound_verify provider secret or mint an encrypted outbound_sign whsec_ secret with bounded 2-secret overlap; members may manage secrets on owned active agent Connections",
+          "description": "Store an encrypted inbound_verify provider secret or mint an encrypted outbound_sign whsec_ secret with bounded 2-secret overlap; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -28597,7 +28597,7 @@ export const REFERENCE = {
       "/v1/deliveries/redrive": {
         "post": {
           "operationId": "deliveries.redrive",
-          "description": "Explicitly redrive a single dead-letter Delivery or a bounded batch up to 50 for an active Connection with audit logging; members may redrive owned active agent Deliveries",
+          "description": "Explicitly redrive a single dead-letter Delivery or a bounded batch up to 50 for an active Connection with audit logging; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -28769,7 +28769,7 @@ export const REFERENCE = {
       "/v1/oauth/approve": {
         "post": {
           "operationId": "oauth.approve",
-          "description": "Approve an MCP OAuth 2.1 authorization request as an active human participant for an owned agent MCP Connection or as a Workspace admin",
+          "description": "Approve an MCP OAuth 2.1 authorization request as the Agent Owner of the agent, or as a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []

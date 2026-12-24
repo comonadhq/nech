@@ -285,6 +285,65 @@ describe("the AI that the Allow page offers first", () => {
     ]);
   });
 
+  test("[control:allow-page-permitted-only] the list has the own AI of the person, and a service only for an owner or admin", async () => {
+    const connection = (
+      name: string,
+      participantKind: ConnectionSummaryDto["participantKind"],
+      ownerParticipantId: string | null,
+    ): ConnectionSummaryDto => ({
+      ...LISTED,
+      connectionId: crypto.randomUUID(),
+      participantDisplayName: name,
+      participantKind,
+      ownerParticipantId,
+    });
+    const connections = [
+      connection("Own AI", "agent", PERSON),
+      connection("AI of another person", "agent", SECOND),
+      connection("AI with no owner", "agent", null),
+      connection("Service of another person", "service", SECOND),
+      connection("Service with no owner", "service", null),
+      connection("Guest", "external_contact", null),
+    ];
+    const offered = async (role: OAuthWorkspaceOption["role"]) => {
+      const [option] = await load({
+        ...backend({ [FIRST]: [] }),
+        listWorkspaces: async () => ({
+          ok: true,
+          status: 200,
+          data: {
+            workspaces: [
+              {
+                workspaceId: FIRST,
+                workspaceSlug: "acme",
+                workspaceName: "Acme",
+                participantId: PERSON,
+                role,
+              },
+            ],
+          },
+        }),
+        listConnections: async () => ({
+          ok: true,
+          status: 200,
+          data: { connections },
+        }),
+      });
+      if (option === undefined) throw new Error("expected a Workspace");
+      return listExistingAis(option).map((ai) => ai.name);
+    };
+    const managed = [
+      "Own AI",
+      "Service of another person",
+      "Service with no owner",
+    ];
+    expect({
+      owner: await offered("owner"),
+      admin: await offered("admin"),
+      member: await offered("member"),
+    }).toEqual({ owner: managed, admin: managed, member: ["Own AI"] });
+  });
+
   test("the matched AI is in the list when the connection list does not have it", () => {
     const earlier = { kind: "same_client" as const, approval: APPROVAL };
     const matched = {

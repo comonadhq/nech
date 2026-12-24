@@ -5,11 +5,14 @@ import type {
   WorkspaceShellChannelDto,
 } from "@nech/contracts";
 import type * as React from "react";
+import type { ConnectionPerson } from "../../lib/connection-access-model";
 import type { AdminConnectionsTab } from "./connections-view-model";
 import { ConnectionsWorkspaceView } from "./connections-workspace-view";
 
 export interface MemberConnectionsClientProps {
   readonly workspaceSlug: string;
+  readonly viewerParticipantId: string;
+  readonly people: readonly ConnectionPerson[];
   readonly initialTab?: AdminConnectionsTab | undefined;
   readonly initialConnections: readonly ConnectionSummaryDto[];
   readonly channels?: readonly WorkspaceShellChannelDto[] | undefined;
@@ -19,6 +22,8 @@ export interface MemberConnectionsClientProps {
 
 export function MemberConnectionsClient({
   workspaceSlug,
+  viewerParticipantId,
+  people,
   initialConnections,
   initialTab = "connections",
   channels,
@@ -28,6 +33,8 @@ export function MemberConnectionsClient({
   return (
     <ConnectionsWorkspaceView
       workspaceSlug={workspaceSlug}
+      viewerParticipantId={viewerParticipantId}
+      people={people}
       viewerRole="member"
       heading="My Agent Connections"
       subtitle="Connect your own agents across MCP, REST, webhooks, or A2A, enroll them into #general, and manage their tokens and deliveries."

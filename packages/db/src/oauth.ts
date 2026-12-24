@@ -1,3 +1,4 @@
+import { describeAccessRefusal } from "./access-refusal";
 import type { DbFailure } from "./billing";
 import {
   computePkceS256Challenge,
@@ -1096,8 +1097,7 @@ export async function issueOAuthAuthorizationCodeInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason:
-            "workspace admin or agent owner authority required for MCP OAuth",
+          reason: describeAccessRefusal("allow a client on it"),
         },
       };
     case "invalid_input":
