@@ -1197,16 +1197,26 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
   test("F4b regression: keeps createdGuide visible while new connection list is still refetching and dismisses on revocation", async () => {
     const { shouldDismissCreatedGuide } =
       await import("../src/lib/agent-onboarding-model");
-    expect(shouldDismissCreatedGuide(CONN_ID, [])).toBe(false);
+    const viewer = { participantId: OWNER_ID, role: "member" } as const;
+    const created = {
+      connectionId: CONN_ID,
+      participantKind: "agent",
+      ownerParticipantId: OWNER_ID,
+    } as const;
+    expect(shouldDismissCreatedGuide(CONN_ID, [], viewer)).toBe(false);
     expect(
-      shouldDismissCreatedGuide(CONN_ID, [
-        { connectionId: CONN_ID, status: "active" },
-      ]),
+      shouldDismissCreatedGuide(
+        CONN_ID,
+        [{ ...created, status: "active" }],
+        viewer,
+      ),
     ).toBe(false);
     expect(
-      shouldDismissCreatedGuide(CONN_ID, [
-        { connectionId: CONN_ID, status: "revoked" },
-      ]),
+      shouldDismissCreatedGuide(
+        CONN_ID,
+        [{ ...created, status: "revoked" }],
+        viewer,
+      ),
     ).toBe(true);
     const viewSource = readFileSync(
       resolve(

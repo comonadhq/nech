@@ -112,11 +112,20 @@ export function ConnectionsWorkspaceView({
   React.useEffect(() => {
     if (createdGuide === null) return;
     if (
-      shouldDismissCreatedGuide(createdGuide.connectionId, admin.connections)
+      shouldDismissCreatedGuide(createdGuide.connectionId, admin.connections, {
+        participantId: viewerParticipantId,
+        role: viewerRole,
+      })
     ) {
       dismissCreatedGuide();
     }
-  }, [admin.connections, createdGuide, dismissCreatedGuide]);
+  }, [
+    admin.connections,
+    createdGuide,
+    dismissCreatedGuide,
+    viewerParticipantId,
+    viewerRole,
+  ]);
 
   const handleSelectConnection = React.useCallback(
     (connectionId: string) => {

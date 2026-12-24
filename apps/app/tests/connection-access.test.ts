@@ -4,6 +4,7 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { createElement } from "react";
 import { DeliveriesTabPanel } from "../src/components/connections/deliveries-tab-panel";
 import { ConnectionsAdminClient } from "../src/components/connections-admin-client";
+import { shouldDismissCreatedGuide } from "../src/lib/agent-onboarding-model";
 import { MemberConnectionsClient } from "../src/components/member-connections-client";
 import { renderPage } from "./render-page";
 
@@ -224,5 +225,30 @@ describe("the Connections page of an owner or admin", () => {
     const foreign = deliveriesPage({ ...missing, ownerParticipantId: BOB });
     expect(foreign).toContain("zero active outbound signing secrets");
     expect(foreign).not.toContain(instruction);
+  });
+
+  test("[control:access-page-created-guide] the guide of a new AI closes when the AI gets a different owner", () => {
+    const viewer = { participantId: ADMIN, role: "admin" } as const;
+    const closes = (connection: Partial<ConnectionSummaryDto>) =>
+      shouldDismissCreatedGuide(
+        CONNECTION.connectionId,
+        [{ ...CONNECTION, ...connection }],
+        viewer,
+      );
+    expect({
+      own: closes({}),
+      different: closes({ ownerParticipantId: BOB }),
+      none: closes({ ownerParticipantId: null }),
+      service: closes({ participantKind: "service", ownerParticipantId: BOB }),
+      revoked: closes({ status: "revoked" }),
+      notLoaded: shouldDismissCreatedGuide(CONNECTION.connectionId, [], viewer),
+    }).toEqual({
+      own: false,
+      different: true,
+      none: true,
+      service: false,
+      revoked: true,
+      notLoaded: false,
+    });
   });
 });

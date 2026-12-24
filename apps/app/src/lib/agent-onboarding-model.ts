@@ -1,9 +1,12 @@
 import {
   AGENT_PRESETS_BY_SLUG,
+  canActAsParticipant,
   getAgentHarness,
   getAgentPreset,
   isAgentPresetSlug,
   resolveAgentHarness,
+  type AccessCaller,
+  type AccessTarget,
   type AgentHarnessSlug,
   type AgentPreset,
   type AgentPresetSlug,
@@ -161,12 +164,18 @@ export function shouldDismissCreatedGuide(
   connections: readonly {
     readonly connectionId: string;
     readonly status: "active" | "revoked";
+    readonly participantKind: AccessTarget["participantKind"];
+    readonly ownerParticipantId: string | null;
   }[],
+  viewer: AccessCaller,
 ): boolean {
   const match = connections.find(
     (item) => item.connectionId === createdConnectionId,
   );
-  return match !== undefined && match.status !== "active";
+  return (
+    match !== undefined &&
+    (match.status !== "active" || !canActAsParticipant(viewer, match))
+  );
 }
 
 export function buildAgentDocsUrl(
