@@ -40,6 +40,10 @@
       "obligation": "OWNER-PAGES-01"
     },
     {
+      "path": "apps/app/e2e/chat-feed.spec.ts",
+      "obligation": "OWNER-PAGES-01"
+    },
+    {
       "path": "apps/app/e2e/owner-change.spec.ts",
       "obligation": "OWNER-PAGES-01"
     },
@@ -487,6 +491,7 @@
   "limits": [
     "The model proves who made an access, and not the content that Agent Oversight shows.",
     "A webhook address or a token with no record of its maker stays after the one-time step. The PR gives the count query.",
-    "The web app of the last release refuses the new part of the API answer for some minutes."
+    "The web app of the last release refuses the new part of the API answer for some minutes.",
+    "The repair of the composer size test in the chat spec is not in the model. Repeated browser runs with a held layout change prove it."
   ]
 }
