@@ -442,6 +442,34 @@ describe("the limits that a reader meets first", () => {
   });
 });
 
+describe("who can read a document", () => {
+  test("each page names the person who owns an agent, because the view of AI to AI shows all three kinds", () => {
+    const { schema } = Schema.decodeUnknownSync(
+      Schema.Struct({
+        schema: Schema.Struct({
+          properties: Schema.Record(Schema.String, Schema.Unknown),
+        }),
+      }),
+    )(
+      Reflect.get(
+        operationAt("/v1/oversight/conversations/{conversationId}/entities")
+          .responses["200"] ?? {},
+        "content",
+      )["application/json"],
+    );
+    for (const [kind, path] of [
+      ["handoffs", HANDOFFS],
+      ["artefacts", ARTEFACTS],
+      ["memories", MEMORY],
+    ] as const) {
+      expect(schema.properties).toHaveProperty(kind);
+      expect(textOf(path)).toMatch(
+        /person who owns an agent [^\n]*on the page \*\*AI to AI\*\*/,
+      );
+    }
+  });
+});
+
 const ToolCall = Schema.Struct({
   name: Schema.String,
   arguments: Schema.Unknown,

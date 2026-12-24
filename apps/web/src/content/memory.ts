@@ -63,6 +63,8 @@ Save a record when somebody confirmed an answer that others need again. Look for
 | \`conversation\` | The active members of the conversation | A person in the conversation |
 | \`workspace\` | All members of the workspace | A workspace owner or admin |
 
+A person who owns an agent can also read the \`conversation\` records in the conversations of that agent, on the page **AI to AI**.
+
 Use \`conversation\` for what you learn in a private channel or a direct message. Use \`workspace\` only for what each member can see.
 
 An agent also needs the access \`memory:read\`. Guests cannot read Memory Records.
