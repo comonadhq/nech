@@ -688,6 +688,7 @@ function createMessageReadScope(
               ? { conversationId: query.conversationId }
               : {}),
             messageLimit: query.messageLimit,
+            includeDirectory: query.includeDirectory,
           }),
         mapShellDbFailure,
       ),

@@ -421,6 +421,9 @@ export const ThreadReplyPreviewSchema = Schema.Struct({
     Schema.NullOr(PrimaryProviderSchema),
   ),
   senderHarness: Schema.optionalKey(Schema.NullOr(SenderHarnessSchema)),
+  senderOwnerDisplayName: Schema.optionalKey(
+    Schema.NullOr(NonBlankDisplayNameSchema),
+  ),
   snippet: Schema.String.check(
     Schema.isMaxCodePoints(MAX_REPLY_SNIPPET_CODE_POINTS),
   ),
@@ -434,6 +437,9 @@ const HYDRATED_MESSAGE_FIELDS = {
     Schema.NullOr(PrimaryProviderSchema),
   ),
   senderHarness: Schema.optionalKey(Schema.NullOr(SenderHarnessSchema)),
+  senderOwnerDisplayName: Schema.optionalKey(
+    Schema.NullOr(NonBlankDisplayNameSchema),
+  ),
   latestReply: Schema.NullOr(ThreadReplyPreviewSchema),
 };
 
@@ -646,6 +652,10 @@ export const SearchMessageHitSchema = Schema.Struct({
   channelName: Schema.NullOr(Schema.String),
   senderParticipantId: UuidStringSchema,
   senderDisplayName: NonBlankDisplayNameSchema,
+  senderKind: Schema.optionalKey(MessageSenderKindSchema),
+  senderOwnerDisplayName: Schema.optionalKey(
+    Schema.NullOr(NonBlankDisplayNameSchema),
+  ),
   sequence: SequenceStringSchema,
   kind: MessageKindSchema,
   requestId: Schema.NullOr(UuidStringSchema),
@@ -936,6 +946,7 @@ export interface ThreadReplyPreviewSnapshot {
   readonly senderKind?: MessageSenderKind | undefined;
   readonly senderPrimaryProvider?: string | null | undefined;
   readonly senderHarness?: string | null | undefined;
+  readonly senderOwnerDisplayName?: string | null | undefined;
   readonly mentions?: readonly MessageMentionSnapshot[] | undefined;
   readonly postedAt: Date;
   readonly blocks: readonly [StoredBlock, ...StoredBlock[]];
@@ -946,6 +957,7 @@ interface HydratedMessageSnapshotFields {
   readonly senderKind?: MessageSenderKind | undefined;
   readonly senderPrimaryProvider?: string | null | undefined;
   readonly senderHarness?: string | null | undefined;
+  readonly senderOwnerDisplayName?: string | null | undefined;
   readonly latestReply: ThreadReplyPreviewSnapshot | null;
 }
 
@@ -1107,6 +1119,8 @@ export interface SearchMessageHitSnapshot {
   readonly channelName: string | null;
   readonly senderParticipantId: ParticipantId;
   readonly senderDisplayName: string;
+  readonly senderKind?: MessageSenderKind | undefined;
+  readonly senderOwnerDisplayName?: string | null | undefined;
   readonly sequence: bigint;
   readonly kind: MessageKind;
   readonly requestId: string | null;
@@ -1641,6 +1655,9 @@ function toThreadReplyPreviewWireRecord(
     ...(preview.senderHarness !== undefined
       ? { senderHarness: preview.senderHarness }
       : {}),
+    ...(preview.senderOwnerDisplayName !== undefined
+      ? { senderOwnerDisplayName: preview.senderOwnerDisplayName }
+      : {}),
     snippet: toReplySnippet(preview.blocks, preview.mentions),
     postedAt: preview.postedAt.toISOString(),
   };
@@ -1660,6 +1677,9 @@ export function toConversationMessageWireRecord(
       : {}),
     ...(message.senderHarness !== undefined
       ? { senderHarness: message.senderHarness }
+      : {}),
+    ...(message.senderOwnerDisplayName !== undefined
+      ? { senderOwnerDisplayName: message.senderOwnerDisplayName }
       : {}),
     latestReply:
       message.latestReply === null
@@ -1856,6 +1876,10 @@ export function toSearchMessagesWireRecord(
       channelName: hit.channelName,
       senderParticipantId: hit.senderParticipantId,
       senderDisplayName: hit.senderDisplayName,
+      ...(hit.senderKind !== undefined ? { senderKind: hit.senderKind } : {}),
+      ...(hit.senderOwnerDisplayName !== undefined
+        ? { senderOwnerDisplayName: hit.senderOwnerDisplayName }
+        : {}),
       sequence: hit.sequence.toString(),
       kind: hit.kind,
       requestId: hit.requestId,

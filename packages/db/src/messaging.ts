@@ -257,6 +257,7 @@ export interface ThreadReplyPreviewRecord {
   readonly senderKind?: MessageSenderKind | undefined;
   readonly senderPrimaryProvider?: string | null | undefined;
   readonly senderHarness?: string | null | undefined;
+  readonly senderOwnerDisplayName?: string | null | undefined;
   readonly mentions?: readonly MessageMentionRecord[] | undefined;
   readonly postedAt: Date;
   readonly blocks: readonly [StoredBlock, ...StoredBlock[]];
@@ -279,6 +280,7 @@ interface HydratedMessageRecordFields {
   readonly senderKind?: MessageSenderKind | undefined;
   readonly senderPrimaryProvider?: string | null | undefined;
   readonly senderHarness?: string | null | undefined;
+  readonly senderOwnerDisplayName?: string | null | undefined;
   readonly latestReply: ThreadReplyPreviewRecord | null;
 }
 
@@ -436,6 +438,8 @@ export interface SearchMessageHitRecord {
   readonly channelName: string | null;
   readonly senderParticipantId: ParticipantId;
   readonly senderDisplayName: string;
+  readonly senderKind?: MessageSenderKind | undefined;
+  readonly senderOwnerDisplayName?: string | null | undefined;
   readonly sequence: bigint;
   readonly kind: MessageKind;
   readonly requestId: string | null;
@@ -610,7 +614,7 @@ export function hashMessagePayload(
     .digest("hex");
 }
 
-function toPgUuidArrayLiteral(ids: readonly string[]): string {
+export function toPgUuidArrayLiteral(ids: readonly string[]): string {
   return `{${ids.join(",")}}`;
 }
 
@@ -964,6 +968,25 @@ export interface RawHydrationRow extends RawStoredMessageRow {
   readonly senderHandle: string | null;
   readonly senderKind?: string | null | undefined;
   readonly senderPrimaryProvider?: string | null | undefined;
+  readonly senderOwnerDisplayName?: string | null | undefined;
+}
+
+const senderOwnerDisplayNameForInsiders = sql<string | null>`(
+  select sender_owner.display_name
+  from public.participants sender_owner
+  where sender_owner.workspace_id = ${participants.workspaceId}
+    and sender_owner.id = ${participants.ownerParticipantId}
+    and private.current_principal_kind() in ('human', 'machine')
+)`;
+
+function resolveSenderOwnerDisplayName(
+  senderKind: MessageSenderKind | undefined,
+  ownerDisplayName: string | null | undefined,
+): string | null | undefined {
+  if (senderKind === undefined) return undefined;
+  return senderKind === "agent" || senderKind === "service"
+    ? (ownerDisplayName ?? null)
+    : null;
 }
 
 function buildSenderPrimaryConnectionSubquery(
@@ -1003,6 +1026,7 @@ function buildHydratedMessageColumns(
     senderHandle: participants.handle,
     senderKind: participants.kind,
     senderPrimaryProvider: senderPrimaryConn.provider,
+    senderOwnerDisplayName: senderOwnerDisplayNameForInsiders,
     sequence: messages.sequence,
     kind: messages.kind,
     requestId: messages.requestId,
@@ -1326,6 +1350,10 @@ export function attachThreadPreviews(
         : senderKind !== undefined
           ? null
           : undefined;
+    const senderOwnerDisplayName = resolveSenderOwnerDisplayName(
+      senderKind,
+      row?.senderOwnerDisplayName,
+    );
     const senderHarness =
       senderHarnessById !== undefined
         ? record.status === "deleted"
@@ -1356,6 +1384,9 @@ export function attachThreadPreviews(
       senderHandle: row?.senderHandle ?? null,
       ...(senderKind !== undefined ? { senderKind } : {}),
       ...(senderPrimaryProvider !== undefined ? { senderPrimaryProvider } : {}),
+      ...(senderOwnerDisplayName !== undefined
+        ? { senderOwnerDisplayName }
+        : {}),
       ...(senderHarness !== undefined ? { senderHarness } : {}),
       latestReply,
     };
@@ -1425,6 +1456,7 @@ async function loadLatestRepliesByRootInTx(
       senderHandle: participants.handle,
       senderKind: participants.kind,
       senderPrimaryProvider: senderPrimaryConn.provider,
+      senderOwnerDisplayName: senderOwnerDisplayNameForInsiders,
       postedAt: messages.postedAt,
       blocks: messages.blocks,
     })
@@ -1468,6 +1500,10 @@ async function loadLatestRepliesByRootInTx(
         : senderKind !== undefined
           ? null
           : undefined;
+    const senderOwnerDisplayName = resolveSenderOwnerDisplayName(
+      senderKind,
+      row.senderOwnerDisplayName,
+    );
     latestByRoot.set(row.rootId, {
       messageId: parsedId.value,
       senderParticipantId: parsedSender.value,
@@ -1475,6 +1511,9 @@ async function loadLatestRepliesByRootInTx(
       senderHandle: row.senderHandle,
       ...(senderKind !== undefined ? { senderKind } : {}),
       ...(senderPrimaryProvider !== undefined ? { senderPrimaryProvider } : {}),
+      ...(senderOwnerDisplayName !== undefined
+        ? { senderOwnerDisplayName }
+        : {}),
       postedAt: row.postedAt,
       blocks: parsedBlocks.value,
     });
@@ -3102,6 +3141,8 @@ export async function searchMessagesInTx(
       channelName: channels.name,
       senderParticipantId: messages.senderParticipantId,
       senderDisplayName: participants.displayName,
+      senderKind: participants.kind,
+      senderOwnerDisplayName: senderOwnerDisplayNameForInsiders,
       sequence: messages.sequence,
       kind: messages.kind,
       requestId: messages.requestId,
@@ -3205,6 +3246,13 @@ export async function searchMessagesInTx(
     }
 
     const hitMentions = mentionsResult.value.get(row.id) ?? [];
+    const senderKind = isMessageSenderKind(row.senderKind)
+      ? row.senderKind
+      : undefined;
+    const senderOwnerDisplayName = resolveSenderOwnerDisplayName(
+      senderKind,
+      row.senderOwnerDisplayName,
+    );
     hits.push({
       messageId: parsedMsgId.value,
       conversationId: parsedConvId.value,
@@ -3213,6 +3261,10 @@ export async function searchMessagesInTx(
       channelName: row.channelName ?? null,
       senderParticipantId: parsedSenderId.value,
       senderDisplayName: row.senderDisplayName ?? "Former Member",
+      ...(senderKind !== undefined ? { senderKind } : {}),
+      ...(senderOwnerDisplayName !== undefined
+        ? { senderOwnerDisplayName }
+        : {}),
       sequence: row.sequence,
       kind: row.kind,
       requestId: row.requestId,

@@ -24,6 +24,10 @@ import {
   type ConversationMessageRecord,
 } from "./messaging";
 import {
+  loadParticipantDirectoryInTx,
+  type ParticipantDirectoryRecord,
+} from "./participant-directory";
+import {
   loadPrimaryProvidersByParticipantIdsInTx,
   selectProfileRowInTx,
 } from "./participants";
@@ -58,6 +62,7 @@ export interface WorkspaceShellQuery {
   readonly channelSlug?: string | undefined;
   readonly conversationId?: ConversationId | undefined;
   readonly messageLimit: number;
+  readonly includeDirectory?: boolean | undefined;
 }
 
 export interface WorkspaceShellChannelRecord {
@@ -82,6 +87,7 @@ export interface WorkspaceShellParticipantRecord {
   readonly kind: ShellParticipantKind;
   readonly role: ShellParticipantRole;
   readonly primaryProvider?: string | null | undefined;
+  readonly directory?: ParticipantDirectoryRecord | undefined;
 }
 
 export interface WorkspaceShellConversationMemberRecord {
@@ -354,7 +360,8 @@ export async function loadWorkspaceShellInTx(
       private.has_scope('messages:read') as can_read,
       private.has_scope('messages:send') as can_send,
       private.has_scope('channels:write') as can_write_channels,
-      private.has_scope('conversations:write') as can_write_conversations`,
+      private.has_scope('conversations:write') as can_write_conversations,
+      private.has_scope('knowledge:read') as can_read_directory`,
   );
   const firstScope = scopeRows[0];
   if (!isRecord(firstScope) || firstScope.can_read !== true) {
@@ -364,6 +371,16 @@ export async function loadWorkspaceShellInTx(
         _tag: "Forbidden",
         reason: "principal lacks active messages:read scope",
       },
+    };
+  }
+  if (
+    query.includeDirectory === true &&
+    (principal.kind === "external-contact" ||
+      firstScope.can_read_directory !== true)
+  ) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "missing knowledge:read scope" },
     };
   }
   const baseCanSend =
@@ -840,14 +857,23 @@ export async function loadWorkspaceShellInTx(
       ? (providerByParticipantId.get(participantId) ?? null)
       : null;
 
+  const directoryResult =
+    query.includeDirectory === true
+      ? await loadParticipantDirectoryInTx(tx, principal)
+      : null;
+  if (directoryResult !== null && !directoryResult.ok) return directoryResult;
   const enrichedParticipants: WorkspaceShellParticipantRecord[] =
-    visibleParticipants.map((participant) => ({
-      ...participant,
-      primaryProvider: resolvePrimaryProvider(
-        participant.participantId,
-        participant.kind,
-      ),
-    }));
+    visibleParticipants.map((participant) => {
+      const directory = directoryResult?.value.get(participant.participantId);
+      return {
+        ...participant,
+        primaryProvider: resolvePrimaryProvider(
+          participant.participantId,
+          participant.kind,
+        ),
+        ...(directory !== undefined ? { directory } : {}),
+      };
+    });
   const enrichedActiveConversation: WorkspaceShellActiveConversationRecord | null =
     activeConversation === null
       ? null
