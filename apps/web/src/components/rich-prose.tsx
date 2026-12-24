@@ -101,11 +101,17 @@ function Table({
         <tbody>
           {rows.map((row, rowIndex) => (
             <tr key={rowIndex}>
-              {row.map((cell, column) => (
-                <td key={column} data-label={plainText(header[column] ?? [])}>
-                  <InlineText nodes={cell} />
-                </td>
-              ))}
+              {row.map((cell, column) =>
+                column === 0 ? (
+                  <th key={column} scope="row">
+                    <InlineText nodes={cell} />
+                  </th>
+                ) : (
+                  <td key={column} data-label={plainText(header[column] ?? [])}>
+                    <InlineText nodes={cell} />
+                  </td>
+                ),
+              )}
             </tr>
           ))}
         </tbody>
