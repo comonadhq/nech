@@ -4,8 +4,10 @@ import {
   CONNECT_RESPONSE_HEADERS,
   CONNECT_TOKEN_HEADER,
   connectHeadersFor,
+  GUIDE_CONTENT_TYPE,
   INVITATION_UNAVAILABLE,
 } from "./lib/connect-route";
+import { CONNECT_UNAVAILABLE_TEXT } from "@nech/contracts";
 import { NextResponse, type NextRequest } from "next/server";
 import {
   buildClearPendingOAuthCookieOptions,
@@ -21,6 +23,8 @@ import {
   mergeCookies,
   type CookieToSet,
 } from "./lib/supabase-server";
+
+const CONNECT_PAGE_PATH = "/connect/" + CONNECT_PLACEHOLDER;
 
 function isGuestPath(pathname: string): boolean {
   return (
@@ -113,13 +117,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     const headers = connectHeadersFor(route);
     switch (route.kind) {
       case "page":
+      case "guide":
       case "manifest": {
         const forwarded = new Headers(request.headers);
         forwarded.set(CONNECT_TOKEN_HEADER, route.token);
         const destination =
           route.kind === "page"
-            ? "/connect/" + CONNECT_PLACEHOLDER
-            : "/api/connect/" + CONNECT_PLACEHOLDER + "/manifest";
+            ? CONNECT_PAGE_PATH
+            : "/api" + CONNECT_PAGE_PATH + "/manifest";
         return NextResponse.rewrite(new URL(destination, request.url), {
           headers,
           request: { headers: forwarded },
@@ -128,10 +133,26 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       case "passthrough":
         return NextResponse.next({ headers });
       case "not_found":
-        return NextResponse.json(INVITATION_UNAVAILABLE, {
-          status: 404,
-          headers,
-        });
+        switch (route.format) {
+          case "page": {
+            const forwarded = new Headers(request.headers);
+            forwarded.delete(CONNECT_TOKEN_HEADER);
+            return NextResponse.rewrite(
+              new URL(CONNECT_PAGE_PATH, request.url),
+              { headers, request: { headers: forwarded } },
+            );
+          }
+          case "guide":
+            return new NextResponse(CONNECT_UNAVAILABLE_TEXT, {
+              status: 404,
+              headers: { ...headers, "Content-Type": GUIDE_CONTENT_TYPE },
+            });
+          case "manifest":
+            return NextResponse.json(INVITATION_UNAVAILABLE, {
+              status: 404,
+              headers,
+            });
+        }
       case "method_not_allowed":
         return NextResponse.json(
           {

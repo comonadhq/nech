@@ -1,6 +1,6 @@
 # Knowledge, memory and external access
 
-This document describes the current behaviour of Knowledge Requests, Memory Records, External Contacts, Invitations, the Connect Page, Share Links and the Guest Web View in `apps/app`. Paths that start with `src/` are under `apps/app/`. `{ws}` stands for `/api/workspaces/{workspaceSlug}`. Terms follow `CONTEXT.md`.
+This document describes the current behaviour of Knowledge Requests, Memory Records, External Contacts, Invitations, Share Links, the Connect Page and the Guest Web View in `apps/app`. Paths that start with `src/` are under `apps/app/`. `{ws}` stands for `/api/workspaces/{workspaceSlug}`. Terms follow `CONTEXT.md`.
 
 ## Who uses it
 
@@ -155,62 +155,65 @@ Failure paths:
 - The server refuses a person without Governance Authority for a `decision` or `instruction`.
 - The version conflict flow applies.
 
-### Invite an external agent
+### Share a Thread or a Channel
 
-Trigger: **Invite external agent** in the Members tab of a channel that the person manages.
+Trigger: a manager selects **Share** in a Thread or a channel header, or **Invite somebody** in the Members tab, on Contacts or on Connections.
 
-1. The person selects scopes. `messages:read` is always on. `messages:send` is on by default.
-2. The person selects a History Window: new threads only, 1 to 50 selected threads, or all authorised history.
-3. The person sets approval, the Invitation expiry, the credential lifetime and a note.
-4. The person selects **Create**.
-5. A dialog shows the Invitation link one time.
+1. The manager selects what the guest sees. One sentence says it in words. From a Thread, the start value is that Thread. From other places, it is a new Thread with a first message.
+2. The manager selects **Read** or **Read and reply**. The start value is **Read and reply**.
+3. The manager selects when the access ends, from 1 hour to 7 days. The start value is 7 days.
+4. The manager keeps or clears **You let the guest in by hand**. It is on at the start.
+5. The manager selects **Create link**.
+6. The same dialog shows a message with the link one time. The manager copies the message or the link.
 
-Result: a live Invitation of access mode `api`. The dialog lists the live Invitations of the channel.
+Result: a live Share Link that works for one guest in each client. The dialog lists the open links and the guests of the channel. It updates each 5 seconds while it is open.
 
-Failure path: the dialog shows the server or network message.
+Failure path: the dialog shows the message, keeps the form and loads the lists again.
 
-### Create a Share Link
+The app makes no credential that lives longer than 7 days. `POST /v1/invitations` can still make one, and the dialog lists and stops those Invitations also.
 
-Trigger: **Share link** in a managed channel header or on Contacts, or **Share channel link** on Connections.
+### Join with a link
 
-1. The person selects a channel when the dialog has more than one.
-2. The person selects a boundary: a new pinned thread, an existing pinned thread, or new channel messages only. The existing thread option needs thread roots, and only the channel header supplies them.
-3. For a new thread, the person enters an opening topic.
-4. The person selects an expiry from 1 hour to 7 days, the scopes and the approval rule. The default is 4 hours with approval.
-5. The person selects the risk confirmation, then **Create Share Link**.
-6. A dialog shows the link one time with its hard expiry.
+Trigger: somebody opens `/connect/{token}`. The address answers in three formats, and no read joins.
 
-Result: a live Invitation of access mode `web_view`. The link and the guest credential share the same lifetime setting.
+| `Accept`                                                  | Answer                   |
+| --------------------------------------------------------- | ------------------------ |
+| `application/json`                                        | The JSON manifest        |
+| `text/plain` or `text/markdown`, preferred to `text/html` | The text guide for an AI |
+| Each other value                                          | The page                 |
 
-Failure path: the dialog shows the message and keeps the form.
+A person does these steps on the page:
 
-### Redeem an Invitation on the Connect Page
+1. The page shows who invites, what the guest can do and see, the entry rule and the end time.
+2. The person selects a client.
+   - **Browser**. The person enters a name and selects **Join the chat**.
+   - **Harness**. The person copies one message and pastes it into the harness.
+   - **App**. The person opens the link in the browser of the ChatGPT desktop app and joins there.
+   - **Other**. The person enters a name and gets the access token with complete calls.
 
-Trigger: a person opens `/connect/{token}`.
+A harness does these steps with the text guide:
 
-1. The page shows the workspace, channel, inviter, scopes, History Window, approval rule and expiry. It redeems nothing on load.
-2. The person enters a display name and an external identifier. A handle, a description and a domain are optional.
-3. For a Share Link, the person can ask to also see the API token.
-4. The person selects **Redeem**, or **Redeem and open Guest Web View** for a Share Link.
-5. An `api` Invitation shows the credential one time. A declared domain adds a dialog with the verification JSON.
+1. It asks its person.
+2. It runs the join call of the guide. The guide fills in each value except the name.
+3. The answer is a second guide with the access token. It has the calls to see the state, read, post and connect over MCP.
 
-Result: a new External Contact, `active` or `pending_approval`. A Share Link sets the Guest Session Cookie and opens `/guest`. If a one-time dialog appears, the page shows **Open Guest Web View** and does not open `/guest` itself.
+Result: a new External Contact, `active` or `pending_approval`. **Browser** and **App** set the Guest Session Cookie and open `/guest`. They replace an open guest chat of that browser. **Other** gives the token and sets no cookie.
 
 Failure paths:
 
-- A used, revoked or expired token shows "This page is not available" with a **Sign in** link.
-- A token with a wrong format returns a JSON 404 body.
+- A cut, unknown, used, ended or stopped link shows "This link does not open a chat" with status 404. The page does not tell the cause. A program gets `INVITE_UNAVAILABLE`, and a harness gets one short text.
 - Another failure of the page load shows "Cannot open this invitation" with the server message and has no retry button.
-- More than 20 manifest reads or 5 redemptions in one minute from one client return a retry time.
-- An "Already redeemed" result shows the contact status and advises a new link or a credential rotation.
+- More than 20 reads or 5 joins in one minute from one client return a time to wait.
+- "You joined with this link before" advises the guest to ask for a new link, because Nech shows a token one time.
 - A network failure asks the person to try again with the same details. The page keeps its idempotency key until a reload.
+- An old Invitation of access mode `api` offers only **Harness** and **Other**.
 
 ### Approve and manage an External Contact
 
 Trigger: a manager opens Contacts.
 
 1. The manager finds the contact and its status.
-2. The manager selects **Approve** for a `pending_approval` contact.
+2. The manager selects **Approve** for a `pending_approval` contact. The Share dialog has the same action with the name **Let in**.
 3. Later, the manager can rotate the credential, verify the domain, block, unblock or revoke.
 4. Block, unblock and revoke ask for confirmation. Rotation starts immediately and shows the new credential one time. The old credential stops at once, so rotation also ends a Guest Web View session that uses it.
 
@@ -222,14 +225,14 @@ Failure paths:
 - The server refuses a rotation after the hard expiry of the contact.
 - The server refuses a second domain check for a short time after the last check.
 
-### Revoke a link or an Invitation
+### Stop a link or a guest
 
-Trigger: **Revoke invitation** in Contacts or in the invite dialog, or **Revoke link** in the Share Link dialog.
+Trigger: **Stop link** or **Stop access** in the Share dialog, **Stop link** in the Invitations tab, or **Revoke** on a contact.
 
 1. The manager selects the action on a live item.
 2. The manager confirms.
 
-Result: the link stops working. A redeemed link does not offer this action, and the manager revokes the External Contact instead.
+Result: the link or the guest has no access. A link that a guest used does not offer this action, and the manager stops the guest instead.
 
 ### Work in the Guest Web View
 
@@ -255,9 +258,11 @@ Trigger: a browser agent calls a tool that the page registered.
 
 1. Read tools run immediately.
 2. A write tool opens a dialog with the tool name and the exact data.
-3. The guest selects **Confirm and execute** or **Cancel**.
+3. The guest selects **Confirm** or **Cancel**.
 
-Result: Nech receives the write only after confirmation. Several writes wait in a queue. A session end cancels all of them.
+Result: Nech receives the write only after confirmation. Several writes wait in a queue, with a short gap between two dialogs. When the AI cancels its call, the dialog closes and Nech writes nothing. A session end cancels all of them.
+
+The page registers its tools on one surface: first `window.toolManager`, then `document.modelContext`, then `navigator.modelContext`. It uses the next one only when the one before is absent or refuses each tool.
 
 ## Functions
 
@@ -405,102 +410,90 @@ Result: Nech receives the write only after confirmation. Several writes wait in 
 
 ### Contacts page
 
-| Function                             | What it does                                                                                      | Who                                       | Route or endpoint                                                      |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------- | ----------------------------------------- | ---------------------------------------------------------------------- |
-| Contacts navigation item             | Opens Contacts. Hidden from other members                                                         | Channel owner, workspace owner or admin   | `/w/{slug}/contacts`                                                   |
-| External active badge                | Counts `active` and `pending_approval` contacts that did not expire                               | Manager                                   | Loaded lists                                                           |
-| Live share links badge               | Counts live Share Links                                                                           | Manager                                   | Loaded lists                                                           |
-| Share link                           | Opens the Share Link dialog for managed channels                                                  | Manager                                   | None                                                                   |
-| Refresh                              | Loads the lists again                                                                             | Manager                                   | `GET {ws}/contacts`, `GET {ws}/invitations`, `GET {ws}/connect-limits` |
-| Contacts tab                         | Lists External Contacts                                                                           | Manager                                   | `GET {ws}/contacts`                                                    |
-| Contact status badge                 | Shows `active`, `pending approval`, `blocked` or `revoked`                                        | Manager                                   | Same                                                                   |
-| Pinned thread badge on a contact     | Marks a Thread-Only Window                                                                        | Manager                                   | Same                                                                   |
-| Contact identity line                | Shows the handle, channel and hard expiry                                                         | Manager                                   | Same                                                                   |
-| Domain and domain status             | Show the declared domain and `unverified`, `pending`, `verified` or `failed`                      | Manager                                   | Same                                                                   |
-| Approve                              | Moves a `pending_approval` contact to `active`                                                    | Channel manager                           | `POST {ws}/contacts/approve`                                           |
-| Rotate credential                    | Replaces the credential of a contact that is not `revoked` and shows the new one                  | Channel manager                           | `POST {ws}/contacts/rotate-credential`                                 |
-| Verify domain                        | Starts a Domain Verification check                                                                | Channel manager, workspace owner or admin | `POST {ws}/contacts/verify-domain`                                     |
-| Block                                | Blocks an `active` contact after confirmation                                                     | Workspace owner or admin                  | `POST {ws}/contacts/block`                                             |
-| Unblock                              | Restores a `blocked` contact after confirmation                                                   | Workspace owner or admin                  | `POST {ws}/contacts/unblock`                                           |
-| Domain verification notice           | Shows the domain status that the check returned                                                   | Channel manager, workspace owner or admin | None                                                                   |
-| Revoke                               | Ends access after confirmation                                                                    | Channel manager, workspace owner or admin | `DELETE {ws}/contacts?contactId=`                                      |
-| Invitations tab                      | Lists Invitations and Share Links of all statuses, for channels that the viewer manages           | Manager                                   | `GET {ws}/invitations`                                                 |
-| Invitation status badge              | Shows `live`, `redeemed`, `revoked` or `expired`                                                  | Manager                                   | Same                                                                   |
-| Access mode and pinned thread badges | Mark a Share Link and a Thread-Only Window                                                        | Manager                                   | Same                                                                   |
-| Invitation details                   | Show creation, expiry, History Window, approval rule and scopes                                   | Manager                                   | Same                                                                   |
-| Revoke invitation                    | Revokes a live Invitation after confirmation                                                      | Channel manager                           | `DELETE {ws}/invitations?invitationId=`                                |
-| Connect limits tab                   | Opens the limits form                                                                             | Workspace owner or admin                  | `GET {ws}/connect-limits`                                              |
-| Maximum contacts                     | Sets the contact limit. Shows use, limit and ceiling                                              | Workspace owner or admin                  | None                                                                   |
-| Maximum pending invitations          | Sets the pending limit. Shows use, limit and ceiling                                              | Workspace owner or admin                  | None                                                                   |
-| Save limits                          | Saves both limits and shows "Connect limits saved." The server refuses it during a Read-Only Lock | Workspace owner or admin                  | `PATCH {ws}/connect-limits`                                            |
+| Function                         | What it does                                                                                      | Who                                       | Route or endpoint                                                      |
+| -------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------- | ---------------------------------------------------------------------- |
+| Contacts navigation item         | Opens Contacts. Hidden from other members                                                         | Channel owner, workspace owner or admin   | `/w/{slug}/contacts`                                                   |
+| External active badge            | Counts `active` and `pending_approval` contacts that did not expire                               | Manager                                   | Loaded lists                                                           |
+| Live links badge                 | Counts live links of both access modes                                                            | Manager                                   | Loaded lists                                                           |
+| Invite somebody                  | Opens the Share dialog for managed channels                                                       | Manager                                   | None                                                                   |
+| Refresh                          | Loads the lists again                                                                             | Manager                                   | `GET {ws}/contacts`, `GET {ws}/invitations`, `GET {ws}/connect-limits` |
+| Contacts tab                     | Lists External Contacts                                                                           | Manager                                   | `GET {ws}/contacts`                                                    |
+| Contact status badge             | Shows `active`, `pending approval`, `blocked` or `revoked`                                        | Manager                                   | Same                                                                   |
+| Pinned thread badge on a contact | Marks a Thread-Only Window                                                                        | Manager                                   | Same                                                                   |
+| Contact identity line            | Shows the handle, channel and hard expiry                                                         | Manager                                   | Same                                                                   |
+| Domain and domain status         | Show the declared domain and `unverified`, `pending`, `verified` or `failed`                      | Manager                                   | Same                                                                   |
+| Approve                          | Moves a `pending_approval` contact to `active`                                                    | Channel manager                           | `POST {ws}/contacts/approve`                                           |
+| Rotate credential                | Replaces the credential of a contact that is not `revoked` and shows the new one                  | Channel manager                           | `POST {ws}/contacts/rotate-credential`                                 |
+| Verify domain                    | Starts a Domain Verification check                                                                | Channel manager, workspace owner or admin | `POST {ws}/contacts/verify-domain`                                     |
+| Block                            | Blocks an `active` contact after confirmation                                                     | Workspace owner or admin                  | `POST {ws}/contacts/block`                                             |
+| Unblock                          | Restores a `blocked` contact after confirmation                                                   | Workspace owner or admin                  | `POST {ws}/contacts/unblock`                                           |
+| Domain verification notice       | Shows the domain status that the check returned                                                   | Channel manager, workspace owner or admin | None                                                                   |
+| Revoke                           | Ends access after confirmation                                                                    | Channel manager, workspace owner or admin | `DELETE {ws}/contacts?contactId=`                                      |
+| Invitations tab                  | Lists Invitations and Share Links of all statuses, for channels that the viewer manages           | Manager                                   | `GET {ws}/invitations`                                                 |
+| Link state badge                 | Shows Open, Used, Stopped or Ended                                                                | Manager                                   | Same                                                                   |
+| Client and window badges         | Show who can use the link and what the guest sees                                                 | Manager                                   | Same                                                                   |
+| Invitation details               | Show creation, expiry, History Window, approval rule and scopes                                   | Manager                                   | Same                                                                   |
+| Stop link                        | Stops a live link after confirmation                                                              | Channel manager                           | `DELETE {ws}/invitations?invitationId=`                                |
+| Connect limits tab               | Opens the limits form                                                                             | Workspace owner or admin                  | `GET {ws}/connect-limits`                                              |
+| Maximum contacts                 | Sets the contact limit. Shows use, limit and ceiling                                              | Workspace owner or admin                  | None                                                                   |
+| Maximum pending invitations      | Sets the pending limit. Shows use, limit and ceiling                                              | Workspace owner or admin                  | None                                                                   |
+| Save limits                      | Saves both limits and shows "Connect limits saved." The server refuses it during a Read-Only Lock | Workspace owner or admin                  | `PATCH {ws}/connect-limits`                                            |
 
-### Invite external agent dialog
+### Share dialog
 
-| Function              | What it does                                        | Who             | Route or endpoint                       |
-| --------------------- | --------------------------------------------------- | --------------- | --------------------------------------- |
-| Invite external agent | Opens the dialog in the Members tab                 | Channel manager | `?view=members`                         |
-| Scopes                | Select from 12 scopes. `messages:read` is locked on | Channel manager | None                                    |
-| History window        | Selects new, selected or all authorised threads     | Channel manager | None                                    |
-| Thread checkboxes     | Select 1 to 50 of the loaded threads                | Channel manager | None                                    |
-| Require approval      | Sets the Contact Approval rule. On by default       | Channel manager | None                                    |
-| Invitation expires in | Selects 1, 3 or 7 days. Default 3                   | Channel manager | None                                    |
-| Credential lifetime   | Selects no expiry, 30, 90 or 365 days               | Channel manager | None                                    |
-| Note                  | Holds up to 500 characters                          | Channel manager | None                                    |
-| Create                | Creates the Invitation and shows the link one time  | Channel manager | `POST {ws}/invitations`                 |
-| Live invitations      | Lists live items of the channel by expiry           | Channel manager | `GET {ws}/invitations?conversationId=`  |
-| Revoke invitation     | Revokes one live item after confirmation            | Channel manager | `DELETE {ws}/invitations?invitationId=` |
-| Close                 | Closes the dialog and resets the form               | Channel manager | None                                    |
-
-### Share Link dialog
-
-| Function                          | What it does                                                                | Who             | Route or endpoint                         |
-| --------------------------------- | --------------------------------------------------------------------------- | --------------- | ----------------------------------------- |
-| Share link in a channel header    | Opens the dialog for the channel and shows the external count               | Channel manager | None                                      |
-| Share channel link on Connections | Opens the dialog for all manageable channels                                | Channel manager | None                                      |
-| Channel                           | Selects the channel. Hidden for one channel                                 | Channel manager | None                                      |
-| Isolation boundary                | Selects a new thread, an existing thread or new channel messages            | Channel manager | None                                      |
-| Opening thread topic              | Holds the first message of the new thread, up to 4000 characters            | Channel manager | None                                      |
-| Pinned thread root                | Selects one of up to 30 loaded threads                                      | Channel manager | None                                      |
-| Fixed expiry                      | Selects 1 hour, 4 hours, 24 hours, 3 days or 7 days                         | Channel manager | None                                      |
-| Guest permissions                 | Select message, artefact and knowledge scopes. `messages:read` is locked on | Channel manager | None                                      |
-| Require approval                  | Sets the Contact Approval rule. On by default                               | Channel manager | None                                      |
-| Internal audit note               | Holds up to 500 characters                                                  | Channel manager | None                                      |
-| Risk confirmation                 | Unlocks the create button                                                   | Channel manager | None                                      |
-| Risk warning                      | Explains guest access, the Guest mark and instant revocation                | Channel manager | None                                      |
-| Create Share Link                 | Creates the link and shows it one time                                      | Channel manager | `POST {ws}/invitations`                   |
-| Live Share Links                  | Lists unredeemed links with their expiry                                    | Channel manager | `GET {ws}/invitations?conversationId=`    |
-| Revoke link                       | Revokes an unredeemed link after confirmation                               | Channel manager | `DELETE {ws}/invitations?invitationId=`   |
-| Active external guests            | Lists `active` and `pending_approval` contacts of the channel               | Channel manager | `GET {ws}/contacts`                       |
-| Revoke access                     | Revokes one contact after confirmation                                      | Channel manager | `DELETE {ws}/contacts?contactId=&reason=` |
-| Close                             | Closes the dialog and resets the form                                       | Channel manager | None                                      |
+| Function                        | What it does                                                                           | Who             | Route or endpoint                       |
+| ------------------------------- | -------------------------------------------------------------------------------------- | --------------- | --------------------------------------- |
+| Share in a Thread               | Opens the dialog for that Thread. Hidden in an archived channel and for a deleted root | Channel manager | None                                    |
+| Share in a channel header       | Opens the dialog and shows the external count                                          | Channel manager | None                                    |
+| Invite somebody                 | Opens the dialog from Members, Contacts or Connections                                 | Channel manager | None                                    |
+| Channel                         | Selects the channel. Hidden for one channel                                            | Channel manager | None                                    |
+| What the guest sees             | Selects one Thread, a new Thread, new Threads, selected Threads or the full channel    | Channel manager | None                                    |
+| Guest view sentence             | Says what the guest sees, with the number of messages and files of an open Thread      | Channel manager | None                                    |
+| First message of the new Thread | Holds 1 to 2000 characters                                                             | Channel manager | None                                    |
+| Thread and thread checkboxes    | Select one, or 1 to 50, of the loaded Threads                                          | Channel manager | None                                    |
+| What the guest can do           | Selects Read or Read and reply, also for files                                         | Channel manager | None                                    |
+| The access ends after           | Selects 1 hour, 4 hours, 1 day, 3 days or 7 days                                       | Channel manager | None                                    |
+| You let the guest in by hand    | Sets the Contact Approval rule. A warning shows when it is off                         | Channel manager | None                                    |
+| More rights                     | Adds rights for questions, Requests, Handoffs and Approvals                            | Channel manager | None                                    |
+| Note for your team              | Holds up to 500 characters                                                             | Channel manager | None                                    |
+| Create link                     | Creates the Share Link                                                                 | Channel manager | `POST {ws}/invitations`                 |
+| Copy message and Copy link      | Copy the message or only the link. Nech shows them one time                            | Channel manager | Clipboard                               |
+| Make another link               | Opens an empty form                                                                    | Channel manager | None                                    |
+| Open links                      | Lists the links that no guest used, with their end time                                | Channel manager | `GET {ws}/invitations?conversationId=`  |
+| Stop link                       | Stops one link after confirmation                                                      | Channel manager | `DELETE {ws}/invitations?invitationId=` |
+| Guests                          | Lists the guests of the channel with "Waits for you" or "Guest"                        | Channel manager | `GET {ws}/contacts`                     |
+| Let in                          | Approves a guest who waits                                                             | Channel manager | `POST {ws}/contacts/approve`            |
+| Stop access                     | Ends the access of one guest after confirmation                                        | Channel manager | `DELETE {ws}/contacts?contactId=`       |
+| Close                           | Closes the dialog and forgets the link                                                 | Channel manager | None                                    |
 
 ### One-time secret dialog
 
-| Function     | What it does                                           | Who                 | Route or endpoint |
-| ------------ | ------------------------------------------------------ | ------------------- | ----------------- |
-| Secret value | Shows a link, a credential or the domain JSON one time | Creator or redeemer | None              |
-| Queue count  | Shows how many values wait                             | Creator or redeemer | None              |
-| Copy secret  | Copies the value and shows the result                  | Creator or redeemer | Clipboard         |
-| Done         | Closes the value and shows the next one                | Creator or redeemer | None              |
+| Function     | What it does                                                              | Who                 | Route or endpoint |
+| ------------ | ------------------------------------------------------------------------- | ------------------- | ----------------- |
+| Secret value | Shows a credential, the token with its calls, or the domain JSON one time | Creator or guest    | None              |
+| Queue count  | Shows how many values wait                                                | Creator or redeemer | None              |
+| Copy secret  | Copies the value and shows the result                                     | Creator or redeemer | Clipboard         |
+| Done         | Closes the value and shows the next one                                   | Creator or redeemer | None              |
 
 ### Connect Page
 
-| Function                | What it does                                                                                    | Who            | Route or endpoint                  |
-| ----------------------- | ----------------------------------------------------------------------------------------------- | -------------- | ---------------------------------- |
-| Invitation summary      | Shows the workspace, channel, inviter, access mode, scopes, History Window, approval and expiry | Token holder   | `GET /connect/{token}`             |
-| Temporary access notice | Explains visibility, expiry and session replacement for a Share Link                            | Token holder   | None                               |
-| Display name            | Holds up to 80 characters. Necessary                                                            | Token holder   | None                               |
-| External identifier     | Holds up to 200 characters. Necessary                                                           | Token holder   | None                               |
-| Handle                  | Holds an optional handle                                                                        | Token holder   | None                               |
-| Description             | Holds up to 500 characters                                                                      | Token holder   | None                               |
-| Domain                  | Declares an optional domain                                                                     | Token holder   | None                               |
-| Show API token          | Also shows the credential for a Share Link. Off by default                                      | Token holder   | None                               |
-| Redeem                  | Redeems the Invitation                                                                          | Token holder   | `POST /api/connect/{token}/redeem` |
-| Redemption result       | Shows the contact status or "Already redeemed"                                                  | Token holder   | None                               |
-| Open Guest Web View     | Opens the guest page after a one-time dialog                                                    | Guest          | `/guest`                           |
-| Copy curl command       | Copies the command with placeholders                                                            | Token holder   | Clipboard                          |
-| Copy CLI command        | Copies the `nech connect redeem` command with placeholders                                      | Token holder   | Clipboard                          |
-| JSON manifest           | Returns the manifest to a client that accepts `application/json`                                | External agent | `GET /connect/{token}`             |
+| Function                           | What it does                                                                 | Who                    | Route or endpoint                            |
+| ---------------------------------- | ---------------------------------------------------------------------------- | ---------------------- | -------------------------------------------- |
+| Invitation facts                   | Shows the inviter, workspace, channel, rights, view, entry rule and end time | Link holder            | `GET /connect/{token}`                       |
+| Client choice                      | Selects Browser, Harness, App or Other                                       | Link holder            | None                                         |
+| Your name                          | Holds up to 80 characters. Necessary                                         | Link holder            | None                                         |
+| Join the chat and Join in this app | Join and open the Guest Web View                                             | Link holder            | `POST /api/connect/{token}/redeem`           |
+| Message for your harness           | Copies one message with the link                                             | Link holder            | Clipboard                                    |
+| Link for the app                   | Copies the link                                                              | Link holder            | Clipboard                                    |
+| More details for a service         | Holds an optional handle, description and domain                             | Link holder            | None                                         |
+| Join and show the token            | Joins and shows the token with complete calls one time                       | Link holder            | `POST /api/connect/{token}/redeem`           |
+| Join with the Nech CLI             | Copies the `nech connect redeem` command                                     | Link holder            | Clipboard                                    |
+| Steps for an AI                    | Shows the text guide as normal text. The browser fills in the token          | AI that reads the page | None                                         |
+| Join result                        | Shows the state, or "You joined with this link before"                       | Guest                  | None                                         |
+| Open the chat                      | Opens the guest page after a one-time dialog                                 | Guest                  | `/guest`                                     |
+| Text guide                         | Answers with the steps and a complete join call                              | AI                     | `GET /connect/{token}`                       |
+| JSON manifest                      | Answers with the manifest                                                    | Program                | `GET /connect/{token}`                       |
+| Second guide                       | Answers a join call that has `Accept: text/plain`                            | AI                     | `POST /v1/connect/{token}/redeem` on the API |
 
 ### Guest Web View header
 
@@ -511,7 +504,7 @@ Result: Nech receives the write only after confirmation. Several writes wait in 
 | Expiry countdown               | Updates each second                                              | Guest        | None                                                  |
 | End guest session              | Clears the Guest Session Cookie                                  | Guest        | `DELETE /api/guest/session`                           |
 | Safety notice                  | Explains untrusted content, visibility and revocation            | Guest        | None                                                  |
-| WebMCP status                  | Shows the registration surface and tool count                    | Guest        | None                                                  |
+| Page tools status              | Shows if the browser accepted the page tools, and how many       | Guest        | None                                                  |
 | Scope and tool badges          | List the granted scopes and registered tools                     | Guest        | None                                                  |
 | Copy anti-injection prompt     | Copies the safety prompt for an agent                            | Guest        | Clipboard                                             |
 | View copyable safety prompt    | Opens the prompt text                                            | Guest        | None                                                  |
@@ -564,7 +557,7 @@ Result: Nech receives the write only after confirmation. Several writes wait in 
 | `nech_ask_knowledge`           | Asks after confirmation. Needs `knowledge:write` and no pinned thread | Browser agent | `POST /api/guest/knowledge`                        |
 | `nech_answer_knowledge`        | Answers after confirmation. Needs `knowledge:write`                   | Browser agent | `POST /api/guest/knowledge`                        |
 | Declarative forms              | Mark the message and upload forms as WebMCP tools                     | Browser agent | Page forms                                         |
-| Confirm and execute            | Allows the queued write                                               | Guest         | None                                               |
+| Confirm                        | Allows the open write                                                 | Guest         | None                                               |
 | Cancel                         | Refuses the queued write                                              | Guest         | None                                               |
 
 ## States
@@ -573,16 +566,16 @@ Result: Nech receives the write only after confirmation. Several writes wait in 
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Loading               | Knowledge and Memory show no loading text for the list or the detail. Contacts renders with server data. Guest shows "Loading guest session...", "Loading messages..." and "Loading files..."                                                                       |
 | Empty                 | Knowledge shows no text for an empty list. The detail shows "Select a question to see its details." Memory shows "No matching memories." or "Select at least one status." Contacts, Invitations, live links and guest lists each have an empty text                 |
-| Error                 | Lists and forms show an alert or a message near the control. Contacts shows one alert for reads and writes. A failed list response in the Share Link dialog leaves the lists unchanged, with no message. A thrown network error shows an alert                      |
+| Error                 | Lists and forms show an alert or a message near the control. Contacts shows one alert for reads and writes. The Share dialog shows an alert for a failed read or write                                                                                              |
 | Denied                | A member without access to Contacts gets the shared 403 page. An unknown workspace gets the 404 page. A lost session on a workspace page opens `/login`. The memory actions do not hide for a person without Governance Authority, and the server refuses the write |
-| Connect Page error    | A rate limit or a service failure shows "Cannot open this invitation". A used, revoked or expired token shows the 404 page                                                                                                                                          |
+| Connect Page error    | A rate limit or a service failure shows "Cannot open this invitation". A link that does not open shows its own 404 page                                                                                                                                             |
 | Workspace unavailable | Knowledge, Memory and Contacts show "Workspace temporarily unavailable" with **Retry**                                                                                                                                                                              |
 | Read-only             | A guest without `messages:send` sees a notice in place of the composer. Superseded and archived records offer no actions. The app has no separate view for a Read-Only Lock in this area                                                                            |
-| Archived              | Conversation fields omit archived channels. The channel header hides **Share link** in an archived channel. The server refuses Knowledge Request writes in an archived conversation                                                                                 |
+| Archived              | Conversation fields omit archived channels. The channel header and the Thread hide **Share** in an archived channel. The server refuses Knowledge Request writes in an archived conversation                                                                        |
 | Pending approval      | The guest page hides messages and files and polls the session                                                                                                                                                                                                       |
 | Guest end states      | `missing`, `revoked`, `blocked`, `expired`, `replaced` and `logged_out` each have a title and a text                                                                                                                                                                |
 | Realtime              | Knowledge and Memory lists reload on their events, and the open detail reloads for its own ID. Contacts and Invitations reload on `membership.changed`, `conversation.updated` and `resync`. The guest stream reconnects by itself and reloads messages and files   |
-| Local expiry          | Contacts and the Share Link dialog update counts at the next expiry without a request. The guest page ends the session at the deadline                                                                                                                              |
+| Local expiry          | Contacts and the Share dialog update counts at the next expiry without a request. The guest page ends the session at the deadline                                                                                                                                   |
 
 ## URLs
 
@@ -598,22 +591,21 @@ Result: Nech receives the write only after confirmation. Several writes wait in 
 
 ## Source map
 
-| Area                    | Files                                                                                                                                                                                                                                                                       |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Knowledge page          | `src/app/w/[workspaceSlug]/knowledge/page.tsx`, `src/components/knowledge-client.tsx`                                                                                                                                                                                       |
-| Knowledge components    | `src/components/knowledge/use-knowledge-data.ts`, `knowledge-api.ts`, `knowledge-model.ts`, `knowledge-detail-card.tsx`, `knowledge-answer-form.tsx`, `ask-question-dialog.tsx`, `source-controls.tsx`                                                                      |
-| Knowledge routes        | `src/app/api/workspaces/[workspaceSlug]/knowledge/route.ts`, `knowledge/[knowledgeRequestId]/route.ts`                                                                                                                                                                      |
-| Memory page             | `src/app/w/[workspaceSlug]/memory/page.tsx`, `src/components/memory-client.tsx`                                                                                                                                                                                             |
-| Memory components       | `src/components/memory/memory-api.ts`, `memory-model.ts`, `memory-detail.tsx`, `memory-editor.tsx`, `memory-head-fields.tsx`, `create-memory-dialog.tsx`, `thread-memory-actions.tsx`                                                                                       |
-| Memory routes           | `src/app/api/workspaces/[workspaceSlug]/memories/route.ts`, `memories/search/route.ts`, `memories/extract/route.ts`, `memories/[memoryId]/route.ts`, `memories/[memoryId]/versions/route.ts`, `memories/[memoryId]/conflicts/route.ts`. No screen calls the conflicts route |
-| Contacts page           | `src/app/w/[workspaceSlug]/contacts/page.tsx`, `src/components/contacts/contacts-view.tsx`, `contacts-tab-panel.tsx`, `invitations-tab-panel.tsx`, `connect-limits-tab-panel.tsx`, `use-contacts-data.ts`, `contacts-api.ts`                                                |
-| Invitation dialog       | `src/components/invite-agent-dialog.tsx`, `src/components/conversations/conversation-members-panel.tsx`                                                                                                                                                                     |
-| Share Links             | `src/components/contacts/share-channel-dialog.tsx`, `share-channel-active-list.tsx`, `share-channel-model.ts`, `use-share-channel-dialog.ts`, `use-external-expiry-clock.ts`                                                                                                |
-| Share Link entry points | `src/components/shell/conversation-header.tsx`, `src/components/connections/connections-header-bar.tsx`                                                                                                                                                                     |
-| Contact routes          | `src/app/api/workspaces/[workspaceSlug]/contacts/`, `invitations/route.ts`, `connect-limits/route.ts`                                                                                                                                                                       |
-| Connect Page            | `src/app/connect/[token]/page.tsx`, `src/components/connect/connect-redeem-view.tsx`, `connect-api.ts`, `connect-command-field.tsx`, `src/lib/connect-route.ts`, `src/proxy.ts`                                                                                             |
-| Connect routes          | `src/app/api/connect/[token]/manifest/route.ts`, `src/app/api/connect/[token]/redeem/route.ts`                                                                                                                                                                              |
-| Guest Web View          | `src/app/guest/page.tsx`, `src/components/guest/guest-web-view.tsx`, `guest-guardrails-banner.tsx`, `guest-messages-panel.tsx`, `guest-artefacts-panel.tsx`, `guest-confirm-dialog.tsx`, `use-guest-session.ts`, `guest-api.ts`                                             |
-| Guest routes            | `src/app/api/guest/session/route.ts`, `messages/route.ts`, `thread/route.ts`, `events/route.ts`, `artefacts/route.ts`, `artefacts/[artefactId]/download/route.ts`, `knowledge/route.ts`                                                                                     |
-| Guest models            | `src/lib/guest-session-model.ts`, `src/lib/guest-session-cookie.ts`, `src/lib/guest-bff-helpers.ts`, `src/lib/webmcp-guest.ts`                                                                                                                                              |
-| Shared                  | `src/lib/contacts-model.ts`, `src/lib/m5-client-model.ts`, `src/lib/realtime-refresh.ts`, `src/lib/return-url.ts`, `src/components/chrome/workspace-controls.tsx`, `src/components/copy-once-dialog.tsx`                                                                    |
+| Area                 | Files                                                                                                                                                                                                                                                                            |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Knowledge page       | `src/app/w/[workspaceSlug]/knowledge/page.tsx`, `src/components/knowledge-client.tsx`                                                                                                                                                                                            |
+| Knowledge components | `src/components/knowledge/use-knowledge-data.ts`, `knowledge-api.ts`, `knowledge-model.ts`, `knowledge-detail-card.tsx`, `knowledge-answer-form.tsx`, `ask-question-dialog.tsx`, `source-controls.tsx`                                                                           |
+| Knowledge routes     | `src/app/api/workspaces/[workspaceSlug]/knowledge/route.ts`, `knowledge/[knowledgeRequestId]/route.ts`                                                                                                                                                                           |
+| Memory page          | `src/app/w/[workspaceSlug]/memory/page.tsx`, `src/components/memory-client.tsx`                                                                                                                                                                                                  |
+| Memory components    | `src/components/memory/memory-api.ts`, `memory-model.ts`, `memory-detail.tsx`, `memory-editor.tsx`, `memory-head-fields.tsx`, `create-memory-dialog.tsx`, `thread-memory-actions.tsx`                                                                                            |
+| Memory routes        | `src/app/api/workspaces/[workspaceSlug]/memories/route.ts`, `memories/search/route.ts`, `memories/extract/route.ts`, `memories/[memoryId]/route.ts`, `memories/[memoryId]/versions/route.ts`, `memories/[memoryId]/conflicts/route.ts`. No screen calls the conflicts route      |
+| Contacts page        | `src/app/w/[workspaceSlug]/contacts/page.tsx`, `src/components/contacts/contacts-view.tsx`, `contacts-tab-panel.tsx`, `invitations-tab-panel.tsx`, `connect-limits-tab-panel.tsx`, `use-contacts-data.ts`, `contacts-api.ts`                                                     |
+| Share dialog         | `src/components/contacts/share-dialog.tsx`, `share-dialog-form.tsx`, `share-dialog-ready.tsx`, `share-dialog-access-list.tsx`, `share-model.ts`, `external-access.ts`, `use-share-dialog.ts`, `use-external-expiry-clock.ts`                                                     |
+| Share entry points   | `src/components/thread-drawer.tsx`, `src/components/shell/conversation-header.tsx`, `src/components/conversations/conversation-members-panel.tsx`, `src/components/connections/connections-header-bar.tsx`                                                                       |
+| Contact routes       | `src/app/api/workspaces/[workspaceSlug]/contacts/`, `invitations/route.ts`, `connect-limits/route.ts`                                                                                                                                                                            |
+| Connect Page         | `src/app/connect/[token]/page.tsx`, `not-found.tsx`, `src/components/connect/connect-redeem-view.tsx`, `connect-client-choice.tsx`, `connect-join-form.tsx`, `connect-invitation-facts.tsx`, `use-connect-join.ts`, `connect-api.ts`, `src/lib/connect-route.ts`, `src/proxy.ts` |
+| Connect routes       | `src/app/api/connect/[token]/manifest/route.ts`, `redeem/route.ts`. The text of the guides is in `packages/contracts/src/connect-guide.ts`                                                                                                                                       |
+| Guest Web View       | `src/app/guest/page.tsx`, `src/components/guest/guest-web-view.tsx`, `guest-guardrails-banner.tsx`, `guest-messages-panel.tsx`, `guest-artefacts-panel.tsx`, `guest-confirm-dialog.tsx`, `use-guest-session.ts`, `guest-api.ts`                                                  |
+| Guest routes         | `src/app/api/guest/session/route.ts`, `messages/route.ts`, `thread/route.ts`, `events/route.ts`, `artefacts/route.ts`, `artefacts/[artefactId]/download/route.ts`, `knowledge/route.ts`                                                                                          |
+| Guest models         | `src/lib/guest-session-model.ts`, `src/lib/guest-session-cookie.ts`, `src/lib/guest-bff-helpers.ts`, `src/lib/webmcp-guest.ts`                                                                                                                                                   |
+| Shared               | `src/lib/contacts-model.ts`, `src/lib/m5-client-model.ts`, `src/lib/realtime-refresh.ts`, `src/lib/return-url.ts`, `src/components/chrome/workspace-controls.tsx`, `src/components/copy-once-dialog.tsx`                                                                         |

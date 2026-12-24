@@ -16,15 +16,12 @@ test.describe("[control:b18-e2e-contacts] Contacts", () => {
     await bob.login(page);
     await page.getByRole("tab", { name: /Members/ }).click();
     await assertZeroAxeViolations(page, "Channel members");
-    await page.getByRole("button", { name: "Invite external agent" }).click();
-    const invite = page.getByRole("dialog", { name: "Invite external agent" });
-    await expect(invite.getByText("No live invitations.")).toBeVisible();
-    await assertZeroAxeViolations(page, "Invite external agent");
-    await invite.getByRole("button", { name: "Create" }).click();
-    const copy = page.getByTestId("copy-once-secret-dialog");
-    const url = await copy.getByTestId("copy-once-secret-value").innerText();
-    await copy.getByRole("button", { name: "Done" }).click();
-    await invite.getByRole("button", { name: "Close" }).click();
+    await page.getByTestId("share-members-trigger").click();
+    const share = page.getByTestId("share-dialog");
+    await share.getByTestId("share-topic-input").fill("Support questions");
+    await share.getByTestId("share-submit").click();
+    const url = await share.getByTestId("share-link-value").innerText();
+    await share.getByRole("button", { name: "Close" }).click();
     const name = "Support agent";
     const contact = await redeemInvitation(url, name);
     expect(contact).toMatchObject({

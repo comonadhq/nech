@@ -1,4 +1,5 @@
 import type {
+  CreateInvitationInputDto,
   GetConnectLimitsResponseDto,
   ListContactsResponseDto,
   ListInvitationsResponseDto,
@@ -6,6 +7,7 @@ import type {
 import {
   parseContactResult,
   parseContacts,
+  parseCreatedInvitation,
   parseInvitations,
   parseLimits,
   parseRevokedInvitation,
@@ -101,9 +103,14 @@ export function fetchWorkspaceContacts(
 export function fetchWorkspaceInvitations(
   workspaceSlug: string,
   signal?: AbortSignal,
+  conversationId?: string,
 ): Promise<ListInvitationsResponseDto> {
+  const query =
+    conversationId === undefined
+      ? ""
+      : `?${new URLSearchParams({ conversationId })}`;
   return readChecked(
-    `/api/workspaces/${encodeURIComponent(workspaceSlug)}/invitations`,
+    `/api/workspaces/${encodeURIComponent(workspaceSlug)}/invitations${query}`,
     parseInvitations,
     "Unable to load invitations.",
     signal,
@@ -139,8 +146,12 @@ export function submitContactTransition(
 export function deleteWorkspaceContact(
   workspaceSlug: string,
   contactId: string,
+  reason?: string,
 ) {
-  const query = new URLSearchParams({ contactId });
+  const query = new URLSearchParams({
+    contactId,
+    ...(reason === undefined ? {} : { reason }),
+  });
   return writeChecked(
     `/api/workspaces/${encodeURIComponent(workspaceSlug)}/contacts?${query}`,
     "DELETE",
@@ -173,6 +184,19 @@ export function rotateWorkspaceContactCredential(
     { contactId },
     parseRotation,
     "Unable to rotate contact credential.",
+  );
+}
+
+export function createWorkspaceInvitation(
+  workspaceSlug: string,
+  input: CreateInvitationInputDto,
+) {
+  return writeChecked(
+    `/api/workspaces/${encodeURIComponent(workspaceSlug)}/invitations`,
+    "POST",
+    { ...input },
+    parseCreatedInvitation,
+    "Nech cannot create the link.",
   );
 }
 

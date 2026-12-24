@@ -281,7 +281,7 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
       "create_share_link",
     );
     await expect(page.getByTestId("docs-shareable-links-page")).toContainText(
-      "document.modelContext",
+      "window.toolManager, then document.modelContext, then navigator.modelContext",
     );
     await assertCleanLayoutAndA11y(page, "/docs/shareable-links");
   });

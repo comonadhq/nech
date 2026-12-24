@@ -48,6 +48,8 @@ import {
   type WebListThreadMessagesResponse,
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
+import { ShareDialog } from "./contacts/share-dialog";
+import { shareThreadFactsOf, shareThreadRootsOf } from "./contacts/share-model";
 import { ThreadMemoryActions } from "./memory-client";
 import { MessageComposer, type ActiveMemberOption } from "./message-composer";
 import { FeedDayDivider } from "./feed/message-card-header";
@@ -221,6 +223,8 @@ interface ThreadDrawerProps {
   readonly isChannel: boolean;
   readonly isArchived: boolean;
   readonly isMobile?: boolean;
+  readonly canManageChannel?: boolean;
+  readonly channelName?: string | null;
   readonly members: readonly ActiveMemberOption[];
   readonly onClose: () => void;
   readonly onOpenRevisions: (messageId: string) => void;
@@ -238,6 +242,8 @@ export function ThreadDrawer({
   isChannel,
   isArchived,
   isMobile = false,
+  canManageChannel = false,
+  channelName = null,
   members,
   onClose,
   onOpenRevisions,
@@ -1089,6 +1095,23 @@ export function ThreadDrawer({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          {thread !== null &&
+          isChannel &&
+          canManageChannel &&
+          channelName !== null &&
+          !isArchived &&
+          !rootDeleted ? (
+            <ShareDialog
+              key={threadIdentityKey}
+              workspaceSlug={workspaceSlug}
+              channels={[{ conversationId, name: channelName }]}
+              thread={shareThreadFactsOf(thread)}
+              threadRoots={shareThreadRootsOf(view.messages, conversationId)}
+              triggerLabel="Share"
+              triggerTestId="share-thread-trigger"
+              onChanged={() => void onMutated()}
+            />
+          ) : null}
           {thread !== null ? (
             <ThreadMemoryActions
               layout="header"
