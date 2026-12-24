@@ -1,0 +1,487 @@
+{
+  "version": 1,
+  "change": "app-redesign-b04",
+  "base": "9afa7416cb657ba32be86564510b09a2ce040a89",
+  "scope": [
+    {
+      "path": ".astack/app-redesign-b04-links.json",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": ".astack/archive/app-redesign-b02.json",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b02.json",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b04.json",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "apps/app/e2e/chat-feed.spec.ts",
+      "obligation": "FEED-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/m4-workflows.spec.ts",
+      "obligation": "FEED-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/support/harness.ts",
+      "obligation": "FEED-READ-01"
+    },
+    {
+      "path": "apps/app/e2e/web-shell.spec.ts",
+      "obligation": "COMPOSER-SEND-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/channels/[channelSlug]/page.tsx",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/dm/[conversationId]/page.tsx",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "apps/app/src/components/chat-memory-provider.tsx",
+      "obligation": "COMPOSER-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/account-menu.tsx",
+      "obligation": "COMPOSER-KEY-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/latest-reply-summary-bar.tsx",
+      "obligation": "FEED-READ-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card-header.tsx",
+      "obligation": "FEED-READ-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card.tsx",
+      "obligation": "FEED-READ-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/unread-notice-bar.tsx",
+      "obligation": "FEED-READ-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/unsent-message.tsx",
+      "obligation": "COMPOSER-SEND-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/use-feed-history.ts",
+      "obligation": "FEED-STILL-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/use-message-scroll.ts",
+      "obligation": "FEED-STILL-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/use-reading.ts",
+      "obligation": "FEED-READ-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/use-touch-screen.ts",
+      "obligation": "COMPOSER-KEY-01"
+    },
+    {
+      "path": "apps/app/src/components/message-composer.tsx",
+      "obligation": "COMPOSER-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/message-feed.tsx",
+      "obligation": "FEED-STILL-01"
+    },
+    {
+      "path": "apps/app/src/components/providers.tsx",
+      "obligation": "COMPOSER-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/conversation-composer-footer.tsx",
+      "obligation": "FEED-AXE-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/conversation-header.tsx",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "apps/app/src/components/thread-drawer.tsx",
+      "obligation": "FEED-READ-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-chrome.tsx",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "apps/app/src/lib/chat-memory.ts",
+      "obligation": "COMPOSER-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/lib/list-sync.ts",
+      "obligation": "FEED-STILL-01"
+    },
+    {
+      "path": "apps/app/src/lib/message-feed-model.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "apps/app/src/lib/outbox.ts",
+      "obligation": "COMPOSER-SEND-01"
+    },
+    {
+      "path": "apps/app/src/lib/read-position.ts",
+      "obligation": "FEED-READ-01"
+    },
+    {
+      "path": "apps/app/src/lib/send-key.ts",
+      "obligation": "COMPOSER-KEY-01"
+    },
+    {
+      "path": "apps/app/src/lib/send-message.ts",
+      "obligation": "COMPOSER-SEND-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-route.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "apps/app/tests/b01-mobile-shell.test.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "apps/app/tests/b03-agent-onboarding.test.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "apps/app/tests/b03-oversight-web.test.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "apps/app/tests/b04-chat-memory.test.ts",
+      "obligation": "COMPOSER-DRAFT-01"
+    },
+    {
+      "path": "apps/app/tests/b04-outbox.test.ts",
+      "obligation": "COMPOSER-SEND-01"
+    },
+    {
+      "path": "apps/app/tests/b04-read-position.test.ts",
+      "obligation": "FEED-READ-01"
+    },
+    {
+      "path": "apps/app/tests/b04-workflow-feed-web.test.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "apps/app/tests/b21-approvals-web.test.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "apps/app/tests/m5-web.test.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "apps/app/tests/still-reading.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "apps/app/tests/workspace-menu.test.ts",
+      "obligation": "COMPOSER-DRAFT-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B04.md",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/index.md",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "formal/ChatPlace.cfg",
+      "obligation": "FEED-READ-01"
+    },
+    {
+      "path": "formal/ChatPlace.tla",
+      "obligation": "FEED-READ-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "packages/db/src/workspace-shell.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "packages/db/tests/b04-unread.test.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "packages/domain/src/workspace-shell.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
+      "path": "packages/ui/src/components/send-key.tsx",
+      "obligation": "COMPOSER-KEY-01"
+    },
+    {
+      "path": "packages/ui/src/components/trigger-menu.tsx",
+      "obligation": "COMPOSER-KEY-01"
+    },
+    {
+      "path": "packages/ui/src/index.ts",
+      "obligation": "COMPOSER-KEY-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "FEED-OPEN-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B04.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/read-position.ts",
+      "symbol": "ReadPositionFacts"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Channel",
+      "Message",
+      "Thread",
+      "Mention"
+    ],
+    "invariants": [
+      {
+        "name": "The position never passes a Message that the person did not see",
+        "modelRef": "PositionNeverPassesUnseen"
+      },
+      {
+        "name": "The position never decreases",
+        "modelRef": "PositionOnlyGrows"
+      },
+      {
+        "name": "One text arrives once, also after a lost answer and a retry",
+        "modelRef": "EachTextArrivesOnce"
+      },
+      {
+        "name": "The texts arrive in the order written, unless a person writes after a failure",
+        "modelRef": "WrittenOrderStays"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/app-redesign-b04-links.json",
+      "criteria": [
+        "FEED-OPEN-01",
+        "FEED-READ-01",
+        "FEED-STILL-01",
+        "COMPOSER-KEY-01",
+        "COMPOSER-SEND-01",
+        "COMPOSER-DRAFT-01",
+        "FEED-AXE-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D7"
+      },
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D8"
+      },
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D9"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The unread list, the look at the view, the read position and the order of unsent texts behind pure functions.",
+    "callersKnow": [
+      "resolveReadPosition gives the next position, or tells the app to stay.",
+      "resolveSeenSample tells which Messages the person saw between two looks.",
+      "createChatMemory keeps the drafts and the unsent texts of each Conversation and sends one text at a time."
+    ],
+    "deletionTest": "Without resolveReadPosition, the feed, the Thread and the bar each repeat the rule that protects an unseen Mention.",
+    "alternatives": [
+      {
+        "name": "The newest visible Message as the position",
+        "rejectedBecause": "It marks replies in closed Threads as read."
+      },
+      {
+        "name": "One unsent text for the Workspace",
+        "rejectedBecause": "It blocks each composer after one failure."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/read-position.ts",
+          "symbol": "resolveSeenSample"
+        },
+        "modelAction": "LookAt"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/read-position.ts",
+          "symbol": "resolveReadPosition"
+        },
+        "modelAction": "SavePosition"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/outbox.ts",
+          "symbol": "reduceOutbox"
+        },
+        "modelAction": "FailText"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/chat-memory.ts",
+          "symbol": "createChatMemory"
+        },
+        "modelAction": "SendText"
+      }
+    ],
+    "omitted": [
+      "The scroll position. Browser controls measure it in pixels.",
+      "The access rule. Database controls examine it for a member and for a person who is not a member."
+    ]
+  },
+  "model": {
+    "module": "formal/ChatPlace.tla",
+    "config": "formal/ChatPlace.cfg",
+    "dependencies": [],
+    "bounds": ["Three Messages, two texts, one person and one Conversation."],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "PositionNeverPassesUnseen",
+      "PositionOnlyGrows",
+      "EachTextArrivesOnce",
+      "WrittenOrderStays"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/ChatPlace.tla",
+      "action": "SavePosition",
+      "original": "  /\\ position' = Limit(position)",
+      "replacement": "  /\\ position' = snapshot",
+      "defect": "N01: A position that moves to the end of the loaded page",
+      "expect": {
+        "kind": "invariant",
+        "name": "PositionNeverPassesUnseen"
+      }
+    },
+    {
+      "file": "formal/ChatPlace.tla",
+      "action": "SavePosition",
+      "original": "Limit(position)",
+      "replacement": "Limit(0)",
+      "defect": "N02: A position that goes back after a reload",
+      "expect": {
+        "kind": "invariant",
+        "name": "PositionOnlyGrows"
+      }
+    },
+    {
+      "file": "formal/ChatPlace.tla",
+      "action": "SendText",
+      "original": "IF Contains(stored, t) THEN stored ELSE Append(stored, t)",
+      "replacement": "Append(stored, t)",
+      "defect": "N03: A retry with a new key after a lost answer",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachTextArrivesOnce"
+      }
+    },
+    {
+      "file": "formal/ChatPlace.tla",
+      "action": "FailText",
+      "original": "IF s = t \\/ status[s] = \"waiting\" THEN",
+      "replacement": "IF s = t THEN",
+      "defect": "N04: A later text that goes out after the failure of the earlier one",
+      "expect": {
+        "kind": "invariant",
+        "name": "WrittenOrderStays"
+      }
+    }
+  ],
+  "limits": [
+    "The model does not show how a person looks at the screen. The browser controls examine scroll, tab and layer.",
+    "The model has no reload during a send. A reload removes unsent texts."
+  ]
+}

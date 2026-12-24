@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B04.md"],
+  "tests": [
+    "packages/db/tests/b04-unread.test.ts",
+    "apps/app/tests/b04-read-position.test.ts",
+    "apps/app/tests/b04-outbox.test.ts",
+    "apps/app/tests/b04-chat-memory.test.ts",
+    "apps/app/e2e/chat-feed.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "FEED-OPEN-01",
+      "controls": [
+        "b04-unread-list",
+        "b04-unread-access",
+        "b04-unread-limit",
+        "b04-unread-parse",
+        "b04-new-line",
+        "b04-new-line-place",
+        "b04-e2e-open-unread",
+        "b04-e2e-open-newest"
+      ]
+    },
+    {
+      "criterion": "FEED-READ-01",
+      "controls": [
+        "b04-never-pass-unseen",
+        "b04-monotone-position",
+        "b04-position-end",
+        "b04-seen-sample",
+        "b04-unread-threads",
+        "b04-e2e-unseen-reply",
+        "b04-e2e-mark-all",
+        "b04-e2e-hidden-tab"
+      ]
+    },
+    {
+      "criterion": "FEED-STILL-01",
+      "controls": ["b04-history-floor", "b04-e2e-still"]
+    },
+    {
+      "criterion": "COMPOSER-KEY-01",
+      "controls": ["b04-send-key", "b04-e2e-send-key", "b04-e2e-phone"]
+    },
+    {
+      "criterion": "COMPOSER-SEND-01",
+      "controls": [
+        "b04-outbox-order",
+        "b04-outbox-retry",
+        "b04-outbox-delete",
+        "b04-send-queue",
+        "b04-unsent-place",
+        "b04-e2e-failed-send",
+        "b04-e2e-lost-answer"
+      ]
+    },
+    {
+      "criterion": "COMPOSER-DRAFT-01",
+      "controls": [
+        "b04-draft-scope",
+        "b04-send-signed-out",
+        "b04-e2e-early-text",
+        "b04-e2e-drafts"
+      ]
+    },
+    {
+      "criterion": "FEED-AXE-01",
+      "controls": ["b04-e2e-composer-size", "b04-e2e-axe"]
+    }
+  ],
+  "exemptions": []
+}

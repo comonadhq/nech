@@ -115,17 +115,23 @@ Trigger: the user writes in the composer.
 1. The user types text. The `@` character opens a menu of conversation members.
 2. The app shows badges for recognised mentions and external links.
 3. The user can select up to 10 clean artefacts that belong to the conversation.
-4. The user selects Send message, or presses Cmd or Ctrl with Enter.
-5. The app clears the draft and sends the message with an idempotency key.
+4. The user presses Enter, or selects Send message. Shift with Enter adds a line.
+5. The app clears the draft and shows the message at the end of the feed with "Sending". It sends the message with an idempotency key.
 
-Result: the message appears in the feed after the view refreshes.
+Result: the message is in the feed, and the composer is ready for the next one.
+
+The composer starts with one line and grows with the text. A setting in the account menu changes the send key to Cmd or Ctrl with Enter. On a touch screen, Enter adds a line and the button sends. Enter in an IME composition or in the open member menu does not send.
+
+The app keeps one draft for each conversation of each workspace. A draft stays until the user sends it, reloads the page or signs out.
 
 Failure paths:
 
 - Text above 16,000 characters shows a warning and stays in the composer.
-- A failed send shows the queued text with Retry and Discard. Retry uses the same key.
-- Discard removes the queued message. It does not return the text to the composer.
-- The pending message belongs to the workspace. It disables the main composer in each conversation until the user retries or discards it.
+- A failed send stays in the feed at its place, with the reason, Retry and Delete. The composer stays usable in each conversation.
+- Retry uses the same key, so a message that arrived before gives no second one. When earlier messages also failed, the button shows "Retry 2 in order" and sends the oldest first.
+- A failure also stops the messages that wait behind it. A message that the user writes after the failure goes out at once.
+- Delete removes the failed text from the browser. It does not return the text to the composer.
+- A page reload or a sign-out removes failed texts.
 
 ### Reply in a thread
 
@@ -134,7 +140,7 @@ Trigger: the user selects Reply in thread, View thread or the latest reply bar.
 1. The thread opens in a side panel on desktop and in a drawer on mobile.
 2. The app loads up to 100 replies for each page.
 3. The user writes a reply. In a channel, the user can also select "Also send to channel".
-4. The user selects Send reply, or presses Cmd or Ctrl with Enter.
+4. The user presses the send key of the composer, or selects Send reply.
 
 Result: the reply appears in the thread. A reply that also goes to the channel appears in the feed with the "Also sent to channel" badge.
 
@@ -173,16 +179,30 @@ Result: the message shows "Content redacted". The API also redacts every other m
 
 Failure paths: an error shows on the message.
 
-### Mark a conversation as read
+### Continue where you stopped
 
-Trigger: the header shows "Mark as read" when unread items exist and the loaded messages are past the read cursor.
+Trigger: the user opens a channel, a direct message or a thread.
 
-1. The user selects Mark as read.
-2. The app sends the highest sequence that is loaded in the feed. It includes loaded thread replies up to the last sequence of the loaded view.
+1. The feed opens at the first unread message, below a line with the text "New". With no unread message, it opens at the newest one.
+2. The app loads up to 5 older pages of 100 to find the first unread message. Then it opens at the oldest loaded one.
+3. The user reads. New messages do not move the text. The button Newest message shows the number of new messages below and goes to the end.
 
-Result: the read cursor moves and the unread badges refresh. The app does not mark a conversation as read when the user opens or scrolls it.
+Result: the read position follows what the user sees, and the unread badges go down. A message counts as seen when its end was in the view of a visible tab.
 
-Failure paths: an error shows above the feed.
+The read position stops before the first message that the user did not see. A new reply in a closed thread therefore keeps the position. The root message shows the number of new replies.
+
+Failure paths: when the app cannot save the position, it tries again after 10 seconds. The app has no "Mark as unread".
+
+### Mark all as read
+
+Trigger: the bar above the composer shows unread messages above the view, or new replies in threads.
+
+1. The user selects Go to the first, or Open Thread, to read them.
+2. Or the user selects Mark all as read. The app moves the position to the last message that this page knows, with all replies.
+
+Result: the bar goes away. A message that arrived later stays unread.
+
+Failure paths: an error shows in the bar.
 
 ### Find a message
 
@@ -274,7 +294,6 @@ Failure paths: an unavailable approval shows "This Approval is no longer availab
 | Purpose        | Shows the channel purpose on one line                                  | All, channels only            | `GET /shell`                                                  |
 | Policy         | Opens the Policy page for the channel                                  | All, channels only            | `/w/[workspaceSlug]/governance?scope=channel&conversationId=` |
 | Search         | Opens the Search messages dialog                                       | All                           | Client                                                        |
-| Mark as read   | Moves the read cursor to the loaded head and shows the unread count    | All, with unread items        | `POST /conversations/read`                                    |
 | Share          | Opens the Share dialog and shows the external member count             | Channel manager, open channel | Client                                                        |
 | Settings       | Opens Channel settings. The fields are disabled in an archived channel | Channel manager               | Client                                                        |
 | Refresh        | Reloads the conversation, the open thread and the revisions            | All                           | `GET /shell`                                                  |
@@ -361,17 +380,20 @@ On a desktop pointer device, the action toolbar appears on hover or focus. On ot
 
 ### Main composer
 
-| Function                            | What it does                                           | Who       | Route or endpoint |
-| ----------------------------------- | ------------------------------------------------------ | --------- | ----------------- |
-| Message field                       | Holds the draft                                        | `canSend` | Client            |
-| Mention menu                        | Filters members by handle or name and inserts a handle | `canSend` | Client            |
-| Mention preview                     | Shows the recognised members                           | `canSend` | Client            |
-| Link preview                        | Shows the hosts of up to 8 external links              | `canSend` | Client            |
-| Mention limit warning               | Shows that only the first 50 mentions notify           | `canSend` | Client            |
-| Artefact buttons                    | Select or clear clean artefacts, up to 10              | `canSend` | `GET /artefacts`  |
-| Send message, Cmd or Ctrl and Enter | Sends the message                                      | `canSend` | `POST /messages`  |
-| Retry send                          | Sends the failed message again with the same key       | `canSend` | `POST /messages`  |
-| Discard                             | Deletes the failed message from the browser            | `canSend` | Client            |
+| Function                     | What it does                                                               | Who                       | Route or endpoint          |
+| ---------------------------- | -------------------------------------------------------------------------- | ------------------------- | -------------------------- |
+| Message field                | Holds the draft                                                            | `canSend`                 | Client                     |
+| Mention menu                 | Filters members by handle or name and inserts a handle                     | `canSend`                 | Client                     |
+| Mention preview              | Shows the recognised members                                               | `canSend`                 | Client                     |
+| Link preview                 | Shows the hosts of up to 8 external links                                  | `canSend`                 | Client                     |
+| Mention limit warning        | Shows that only the first 50 mentions notify                               | `canSend`                 | Client                     |
+| Attach files                 | Opens the list of clean artefacts, up to 10                                | `canSend`                 | `GET /artefacts`           |
+| Send message, Enter          | Sends the message. The account menu changes the key                        | `canSend`                 | `POST /messages`           |
+| Retry                        | Sends the failed messages up to this one again with the same keys          | `canSend`                 | `POST /messages`           |
+| Delete                       | Deletes the failed message from the browser                                | `canSend`                 | Client                     |
+| Newest message               | Goes to the end of the feed and shows the number of new messages           | All                       | Client                     |
+| Go to the first, Open Thread | Opens the first unread message above, or the first thread with a new reply | All, with unread messages | `GET /shell`               |
+| Mark all as read             | Moves the read position to the last message that the page knows            | All, with unread messages | `POST /conversations/read` |
 
 ### Thread panel
 

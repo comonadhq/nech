@@ -206,10 +206,10 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] app-redesign-b02 spec-links matrix, ChangeProof, and formal/AgentReports reference existing files, all 7 criteria, 5 invariants, 4 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/app-redesign/B02.md";
-    const linksPath = ".astack/app-redesign-b02-links.json";
-    const proofPath = ".astack/proof/app-redesign-b02.json";
+  test("[control:spec-trace-valid] app-redesign-b04 spec-links matrix, ChangeProof, and formal/ChatPlace reference existing files, all 7 criteria, 5 invariants, 4 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/app-redesign/B04.md";
+    const linksPath = ".astack/app-redesign-b04-links.json";
+    const proofPath = ".astack/proof/app-redesign-b04.json";
     for (const path of [
       planPath,
       linksPath,
@@ -235,6 +235,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/app-redesign-b17-guest-privacy.json",
       ".astack/archive/app-redesign-b18.json",
       ".astack/archive/standing-merge-authority.json",
+      ".astack/archive/app-redesign-b02.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
@@ -310,9 +311,9 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "b02-one-group",
-      "b02-recorded-need",
-      "b02-pages-equal-list",
+      "b04-never-pass-unseen",
+      "b04-monotone-position",
+      "b04-outbox-order",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
@@ -333,23 +334,23 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("app-redesign-b02");
-    expect(proof.base).toBe("4533f6938e0653ec2ff200762a75d6520b2bf3c1");
+    expect(proof.change).toBe("app-redesign-b04");
+    expect(proof.base).toBe("9afa7416cb657ba32be86564510b09a2ce040a89");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Communication");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "packages/domain/src/agent-reports.ts",
-      symbol: "AgentReport",
+      path: "apps/app/src/lib/read-position.ts",
+      symbol: "ReadPositionFacts",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/AgentReports.tla");
-    expect(model.config).toBe("formal/AgentReports.cfg");
+    expect(model.module).toBe("formal/ChatPlace.tla");
+    expect(model.config).toBe("formal/ChatPlace.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
@@ -376,15 +377,15 @@ describe("PR CI workflow security and pin invariants", () => {
     const negatives = rows(proof.negative);
     expect(negatives).toHaveLength(4);
     for (const requiredAction of [
-      "AiPosts",
-      "PassDay",
-      "ReadReports",
-      "RefreshList",
-      "OpenRow",
-      "ShowOrder",
-      "CloseRow",
-      "SendReply",
-      "ConfirmReply",
+      "MessageArrives",
+      "RefreshPage",
+      "LookAt",
+      "ReloadPage",
+      "SavePosition",
+      "WriteText",
+      "SendText",
+      "FailText",
+      "RetryText",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -449,30 +450,29 @@ describe("PR CI workflow security and pin invariants", () => {
       }),
     ).toEqual([
       {
-        modelAction: "ReadReports",
-        path: "packages/domain/src/agent-reports.ts",
-        symbol: "classifyAgentReport",
+        modelAction: "LookAt",
+        path: "apps/app/src/lib/read-position.ts",
+        symbol: "resolveSeenSample",
       },
       {
-        modelAction: "RefreshList",
-        path: "apps/app/src/lib/agent-reports-model.ts",
-        symbol: "holdReportOrder",
+        modelAction: "SavePosition",
+        path: "apps/app/src/lib/read-position.ts",
+        symbol: "resolveReadPosition",
       },
       {
-        modelAction: "ShowOrder",
-        path: "apps/app/src/lib/agent-reports-model.ts",
-        symbol: "groupReports",
+        modelAction: "FailText",
+        path: "apps/app/src/lib/outbox.ts",
+        symbol: "reduceOutbox",
       },
       {
-        modelAction: "SendReply",
-        path: "apps/app/src/components/home/report-reply.tsx",
-        symbol: "ReportReply",
+        modelAction: "SendText",
+        path: "apps/app/src/lib/chat-memory.ts",
+        symbol: "createChatMemory",
       },
     ]);
 
     for (const path of [
       "apps/app/src/components/dialogs/workspace-invites-dialog.tsx",
-      "apps/app/src/components/workspace-shell-client.tsx",
       "apps/app/src/components/thread-drawer.tsx",
       "apps/app/src/components/memory/memory-editor.tsx",
     ]) {

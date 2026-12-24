@@ -1,0 +1,92 @@
+# 0043. A chat opens where the person stopped, and a failed send blocks nothing
+
+Status: Accepted
+Date: 2026-12-24
+Supersedes: none
+Amends: none
+
+## Context
+
+A chat opened at the oldest loaded Message, and a button moved the read position to the end of the loaded page.
+That button also marked replies in closed Threads as read, so a Mention was easy to lose.
+One failed send belonged to the Workspace and disabled each composer until the person retried it or removed it.
+The database stores one read position for each member and Conversation. It covers the feed and all Threads, and it can only increase.
+
+## Decisions
+
+### D1. The shell read lists the unread Messages on request
+
+`includeUnread` on `GET /v1/workspaces/shell` adds the oldest 200 unread Messages of the open Conversation. It also adds the first unread Message of the feed.
+Without the flag, the response does not change. The list has ids, sequences and three facts, and no text.
+The read collects the unread ids first and then reads those Messages. The unread counts of the sidebar use the same form.
+
+### D2. The position stops before the first Message that the person did not see
+
+The new position is one less than the first unseen Message. When the person saw all, it is the snapshot that listed them.
+A reply in a closed Thread, with or without a Mention, therefore holds the position until the person opens the Thread.
+
+### D3. A Message is seen when its end was in the view
+
+The app looks at the view each 250 ms, only in a visible tab and with no layer above the feed.
+A Message counts when one look had its end in the view, and the next look finds it there or above the view.
+A normal scroll counts each Message. A jump does not count the Messages between.
+
+### D4. A bar shows what holds the position
+
+The bar above the composer shows the number of unread Messages above, or of new replies in Threads. It opens the first one.
+Its button "Mark all as read" moves the position to the snapshot on the screen. A later Message stays unread.
+
+### D5. The feed loads older pages until the first unread Message
+
+It loads 5 pages of 100 at most. Then it opens at the oldest loaded Message, and the bar says that more are above.
+
+### D6. New Messages do not move the text
+
+The feed holds the first visible Message at its place after each change. It follows the end only while the person is at the end.
+
+### D7. Enter sends, and a setting changes it
+
+`Enter` sends and `Shift+Enter` adds a line. The account menu changes this to `Cmd` or `Ctrl` with `Enter`.
+On a touch screen `Enter` adds a line, because the screen keyboard has no `Shift+Enter`. `Enter` in an IME composition or in an open Mention menu never sends.
+
+### D8. Drafts and unsent Messages belong to one Conversation
+
+They live in the memory of the page, with the Workspace and the Conversation as the key. A sign-out clears them.
+The browser stores no Message text, so a reload removes them.
+
+### D9. One send runs at a time, in the order written
+
+A failure stops the texts that wait behind it. Retry sends the failed texts up to the selected one, the oldest first, with their first keys.
+A text that the person writes after a failure goes out at once. The feed then shows the failed text at its place, with Retry and Delete.
+
+## Domain and effects
+
+Terms. Workspace, Participant, Conversation, Channel, Message, Thread, Mention
+
+```domain
+context Communication
+agg  ReadPosition @ apps/app/src/lib/read-position.ts: ReadPositionFacts
+inv  B04I1 ReadPosition: the position never passes an unread Message that the person did not see
+inv  B04I2 ReadPosition: the position never decreases and never passes the snapshot
+inv  B04I3 ReadPosition: the first send of a text and each retry use one key, and the failed Messages keep their order
+law  L1 B04I1 no unseen Message is at or below the new position   check: prop b04-never-pass-unseen
+law  L2 B04I2 more seen Messages never give a lower position   check: prop b04-monotone-position
+law  L3 B04I3 a later text arrives first only when the earlier one had failed before the person wrote it   check: prop b04-outbox-order
+rung R4
+```
+
+## Consequences
+
+- A person who never opens a Thread keeps its replies unread, and the bar stays until they use its button.
+- A Message that passed the view between two looks stays unread. The bar takes the person back to it.
+- The access rule of the database runs for each unread Message, about 1 ms on a busy computer. The limit of 200 keeps the list short.
+- The first form of the read joined two tables. With old table statistics, PostgreSQL ran the access rule for each pair, and 180 unread Messages took 14.5 s. The new form took 0.23 s with the same data.
+- The app has no "Mark as unread", because the position can only increase.
+
+## Alternatives considered
+
+- Gaps in the sequence numbers instead of a list. Rejected because the app cannot tell its own reply from an unread one.
+- The newest visible Message as the position. Rejected because it marks replies in closed Threads as read.
+- A page that starts in the middle of the history. Rejected because it needs reads in two directions.
+- The scroll anchor of the browser. Rejected because Safari does not have it.
+- Drafts in local storage. Rejected because the text stays on a shared computer after a sign-out.
