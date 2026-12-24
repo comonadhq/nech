@@ -406,13 +406,14 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
 
   test("NC-05 metadata lines are one muted list with a machine-readable date", async () => {
     const day = '<time dateTime="2026-12-23">23 December 2026</time>';
+    const dayAfter = '<time dateTime="2026-12-24">24 December 2026</time>';
     for (const [Page, facts] of [
       [
         HitlPost,
         `<li>${day}</li><li>4-minute read</li><li><a href="/about">Alex Vakhitov</a>, Founder</li>`,
       ],
       [CompareSlack, `<li>Last checked: ${day}</li>`],
-      [Updates, `<li>Last updated: ${day}</li>`],
+      [CompareHub, `<li>Last updated: ${dayAfter}</li>`],
       [Terms, `<li>Last updated: ${day}</li>`],
     ] as const)
       expect(await serverHtml(createElement(Page))).toContain(

@@ -35,7 +35,7 @@ export const UPDATES_HUB: PublicDocument = {
       kind: "prose",
       markdown: `## Release notes and links
 
-For dated product and documentation changes, see the [Nech changelog](/changelog). For live service status and uptime monitoring, see [status.nech.ai](https://status.nech.ai).`,
+For dated product changes, see the [Nech changelog](/changelog). For live service status and uptime monitoring, see [status.nech.ai](https://status.nech.ai).`,
     },
     {
       kind: "rows",

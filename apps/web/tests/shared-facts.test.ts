@@ -62,6 +62,15 @@ describe("a fact that stands on more than one page", () => {
     );
   });
 
+  test("each text that leads to the changelog says that it has product changes only", () => {
+    expect(markdownOf("/updates")).toContain(
+      "For dated product changes, see the [Nech changelog]",
+    );
+    expect(LLMS_TXT).toContain(
+      "- [Changelog](https://nech.ai/changelog): Dated product changes.",
+    );
+  });
+
   test("a recipe counts the MCP Prompts that the server has", () => {
     expect(markdownOf("/docs/agents/custom")).toContain(
       "# List the 5 canonical MCP Prompts",
