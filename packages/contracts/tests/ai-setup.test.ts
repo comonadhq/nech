@@ -63,9 +63,10 @@ test("[control:b18-same-client-match] an earlier approval matches only the same 
     clientName: "ChatGPT",
     redirectUri: "https://chatgpt.com/connector/oauth/one",
   });
+  expect(match("ChatGPT", web.redirectUri, null, [web])).toBe("same_client");
   expect(
     match("ChatGPT", "https://chatgpt.com/connector/oauth/two", null, [web]),
-  ).toBe("same_client");
+  ).toBe("none");
   expect(
     match("ChatGPT", "https://chatgpt.com.evil.example/", null, [web]),
   ).toBe("none");
@@ -76,7 +77,18 @@ test("[control:b18-same-client-match] an earlier approval matches only the same 
       approval({ clientIdUri: uri }),
     ]),
   ).toBe("same_client");
-  expect(match("Renamed", "https://evil.example/", null)).toBe("none");
+  const otherUri = "https://evil.example/client.json";
+  for (const [current, earlier] of [
+    [otherUri, uri],
+    [null, uri],
+    [otherUri, null],
+  ] as const) {
+    expect(
+      match("Claude Code (nech)", known.redirectUri, current, [
+        approval({ clientIdUri: earlier }),
+      ]),
+    ).toBe("none");
+  }
 });
 
 test("the newest approval of the same client wins, also when it is not first", () => {

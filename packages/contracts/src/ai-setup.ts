@@ -35,7 +35,7 @@ export const AI_SETUP_QUIET_AFTER_MS = 60_000;
 interface RedirectUrl {
   readonly protocol: string;
   readonly hostname: string;
-  readonly origin: string;
+  readonly href: string;
 }
 
 declare const URL: new (input: string) => RedirectUrl;
@@ -52,14 +52,15 @@ function redirectDestination(redirectUri: string): string | null {
   if (url.protocol === "http:" && LOOPBACK_HOSTS.includes(url.hostname)) {
     return "loopback";
   }
-  if (url.protocol === "https:") return url.origin;
-  if (url.protocol === "cursor:") return redirectUri;
+  if (url.protocol === "https:" || url.protocol === "cursor:") {
+    return url.href;
+  }
   return null;
 }
 
 function isSameClient(left: AiSetupClient, right: AiSetupClient): boolean {
-  if (left.clientIdUri !== null && left.clientIdUri === right.clientIdUri) {
-    return true;
+  if (left.clientIdUri !== null || right.clientIdUri !== null) {
+    return left.clientIdUri === right.clientIdUri;
   }
   const destination = redirectDestination(left.redirectUri);
   return (

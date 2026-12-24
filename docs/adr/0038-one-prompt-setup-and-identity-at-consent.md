@@ -19,8 +19,8 @@ A client that uses Dynamic Client Registration can get a new `client_id` for eac
 The Allow page creates the identity with a name that Nech fills in. No form comes before it.
 The page preselects an existing AI only when the signed-in person approved the same client before.
 
-The same client has the same client metadata URL, or the same name and the same redirect destination.
-A redirect destination is the device of the person for a loopback address, the exact Cursor callback, or one HTTPS origin.
+A client with a metadata URL matches only an equal URL. Any other client must have the same name and the same redirect destination.
+A redirect destination is the device of the person for a loopback address, or else the full redirect address.
 The code goes to the redirect destination, so a client with a copied name and another destination gets no preselection.
 The person can always select a different AI or create a new one. The database verifies each right again.
 
