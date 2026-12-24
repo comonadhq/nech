@@ -174,7 +174,7 @@ describe("[control:public-accept] one address in two formats", () => {
     expect(PRERENDERED.size).toBe(PUBLIC_PATHS.length + 2);
   });
 
-  test("[control:public-accept] a cache learns that Accept and the headers of the router select the answer of a page", async () => {
+  test("[control:public-accept] the site config asks for a Vary header with Accept and the headers of the router on each page", async () => {
     const varyOf = async (address: string) =>
       (await throughConfig(address)).headers.get("vary");
     for (const path of PUBLIC_PATHS)

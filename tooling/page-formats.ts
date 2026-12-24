@@ -56,13 +56,17 @@ const EXPECTED: readonly Expected[] = [
   ...NOT_PAGES.flatMap((address) => inBothFormats(address, null)),
 ];
 
+const namesAccept = ({ headers }: Response) =>
+  /\baccept\b(?!-)/i.test(headers.get("vary") ?? "");
+
 const BODY_START = { html: /^<!doctype html/i, markdown: /^(?:---\n|# )/ };
 
 function problemsOf(
   { format, page }: Expected,
-  { status, headers }: Response,
+  response: Response,
   body: string | null,
 ): readonly string[] {
+  const { status, headers } = response;
   const type = headers.get("content-type") ?? "";
   const canonical = `<https://nech.ai${page}>; rel="canonical"`;
   return [
@@ -73,7 +77,7 @@ function problemsOf(
     ...(body === null || BODY_START[format].test(body)
       ? []
       : ["the body has the other format"]),
-    ...(format === "html" || /\baccept\b(?!-)/i.test(headers.get("vary") ?? "")
+    ...(format === "html" || namesAccept(response)
       ? []
       : ["Vary does not name Accept"]),
     ...(format === "html" ||
@@ -91,9 +95,11 @@ export async function checkPageFormats(
 ): Promise<{
   readonly lines: readonly string[];
   readonly problems: readonly string[];
+  readonly htmlWithoutAccept: readonly string[];
 }> {
   const lines: string[] = [];
   const problems: string[] = [];
+  const htmlWithoutAccept: string[] = [];
   for (const method of ["GET", "HEAD"])
     for (const expected of EXPECTED) {
       const { address, accept } = expected;
@@ -116,13 +122,15 @@ export async function checkPageFormats(
       lines.push(
         `${name}: ${status} ${headers.get("content-type")}, cache ${headers.get("x-vercel-cache") ?? "unknown"}, Vary ${headers.get("vary")}`,
       );
+      if (expected.format === "html" && !namesAccept(response))
+        htmlWithoutAccept.push(name);
       problems.push(
         ...problemsOf(expected, response, body).map(
           (problem) => `${name}: ${problem}`,
         ),
       );
     }
-  return { lines, problems };
+  return { lines, problems, htmlWithoutAccept };
 }
 
 if (import.meta.main) {
@@ -130,7 +138,7 @@ if (import.meta.main) {
   const [site] = positionals;
   if (site === undefined)
     throw new Error("Usage: bun tooling/page-formats.ts <address of the site>");
-  const { lines, problems } = await checkPageFormats(
+  const { lines, problems, htmlWithoutAccept } = await checkPageFormats(
     site,
     fetch,
     process.env.VERCEL_AUTOMATION_BYPASS_SECRET,
@@ -141,5 +149,9 @@ if (import.meta.main) {
       ? `${lines.length} answers have the expected status and format.`
       : `\nProblems:\n${problems.join("\n")}`,
   );
+  if (htmlWithoutAccept.length > 0)
+    console.log(
+      `${htmlWithoutAccept.length} HTML answers do not name Accept in Vary. A cache in front of the site can give this HTML to an agent.`,
+    );
   process.exitCode = problems.length === 0 ? 0 : 1;
 }
