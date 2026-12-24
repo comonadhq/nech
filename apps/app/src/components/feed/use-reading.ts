@@ -6,6 +6,7 @@ import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
 import {
   EMPTY_UNREAD,
   groupUnreadThreads,
+  isBehindListEnd,
   resolveNewLine,
   resolveReadPosition,
   resolveUnreadNotice,
@@ -31,7 +32,7 @@ export interface Reading {
   readonly seek: { readonly target: UnreadMessage } | null;
   readonly isMarking: boolean;
   readonly markError: string | null;
-  readonly isUnseen: (messageId: string) => boolean;
+  readonly isUnseen: (messageId: string, sequence: string) => boolean;
   readonly reportSeen: (messageIds: readonly string[]) => void;
   readonly reportView: (view: MessageView) => void;
   readonly goToUnread: () => void;
@@ -40,7 +41,11 @@ export interface Reading {
 
 type SaveOutcome =
   | { readonly kind: "saved" }
-  | { readonly kind: "failed"; readonly reason: string }
+  | {
+      readonly kind: "failed";
+      readonly reason: string;
+      readonly isPermanent: boolean;
+    }
   | { readonly kind: "signed-out" };
 
 async function savePosition(
@@ -74,18 +79,24 @@ async function savePosition(
       return {
         kind: "failed",
         reason: readApiError(payload, "Unable to mark as read."),
+        isPermanent:
+          response.status < 500 &&
+          response.status !== 408 &&
+          response.status !== 429,
       };
     }
     return parseMarkConversationReadResponse(payload) === undefined
       ? {
           kind: "failed",
           reason: "Received an invalid mark-read confirmation.",
+          isPermanent: false,
         }
       : { kind: "saved" };
   } catch {
     return {
       kind: "failed",
       reason: "Network error while marking conversation read.",
+      isPermanent: false,
     };
   }
 }
@@ -97,6 +108,7 @@ export function useReading({
   lastReadSequence,
   snapshotSequence,
   unread = EMPTY_UNREAD,
+  isFresh,
   onSignedOut,
 }: {
   readonly workspaceId: string;
@@ -105,6 +117,7 @@ export function useReading({
   readonly lastReadSequence: string;
   readonly snapshotSequence: string;
   readonly unread?: UnreadMessages | undefined;
+  readonly isFresh: boolean;
   readonly onSignedOut: () => void;
 }): Reading {
   const queryClient = useQueryClient();
@@ -120,8 +133,8 @@ export function useReading({
   const [seek, setSeek] = React.useState<Reading["seek"]>(null);
   const [isMarking, setIsMarking] = React.useState(false);
   const [markError, setMarkError] = React.useState<string | null>(null);
-  const [retryTick, setRetryTick] = React.useState(0);
   const savedRef = React.useRef(BigInt(lastReadSequence));
+  const hasOpenedRef = React.useRef(false);
   const signedOutRef = React.useRef(onSignedOut);
   signedOutRef.current = onSignedOut;
 
@@ -136,11 +149,18 @@ export function useReading({
     const reader =
       document.visibilityState === "hidden"
         ? "away"
-        : view.isAtEnd
+        : view.isAtEnd && hasOpenedRef.current
           ? "follows"
           : "reads";
     setNewLine((current) => resolveNewLine({ current, unseen, reader }));
-  }, [unseen, view.isAtEnd]);
+    if (isFresh) hasOpenedRef.current = true;
+  }, [isFresh, unseen, view.isAtEnd]);
+
+  const reportSeen = React.useCallback((messageIds: readonly string[]) => {
+    setSeen((known) => new Set([...known, ...messageIds]));
+  }, []);
+  const unreadRef = React.useRef(unread);
+  unreadRef.current = unread;
 
   const save = React.useCallback(
     async (sequence: string): Promise<SaveOutcome> => {
@@ -153,6 +173,12 @@ export function useReading({
       );
       switch (outcome.kind) {
         case "saved":
+          setMarkError(null);
+          reportSeen(
+            unreadRef.current.messages
+              .filter((message) => BigInt(message.sequence) <= BigInt(sequence))
+              .map((message) => message.messageId),
+          );
           await queryClient.invalidateQueries({
             queryKey: ["workspace-shell", workspaceId],
           });
@@ -170,22 +196,32 @@ export function useReading({
       }
       return outcome;
     },
-    [conversationId, queryClient, workspaceId, workspaceSlug],
+    [conversationId, queryClient, reportSeen, workspaceId, workspaceSlug],
   );
-
-  React.useEffect(() => {
-    if (wanted === null || BigInt(wanted) <= savedRef.current) return;
-    const timer = setTimeout(() => {
-      void save(wanted).then((outcome) => {
-        if (outcome.kind === "failed")
-          setTimeout(() => setRetryTick((tick) => tick + 1), RETRY_DELAY_MS);
-      });
-    }, SAVE_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [wanted, save, retryTick]);
 
   const wantedRef = React.useRef(wanted);
   wantedRef.current = wanted;
+  const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveSoon = React.useCallback(
+    (delay: number): void => {
+      if (timerRef.current !== null) return;
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null;
+        const latest = wantedRef.current;
+        if (latest === null || BigInt(latest) <= savedRef.current) return;
+        void save(latest).then((outcome) => {
+          if (outcome.kind === "failed" && !outcome.isPermanent)
+            saveSoon(RETRY_DELAY_MS);
+        });
+      }, delay);
+    },
+    [save],
+  );
+  React.useEffect(() => {
+    if (wanted !== null && BigInt(wanted) > savedRef.current)
+      saveSoon(SAVE_DELAY_MS);
+  }, [wanted, saveSoon]);
+
   React.useEffect(() => {
     const saveNow = (): void => {
       const latest = wantedRef.current;
@@ -198,13 +234,12 @@ export function useReading({
     document.addEventListener("visibilitychange", handleVisibility);
     return () => {
       document.removeEventListener("visibilitychange", handleVisibility);
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+      timerRef.current = null;
       saveNow();
     };
   }, [save]);
 
-  const reportSeen = React.useCallback((messageIds: readonly string[]) => {
-    setSeen((known) => new Set([...known, ...messageIds]));
-  }, []);
   const reportView = React.useCallback((next: MessageView) => {
     setView((known) =>
       known.isAtEnd === next.isAtEnd &&
@@ -231,7 +266,12 @@ export function useReading({
     seek,
     isMarking,
     markError,
-    isUnseen: React.useCallback((id: string) => unseenIds.has(id), [unseenIds]),
+    isUnseen: React.useCallback(
+      (id: string, sequence: string) =>
+        unseenIds.has(id) ||
+        (!seen.has(id) && isBehindListEnd(unread, sequence)),
+      [seen, unread, unseenIds],
+    ),
     reportSeen,
     reportView,
     goToUnread: () => {
@@ -248,8 +288,6 @@ export function useReading({
       void save(snapshotSequence).then((outcome) => {
         setIsMarking(false);
         if (outcome.kind === "failed") setMarkError(outcome.reason);
-        if (outcome.kind === "saved")
-          reportSeen(unread.messages.map((message) => message.messageId));
       });
     },
   };

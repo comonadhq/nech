@@ -70,6 +70,14 @@ interface WorkspaceShellClientProps {
   readonly routeKind?: WorkspaceShellRouteKind | undefined;
 }
 
+function focusFeed(): void {
+  document
+    .querySelector<HTMLElement>(
+      '[data-slot="scroll-area-viewport"]:has([data-testid="message-feed"])',
+    )
+    ?.focus({ preventScroll: true });
+}
+
 function useIsMobileViewport(): boolean {
   const [isMobile, setIsMobile] = React.useState(false);
 
@@ -245,11 +253,29 @@ export function WorkspaceShellClient({
     () => ({
       workspaceId,
       workspaceSlug,
+      participantId: view.viewer.participantId,
       conversationId: activeConvId ?? "none",
+      label: activeLabel,
+      href:
+        activeChannelSlug !== null
+          ? `/w/${encodeURIComponent(workspaceSlug)}/channels/${encodeURIComponent(activeChannelSlug)}`
+          : `/w/${encodeURIComponent(workspaceSlug)}/dm/${encodeURIComponent(activeConvId ?? "")}`,
     }),
-    [workspaceId, workspaceSlug, activeConvId],
+    [
+      workspaceId,
+      workspaceSlug,
+      view.viewer.participantId,
+      activeConvId,
+      activeLabel,
+      activeChannelSlug,
+    ],
   );
   const outbox = useOutbox(scope);
+  const isFeedShown = activeTab === "threads";
+  React.useEffect(
+    () => (isFeedShown ? memory.openChat(scope) : undefined),
+    [isFeedShown, memory, scope],
+  );
 
   const attachableArtefactsQuery = useQuery<
     readonly AttachableArtefactOption[]
@@ -284,7 +310,7 @@ export function WorkspaceShellClient({
         : filterAttachableCleanArtefacts(parsed.artefacts);
     },
   });
-  const attachableArtefacts = attachableArtefactsQuery.data ?? [];
+  const attachableArtefacts = attachableArtefactsQuery.data ?? null;
 
   React.useEffect(() => {
     if (
@@ -331,6 +357,9 @@ export function WorkspaceShellClient({
         : "0";
   const activeLastSequence =
     activeChannel?.lastSequence ?? activeDm?.lastSequence ?? "0";
+  React.useEffect(() => {
+    memory.showSentUpTo(scope, activeLastSequence);
+  }, [memory, scope, outbox, activeLastSequence]);
   const reading = useReading({
     workspaceId,
     workspaceSlug,
@@ -338,6 +367,7 @@ export function WorkspaceShellClient({
     lastReadSequence: activeLastReadSequence,
     snapshotSequence: activeLastSequence,
     unread: view.unread,
+    isFresh: shellQuery.isFetchedAfterMount,
     onSignedOut: () => {
       memory.clear();
       queryClient.clear();
@@ -453,7 +483,11 @@ export function WorkspaceShellClient({
         />
       </ScrollArea>
 
-      <UnreadNoticeBar reading={reading} onOpenThread={openThread} />
+      <UnreadNoticeBar
+        reading={reading}
+        onOpenThread={openThread}
+        onMarked={focusFeed}
+      />
 
       <ConversationComposerFooter
         scope={scope}

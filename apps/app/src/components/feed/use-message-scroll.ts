@@ -19,6 +19,8 @@ interface HeldPlace {
   readonly anchors: readonly { readonly id: string; readonly top: number }[];
   readonly lastId: string | null;
   readonly scrollTop: number;
+  readonly scrollHeight: number;
+  readonly clientHeight: number;
   readonly isAtEnd: boolean;
 }
 
@@ -95,7 +97,7 @@ export function useMessageScroll({
   onViewChange,
 }: {
   readonly isReady: boolean;
-  readonly isUnseen: (messageId: string) => boolean;
+  readonly isUnseen: (messageId: string, sequence: string) => boolean;
   readonly onSeen: (messageIds: readonly string[]) => void;
   readonly onViewChange?: ((view: MessageView) => void) | undefined;
 }): MessageScroll {
@@ -129,6 +131,8 @@ export function useMessageScroll({
       })),
       lastId: messages.at(-1)?.dataset.messageId ?? null,
       scrollTop: viewport.scrollTop,
+      scrollHeight: viewport.scrollHeight,
+      clientHeight: viewport.clientHeight,
       isAtEnd,
     };
     if (current.current.isReady)
@@ -156,7 +160,10 @@ export function useMessageScroll({
       const isCovered = isBehindLayer(viewport);
       const top = viewport.getBoundingClientRect().top;
       const unseen = messagesIn(content).filter((message) =>
-        current.current.isUnseen(message.dataset.messageId ?? ""),
+        current.current.isUnseen(
+          message.dataset.messageId ?? "",
+          message.dataset.sequence ?? "0",
+        ),
       );
       const sampled = resolveSeenSample({
         sampledBefore: candidatesRef.current,
@@ -167,7 +174,7 @@ export function useMessageScroll({
       });
       candidatesRef.current = sampled.inView;
       if (sampled.seen.length > 0) current.current.onSeen(sampled.seen);
-      if (sampled.inView.size > 0 || isCovered) {
+      if (sampled.inView.size > 0 || (isCovered && unseen.length > 0)) {
         timerRef.current = setTimeout(sample, SEEN_SAMPLE_MS);
       }
     };
@@ -219,6 +226,15 @@ export function useMessageScroll({
     const viewport = viewportOf(element);
     if (element === null || viewport === null) return;
     const handleScroll = (): void => {
+      const held = heldRef.current;
+      const hasNewSize =
+        held !== null &&
+        (held.scrollHeight !== viewport.scrollHeight ||
+          held.clientHeight !== viewport.clientHeight);
+      if (hasNewSize && current.current.isReady) {
+        hold();
+        return;
+      }
       remember();
       sampleSeen();
     };

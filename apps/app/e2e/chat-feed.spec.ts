@@ -243,7 +243,7 @@ test("[control:b04-e2e-still] new Messages do not move the text that a person re
   await alice.message("Second arrival");
   await expect(jump).toHaveText("Newest (2 new)");
   expect(Math.abs((await topOf(anchor)) - before)).toBeLessThan(2);
-  await expect(page.getByTestId("message-item")).toHaveCount(150);
+  await expect(page.getByTestId("message-item")).toHaveCount(52);
   await scrollFeed(page, -20_000);
   const oldest = page.getByTestId("message-item").first();
   const oldestId = (await oldest.getAttribute("data-message-id")) ?? "";
@@ -316,7 +316,9 @@ test("[control:b04-e2e-send-key] Enter sends, Shift+Enter adds a line, a composi
 
   await page.keyboard.type("Hello @ali");
   await expect(page.getByRole("option", { name: /@alice/ })).toBeVisible();
-  await page.keyboard.press("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
   await expect(composer).toHaveValue("Hello @alice ");
   await page.keyboard.press("Enter");
   await expect(feedOf(page).getByTestId("mention-link")).toHaveText("@alice");
@@ -437,7 +439,88 @@ test("[control:b04-e2e-lost-answer] a send that arrived without an answer gives 
   await composer.press("Enter");
   await unsent.getByRole("button", { name: "Delete" }).click();
   await expect(unsent).toHaveCount(0);
-  await expect(composer).toBeEnabled();
+  await expect(composer).toBeFocused();
+});
+
+test("[control:b04-e2e-failed-elsewhere] a send that fails after the person left shows a message that opens its Conversation", async ({
+  board,
+  page,
+}) => {
+  await board.alice.login(page);
+  const answer = Promise.withResolvers<void>();
+  await page.route("**/api/workspaces/*/messages", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await answer.promise;
+    return route.abort("failed");
+  });
+  await composerOf(page).fill("Left behind");
+  await composerOf(page).press("Enter");
+  await page.getByRole("link", { name: /^vault/i }).click();
+  await expect(composerOf(page, "Message #vault")).toBeVisible();
+  answer.resolve();
+  const notice = page.getByText("A Message to #general was not sent");
+  await expect(notice).toBeVisible();
+  await assertZeroAxeViolations(page, "failed send in another Conversation");
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page.getByTestId("unsent-message")).toContainText("Left behind");
+  await expect(notice).toHaveCount(0);
+});
+
+test("[control:b04-e2e-return] a quick return shows the New line above what arrived, and a visit to another tab returns to the newest Message", async ({
+  board,
+  page,
+}) => {
+  const { alice, bob, sql, general, id } = board;
+  await sql`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+    values (${id}, ${board.vault}, ${bob.id}, 'member')`;
+  await seedMessages(board, alice, bob, notes(1, 30));
+  await bob.login(page);
+  await waitForPlace(page);
+  await page.getByTestId("jump-to-newest").click();
+  await page.getByTestId("mark-read-button").click();
+  await expect.poll(() => readPosition(board, bob)).toBe(30);
+  await expect(page.getByTestId("unread-notice")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Knowledge" }).click();
+  await expect(feedOf(page)).toHaveCount(0);
+  await page.getByRole("tab", { name: "Threads" }).click();
+  await waitForPlace(page);
+  await expect(inFeed(page, "Board note 30")).toBeInViewport();
+  await page.getByRole("link", { name: /^vault/i }).click();
+  await expect(composerOf(page, "Message #vault")).toBeVisible();
+  await alice.message("While away one", general);
+  await alice.message("While away two", general);
+  await page.getByRole("link", { name: /^general/i }).click();
+  await expect(inFeed(page, "While away two")).toBeInViewport();
+  const line = page.getByTestId("feed-new-line");
+  await expect(line).toHaveCount(1);
+  await expect
+    .poll(
+      async () =>
+        (await topOf(line)) - (await topOf(inFeed(page, "While away one"))),
+    )
+    .toBeLessThan(0);
+  expect(await topOf(line)).toBeGreaterThan(
+    await topOf(inFeed(page, "Board note 30")),
+  );
+});
+
+test("[control:b04-e2e-seek-again] after a page that did not load, the bar still goes to the first unread Message", async ({
+  board,
+  page,
+}) => {
+  const { alice, bob } = board;
+  await seedMessages(board, alice, bob, notes(1, 140));
+  let isBroken = true;
+  await page.route("**/api/workspaces/*/messages?*", (route) =>
+    isBroken ? route.abort("failed") : route.continue(),
+  );
+  await bob.login(page);
+  await waitForPlace(page);
+  const notice = page.getByTestId("unread-notice");
+  await expect(notice).toContainText("90 unread Messages are above");
+  isBroken = false;
+  await notice.getByRole("button", { name: "Go to the first" }).click();
+  await expect(inFeed(page, "Board note 1")).toBeInViewport();
 });
 
 test("[control:b04-e2e-drafts] a draft and a failed text stay in their Conversation, also after a change of Workspace", async ({
@@ -530,6 +613,72 @@ test.describe("on a phone", () => {
       ),
     ).toBe(true);
   });
+});
+
+test("[control:b04-e2e-many-files] with 50 files on a small phone, the list scrolls and the field and Send stay in view", async ({
+  board,
+  page,
+}) => {
+  await page.route("**/api/workspaces/*/artefacts?*", (route) =>
+    route.fulfill({
+      json: {
+        hasMore: false,
+        nextCursor: null,
+        artefacts: Array.from({ length: 50 }, (_, index) => {
+          const facts = {
+            revokedAt: null,
+            revokedByParticipantId: null,
+            revokeReason: null,
+            createdAt: "2026-12-24T10:00:00.000Z",
+            updatedAt: "2026-12-24T10:00:00.000Z",
+          };
+          const artefactId = randomUUID();
+          return {
+            ...facts,
+            id: artefactId,
+            conversationId: board.general,
+            requestId: null,
+            sourceMessageId: null,
+            title: `Report ${index}`,
+            description: null,
+            latestVersionNumber: 1,
+            createdByParticipantId: board.alice.id,
+            isRestricted: false,
+            latestVersion: {
+              ...facts,
+              id: randomUUID(),
+              artefactId,
+              versionNumber: 1,
+              filename: `quarterly-report-${index}.txt`,
+              declaredMimeType: "text/plain",
+              detectedMimeType: "text/plain",
+              sizeBytes: 10,
+              sha256: "0".repeat(64),
+              scanStatus: "clean",
+              scanEngine: null,
+              scanVerdict: null,
+              scannedAt: null,
+              uploadedByParticipantId: board.alice.id,
+            },
+          };
+        }),
+      },
+    }),
+  );
+  await board.bob.login(page);
+  await page.setViewportSize({ width: 390, height: 430 });
+  await page.getByRole("button", { name: "Attach files" }).click();
+  await expect(page.getByTestId("attach-artefact-chip")).toHaveCount(50);
+  await expect(composerOf(page)).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole("button", { name: "Send message" }),
+  ).toBeInViewport({ ratio: 1 });
+  await page.getByTestId("attach-artefact-chip").last().click();
+  await expect(page.getByTestId("attach-artefact-chip").last()).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await assertZeroAxeViolations(page, "50 files on a small phone");
 });
 
 for (const theme of ["light", "dark"] as const) {

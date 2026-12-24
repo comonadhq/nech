@@ -6,7 +6,6 @@ import {
   createFeedHistoryController,
   emptyFeedHistory,
   mergePaginatedItems,
-  needsFeedHistorySync,
   resolveFeedHistoryCursor,
   type FeedHistoryViewState,
 } from "../../lib/list-sync";
@@ -36,24 +35,18 @@ export function useFeedHistory({
   workspaceSlug,
   view,
   refreshTick,
+  isSeeking,
+  isAtEnd,
 }: {
   readonly workspaceSlug: string;
   readonly view: WorkspaceShellView;
   readonly refreshTick: number | undefined;
+  readonly isSeeking: boolean;
+  readonly isAtEnd: boolean;
 }): FeedHistory {
   const conversation = activeConversationIdOf(view) ?? "";
   const headCursorRef = React.useRef<string | null>(view.nextBeforeSequence);
   headCursorRef.current = view.nextBeforeSequence;
-  const refreshTickRef = React.useRef<number>(refreshTick ?? 0);
-  refreshTickRef.current = refreshTick ?? 0;
-  const lastRefreshRef = React.useRef<{
-    headCursor: string | null;
-    refreshTick: number;
-  }>({
-    headCursor: view.nextBeforeSequence,
-    refreshTick: refreshTick ?? 0,
-  });
-
   const fetchHistoryPage = React.useCallback(
     async (
       targetConversation: string,
@@ -122,20 +115,12 @@ export function useFeedHistory({
   );
 
   const mountedConversationRef = React.useRef(conversation);
-  const lastAutoAnchorSyncRef = React.useRef<{
-    head: string | null;
-    anchor: string | null;
-    pages: number;
-  } | null>(null);
+  const hasPersonLoadedRef = React.useRef(false);
   React.useEffect(() => {
     if (mountedConversationRef.current !== conversation) {
       mountedConversationRef.current = conversation;
+      hasPersonLoadedRef.current = false;
       controller.reset(conversation);
-      lastAutoAnchorSyncRef.current = null;
-      lastRefreshRef.current = {
-        headCursor: headCursorRef.current,
-        refreshTick: refreshTickRef.current,
-      };
     }
     return () => controller.cancel();
   }, [controller, conversation]);
@@ -144,16 +129,14 @@ export function useFeedHistory({
   const [leftHead, setLeftHead] = React.useState<
     readonly WebConversationMessage[]
   >([]);
+  const [gapCount, setGapCount] = React.useState(0);
   if (head !== view.messages) {
     const kept = new Set(view.messages.map((message) => message.id));
+    const left = head.filter((message) => !kept.has(message.id));
     setHead(view.messages);
-    setLeftHead(
-      mergePaginatedItems(
-        leftHead,
-        head.filter((message) => !kept.has(message.id)),
-        (item) => item.id,
-      ),
-    );
+    setLeftHead(mergePaginatedItems(leftHead, left, (item) => item.id));
+    if (left.length > 0 && left.length === head.length)
+      setGapCount(gapCount + 1);
   }
   const { history, loading, error } = feedState;
   const older = history.conversationId === conversation ? history.items : [];
@@ -161,64 +144,48 @@ export function useFeedHistory({
     older.some((item) => item.id === message.id),
   );
   if (leftHead.length > 0 && hasLeftHeadLoaded) setLeftHead([]);
-  const oldestLeftId = leftHead[0]?.id;
+  const oldestLeftIdRef = React.useRef<string | undefined>(undefined);
+  oldestLeftIdRef.current = leftHead[0]?.id;
 
-  React.useEffect(() => {
-    if (oldestLeftId === undefined) return;
-    void controller.sync(conversation, headCursorRef.current, oldestLeftId);
-  }, [controller, conversation, oldestLeftId]);
-
-  React.useEffect(() => {
-    const nextTick = refreshTick ?? 0;
-    const prev = lastRefreshRef.current;
-    lastRefreshRef.current = {
-      headCursor: view.nextBeforeSequence,
-      refreshTick: nextTick,
-    };
-    const refreshChanged =
-      prev.headCursor !== view.nextBeforeSequence ||
-      prev.refreshTick !== nextTick;
-    const anchorDrifted = needsFeedHistorySync(
-      feedState.history,
-      conversation,
-      view.nextBeforeSequence,
-    );
-    if (!refreshChanged && !anchorDrifted) {
+  const isSeekingRef = React.useRef(isSeeking);
+  isSeekingRef.current = isSeeking;
+  const isSyncDueRef = React.useRef(false);
+  const syncHistory = React.useCallback(async (): Promise<void> => {
+    if (isSeekingRef.current) {
+      isSyncDueRef.current = true;
       return;
     }
-    if (!refreshChanged && anchorDrifted) {
-      const attempt = lastAutoAnchorSyncRef.current;
-      if (
-        attempt !== null &&
-        attempt.head === view.nextBeforeSequence &&
-        attempt.anchor === feedState.history.anchorHeadCursor &&
-        attempt.pages === feedState.history.pagesLoaded
-      ) {
-        return;
-      }
-      lastAutoAnchorSyncRef.current = {
-        head: view.nextBeforeSequence,
-        anchor: feedState.history.anchorHeadCursor,
-        pages: feedState.history.pagesLoaded,
-      };
-    } else {
-      lastAutoAnchorSyncRef.current = null;
-    }
-    void controller.sync(conversation, view.nextBeforeSequence);
-  }, [
-    controller,
-    conversation,
-    view.nextBeforeSequence,
-    refreshTick,
-    feedState.history,
-  ]);
-
-  const refreshLoadedHistory = React.useCallback(async () => {
-    await controller.sync(conversation, headCursorRef.current);
+    isSyncDueRef.current = false;
+    await controller.sync(
+      conversation,
+      headCursorRef.current,
+      oldestLeftIdRef.current,
+    );
   }, [controller, conversation]);
 
-  useWorkspaceEvent(["shell"], () => {
-    void refreshLoadedHistory();
+  React.useEffect(() => {
+    if (!isSeeking && isSyncDueRef.current) void syncHistory();
+  }, [isSeeking, syncHistory]);
+
+  const syncedForRef = React.useRef({ refreshTick, gapCount });
+  React.useEffect(() => {
+    const synced = syncedForRef.current;
+    if (synced.refreshTick === refreshTick && synced.gapCount === gapCount)
+      return;
+    syncedForRef.current = { refreshTick, gapCount };
+    void syncHistory();
+  }, [refreshTick, gapCount, syncHistory]);
+
+  const hasKeptOlder = leftHead.length > 0 || history.pagesLoaded > 0;
+  React.useEffect(() => {
+    if (!isAtEnd || isSeeking || !hasKeptOlder || hasPersonLoadedRef.current)
+      return;
+    setLeftHead([]);
+    controller.reset(conversation);
+  }, [controller, conversation, hasKeptOlder, isAtEnd, isSeeking]);
+
+  useWorkspaceEvent(["history"], () => void syncHistory(), {
+    conversationId: conversation,
   });
 
   const cursor = resolveFeedHistoryCursor(
@@ -234,6 +201,7 @@ export function useFeedHistory({
     ),
   );
   const loadOlder = React.useCallback((): void => {
+    hasPersonLoadedRef.current = true;
     void controller.loadOlder(conversation, headCursorRef.current);
   }, [controller, conversation]);
 
@@ -244,6 +212,6 @@ export function useFeedHistory({
     loading,
     error,
     loadOlder,
-    refresh: refreshLoadedHistory,
+    refresh: syncHistory,
   };
 }

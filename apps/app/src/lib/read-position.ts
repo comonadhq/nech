@@ -62,6 +62,18 @@ export function resolveReadPosition(facts: ReadPositionFacts): ReadPosition {
     : { kind: "stay" };
 }
 
+export function isBehindListEnd(
+  unread: UnreadMessages,
+  sequence: string,
+): boolean {
+  const last = unread.messages.at(-1);
+  return (
+    unread.hasMore &&
+    last !== undefined &&
+    BigInt(sequence) > BigInt(last.sequence)
+  );
+}
+
 export function resolveSeenSample(sample: {
   readonly sampledBefore: ReadonlySet<string>;
   readonly inView: readonly string[];

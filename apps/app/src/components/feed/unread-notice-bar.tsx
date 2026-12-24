@@ -1,8 +1,8 @@
 "use client";
 
-import { Button } from "@nech/ui";
+import { Alert, Button } from "@nech/ui";
 import { CheckCheck } from "lucide-react";
-import type * as React from "react";
+import * as React from "react";
 import type { Reading } from "./use-reading";
 
 function describeNotice(notice: Reading["notice"]): string | null {
@@ -23,21 +23,35 @@ function describeNotice(notice: Reading["notice"]): string | null {
 export function UnreadNoticeBar({
   reading,
   onOpenThread,
+  onMarked,
 }: {
   readonly reading: Reading;
   readonly onOpenThread: (rootMessageId: string) => void;
+  readonly onMarked: () => void;
 }): React.JSX.Element | null {
   const { notice, isMarking, markError } = reading;
   const text = describeNotice(notice);
+  const hasMarkedRef = React.useRef(false);
+  React.useEffect(() => {
+    if (text !== null || !hasMarkedRef.current) return;
+    hasMarkedRef.current = false;
+    if (document.activeElement === document.body) onMarked();
+  }, [onMarked, text]);
   if (text === null) return null;
   return (
     <div
       data-testid="unread-notice"
       className="flex flex-wrap items-center gap-2 border-t border-edge bg-surface-subtle px-4 py-1.5 sm:px-6"
     >
-      <p className="min-w-0 flex-1 text-xs text-ink-secondary">
-        {markError ?? text}
-      </p>
+      <p className="min-w-0 flex-1 text-xs text-ink-secondary">{text}</p>
+      {markError !== null ? (
+        <Alert
+          tone="danger"
+          className="border-0 bg-transparent p-0 text-xs font-medium"
+        >
+          {markError}
+        </Alert>
+      ) : null}
       <Button
         type="button"
         size="sm"
@@ -56,7 +70,10 @@ export function UnreadNoticeBar({
         variant="ghost"
         data-testid="mark-read-button"
         disabled={isMarking}
-        onClick={reading.markAllRead}
+        onClick={() => {
+          hasMarkedRef.current = true;
+          reading.markAllRead();
+        }}
       >
         <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
         <span>{isMarking ? "Marking..." : "Mark all as read"}</span>

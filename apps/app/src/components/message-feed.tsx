@@ -9,7 +9,12 @@ import {
   placeUnsent,
   useClientTimeContext,
 } from "../lib/message-feed-model";
-import { countRetried, EMPTY_OUTBOX, type Outbox } from "../lib/outbox";
+import {
+  countRetried,
+  EMPTY_OUTBOX,
+  nextFailedKey,
+  type Outbox,
+} from "../lib/outbox";
 import { isInFeed, type UnreadMessage } from "../lib/read-position";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import { ArtefactAttachmentPicker } from "./feed/artefact-attachment-picker";
@@ -19,7 +24,8 @@ import { UnsentMessage } from "./feed/unsent-message";
 import { useFeedHistory } from "./feed/use-feed-history";
 import { useMessageScroll } from "./feed/use-message-scroll";
 import type { Reading } from "./feed/use-reading";
-import type { ActiveMemberOption } from "./message-composer";
+import { useIsTouchScreen } from "./feed/use-touch-screen";
+import { COMPOSER_INPUT_ID, type ActiveMemberOption } from "./message-composer";
 
 export { ArtefactAttachmentPicker, MessageCard };
 
@@ -31,6 +37,7 @@ type FeedPlace =
       readonly kind: "seeking";
       readonly target: UnreadMessage | null;
       readonly pageLimit: number;
+      readonly hasAskedForPage: boolean;
     };
 
 export interface MessageFeedProps {
@@ -64,7 +71,19 @@ export function MessageFeed({
   onRetryUnsent,
   onDeleteUnsent,
 }: MessageFeedProps): React.JSX.Element {
-  const history = useFeedHistory({ workspaceSlug, view, refreshTick });
+  const [place, setPlace] = React.useState<FeedPlace>(() => ({
+    kind: "seeking",
+    target: reading.unseen.find(isInFeed) ?? null,
+    pageLimit: MAX_SEEK_PAGES,
+    hasAskedForPage: false,
+  }));
+  const history = useFeedHistory({
+    workspaceSlug,
+    view,
+    refreshTick,
+    isSeeking: place.kind === "seeking",
+    isAtEnd: reading.view.isAtEnd,
+  });
   const { messages: orderedMessages, loading, error, loadOlder } = history;
   const { refresh } = history;
   const handleMutated = React.useCallback(async () => {
@@ -78,11 +97,6 @@ export function MessageFeed({
       ? `${view.messages.length}:${latestViewMessage.id}:${latestViewMessage.postedAt}`
       : "empty";
   const timeContext = useClientTimeContext(timeRefreshKey);
-  const [place, setPlace] = React.useState<FeedPlace>(() => ({
-    kind: "seeking",
-    target: reading.newLine,
-    pageLimit: MAX_SEEK_PAGES,
-  }));
   const [seek, setSeek] = React.useState(reading.seek);
   if (seek !== reading.seek) {
     setSeek(reading.seek);
@@ -91,6 +105,7 @@ export function MessageFeed({
         kind: "seeking",
         target: reading.seek.target,
         pageLimit: history.pagesLoaded + MAX_SEEK_PAGES,
+        hasAskedForPage: false,
       });
     }
   }
@@ -108,11 +123,17 @@ export function MessageFeed({
     oldest !== undefined &&
     BigInt(oldest.sequence) > BigInt(place.target.sequence) &&
     history.hasOlder &&
-    error === "" &&
+    (error === "" || !place.hasAskedForPage) &&
     history.pagesLoaded < place.pageLimit;
 
   React.useEffect(() => {
-    if (mustLoadOlder && !loading) loadOlder();
+    if (!mustLoadOlder || loading) return;
+    setPlace((current) =>
+      current.kind === "seeking"
+        ? { ...current, hasAskedForPage: true }
+        : current,
+    );
+    loadOlder();
   }, [loadOlder, loading, mustLoadOlder]);
 
   React.useLayoutEffect(() => {
@@ -135,6 +156,21 @@ export function MessageFeed({
     if (outbox.length > writtenCount.current) showEnd();
     writtenCount.current = outbox.length;
   }, [outbox.length, showEnd]);
+
+  const isTouch = useIsTouchScreen();
+  const keepFocus = (unsentKey: string | null): void => {
+    requestAnimationFrame(() => {
+      const nextButton =
+        unsentKey === null
+          ? null
+          : document.querySelector<HTMLElement>(
+              `[data-unsent-key="${CSS.escape(unsentKey)}"] button`,
+            );
+      if (nextButton !== null) nextButton.focus();
+      else if (isTouch) focusView();
+      else document.getElementById(COMPOSER_INPUT_ID)?.focus();
+    });
+  };
 
   if (orderedMessages.length === 0 && outbox.length === 0) {
     return (
@@ -231,8 +267,14 @@ export function MessageFeed({
                   key={key}
                   entry={row.entry}
                   retriedCount={countRetried(outbox, key)}
-                  onRetry={() => onRetryUnsent?.(key)}
-                  onDelete={() => onDeleteUnsent?.(key)}
+                  onRetry={() => {
+                    onRetryUnsent?.(key);
+                    keepFocus(null);
+                  }}
+                  onDelete={() => {
+                    onDeleteUnsent?.(key);
+                    keepFocus(nextFailedKey(outbox, key));
+                  }}
                 />
               );
             }
