@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { fixture } from "../../../packages/db/tests/b17-schema-counts.test";
+import { createAppRouter, listProjectedDoors } from "../src/router";
+import { buildOpenApiDocument } from "../src/openapi";
 import { complianceApi } from "./b23-doors.test";
 import { field, record } from "./support/agent-access";
 
@@ -86,3 +88,30 @@ test("[control:export-admin-keeps-activity] an admin still reads Audit Events an
       await api.runtime.dispose();
     }
   }));
+
+test("[control:export-owner-documented] the API document names only the owner for each door that refuses an admin", () => {
+  const ownerDoors = Object.values(
+    buildOpenApiDocument(listProjectedDoors(createAppRouter())).paths,
+  )
+    .flatMap((path) => Object.values(record(path)))
+    .map(record)
+    .filter((door) => JSON.stringify(door["x-nech-roles"]) === '["owner"]');
+  expect(
+    ownerDoors
+      .map((door) => [
+        door.operationId,
+        record(record(door.responses)["403"]).description,
+      ])
+      .sort(),
+  ).toEqual(
+    [
+      "exports.create",
+      "exports.download",
+      "exports.get",
+      "exports.list",
+      "workspaces.cancelDeletion",
+      "workspaces.rename",
+      "workspaces.requestDeletion",
+    ].map((id) => [id, "Workspace owner required"]),
+  );
+});
