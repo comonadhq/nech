@@ -44,3 +44,4 @@
 | [0040](./0040-one-prompt-setup-and-identity-at-consent.md)                             | The Allow page creates an identity or reuses the one that the same person allowed before                      | Accepted |
 | [0041](./0041-home-shows-one-row-for-each-task-of-an-ai.md)                            | Home is the first screen and shows one row for each task of an AI                                             | Accepted |
 | [0042](./0042-ai-to-ai-shows-both-sides-and-the-live-state.md)                         | AI to AI names both sides and shows the state that the database has now                                       | Accepted |
+| [0044](./0044-only-the-agent-owner-gives-access-to-an-ai.md)                           | Only the Agent Owner gives access to an AI                                                                    | Accepted |
