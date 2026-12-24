@@ -91,7 +91,7 @@ export function ConnectClientChoice({
         <ClientPanel
           client="app"
           title="Open this link in the ChatGPT desktop app"
-          text="Open the link in the browser of the app and join there. The assistant then uses the tools of the page, and you confirm each message. In another app, use Browser or Harness."
+          text="Open the link in the browser of the app and join there. The assistant then uses the tools of the page, and you confirm each message. A new chat replaces the guest chat of that browser. In another app, use Browser or Harness."
         >
           <CopyCodeBlock
             label="Link for the app"
@@ -123,12 +123,14 @@ export function ConnectClientChoice({
           error={state.error}
           onJoin={(details) => state.join("token", details)}
         />
-        <CopyCodeBlock
-          label="Join with the Nech CLI"
-          testId="connect-cli-command"
-          className="my-0"
-          code={`printf '%s\\n' '${link}' | nech connect redeem --url-stdin --display-name 'Guest AI' --external-identifier 'guest-${state.joinKey}'`}
-        />
+        {linkUrl === null ? null : (
+          <CopyCodeBlock
+            label="Join with the Nech CLI"
+            testId="connect-cli-command"
+            className="my-0"
+            code={`printf '%s\\n' '${linkUrl}' | nech connect redeem --url-stdin --display-name 'Guest AI' --external-identifier 'guest-${state.joinKey}'`}
+          />
+        )}
       </ClientPanel>
     </Tabs>
   );

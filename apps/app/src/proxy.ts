@@ -124,7 +124,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
         const destination =
           route.kind === "page"
             ? CONNECT_PAGE_PATH
-            : "/api" + CONNECT_PAGE_PATH + "/" + route.kind;
+            : "/api" + CONNECT_PAGE_PATH + "/manifest";
         return NextResponse.rewrite(new URL(destination, request.url), {
           headers,
           request: { headers: forwarded },

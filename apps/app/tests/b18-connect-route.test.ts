@@ -43,7 +43,7 @@ test("[control:b18-connect-negotiation] classify 60 requests and keep the token 
     [path, null, "page"],
     [path, "*/*", "page"],
     [path, "application/*", "page"],
-    [path, "application/json;q=0", "manifest"],
+    [path, "application/json;q=0", "page"],
     [path, "text/html, Application/JSON ; q=0.5", "manifest"],
     [path, "text/plain", "guide"],
     [path, "text/markdown, text/html, */*", "guide"],
@@ -92,7 +92,7 @@ test("[control:b18-connect-negotiation] classify 60 requests and keep the token 
           origin +
             {
               page: "/connect/_",
-              guide: "/api/connect/_/guide",
+              guide: "/api/connect/_/manifest",
               manifest: "/api/connect/_/manifest",
             }[expected],
         );

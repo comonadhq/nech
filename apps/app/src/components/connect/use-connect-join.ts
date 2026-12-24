@@ -45,7 +45,6 @@ function connectSegment(): string | undefined {
 export function useConnectJoin(manifest: ConnectPageManifest) {
   const router = useRouter();
   const queryClient = useOptionalQueryClient();
-  const isWebView = manifest.accessMode === "web_view";
   const [joinKey] = React.useState(() => crypto.randomUUID());
   const sending = React.useRef(false);
   const pendingRef = React.useRef<PendingJoin | null>(null);
@@ -65,10 +64,7 @@ export function useConnectJoin(manifest: ConnectPageManifest) {
         const response = await redeemConnectInvitation(
           pending.segment,
           pending.input,
-          {
-            guestSession: isWebView,
-            includeApiToken: !isWebView || pending.result === "token",
-          },
+          pending.result === "chat",
         );
         if (!response.ok) return { ok: false as const, error: response.error };
         const joined = response.data;

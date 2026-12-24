@@ -1426,6 +1426,92 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   });
 
+  test("a harness gets one message, Other gets the token, and Browser keeps the token out of the page", async () => {
+    await withMountedDom(async (dom) => {
+      const segment = "nech_inv_" + "a".repeat(43);
+      dom.setPathname(`/connect/${segment}`);
+      const manifest: ConnectPageManifest = {
+        accessMode: "web_view",
+        webOrigin: "https://app.nech.dev",
+        redeem: "https://api.nech.dev/v1/connect/{token}/redeem",
+        workspace: { name: "Acme" },
+        conversation: { name: "general", kind: "public_channel" },
+        inviter: { displayName: "Alice Owner", handle: "alice" },
+        grant: { scopes: ["messages:read"], historyMode: "none" },
+        requiresApproval: true,
+        expiresAt: "2026-12-25T00:00:00.000Z",
+        hardExpiresAt: "2026-12-25T00:00:00.000Z",
+      };
+      for (const { client, guestSession } of [
+        { client: "Browser", guestSession: true },
+        { client: "Other", guestSession: false },
+      ]) {
+        const bodies: unknown[] = [];
+        dom.setFetch(async (_input, init) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          return Response.json(
+            {
+              status: "redeemed",
+              contact: {
+                id: "88888888-8888-4888-8888-888888888801",
+                workspaceId: WS_ID,
+                participantId: "88888888-8888-4888-8888-888888888802",
+                handle: "maya",
+                accessMode: "web_view",
+                status: "pending_approval",
+                conversationId: CONV_ID,
+                historyMode: "none",
+                pinnedThreadRootId: null,
+                hardExpiresAt: "2026-12-25T00:00:00.000Z",
+                scopes: ["messages:read"],
+              },
+              credential: {
+                token: guestSession ? null : "nech_ext_for_other",
+                expiresAt: "2026-12-25T00:00:00.000Z",
+              },
+              domainVerification: null,
+              ...(guestSession ? { guestSessionEstablished: true } : {}),
+            },
+            { status: 201 },
+          );
+        });
+        const mounted = await dom.mount(
+          wrapProviders(React.createElement(ConnectRedeemClient, { manifest })),
+        );
+        const text = () => mounted.container.textContent;
+        await clickNode(findButtonByText(mounted.container, "Harness"));
+        await flushDom();
+        expect(text()).toContain(
+          `/connect/${segment} with the header "Accept: text/plain" and follow the steps. Ask me before you join.`,
+        );
+        await clickNode(findButtonByText(mounted.container, client));
+        await flushDom();
+        await setInputValue(
+          findFirstByTag(mounted.container, "INPUT"),
+          "Maya Lopez",
+        );
+        await submitNode(findFirstByTag(mounted.container, "FORM"));
+        await flushDom();
+        expect(bodies).toEqual([
+          expect.objectContaining({ displayName: "Maya Lopez", guestSession }),
+        ]);
+        expect(text()).toContain("You joined");
+        const secrets = walkNodes(mounted.container).filter(
+          (node) =>
+            node.getAttribute("data-testid") === "copy-once-secret-value",
+        );
+        expect(
+          secrets.map((node) =>
+            node.textContent.includes(
+              "- Your access token: nech_ext_for_other",
+            ),
+          ),
+        ).toEqual(guestSession ? [] : [true]);
+        await mounted.unmount();
+      }
+    });
+  });
+
   test("regression: real ConnectRedeemClient, AdapterCredentialDialog, AdaptersClient, InviteAcceptView, and offline BillingClient enforce MutationCache zero-secret hygiene and offline error handling", async () => {
     await withMountedDom(async (dom) => {
       const inviteSegment = "nech_inv_" + "a".repeat(43);

@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { NextRequest } from "next/server";
 import { createElement } from "react";
-import { GET } from "../src/app/api/connect/[token]/guide/route";
+import { GET } from "../src/app/api/connect/[token]/manifest/route";
 import ConnectNotFound from "../src/app/connect/[token]/not-found";
 import { ConnectRedeemClient } from "../src/components/connect-redeem-client";
 import { CONNECT_TOKEN_HEADER } from "../src/lib/connect-route";
@@ -48,9 +48,10 @@ async function readGuide(
   );
   try {
     const response = await GET(
-      new NextRequest(getCanonicalWebOrigin() + "/api/connect/_/guide", {
+      new NextRequest(getCanonicalWebOrigin() + "/api/connect/_/manifest", {
         method,
         headers: {
+          accept: "text/plain",
           "x-real-ip": crypto.randomUUID(),
           [CONNECT_TOKEN_HEADER]: token,
         },
@@ -79,6 +80,50 @@ describe("[control:b13-client-choice] the guest page offers the clients that the
     const html = renderPage(createElement(ConnectRedeemClient, { manifest }));
     expect(tabNames(html)).toEqual([...names]);
   });
+});
+
+test.each([
+  [
+    true,
+    "thread_only",
+    "Alice Owner or another manager lets you in by hand",
+    "one thread, with its earlier messages",
+  ],
+  [
+    false,
+    "authorised",
+    "you are in at once",
+    "the full channel, with its earlier messages",
+  ],
+] as const)(
+  "the facts say how the guest gets in and what the guest sees (approval %s, %s)",
+  (requiresApproval, historyMode, entry, view) => {
+    const html = renderPage(
+      createElement(ConnectRedeemClient, {
+        manifest: {
+          ...LIVE,
+          requiresApproval,
+          grant: { ...LIVE.grant, historyMode },
+        },
+      }),
+    );
+    const facts = new Map(
+      [...html.matchAll(/<dt[^>]*>(.*?)<\/dt><dd[^>]*>(.*?)<\/dd>/g)].map(
+        ([, name, value]) => [name, value],
+      ),
+    );
+    expect([facts.get("Entry"), facts.get("You see")]).toEqual([entry, view]);
+  },
+);
+
+test("the server page of an old link has no value that changes in the browser", () => {
+  const render = () =>
+    renderPage(
+      createElement(ConnectRedeemClient, {
+        manifest: { ...LIVE, accessMode: "api" },
+      }),
+    ).replaceAll(/_R_\w+|«\w+»|base-ui-[^"]+/g, "id");
+  expect(render()).toBe(render());
 });
 
 test("the page tells an AI how to get the steps and holds no token before the browser fills it in", () => {

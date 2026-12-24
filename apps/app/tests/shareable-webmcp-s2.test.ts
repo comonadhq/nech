@@ -611,16 +611,16 @@ describe("shareable-webmcp-links S2", () => {
             { status: 201 },
           ),
       ];
-      const redeemWithOptInRes = await redeemPost(
+      const redeemForTokenRes = await redeemPost(
         new NextRequest(`${ORIGIN}/api/connect/${INVITE_TOKEN}/redeem`, {
           method: "POST",
           headers: {
             origin: ORIGIN,
-            "x-real-ip": "guest-redeem-opt-in",
+            "x-real-ip": "guest-redeem-for-token",
             "content-type": "application/json",
           },
           body: JSON.stringify({
-            includeApiToken: true,
+            guestSession: false,
             idempotencyKey: "11111111-1111-4111-8111-111111111112",
             displayName: "Partner Agent",
             externalIdentifier: "partner@example.test",
@@ -628,14 +628,12 @@ describe("shareable-webmcp-links S2", () => {
         }),
         { params: Promise.resolve({ token: INVITE_TOKEN }) },
       );
-      expect(redeemWithOptInRes.status).toBe(201);
-      expect(redeemWithOptInRes.headers.get("set-cookie")).toContain(
-        "HttpOnly",
-      );
-      expect(await redeemWithOptInRes.json()).toMatchObject({
-        guestSessionEstablished: true,
-        credential: { token: TOKEN },
-      });
+      expect(redeemForTokenRes.status).toBe(201);
+      assertSixPrivacyHeaders(redeemForTokenRes);
+      expect(redeemForTokenRes.headers.get("set-cookie")).toBeNull();
+      const forTokenBody: unknown = await redeemForTokenRes.json();
+      expect(forTokenBody).toMatchObject({ credential: { token: TOKEN } });
+      expect(forTokenBody).not.toHaveProperty("guestSessionEstablished");
 
       calls.length = 0;
       nextHandlers = [
@@ -2627,7 +2625,7 @@ describe("shareable-webmcp-links S2", () => {
           displayName: "Guest B",
           externalIdentifier: "guest-b@example.test",
         },
-        { guestSession: true },
+        true,
       );
       await Promise.resolve();
       await Promise.resolve();
@@ -2718,7 +2716,7 @@ describe("shareable-webmcp-links S2", () => {
           displayName: "Guest B",
           externalIdentifier: "guest-b@example.test",
         },
-        { guestSession: true },
+        true,
       );
       await Promise.resolve();
       await Promise.resolve();

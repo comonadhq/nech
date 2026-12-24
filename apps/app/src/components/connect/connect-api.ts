@@ -6,11 +6,6 @@ import { parseRedemption } from "../../lib/contacts-model";
 import { withGuestCookieLock } from "../../lib/guest-cookie-lock";
 import { isRecord, readApiError, readJsonSafe } from "../../lib/shared";
 
-export interface ConnectRedeemRequestOptions {
-  readonly guestSession?: boolean | undefined;
-  readonly includeApiToken?: boolean | undefined;
-}
-
 export type ConnectRedeemData =
   | (RedeemInvitationResponseDto & {
       readonly guestSessionEstablished?: boolean | undefined;
@@ -81,15 +76,10 @@ function parseConnectRedeemData(raw: unknown): ConnectRedeemData | undefined {
 export function redeemConnectInvitation(
   segment: string,
   input: RedeemInvitationInputDto,
-  options?: ConnectRedeemRequestOptions,
+  guestSession: boolean,
 ): Promise<ConnectRedeemOutcome> {
   return withGuestCookieLock(async () => {
     try {
-      const payload: Record<string, unknown> = {
-        ...input,
-        ...(options?.guestSession ? { guestSession: true } : {}),
-        ...(options?.includeApiToken ? { includeApiToken: true } : {}),
-      };
       const response = await fetch(
         "/api/connect/" + encodeURIComponent(segment) + "/redeem",
         {
@@ -98,7 +88,7 @@ export function redeemConnectInvitation(
             "content-type": "application/json",
             accept: "application/json",
           },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({ ...input, guestSession }),
         },
       );
       const raw = await readJsonSafe(response);
