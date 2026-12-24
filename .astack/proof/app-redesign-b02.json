@@ -1,14 +1,14 @@
 {
   "version": 1,
   "change": "app-redesign-b02",
-  "base": "1d15d4fcf8e09c41904414e1649607574291e1d4",
+  "base": "4533f6938e0653ec2ff200762a75d6520b2bf3c1",
   "scope": [
     {
       "path": ".astack/app-redesign-b02-links.json",
       "obligation": "REPORT-GROUP-01"
     },
     {
-      "path": ".astack/archive/app-redesign-b18.json",
+      "path": ".astack/archive/standing-merge-authority.json",
       "obligation": "REPORT-GROUP-01"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "REPORT-GROUP-01"
     },
     {
-      "path": ".astack/proof/app-redesign-b18.json",
+      "path": ".astack/proof/standing-merge-authority.json",
       "obligation": "REPORT-GROUP-01"
     },
     {
