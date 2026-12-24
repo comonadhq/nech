@@ -177,7 +177,7 @@ export function guideDocument(slug: AgentPresetSlug): PublicDocument {
     title: titleOf(guide),
     metaTitle: `${guide.displayName} agent setup | Nech`,
     description: guide.summary,
-    lead: guide.summary,
+    lead: `${guide.summary} [Go to the steps](#${HEADING_IDS["Step-by-step setup"]})`,
     facts: [
       guide.categoryLabel,
       `Default: ${guide.defaultTransport.toUpperCase()}`,

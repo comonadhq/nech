@@ -181,6 +181,19 @@ describe("[control:public-one-record] the text of a guide", () => {
     },
   );
 
+  test.each(AGENT_PRESET_SLUGS)(
+    "the head of the %s guide leads to its steps",
+    async (slug) => {
+      const [head = "", body = ""] = (
+        await viewHtml(`/docs/agents/${slug}`)
+      ).split('<div class="page-body">');
+      expect(head).toContain(
+        '<a href="#steps-heading">Go to the steps</a></p>',
+      );
+      expect(body).toContain('<h2 id="steps-heading">');
+    },
+  );
+
   test("a guide links only an address that a reader can open", async () => {
     const outside = await Promise.all(
       GUIDE_PATHS.map(async (path) => {
