@@ -30,7 +30,7 @@ Use this procedure for automated `main` releases through `.github/workflows/depl
    - Run the job `smoke` of that run again. `announce-pages` then runs again too. Before this step, both jobs read the website of the rollback, so their results say nothing about the new one.
 8. Keep additive database migrations in place unless a separate forward-fix migration is approved.
 
-A website from before the Markdown copies has no `/terms.md`. While a rollback keeps such a website live, `smoke` is red for each release, also for a release that changes only the API or the app.
+A website from before the Markdown copies has no `/terms.md`. While a rollback keeps such a website live, `smoke` is red for each release. This includes a release that changes only the API or the app.
 
 ### Public pages in two formats
 
