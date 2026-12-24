@@ -146,7 +146,7 @@ export function CreateChannelDialog({
           </div>
         ) : null}
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <form method="post" onSubmit={handleSubmit} className="mt-4 space-y-4">
           <Field name="new-channel-name">
             <FieldLabel htmlFor="new-channel-name">Channel name</FieldLabel>
             <Input

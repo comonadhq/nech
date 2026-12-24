@@ -1177,7 +1177,11 @@ export function ThreadDrawer({
             </AlertDescription>
           </Alert>
         ) : (
-          <form onSubmit={handleReplySubmit} className="space-y-2.5">
+          <form
+            method="post"
+            onSubmit={handleReplySubmit}
+            className="space-y-2.5"
+          >
             {sendError !== null ? (
               <Alert tone="danger">
                 <AlertDescription>{sendError}</AlertDescription>

@@ -79,6 +79,7 @@ export function RenameAgent({
     );
   return (
     <form
+      method="post"
       className="space-y-2"
       onSubmit={(event) => {
         event.preventDefault();

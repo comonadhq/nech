@@ -36,6 +36,8 @@ Failure paths:
 - An auth service failure shows "Authentication service is temporarily unavailable."
 - A network failure shows "Network error while contacting authentication service."
 - An unsafe or unknown `next` path becomes `/`.
+- When the person selects Sign in before the scripts of the page are ready, the same page opens again with empty fields. This is true for each form.
+- `/login` keeps only `next`, `error` and `mode` in its address when a field of the form is there.
 - The page has no password recovery link.
 
 ### Sign in or sign up with Google

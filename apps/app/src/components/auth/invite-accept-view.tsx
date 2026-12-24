@@ -275,6 +275,7 @@ export function InviteAcceptView({
               ) : null}
 
               <form
+                method="post"
                 onSubmit={(e) => void handleRedeem(e)}
                 className="space-y-4"
               >

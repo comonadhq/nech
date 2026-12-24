@@ -128,6 +128,7 @@ export function ConnectionDestinationCard({
       <CardContent className="space-y-4">
         {showProviderEditor ? (
           <form
+            method="post"
             onSubmit={(e) => void onUpdateProvider(e)}
             className="space-y-2.5"
           >
@@ -231,6 +232,7 @@ export function ConnectionDestinationCard({
 
         {canGiveAccess ? (
           <form
+            method="post"
             onSubmit={(e) => void onUpdateDestination(e)}
             className="space-y-3"
           >

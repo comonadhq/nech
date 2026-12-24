@@ -82,7 +82,11 @@ export function CreateConnectionCard(
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={(e) => void props.onSubmit(e)} className="space-y-4">
+        <form
+          method="post"
+          onSubmit={(e) => void props.onSubmit(e)}
+          className="space-y-4"
+        >
           {props.error !== null ? (
             <Alert tone="danger" data-testid="create-connection-error">
               <AlertTitle>Could not create connection</AlertTitle>

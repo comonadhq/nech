@@ -125,7 +125,7 @@ export function NewDirectMessageDialog({
           </div>
         ) : null}
 
-        <form onSubmit={handleStart} className="mt-4 space-y-4">
+        <form method="post" onSubmit={handleStart} className="mt-4 space-y-4">
           {eligibleParticipants.length === 0 ? (
             <p className="text-sm text-ink-muted">
               No other active internal participants are in this workspace yet.

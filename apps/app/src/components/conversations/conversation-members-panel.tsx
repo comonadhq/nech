@@ -198,6 +198,7 @@ export function ConversationMembersPanel({
           </CardHeader>
           <CardContent>
             <form
+              method="post"
               onSubmit={handleAddSubmit}
               className="flex flex-wrap items-end gap-3"
             >

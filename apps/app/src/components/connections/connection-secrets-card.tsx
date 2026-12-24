@@ -155,6 +155,7 @@ export function ConnectionSecretsCard({
                 </>
               ) : (
                 <form
+                  method="post"
                   onSubmit={(e) => {
                     e.preventDefault();
                     void onSubmitOutbound("import");
@@ -195,6 +196,7 @@ export function ConnectionSecretsCard({
             </div>
 
             <form
+              method="post"
               onSubmit={(e) => void onSetInbound(e)}
               className="space-y-2 rounded-lg border border-edge bg-surface-subtle p-3"
             >

@@ -304,6 +304,7 @@ export function CommunicationsListClient({
           </Label>
         </div>
         <form
+          method="post"
           onSubmit={handleSearchSubmit}
           className="flex w-full gap-2 sm:max-w-md"
         >

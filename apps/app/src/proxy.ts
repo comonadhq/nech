@@ -15,6 +15,7 @@ import {
   getPendingOAuthCookieName,
 } from "./lib/oauth-cookie";
 import { getCanonicalWebOrigin, NO_STORE_HEADERS } from "./lib/origin";
+import { findPageToReopen } from "./lib/page-form";
 import { sanitizeReturnUrl } from "./lib/return-url";
 import {
   applyCookiesToResponse,
@@ -165,6 +166,15 @@ function buildLoginRedirect(
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname, search } = request.nextUrl;
+  const pageToReopen = findPageToReopen(request);
+  if (pageToReopen !== null) {
+    const response = NextResponse.redirect(pageToReopen, {
+      status: 303,
+      headers: CONNECT_RESPONSE_HEADERS,
+    });
+    applySecurityHeaders(response, pathname);
+    return response;
+  }
   if (pathname === "/connect" || pathname.startsWith("/connect/")) {
     const route = classifyConnectRequest({
       method: request.method,
