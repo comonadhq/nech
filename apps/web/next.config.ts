@@ -29,6 +29,7 @@ const config: NextConfig = {
       beforeFiles: [],
       afterFiles: [
         { source: "/index.md", destination: "/md/home" },
+        { source: "/:path*/full.md", destination: "/md/full/:path*" },
         { source: "/:path*.md", destination: "/md/page/:path*" },
       ],
       fallback: [{ source: "/md/:path*", destination: "/md-404" }],

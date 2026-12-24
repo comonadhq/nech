@@ -32,7 +32,7 @@ function filesOf(
   return hasFullFile(page.document)
     ? [
         [name, copy],
-        [`${name}/full`, { body: pageMarkdown(page, "full"), canonical }],
+        [`full${path}`, { body: pageMarkdown(page, "full"), canonical }],
       ]
     : [[name, copy]];
 }

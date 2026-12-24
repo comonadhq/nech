@@ -17,6 +17,7 @@ const PAGES = [
 const NOT_PAGES = [
   "/no-such-page",
   "/docs/agents/no-such-agent",
+  "/docs/mcp/full",
   "/home",
   "/md/home",
   "/md/page/terms",

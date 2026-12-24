@@ -222,6 +222,18 @@ describe("[control:public-accept] an address that does not exist", () => {
     },
   );
 
+  test.each(["/docs/mcp/full", "/docs/cli/full"])(
+    "[control:public-accept] %s is no page, and only its .md address has a file",
+    async (address) => {
+      expect(await answerOf(address, "text/markdown")).toMatchObject(
+        MISSING_COPY,
+      );
+      expect(await answerOf(`${address}.md`, null)).toMatchObject({
+        status: 200,
+      });
+    },
+  );
+
   test("[control:public-accept] a browser cannot open the internal address of a copy", async () => {
     for (const address of [...PRERENDERED, "/md", "/md-404"])
       expect(await answerOf(address, BROWSER), address).toEqual({
