@@ -155,10 +155,18 @@ export function useReading({
   const [wasFeedShown, setWasFeedShown] = React.useState(isFeedShown);
   const [lastReturn, setLastReturn] = React.useState<{
     readonly atCount: number;
+    readonly outdatedLine: { readonly messageId: string | null } | null;
   } | null>(null);
   if (wasFeedShown !== isFeedShown) {
     setWasFeedShown(isFeedShown);
-    if (isFeedShown) setLastReturn({ atCount: loadedCount });
+    if (isFeedShown) {
+      const messageId = newLine?.messageId ?? null;
+      const isOutdated = !unseen.some((item) => item.messageId === messageId);
+      setLastReturn({
+        atCount: loadedCount,
+        outdatedLine: isOutdated ? { messageId } : null,
+      });
+    }
   }
   const isCatchingUp = lastReturn !== null && loadedCount <= lastReturn.atCount;
   const refreshRef = React.useRef(refresh);
@@ -169,20 +177,24 @@ export function useReading({
 
   const wasCatchingUpRef = React.useRef(false);
   React.useEffect(() => {
+    const line = newLineRef.current;
+    const isReturning = isCatchingUp || wasCatchingUpRef.current;
+    wasCatchingUpRef.current = isCatchingUp;
+    const outdatedLine = lastReturn?.outdatedLine ?? null;
+    const hasOutdatedLine =
+      outdatedLine !== null &&
+      outdatedLine.messageId === (line?.messageId ?? null);
     const isAway =
       document.visibilityState === "hidden" ||
       !isFeedShown ||
-      isCatchingUp ||
-      wasCatchingUpRef.current;
-    wasCatchingUpRef.current = isCatchingUp;
+      (isReturning && hasOutdatedLine);
     const reader = isAway
       ? "away"
-      : view.isAtEnd && hasOpenedRef.current
+      : view.isAtEnd && hasOpenedRef.current && !isReturning
         ? "follows"
         : "reads";
     const isFirstFresh = isFresh && !hasOpenedRef.current;
     if (isFresh) hasOpenedRef.current = true;
-    const line = newLineRef.current;
     const wasReadBefore =
       isFirstFresh &&
       line !== null &&
@@ -201,6 +213,7 @@ export function useReading({
     isFeedShown,
     isFresh,
     lastReadSequence,
+    lastReturn,
     seen,
     unseen,
     view.isAtEnd,

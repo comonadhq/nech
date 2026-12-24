@@ -570,6 +570,52 @@ test("[control:b04-e2e-return-before-read] a Message that came behind another ta
   await expect(page.getByTestId("feed-new-line")).toHaveCount(1);
 });
 
+for (const read of ["slow", "failed"] as const) {
+  test(`[control:b04-e2e-line-stays] after a return with a ${read} read, the New line stays above the first unread Message while the person reads`, async ({
+    board,
+    page,
+  }) => {
+    const { alice, bob } = board;
+    await seedMessages(board, bob, alice, ["Read before"]);
+    await bob.login(page);
+    await waitForPlace(page);
+    await page.getByRole("tab", { name: "Knowledge" }).click();
+    await expect(feedOf(page)).toHaveCount(0);
+    await seedMessages(board, alice, bob, notes(1, 39));
+    const known = page.waitForResponse(
+      async (response) =>
+        response.url().includes("strict=1") &&
+        (await response.text()).includes("Board note 40"),
+    );
+    await alice.message("Board note 40");
+    await known;
+    const gate = Promise.withResolvers<void>();
+    let reads = 0;
+    await page.route("**/shell?*strict=1*", async (route) => {
+      reads += 1;
+      if (read === "failed") return route.abort("failed");
+      await gate.promise;
+      await route.continue().catch(() => undefined);
+    });
+    await page.getByRole("tab", { name: "Threads" }).click();
+    await expect.poll(() => reads).toBeGreaterThan(0);
+    const line = page.getByTestId("feed-new-line");
+    const expectLineAboveFirst = async () => {
+      const top = await topOf(line);
+      expect(top).toBeGreaterThan(await topOf(inFeed(page, "Read before")));
+      expect(top).toBeLessThan(await topOf(inFeed(page, "Board note 1")));
+    };
+    await expectLineAboveFirst();
+    await expect.poll(() => readPosition(board, bob)).toBeGreaterThan(2);
+    await scrollFeed(page, 300);
+    await page.waitForTimeout(1_500);
+    await expectLineAboveFirst();
+    gate.resolve();
+    await page.waitForTimeout(1_000);
+    await expectLineAboveFirst();
+  });
+}
+
 test("[control:b04-e2e-second-return] each return starts a read, also when the read of the last return failed", async ({
   board,
   page,
