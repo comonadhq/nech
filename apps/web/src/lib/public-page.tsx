@@ -1,12 +1,14 @@
 import { NECH_WEBSITE_URL, shareOpenGraph } from "@nech/contracts";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { DirectoryRow } from "../components/docs/directory-row";
 import { ManualSection } from "../components/docs/manual-section";
 import { JsonLd } from "../components/json-ld";
 import { SiteShell } from "../components/site-header";
 
 const INLINE = /\[([^\]]+)\]\(([^)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*/g;
 const META_LINE = /^(By |Published:|Last updated:|Last checked:|Topic:)/;
+const DIRECTORY_ITEM = /^\[([^\]]+)\]\(([^)]+)\): (.+)$/;
 const CHANGELOG_ENTRY = /^\*\*(.+)\*\* \(\[#(\d+)\]\(([^)]+)\)\)$/;
 
 export function publicMetadata({
@@ -127,20 +129,12 @@ function headingId(text: string, ids: Readonly<Record<string, string>>) {
   return ids[text] ?? slugifyHeading(text);
 }
 
-function isMetaLine(text: string): boolean {
-  return META_LINE.test(text);
-}
-
 function withMiddots(text: string): string {
   return text.replaceAll(" | ", " · ");
 }
 
 function isLinkRow(text: string): boolean {
-  return (
-    text.includes(" | ") &&
-    /\[[^\]]+\]\([^)]+\)/.test(text) &&
-    !isMetaLine(text)
-  );
+  return text.includes(" | ") && /\[[^\]]+\]\([^)]+\)/.test(text);
 }
 
 function renderLinkRow(text: string, key: string): ReactNode {
@@ -156,55 +150,20 @@ function renderLinkRow(text: string, key: string): ReactNode {
   );
 }
 
-function localHref(href: string): string {
-  return href.startsWith("https://nech.ai")
-    ? href.slice("https://nech.ai".length) || "/"
-    : href;
+interface DirectoryEntry {
+  readonly title: string;
+  readonly href: string;
+  readonly detail: string;
 }
 
-function supportDocRows(item: string, key: string): ReactNode[] | null {
-  const links = [...item.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)];
-  if (links.length === 0) return null;
-  const remainder = item
-    .replace(/\[[^\]]+\]\([^)]+\)/g, "")
-    .replace(/[,.]/g, "")
-    .replace(/\b(the|and|for)\b/gi, "")
-    .trim();
-  if (links.length === 1) {
-    const label = links[0]?.[1];
-    const href = links[0]?.[2];
-    if (!label || !href) return null;
-    const detail = item.replace(/^\[[^\]]+\]\([^)]+\)\s*/, "").trim();
-    return [
-      <li key={key} className="docs-row">
-        <a className="docs-row-link" href={localHref(href)}>
-          {label}
-        </a>
-        {detail ? (
-          <div className="docs-row-detail">
-            <p>{renderInline(detail, `${key}-d`)}</p>
-          </div>
-        ) : null}
-      </li>,
-    ];
-  }
-  if (remainder !== "") return null;
-  return links.flatMap((link, index) => {
-    const label = link[1];
-    const href = link[2];
-    if (!label || !href) return [];
-    return [
-      <li key={`${key}-${index}`} className="docs-row">
-        <a className="docs-row-link" href={localHref(href)}>
-          {label}
-        </a>
-      </li>,
-    ];
-  });
+function directoryEntry(item: string): DirectoryEntry | null {
+  const [, title, href, detail] = DIRECTORY_ITEM.exec(item) ?? [];
+  return title && href && detail ? { title, href, detail } : null;
 }
 
 type Block =
   | { readonly kind: "h1"; readonly text: string }
+  | { readonly kind: "meta"; readonly text: string }
   | { readonly kind: "h2"; readonly text: string; readonly id: string }
   | { readonly kind: "h3"; readonly text: string; readonly id?: string }
   | { readonly kind: "note"; readonly paragraphs: readonly string[] }
@@ -213,6 +172,7 @@ type Block =
       readonly header: readonly string[];
       readonly rows: readonly (readonly string[])[];
     }
+  | { readonly kind: "directory"; readonly entries: readonly DirectoryEntry[] }
   | { readonly kind: "list"; readonly items: readonly string[] }
   | { readonly kind: "p"; readonly text: string };
 
@@ -295,7 +255,12 @@ function parseMarkdown(
       const items = takeWhile((entry) => /^\s*- /.test(entry)).map((entry) =>
         entry.replace(/^\s*- /, ""),
       );
-      blocks.push({ kind: "list", items });
+      const entries = items.map(directoryEntry);
+      blocks.push(
+        entries.every((entry) => entry !== null)
+          ? { kind: "directory", entries }
+          : { kind: "list", items },
+      );
       continue;
     }
     const paragraph = takeWhile(
@@ -308,6 +273,10 @@ function parseMarkdown(
     )
       .join(" ")
       .trim();
+    if (blocks.at(-1)?.kind === "h1" && META_LINE.test(paragraph)) {
+      blocks.push({ kind: "meta", text: paragraph });
+      continue;
+    }
     const changelog = CHANGELOG_ENTRY.exec(paragraph);
     if (changelog?.[1] && changelog[2] && changelog[3]) {
       blocks.push({
@@ -344,14 +313,17 @@ function renderH3(text: string, key: string, id?: string): ReactNode {
 function renderBlock(
   block: Block,
   key: string,
-  options: {
-    readonly lead: boolean;
-    readonly supportDocs: boolean;
-  },
+  options: { readonly lead: boolean },
 ): ReactNode {
   switch (block.kind) {
     case "h1":
       return <h1 key={key}>{block.text}</h1>;
+    case "meta":
+      return (
+        <p key={key} className="docs-meta">
+          {renderInline(withMiddots(block.text), key)}
+        </p>
+      );
     case "h2":
       return (
         <h2 key={key} id={block.id}>
@@ -402,30 +374,27 @@ function renderBlock(
           </table>
         </div>
       );
-    case "list": {
-      const supportRows = options.supportDocs
-        ? block.items.flatMap(
-            (item, itemIndex) =>
-              supportDocRows(item, `${key}-i${itemIndex}`) ?? [],
-          )
-        : [];
-      if (
-        options.supportDocs &&
-        supportRows.length > 0 &&
-        block.items.every(
-          (item, itemIndex) =>
-            supportDocRows(item, `${key}-i${itemIndex}`) !== null,
-        )
-      ) {
-        return (
-          <ul
-            key={key}
-            className="docs-directory docs-directory-plain public-doc-rows"
-          >
-            {supportRows}
-          </ul>
-        );
-      }
+    case "directory":
+      return (
+        <ul
+          key={key}
+          className="docs-directory docs-directory-plain public-doc-rows"
+        >
+          {block.entries.map(({ title, href, detail }) => (
+            <DirectoryRow
+              key={href}
+              sign={null}
+              title={
+                <a className="docs-row-link" href={href}>
+                  {title}
+                </a>
+              }
+              detail={renderInline(detail, `${key}-${href}`)}
+            />
+          ))}
+        </ul>
+      );
+    case "list":
       return (
         <ul key={key} className="docs-list list-disc">
           {block.items.map((item, itemIndex) => (
@@ -437,16 +406,8 @@ function renderBlock(
           ))}
         </ul>
       );
-    }
     case "p": {
       const text = withMiddots(block.text);
-      if (isMetaLine(block.text) || isMetaLine(text)) {
-        return (
-          <p key={key} className="docs-meta">
-            {renderInline(text, key)}
-          </p>
-        );
-      }
       if (isLinkRow(block.text)) return renderLinkRow(block.text, key);
       if (options.lead) {
         return (
@@ -490,10 +451,7 @@ export function MarkdownBody({
     nodes.push(
       <ManualSection key={key} title={title} id={id ?? slugifyHeading(title)}>
         {children.map((child, childIndex) =>
-          renderBlock(child, `${key}-c${childIndex}`, {
-            lead: false,
-            supportDocs: title === "Set up and troubleshoot",
-          }),
+          renderBlock(child, `${key}-c${childIndex}`, { lead: false }),
         )}
       </ManualSection>,
     );
@@ -505,12 +463,7 @@ export function MarkdownBody({
   for (const block of blocks) {
     if (block.kind === "h1") {
       seenHeading = true;
-      nodes.push(
-        renderBlock(block, `b${blockIndex}`, {
-          lead: false,
-          supportDocs: false,
-        }),
-      );
+      nodes.push(renderBlock(block, `b${blockIndex}`, { lead: false }));
       blockIndex += 1;
       continue;
     }
@@ -524,18 +477,14 @@ export function MarkdownBody({
       sectionBlocks.push(block);
       continue;
     }
-    const meta = block.kind === "p" && isMetaLine(block.text);
     const lead =
       leadPending &&
       seenHeading &&
       block.kind === "p" &&
-      !meta &&
       !isLinkRow(block.text);
     if (lead) leadPending = false;
     if (block.kind === "note") leadPending = false;
-    nodes.push(
-      renderBlock(block, `b${blockIndex}`, { lead, supportDocs: false }),
-    );
+    nodes.push(renderBlock(block, `b${blockIndex}`, { lead }));
     blockIndex += 1;
   }
   flushSection();

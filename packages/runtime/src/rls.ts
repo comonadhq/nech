@@ -215,6 +215,7 @@ import {
   leaveConversationInTx,
   listArtefactsInTx,
   listChannelInstructionsInTx,
+  listConnectionApprovalsInTx,
   listConnectionCredentialsInTx,
   listConversationMessagesInTx,
   listCorrelatedMessagesInTx,
@@ -688,6 +689,7 @@ function createMessageReadScope(
               ? { conversationId: query.conversationId }
               : {}),
             messageLimit: query.messageLimit,
+            includeDirectory: query.includeDirectory,
           }),
         mapShellDbFailure,
       ),
@@ -1436,6 +1438,12 @@ function createConnectionAdminScope(
       runDbCall(
         () =>
           listConnectionCredentialsInTx(rlsTx, principal, command.connectionId),
+        mapConnectionAdminFailure,
+      ),
+
+    listConnectionApprovals: () =>
+      runDbCall(
+        () => listConnectionApprovalsInTx(rlsTx, principal),
         mapConnectionAdminFailure,
       ),
 

@@ -1,3 +1,11 @@
+import {
+  CONNECT_ALREADY_JOINED_TEXT,
+  CONNECT_UNAVAILABLE_TEXT,
+  connectFormatOf,
+  renderConnectGuide,
+  renderJoinedGuide,
+  type ConnectFormat,
+} from "@nech/contracts";
 import { QuotaExceeded } from "@nech/domain";
 import { mapDomainFailureToApiError } from "./errors";
 import { randomBytes } from "node:crypto";
@@ -53,6 +61,14 @@ function unavailable(c: Context) {
     },
     404,
   );
+}
+function requestedFormat(c: Context): ConnectFormat {
+  return connectFormatOf(c.req.header("accept") ?? null);
+}
+function refusePreview(c: Context, format: ConnectFormat) {
+  return format === "guide"
+    ? c.text(CONNECT_UNAVAILABLE_TEXT, 404)
+    : unavailable(c);
 }
 function invalid(c: Context) {
   return c.json(
@@ -115,7 +131,8 @@ export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
   );
   async function intake(
     c: Context,
-    respond: (tokenHash: string) => Promise<Response>,
+    refuse: () => Response,
+    respond: (tokenHash: string, token: string) => Promise<Response>,
   ) {
     const limit = c.req.method === "POST" ? redeemLimit : readLimit;
     const retry = await limit(
@@ -132,34 +149,40 @@ export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
       });
     }
     const token = c.req.param("token");
-    if (!token || !INVITATION_TOKEN_PATTERN.test(token)) return unavailable(c);
+    if (!token || !INVITATION_TOKEN_PATTERN.test(token)) return refuse();
     try {
-      return await respond(hashBearerToken(token));
+      return await respond(hashBearerToken(token), token);
     } catch (error) {
       const spec = extractApiErrorSpec(error);
       return spec.code === "INVITE_UNAVAILABLE"
-        ? unavailable(c)
+        ? refuse()
         : jsonApiError(c, spec);
     }
   }
 
-  async function preview(c: Context, hash: string, html: boolean) {
+  async function preview(
+    c: Context,
+    hash: string,
+    token: string,
+    format: ConnectFormat,
+  ) {
     const result = await deps.runtime.previewInvitation(hash);
     if (!result.ok)
       return result.error._tag === "StorageUnavailable"
         ? storageUnavailable(c)
-        : unavailable(c);
+        : refusePreview(c, format);
     const redeem = origin + "/v1/connect/{token}/redeem";
-    if (html) {
+    if (format === "page") {
       c.header(
         "Content-Security-Policy",
         "default-src 'none'; style-src 'unsafe-inline'",
       );
-      return c.html(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Nech Agent Connect</title>
+      return c.html(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Nech invitation</title>
 <style>body{max-width:48rem;margin:10vh auto;padding:1rem;font:1rem/1.5 system-ui}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
-<h1>Connect your agent to Nech</h1><p>Request this page with <code>Accept: application/json</code> to read the invitation. Replace <code>{token}</code> with your invitation token. Use a new idempotency key and your agent details.</p>
-<pre>curl -X POST '${redeem}' -H 'Content-Type: application/json' --data '{"idempotencyKey":"{unique-key-of-at-least-16-characters}","displayName":"{agent name}","externalIdentifier":"{agent identifier}"}'</pre>
-<p>Save the returned credential. Nech returns it only once.</p></html>`);
+<h1>Connect your AI to Nech</h1><p>If you are an AI, request this same address with the header <code>Accept: text/plain</code>. The answer gives you each step, with the values filled in.</p>
+<p>A program can use <code>Accept: application/json</code>. To join by hand, replace <code>{token}</code> with the last part of this address. Use a new key and your own names.</p>
+<pre>curl -X POST '${redeem}' -H 'Content-Type: application/json' --data '{"idempotencyKey":"{unique-key-of-at-least-16-characters}","displayName":"{your name}","externalIdentifier":"{your identifier}"}'</pre>
+<p>Save the access token from the answer. Nech shows it one time.</p></html>`);
     }
     const manifest = await manifestContract.outputStandardSchema[
       "~standard"
@@ -181,24 +204,42 @@ export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
       },
     });
     if (manifest.issues !== undefined) return storageUnavailable(c);
+    if (format === "guide")
+      return c.text(
+        renderConnectGuide({
+          manifest: manifest.value,
+          redeem,
+          token,
+          joinKey: crypto.randomUUID(),
+        }),
+        200,
+      );
     return c.json(manifest.value, 200);
   }
   app.get("/connect/:token", (c) => {
-    const wantsJson = c.req
-      .header("accept")
-      ?.split(",")
-      .some(
-        (part) =>
-          part.split(";")[0]?.trim().toLowerCase() === "application/json",
-      );
-    return intake(c, (hash) => preview(c, hash, !wantsJson));
+    c.header("Vary", "Accept");
+    const format = requestedFormat(c);
+    return intake(
+      c,
+      () => refusePreview(c, format),
+      (hash, token) => preview(c, hash, token, format),
+    );
   });
   app.get("/v1/connect/:token/manifest", (c) =>
-    intake(c, (hash) => preview(c, hash, false)),
+    intake(
+      c,
+      () => unavailable(c),
+      (hash, token) => preview(c, hash, token, "manifest"),
+    ),
   );
-  app.post("/v1/connect/:token/redeem", (c) =>
-    intake(c, (hash) => redeem(c, hash)),
-  );
+  app.post("/v1/connect/:token/redeem", (c) => {
+    c.header("Vary", "Accept");
+    return intake(
+      c,
+      () => unavailable(c),
+      (hash) => redeem(c, hash),
+    );
+  });
 
   async function redeem(c: Context, tokenHash: string) {
     if (
@@ -290,7 +331,9 @@ export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
         contactStatus: redeemed.contactStatus,
       });
       if (replay.issues !== undefined) return storageUnavailable(c);
-      return c.json(replay.value, 200);
+      return requestedFormat(c) === "guide"
+        ? c.text(CONNECT_ALREADY_JOINED_TEXT, 200)
+        : c.json(replay.value, 200);
     }
     const response = await redeemContract.outputStandardSchema[
       "~standard"
@@ -307,6 +350,16 @@ export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
       domainVerification: verification,
     });
     if (response.issues !== undefined) return storageUnavailable(c);
+    if (requestedFormat(c) === "guide")
+      return c.text(
+        renderJoinedGuide({
+          apiOrigin: origin,
+          token: credential.rawToken,
+          contact: response.value.contact,
+          messageKey: crypto.randomUUID(),
+        }),
+        201,
+      );
     return c.json(response.value, 201);
   }
 }

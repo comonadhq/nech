@@ -33,7 +33,7 @@ export function OAuthConsentClient({
               {NECH_BRAND_NAME}
             </p>
             <p className="text-xs font-semibold uppercase tracking-widest text-accent">
-              MCP OAuth 2.1
+              Connect an AI
             </p>
             <p className="text-xs text-ink-muted">
               Operated by {NECH_OPERATOR_NAME} ·{" "}
@@ -51,7 +51,11 @@ export function OAuthConsentClient({
         </div>
 
         {state.kind === "invalid" ? (
-          <OAuthInvalidCard title={state.title} message={state.message} />
+          <OAuthInvalidCard
+            title={state.title}
+            message={state.message}
+            nextStep={state.nextStep}
+          />
         ) : state.kind === "signed_out" ? (
           <OAuthSignedOutCard
             summary={state.summary}

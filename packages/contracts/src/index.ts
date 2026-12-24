@@ -84,6 +84,7 @@ export {
   type CompleteRequestInputDto,
   type ConfirmMemoryInputDto,
   type ConflictDetectionReportDto,
+  type ConnectionApprovalDto,
   type ConnectionSummaryDto,
   type ConversationMembershipResponseDto,
   type ConversationMessageDto,
@@ -163,6 +164,7 @@ export {
   type LeaveConversationResponseDto,
   type ListArtefactsInputDto,
   type ListArtefactsResponseDto,
+  type ListConnectionApprovalsResponseDto,
   type ListConnectionCredentialsInputDto,
   type ListConnectionCredentialsResponseDto,
   type ListConnectionsResponseDto,
@@ -407,6 +409,7 @@ export {
   type InlineMentionScan,
 } from "./mentions";
 export * from "./project-steering";
+export * from "./connect-guide";
 export * from "./mcp-instructions";
 export * from "./mcp-prompts";
 export * from "./brand-mark";
@@ -474,3 +477,5 @@ export {
   type PlainMessagePreviewInput,
   type PreviewMentionLike,
 } from "./rich-text-preview";
+export * from "./ai-setup";
+export * from "./ai-setup-guide";

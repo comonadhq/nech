@@ -14,6 +14,7 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
 import * as React from "react";
+import { formatSenderName } from "../../lib/sender-person";
 import {
   isAmbiguousSubmissionStatus,
   resolveSubmissionKey,
@@ -161,7 +162,7 @@ export function ThreadMemoryActions({
               <Check
                 key={item.id}
                 label={
-                  item.senderDisplayName + " · " + text(item).slice(0, 100)
+                  formatSenderName(item) + " · " + text(item).slice(0, 100)
                 }
                 checked={selected.includes(item.id)}
                 disabled={selected.length >= 50 && !selected.includes(item.id)}

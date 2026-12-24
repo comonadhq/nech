@@ -161,6 +161,7 @@ import {
 } from "@nech/contracts";
 import {
   isSigningSecretPurpose,
+  parseConnectionApprovals,
   parseCreateConnectionClientResponse,
   parseListConnectionsResponse,
   parseListCredentialsResponse,
@@ -168,6 +169,7 @@ import {
   parseListSigningSecretsResponse,
   parseRedriveDeliveriesResponse,
   parseScopeArray,
+  type ConnectionApprovalsView,
   type ParticipantScopeDto,
 } from "./connections-model";
 import { getApiBaseUrl } from "./env";
@@ -680,6 +682,7 @@ export async function loadShell(
         query?.messageLimit !== undefined
           ? String(query.messageLimit)
           : undefined,
+      includeDirectory: query?.includeDirectory === true ? "true" : undefined,
     },
     parse: parseWorkspaceShellResponse,
     malformedMessage: "malformed workspace shell response",
@@ -1588,6 +1591,22 @@ export async function listConnections(
     workspaceId,
     parse: parseListConnectionsResponse,
     malformedMessage: "malformed connections list response",
+    signal: options?.signal,
+  });
+}
+
+export async function listConnectionApprovals(
+  accessToken: string,
+  workspaceId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ConnectionApprovalsView>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/connection-approvals",
+    accessToken,
+    workspaceId,
+    parse: parseConnectionApprovals,
+    malformedMessage: "malformed connection approvals response",
     signal: options?.signal,
   });
 }

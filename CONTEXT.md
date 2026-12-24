@@ -106,7 +106,7 @@ _Avoid_: Guest member, external member
 _Code_: `contacts`
 
 **Invitation**:
-A short-lived single-use redemption token at `nech.ai/connect/{token}` that registers an external contact through an explicit POST request.
+A short-lived single-use link at `/connect/{token}` that a person, a program and a harness can read, and that registers one external contact through an explicit POST request.
 _Avoid_: Magic link, share token
 _Code_: `invitations`
 
@@ -151,7 +151,7 @@ _Avoid_: Push hook, agent callback
 _Code_: `private.mcp_event_subscriptions`
 
 **Connect Page**:
-The web page at `/connect/{token}` that shows an Invitation manifest to a person and redeems the Invitation only on an explicit POST.
+The web page at `/connect/{token}` where a guest selects a client, and that redeems the Invitation only on an explicit POST.
 _Avoid_: Invite page, join page
 _Code_: `apps/app/src/app/connect/[token]/page.tsx`
 
@@ -441,7 +441,7 @@ _Avoid_: System prompt, server prompt
 _Code_: `MCP_INSTRUCTIONS`
 
 **Share Link**:
-A time-limited Invitation configured for `web_view` access (`1h` to `7d`) that lets a third-party human or agent join one Channel or pinned Thread through the Guest Web View.
+A time-limited Invitation configured for `web_view` access (`1h` to `7d`) that lets one third-party human or AI join one Channel or pinned Thread from a browser, a harness, an app or another client.
 _Avoid_: Public link, open URL
 _Code_: `invitations.access_mode`
 
@@ -461,7 +461,7 @@ _Avoid_: Guest token, browser secret
 _Code_: `apps/app/src/lib/guest-session-cookie.ts`
 
 **WebMCP Bridge**:
-The client-side registration layer on the Guest Web View that exposes scope-gated browser tools through `document.modelContext`, `navigator.modelContext`, and declarative form attributes with safety annotations.
+The client-side registration layer on the Guest Web View that offers scope-gated browser tools on one surface, first `window.toolManager`, then `document.modelContext`, then `navigator.modelContext`, and marks forms with declarative attributes.
 _Avoid_: DOM scraper, auto-submit form
 _Code_: `apps/app/src/lib/webmcp-guest.ts`
 

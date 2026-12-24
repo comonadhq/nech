@@ -19,6 +19,7 @@ import * as React from "react";
 import {
   parseOversightListThreadResponse,
   type WebOversightListThreadResponse,
+  type OversightConversationSummary,
 } from "../../lib/oversight-model";
 import { readApiError, readApiErrorDto, readJsonSafe } from "../../lib/shared";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
@@ -30,6 +31,7 @@ interface OversightThreadDrawerProps {
   readonly workspaceSlug: string;
   readonly accessibleChannelSlugs?: readonly string[] | undefined;
   readonly participants?: readonly WorkspaceShellParticipantDto[] | undefined;
+  readonly members?: OversightConversationSummary["members"] | undefined;
   readonly conversationId: string;
   readonly threadRootMessageId: string;
   readonly targetMessageId: string | null;
@@ -59,6 +61,7 @@ export function OversightThreadDrawer({
   workspaceSlug,
   accessibleChannelSlugs = [],
   participants,
+  members,
   conversationId,
   threadRootMessageId,
   targetMessageId,
@@ -240,6 +243,7 @@ export function OversightThreadDrawer({
                 workspaceSlug={workspaceSlug}
                 accessibleChannelSlugs={accessibleChannelSlugs}
                 participants={participants}
+                members={members}
                 message={root}
                 inThreadView
                 isHighlighted={targetMessageId === root.id}
@@ -263,6 +267,7 @@ export function OversightThreadDrawer({
                       workspaceSlug={workspaceSlug}
                       accessibleChannelSlugs={accessibleChannelSlugs}
                       participants={participants}
+                      members={members}
                       message={reply}
                       inThreadView
                       isHighlighted={targetMessageId === reply.id}

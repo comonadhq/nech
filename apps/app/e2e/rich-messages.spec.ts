@@ -849,13 +849,8 @@ test.describe("Rich message presentation E2E", () => {
     try {
       const guestPage = await guestContext.newPage();
       await guestPage.goto(share.url);
-      await guestPage.getByLabel("Display name").fill("External Guest");
-      await guestPage
-        .getByLabel("External identifier")
-        .fill("external-guest@example.test");
-      await guestPage
-        .getByRole("button", { name: "Redeem and open Guest Web View" })
-        .click();
+      await guestPage.getByLabel("Your name").fill("External Guest");
+      await guestPage.getByRole("button", { name: "Join the chat" }).click();
       await guestPage.waitForURL((url) => url.pathname === "/guest");
       await expect(guestPage.getByTestId("guest-messages-panel")).toBeVisible();
       await alice.message(
@@ -1034,13 +1029,8 @@ test.describe("Rich message presentation E2E", () => {
     try {
       const guestPage = await guestContext.newPage();
       await guestPage.goto(share.url);
-      await guestPage.getByLabel("Display name").fill("Harness Guest");
-      await guestPage
-        .getByLabel("External identifier")
-        .fill("harness-guest@example.test");
-      await guestPage
-        .getByRole("button", { name: "Redeem and open Guest Web View" })
-        .click();
+      await guestPage.getByLabel("Your name").fill("Harness Guest");
+      await guestPage.getByRole("button", { name: "Join the chat" }).click();
       await guestPage.waitForURL((url) => url.pathname === "/guest");
       await expect(guestPage.getByTestId("guest-messages-panel")).toBeVisible();
 
@@ -1260,7 +1250,7 @@ test.describe("Rich message presentation E2E", () => {
       const replyBar = dualCard.getByTestId("latest-reply-bar");
       await expect(replyBar).toBeVisible();
       await expect(dualCard.getByTestId("latest-reply")).toContainText(
-        "Shared Runner · Shipped clean PR #73 with zero raw Markdown.",
+        "Shared Runner, Alice Owner · Shipped clean PR #73 with zero raw Markdown.",
       );
       await expect(dualCard.getByTestId("latest-reply")).not.toContainText(
         "**",
@@ -1498,13 +1488,8 @@ test.describe("Rich message presentation E2E", () => {
       try {
         const guestPage = await guestCtx.newPage();
         await guestPage.goto(share.url);
-        await guestPage.getByLabel("Display name").fill("Avatar Guest");
-        await guestPage
-          .getByLabel("External identifier")
-          .fill("avatar-guest@example.test");
-        await guestPage
-          .getByRole("button", { name: "Redeem and open Guest Web View" })
-          .click();
+        await guestPage.getByLabel("Your name").fill("Avatar Guest");
+        await guestPage.getByRole("button", { name: "Join the chat" }).click();
         await guestPage.waitForURL((url) => url.pathname === "/guest");
         await expect(
           guestPage.getByTestId("guest-messages-panel"),

@@ -20,6 +20,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import * as React from "react";
+import { formatSenderName } from "../lib/sender-person";
 import { readApiError, readJsonSafe } from "../lib/shared";
 import { fetchWorkspaceApi } from "../lib/workspace-fetch";
 import {
@@ -241,7 +242,7 @@ export function SearchDialog({
                         <div className="flex flex-wrap items-center gap-1.5 text-xs">
                           <Badge tone="neutral">{locationLabel}</Badge>
                           <span className="font-semibold text-ink">
-                            {hit.senderDisplayName}
+                            {formatSenderName(hit)}
                           </span>
                           <span className="font-mono text-ink-muted">
                             #{hit.sequence}

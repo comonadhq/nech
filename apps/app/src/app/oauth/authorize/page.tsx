@@ -1,10 +1,12 @@
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { OAuthConsentClient } from "../../../components/oauth-consent-client";
+import { activeWorkspaceCookieNameForOrigin } from "../../../lib/active-workspace";
 import { validateOAuthAuthorize } from "../../../lib/api-client";
 import { extractOriginalClientIp } from "../../../lib/client-ip-attestation";
 import type { PendingOAuthRequestParams } from "../../../lib/oauth-cookie";
 import { loadOAuthWorkspaces } from "../../../lib/oauth-workspaces";
+import { getCanonicalWebOrigin } from "../../../lib/origin";
 import { getAccessToken } from "../../../lib/supabase-server";
 
 export const dynamic = "force-dynamic";
@@ -61,6 +63,7 @@ export default async function OAuthAuthorizePage({
       <OAuthConsentClient
         state={{
           kind: "invalid",
+          nextStep: "sign_in_again",
           title: "Invalid authorization request",
           message: "Duplicate OAuth query parameters are not allowed.",
         }}
@@ -88,6 +91,7 @@ export default async function OAuthAuthorizePage({
       <OAuthConsentClient
         state={{
           kind: "invalid",
+          nextStep: "load_again",
           title: "Authorization service unavailable",
           message: validated.message,
         }}
@@ -103,6 +107,7 @@ export default async function OAuthAuthorizePage({
       <OAuthConsentClient
         state={{
           kind: "invalid",
+          nextStep: "sign_in_again",
           title: "Invalid authorization request",
           message: validated.data.errorDescription,
         }}
@@ -134,15 +139,22 @@ export default async function OAuthAuthorizePage({
     );
   }
 
-  const workspaces = await loadOAuthWorkspaces(session.accessToken);
+  const cookieStore = await cookies();
+  const workspaces = await loadOAuthWorkspaces({
+    accessToken: session.accessToken,
+    client: validated.data,
+    activeWorkspaceCookie: cookieStore.get(
+      activeWorkspaceCookieNameForOrigin(getCanonicalWebOrigin()),
+    )?.value,
+  });
   if (workspaces === null) {
     return (
       <OAuthConsentClient
         state={{
           kind: "invalid",
+          nextStep: "load_again",
           title: "Unable to load workspaces",
-          message:
-            "Workspace lookup is temporarily unavailable. Try again shortly.",
+          message: "Nech cannot read your Workspaces now.",
         }}
       />
     );

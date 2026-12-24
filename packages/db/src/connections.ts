@@ -212,6 +212,20 @@ export interface CredentialSummary {
   readonly createdAt: Date;
 }
 
+export interface ConnectionApproval {
+  readonly connectionId: ConnectionId;
+  readonly participantId: ParticipantId;
+  readonly participantDisplayName: string;
+  readonly provider: string;
+  readonly clientName: string;
+  readonly clientIdUri: string | null;
+  readonly redirectUri: string;
+  readonly scopes: readonly ParticipantScope[];
+  readonly approvedAt: Date;
+  readonly signedInAt: Date | null;
+  readonly codeExpiresAt: Date;
+}
+
 export interface RotateCredentialInput {
   readonly credentialId: CredentialId;
   readonly overlapSeconds?: number | undefined;
@@ -1780,6 +1794,103 @@ export async function listConnectionCredentialsInTx(
   return { ok: true, value: credentials };
 }
 
+export async function listConnectionApprovalsInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+): Promise<
+  Result<readonly ConnectionApproval[], ConnectionAdminFailure | StorageFailure>
+> {
+  const humanCheck = requireHumanPrincipal(principal, "list client approvals");
+  if (!humanCheck.ok) return humanCheck;
+
+  const rows = await tx.execute(
+    sql`select
+      connection_id,
+      participant_id,
+      participant_display_name,
+      provider,
+      client_name,
+      client_id_uri,
+      redirect_uri,
+      scopes,
+      approved_at,
+      signed_in_at,
+      code_expires_at
+    from private.list_own_client_approvals_in_tx()`,
+  );
+
+  const approvals: ConnectionApproval[] = [];
+  for (const row of rows) {
+    if (!isRecord(row)) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "corrupt client approval row",
+        },
+      };
+    }
+    const rawScopes = parseStringArray(row.scopes);
+    if (
+      typeof row.connection_id !== "string" ||
+      typeof row.participant_id !== "string" ||
+      typeof row.participant_display_name !== "string" ||
+      typeof row.provider !== "string" ||
+      typeof row.client_name !== "string" ||
+      (row.client_id_uri !== null && typeof row.client_id_uri !== "string") ||
+      typeof row.redirect_uri !== "string" ||
+      rawScopes === undefined
+    ) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "unexpected client approval column types",
+        },
+      };
+    }
+    const connId = parseConnectionId(row.connection_id);
+    const partId = parseParticipantId(row.participant_id);
+    const checkedScopes = parseScopes(rawScopes);
+    const approvedAt = parseOptionalDate(row.approved_at);
+    const signedInAt = parseOptionalDate(row.signed_in_at);
+    const codeExpiresAt = parseOptionalDate(row.code_expires_at);
+    if (
+      !connId.ok ||
+      !partId.ok ||
+      !checkedScopes.ok ||
+      !approvedAt.ok ||
+      approvedAt.value === null ||
+      !signedInAt.ok ||
+      !codeExpiresAt.ok ||
+      codeExpiresAt.value === null
+    ) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "corrupt client approval identifiers or timestamps",
+        },
+      };
+    }
+    approvals.push({
+      connectionId: connId.value,
+      participantId: partId.value,
+      participantDisplayName: row.participant_display_name,
+      provider: row.provider,
+      clientName: row.client_name,
+      clientIdUri: row.client_id_uri,
+      redirectUri: row.redirect_uri,
+      scopes: checkedScopes.value,
+      approvedAt: approvedAt.value,
+      signedInAt: signedInAt.value,
+      codeExpiresAt: codeExpiresAt.value,
+    });
+  }
+
+  return { ok: true, value: approvals };
+}
+
 export async function rotateCredentialInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
@@ -2764,6 +2875,17 @@ export async function listConnectionCredentials(
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     listConnectionCredentialsInTx(tx, principal, connectionId),
+  );
+}
+
+export async function listConnectionApprovals(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+): Promise<
+  Result<readonly ConnectionApproval[], ConnectionAdminFailure | DbFailure>
+> {
+  return withRlsTransaction(rlsDb, principal, (tx) =>
+    listConnectionApprovalsInTx(tx, principal),
   );
 }
 

@@ -1,3 +1,5 @@
+import { AI_SETUP_GUIDE_PATH, NECH_WEBSITE_URL } from "@nech/contracts";
+
 export const DEFAULT_WEB_ORIGIN = "http://localhost:3700";
 export const DEFAULT_API_BASE_URL = "http://127.0.0.1:3701";
 export const PRODUCTION_API_ORIGIN = "https://api.nech.ai";
@@ -160,6 +162,26 @@ export function resolvePublicSnippetApiOrigin(
     return resolved.origin;
   }
   return DEFAULT_API_BASE_URL;
+}
+
+export interface AiSetupLinks {
+  readonly guideUrl: string;
+  readonly mcpUrl: string;
+  readonly docsUrl: string;
+}
+
+export function resolveAiSetupLinks(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): AiSetupLinks {
+  const docsOrigin = resolveDocsOrigin(env);
+  const siteOrigin = isExplicitLoopbackHttpOrigin(docsOrigin)
+    ? docsOrigin
+    : NECH_WEBSITE_URL;
+  return {
+    guideUrl: `${siteOrigin}${AI_SETUP_GUIDE_PATH}`,
+    mcpUrl: `${resolvePublicSnippetApiOrigin(env)}/mcp`,
+    docsUrl: `${siteOrigin}/docs/api`,
+  };
 }
 
 export function buildRealtimeStreamUrl(

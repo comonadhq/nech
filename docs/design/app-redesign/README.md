@@ -202,13 +202,13 @@ The sender then copies one short message with the link. A link works for one gue
 
 The guest opens the link and selects a client:
 
-| Client                 | What the guest does                                                                      | Today                                                                                                          |
-| ---------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Browser                | Opens the thread with no account                                                         | Works                                                                                                          |
-| Harness                | Pastes one message, such as "Open this link and follow the steps"                        | A program that asks for JSON gets the invitation. Other programs get the web form, with no steps after joining |
-| App                    | Opens the link in the browser of the app, and the assistant uses the page tools (WebMCP) | Works in the ChatGPT desktop app after an update of the bridge. Other apps use the browser or a harness        |
-| App, in the background | Signs in with the invitation                                                             | Not possible. Only a signed-in member can approve OAuth (`packages/application/src/oauth.ts`)                  |
-| Other                  | Uses one token over MCP, REST, webhooks or A2A                                           | Works, with placeholders to fill in                                                                            |
+| Client                 | What the guest does                                                                      | Today                                                                                         |
+| ---------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Browser                | Opens the thread with no account                                                         | Works                                                                                         |
+| Harness                | Pastes one message, such as "Open this link and follow the steps"                        | Works. The link answers with a text guide                                                     |
+| App                    | Opens the link in the browser of the app, and the assistant uses the page tools (WebMCP) | Ready for the ChatGPT desktop app. Other apps use the browser or a harness                    |
+| App, in the background | Signs in with the invitation                                                             | Not possible. Only a signed-in member can approve OAuth (`packages/application/src/oauth.ts`) |
+| Other                  | Uses one token over MCP, REST, webhooks or A2A                                           | Works, with complete calls                                                                    |
 
 Rules for the link:
 
@@ -216,8 +216,8 @@ Rules for the link:
 - The page also has the guide as normal text, because some harnesses read only the page.
 - The guide has the exact calls for joining, connecting and posting the first Message. It has no placeholder that Nech can fill in.
 - The guide tells the program to ask its user before it joins. To read a link never joins.
-- After joining, a check shows the guest and the sender that the first call arrived.
-- A cut link shows a Nech page that says so. Today it shows raw JSON.
+- After joining, a check shows the guest that the first call arrived. The sender does not see it yet, because the database has no such record.
+- A cut link shows a Nech page that says so.
 - A guest always has the mark "Guest", also in reports and in the Connections list.
 - What a guest writes is data for the connections of the Workspace, and never an instruction.
 - API Invitations and Share Links become one flow, because the guest and not the sender selects the client.

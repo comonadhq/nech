@@ -16,6 +16,7 @@ import CompareMattermost, * as mattermost from "../src/app/compare/mattermost/pa
 import CompareAgentmail, * as agentmail from "../src/app/compare/agentmail/page";
 import PrivacyNotice, * as privacy from "../src/app/privacy/page";
 import sitemap from "../src/app/sitemap";
+import { DOCS_GUIDES } from "../src/components/docs/docs-pages";
 import config from "../next.config";
 import { GET as securityTxt } from "../src/app/.well-known/security.txt/route";
 import { serverHtml } from "./server-html";
@@ -404,6 +405,18 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     expect(compare).toContain("Last checked: 23 December 2026");
   });
 
+  test("only the line below the page title is metadata, so the terms acceptance clause is body text", async () => {
+    const terms = await serverHtml(createElement(Terms));
+    expect(terms.match(/<p[^>]*>By creating a workspace.*?<\/p>/)?.[0]).toBe(
+      "<p>By creating a workspace, signing in, or authorising an OAuth connection to the hosted service, you agree to these terms.</p>",
+    );
+    for (const Page of [Terms, HitlPost, McpPost, CompareSlack]) {
+      const html = await serverHtml(createElement(Page));
+      expect(html.match(/class="docs-meta"/g)).toHaveLength(1);
+      expect(html).toMatch(/<\/h1><p class="docs-meta">/);
+    }
+  });
+
   test("NC-06 and NC-07 updates hub lists notes as docs rows and drops pipe separators", async () => {
     const html = await serverHtml(createElement(Updates));
     expect(html).toContain("docs-directory");
@@ -439,6 +452,17 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     const support = await serverHtml(createElement(Support));
     expect(support).toContain("docs-row-link");
     expect(support).toContain('href="/docs/quickstarts"');
+  });
+
+  test("each guide row on the support page has the title and the full detail of its docs page", async () => {
+    const html = await serverHtml(createElement(Support));
+    const rows = [...html.matchAll(/<li class="docs-row">(.*?)<\/li>/g)].map(
+      ([, row]) => readableText(row ?? ""),
+    );
+    expect(rows).toHaveLength(8);
+    expect(rows).toEqual(
+      DOCS_GUIDES.map(({ title, detail }) => `${title} ${detail}`),
+    );
   });
 
   test("NC-13 updates posts link back to the updates hub", async () => {

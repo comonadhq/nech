@@ -383,7 +383,7 @@ export function resolveSenderBadgeSpec(
   if (senderKind === "external_contact") {
     return {
       kind: "external_contact",
-      label: "External",
+      label: "Guest",
       presetSlug: null,
       harnessIconId: null,
       senderHarness: null,

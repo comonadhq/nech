@@ -31,6 +31,7 @@ export async function handleWorkspaceShellGet(
   const conversationIdParam =
     request.nextUrl.searchParams.get("conversationId") ?? undefined;
   const strict = request.nextUrl.searchParams.get("strict") === "1";
+  const directory = request.nextUrl.searchParams.get("directory") === "1";
 
   const trimmedConvId = conversationIdParam?.trim();
   const trimmedChannel = channelParam?.trim();
@@ -40,7 +41,9 @@ export async function handleWorkspaceShellGet(
       ? { conversationId: trimmedConvId }
       : trimmedChannel !== undefined && trimmedChannel !== ""
         ? { channelSlug: trimmedChannel }
-        : undefined;
+        : directory
+          ? { includeDirectory: true, messageLimit: 1 }
+          : undefined;
 
   const loadShell = deps.loadShell ?? loadWorkspaceShell;
   const outcome = await loadShell(workspaceSlug, query, {

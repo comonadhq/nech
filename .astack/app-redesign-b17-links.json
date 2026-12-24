@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B17.md"],
+  "tests": [
+    "apps/app/tests/people-directory-model.test.ts",
+    "packages/db/tests/b17-people-directory.test.ts",
+    "apps/app/e2e/people-and-ai.spec.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "PEOPLE-GROUP-01",
+      "controls": ["b17-directory-complete"]
+    },
+    {
+      "criterion": "PEOPLE-FACTS-01",
+      "controls": [
+        "b17-row-facts",
+        "b17-answers-now",
+        "b17-directory-facts",
+        "b17-directory-access",
+        "b17-directory-requests",
+        "b17-directory-request"
+      ]
+    },
+    {
+      "criterion": "PEOPLE-FIND-01",
+      "controls": ["b17-search-filter", "b17-four-rows", "b17-people-journey"]
+    },
+    {
+      "criterion": "PEOPLE-MESSAGE-01",
+      "controls": [
+        "b17-message-person",
+        "b17-message-surfaces",
+        "b17-sender-name",
+        "b17-oversight-person"
+      ]
+    },
+    {
+      "criterion": "PEOPLE-GUEST-01",
+      "controls": ["b17-guest-mark", "b17-guest-status-private"]
+    },
+    {
+      "criterion": "PEOPLE-AXE-01",
+      "controls": ["b17-people-axe"]
+    },
+    {
+      "criterion": "PEOPLE-PROOF-01",
+      "controls": ["spec-trace-valid"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}

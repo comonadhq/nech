@@ -77,6 +77,23 @@ async function maybeCaptureScreenshot(
   });
 }
 
+function collectPageErrors(
+  pages: readonly Page[],
+  isExpected: (consoleText: string) => boolean = () => false,
+): { readonly pageErrors: string[]; readonly consoleErrors: string[] } {
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  for (const page of pages) {
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error" && !isExpected(msg.text())) {
+        consoleErrors.push(msg.text());
+      }
+    });
+  }
+  return { pageErrors, consoleErrors };
+}
+
 async function signInAs(
   page: Page,
   email: string,
@@ -1227,12 +1244,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     }
   });
 
-  test("[control:web-b06-csrf] [control:web-b06-session] [control:web-b06-threads] [control:web-b06-edit-delete] [control:web-b06-search-unread] [control:web-b06-a11y] two-human B06 Threads, broadcast, Mentions, Edit & Revisions, Soft Delete, Scoped Search, Unread Cursors, CSRF, and 0 axe violations", async ({
+  test("[control:web-b06-csrf] [control:web-b06-session] [control:web-b06-threads] [control:web-b06-a11y] two people share a Thread with broadcast, Mentions, unread marks and safe retries, and a foreign origin gets 403", async ({
     browser,
   }) => {
     const suffix = randomUUID().replace(/-/g, "").slice(0, 8);
     const rootToken = `b06root${suffix}`;
-    const editedToken = `b06edited${suffix}`;
     const threadOnlyToken = `b06threadonly${suffix}`;
     const broadcastToken = `b06broadcast${suffix}`;
     const privateSecretToken = `b06privsecret${suffix}`;
@@ -1283,19 +1299,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     const bobContext = await browser.newContext({ baseURL: WEB_ORIGIN });
     const alicePage = await aliceContext.newPage();
     const bobPage = await bobContext.newPage();
-    const pageErrors: string[] = [];
-    const consoleErrors: string[] = [];
-    let allowSimulated503Console = false;
-    for (const p of [alicePage, bobPage]) {
-      p.on("pageerror", (err) => pageErrors.push(err.message));
-      p.on("console", (msg) => {
-        if (msg.type() === "error") {
-          const text = msg.text();
-          if (allowSimulated503Console && text.includes("503")) return;
-          consoleErrors.push(text);
-        }
-      });
-    }
+    const { pageErrors, consoleErrors } = collectPageErrors([
+      alicePage,
+      bobPage,
+    ]);
 
     try {
       await signInAs(
@@ -1749,7 +1756,130 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(
         feed.getByTestId("message-body").filter({ hasText: threadOnlyToken }),
       ).toHaveCount(0);
-      await alicePage.reload();
+      expect(pageErrors).toEqual([]);
+      expect(consoleErrors).toEqual([]);
+    } finally {
+      await aliceContext.close();
+      await bobContext.close();
+    }
+  });
+
+  test("[control:web-b06-edit-delete] [control:web-b06-search-unread] an edit keeps its history, search follows edits, deletes and private channels, and replies outlive a deleted root", async ({
+    browser,
+  }) => {
+    const suffix = randomUUID().replace(/-/g, "").slice(0, 8);
+    const rootToken = `b06root${suffix}`;
+    const editedToken = `b06edited${suffix}`;
+    const threadOnlyToken = `b06threadonly${suffix}`;
+    const broadcastToken = `b06broadcast${suffix}`;
+    const privateSecretToken = `b06privsecret${suffix}`;
+    const collabSlug = `b06-collab-${suffix}`;
+
+    const aliceContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const bobContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const alicePage = await aliceContext.newPage();
+    const bobPage = await bobContext.newPage();
+    const { pageErrors, consoleErrors } = collectPageErrors([
+      alicePage,
+      bobPage,
+    ]);
+
+    try {
+      await signInAs(
+        alicePage,
+        fixture.aliceEmail,
+        fixture.alicePassword,
+        `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}/channels/general`)}`,
+      );
+      await expect(
+        alicePage.getByRole("heading", { name: "#general", exact: true }),
+      ).toBeVisible();
+
+      const aliceCookies = await aliceContext.cookies(WEB_ORIGIN);
+      const aliceCookieHeader = aliceCookies
+        .map((cookie) => `${cookie.name}=${cookie.value}`)
+        .join("; ");
+
+      await signInAs(
+        bobPage,
+        fixture.bobEmail,
+        fixture.bobPassword,
+        `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}`)}`,
+      );
+      await expect(bobPage).toHaveURL(
+        new RegExp(`${WEB_ORIGIN}/w/${fixture.wsASlug}`),
+      );
+
+      const bobCookies = await bobContext.cookies(WEB_ORIGIN);
+      const bobCookieHeader = bobCookies
+        .map((cookie) => `${cookie.name}=${cookie.value}`)
+        .join("; ");
+      const post = async (
+        cookie: string,
+        path: string,
+        body: Readonly<Record<string, unknown>>,
+      ): Promise<Readonly<Record<string, unknown>>> => {
+        const res = await fetch(
+          `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/${path}`,
+          {
+            method: "POST",
+            headers: {
+              cookie,
+              origin: WEB_ORIGIN,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify(body),
+          },
+        );
+        expect(res.ok, `POST ${path} answered ${res.status}`).toBe(true);
+        const answer: unknown = await res.json();
+        if (!isRecord(answer)) throw new Error(`POST ${path} gave no object`);
+        return answer;
+      };
+      const collab = await post(aliceCookieHeader, "channels", {
+        name: "B06 Collab",
+        slug: collabSlug,
+        kind: "public_channel",
+      });
+      await post(bobCookieHeader, "channels/join", {
+        conversationId: collab.conversationId,
+      });
+      const secret = await post(aliceCookieHeader, "channels", {
+        name: "B06 Secret",
+        slug: `b06-secret-${suffix}`,
+        kind: "private_channel",
+      });
+      await post(aliceCookieHeader, "messages", {
+        conversationId: secret.conversationId,
+        idempotencyKey: `edit-secret-${suffix}`,
+        blocks: [
+          { type: "text", text: `Private founders note ${privateSecretToken}` },
+        ],
+      });
+      const { id: rootId } = await post(aliceCookieHeader, "messages", {
+        conversationId: collab.conversationId,
+        idempotencyKey: `edit-root-${suffix}`,
+        blocks: [{ type: "text", text: `Launch plan ${rootToken}` }],
+      });
+      for (const [index, reply] of [
+        { cookie: aliceCookieHeader, text: "First reply", broadcast: false },
+        { cookie: bobCookieHeader, text: threadOnlyToken, broadcast: false },
+        { cookie: bobCookieHeader, text: broadcastToken, broadcast: true },
+      ].entries()) {
+        await post(reply.cookie, "messages", {
+          conversationId: collab.conversationId,
+          idempotencyKey: `edit-reply-${index}-${suffix}`,
+          threadRootMessageId: rootId,
+          broadcastToChannel: reply.broadcast,
+          blocks: [{ type: "text", text: reply.text }],
+        });
+      }
+      await bobPage.goto(`/w/${fixture.wsASlug}/channels/${collabSlug}`);
+      await expect(
+        bobPage.getByRole("heading", { name: `#${collabSlug}`, exact: true }),
+      ).toBeVisible();
+
+      await alicePage.goto(`/w/${fixture.wsASlug}/channels/${collabSlug}`);
       const collabShellRes = await fetch(
         `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/shell?channel=${encodeURIComponent(collabSlug)}`,
         { headers: { cookie: aliceCookieHeader, accept: "application/json" } },
@@ -2048,6 +2178,37 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       ).toHaveCount(0);
       await assertZeroAxeViolations(alicePage, "B06 DM thread drawer");
 
+      expect(pageErrors).toEqual([]);
+      expect(consoleErrors).toEqual([]);
+    } finally {
+      await aliceContext.close();
+      await bobContext.close();
+    }
+  });
+
+  test("[control:web-b06-long-thread] a Thread with 101 replies loads each page, opens from search, and keeps a newer edit when an old page arrives late", async ({
+    browser,
+  }) => {
+    const suffix = randomUUID().replace(/-/g, "").slice(0, 8);
+    const aliceContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const alicePage = await aliceContext.newPage();
+    let allowSimulated503Console = false;
+    const { pageErrors, consoleErrors } = collectPageErrors(
+      [alicePage],
+      (text) => allowSimulated503Console && text.includes("503"),
+    );
+
+    try {
+      await signInAs(
+        alicePage,
+        fixture.aliceEmail,
+        fixture.alicePassword,
+        `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}/channels/general`)}`,
+      );
+      await expect(
+        alicePage.getByRole("heading", { name: "#general", exact: true }),
+      ).toBeVisible();
+
       const deepSlug = `b06-deep-${suffix}`;
       const deepRootToken = `b06deeproot${suffix}`;
       const deepReply1Token = `b06deeprep1${suffix}`;
@@ -2304,6 +2465,52 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .getByTestId("thread-drawer")
         .getByRole("button", { name: "Close thread" })
         .click();
+
+      expect(pageErrors).toEqual([]);
+      expect(consoleErrors).toEqual([]);
+    } finally {
+      await aliceContext.close();
+    }
+  });
+
+  test("[control:web-b06-read-marker] Mark as read stops at the last Message on the screen and keeps a later Message unread", async ({
+    browser,
+  }) => {
+    const suffix = randomUUID().replace(/-/g, "").slice(0, 8);
+    const aliceContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const bobContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const alicePage = await aliceContext.newPage();
+    const bobPage = await bobContext.newPage();
+    const { pageErrors, consoleErrors } = collectPageErrors([
+      alicePage,
+      bobPage,
+    ]);
+
+    try {
+      await signInAs(
+        alicePage,
+        fixture.aliceEmail,
+        fixture.alicePassword,
+        `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}/channels/general`)}`,
+      );
+      await expect(
+        alicePage.getByRole("heading", { name: "#general", exact: true }),
+      ).toBeVisible();
+
+      const aliceCookies = await aliceContext.cookies(WEB_ORIGIN);
+      const aliceCookieHeader = aliceCookies
+        .map((cookie) => `${cookie.name}=${cookie.value}`)
+        .join("; ");
+
+      await signInAs(
+        bobPage,
+        fixture.bobEmail,
+        fixture.bobPassword,
+        `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}`)}`,
+      );
+      await expect(bobPage).toHaveURL(
+        new RegExp(`${WEB_ORIGIN}/w/${fixture.wsASlug}`),
+      );
 
       const staleReadSlug = `b06-stale-read-${suffix}`;
       const staleCreateRes = await fetch(

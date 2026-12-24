@@ -27,8 +27,9 @@ import { LogOut, Shield, UserMinus, UserPlus } from "lucide-react";
 import * as React from "react";
 import { initialsFor } from "../../lib/shared";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { ShareDialog } from "../contacts/share-dialog";
+import { shareThreadRootsOf } from "../contacts/share-model";
 import { SenderBadge } from "../feed/sender-badge";
-import { InviteAgentDialog } from "../invite-agent-dialog";
 import {
   submitAddConversationMember,
   submitLeaveConversation,
@@ -168,11 +169,23 @@ export function ConversationMembersPanel({
         </Alert>
       ) : null}
 
-      {permissions.canManageChannel ? (
-        <InviteAgentDialog
+      {permissions.canManageChannel && active.kind === "channel" ? (
+        <ShareDialog
           key={permissions.conversationId}
-          view={view}
-          conversationId={permissions.conversationId}
+          workspaceSlug={view.workspace.slug}
+          channels={[
+            {
+              conversationId: permissions.conversationId,
+              name: active.channel.name,
+            },
+          ]}
+          threadRoots={shareThreadRootsOf(
+            view.messages,
+            permissions.conversationId,
+          )}
+          triggerLabel="Invite somebody"
+          triggerTestId="share-members-trigger"
+          onChanged={() => void onMutated()}
         />
       ) : null}
       {permissions.canAddMember && addableParticipants.length > 0 ? (
@@ -302,7 +315,9 @@ export function ConversationMembersPanel({
                         {isSelf ? " (you)" : ""}
                       </p>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                        <Badge tone="neutral">{member.kind}</Badge>
+                        {member.kind === "external_contact" ? null : (
+                          <Badge tone="neutral">{member.kind}</Badge>
+                        )}
                         <SenderBadge
                           senderKind={member.kind}
                           senderPrimaryProvider={member.primaryProvider}

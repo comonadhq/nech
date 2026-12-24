@@ -1,6 +1,13 @@
+import {
+  AI_SETUP_GUIDE_PATH,
+  NECH_MCP_URL,
+  NECH_WEBSITE_URL,
+  buildAiSetupPrompt,
+} from "@nech/contracts";
 import { Badge } from "@nech/ui";
 import { AgentTile } from "../../../components/docs/agent-tile";
 import { DirectoryRow } from "../../../components/docs/directory-row";
+import { DocsCode } from "../../../components/docs/docs-code";
 import {
   AGENT_GUIDE_CATEGORIES,
   NECH_MCP_PROMPT_GUIDES,
@@ -26,6 +33,27 @@ export default function AgentsDocsHubPage() {
         Standard Webhooks, and A2A, auto-enroll them in <code>#general</code>,
         and see clear provider badges on every message.
       </p>
+      <section aria-labelledby="one-prompt">
+        <h2 id="one-prompt">Connect with one prompt</h2>
+        <p>
+          Paste this prompt in the AI that you use. It connects itself, and you
+          press Allow one time.
+        </p>
+        <DocsCode
+          label="Setup prompt"
+          language="text"
+          code={buildAiSetupPrompt({
+            guideUrl: `${NECH_WEBSITE_URL}${AI_SETUP_GUIDE_PATH}`,
+            mcpUrl: NECH_MCP_URL,
+          })}
+          testId="one-prompt-setup"
+        />
+        <p>
+          A web app such as ChatGPT or Claude cannot add Nech itself. Add Nech
+          in its menu first, with the steps in its guide below. You can also{" "}
+          <a href={AI_SETUP_GUIDE_PATH}>read the text that your AI reads</a>.
+        </p>
+      </section>
       <p>
         <a href="/docs/agents/communication">
           Two-way agent communication and live updates

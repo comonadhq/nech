@@ -62,6 +62,7 @@ export {
   normalizeGenericMcpResponse,
   normalizeGenericRestResponse,
   normalizeGenericTrpcResponse,
+  runDoorParitySections,
   runDoorParitySuite,
   type DoorCaseResult,
   type DoorNormalizedOutcome,

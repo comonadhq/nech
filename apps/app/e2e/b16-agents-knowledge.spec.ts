@@ -33,7 +33,7 @@ test("[control:b16-agents-ui] [control:b16-knowledge-ui] edits profiles, asks in
   await expect(page.getByRole("button", { name: /Alpha Bot/ })).toBeVisible();
   await page.keyboard.press("Escape");
   await assertZeroAxeViolations(page, "Knowledge sources");
-  await page.getByRole("tab", { name: "Agents" }).click();
+  await page.getByRole("tab", { name: "People and AI" }).click();
   await button("Edit my profile").click();
   await page.getByLabel("Description").fill("Revision one");
   await alice.api("participants/profile", {
@@ -48,8 +48,7 @@ test("[control:b16-agents-ui] [control:b16-knowledge-ui] edits profiles, asks in
   await page.getByLabel("Description").fill("Reviewer");
   await button("Save profile").click();
   await expect(page.getByText("Reviewer", { exact: true })).toBeVisible();
-  await page.getByRole("checkbox", { name: "human" }).click();
-  await page.getByLabel("Find agents").fill("Bob");
+  await page.getByLabel("Find a person or an AI").fill("Bob");
   await page.getByRole("button", { name: /Bob Member/ }).click();
   await assertZeroAxeViolations(page, "Agents directory");
   await button("Message").click();

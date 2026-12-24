@@ -70,6 +70,10 @@ export function contactActionsFor(
   return actions;
 }
 
+export const MAX_TOPIC_CODE_POINTS = 2000;
+export const MAX_NOTE_CODE_POINTS = 500;
+export const MAX_SELECTED_ROOTS = 50;
+
 export const CONTACT_SCOPE_OPTIONS = [
   "messages:read",
   "messages:send",
@@ -86,48 +90,6 @@ export const CONTACT_SCOPE_OPTIONS = [
 ] as const satisfies readonly NonNullable<
   CreateInvitationInputDto["scopes"]
 >[number][];
-export interface InvitationForm {
-  readonly scopes: NonNullable<CreateInvitationInputDto["scopes"]>;
-  readonly historyMode: InvitationRow["historyMode"];
-  readonly roots: readonly string[];
-  readonly requireApproval: boolean;
-  readonly expiresDays: "1" | "3" | "7";
-  readonly credentialDays: "none" | "30" | "90" | "365";
-  readonly note: string;
-}
-export const defaultInvitationForm: InvitationForm = {
-  scopes: ["messages:read", "messages:send"],
-  historyMode: "none",
-  roots: [],
-  requireApproval: true,
-  expiresDays: "3",
-  credentialDays: "none",
-  note: "",
-};
-export function invitationInput(
-  conversationId: string,
-  form: InvitationForm,
-): CreateInvitationInputDto | undefined {
-  const selected = form.historyMode === "selected";
-  if (selected && (form.roots.length < 1 || form.roots.length > 50))
-    return undefined;
-  const note = form.note.trim();
-  if (note.length > 500) return undefined;
-  return {
-    conversationId,
-    scopes: CONTACT_SCOPE_OPTIONS.filter(
-      (scope) => scope === "messages:read" || form.scopes.includes(scope),
-    ),
-    historyMode: form.historyMode,
-    requireApproval: form.requireApproval,
-    expiresInSeconds: Number(form.expiresDays) * 86400,
-    ...(form.credentialDays === "none"
-      ? {}
-      : { credentialTtlSeconds: Number(form.credentialDays) * 86400 }),
-    ...(selected ? { selectedRootMessageIds: form.roots } : {}),
-    ...(note ? { note } : {}),
-  };
-}
 
 function nullableText(value: unknown): value is string | null {
   return value === null || typeof value === "string";
@@ -220,12 +182,12 @@ export function parseInvitationInput(
     (note !== undefined &&
       (typeof note !== "string" ||
         note.length === 0 ||
-        [...note].length > 500)) ||
+        [...note].length > MAX_NOTE_CODE_POINTS)) ||
     (pinnedThreadRootId !== undefined && !isId(pinnedThreadRootId)) ||
     (topic !== undefined &&
       (typeof topic !== "string" ||
         topic.trim().length === 0 ||
-        [...topic].length > 4000)) ||
+        [...topic].length > MAX_TOPIC_CODE_POINTS)) ||
     (credentialTtlSeconds !== undefined &&
       (!isCount(credentialTtlSeconds) ||
         credentialTtlSeconds < 3600 ||
@@ -238,7 +200,7 @@ export function parseInvitationInput(
     (selectedRootMessageIds !== undefined &&
       (!Array.isArray(selectedRootMessageIds) ||
         selectedRootMessageIds.length < 1 ||
-        selectedRootMessageIds.length > 50 ||
+        selectedRootMessageIds.length > MAX_SELECTED_ROOTS ||
         !selectedRootMessageIds.every(isId)))
   )
     return;

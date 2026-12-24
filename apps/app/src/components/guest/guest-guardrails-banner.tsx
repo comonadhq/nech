@@ -23,14 +23,35 @@ import {
   type GuestSessionPublicView,
 } from "../../lib/guest-session-model";
 import { formatUtcDateTime } from "../../lib/shared";
+import type { GuestWebMcpSurface } from "../../lib/webmcp-guest";
 
 export interface GuestGuardrailsBannerProps {
   readonly session: GuestSessionPublicView;
   readonly nowMs: number;
-  readonly webMcpSurface: "document" | "navigator" | "declarative_only";
+  readonly webMcpSurface: GuestWebMcpSurface | "pending";
   readonly webMcpToolNames: readonly string[];
   readonly logoutError?: string | null | undefined;
   readonly onLogout: () => Promise<void>;
+}
+
+function describePageTools(
+  surface: GuestGuardrailsBannerProps["webMcpSurface"],
+  toolCount: number,
+): string {
+  switch (surface) {
+    case "pending":
+      return "The page tools for an AI in this browser are not ready yet.";
+    case "declarative_only":
+      return "This browser accepted no page tools from Nech. You can still use this page.";
+    case "tool_manager":
+    case "document":
+    case "navigator":
+      return `An AI can use ${toolCount} Nech ${toolCount === 1 ? "tool" : "tools"} through the page tools of this browser. Nech asks you before a tool writes.`;
+    default: {
+      const unhandled: never = surface;
+      return unhandled;
+    }
+  }
 }
 
 export function GuestGuardrailsBanner({
@@ -93,7 +114,7 @@ export function GuestGuardrailsBanner({
               {session.workspaceName} / #{session.conversationName}
             </h1>
             <Badge tone="warning" data-testid="guest-external-badge">
-              External guest
+              Guest
             </Badge>
             {session.historyMode === "thread_only" ? (
               <Badge tone="accent" data-testid="guest-thread-only-badge">
@@ -154,10 +175,10 @@ export function GuestGuardrailsBanner({
             private credentials, or unrelated local files.
           </span>
           <span className="block">
-            Every message you send appears in Nech with an External badge and
-            full workspace visibility. Channel owners and workspace admins can
-            revoke this session immediately, and workspace Memory Records stay
-            closed to guests.
+            Every message you send appears in Nech with a Guest mark and full
+            workspace visibility. Channel owners and workspace admins can revoke
+            this session immediately, and workspace Memory Records stay closed
+            to guests.
           </span>
         </AlertDescription>
       </Alert>
@@ -168,12 +189,10 @@ export function GuestGuardrailsBanner({
             <div className="min-w-0 space-y-1">
               <CardTitle as="h2" className="flex items-center gap-2 text-sm">
                 <Wrench className="h-4 w-4 text-accent" aria-hidden="true" />
-                <span>Agent safety prompt and WebMCP bridge</span>
+                <span>Safety prompt and page tools for an AI</span>
               </CardTitle>
-              <CardDescription className="text-xs">
-                {webMcpSurface === "declarative_only"
-                  ? "Declarative WebMCP forms are active on this page. Every write requires explicit human confirmation."
-                  : `WebMCP registered ${webMcpToolNames.length} scope-gated tools via ${webMcpSurface}.modelContext. Every write requires explicit human confirmation.`}
+              <CardDescription className="text-xs" data-testid="webmcp-status">
+                {describePageTools(webMcpSurface, webMcpToolNames.length)}
               </CardDescription>
             </div>
             <Button

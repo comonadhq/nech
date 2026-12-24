@@ -1,0 +1,136 @@
+import {
+  resolveAiSetupProgress,
+  type AiSetupFailureId,
+  type AiSetupProgress,
+  type AiSetupQuestion,
+  type ClientApproval,
+} from "@nech/contracts";
+
+export type AiSetupQuestionState =
+  | { readonly kind: "unsent" }
+  | {
+      readonly kind: "failed";
+      readonly message: string;
+      readonly sendAgain: boolean;
+    }
+  | {
+      readonly kind: "sent";
+      readonly conversationId: string;
+      readonly knowledgeRequestId: string;
+      readonly question: AiSetupQuestion;
+    };
+
+export interface AiSetupSnapshot {
+  readonly startedAt: string;
+  readonly openedAt: string;
+  readonly observedAt: string;
+  readonly approval: ClientApproval | null;
+  readonly question: AiSetupQuestionState;
+}
+
+export type AiSetupStepState = "done" | "now" | "next" | "stopped";
+
+export interface AiSetupStep {
+  readonly id: "allowed" | "signed_in" | "answered";
+  readonly label: string;
+  readonly state: AiSetupStepState;
+}
+
+export function findCurrentApproval(
+  approvals: readonly ClientApproval[],
+  startedAt: string,
+): ClientApproval | null {
+  let current: ClientApproval | null = null;
+  let currentMs = Date.parse(startedAt);
+  for (const approval of approvals) {
+    const approvedMs = Date.parse(approval.approvedAt);
+    if (approvedMs > currentMs) {
+      current = approval;
+      currentMs = approvedMs;
+    }
+  }
+  return current;
+}
+
+export function resolveSnapshotProgress(
+  snapshot: AiSetupSnapshot | null,
+): AiSetupProgress {
+  if (snapshot === null) return { kind: "waiting", quiet: false };
+  return resolveAiSetupProgress({
+    openedAtMs: Date.parse(snapshot.openedAt),
+    nowMs: Date.parse(snapshot.observedAt),
+    approval: snapshot.approval,
+    question:
+      snapshot.question.kind === "sent" ? snapshot.question.question : null,
+  });
+}
+
+type StepStates = readonly [
+  AiSetupStepState,
+  AiSetupStepState,
+  AiSetupStepState,
+];
+
+const STEP_STATES = {
+  waiting: ["now", "next", "next"],
+  allowed: ["done", "now", "next"],
+  sign_in_stopped: ["done", "stopped", "next"],
+  cannot_answer: ["done", "done", "stopped"],
+  signed_in: ["done", "done", "now"],
+  question_closed: ["done", "done", "stopped"],
+  answered: ["done", "done", "done"],
+} as const satisfies Readonly<Record<AiSetupProgress["kind"], StepStates>>;
+
+export function buildAiSetupSteps(
+  progress: AiSetupProgress,
+): readonly AiSetupStep[] {
+  const [allowed, signedIn, answered] = STEP_STATES[progress.kind];
+  return [
+    {
+      id: "allowed",
+      label:
+        progress.kind === "waiting"
+          ? "You press Allow"
+          : `You allowed it as ${progress.approval.participantDisplayName}`,
+      state: allowed,
+    },
+    {
+      id: "signed_in",
+      label: signedIn === "done" ? "It signed in" : "It signs in",
+      state: signedIn,
+    },
+    {
+      id: "answered",
+      label:
+        answered === "done"
+          ? "It answered the test question"
+          : "It answers the test question",
+      state: answered,
+    },
+  ];
+}
+
+export function resolveAiSetupFailure(
+  progress: AiSetupProgress,
+  question: AiSetupQuestionState["kind"],
+): AiSetupFailureId | null {
+  switch (progress.kind) {
+    case "waiting":
+      return progress.quiet ? "nothing_yet" : null;
+    case "sign_in_stopped":
+      return "sign_in_stopped";
+    case "cannot_answer":
+      return "rights_missing";
+    case "signed_in":
+      return progress.quiet && question === "sent" ? "tools_missing" : null;
+    case "question_closed":
+      return "question_closed";
+    case "allowed":
+    case "answered":
+      return null;
+    default: {
+      const unreachable: never = progress;
+      return unreachable;
+    }
+  }
+}

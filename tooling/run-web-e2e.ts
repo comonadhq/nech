@@ -345,6 +345,7 @@ async function main(): Promise<number> {
       env: {
         ...process.env,
         PORT: String(API_PORT),
+        NECH_TRUST_PROXY: "1",
         NECH_BILLING_MODE: "beta",
         NECH_BILLING_PROVIDER: "offline",
         NECH_STRIPE_WEBHOOK_SECRETS: stripeWebhookSecret,

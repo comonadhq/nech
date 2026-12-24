@@ -271,12 +271,6 @@ export function useAgentOnboarding({
     setMintPatError(null);
   }, []);
 
-  const resetGuideAndErrors = React.useCallback(() => {
-    setCreatedGuide(null);
-    setCreateError(null);
-    setMintPatError(null);
-  }, []);
-
   return {
     enrollablePlan,
     presetSlug,
@@ -307,7 +301,6 @@ export function useAgentOnboarding({
     mintPatError: mintPatError?.message ?? null,
     getMintPatError,
     clearMintPatError,
-    resetGuideAndErrors,
     handleMintRecommendedPat,
   };
 }

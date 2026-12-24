@@ -4,18 +4,20 @@ import type {
 } from "@nech/contracts";
 import * as model from "../../lib/m5-client-model";
 
-export type AgentDirectoryTab = "agents" | "sources";
+export type AgentDirectoryTab = "people" | "sources";
 
 export const AGENT_DIRECTORY_KINDS = ["agent", "service", "human"] as const;
 
-export function isDirectoryQueryEnabled(input: {
+export function isSourcesQueryEnabled(input: {
   readonly tab: AgentDirectoryTab;
   readonly kinds: readonly string[];
-  readonly filters: readonly string[];
+  readonly domains: readonly string[];
 }): boolean {
-  if (input.kinds.length === 0) return false;
-  if (input.tab === "sources" && input.filters.length === 0) return false;
-  return true;
+  return (
+    input.tab === "sources" &&
+    input.kinds.length > 0 &&
+    input.domains.length > 0
+  );
 }
 
 export function canAdminEditProfile(
@@ -32,6 +34,7 @@ export function canMessageOrAskProfile(
   return (
     profile !== undefined &&
     profile.active &&
+    profile.kind !== "external_contact" &&
     profile.participantId !== viewerParticipantId
   );
 }

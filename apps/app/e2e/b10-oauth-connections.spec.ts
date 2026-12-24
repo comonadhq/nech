@@ -8,6 +8,7 @@ import {
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import * as http from "node:http";
 
+import { AI_SETUP_FAILURES } from "@nech/contracts";
 import { expect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
 
@@ -224,7 +225,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       await outsiderOAuthPage.goto(authUrl.toString());
       await expect(
         outsiderOAuthPage.getByRole("heading", {
-          name: /Sign in to authorize Playwright MCP Client/,
+          name: /Sign in to connect Playwright MCP Client/,
         }),
       ).toBeVisible();
       await expect(
@@ -298,7 +299,9 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       await signInForm(outsiderOAuthPage, outsiderEmail, outsiderPassword);
       await outsiderOAuthPage.waitForURL("**/oauth/continue");
       await expect(
-        outsiderOAuthPage.getByText("Workspace membership required"),
+        outsiderOAuthPage.getByRole("heading", {
+          name: AI_SETUP_FAILURES.workspace_missing.title,
+        }),
       ).toBeVisible();
       await expect(
         outsiderOAuthPage.getByText("Client-declared details"),
@@ -321,7 +324,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         },
       ]);
       await expect(
-        outsiderOAuthPage.getByRole("button", { name: "Approve" }),
+        outsiderOAuthPage.getByRole("button", { name: "Allow", exact: true }),
       ).toHaveCount(0);
       await assertZeroAxeViolations(
         outsiderOAuthPage,
@@ -329,13 +332,16 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       );
 
       await outsiderOAuthPage
-        .getByRole("button", { name: "Deny request" })
+        .getByRole("button", { name: "Deny", exact: true })
         .click();
       await outsiderOAuthPage.waitForURL((url) =>
         url.toString().startsWith(callbackUrl),
       );
       const deniedParams = new URL(outsiderOAuthPage.url()).searchParams;
       expect(deniedParams.get("error")).toBe("access_denied");
+      expect(deniedParams.get("error_description")).toBe(
+        `${AI_SETUP_FAILURES.denied.title}. ${AI_SETUP_FAILURES.denied.nextStep}`,
+      );
       expect(deniedParams.get("state")).toBe(outsiderState);
     } finally {
       await outsiderOAuthContext.close();
@@ -403,18 +409,22 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
 
       await expect(
         ownerPage.getByRole("heading", {
-          name: "Authorize Playwright MCP Client",
+          name: `Allow Playwright MCP Client to join ${wsName}?`,
         }),
       ).toBeVisible();
-      const workspaceSelectTrigger = ownerPage.getByRole("combobox", {
-        name: "Workspace",
-      });
-      await expect(workspaceSelectTrigger).toContainText(`/${wsSlug}`);
-      await expect(workspaceSelectTrigger).not.toContainText(wsId);
+      await expect(
+        ownerPage.getByTestId("oauth-access-destination"),
+      ).toHaveText("This device");
       await assertZeroAxeViolations(ownerPage, "oauth-continue-admin");
 
-      await ownerPage.getByLabel("Agent nickname").fill("E2E OAuth MCP Bot");
-      await ownerPage.getByRole("button", { name: "Approve" }).click();
+      await ownerPage.getByRole("button", { name: "Change details" }).click();
+      await ownerPage
+        .getByLabel("Name of the new AI")
+        .fill("E2E OAuth MCP Bot");
+      await assertZeroAxeViolations(ownerPage, "oauth-continue-admin-details");
+      await ownerPage
+        .getByRole("button", { name: "Allow", exact: true })
+        .click();
       await ownerPage.waitForURL((url) =>
         url.toString().startsWith(callbackUrl),
       );
@@ -1011,10 +1021,13 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       );
       await assertZeroAxeViolations(cimdPage, "oauth-cimd-continue");
 
+      await cimdPage.getByRole("button", { name: "Change details" }).click();
       await cimdPage
-        .getByLabel("Agent nickname")
+        .getByLabel("Name of the new AI")
         .fill(`CIMD Bot ${cimdSuffix}`);
-      await cimdPage.getByRole("button", { name: "Approve" }).click();
+      await cimdPage
+        .getByRole("button", { name: "Allow", exact: true })
+        .click();
       await cimdPage.waitForURL((url) =>
         url.toString().startsWith(callbackUrl),
       );

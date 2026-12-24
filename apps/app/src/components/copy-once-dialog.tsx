@@ -114,7 +114,7 @@ export function CopyOnceDialog({
             <div className="rounded-lg border border-edge bg-surface-subtle p-3">
               <p
                 data-testid="copy-once-secret-value"
-                className="break-all font-mono text-xs text-ink"
+                className="whitespace-pre-wrap break-words wrap-anywhere font-mono text-xs text-ink"
               >
                 {ephemeralSecret.value}
               </p>

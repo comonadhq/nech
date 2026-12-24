@@ -195,7 +195,8 @@ export function MessageComposer({
                     className="mr-1.5 inline-block h-3.5 w-3.5 align-[-0.18em]"
                   />
                 ) : null}
-                @{member.handle} · {member.displayName} · {member.kind}
+                @{member.handle} · {member.displayName} ·{" "}
+                {member.kind === "external_contact" ? "Guest" : member.kind}
               </TriggerMenuItem>
             ))}
             <TriggerMenuEmpty>No matching members</TriggerMenuEmpty>

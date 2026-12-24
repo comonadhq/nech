@@ -274,6 +274,35 @@ export const ListConnectionCredentialsResponseSchema = Schema.Struct({
   credentials: Schema.Array(CredentialSummaryWireSchema),
 });
 
+export const ListConnectionApprovalsInputSchema = Schema.Struct({});
+
+export const ConnectionApprovalWireSchema = Schema.Struct({
+  connectionId: UuidStringSchema,
+  participantId: UuidStringSchema,
+  participantDisplayName: NonBlankNameSchema,
+  provider: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
+  clientName: Schema.String.check(Schema.isMinLength(1)),
+  clientIdUri: Schema.NullOr(
+    Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)),
+  ),
+  redirectUri: Schema.String.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(2048),
+  ),
+  scopes: Schema.Array(ParticipantScopeSchema).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(PARTICIPANT_SCOPES.length),
+  ),
+  approvedAt: IsoUtcTimestampSchema,
+  signedInAt: Schema.NullOr(IsoUtcTimestampSchema),
+  codeExpiresAt: IsoUtcTimestampSchema,
+});
+
+export const ListConnectionApprovalsResponseSchema = Schema.Struct({
+  approvals: Schema.Array(ConnectionApprovalWireSchema),
+  observedAt: IsoUtcTimestampSchema,
+});
+
 export const RotateCredentialInputSchema = Schema.Struct({
   credentialId: UuidStringSchema,
   overlapSeconds: Schema.optionalKey(OverlapSecondsSchema),
@@ -404,6 +433,12 @@ export type ListConnectionCredentialsInput = Schema.Schema.Type<
 >;
 export type ListConnectionCredentialsResponse = Schema.Schema.Type<
   typeof ListConnectionCredentialsResponseSchema
+>;
+export type ListConnectionApprovalsInput = Schema.Schema.Type<
+  typeof ListConnectionApprovalsInputSchema
+>;
+export type ListConnectionApprovalsResponse = Schema.Schema.Type<
+  typeof ListConnectionApprovalsResponseSchema
 >;
 export type RotateCredentialInput = Schema.Schema.Type<
   typeof RotateCredentialInputSchema
@@ -622,6 +657,25 @@ export interface CredentialSummarySnapshot {
   readonly revokedAt: Date | null;
   readonly revokeReason: string | null;
   readonly createdAt: Date;
+}
+
+export interface ConnectionApprovalSnapshot {
+  readonly connectionId: ConnectionId;
+  readonly participantId: ParticipantId;
+  readonly participantDisplayName: string;
+  readonly provider: string;
+  readonly clientName: string;
+  readonly clientIdUri: string | null;
+  readonly redirectUri: string;
+  readonly scopes: readonly ParticipantScope[];
+  readonly approvedAt: Date;
+  readonly signedInAt: Date | null;
+  readonly codeExpiresAt: Date;
+}
+
+export interface ConnectionApprovalsSnapshot {
+  readonly approvals: readonly ConnectionApprovalSnapshot[];
+  readonly observedAt: Date;
 }
 
 export interface RotatedCredentialSnapshot {
@@ -1219,6 +1273,28 @@ export function toListConnectionCredentialsWireRecord(
       revokeReason: item.revokeReason,
       createdAt: item.createdAt.toISOString(),
     })),
+  };
+}
+
+export function toListConnectionApprovalsWireRecord(
+  snapshot: ConnectionApprovalsSnapshot,
+): ListConnectionApprovalsResponse {
+  return {
+    approvals: snapshot.approvals.map((item) => ({
+      connectionId: item.connectionId,
+      participantId: item.participantId,
+      participantDisplayName: item.participantDisplayName,
+      provider: item.provider,
+      clientName: item.clientName,
+      clientIdUri: item.clientIdUri,
+      redirectUri: item.redirectUri,
+      scopes: [...item.scopes],
+      approvedAt: item.approvedAt.toISOString(),
+      signedInAt:
+        item.signedInAt === null ? null : item.signedInAt.toISOString(),
+      codeExpiresAt: item.codeExpiresAt.toISOString(),
+    })),
+    observedAt: snapshot.observedAt.toISOString(),
   };
 }
 
