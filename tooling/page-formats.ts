@@ -22,6 +22,7 @@ const NOT_PAGES = [
   "/%E0%A4%A",
   "/home",
   "/md/home",
+  "/MD/home",
   "/md/page/terms",
   "/md-404",
 ] as const;

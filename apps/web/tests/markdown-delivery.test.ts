@@ -246,7 +246,13 @@ describe("[control:public-accept] an address that does not exist", () => {
   );
 
   test("[control:public-accept] a browser cannot open the internal address of a copy", async () => {
-    for (const address of [...PRERENDERED, "/md", "/md-404"])
+    for (const address of [
+      ...PRERENDERED,
+      "/md",
+      "/md-404",
+      "/MD/home",
+      "/Md/page/terms",
+    ])
       expect(await answerOf(address, BROWSER), address).toEqual({
         format: "page",
         target: "/_not-found",

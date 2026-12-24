@@ -1,7 +1,7 @@
 import { connectFormatOf } from "@nech/contracts";
 import { NextResponse, type NextRequest } from "next/server";
 
-const INTERNAL_ADDRESS = /^\/md(?:-404|\/(?!.*\.md$).*)?$/;
+const INTERNAL_ADDRESS = /^\/md(?:-404|\/(?!.*\.md$).*)?$/i;
 
 function copyOf(pathname: string): string {
   if (pathname.includes("%")) return "/md-404";
@@ -32,7 +32,7 @@ export const config = {
         },
       ],
     },
-    "/md/:path*",
+    "/:internal([mM][dD])/:path*",
     "/md-404",
   ],
 };

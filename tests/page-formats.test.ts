@@ -40,7 +40,7 @@ describe("[control:public-accept] the check of the two formats on a deployment",
       siteAnswer(request),
     );
     expect(problems).toEqual([]);
-    expect(lines).toHaveLength(86);
+    expect(lines).toHaveLength(90);
   });
 
   test("[control:public-accept] a cache that knows only the address gives a problem for each page", async () => {
