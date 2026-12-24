@@ -22,7 +22,10 @@ import OversightNote from "../src/app/updates/human-in-the-loop-agent-dms-approv
 import McpNote from "../src/app/updates/remote-mcp-oauth-dcr-cimd/page";
 import Updates from "../src/app/updates/page";
 import sitemap from "../src/app/sitemap";
-import { PublicPageBody } from "../src/components/public-page-view";
+import {
+  PublicPageBody,
+  PublicPageView,
+} from "../src/components/public-page-view";
 import { PAGE_DATES } from "../src/content/page-dates.generated";
 import type { PublicDocument } from "../src/content/public-document";
 import type { PublicPath } from "../src/content/public-paths";
@@ -32,6 +35,7 @@ import {
   pageJsonLd,
   pageMetadata,
   publicPage,
+  type PublicPage,
 } from "../src/lib/public-page/page";
 import {
   documentMarkdown,
@@ -111,6 +115,7 @@ const FENCE_INFO = /^```(\S+) (.+)$/gm;
 const ACCESS_LABEL = /^Required access: /gm;
 const LIST_NUMBER = /^\s*\d+\. /gm;
 const LINK_TARGET = /\]\([^)]*\)/g;
+const SECTION_LINK = /href="(?:https:\/\/nech\.ai)?(\/[^"#]*)#([^"]+)"/g;
 
 const wordsOf = (text: string) => text.match(/[\p{L}\p{N}]+/gu) ?? [];
 
@@ -257,6 +262,50 @@ describe("[control:public-one-record] one record for each address", () => {
       PUBLIC_PATHS.map((path) => linksOf(publicDocument(path))),
     );
     expect(links.flat().filter(({ places }) => places !== 1)).toEqual([]);
+  });
+
+  test("[control:public-links-resolve] each link to a section of a page leads to an id of that page", async () => {
+    const idsOf = new Map<string, Promise<ReadonlySet<string>>>();
+    const readIds = async (path: PublicPath): Promise<ReadonlySet<string>> => {
+      const old = PAGES_WITH_ANCHORS.get(path);
+      const html = await serverHtml(
+        old === undefined
+          ? createElement(PublicPageView, publicPage(path))
+          : await old(),
+      );
+      return new Set(
+        [...html.matchAll(/ id="([^"]+)"/g)].map(([, id = ""]) => id),
+      );
+    };
+    const deadLinksOf = async (page: PublicPage) => {
+      const html = await serverHtml(createElement(PublicPageView, page));
+      const links = [...html.matchAll(SECTION_LINK)].map(
+        ([, path = "", id = ""]) => ({ path, id }),
+      );
+      const dead = await Promise.all(
+        links.map(async ({ path, id }) => {
+          const known = PUBLIC_PATHS.find((candidate) => candidate === path);
+          if (known === undefined) return [`${path}#${id}`];
+          const ids = idsOf.get(known) ?? readIds(known);
+          idsOf.set(known, ids);
+          return (await ids).has(id) ? [] : [`${path}#${id}`];
+        }),
+      );
+      return dead.flat();
+    };
+    const page = publicPage("/docs/security");
+    const markdown =
+      "Read [one](/terms#11-our-liability), [two](/terms#no-such-section) and [three](/no-such-page#one).";
+    expect(
+      await deadLinksOf({
+        ...page,
+        document: { ...page.document, blocks: [{ kind: "prose", markdown }] },
+      }),
+    ).toEqual(["/terms#no-such-section", "/no-such-page#one"]);
+    const dead = await Promise.all(
+      PUBLIC_PATHS.map((path) => deadLinksOf(publicPage(path))),
+    );
+    expect(dead.flat()).toEqual([]);
   });
 
   test("[control:public-home-text] each sentence of the home page Markdown is on the home page", async () => {
