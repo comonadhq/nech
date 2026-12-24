@@ -10,6 +10,8 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import * as React from "react";
+import { nextQuestionRefreshMs } from "../../lib/ai-questions-model";
+import { restartQueries } from "../../lib/restart-queries";
 import {
   parseOversightGetConversationResponse,
   parseOversightListEntitiesResponse,
@@ -151,88 +153,6 @@ export function useOversightConversationData({
         : undefined,
   });
 
-  const entitiesQuery = useQuery<
-    OversightListEntitiesResponseDto,
-    OversightHttpError
-  >({
-    queryKey: ["oversight", workspaceScope, "entities", conversationId],
-    enabled: !accessLost && isEntityTab,
-    retry: false,
-    queryFn: ({ signal }) =>
-      fetchOversightJson(
-        `/api/workspaces/${encodedSlug}/oversight/conversations/${encodedConv}/entities?limit=100`,
-        signal,
-        "Unable to load conversation entities.",
-        "Invalid oversight entities payload.",
-        parseOversightListEntitiesResponse,
-        onMarkAccessLost,
-      ),
-  });
-
-  const refreshAll = React.useCallback(async () => {
-    if (accessLost) return;
-    await Promise.all([
-      detailQuery.refetch(),
-      messagesQuery.refetch(),
-      isEntityTab ? entitiesQuery.refetch() : Promise.resolve(),
-    ]);
-    if (activeThreadRootId !== null) {
-      await queryClient.invalidateQueries({
-        queryKey: [
-          "oversight",
-          workspaceScope,
-          "thread",
-          conversationId,
-          activeThreadRootId,
-        ],
-      });
-    }
-    if (revisionsMessageId !== null) onBumpRevisionsTick();
-  }, [
-    accessLost,
-    detailQuery,
-    messagesQuery,
-    entitiesQuery,
-    isEntityTab,
-    activeThreadRootId,
-    revisionsMessageId,
-    queryClient,
-    workspaceScope,
-    conversationId,
-    onBumpRevisionsTick,
-  ]);
-
-  useWorkspaceEvent(
-    ["oversight-detail", "thread", "revisions"],
-    (matched) => {
-      if (accessLost) return;
-      if (matched.has("oversight-detail")) {
-        void detailQuery.refetch();
-        void messagesQuery.refetch();
-        if (isEntityTab) void entitiesQuery.refetch();
-      }
-      if (matched.has("thread") && activeThreadRootId !== null) {
-        void queryClient.invalidateQueries({
-          queryKey: [
-            "oversight",
-            workspaceScope,
-            "thread",
-            conversationId,
-            activeThreadRootId,
-          ],
-        });
-      }
-      if (matched.has("revisions") && revisionsMessageId !== null) {
-        onBumpRevisionsTick();
-      }
-    },
-    {
-      conversationId,
-      threadRootMessageId: activeThreadRootId,
-      messageId: revisionsMessageId,
-    },
-  );
-
   const messages = React.useMemo(() => {
     const pages = messagesQuery.data?.pages ?? [];
     const byId = new Map<string, WebConversationMessage>();
@@ -247,6 +167,109 @@ export function useOversightConversationData({
       return a < b ? -1 : a > b ? 1 : 0;
     });
   }, [messagesQuery.data?.pages]);
+
+  const readsEntities =
+    isEntityTab ||
+    activeThreadRootId !== null ||
+    messages.some(
+      (message) =>
+        message.knowledgeRequestId !== null ||
+        message.requestId !== null ||
+        message.handoffId !== null,
+    );
+
+  const entitiesQuery = useQuery<
+    OversightListEntitiesResponseDto,
+    OversightHttpError
+  >({
+    queryKey: ["oversight", workspaceScope, "entities", conversationId],
+    enabled: !accessLost && readsEntities,
+    retry: false,
+    refetchInterval: (query) =>
+      nextQuestionRefreshMs(
+        query.state.data?.knowledgeRequests ?? [],
+        Date.now(),
+      ),
+    queryFn: ({ signal }) =>
+      fetchOversightJson(
+        `/api/workspaces/${encodedSlug}/oversight/conversations/${encodedConv}/entities?limit=100`,
+        signal,
+        "Unable to load conversation entities.",
+        "Invalid oversight entities payload.",
+        parseOversightListEntitiesResponse,
+        onMarkAccessLost,
+      ),
+  });
+
+  const refreshStates = React.useCallback(
+    () =>
+      Promise.all(
+        ["entities", "answer"].map((key) =>
+          restartQueries(queryClient, [
+            "oversight",
+            workspaceScope,
+            key,
+            conversationId,
+          ]),
+        ),
+      ),
+    [queryClient, workspaceScope, conversationId],
+  );
+
+  const refreshThread = React.useCallback(
+    (threadRootId: string) =>
+      restartQueries(queryClient, [
+        "oversight",
+        workspaceScope,
+        "thread",
+        conversationId,
+        threadRootId,
+      ]),
+    [queryClient, workspaceScope, conversationId],
+  );
+
+  const refreshAll = React.useCallback(async () => {
+    if (accessLost) return;
+    await Promise.all([
+      detailQuery.refetch(),
+      messagesQuery.refetch(),
+      refreshStates(),
+    ]);
+    if (activeThreadRootId !== null) await refreshThread(activeThreadRootId);
+    if (revisionsMessageId !== null) onBumpRevisionsTick();
+  }, [
+    accessLost,
+    detailQuery,
+    messagesQuery,
+    refreshStates,
+    refreshThread,
+    activeThreadRootId,
+    revisionsMessageId,
+    onBumpRevisionsTick,
+  ]);
+
+  useWorkspaceEvent(
+    ["oversight-detail", "thread", "revisions"],
+    (matched) => {
+      if (accessLost) return;
+      if (matched.has("oversight-detail")) {
+        void detailQuery.refetch();
+        void messagesQuery.refetch();
+        void refreshStates();
+      }
+      if (matched.has("thread") && activeThreadRootId !== null) {
+        void refreshThread(activeThreadRootId);
+      }
+      if (matched.has("revisions") && revisionsMessageId !== null) {
+        onBumpRevisionsTick();
+      }
+    },
+    {
+      conversationId,
+      threadRootMessageId: activeThreadRootId,
+      messageId: revisionsMessageId,
+    },
+  );
 
   return {
     detail: detailQuery.data ?? initialDetail,

@@ -68,7 +68,7 @@ test("[control:b01-sidebar-controls] an owner with an agent sees at most 14 fixe
 }) => {
   await board.sql`update public.participants set owner_participant_id = ${board.alice.id} where id = ${board.bot}`;
   await board.alice.login(page);
-  await expect(page.getByText("AI to AI")).toBeVisible();
+  await expect(page.getByTestId("sidebar-section-agent-dms")).toBeVisible();
   const fixedControls = await page
     .getByRole("complementary", { name: "Workspace navigation" })
     .locator("a:visible, button:visible")
@@ -82,10 +82,8 @@ test("[control:b01-sidebar-controls] an owner with an agent sees at most 14 fixe
         ).length,
     );
   expect(fixedControls).toBe(14);
-  await openWorkspacePage(page, "People and AI", "Communications");
-  await expect(
-    page.getByRole("heading", { name: "Agent Communications" }),
-  ).toBeVisible();
+  await openWorkspacePage(page, "People and AI", "AI to AI");
+  await expect(page.getByRole("heading", { name: "AI to AI" })).toBeVisible();
 });
 
 test("[control:b01-quiet-default-selection] a page that opens its first item leaves the address alone", async ({

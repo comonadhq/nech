@@ -17,15 +17,23 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import * as React from "react";
 import {
-  parseOversightListThreadResponse,
-  type WebOversightListThreadResponse,
-  type OversightConversationSummary,
+  hasQuestionEnded,
+  readKnowledgeRef,
+  readQuestionThread,
+  resolveQuestionState,
+  type LiveWork,
+} from "../../lib/ai-questions-model";
+import type {
+  OversightConversationSummary,
+  WebOversightListThreadResponse,
 } from "../../lib/oversight-model";
-import { readApiError, readApiErrorDto, readJsonSafe } from "../../lib/shared";
-import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import type { WebConversationMessage } from "../../lib/workspace-shell-model";
 import { useOptionalWorkspaceId } from "../providers";
 import { OversightMessageCard } from "./oversight-message-blocks";
+import {
+  fetchOversightThreadPage,
+  type OversightThreadFetchError,
+} from "./oversight-thread-api";
 
 interface OversightThreadDrawerProps {
   readonly workspaceSlug: string;
@@ -35,26 +43,12 @@ interface OversightThreadDrawerProps {
   readonly conversationId: string;
   readonly threadRootMessageId: string;
   readonly targetMessageId: string | null;
+  readonly live: LiveWork;
+  readonly nowMs: number | null;
   readonly isMobile: boolean;
   readonly onClose: () => void;
   readonly onOpenRevisions: (messageId: string) => void;
   readonly onAccessLost: () => void;
-}
-
-class OversightThreadFetchError extends Error {
-  readonly status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
-
-export function isOversightThreadAccessLoss(
-  status: number,
-  payload: unknown,
-): boolean {
-  if (status !== 404) return false;
-  return readApiErrorDto(payload)?.code !== "MESSAGE_UNAVAILABLE";
 }
 
 export function OversightThreadDrawer({
@@ -65,6 +59,8 @@ export function OversightThreadDrawer({
   conversationId,
   threadRootMessageId,
   targetMessageId,
+  live,
+  nowMs,
   isMobile,
   onClose,
   onOpenRevisions,
@@ -72,7 +68,6 @@ export function OversightThreadDrawer({
 }: OversightThreadDrawerProps): React.JSX.Element {
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
-  const encodedSlug = encodeURIComponent(workspaceSlug);
 
   const initialPageParam: string | undefined = undefined;
   const threadQuery = useInfiniteQuery<
@@ -94,43 +89,15 @@ export function OversightThreadDrawer({
     ],
     initialPageParam,
     retry: false,
-    queryFn: async ({ pageParam, signal }) => {
-      const url = new URL(
-        `/api/workspaces/${encodedSlug}/oversight/conversations/${encodeURIComponent(conversationId)}/threads/${encodeURIComponent(threadRootMessageId)}`,
-        window.location.origin,
-      );
-      url.searchParams.set("limit", "100");
-      if (typeof pageParam === "string") {
-        url.searchParams.set("afterSequence", pageParam);
-      }
-      const response = await fetchWorkspaceApi(url.toString(), {
-        cache: "no-store",
-        headers: { accept: "application/json" },
+    queryFn: ({ pageParam, signal }) =>
+      fetchOversightThreadPage({
+        workspaceSlug,
+        conversationId,
+        threadRootMessageId,
+        afterSequence: pageParam,
         signal,
-      });
-      if (response.status === 401) {
-        window.location.assign("/login");
-        throw new OversightThreadFetchError(401, "Session expired.");
-      }
-      const raw = await readJsonSafe(response);
-      if (!response.ok) {
-        if (isOversightThreadAccessLoss(response.status, raw)) {
-          onAccessLost();
-        }
-        throw new OversightThreadFetchError(
-          response.status,
-          readApiError(raw, "Unable to load thread."),
-        );
-      }
-      const parsed = parseOversightListThreadResponse(raw);
-      if (parsed === undefined) {
-        throw new OversightThreadFetchError(
-          503,
-          "Invalid oversight thread response.",
-        );
-      }
-      return parsed;
-    },
+        onAccessLost,
+      }),
     getNextPageParam: (lastPage) =>
       lastPage.hasMore && lastPage.nextAfterSequence !== null
         ? lastPage.nextAfterSequence
@@ -152,6 +119,21 @@ export function OversightThreadDrawer({
     }
     return merged;
   }, [pages]);
+
+  const questionRef = root === null ? null : readKnowledgeRef(root);
+  const questionState =
+    root === null || questionRef === null
+      ? undefined
+      : resolveQuestionState({
+          stored: live.questions.get(questionRef.knowledgeRequestId) ?? null,
+          storedRead: live.read,
+          thread: readQuestionThread(questionRef.knowledgeRequestId, {
+            replies,
+            hasMore: threadQuery.hasNextPage,
+            hasFailed: threadQuery.isError,
+          }).thread,
+          hasEnded: hasQuestionEnded(root.postedAt, nowMs),
+        });
 
   React.useEffect(() => {
     if (
@@ -235,6 +217,15 @@ export function OversightThreadDrawer({
         ) : threadQuery.isError && root === null ? (
           <Alert tone="danger">
             <AlertDescription>{threadQuery.error.message}</AlertDescription>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="mt-3"
+              onClick={() => void threadQuery.refetch()}
+            >
+              Try again
+            </Button>
           </Alert>
         ) : root !== null ? (
           <div className="space-y-4">
@@ -245,6 +236,8 @@ export function OversightThreadDrawer({
                 participants={participants}
                 members={members}
                 message={root}
+                live={live}
+                questionState={questionState}
                 inThreadView
                 isHighlighted={targetMessageId === root.id}
                 onOpenRevisions={onOpenRevisions}
@@ -269,6 +262,7 @@ export function OversightThreadDrawer({
                       participants={participants}
                       members={members}
                       message={reply}
+                      live={live}
                       inThreadView
                       isHighlighted={targetMessageId === reply.id}
                       onOpenRevisions={onOpenRevisions}
