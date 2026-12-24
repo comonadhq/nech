@@ -81,7 +81,7 @@ Baseline. A change of the owner ends 0 kinds of access and sends 0 Messages.
 |---|---|---|---|---|---|---|---|---|
 | 1 | Record the rules and the plan | W1 | integrator | docs/adr/, docs/plans/agent-owner-change.md | D1, D3, D4, D5 | The ADR check passes | `astack check adr --base origin/main` | report |
 | 2 | End the access in one function, and send the Messages | W1 | c | packages/supabase/supabase/, packages/db/, packages/contracts/, packages/runtime/, apps/api/ | D1, D2, D3, D4, D5, D6 | `[control:owner-change-ends-access]` fails before the change | `bun run test:rls` | report |
-| 3 | Show the dialog before the change and the note on the page Connections | W2 | d | apps/app/src/components/, apps/app/src/lib/, apps/app/e2e/ | D6, D7 | `[control:owner-change-journey]` fails before the change | `bun run test:e2e:ui` | report |
+| 3 | Show the dialog before the change and the note on the page Connections | W2 | d | apps/app/src/components/, apps/app/src/lib/, apps/app/e2e/ | D6, D7 | `[control:owner-change-journey]` passes in both themes | `bun run test:e2e:ui` | report |
 | 4 | Record the proof, the model and the product text | W3 | integrator | formal/, .astack/, docs/product/ | D1, D5 | All gates pass | `bun run check:all` | report |
 
 ## How each step runs

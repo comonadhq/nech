@@ -1,0 +1,484 @@
+{
+  "version": 1,
+  "change": "agent-owner-change",
+  "base": "e9d00856e16b8ffb18f4e3b696b2757cd823dde2",
+  "scope": [
+    {
+      "path": ".astack/agent-owner-change-links.json",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": ".astack/archive/owner-exports.json",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": ".astack/proof/agent-owner-change.json",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": ".astack/proof/owner-exports.json",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "apps/api/tests/agent-owner-change.test.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "apps/api/tests/b02-oversight.test.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "apps/app/e2e/b03-oversight.spec.ts",
+      "obligation": "OWNER-PAGES-01"
+    },
+    {
+      "path": "apps/app/e2e/owner-change.spec.ts",
+      "obligation": "OWNER-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/participants/[participantId]/route.ts",
+      "obligation": "OWNER-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/components/agents-client.tsx",
+      "obligation": "OWNER-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/agent-profile-card.tsx",
+      "obligation": "OWNER-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/agents-api.ts",
+      "obligation": "OWNER-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/agents-model.ts",
+      "obligation": "OWNER-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/owner-change-dialog.tsx",
+      "obligation": "OWNER-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/use-agents-data.ts",
+      "obligation": "OWNER-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/selected-connection-panel.tsx",
+      "obligation": "OWNER-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/lib/connection-access-model.ts",
+      "obligation": "OWNER-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/lib/m5-client-model.ts",
+      "obligation": "OWNER-PAGES-01"
+    },
+    {
+      "path": "apps/app/tests/b03-agent-onboarding.test.ts",
+      "obligation": "OWNER-PAGES-01"
+    },
+    {
+      "path": "apps/app/tests/owner-change.test.ts",
+      "obligation": "OWNER-PAGES-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "docs/adr/0026-agent-oversight-ownership-and-member-mcp-oauth.md",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "docs/adr/0044-only-the-agent-owner-gives-access-to-an-ai.md",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "docs/adr/0048-each-access-of-an-ai-comes-from-its-present-agent-owner.md",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "docs/plans/agent-owner-change.md",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "OWNER-PAGES-01"
+    },
+    {
+      "path": "formal/AgentOwnerChange.cfg",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "formal/AgentOwnerChange.tla",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "packages/application/src/participants.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "packages/contracts/src/agent-owner-change.ts",
+      "obligation": "OWNER-TELLS-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "OWNER-TELLS-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "OWNER-TELLS-01"
+    },
+    {
+      "path": "packages/contracts/tests/agent-owner-change.test.ts",
+      "obligation": "OWNER-TELLS-01"
+    },
+    {
+      "path": "packages/db/src/agent-owner-change.ts",
+      "obligation": "OWNER-TELLS-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "packages/db/src/participants.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "packages/db/tests/agent-owner-migration.test.ts",
+      "obligation": "OWNER-ONCE-01"
+    },
+    {
+      "path": "packages/db/tests/b02-member-onboarding.test.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "OWNER-ONCE-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "OWNER-ONCE-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "packages/db/tests/shareable-webmcp-links.test.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "packages/domain/src/participant-profiles.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "OWNER-TELLS-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270103000100_agent_owner_change.sql",
+      "obligation": "OWNER-ONCE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99q_agent_owner_change.sql",
+      "obligation": "OWNER-ONCE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "tests/schema-drift.test.ts",
+      "obligation": "OWNER-ONCE-01"
+    },
+    {
+      "path": "tooling/schema-drift.ts",
+      "obligation": "OWNER-ONCE-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/agent-owner-change.md",
+    "aggregate": {
+      "path": "packages/contracts/src/agent-owner-change.ts",
+      "symbol": "AgentOwnerChange"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Message",
+      "Agent Owner",
+      "Agent Oversight",
+      "Audit Event",
+      "Read-Only Lock"
+    ],
+    "invariants": [
+      {
+        "name": "Each recorded access of an owned agent comes from its present Agent Owner",
+        "modelRef": "ThePresentOwnerMadeEachAccess"
+      },
+      {
+        "name": "A change of the owner ends an access with no record too",
+        "modelRef": "AChangeLeavesNoUnknownAccess"
+      },
+      {
+        "name": "An agent that loses its owner has no access",
+        "modelRef": "AnAgentWithNoOwnerLosesEachAccess"
+      },
+      {
+        "name": "The one-time step keeps the access of the Agent Owner and the access with no record",
+        "modelRef": "TheMigrationKeepsTheAccessOfTheOwner"
+      },
+      {
+        "name": "Each other person in the change gets a Message or a record of the missing one",
+        "modelRef": "EachOtherPersonHearsOfTheChange"
+      },
+      {
+        "name": "A missing Message does not stop the change",
+        "modelRef": "AMissingMessageDoesNotStopTheChange"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/agent-owner-change-links.json",
+      "criteria": [
+        "OWNER-ENDS-01",
+        "OWNER-KEEPS-01",
+        "OWNER-ONCE-01",
+        "OWNER-TELLS-01",
+        "OWNER-GOES-ON-01",
+        "OWNER-PAGES-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0048-each-access-of-an-ai-comes-from-its-present-agent-owner.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0048-each-access-of-an-ai-comes-from-its-present-agent-owner.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0048-each-access-of-an-ai-comes-from-its-present-agent-owner.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0048-each-access-of-an-ai-comes-from-its-present-agent-owner.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0048-each-access-of-an-ai-comes-from-its-present-agent-owner.md",
+        "decision": "D5"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Five kinds of access, the record of each maker, and the lock order behind one function.",
+    "callersKnow": [
+      "A change of participants.owner_participant_id ends the access in the same transaction.",
+      "The API takes the locks of the access first.",
+      "describeOwnerChange gives the receivers and the texts to the Message, the dialog and the API answer."
+    ],
+    "deletionTest": "Without the function, the change of the owner and the migration each repeat five queries for the maker, and one that differs leaves an access open or stops a rightful owner.",
+    "alternatives": [
+      {
+        "name": "A call only in the API",
+        "rejectedBecause": "An operator or the API of the last release can go around it."
+      },
+      {
+        "name": "Revoke the whole Connection",
+        "rejectedBecause": "The Agent Owner loses the Connection and its history."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/contracts/src/agent-owner-change.ts",
+          "symbol": "describeOwnerChange"
+        },
+        "modelAction": "ChangeOwner"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/agent-owner-change.ts",
+          "symbol": "adminUpdateParticipantInTx"
+        },
+        "modelAction": "ChangeOwner"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/oauth.ts",
+          "symbol": "exchangeCode"
+        },
+        "modelAction": "StoreAccess"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/participant-access.ts",
+          "symbol": "canActAsParticipant"
+        },
+        "modelAction": "CheckOwner"
+      }
+    ],
+    "omitted": [
+      "The five kinds of access are one set of makers, because each kind has the same rule. The API controls prove each kind.",
+      "A refresh of a sign-in keeps its maker, so it changes nothing in the model. The control of the race proves it.",
+      "A database error changes nothing, so it is no step of the model.",
+      "The pages are not in the model. The browser controls prove them."
+    ]
+  },
+  "model": {
+    "module": "formal/AgentOwnerChange.tla",
+    "config": "formal/AgentOwnerChange.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Three people, one agent, each set of makers before the migration, one new access at a time and two changes of the owner."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "ThePresentOwnerMadeEachAccess",
+      "AChangeLeavesNoUnknownAccess",
+      "AnAgentWithNoOwnerLosesEachAccess",
+      "TheMigrationKeepsTheAccessOfTheOwner",
+      "EachOtherPersonHearsOfTheChange",
+      "AMissingMessageDoesNotStopTheChange"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/AgentOwnerChange.tla",
+      "action": "ApplyMigration",
+      "original": "IF owner = Nobody THEN access ELSE Remaining(owner, FALSE)",
+      "replacement": "access",
+      "defect": "N01: A migration that ends nothing",
+      "expect": {
+        "kind": "invariant",
+        "name": "ThePresentOwnerMadeEachAccess"
+      }
+    },
+    {
+      "file": "formal/AgentOwnerChange.tla",
+      "action": "ApplyMigration",
+      "original": "Remaining(owner, FALSE)",
+      "replacement": "Remaining(owner, TRUE)",
+      "defect": "N02: A migration that ends an access with no record",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheMigrationKeepsTheAccessOfTheOwner"
+      }
+    },
+    {
+      "file": "formal/AgentOwnerChange.tla",
+      "action": "ChangeOwner",
+      "original": "  /\\ ~busy\n",
+      "replacement": "",
+      "defect": "N03: A change of the owner between the check and the write of a new access",
+      "expect": {
+        "kind": "invariant",
+        "name": "ThePresentOwnerMadeEachAccess"
+      }
+    },
+    {
+      "file": "formal/AgentOwnerChange.tla",
+      "action": "ChangeOwner",
+      "original": "Remaining(next, TRUE)",
+      "replacement": "Remaining(next, FALSE)",
+      "defect": "N04: A change that keeps an access with no record",
+      "expect": {
+        "kind": "invariant",
+        "name": "AChangeLeavesNoUnknownAccess"
+      }
+    },
+    {
+      "file": "formal/AgentOwnerChange.tla",
+      "action": "ChangeOwner",
+      "original": "owner' = next",
+      "replacement": "owner' = IF permitted THEN next ELSE owner",
+      "defect": "N05: A missing Message that stops the change",
+      "expect": {
+        "kind": "invariant",
+        "name": "AMissingMessageDoesNotStopTheChange"
+      }
+    },
+    {
+      "file": "formal/AgentOwnerChange.tla",
+      "action": "ChangeOwner",
+      "original": "missing |-> IF permitted THEN {} ELSE receivers",
+      "replacement": "missing |-> {}",
+      "defect": "N06: A missing Message with no record",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachOtherPersonHearsOfTheChange"
+      }
+    },
+    {
+      "file": "formal/AgentOwnerChange.tla",
+      "action": "ChangeOwner",
+      "original": "access' = Remaining(next, TRUE)",
+      "replacement": "access' = IF next = Nobody THEN access ELSE Remaining(next, TRUE)",
+      "defect": "N07: An agent with no owner that keeps its access",
+      "expect": {
+        "kind": "invariant",
+        "name": "AnAgentWithNoOwnerLosesEachAccess"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves who made an access, and not the content that Agent Oversight shows.",
+    "A webhook address or a token with no record of its maker stays after the one-time step. The PR gives the count query.",
+    "The web app of the last release refuses the new part of the API answer for some minutes."
+  ]
+}
