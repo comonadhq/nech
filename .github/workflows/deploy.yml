@@ -350,8 +350,8 @@ jobs:
       - name: Run release smoke suite
         env:
           NECH_API_ORIGIN: ${{ vars.NECH_API_ORIGIN }}
-          NECH_DOCS_ORIGIN: ${{ vars.NECH_DOCS_ORIGIN }}
-        run: bun tooling/release-smoke.ts --target "${NECH_API_ORIGIN}" --docs "${NECH_DOCS_ORIGIN}"
+          NECH_WEB_ORIGIN: ${{ vars.NECH_WEB_ORIGIN }}
+        run: bun tooling/release-smoke.ts --target "${NECH_API_ORIGIN}" --docs "${NECH_WEB_ORIGIN}"
       - name: Verify API, app, and web health and readiness
         env:
           NECH_API_ORIGIN: ${{ vars.NECH_API_ORIGIN }}

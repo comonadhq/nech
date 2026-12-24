@@ -48,7 +48,7 @@ function send(
   const request = new Request(url, {
     method: body === undefined ? "GET" : "POST",
     headers: new Headers(headers),
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(15000),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });

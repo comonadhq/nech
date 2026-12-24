@@ -8,15 +8,15 @@
       "obligation": "SHARE-PROOF-01"
     },
     {
-      "path": ".astack/archive/app-redesign-b01.json",
-      "obligation": "SHARE-PROOF-01"
-    },
-    {
-      "path": ".astack/proof/app-redesign-b01.json",
+      "path": ".astack/archive/deploy-smoke-docs-address.json",
       "obligation": "SHARE-PROOF-01"
     },
     {
       "path": ".astack/proof/app-redesign-b13.json",
+      "obligation": "SHARE-PROOF-01"
+    },
+    {
+      "path": ".astack/proof/deploy-smoke-docs-address.json",
       "obligation": "SHARE-PROOF-01"
     },
     {
@@ -60,12 +60,24 @@
       "obligation": "SHARE-MCP-01"
     },
     {
-      "path": "apps/app/src/app/api/connect/[token]/guide/route.ts",
+      "path": "apps/app/src/app/api/connect/[token]/manifest/route.ts",
+      "obligation": "SHARE-FORMAT-01"
+    },
+    {
+      "path": "apps/app/src/app/api/connect/[token]/redeem/route.ts",
       "obligation": "SHARE-FORMAT-01"
     },
     {
       "path": "apps/app/src/app/connect/[token]/not-found.tsx",
       "obligation": "SHARE-FORMAT-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-controls.tsx",
+      "obligation": "SHARE-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/connect-api.ts",
+      "obligation": "SHARE-CLIENT-01"
     },
     {
       "path": "apps/app/src/components/connect/connect-client-choice.tsx",
@@ -264,12 +276,28 @@
       "obligation": "SHARE-GUIDE-01"
     },
     {
+      "path": "docs/adr/0017-external-agent-connect-isolation-and-pointer-wakes.md",
+      "obligation": "SHARE-GUIDE-01"
+    },
+    {
+      "path": "docs/adr/0018-stateful-mcp-subscriptions-connect-ui-and-cli.md",
+      "obligation": "SHARE-GUIDE-01"
+    },
+    {
+      "path": "docs/adr/0029-shareable-webmcp-links-and-thread-isolation.md",
+      "obligation": "SHARE-MCP-01"
+    },
+    {
       "path": "docs/adr/0038-one-invitation-link-for-each-client.md",
       "obligation": "SHARE-GUIDE-01"
     },
     {
       "path": "docs/adr/README.md",
       "obligation": "SHARE-GUIDE-01"
+    },
+    {
+      "path": "docs/design/app-redesign/README.md",
+      "obligation": "SHARE-ONE-01"
     },
     {
       "path": "docs/design/platform.md",

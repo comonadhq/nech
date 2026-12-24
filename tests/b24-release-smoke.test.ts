@@ -33,6 +33,12 @@ function targetReply(path: string) {
   return Response.json({ ok: true });
 }
 
+function followRedirectMode(request: Request, response: Response) {
+  if (request.redirect === "error" && response.status === 301)
+    throw new TypeError("UnexpectedRedirect");
+  return response;
+}
+
 describe("[control:b24-release-smoke] release journeys", () => {
   test("accepts HTTPS origins and the three local HTTP hosts", () => {
     expect(parseSmokeOptions([])).toEqual({ mode: "local" });
@@ -88,11 +94,29 @@ describe("[control:b24-release-smoke] release journeys", () => {
           );
           if (url.pathname === rateProbe && ++probes === 1)
             return new Response(null, { status: 404 });
-          return targetReply(url.pathname);
+          return followRedirectMode(request, targetReply(url.pathname));
         },
       },
     );
     expect(seen).toEqual([...targetPaths, rateProbe]);
+  });
+
+  test("names the page and its status when the docs address moved", async () => {
+    await expect(
+      runReleaseSmoke(parseSmokeOptions(["--target", target, "--docs", docs]), {
+        fetch: async (request) => {
+          const { pathname } = new URL(request.url);
+          const moved = new Response(null, {
+            status: 301,
+            headers: { location: "https://example.test/docs" },
+          });
+          return followRedirectMode(
+            request,
+            pathname === "/docs" ? moved : targetReply(pathname),
+          );
+        },
+      }),
+    ).rejects.toThrow("/docs: expected HTTP 200, received 301");
   });
 
   test("stops at the first incorrect response", async () => {

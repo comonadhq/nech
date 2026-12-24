@@ -13,11 +13,15 @@
   "links": [
     {
       "criterion": "SHARE-ONE-01",
-      "controls": ["b13-share-start-values", "b13-e2e-share-thread"]
+      "controls": [
+        "b13-share-start-values",
+        "b13-e2e-share-thread",
+        "b13-e2e-share-hidden"
+      ]
     },
     {
       "criterion": "SHARE-STOP-01",
-      "controls": ["b13-e2e-stop-link"]
+      "controls": ["b13-e2e-stop-link", "b13-e2e-stop-guest"]
     },
     {
       "criterion": "SHARE-FORMAT-01",
