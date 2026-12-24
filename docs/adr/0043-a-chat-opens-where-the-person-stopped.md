@@ -16,7 +16,7 @@ The database stores one read position for each member and Conversation. It cover
 
 ### D1. The shell read lists the unread Messages on request
 
-`includeUnread` on `GET /v1/workspaces/shell` adds the oldest 200 unread Messages of the open Conversation. It also adds the first unread Message of the feed.
+`includeUnread` on `GET /v1/workspace-shell` adds the oldest 200 unread Messages of the open Conversation. It also adds the first unread Message of the feed.
 Without the flag, the response does not change. The list has ids, sequences and three facts, and no text.
 The read collects the unread ids first and then reads those Messages. The unread counts of the sidebar use the same form.
 
