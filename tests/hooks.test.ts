@@ -161,6 +161,21 @@ describe("lefthook pre-commit index safety", () => {
     expect(hookRun.stdout + hookRun.stderr).toContain("no-debugger");
   });
 
+  test("[control:hooks-generated-file] accepts a commit that holds only a generated file", () => {
+    const dir = createFixtureRepo();
+    writeFileSync(
+      join(dir, "src", "dates.generated.ts"),
+      "export const DATES = {};\n",
+    );
+    expect(run(dir, ["git", "add", "src/dates.generated.ts"]).exitCode).toBe(0);
+    const { exitCode, stdout, stderr } = run(dir, [
+      LEFTHOOK_BIN,
+      "run",
+      "pre-commit",
+    ]);
+    expect(`${exitCode} ${stdout}${stderr}`).toMatch(/^0 [^]*oxlint/);
+  });
+
   test("[control:ui-hook-ssr] lefthook.yml runs path-scoped check:ui-sdk only for UI, token, and gate files", () => {
     const config = readFileSync(join(REPO_ROOT, "lefthook.yml"), "utf8");
     expect(config).toContain("name: ui-sdk");
