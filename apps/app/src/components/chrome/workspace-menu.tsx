@@ -45,6 +45,7 @@ import {
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import {
   initialsFor,
   isRecord,
@@ -117,7 +118,7 @@ export function WorkspaceMenu({
       if (slugChanged) payloadBody.slug = normalizedSlug;
       let response: Response;
       try {
-        response = await fetch(
+        response = await fetchWorkspaceApi(
           `/api/workspaces/${encodeURIComponent(view.workspace.slug)}`,
           {
             method: "PATCH",

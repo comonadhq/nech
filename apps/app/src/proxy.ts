@@ -23,6 +23,11 @@ import {
   mergeCookies,
   type CookieToSet,
 } from "./lib/supabase-server";
+import {
+  checkTabPerson,
+  EXPECTED_PERSON_ID_HEADER,
+  SESSION_REPLACED_CODE,
+} from "./lib/tab-person";
 
 const CONNECT_PAGE_PATH = "/connect/" + CONNECT_PLACEHOLDER;
 
@@ -72,6 +77,36 @@ function isOAuthPath(pathname: string): boolean {
     pathname === "/api/oauth" ||
     pathname.startsWith("/api/oauth/")
   );
+}
+
+function refuseOtherPerson(
+  request: NextRequest,
+  signedInPersonId: string,
+): NextResponse | null {
+  const check = checkTabPerson({
+    expectedPersonId: request.headers.get(EXPECTED_PERSON_ID_HEADER),
+    signedInPersonId,
+  });
+  switch (check) {
+    case "same":
+    case "missing":
+      return null;
+    case "different":
+      return NextResponse.json(
+        {
+          error: {
+            code: SESSION_REPLACED_CODE,
+            message:
+              "A different person is signed in to this browser now. Nech saved nothing. Load the page again.",
+          },
+        },
+        { status: 409 },
+      );
+    default: {
+      const unhandled: never = check;
+      return unhandled;
+    }
+  }
 }
 
 function applySecurityHeaders(response: NextResponse, pathname: string): void {
@@ -225,7 +260,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       applyCookiesToResponse(response, pendingCookies);
       return response;
     }
-    const response = NextResponse.next({ request });
+    const response =
+      refuseOtherPerson(request, authenticatedUserId) ??
+      NextResponse.next({ request });
     applySecurityHeaders(response, pathname);
     applyCookiesToResponse(response, pendingCookies);
     return response;

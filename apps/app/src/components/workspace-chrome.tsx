@@ -26,7 +26,10 @@ import {
   type RefreshIntent,
 } from "../lib/realtime-refresh";
 import { readJsonSafe } from "../lib/shared";
-import { bindActiveTabWorkspace } from "../lib/workspace-fetch";
+import {
+  bindActiveTabWorkspace,
+  fetchWorkspaceApi,
+} from "../lib/workspace-fetch";
 import type { WorkspaceChromeOutcome } from "../lib/workspace-shell";
 import {
   parseWorkspaceShellView,
@@ -192,7 +195,7 @@ function LiveWorkspace({
     enabled: !signingOut && realtimeStatus !== "revoked",
     staleTime: Infinity,
     queryFn: async ({ signal }) => {
-      const response = await fetch(
+      const response = await fetchWorkspaceApi(
         "/api/workspaces/" + encodeURIComponent(workspaceSlug) + "/shell",
         {
           signal,

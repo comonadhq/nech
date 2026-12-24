@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import { parseFindAgentsResponse } from "../../lib/m5-client-model";
 import {
   parseOversightListConversationsResponse,
@@ -33,7 +34,7 @@ export async function workspaceRead<T>(
   expectedWorkspaceId?: string | undefined,
 ) {
   try {
-    const response = await fetch(path, {
+    const response = await fetchWorkspaceApi(path, {
       signal,
       cache: "no-store",
       ...(expectedWorkspaceId !== undefined
@@ -381,14 +382,14 @@ async function sendWorkspaceWriteWithIdentity<T>(
         if (value !== undefined) query.set(name, value);
       }
       const search = query.toString();
-      response = await fetch(path + (search ? "?" + search : ""), {
+      response = await fetchWorkspaceApi(path + (search ? "?" + search : ""), {
         method: "DELETE",
         ...(expectedWorkspaceId !== undefined
           ? { headers: identityHeaders }
           : {}),
       });
     } else {
-      response = await fetch(path, {
+      response = await fetchWorkspaceApi(path, {
         method: mode === "patch" ? "PATCH" : "POST",
         headers: {
           "content-type": "application/json",
@@ -461,11 +462,11 @@ export async function fetchOversightSidebarData(params: {
   const encoded = encodeURIComponent(params.workspaceSlug);
   const headers = { [EXPECTED_WORKSPACE_ID_HEADER]: params.workspaceId };
   const [agentsRes, convsRes] = await Promise.all([
-    fetch(
+    fetchWorkspaceApi(
       `/api/workspaces/${encoded}/participants?kinds=agent,service&limit=50`,
       { signal: params.signal, cache: "no-store", headers },
     ),
-    fetch(
+    fetchWorkspaceApi(
       `/api/workspaces/${encoded}/oversight/conversations?includeMemberConversations=false&limit=50`,
       { signal: params.signal, cache: "no-store", headers },
     ),

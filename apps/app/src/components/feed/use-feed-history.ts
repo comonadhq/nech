@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import { createHistoryQueue } from "../../lib/history-queue";
 import {
   createFeedHistoryController,
@@ -64,7 +65,7 @@ export function useFeedHistory({
       | { readonly ok: false; readonly error: string }
     > => {
       try {
-        const response = await fetch(
+        const response = await fetchWorkspaceApi(
           "/api/workspaces/" +
             workspaceSlug +
             "/messages?" +

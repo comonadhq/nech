@@ -1,5 +1,7 @@
 import { sanitizeReturnUrl } from "../../lib/return-url";
 import { isRecord, readApiError, readJsonSafe } from "../../lib/shared";
+import { isSessionReplaced } from "../../lib/tab-person";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 
 export type AuthRedirectOutcome =
   | { readonly kind: "redirect"; readonly url: string }
@@ -103,7 +105,7 @@ export async function createWorkspaceRequest(input: {
   readonly idempotencyKey: string;
 }): Promise<CreateWorkspaceOutcome> {
   try {
-    const response = await fetch("/api/workspaces", {
+    const response = await fetchWorkspaceApi("/api/workspaces", {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -192,7 +194,7 @@ export async function redeemWorkspaceInvite(input: {
 }): Promise<RedeemInviteOutcome> {
   try {
     const trimmedName = input.displayName.trim();
-    const response = await fetch("/api/invites/redeem", {
+    const response = await fetchWorkspaceApi("/api/invites/redeem", {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -212,7 +214,7 @@ export async function redeemWorkspaceInvite(input: {
         payload,
         "Unable to redeem this workspace invite.",
       );
-      if (response.status === 409) {
+      if (response.status === 409 && !isSessionReplaced(payload)) {
         return { kind: "already-member", message };
       }
       return { kind: "error", message };

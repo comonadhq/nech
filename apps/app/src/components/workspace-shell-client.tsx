@@ -24,6 +24,7 @@ import { useRouter } from "next/navigation";
 import { parseAsString, useQueryStates } from "nuqs";
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
+import { fetchWorkspaceApi } from "../lib/workspace-fetch";
 import {
   filterAttachableCleanArtefacts,
   parseListArtefactsResponse,
@@ -161,7 +162,7 @@ export function WorkspaceShellClient({
         url.searchParams.set("strict", "1");
       }
       url.searchParams.set("unread", "1");
-      const response = await fetch(url.toString(), {
+      const response = await fetchWorkspaceApi(url.toString(), {
         method: "GET",
         cache: "no-store",
         headers: {
@@ -324,7 +325,7 @@ export function WorkspaceShellClient({
       );
       url.searchParams.set("conversationId", activeConvId);
       url.searchParams.set("limit", "50");
-      const response = await fetch(url.toString(), {
+      const response = await fetchWorkspaceApi(url.toString(), {
         method: "GET",
         cache: "no-store",
         headers: {
