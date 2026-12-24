@@ -32,8 +32,8 @@ export function OAuthInvalidCard({
         <Alert tone="danger">
           <AlertTitle>Authorization blocked</AlertTitle>
           <AlertDescription>
-            Nech did not redirect because the client request or session could
-            not be verified.
+            Nech could not verify this request, so it gave no access and did not
+            open the client. Start the sign-in again from your AI.
           </AlertDescription>
         </Alert>
         <Button
@@ -41,7 +41,7 @@ export function OAuthInvalidCard({
           className="w-full"
           render={<Link href="/onboarding" />}
         >
-          <span>Go to workspaces</span>
+          <span>Open Nech</span>
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Button>
       </CardContent>

@@ -1,6 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { OAuthConsentClient } from "../../../components/oauth-consent-client";
+import { activeWorkspaceCookieNameForOrigin } from "../../../lib/active-workspace";
 import { validateOAuthAuthorize } from "../../../lib/api-client";
 import { extractOriginalClientIp } from "../../../lib/client-ip-attestation";
 import {
@@ -9,6 +10,7 @@ import {
   getPendingOAuthCookieName,
 } from "../../../lib/oauth-cookie";
 import { loadOAuthWorkspaces } from "../../../lib/oauth-workspaces";
+import { getCanonicalWebOrigin } from "../../../lib/origin";
 import { getAccessToken } from "../../../lib/supabase-server";
 
 export const dynamic = "force-dynamic";
@@ -33,8 +35,8 @@ export default async function OAuthContinuePage() {
               : "No pending authorization request",
           message:
             decoded.reason === "expired"
-              ? "Your sign-in continuation expired after 10 minutes. Restart authorization from your MCP client."
-              : "There is no active OAuth authorization session to continue. Restart authorization from your MCP client.",
+              ? "You have 10 minutes to sign in, and that time is over. Start the sign-in again from your AI."
+              : "Nech has no sign-in to continue. Start the sign-in again from your AI.",
         }}
       />
     );
@@ -71,7 +73,13 @@ export default async function OAuthContinuePage() {
     );
   }
 
-  const workspaces = await loadOAuthWorkspaces(session.accessToken);
+  const workspaces = await loadOAuthWorkspaces({
+    accessToken: session.accessToken,
+    client: validated.data,
+    activeWorkspaceCookie: cookieStore.get(
+      activeWorkspaceCookieNameForOrigin(getCanonicalWebOrigin()),
+    )?.value,
+  });
   if (workspaces === null) {
     return (
       <OAuthConsentClient
@@ -79,7 +87,7 @@ export default async function OAuthContinuePage() {
           kind: "invalid",
           title: "Unable to load workspaces",
           message:
-            "Workspace lookup is temporarily unavailable. Try again shortly.",
+            "Nech cannot read your Workspaces now. Wait one minute, then load this page again.",
         }}
       />
     );

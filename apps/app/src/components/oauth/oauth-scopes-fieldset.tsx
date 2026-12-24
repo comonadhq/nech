@@ -21,7 +21,7 @@ export function OAuthScopesFieldset({
   return (
     <fieldset className="space-y-2.5">
       <legend className="text-sm font-medium text-ink">
-        Granted MCP scopes
+        Rights of this AI
       </legend>
       {scopes.map((scope) => {
         const id = `oauth-scope-${scope.replace(":", "-")}`;

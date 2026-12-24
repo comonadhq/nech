@@ -1,14 +1,16 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type {
-  ConnectionSummaryDto,
-  CredentialSummaryDto,
-  GetApprovalResponseDto,
-  GetMemoryResponseDto,
-  ListContactsResponseDto,
-  ListInvitationsResponseDto,
-  MemoryWriteResponseDto,
+import {
+  AI_SETUP_FAILURES,
+  type ClientApproval,
+  type ConnectionSummaryDto,
+  type CredentialSummaryDto,
+  type GetApprovalResponseDto,
+  type GetMemoryResponseDto,
+  type ListContactsResponseDto,
+  type ListInvitationsResponseDto,
+  type MemoryWriteResponseDto,
 } from "@nech/contracts";
 import type {
   GetBillingResponseDto,
@@ -423,7 +425,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
     expect(zeroWsApprove).toEqual({
       ok: false,
-      error: "Select an active workspace.",
+      error: "Select a Workspace.",
     });
 
     const emptyScopes = buildOAuthDecisionPayload({
@@ -442,7 +444,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
     expect(emptyScopes).toEqual({
       ok: false,
-      error: "Select at least one permission scope.",
+      error: "Select at least one right.",
     });
 
     const denyPayload = buildOAuthDecisionPayload({
@@ -1844,6 +1846,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             workspaceName: "Acme",
             role: "member" as const,
             mcpConnections: [],
+            earlier: { kind: "none" as const },
           },
         ],
       };
@@ -1853,13 +1856,16 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           React.createElement(OAuthConsentClient, { state: readyState }),
         ),
       );
+      await clickNode(
+        findButtonByText(withoutOptIn.container, "Change details"),
+      );
       const invCheckboxBefore = findById(
         withoutOptIn.container,
         "oauth-scope-invitations-write",
       );
       expect(invCheckboxBefore).toBeDefined();
       expect(invCheckboxBefore?.getAttribute("aria-checked")).toBe("false");
-      const approveBtn1 = findButtonByText(withoutOptIn.container, "Approve");
+      const approveBtn1 = findButtonByText(withoutOptIn.container, "Allow");
       expect(approveBtn1).toBeDefined();
       await clickNode(approveBtn1);
       await flushDom();
@@ -1875,6 +1881,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           React.createElement(OAuthConsentClient, { state: readyState }),
         ),
       );
+      await clickNode(findButtonByText(withOptIn.container, "Change details"));
       const invCheckbox = findById(
         withOptIn.container,
         "oauth-scope-invitations-write",
@@ -1883,7 +1890,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       await clickNode(invCheckbox);
       await flushDom();
       expect(invCheckbox?.getAttribute("aria-checked")).toBe("true");
-      const approveBtn2 = findButtonByText(withOptIn.container, "Approve");
+      const approveBtn2 = findButtonByText(withOptIn.container, "Allow");
       expect(approveBtn2).toBeDefined();
       await clickNode(approveBtn2);
       await flushDom();
@@ -6201,6 +6208,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           workspaceName: "Acme",
           role: "owner" as const,
           mcpConnections: [],
+          earlier: { kind: "none" as const },
         },
       ];
 
@@ -6690,7 +6698,194 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }
     });
   });
+
+  test("[control:b18-allow-page-choice] the Allow page sends the AI that it shows, and the person can add a new one", async () => {
+    await withMountedDom(async (dom) => {
+      const decisions: unknown[] = [];
+      dom.setFetch(async (_input, init) => {
+        if (typeof init?.body !== "string") {
+          return Response.json({}, { status: 404 });
+        }
+        decisions.push(JSON.parse(init.body));
+        return Response.json({
+          redirectTo: "http://127.0.0.1:4321/cb?code=ok",
+        });
+      });
+      const state = {
+        ...ALLOW_PAGE_STATE,
+        workspaces: [
+          {
+            ...ALLOW_PAGE_WORKSPACE,
+            mcpConnections: [CLAUDE_CODE_CONNECTION],
+            earlier: {
+              kind: "same_client" as const,
+              approval: CLAUDE_CODE_APPROVAL,
+            },
+          },
+        ],
+      };
+
+      const reuse = await dom.mount(
+        wrapProviders(React.createElement(OAuthConsentClient, { state })),
+      );
+      expect(radioState(reuse.container)).toEqual([
+        ["Continue as Claude Code", "true"],
+        ["Add as a new AIClaude Code 2", "false"],
+      ]);
+      await clickNode(findButtonByText(reuse.container, "Allow"));
+      await flushDom();
+      await clickNode(findButtonByText(reuse.container, "Allow"));
+      await flushDom();
+      await reuse.unmount();
+      expect(dom.assignedUrls).toEqual(["http://127.0.0.1:4321/cb?code=ok"]);
+
+      const fresh = await dom.mount(
+        wrapProviders(React.createElement(OAuthConsentClient, { state })),
+      );
+      await clickNode(findButtonByText(fresh.container, "Add as a new AI"));
+      await clickNode(findButtonByText(fresh.container, "Allow"));
+      await flushDom();
+      await fresh.unmount();
+
+      expect(decisions).toEqual([
+        {
+          decision: "approve",
+          source: "cookie",
+          requestFingerprint: "fp-allow-page",
+          workspaceId: WS_ID,
+          scopes: ["messages:read", "messages:send"],
+          target: { mode: "existing", connectionId: CONN_ID },
+        },
+        {
+          decision: "approve",
+          source: "cookie",
+          requestFingerprint: "fp-allow-page",
+          workspaceId: WS_ID,
+          scopes: ["messages:read", "messages:send"],
+          target: {
+            mode: "create",
+            displayName: "Claude Code 2",
+            participantKind: "agent",
+            provider: "claude-code",
+          },
+        },
+      ]);
+    });
+  });
+
+  test("[control:b18-allow-page-limit] a full Workspace shows the agent limit and opens the list of existing AI, and another quota does not", async () => {
+    await withMountedDom(async (dom) => {
+      const refusals = [
+        "workspace active agents quota exceeded (11 of 10)",
+        "workspace is read-only until billing is restored",
+      ];
+      const shown: { readonly text: string; readonly opened: boolean }[] = [];
+      for (const message of refusals) {
+        dom.setFetch(async (_input, init) =>
+          typeof init?.body === "string"
+            ? Response.json(
+                { error: { code: "QUOTA_EXCEEDED", message } },
+                { status: 402 },
+              )
+            : Response.json({}, { status: 404 }),
+        );
+        const mounted = await dom.mount(
+          wrapProviders(
+            React.createElement(OAuthConsentClient, {
+              state: {
+                ...ALLOW_PAGE_STATE,
+                workspaces: [
+                  {
+                    ...ALLOW_PAGE_WORKSPACE,
+                    mcpConnections: [CLAUDE_CODE_CONNECTION],
+                  },
+                ],
+              },
+            }),
+          ),
+        );
+        expect(mounted.container.textContent).not.toContain("Use this AI");
+        await clickNode(findButtonByText(mounted.container, "Allow"));
+        await flushDom();
+        shown.push({
+          text:
+            walkNodes(mounted.container).find(
+              (node) => node.getAttribute("role") === "alert",
+            )?.textContent ?? "",
+          opened: mounted.container.textContent.includes("Use this AI"),
+        });
+        await mounted.unmount();
+      }
+      expect(shown).toEqual([
+        {
+          text:
+            AI_SETUP_FAILURES.agent_limit.title +
+            AI_SETUP_FAILURES.agent_limit.nextStep,
+          opened: true,
+        },
+        {
+          text: "Nech did not finishworkspace is read-only until billing is restored",
+          opened: false,
+        },
+      ]);
+      expect(dom.assignedUrls).toEqual([]);
+    });
+  });
 });
+
+const ALLOW_PAGE_WORKSPACE = {
+  workspaceId: WS_ID,
+  workspaceSlug: "acme",
+  workspaceName: "Acme",
+  role: "member" as const,
+  mcpConnections: [],
+  earlier: { kind: "none" as const },
+};
+
+const ALLOW_PAGE_STATE = {
+  kind: "ready" as const,
+  source: "cookie" as const,
+  requestFingerprint: "fp-allow-page",
+  summary: {
+    clientId: "client-allow-page",
+    clientIdKind: "dcr" as const,
+    clientName: "Claude Code",
+    redirectUri: "http://127.0.0.1:4321/cb",
+    resource: "https://api.nech.dev/mcp",
+    codeChallenge: "challenge-1234567890123456789012345678901234567890123",
+    scopes: ["messages:read" as const, "messages:send" as const],
+  },
+};
+
+const CLAUDE_CODE_CONNECTION: ConnectionSummaryDto = {
+  ...SAMPLE_CONN,
+  participantDisplayName: "Claude Code",
+  transport: "mcp",
+  provider: "claude-code",
+  destinationUrl: null,
+};
+
+const CLAUDE_CODE_APPROVAL: ClientApproval = {
+  connectionId: CONN_ID,
+  participantId: PART_ID,
+  participantDisplayName: "Claude Code",
+  provider: "claude-code",
+  clientIdUri: null,
+  clientName: "Claude Code",
+  redirectUri: "http://127.0.0.1:51000/cb",
+  scopes: ["messages:read", "messages:send"],
+  approvedAt: "2026-12-23T10:00:00.000Z",
+  signedInAt: "2026-12-23T10:00:05.000Z",
+  codeExpiresAt: "2026-12-23T10:01:00.000Z",
+};
+
+function radioState(
+  root: FakeDomNode,
+): readonly (readonly [string, string | null])[] {
+  return walkNodes(root)
+    .filter((node) => node.getAttribute("role") === "radio")
+    .map((node) => [node.textContent, node.getAttribute("aria-checked")]);
+}
 
 interface DomEventRecord {
   readonly type: string;

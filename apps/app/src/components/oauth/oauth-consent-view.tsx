@@ -33,7 +33,7 @@ export function OAuthConsentClient({
               {NECH_BRAND_NAME}
             </p>
             <p className="text-xs font-semibold uppercase tracking-widest text-accent">
-              MCP OAuth 2.1
+              Connect an AI
             </p>
             <p className="text-xs text-ink-muted">
               Operated by {NECH_OPERATOR_NAME} ·{" "}

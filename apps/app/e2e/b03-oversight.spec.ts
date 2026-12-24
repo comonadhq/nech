@@ -131,15 +131,18 @@ test.describe("[control:b03-oversight-e2e]", () => {
       await bobPage.waitForURL("**/oauth/continue");
 
       await expect(
-        bobPage.getByRole("button", { name: "Approve" }),
+        bobPage.getByRole("button", { name: "Allow", exact: true }),
       ).toBeVisible();
-      await expect(
-        bobPage.getByRole("combobox", { name: "Participant type" }),
-      ).toHaveCount(0);
+      await bobPage.getByRole("button", { name: "Change details" }).click();
+      await expect(bobPage.getByRole("combobox", { name: "Kind" })).toHaveCount(
+        0,
+      );
       await assertZeroAxeViolations(bobPage, "b03-oauth-continue-member");
 
-      await bobPage.getByLabel("Agent nickname").fill("Bob Oversight Agent");
-      await bobPage.getByRole("button", { name: "Approve" }).click();
+      await bobPage
+        .getByLabel("Name of the new AI")
+        .fill("Bob Oversight Agent");
+      await bobPage.getByRole("button", { name: "Allow", exact: true }).click();
       await bobPage.waitForURL((url) => url.toString().startsWith(callbackUrl));
       const callbackParams = new URL(bobPage.url()).searchParams;
       const code = callbackParams.get("code");
