@@ -345,10 +345,30 @@ describe("[control:docs-brand-reference] a reference page before any script runs
     },
   );
 
-  test("the description of a CLI operation is the description of its route", async () => {
-    const html = await htmlWithoutScripts("/docs/cli");
-    expect(pageText(rowOf(html, "audit.list"))).toContain(
-      "GET /v1/audit. List workspace audit events in reverse time order",
+  test("a CLI operation shows its route on a line of code, which breaks at a slash, and then the description of the route", async () => {
+    const row = rowOf(
+      await htmlWithoutScripts("/docs/cli"),
+      "oversight.listRevisions",
+    );
+    const [route = "", description = ""] = [
+      ...row.matchAll(/<p [^>]*>.*?<\/p>/gs),
+    ].map(([line]) => line);
+    expect(route).toContain("font-mono");
+    expect(route.split("<wbr/>").map(pageText)).toEqual([
+      "GET",
+      "/v1",
+      "/oversight",
+      "/conversations",
+      "/{conversationId}",
+      "/messages",
+      "/{messageId}",
+      "/revisions",
+    ]);
+    expect(pageText(description)).toBe(
+      "Read live Message revision history in an owned-agent Conversation while excluding soft-deleted messages",
+    );
+    expect(documentMarkdown(publicPage("/docs/cli"))).toContain(
+      "- `audit.list` (workspace-admin (owner, admin)): `GET /v1/audit`. List workspace audit events in reverse time order",
     );
   });
 
@@ -360,7 +380,9 @@ describe("[control:docs-brand-reference] a reference page before any script runs
           : [],
       ),
     );
-    expect(summaries).toContain("adapters.list: GET /v1/adapters");
+    expect(summaries).toContain(
+      "audit.list: List workspace audit events in reverse time order",
+    );
     expect(
       summaries.filter((summary) => /[:.] [A-Z][A-Za-z]+$/.test(summary)),
     ).toEqual([]);

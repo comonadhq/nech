@@ -111,12 +111,15 @@ function partTexts(part: Part): readonly string[] {
         ...lineTexts(text),
       ]);
     case "reference":
-      return part.entries.flatMap(({ name, access, summary, schema }) => [
-        name,
-        access,
-        summary,
-        ...(schema.kind === "page" ? [] : [JSON.stringify(schema.value)]),
-      ]);
+      return part.entries.flatMap(
+        ({ name, access, route = "", summary, schema }) => [
+          name,
+          access,
+          route,
+          summary,
+          ...(schema.kind === "page" ? [] : [JSON.stringify(schema.value)]),
+        ],
+      );
     default:
       return part satisfies never;
   }

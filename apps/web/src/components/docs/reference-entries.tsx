@@ -61,7 +61,7 @@ export function ReferenceEntries({
   readonly entries: readonly ReferenceItem[];
   readonly codeOf: CodeOf;
 }) {
-  return entries.map(({ id, summary, intro, parts, name, ...row }) => (
+  return entries.map(({ id, route, summary, intro, parts, name, ...row }) => (
     <Collapsible
       key={id}
       id={id}
@@ -71,7 +71,7 @@ export function ReferenceEntries({
       <CollapsibleTrigger className={REFERENCE_ROW_CLASS}>
         <ReferenceRow name={name} {...row} />
       </CollapsibleTrigger>
-      <ReferenceSummary summary={summary} />
+      <ReferenceSummary route={route} summary={summary} />
       <CollapsiblePanel keepMounted className="mt-3 text-base text-ink">
         {intro}
         {parts.length === 0 ? (

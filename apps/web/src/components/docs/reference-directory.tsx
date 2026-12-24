@@ -15,14 +15,14 @@ interface ReferenceDirectoryProps {
 }
 
 function StillEntries({ entries }: ReferenceDirectoryProps) {
-  return entries.map(({ id, summary, ...row }) => (
+  return entries.map(({ id, route, summary, ...row }) => (
     <div key={id} id={id} className={REFERENCE_ITEM_CLASS}>
       <div
         className={`w-full items-center text-left text-sm font-medium ${REFERENCE_ROW_CLASS}`}
       >
         <ReferenceRow {...row} />
       </div>
-      <ReferenceSummary summary={summary} />
+      <ReferenceSummary route={route} summary={summary} />
     </div>
   ));
 }

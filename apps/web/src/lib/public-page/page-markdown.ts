@@ -66,7 +66,18 @@ export function hasFullFile(document: PublicDocument): boolean {
   );
 }
 
-function indexLine({ name, access, summary, schema }: ReferenceEntry): string {
+function summaryLine({
+  route,
+  summary,
+}: Pick<ReferenceEntry, "route" | "summary">): string {
+  return [...(route === undefined ? [] : [`\`${route}\``]), summary]
+    .filter(Boolean)
+    .join(". ");
+}
+
+function indexLine(entry: ReferenceEntry): string {
+  const { name, access, schema } = entry;
+  const summary = summaryLine(entry);
   const target =
     schema.kind === "page"
       ? `[\`${name}\`](${markdownAddress(schema.path)})`
@@ -118,8 +129,9 @@ function pageWriter(path: PublicPath, detail: ReferenceDetail | null) {
   };
 
   const fullEntry = (entry: ReferenceEntry): string => {
-    const { name, access, summary, schema } = entry;
+    const { name, access, schema } = entry;
     if (schema.kind === "page") return indexLine(entry);
+    const summary = summaryLine(entry);
     const note = schemaNote(schema.leftToOpenApi);
     return [
       `### ${name}`,

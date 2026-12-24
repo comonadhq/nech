@@ -18,6 +18,15 @@ export const REFERENCE_LINK_CLASS =
 
 const BEFORE_SLASH = /(?=\/)/;
 
+function BrokenAtSlash({ path }: { readonly path: string }) {
+  return path.split(BEFORE_SLASH).map((part, index) => (
+    <Fragment key={index}>
+      {index === 0 ? null : <wbr />}
+      {part}
+    </Fragment>
+  ));
+}
+
 export function ReferenceName({
   name,
   method,
@@ -33,12 +42,7 @@ export function ReferenceName({
         </>
       )}
       <span className="min-w-0 wrap-anywhere">
-        {path.split(BEFORE_SLASH).map((part, index) => (
-          <Fragment key={index}>
-            {index === 0 ? null : <wbr />}
-            {part}
-          </Fragment>
-        ))}
+        <BrokenAtSlash path={path} />
       </span>
     </span>
   );
@@ -73,8 +77,22 @@ export function ReferenceRow({
   );
 }
 
-export function ReferenceSummary({ summary }: Pick<ReferenceEntry, "summary">) {
-  return summary === "" ? null : (
-    <p className="mt-1 mb-0 max-w-144 text-base text-ink-muted">{summary}</p>
+export function ReferenceSummary({
+  route,
+  summary,
+}: Pick<ReferenceEntry, "route" | "summary">) {
+  return (
+    <>
+      {route === undefined ? null : (
+        <p className="mt-1 mb-0 font-mono text-[0.8125rem] text-ink-muted wrap-anywhere">
+          <BrokenAtSlash path={route} />
+        </p>
+      )}
+      {summary === "" ? null : (
+        <p className="mt-1 mb-0 max-w-144 text-base text-ink-muted">
+          {summary}
+        </p>
+      )}
+    </>
   );
 }

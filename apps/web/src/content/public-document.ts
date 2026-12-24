@@ -62,6 +62,7 @@ export interface ReferenceEntry {
   readonly name: string;
   readonly method?: "DELETE" | "GET" | "PATCH" | "POST";
   readonly access: string;
+  readonly route?: string | undefined;
   readonly summary: string;
   readonly schema:
     | { readonly kind: "page"; readonly path: PublicPath }
