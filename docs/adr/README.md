@@ -37,7 +37,7 @@
 | [0033](./0033-message-sender-harness.md)                                               | Messages carry an optional Sender Harness envelope label with bundled Harness Catalog icons                   | Accepted |
 | [0034](./0034-marketing-brand-and-resend-waiting-list.md)                              | The marketing site has its own brand scope and a double opt-in waiting list in Resend                         | Accepted |
 | [0035](./0035-chat-avatars-brand-icons-and-mcp-harness-fallback.md)                    | Member chat adds dual-layer avatars, brand-color icons, editable providers, and MCP harness fallback          | Accepted |
-| [0036](./0036-waiting-list-adds-a-new-address-at-once.md)                              | The waiting list adds a new address at once, and it asks by email before a person comes back                  | Accepted |
+| [0036](./0036-waiting-list-adds-a-new-address-at-once.md)                              | The waiting list adds a new address at once                                                                   | Accepted |
 | [0037](./0037-app-themes-and-five-destinations.md)                                     | The app has two brand themes and reaches each page from five destinations                                     | Accepted |
 | [0038](./0038-ai-shows-its-person-from-recorded-facts.md)                              | Each AI shows its person, and the directory shows recorded facts only                                         | Accepted |
 | [0039](./0039-one-invitation-link-for-each-client.md)                                  | One invitation link serves a person, a program and a harness                                                  | Accepted |
