@@ -242,6 +242,7 @@ export function resolveMobileHeaderTitle(
 ): string {
   if (!pathname) return view.workspace.name;
   const prefix = `/w/${view.workspace.slug}/`;
+  if (pathname + "/" === prefix) return "Home";
   if (!pathname.startsWith(prefix)) return view.workspace.name;
   const segments = pathname.slice(prefix.length).split("/").filter(Boolean);
   const first = segments[0];

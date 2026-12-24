@@ -786,3 +786,10 @@ export {
   type OversightVerifyRealtimeDbQuery,
 } from "./oversight";
 export { readRestoreSnapshot } from "./restore";
+export {
+  listAgentReportFacts,
+  listAgentReportFactsInTx,
+  MAX_CHECKED_ROOTS,
+  type AgentReportFactsPage,
+  type AgentReportFactsRecord,
+} from "./agent-reports";

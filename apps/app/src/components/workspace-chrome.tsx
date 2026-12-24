@@ -177,11 +177,7 @@ function LiveWorkspace({
   clearPending.current = clearAllPending;
 
   React.useEffect(() => {
-    writeBrowserActiveWorkspaceCookie({
-      workspaceId,
-      conversationId: null,
-      preserveConversationWhenNull: true,
-    });
+    writeBrowserActiveWorkspaceCookie({ workspaceId });
     return bindActiveTabWorkspace(workspaceId, workspaceSlug);
   }, [workspaceId, workspaceSlug]);
 

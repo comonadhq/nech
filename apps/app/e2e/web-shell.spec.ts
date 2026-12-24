@@ -385,9 +385,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       fixture.alicePassword,
       `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}`)}`,
     );
-    await expect(page).toHaveURL(
-      `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
-    );
+    await expect(page).toHaveURL(`${WEB_ORIGIN}/w/${fixture.wsASlug}`);
+    await expect(
+      page.getByRole("heading", { name: "Home", exact: true }),
+    ).toBeVisible();
+    await page.goto(`/w/${fixture.wsASlug}/channels/general`);
     await expect(page.getByRole("heading", { name: "#general" })).toBeVisible();
     await expect(page.getByText("Welcome to Acme Alpha")).toBeVisible();
     await assertZeroSevereAxeViolations(page, "/w/[slug]/channels/general");
@@ -492,9 +494,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       activeChannel: { slug: "general" },
     });
 
-    const emptyWsRes = await page.goto(`/w/${fixture.wsEmptySlug}`);
+    const emptyWsRes = await page.goto(
+      `/w/${fixture.wsEmptySlug}?channel=general`,
+    );
     expect(emptyWsRes?.status()).toBe(200);
-    await expect(page).toHaveURL(`${WEB_ORIGIN}/w/${fixture.wsEmptySlug}`);
     await expect(
       page.getByRole("heading", { name: "No accessible channels" }),
     ).toBeVisible();
@@ -694,9 +697,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       fixture.alicePassword,
       "/login?next=%2F%2Fevil.example%2Fpwn",
     );
-    await expect(page).toHaveURL(
-      `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
-    );
+    await expect(page).toHaveURL(`${WEB_ORIGIN}/w/${fixture.wsASlug}`);
 
     const cookies = await context.cookies(WEB_ORIGIN);
     const cookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
@@ -972,9 +973,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .getByLabel("Display name (optional)")
         .fill("Dave Teammate");
       await memberPage.getByRole("button", { name: "Join workspace" }).click();
-      await expect(memberPage).toHaveURL(
-        `${WEB_ORIGIN}/w/${newWsSlug}/channels/general`,
-      );
+      await expect(memberPage).toHaveURL(`${WEB_ORIGIN}/w/${newWsSlug}`);
+      await memberPage.goto(`/w/${newWsSlug}/channels/general`);
       await expect(
         memberPage.getByRole("heading", { name: "#general", exact: true }),
       ).toBeVisible();
@@ -3942,23 +3942,17 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await ownerPage
         .getByTestId(`workspace-switch-item-${makeTestSlug}`)
         .click();
-      await expect(ownerPage).toHaveURL(
-        `${WEB_ORIGIN}/w/${makeTestSlug}/channels/ops`,
-      );
+      await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/w/${makeTestSlug}`);
 
       await ownerPage.goto("/");
-      await expect(ownerPage).toHaveURL(
-        `${WEB_ORIGIN}/w/${makeTestSlug}/channels/ops`,
-      );
+      await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/w/${makeTestSlug}`);
 
       await ownerPage.getByTestId("sidebar-minimize-button").click();
       await ownerPage.getByTestId("rail-workspace-menu-trigger").click();
       await ownerPage
         .getByTestId(`workspace-switch-item-${opsLabSlug}`)
         .click();
-      await expect(ownerPage).toHaveURL(
-        `${WEB_ORIGIN}/w/${opsLabSlug}/channels/general`,
-      );
+      await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/w/${opsLabSlug}`);
       await ownerPage.getByTestId("sidebar-expand-button").click();
 
       await ownerPage.getByRole("button", { name: /Quick switch/i }).click();
@@ -3966,9 +3960,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .getByRole("dialog")
         .locator(`[data-key="workspace:${ws1Row?.id ?? ""}"]`)
         .click();
-      await expect(ownerPage).toHaveURL(
-        `${WEB_ORIGIN}/w/${makeTestSlug}/channels/ops`,
-      );
+      await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/w/${makeTestSlug}`);
 
       await ownerPage.setViewportSize({ width: 390, height: 844 });
       await ownerPage.getByTestId("mobile-nav-trigger").click();
@@ -4003,9 +3995,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         renameDialog.getByText(`app.nech.ai/w/${alexSlug}`),
       ).toBeVisible();
       await renameDialog.getByRole("button", { name: "Save changes" }).click();
-      await expect(ownerPage).toHaveURL(
-        `${WEB_ORIGIN}/w/${alexSlug}/channels/ops`,
-      );
+      await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/w/${alexSlug}`);
       await expect(
         ownerPage.getByTestId("workspace-menu-trigger"),
       ).toContainText("Alex");
@@ -4021,9 +4011,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await ownerPage
         .getByRole("link", { name: "Return to your workspaces" })
         .click();
-      await expect(ownerPage).toHaveURL(
-        `${WEB_ORIGIN}/w/${alexSlug}/channels/ops`,
-      );
+      await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/w/${alexSlug}`);
 
       if (ws1Row !== undefined) {
         await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name)
@@ -4041,9 +4029,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       }
 
       await signInAs(memberPage, memberEmail, memberPassword);
-      await expect(memberPage).toHaveURL(
-        `${WEB_ORIGIN}/w/${alexSlug}/channels/general`,
-      );
+      await expect(memberPage).toHaveURL(`${WEB_ORIGIN}/w/${alexSlug}`);
       await memberPage.getByTestId("workspace-menu-trigger").click();
       await expect(memberPage.getByTestId("workspace-menu-rename")).toHaveCount(
         0,
@@ -4092,9 +4078,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       const renameDialog = tab2.getByTestId("rename-workspace-dialog");
       await renameDialog.getByLabel("Workspace URL slug").fill(movedSlug);
       await renameDialog.getByRole("button", { name: "Save changes" }).click();
-      await expect(tab2).toHaveURL(
-        `${WEB_ORIGIN}/w/${movedSlug}/channels/general`,
-      );
+      await expect(tab2).toHaveURL(`${WEB_ORIGIN}/w/${movedSlug}`);
 
       await tab2.goto("/onboarding");
       await tab2.getByLabel("Workspace name").fill("Second Tenant");

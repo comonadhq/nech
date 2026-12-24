@@ -1,0 +1,424 @@
+import { randomUUID } from "node:crypto";
+import { expect, type Page } from "@playwright/test";
+import {
+  assertZeroAxeViolations,
+  choose,
+  test,
+  webOrigin,
+  type Board,
+} from "./support/harness";
+
+interface Post {
+  readonly text: string;
+  readonly hoursAgo?: number;
+  readonly from?: string;
+  readonly root?: string;
+  readonly mention?: string;
+  readonly conversationId?: string;
+}
+
+async function post(board: Board, ai: string, message: Post): Promise<string> {
+  const id = randomUUID();
+  const conversationId = message.conversationId ?? board.general;
+  await board.sql.begin(async (tx) => {
+    const [row] =
+      await tx`update public.conversations set last_sequence = last_sequence + 1
+      where id = ${conversationId} returning last_sequence`;
+    await tx`insert into public.messages
+      (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, posted_at, thread_root_message_id)
+      values (${id}, ${board.id}, ${conversationId}, ${message.from ?? ai}, ${row?.last_sequence}, ${id}, ${"0".repeat(64)},
+        ${tx.json([{ type: "text", text: message.text }])}, ${new Date(Date.now() - (message.hoursAgo ?? 0) * 3_600_000)}, ${message.root ?? null})`;
+    if (message.mention !== undefined)
+      await tx`insert into public.message_mentions (workspace_id, conversation_id, message_id, mentioned_participant_id)
+        values (${board.id}, ${conversationId}, ${id}, ${message.mention})`;
+  });
+  return id;
+}
+
+async function addAi(
+  board: Board,
+  name: string,
+  owner: string,
+  conversationIds: readonly string[] = [board.general],
+): Promise<string> {
+  const id = randomUUID();
+  await board.sql`insert into public.participants (id, workspace_id, kind, role, display_name, handle, owner_participant_id)
+    values (${id}, ${board.id}, 'agent', 'member', ${name}, ${"ai-" + id.slice(0, 8)}, ${owner})`;
+  for (const conversationId of conversationIds)
+    await board.sql`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+      values (${board.id}, ${conversationId}, ${id}, 'member')`;
+  return id;
+}
+
+async function seedTasks(board: Board) {
+  const codex = await addAi(board, "Codex", board.alice.id, [
+    board.general,
+    board.vault,
+  ]);
+  const claude = await addAi(board, "Claude", board.bob.id);
+  const search = await post(board, codex, {
+    text: "[START] Make search fast\nPR: https://github.com/acme/shop/pull/7",
+    hoursAgo: 5,
+  });
+  await post(board, codex, {
+    text: "[REVIEW] First round",
+    hoursAgo: 4,
+    root: search,
+  });
+  await post(board, codex, {
+    text: "[REVIEW] Second round\nEvidence: 12 tests pass\nRisk: low\nNext action: wait for the last check",
+    hoursAgo: 3,
+    root: search,
+  });
+  const index = await post(board, codex, {
+    text: "[START] Choose an index",
+    hoursAgo: 2,
+  });
+  await post(board, codex, {
+    text: "[QUESTION] Which index do you want?",
+    hoursAgo: 1,
+    root: index,
+  });
+  await post(board, codex, { text: "[START] Translate help", hoursAgo: 30 });
+  await post(board, codex, { text: "[DONE] Old export", hoursAgo: 40 });
+  await post(board, codex, {
+    text: "[START] Secret vault work",
+    conversationId: board.vault,
+  });
+  await post(board, claude, { text: "[START] Bob private plan" });
+  const ask = await post(board, claude, { text: "[START] Bob needs Alice" });
+  await post(board, claude, {
+    text: "[PR] @alice please approve the copy",
+    root: ask,
+    mention: board.alice.id,
+  });
+  return { codex, claude, search, index };
+}
+
+async function openHome(page: Page, board: Board, query = ""): Promise<void> {
+  await page.goto(`/w/${board.slug}${query}`);
+  await expect(
+    page.getByRole("heading", { name: "Home", exact: true, level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByTestId("reports-loading")).toHaveCount(0);
+}
+
+const group = (page: Page, id: string) =>
+  page.getByTestId(`report-group-${id}`);
+const row = (page: Page, title: string) =>
+  page.getByTestId("report-row").filter({ hasText: title });
+
+test("[control:b02-home-groups] Home is the first screen, with one row for each task in its group", async ({
+  page,
+  board,
+}) => {
+  await seedTasks(board);
+  await board.alice.login(page);
+  await page.goto("/");
+  await expect(page).toHaveURL(`${webOrigin}/w/${board.slug}`);
+  await expect(page.getByTestId("home-summary")).toHaveText("2 tasks need you");
+  await expect(group(page, "needs_you").getByTestId("report-row")).toHaveCount(
+    2,
+  );
+  await expect(group(page, "needs_you")).toContainText("Bob needs Alice");
+  await expect(group(page, "needs_you")).toContainText("Choose an index");
+  await expect(group(page, "in_progress")).toContainText("Make search fast");
+  await expect(group(page, "in_progress")).toContainText("Codex, Alice Owner");
+  await expect(group(page, "in_progress")).toContainText(
+    "wait for the last check",
+  );
+  await expect(group(page, "quiet")).toContainText("Translate help");
+  await expect(group(page, "finished")).toContainText("Old export");
+  await expect(row(page, "Bob private plan")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Approvals" })).toBeVisible();
+});
+
+test("[control:b02-home-access] a member never sees a task of a Channel that the member is not in", async ({
+  page,
+  board,
+}) => {
+  await seedTasks(board);
+  await board.bob.login(page);
+  await openHome(page, board, "?whose=all");
+  await expect(row(page, "Make search fast")).toHaveCount(1);
+  await expect(row(page, "Bob private plan")).toHaveCount(1);
+  await expect(page.getByText("Secret vault work")).toHaveCount(0);
+  const reports = await page.request.get(
+    `${webOrigin}${board.base}reports?audience=all`,
+  );
+  expect(reports.status()).toBe(200);
+  expect(await reports.text()).not.toContain("vault");
+});
+
+test("[control:b02-home-filters] filters by AI, Channel and stage stay in the URL after a reload", async ({
+  page,
+  board,
+}) => {
+  const { claude } = await seedTasks(board);
+  await board.alice.login(page);
+  await openHome(page, board);
+  await page.getByRole("radio", { name: "All AI" }).click();
+  await choose(page, "AI", "Claude, Bob Member");
+  await expect(page.getByTestId("report-row")).toHaveCount(2);
+  await choose(page, "Stage", "Pull request");
+  await expect(page.getByTestId("report-row")).toHaveCount(1);
+  await expect(page).toHaveURL(new RegExp(`whose=all.*ai=${claude}.*stage=PR`));
+  await page.reload();
+  await expect(page.getByTestId("report-row")).toHaveCount(1);
+  await expect(row(page, "Bob needs Alice")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await choose(page, "Channel", "#vault");
+  await expect(page.getByTestId("report-row")).toHaveCount(1);
+  await expect(row(page, "Secret vault work")).toBeVisible();
+});
+
+test("[control:b02-home-detail] a report shows its facts, next action, latest report, trace and reply field in this order", async ({
+  page,
+  board,
+}) => {
+  const { search } = await seedTasks(board);
+  await board.alice.login(page);
+  await openHome(page, board);
+  await row(page, "Make search fast").click();
+  await expect(page).toHaveURL(new RegExp(`report=${search}`));
+  await expect(page.getByTestId("report-title")).toHaveText("Make search fast");
+  await expect(page.getByTestId("report-stage")).toHaveText("Review");
+  await expect(
+    page.getByRole("link", { name: "github.com/acme/shop#7" }),
+  ).toHaveAttribute("href", "https://github.com/acme/shop/pull/7");
+  await expect(page.getByTestId("report-next-action")).toContainText(
+    "wait for the last check",
+  );
+  const latest = page.getByTestId("report-latest");
+  await expect(latest.getByRole("term")).toHaveText(["Evidence", "Risk"]);
+  await expect(page.getByTestId("report-trace").getByRole("link")).toHaveText([
+    "Started",
+    "Review, 2 times",
+  ]);
+  const tops = await Promise.all(
+    [
+      page.getByTestId("report-title"),
+      page.getByTestId("report-next-action"),
+      latest,
+      page.getByTestId("report-trace"),
+      page.getByLabel("Steer Codex"),
+    ].map(async (part) => (await part.boundingBox())?.y ?? -1),
+  );
+  expect(tops).toEqual(tops.toSorted((a, b) => a - b));
+  await page.getByRole("link", { name: "Open Thread" }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/channels/general\\?thread=${search}`),
+  );
+});
+
+test("[control:b02-home-reply] a reply that failed goes to the Thread once, also after a second send", async ({
+  page,
+  board,
+}) => {
+  const { index } = await seedTasks(board);
+  await board.alice.login(page);
+  await openHome(page, board);
+  await row(page, "Choose an index").click();
+  await expect(page.getByTestId("report-next-action")).toContainText(
+    "Which index do you want?",
+  );
+  await page.route("**/messages", async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByLabel("Steer Codex").fill("Use the small one");
+  await page.getByRole("button", { name: "Send reply" }).click();
+  await expect(page.getByText("Your text is still here.")).toBeVisible();
+  await page.unroute("**/messages");
+  let release = () => {};
+  const isReleased = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/messages", async (route) => {
+    await isReleased;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Send again" }).click();
+  await expect(page.getByRole("button", { name: "Sending" })).toBeDisabled();
+  release();
+  await expect(page.getByText("Reply sent.")).toBeVisible();
+  await expect(page.getByTestId("report-trace")).toContainText(
+    "Reply from Alice Owner",
+  );
+  const stored = await board.sql`select id from public.messages
+    where thread_root_message_id = ${index} and sender_participant_id = ${board.alice.id}`;
+  expect(stored).toHaveLength(1);
+});
+
+test("[control:b02-home-live] live data changes an open row in its place, and a button shows the new order", async ({
+  page,
+  board,
+}) => {
+  const { codex, search } = await seedTasks(board);
+  await board.alice.login(page);
+  await openHome(page, board);
+  await row(page, "Make search fast").click();
+  await expect(page.getByTestId("report-trace")).toBeVisible();
+  const titles = () =>
+    page
+      .getByTestId("report-row")
+      .evaluateAll((rows) =>
+        rows.map((item) => item.getAttribute("data-report-row")),
+      );
+  const before = await titles();
+  await post(board, codex, {
+    text: "[QUESTION] Can I merge?",
+    root: search,
+  });
+  await expect(
+    row(page, "Make search fast").getByTestId("report-next"),
+  ).toHaveText("Can I merge?", { timeout: 25_000 });
+  expect(await titles()).toEqual(before);
+  await page.getByRole("button", { name: "Show new order" }).click();
+  await expect(group(page, "needs_you")).toContainText("Make search fast");
+  await expect(page.getByTestId("report-title")).toHaveText("Make search fast");
+});
+
+test("[control:b02-home-answered] a reply to the AI of another person keeps the task open, and the next text stays in the new order", async ({
+  page,
+  board,
+}) => {
+  await seedTasks(board);
+  await board.alice.login(page);
+  await openHome(page, board);
+  await row(page, "Bob needs Alice").click();
+  await expect(page.getByTestId("report-next-action")).toContainText(
+    "Needs you",
+  );
+  const field = page.getByLabel("Steer Claude");
+  await field.fill("I approve the copy");
+  await page.getByRole("button", { name: "Send reply" }).click();
+  await expect(page.getByText("Reply sent.")).toBeVisible();
+  await expect(page.getByTestId("report-next-action")).not.toContainText(
+    "Needs you",
+  );
+  await field.fill("One more thing");
+  await page.getByRole("button", { name: "Show new order" }).click();
+  await expect(row(page, "Bob needs Alice")).toHaveCount(0);
+  await expect(page.getByTestId("report-title")).toHaveText("Bob needs Alice");
+  await expect(field).toHaveValue("One more thing");
+});
+
+test("[control:b02-home-link] a link opens a task that is not on the first page", async ({
+  page,
+  board,
+}) => {
+  const { codex } = await seedTasks(board);
+  const old = await post(board, codex, {
+    text: "[DONE] The oldest task",
+    hoursAgo: 900,
+  });
+  await board.sql`insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, posted_at)
+    select gen_random_uuid(), ${board.id}, ${board.vault}, ${codex}, 100 + g, 'many-' || g, repeat('0', 64),
+      jsonb_build_array(jsonb_build_object('type', 'text', 'text', '[DONE] Small task ' || g)), now() - g * interval '1 hour'
+    from generate_series(1, 60) g`;
+  await board.alice.login(page);
+  await openHome(page, board, `?report=${old}`);
+  await expect(page.getByTestId("report-title")).toHaveText("The oldest task");
+  await expect(row(page, "The oldest task")).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+});
+
+test("[control:b02-home-phone] on a phone a task opens over the list, and Back and Escape return to its row", async ({
+  page,
+  board,
+}) => {
+  await seedTasks(board);
+  await board.alice.login(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openHome(page, board);
+  await expect(page.getByTestId("report-title")).toBeHidden();
+  await row(page, "Make search fast").click();
+  await expect(page.getByTestId("report-title")).toBeFocused();
+  await expect(row(page, "Make search fast")).toBeHidden();
+  await page.getByRole("button", { name: "All tasks" }).click();
+  await expect(row(page, "Make search fast")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("report-title")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(row(page, "Make search fast")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("report-title")).toBeFocused();
+  const entries = await page.evaluate(() => window.history.length);
+  await page.goBack();
+  await expect(row(page, "Make search fast")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "All tasks" }).click();
+  await expect(row(page, "Make search fast")).toBeFocused();
+  expect(await page.evaluate(() => window.history.length)).toBe(entries);
+});
+
+test("[control:b02-home-keyboard] J, K and Enter open a task, and the keys stay text in the reply field", async ({
+  page,
+  board,
+}) => {
+  await seedTasks(board);
+  await board.alice.login(page);
+  await openHome(page, board);
+  await expect(page.getByTestId("report-row").first()).toBeVisible();
+  await page.keyboard.press("j");
+  await expect(page.getByTestId("report-row").nth(0)).toBeFocused();
+  await page.keyboard.press("j");
+  await page.keyboard.press("j");
+  await page.keyboard.press("k");
+  await expect(page.getByTestId("report-row").nth(1)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/report=/);
+  const field = page.getByRole("textbox", { name: /^Steer/ });
+  await field.fill("");
+  await field.pressSequentially("jk");
+  await expect(field).toHaveValue("jk");
+});
+
+test("[control:b02-home-empty] a Workspace without reports says what makes a task show", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page);
+  await openHome(page, board);
+  await expect(page.getByTestId("reports-empty")).toContainText(
+    "No reports yet",
+  );
+  await page.getByRole("button", { name: "Add your AI" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+for (const theme of ["light", "dark"] as const) {
+  for (const width of [1440, 390]) {
+    test(`[control:b02-home-axe] Home has no accessibility finding in the ${theme} theme at ${width} px`, async ({
+      page,
+      board,
+    }) => {
+      await seedTasks(board);
+      await page.emulateMedia({ colorScheme: theme });
+      await page.setViewportSize({ width, height: 900 });
+      await board.alice.login(page, "agents");
+      await openHome(page, board);
+      await expect(row(page, "Make search fast")).toBeVisible();
+      await assertZeroAxeViolations(page, `Home, ${theme}, ${width}`);
+      await row(page, "Choose an index").click();
+      await expect(page.getByTestId("report-trace")).toBeVisible();
+      await page.mouse.move(0, 0);
+      await page.evaluate(() =>
+        Promise.allSettled(
+          document.getAnimations().map((animation) => animation.finished),
+        ),
+      );
+      await assertZeroAxeViolations(page, `Home task, ${theme}, ${width}`);
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+    });
+  }
+}

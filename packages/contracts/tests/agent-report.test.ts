@@ -1,0 +1,256 @@
+import { describe, expect, test } from "bun:test";
+import {
+  buildProjectInstructions,
+  DEFAULT_WORKSPACE_ORIGINS,
+  parseRichMessageBlocks,
+  readAgentReport,
+  summarizeAgentReport,
+  WORKFLOW_STATUS_TAGS,
+} from "@nech/contracts";
+
+function summarize(...texts: string[]) {
+  return summarizeAgentReport({
+    blocks: texts.map((text) => ({ type: "text", text })),
+  });
+}
+
+function read(text: string) {
+  return readAgentReport(
+    parseRichMessageBlocks([
+      {
+        text,
+        policy: {
+          allowInternalWorkspaceLinks: false,
+          workspaceOrigins: DEFAULT_WORKSPACE_ORIGINS,
+        },
+      },
+    ]),
+  );
+}
+
+describe("agent report reader", () => {
+  test("[control:b02-report-tag] reads each tag only as the first text of a Message", () => {
+    for (const tag of WORKFLOW_STATUS_TAGS) {
+      expect(summarize(`[${tag}] Ship it`)).toEqual({
+        tag,
+        title: "Ship it",
+        nextAction: null,
+        pullRequest: null,
+      });
+    }
+    expect(summarize("**[DONE]** shipped").tag).toBe("DONE");
+    expect(summarize("> [DONE] old text\n\nNot done").tag).toBeNull();
+    expect(summarize("- [CI] green").tag).toBe("CI");
+    expect(summarize("| [CI] green | b |\n|---|---|\n| 1 | 2 |").tag).toBe(
+      "CI",
+    );
+    expect(summarize("Note [START] later").tag).toBeNull();
+    expect(summarize("`[START]` later").tag).toBeNull();
+    expect(summarize("[start] lower case").tag).toBeNull();
+  });
+
+  test("[control:b02-report-title] takes the title from the line of the tag, and else from the next line without a label", () => {
+    expect(
+      summarize("[START] Expand content: add /terms\nRisk: low").title,
+    ).toBe("Expand content: add /terms");
+    expect(summarize("[CI]\nAll checks passed").title).toBe(
+      "All checks passed",
+    );
+    expect(summarize("[PLAN]\nRisk: low\nmore text").title).toBe(
+      "Risk: low more text",
+    );
+    expect(summarize("[PLAN]", "Second block").title).toBe("Second block");
+    expect(
+      Array.from(summarize("[PLAN] " + "x".repeat(500)).title),
+    ).toHaveLength(160);
+  });
+
+  test("[control:b02-report-labels] splits a report into facts, next action and pull request", () => {
+    const report = read(
+      [
+        "[START] Rich messages",
+        "PR: https://github.com/acme/shop/pull/62 (commit `5bb7d8d4`)",
+        "Evidence: 12 tests pass",
+        "and one more line",
+        "**Not checked:** a real phone",
+        "Next action: wait for `web-e2e`",
+        "",
+        "A last remark.",
+      ].join("\n"),
+    );
+    expect(report.facts.map(({ label }) => label)).toEqual([
+      "PR",
+      "Evidence",
+      "Not checked",
+    ]);
+    expect(report.facts[1]?.blocks).toEqual([
+      {
+        kind: "paragraph",
+        children: [
+          { kind: "text", text: "12 tests pass" },
+          { kind: "text", text: "\n" },
+          { kind: "text", text: "and one more line" },
+        ],
+      },
+    ]);
+    expect(report.nextAction).toEqual({
+      label: "Next action",
+      blocks: [
+        {
+          kind: "paragraph",
+          children: [
+            { kind: "text", text: "wait for " },
+            { kind: "code", text: "web-e2e" },
+          ],
+        },
+      ],
+    });
+    expect(report.pullRequest).toEqual({
+      href: "https://github.com/acme/shop/pull/62",
+      label: "github.com/acme/shop#62",
+    });
+    expect(report.lead).toEqual([
+      {
+        kind: "paragraph",
+        children: [{ kind: "text", text: "A last remark." }],
+      },
+    ]);
+  });
+
+  test("[control:b02-report-label-list] reads labels in a list, and a list below a label", () => {
+    const labelled = read(
+      "[CI] Green\n\n- **Evidence**: all pass\n- Next step: merge",
+    );
+    expect(labelled.facts.map(({ label }) => label)).toEqual(["Evidence"]);
+    expect(labelled.nextAction?.label).toBe("Next step");
+    const below = read("[CI] Green\n\nRisk:\n\n- one\n- two");
+    expect(below.facts).toHaveLength(1);
+    expect(below.facts[0]?.blocks.map(({ kind }) => kind)).toEqual(["list"]);
+  });
+
+  test("[control:b02-report-no-label] leaves text without labels whole, and never reads an address or a time as a label", () => {
+    const report = read(
+      "[CI] Done\nSee https://acme.test/x\nat 12:30 we shipped\nplease wait: soon",
+    );
+    expect(report.facts).toEqual([]);
+    expect(report.nextAction).toBeNull();
+    expect(report.lead).toHaveLength(1);
+  });
+
+  test("[control:b02-report-mentions] shows the handle of a mentioned person and never the raw ID", () => {
+    const id = "70c4c489-8978-49eb-9ca0-a699c96aeeb4";
+    expect(
+      summarizeAgentReport({
+        blocks: [
+          {
+            type: "text",
+            text: `[QUESTION] Ask\nNext action: @[nech:p:${id}] decides`,
+          },
+        ],
+        mentions: [
+          { participantId: id, displayName: "Alice", handle: "alice" },
+        ],
+      }).nextAction,
+    ).toBe("@alice decides");
+  });
+
+  test("[control:b02-mention-rule] every project file tells an agent to mention the person who must act", () => {
+    for (const target of [
+      "claude-md",
+      "agents-md",
+      "gemini-md",
+      "cursor-mdc",
+    ] as const) {
+      const text = buildProjectInstructions({
+        target,
+        workspaceSlug: "acme",
+        workspaceId: "workspace-1",
+        channelSlug: "launch",
+      });
+      expect(text).toContain(
+        "When a task waits for a person, mention that person in messages_send",
+      );
+      for (const tag of WORKFLOW_STATUS_TAGS)
+        expect(text).toContain(`[${tag}]`);
+    }
+  });
+
+  test("[control:b02-report-linear] reads a Message of the maximum size in linear time", () => {
+    const lines = "A\n".repeat(7_990);
+    const startedAt = performance.now();
+    const summary = summarize(
+      `[START] Big\n${lines}`,
+      ...Array.from({ length: 63 }, () => lines),
+      "Next action: stop",
+    );
+    expect(performance.now() - startedAt).toBeLessThan(8_000);
+    expect(summary).toMatchObject({ title: "Big", nextAction: "stop" });
+  }, 30_000);
+
+  test("[control:b02-report-fact-ends] a heading without a label ends the fact, so a later list is not the next action", () => {
+    const report = summarize(
+      "[PR] Ready\n\nNext action: @bob merges\n\nWhat I did not do\n\n- delete the table",
+    );
+    expect(report.nextAction).toBe("@bob merges");
+    expect(
+      read(
+        "[PR] Ready\n\nRisk: low\n\n## Changes\n\n- removed the cache",
+      ).lead.map(({ kind }) => kind),
+    ).toEqual(["paragraph", "list"]);
+  });
+
+  test("[control:b02-report-pull-request] the label PR wins over a pull request that the text only names", () => {
+    expect(
+      summarize(
+        "[REVIEW] Same defect as https://github.com/a/b/pull/80\nPR: https://github.com/a/b/pull/89",
+      ).pullRequest?.label,
+    ).toBe("github.com/a/b#89");
+  });
+
+  test("[control:b02-report-next-forms] a next action in a code block, a quote or a table stays a next action", () => {
+    for (const [form, expected] of [
+      ["```\ngh pr merge 12\n```", "gh pr merge 12"],
+      ["> approve it", "approve it"],
+      ["\n| Who | What |\n|---|---|\n| Bob | merge |", "Who What Bob merge"],
+    ])
+      expect(
+        summarize(`[BLOCKED] Need key\nNext action:\n${form}`).nextAction,
+      ).toBe(expected ?? "");
+  });
+
+  test("[control:b02-report-invisible] invisible and reversing characters never reach a title or a next action", () => {
+    expect(summarize("[START] \u200B\nReal title").title).toBe("Real title");
+    expect(summarize("[START] \u200B").title).toBe("Task without a title");
+    expect(
+      summarize("[START] Pay \u202Eevil\u202C now\nNext action: a\u202Eb"),
+    ).toMatchObject({ title: "Pay evil now", nextAction: "ab" });
+  });
+
+  test("[control:b02-report-mixed-list] one item without a label, or with the tag, keeps the labels of the other items", () => {
+    expect(
+      summarize("- [CI] green\n- Evidence: x\n- Next action: merge"),
+    ).toMatchObject({ tag: "CI", title: "green", nextAction: "merge" });
+    const mixed = read(
+      "[CI] g\n\n- Evidence: x\n- plain\n- Next action: merge",
+    );
+    expect(mixed.facts.map(({ label }) => label)).toEqual(["Evidence"]);
+    expect(mixed.nextAction).not.toBeNull();
+    expect(mixed.lead).toHaveLength(1);
+  });
+
+  test("[control:b02-report-title-link] the line of the tag keeps its link", () => {
+    expect(
+      read(
+        "[DONE] Released [notes](https://x.test/notes)\nEvidence: ok",
+      ).titleLine.map(({ kind }) => kind),
+    ).toEqual(["text", "external_link"]);
+  });
+
+  test("[control:b02-report-list-value] a list below a label stays whole, also when one item looks like a label", () => {
+    expect(
+      summarize(
+        "[PR] Ready\nNext action:\n- Wait for CI\n- Merge\n- Note: use squash",
+      ).nextAction,
+    ).toBe("Wait for CI Merge Note: use squash");
+  });
+});

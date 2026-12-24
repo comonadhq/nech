@@ -1767,6 +1767,103 @@ export interface ListThreadMessagesResponseDto {
   };
 }
 
+export interface AgentReportDto {
+  readonly ai: {
+    readonly displayName: string;
+    readonly kind: "agent" | "service" | "external_contact";
+    readonly ownerDisplayName: string | null;
+    readonly ownerParticipantId: string | null;
+    readonly participantId: string;
+    readonly primaryProvider: string | null;
+  };
+  readonly conversation: {
+    readonly archived: boolean;
+    readonly channelName: string | null;
+    readonly channelSlug: string | null;
+    readonly conversationId: string;
+    readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
+  };
+  readonly group: "needs_you" | "in_progress" | "quiet" | "finished";
+  readonly need: "mention" | "question" | "blocked" | null;
+  readonly newestAt: string;
+  readonly nextAction: string;
+  readonly nextActionIsLabelled: boolean;
+  readonly pullRequest: {
+    readonly href: string;
+    readonly label: string;
+  } | null;
+  readonly rootMessageId: string;
+  readonly stage: "START" | "PLAN" | "QUESTION" | "BLOCKED" | "PR" | "REVIEW" | "CI" | "MERGED" | "RELEASED" | "DONE";
+  readonly startedAt: string;
+  readonly title: string;
+}
+
+export interface ListAgentReportsInputDto {
+  readonly aiParticipantId?: string;
+  readonly audience?: "mine" | "all";
+  readonly conversationId?: string;
+  readonly cursor?: string;
+  readonly limit?: number;
+  readonly stage?: "START" | "PLAN" | "QUESTION" | "BLOCKED" | "PR" | "REVIEW" | "CI" | "MERGED" | "RELEASED" | "DONE";
+}
+
+export interface ListAgentReportsResponseDto {
+  readonly ais: readonly ({
+    readonly displayName: string;
+    readonly kind: "agent" | "service" | "external_contact";
+    readonly ownerDisplayName: string | null;
+    readonly ownerParticipantId: string | null;
+    readonly participantId: string;
+    readonly primaryProvider: string | null;
+  })[];
+  readonly conversations: readonly ({
+    readonly archived: boolean;
+    readonly channelName: string | null;
+    readonly channelSlug: string | null;
+    readonly conversationId: string;
+    readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
+  })[];
+  readonly counts: {
+    readonly finished: number;
+    readonly in_progress: number;
+    readonly needs_you: number;
+    readonly quiet: number;
+  };
+  readonly hasOlderReports: boolean;
+  readonly nextCursor: string | null;
+  readonly observedAt: string;
+  readonly reports: readonly ({
+    readonly ai: {
+      readonly displayName: string;
+      readonly kind: "agent" | "service" | "external_contact";
+      readonly ownerDisplayName: string | null;
+      readonly ownerParticipantId: string | null;
+      readonly participantId: string;
+      readonly primaryProvider: string | null;
+    };
+    readonly conversation: {
+      readonly archived: boolean;
+      readonly channelName: string | null;
+      readonly channelSlug: string | null;
+      readonly conversationId: string;
+      readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
+    };
+    readonly group: "needs_you" | "in_progress" | "quiet" | "finished";
+    readonly need: "mention" | "question" | "blocked" | null;
+    readonly newestAt: string;
+    readonly nextAction: string;
+    readonly nextActionIsLabelled: boolean;
+    readonly pullRequest: {
+      readonly href: string;
+      readonly label: string;
+    } | null;
+    readonly rootMessageId: string;
+    readonly stage: "START" | "PLAN" | "QUESTION" | "BLOCKED" | "PR" | "REVIEW" | "CI" | "MERGED" | "RELEASED" | "DONE";
+    readonly startedAt: string;
+    readonly title: string;
+  })[];
+}
+
 export interface ListMessagesInputDto {
   readonly beforeSequence?: string;
   readonly conversationId: string;

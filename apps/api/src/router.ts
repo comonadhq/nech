@@ -122,6 +122,7 @@ import {
   listMemoryConflictsContract,
   listMemoryVersionsContract,
   listMessageRevisionsContract,
+  listAgentReportsContract,
   listMessagesContract,
   listRequestsContract,
   listSigningSecretsContract,
@@ -1007,6 +1008,29 @@ export function createAppRouter() {
         .query(async ({ ctx, input }) =>
           unwrapResult(
             await ctx.runtime.runSearchMessages(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
+
+    reports: t.router({
+      list: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: { method: "GET", path: "/v1/reports", status: 200 },
+          description:
+            "List the tasks that AI Participants report in the Conversations of the signed-in person, one row for each Thread, with the count of each group",
+          contract: {
+            inputJsonSchema: listAgentReportsContract.inputJsonSchema,
+            outputJsonSchema: listAgentReportsContract.outputJsonSchema,
+          },
+        })
+        .input(listAgentReportsContract.inputStandardSchema)
+        .output(listAgentReportsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListAgentReports(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),

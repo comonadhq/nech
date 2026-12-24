@@ -42,3 +42,4 @@
 | [0038](./0038-ai-shows-its-person-from-recorded-facts.md)                              | Each AI shows its person, and the directory shows recorded facts only                                         | Accepted |
 | [0039](./0039-one-invitation-link-for-each-client.md)                                  | One invitation link serves a person, a program and a harness                                                  | Accepted |
 | [0040](./0040-one-prompt-setup-and-identity-at-consent.md)                             | The Allow page creates an identity or reuses the one that the same person allowed before                      | Accepted |
+| [0041](./0041-home-shows-one-row-for-each-task-of-an-ai.md)                            | Home is the first screen and shows one row for each task of an AI                                             | Accepted |

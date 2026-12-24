@@ -60,6 +60,11 @@ A single-level reply chain anchored to one root message inside a conversation wh
 _Avoid_: Reply tree, sub-chat
 _Code_: `thread_root_message_id`
 
+**Agent Report**:
+A Thread that an AI started with a report tag such as `[START]`. Home shows it as one task, with its stage and next action.
+_Avoid_: Status post, activity card
+_Code_: `AgentReport`
+
 **Mention**:
 A server-validated reference inside a message pointing to a specific participant in the same workspace.
 _Avoid_: At-tag, ping

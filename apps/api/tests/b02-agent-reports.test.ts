@@ -1,0 +1,138 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { hashBearerToken } from "@nech/auth";
+import {
+  createPgCredentialLookupStore,
+  createRlsDb,
+  type RlsDb,
+} from "@nech/db";
+import {
+  createProcessRuntime,
+  createRlsProcessLayer,
+  isRecord,
+  listAgentReportsContract,
+  type NechProcessRuntime,
+} from "@nech/runtime";
+import postgres from "postgres";
+import {
+  ADMIN_URL,
+  createTestHumanJwtVerifier,
+  RUNTIME_URL,
+  signHumanTestJwt,
+} from "../../../packages/db/tests/test-env";
+import { createApiApp } from "../src/main";
+
+describe("GET /v1/reports", () => {
+  const ws = randomUUID();
+  const alice = randomUUID();
+  const aliceUser = randomUUID();
+  const ai = randomUUID();
+  const general = randomUUID();
+  const connection = randomUUID();
+  const aiToken = `nech_pat_${randomUUID().replaceAll("-", "")}b02a`;
+  let admin: postgres.Sql;
+  let db: RlsDb;
+  let runtime: NechProcessRuntime;
+  let app: ReturnType<typeof createApiApp>;
+
+  beforeAll(async () => {
+    admin = postgres(ADMIN_URL, { max: 2 });
+    db = createRlsDb({ connectionString: RUNTIME_URL, max: 3 });
+    runtime = createProcessRuntime(createRlsProcessLayer(db));
+    app = createApiApp({
+      runtime,
+      lookupStore: createPgCredentialLookupStore(db),
+      jwtVerifier: createTestHumanJwtVerifier(),
+      publicApiOrigin: "https://api.nech.example",
+      webOrigin: "https://app.nech.example",
+    });
+    await admin`insert into public.workspaces (id, slug, name) values (${ws}, ${`b02-${ws.slice(0, 8)}`}, 'B02')`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name, handle)
+      values (${alice}, ${ws}, 'human', 'owner', ${aliceUser}, 'Alice', 'alice')`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, display_name, handle, owner_participant_id)
+      values (${ai}, ${ws}, 'agent', 'member', 'Codex', 'codex', ${alice})`;
+    await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider, status)
+      values (${connection}, ${ws}, ${ai}, 'mcp', 'codex', 'active')`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes)
+      values (${randomUUID()}, ${ws}, ${ai}, ${connection}, 'machine', ${hashBearerToken(aiToken)}, array['messages:read']::text[])`;
+    await admin`insert into public.conversations (id, workspace_id, kind) values (${general}, ${ws}, 'public_channel')`;
+    await admin`insert into public.channels (conversation_id, workspace_id, slug, name) values (${general}, ${ws}, 'general', 'General')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence)
+      values (${ws}, ${general}, ${alice}, 'owner', 'authorised', 0), (${ws}, ${general}, ${ai}, 'member', 'authorised', 0)`;
+    for (const [index, text] of [
+      "[QUESTION] Which index?",
+      "[PLAN] New index",
+      "[DONE] Old index",
+    ].entries()) {
+      const id = randomUUID();
+      await admin`insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
+        values (${id}, ${ws}, ${general}, ${ai}, ${index + 1}, ${id}, ${"0".repeat(64)}, ${admin.json([{ type: "text", text }])})`;
+    }
+  }, 60_000);
+
+  afterAll(async () => {
+    await runtime.dispose();
+    await db.close();
+    await admin.end({ timeout: 5 });
+  });
+
+  async function get(query: string) {
+    const response = await app.request(`/v1/reports${query}`, {
+      headers: {
+        authorization: `Bearer ${await signHumanTestJwt(aliceUser)}`,
+        "x-nech-workspace-id": ws,
+      },
+    });
+    const body: unknown = await response.json();
+    return { status: response.status, body };
+  }
+
+  async function page(query: string) {
+    const { status, body } = await get(query);
+    expect(status).toBe(200);
+    const decoded =
+      await listAgentReportsContract.outputStandardSchema["~standard"].validate(
+        body,
+      );
+    if (decoded.issues) throw new Error(JSON.stringify(decoded.issues));
+    return decoded.value;
+  }
+
+  test("[control:b02-door-pages] a person pages through the reports, and each page has the full counts", async () => {
+    const first = await page("?limit=2");
+    expect(first.reports.map(({ title, group }) => [title, group])).toEqual([
+      ["Which index?", "needs_you"],
+      ["New index", "in_progress"],
+    ]);
+    expect(first.counts).toEqual({
+      needs_you: 1,
+      in_progress: 1,
+      quiet: 0,
+      finished: 1,
+    });
+    const last = await page(
+      `?limit=2&cursor=${encodeURIComponent(first.nextCursor ?? "")}`,
+    );
+    expect(last.reports.map(({ title }) => title)).toEqual(["Old index"]);
+    expect(last.counts).toEqual(first.counts);
+    expect(last.nextCursor).toBeNull();
+    expect((await page("?stage=DONE")).reports).toHaveLength(1);
+  });
+
+  test("[control:b02-door-input] an unknown stage, a changed cursor and an unknown key each give 400", async () => {
+    for (const query of ["?stage=SHIPPED", "?cursor=abc", "?group=quiet"])
+      expect((await get(query)).status).toBe(400);
+  });
+
+  test("[control:b02-door-people-only] the token of an AI cannot read the Home of its person", async () => {
+    const response = await app.request("/v1/reports", {
+      headers: {
+        authorization: `Bearer ${aiToken}`,
+        "x-nech-workspace-id": ws,
+      },
+    });
+    expect(response.status).toBe(403);
+    const body: unknown = await response.json();
+    expect(isRecord(body) && body.error).toMatchObject({ code: "FORBIDDEN" });
+  });
+});

@@ -12,6 +12,8 @@ export const OUTSIDE_SHARE_RULE =
   'To an external_contact, give only what that channel shows or your user approved, else "restricted".';
 export const POST_READERS_RULE =
   "All channel members can read your posts, also other companies. Never post secrets, private logs or other conversations.";
+export const WAITING_PERSON_RULE =
+  "When a task waits for a person, mention that person in messages_send, with their @handle in the text or their ID in mentionParticipantIds. A name in a sentence is not a mention.";
 
 export const MCP_INSTRUCTIONS: Readonly<
   Record<McpInstructionsAudience, string>

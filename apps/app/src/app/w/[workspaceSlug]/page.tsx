@@ -1,16 +1,12 @@
-import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { HomeClient } from "../../../components/home/home-client";
 import { WorkspaceShellClient } from "../../../components/workspace-shell-client";
 import { WorkspaceUnavailable } from "../../../components/workspace-unavailable";
-import {
-  activeWorkspaceCookieNameForOrigin,
-  parseActiveWorkspaceCookie,
-  resolveLastConversationPath,
-} from "../../../lib/active-workspace";
-import { getCanonicalWebOrigin } from "../../../lib/origin";
+import { resolveAiSetupLinks } from "../../../lib/env";
 import {
   CHANNEL_SLUG_PATTERN,
   sanitizeReturnUrl,
+  workspaceTarget,
 } from "../../../lib/return-url";
 import { readFirst } from "../../../lib/shared";
 import {
@@ -22,9 +18,9 @@ export const dynamic = "force-dynamic";
 
 interface WorkspacePageProps {
   readonly params: Promise<{ readonly workspaceSlug: string }>;
-  readonly searchParams: Promise<{
-    readonly channel?: string | readonly string[] | undefined;
-  }>;
+  readonly searchParams: Promise<
+    Readonly<Record<string, string | readonly string[] | undefined>>
+  >;
 }
 
 export default async function WorkspacePage({
@@ -50,23 +46,14 @@ export default async function WorkspacePage({
   switch (outcome.kind) {
     case "ok": {
       if (rawChannel === undefined) {
-        const cookieStore = await cookies();
-        const cookieName = activeWorkspaceCookieNameForOrigin(
-          getCanonicalWebOrigin(),
+        return (
+          <main>
+            <HomeClient
+              view={outcome.view}
+              aiSetupLinks={resolveAiSetupLinks()}
+            />
+          </main>
         );
-        const cookieEntries = parseActiveWorkspaceCookie(
-          cookieStore.get(cookieName)?.value,
-        );
-        const savedPath = resolveLastConversationPath({
-          workspaceSlug,
-          workspaceId: outcome.view.workspace.id,
-          channels: outcome.view.channels,
-          directMessages: outcome.view.directMessages,
-          cookieEntries,
-        });
-        if (savedPath !== null) {
-          redirect(savedPath);
-        }
       }
       if (outcome.view.activeChannel !== null) {
         redirect(
@@ -80,9 +67,7 @@ export default async function WorkspacePage({
       );
     }
     case "unauthenticated": {
-      const nextTarget = sanitizeReturnUrl(
-        `/w/${workspaceSlug}${validChannelSlug !== undefined ? `?channel=${encodeURIComponent(validChannelSlug)}` : ""}`,
-      );
+      const nextTarget = workspaceTarget(`/w/${workspaceSlug}`, queryParams);
       redirect(`/login?next=${encodeURIComponent(nextTarget)}`);
     }
     case "not_found":
