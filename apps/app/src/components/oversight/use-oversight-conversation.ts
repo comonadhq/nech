@@ -10,6 +10,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import * as React from "react";
+import { nextQuestionRefreshMs } from "../../lib/ai-questions-model";
 import {
   parseOversightGetConversationResponse,
   parseOversightListEntitiesResponse,
@@ -151,13 +152,43 @@ export function useOversightConversationData({
         : undefined,
   });
 
+  const messages = React.useMemo(() => {
+    const pages = messagesQuery.data?.pages ?? [];
+    const byId = new Map<string, WebConversationMessage>();
+    for (let index = pages.length - 1; index >= 0; index -= 1) {
+      const page = pages[index];
+      if (page === undefined) continue;
+      for (const msg of page.messages) byId.set(msg.id, msg);
+    }
+    return [...byId.values()].sort((left, right) => {
+      const a = BigInt(left.sequence);
+      const b = BigInt(right.sequence);
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
+  }, [messagesQuery.data?.pages]);
+
+  const readsEntities =
+    isEntityTab ||
+    activeThreadRootId !== null ||
+    messages.some(
+      (message) =>
+        message.knowledgeRequestId !== null ||
+        message.requestId !== null ||
+        message.handoffId !== null,
+    );
+
   const entitiesQuery = useQuery<
     OversightListEntitiesResponseDto,
     OversightHttpError
   >({
     queryKey: ["oversight", workspaceScope, "entities", conversationId],
-    enabled: !accessLost && isEntityTab,
+    enabled: !accessLost && readsEntities,
     retry: false,
+    refetchInterval: (query) =>
+      nextQuestionRefreshMs(
+        query.state.data?.knowledgeRequests ?? [],
+        Date.now(),
+      ),
     queryFn: ({ signal }) =>
       fetchOversightJson(
         `/api/workspaces/${encodedSlug}/oversight/conversations/${encodedConv}/entities?limit=100`,
@@ -169,12 +200,21 @@ export function useOversightConversationData({
       ),
   });
 
+  const refreshAnswers = React.useCallback(
+    () =>
+      queryClient.invalidateQueries({
+        queryKey: ["oversight", workspaceScope, "answer", conversationId],
+      }),
+    [queryClient, workspaceScope, conversationId],
+  );
+
   const refreshAll = React.useCallback(async () => {
     if (accessLost) return;
     await Promise.all([
       detailQuery.refetch(),
       messagesQuery.refetch(),
-      isEntityTab ? entitiesQuery.refetch() : Promise.resolve(),
+      readsEntities ? entitiesQuery.refetch() : Promise.resolve(),
+      refreshAnswers(),
     ]);
     if (activeThreadRootId !== null) {
       await queryClient.invalidateQueries({
@@ -193,7 +233,8 @@ export function useOversightConversationData({
     detailQuery,
     messagesQuery,
     entitiesQuery,
-    isEntityTab,
+    readsEntities,
+    refreshAnswers,
     activeThreadRootId,
     revisionsMessageId,
     queryClient,
@@ -209,7 +250,8 @@ export function useOversightConversationData({
       if (matched.has("oversight-detail")) {
         void detailQuery.refetch();
         void messagesQuery.refetch();
-        if (isEntityTab) void entitiesQuery.refetch();
+        if (readsEntities) void entitiesQuery.refetch();
+        void refreshAnswers();
       }
       if (matched.has("thread") && activeThreadRootId !== null) {
         void queryClient.invalidateQueries({
@@ -232,21 +274,6 @@ export function useOversightConversationData({
       messageId: revisionsMessageId,
     },
   );
-
-  const messages = React.useMemo(() => {
-    const pages = messagesQuery.data?.pages ?? [];
-    const byId = new Map<string, WebConversationMessage>();
-    for (let index = pages.length - 1; index >= 0; index -= 1) {
-      const page = pages[index];
-      if (page === undefined) continue;
-      for (const msg of page.messages) byId.set(msg.id, msg);
-    }
-    return [...byId.values()].sort((left, right) => {
-      const a = BigInt(left.sequence);
-      const b = BigInt(right.sequence);
-      return a < b ? -1 : a > b ? 1 : 0;
-    });
-  }, [messagesQuery.data?.pages]);
 
   return {
     detail: detailQuery.data ?? initialDetail,

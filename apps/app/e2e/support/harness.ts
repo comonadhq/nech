@@ -274,7 +274,7 @@ export const test = base.extend<{
 
 export type Board = Awaited<ReturnType<typeof createWorkspace>>;
 export async function seedAgentToken(
-  { sql, id, bot }: Board,
+  { sql, id, bot }: Pick<Board, "sql" | "id"> & { readonly bot: string },
   scopes: string[],
 ) {
   const connection = randomUUID(),

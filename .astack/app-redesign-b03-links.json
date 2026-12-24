@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B03.md"],
+  "tests": [
+    "apps/app/tests/ai-questions-model.test.ts",
+    "apps/app/tests/oversight-sides.test.ts",
+    "apps/app/e2e/ai-to-ai.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "AITOAI-SIDES-01",
+      "controls": ["b03-both-sides", "b03-side-left"]
+    },
+    {
+      "criterion": "AITOAI-STATE-01",
+      "controls": [
+        "b03-current-state",
+        "b03-never-reopens",
+        "b03-not-known",
+        "b03-expiry-refresh",
+        "b03-live-work"
+      ]
+    },
+    {
+      "criterion": "AITOAI-UNIT-01",
+      "controls": ["b03-answer-in-thread", "b03-withheld", "b03-question-units"]
+    },
+    {
+      "criterion": "AITOAI-ACCESS-01",
+      "controls": ["b03-access", "b03-why-visible"]
+    },
+    {
+      "criterion": "AITOAI-MESSAGE-01",
+      "controls": ["b03-message-sides", "b03-journey"]
+    },
+    {
+      "criterion": "AITOAI-STATES-01",
+      "controls": ["b03-list-states", "b03-state-error"]
+    },
+    {
+      "criterion": "AITOAI-AXE-01",
+      "controls": ["b03-axe"]
+    }
+  ],
+  "exemptions": []
+}

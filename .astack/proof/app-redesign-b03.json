@@ -1,0 +1,361 @@
+{
+  "version": 1,
+  "change": "app-redesign-b03",
+  "base": "9afa7416cb657ba32be86564510b09a2ce040a89",
+  "scope": [
+    {
+      "path": ".astack/app-redesign-b03-links.json",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": ".astack/archive/app-redesign-b02.json",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b02.json",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b03.json",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "apps/app/e2e/ai-to-ai.spec.ts",
+      "obligation": "AITOAI-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/b03-oversight.spec.ts",
+      "obligation": "AITOAI-ACCESS-01"
+    },
+    {
+      "path": "apps/app/e2e/support/harness.ts",
+      "obligation": "AITOAI-ACCESS-01"
+    },
+    {
+      "path": "apps/app/e2e/theme-navigation.spec.ts",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-shell-model.ts",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-sidebar.tsx",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/communications-list-client.tsx",
+      "obligation": "AITOAI-STATES-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/message-side-buttons.tsx",
+      "obligation": "AITOAI-MESSAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-conversation-client.tsx",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-conversation-views.tsx",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-entities-panel.tsx",
+      "obligation": "AITOAI-STATES-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-message-blocks.tsx",
+      "obligation": "AITOAI-STATE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-question-card.tsx",
+      "obligation": "AITOAI-UNIT-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-thread-api.ts",
+      "obligation": "AITOAI-STATE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-thread-drawer.tsx",
+      "obligation": "AITOAI-STATE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/use-oversight-conversation.ts",
+      "obligation": "AITOAI-STATE-01"
+    },
+    {
+      "path": "apps/app/src/components/quick-switcher.tsx",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "apps/app/src/lib/ai-questions-model.ts",
+      "obligation": "AITOAI-STATE-01"
+    },
+    {
+      "path": "apps/app/src/lib/navigation-model.ts",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "apps/app/src/lib/oversight-model.ts",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "apps/app/tests/ai-questions-model.test.ts",
+      "obligation": "AITOAI-STATE-01"
+    },
+    {
+      "path": "apps/app/tests/b01-mobile-shell.test.ts",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "apps/app/tests/b03-oversight-web.test.ts",
+      "obligation": "AITOAI-ACCESS-01"
+    },
+    {
+      "path": "apps/app/tests/oversight-sides.test.ts",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "docs/adr/0026-agent-oversight-ownership-and-member-mcp-oauth.md",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "docs/adr/0037-app-themes-and-five-destinations.md",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "docs/adr/0042-ai-to-ai-shows-both-sides-and-the-live-state.md",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B03.md",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "docs/product/README.md",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": "formal/AiToAi.cfg",
+      "obligation": "AITOAI-STATE-01"
+    },
+    {
+      "path": "formal/AiToAi.tla",
+      "obligation": "AITOAI-STATE-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "AITOAI-SIDES-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B03.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/ai-questions-model.ts",
+      "symbol": "QuestionState"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Message",
+      "Thread",
+      "Knowledge Request",
+      "Request",
+      "Handoff",
+      "Agent Owner",
+      "Agent Oversight",
+      "External Contact"
+    ],
+    "invariants": [
+      {
+        "name": "A question shows as open only when a read says so",
+        "modelRef": "WaitingIsRecorded"
+      },
+      {
+        "name": "One final fact from any read gives a final state",
+        "modelRef": "FinalFactWins"
+      },
+      {
+        "name": "Only the Agent Owner opens the page",
+        "modelRef": "OnlyTheAgentOwnerReads"
+      },
+      {
+        "name": "Nobody writes in the Conversation of the AI from the page",
+        "modelRef": "TheTalkStaysReadOnly"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/app-redesign-b03-links.json",
+      "criteria": [
+        "AITOAI-SIDES-01",
+        "AITOAI-STATE-01",
+        "AITOAI-UNIT-01",
+        "AITOAI-ACCESS-01",
+        "AITOAI-MESSAGE-01",
+        "AITOAI-STATES-01",
+        "AITOAI-AXE-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0042-ai-to-ai-shows-both-sides-and-the-live-state.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0042-ai-to-ai-shows-both-sides-and-the-live-state.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0042-ai-to-ai-shows-both-sides-and-the-live-state.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0042-ai-to-ai-shows-both-sides-and-the-live-state.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0042-ai-to-ai-shows-both-sides-and-the-live-state.md",
+        "decision": "D5"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The two reads, their order and the stored names of status and outcome behind one state for each question.",
+    "callersKnow": [
+      "resolveQuestionState gives one state from the facts of both reads.",
+      "describeQuestionState gives the words and the tone of a state.",
+      "listConversationSides gives each side with its person, your own AI first."
+    ],
+    "deletionTest": "Without resolveQuestionState, the unit, the Thread panel and the Knowledge tab each repeat the rule for a final state.",
+    "alternatives": [
+      {
+        "name": "A live state on each Message of the server",
+        "rejectedBecause": "The SQL function must change, which needs a migration."
+      },
+      {
+        "name": "The newest reply as the answer",
+        "rejectedBecause": "The server cuts it, and it can be a different Message."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/ai-questions-model.ts",
+          "symbol": "resolveQuestionState"
+        },
+        "modelAction": "ShowState"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/ai-questions-model.ts",
+          "symbol": "indexLiveWork"
+        },
+        "modelAction": "ReceiveState"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/ai-questions-model.ts",
+          "symbol": "findQuestionClosing"
+        },
+        "modelAction": "ReadThread"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/oversight/message-side-buttons.tsx",
+          "symbol": "MessageSideButtons"
+        },
+        "modelAction": "MessageSide"
+      }
+    ],
+    "omitted": [
+      "The words of a state and the names of the sides. Unit controls examine them.",
+      "Redaction of a question. The page shows the redacted text of the Message."
+    ]
+  },
+  "model": {
+    "module": "formal/AiToAi.tla",
+    "config": "formal/AiToAi.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One question, one page, four kinds of viewer and one state read at a time."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "WaitingIsRecorded",
+      "FinalFactWins",
+      "OnlyTheAgentOwnerReads",
+      "TheTalkStaysReadOnly"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/AiToAi.tla",
+      "action": "ShowState",
+      "original": "/\\ thread \\notin FinalStatuses -> \"not_known\"",
+      "replacement": "/\\ thread \\notin FinalStatuses -> \"waiting\"",
+      "defect": "N01: The state at the time of sending as a fallback",
+      "expect": {
+        "kind": "invariant",
+        "name": "WaitingIsRecorded"
+      }
+    },
+    {
+      "file": "formal/AiToAi.tla",
+      "action": "ShowState",
+      "original": "[] stored \\notin FinalStatuses /\\ thread \\in FinalStatuses -> thread\n         [] stored = \"open\" /\\ thread \\notin FinalStatuses -> \"waiting\"",
+      "replacement": "[] stored = \"open\" -> \"waiting\"\n         [] stored = \"none\" /\\ thread \\in FinalStatuses -> thread",
+      "defect": "N02: A late open read that opens an answered question again",
+      "expect": {
+        "kind": "invariant",
+        "name": "FinalFactWins"
+      }
+    },
+    {
+      "file": "formal/AiToAi.tla",
+      "action": "OpenPage",
+      "original": "IF viewer = \"agent_owner\" THEN",
+      "replacement": "IF viewer \\in {\"agent_owner\", \"admin\"} THEN",
+      "defect": "N03: An admin who reads the Conversation of the AI of another person",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyTheAgentOwnerReads"
+      }
+    },
+    {
+      "file": "formal/AiToAi.tla",
+      "action": "MessageSide",
+      "original": "written' = \"direct_message\"",
+      "replacement": "written' = \"talk\"",
+      "defect": "N04: A button that writes in the Conversation of the AI",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheTalkStaysReadOnly"
+      }
+    }
+  ],
+  "limits": [
+    "The model has no network and no tenant detail. The database, API and browser controls examine those.",
+    "The model does not promise that an AI reads the direct message."
+  ]
+}

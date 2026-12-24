@@ -206,10 +206,10 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] app-redesign-b02 spec-links matrix, ChangeProof, and formal/AgentReports reference existing files, all 7 criteria, 5 invariants, 4 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/app-redesign/B02.md";
-    const linksPath = ".astack/app-redesign-b02-links.json";
-    const proofPath = ".astack/proof/app-redesign-b02.json";
+  test("[control:spec-trace-valid] app-redesign-b03 spec-links matrix, ChangeProof, and formal/AiToAi reference existing files, all 7 criteria, 5 invariants, 4 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/app-redesign/B03.md";
+    const linksPath = ".astack/app-redesign-b03-links.json";
+    const proofPath = ".astack/proof/app-redesign-b03.json";
     for (const path of [
       planPath,
       linksPath,
@@ -235,6 +235,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/app-redesign-b17-guest-privacy.json",
       ".astack/archive/app-redesign-b18.json",
       ".astack/archive/standing-merge-authority.json",
+      ".astack/archive/app-redesign-b02.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
@@ -309,11 +310,7 @@ describe("PR CI workflow security and pin invariants", () => {
     const props = [...plan.matchAll(/check:\s*prop\s+([\w.-]+)/g)].map(
       (match) => textValue(match[1]),
     );
-    expect(props).toEqual([
-      "b02-one-group",
-      "b02-recorded-need",
-      "b02-pages-equal-list",
-    ]);
+    expect(props).toEqual(["b03-current-state", "b03-never-reopens"]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
@@ -333,23 +330,23 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("app-redesign-b02");
-    expect(proof.base).toBe("4533f6938e0653ec2ff200762a75d6520b2bf3c1");
+    expect(proof.change).toBe("app-redesign-b03");
+    expect(proof.base).toBe("9afa7416cb657ba32be86564510b09a2ce040a89");
     const domain = record(proof.domain);
-    expect(domain.context).toBe("Communication");
+    expect(domain.context).toBe("Surface");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "packages/domain/src/agent-reports.ts",
-      symbol: "AgentReport",
+      path: "apps/app/src/lib/ai-questions-model.ts",
+      symbol: "QuestionState",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/AgentReports.tla");
-    expect(model.config).toBe("formal/AgentReports.cfg");
+    expect(model.module).toBe("formal/AiToAi.tla");
+    expect(model.config).toBe("formal/AiToAi.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
@@ -376,15 +373,13 @@ describe("PR CI workflow security and pin invariants", () => {
     const negatives = rows(proof.negative);
     expect(negatives).toHaveLength(4);
     for (const requiredAction of [
-      "AiPosts",
-      "PassDay",
-      "ReadReports",
-      "RefreshList",
-      "OpenRow",
-      "ShowOrder",
-      "CloseRow",
-      "SendReply",
-      "ConfirmReply",
+      "OpenPage",
+      "CloseQuestion",
+      "AskForState",
+      "ReceiveState",
+      "ReadThread",
+      "ShowState",
+      "MessageSide",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -449,24 +444,24 @@ describe("PR CI workflow security and pin invariants", () => {
       }),
     ).toEqual([
       {
-        modelAction: "ReadReports",
-        path: "packages/domain/src/agent-reports.ts",
-        symbol: "classifyAgentReport",
+        modelAction: "ShowState",
+        path: "apps/app/src/lib/ai-questions-model.ts",
+        symbol: "resolveQuestionState",
       },
       {
-        modelAction: "RefreshList",
-        path: "apps/app/src/lib/agent-reports-model.ts",
-        symbol: "holdReportOrder",
+        modelAction: "ReceiveState",
+        path: "apps/app/src/lib/ai-questions-model.ts",
+        symbol: "indexLiveWork",
       },
       {
-        modelAction: "ShowOrder",
-        path: "apps/app/src/lib/agent-reports-model.ts",
-        symbol: "groupReports",
+        modelAction: "ReadThread",
+        path: "apps/app/src/lib/ai-questions-model.ts",
+        symbol: "findQuestionClosing",
       },
       {
-        modelAction: "SendReply",
-        path: "apps/app/src/components/home/report-reply.tsx",
-        symbol: "ReportReply",
+        modelAction: "MessageSide",
+        path: "apps/app/src/components/oversight/message-side-buttons.tsx",
+        symbol: "MessageSideButtons",
       },
     ]);
 

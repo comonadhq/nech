@@ -18,16 +18,21 @@ import {
   ShellHeader,
   ShellMain,
 } from "@nech/ui";
-import { ArrowLeft, Eye, RefreshCw } from "lucide-react";
+import { ArrowLeft, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
+import { readKnowledgeRef, type LiveWork } from "../../lib/ai-questions-model";
 import {
+  explainOversightAccess,
   formatOversightConversationLabel,
   formatOversightKindLabel,
+  type ConversationSide,
 } from "../../lib/oversight-model";
 import { formatUtcDateTime } from "../../lib/shared";
 import type { WebConversationMessage } from "../../lib/workspace-shell-model";
+import { MessageSideButtons } from "./message-side-buttons";
 import { OversightMessageCard } from "./oversight-message-blocks";
+import { OversightQuestionCard } from "./oversight-question-card";
 
 type OversightConversation =
   OversightGetConversationResponseDto["conversation"];
@@ -43,18 +48,15 @@ export function OversightAccessLostView({
     <ShellMain className="min-h-screen bg-canvas">
       <ShellHeader>
         <div className="flex items-center gap-2">
-          <h1 className="text-lg font-semibold text-ink">
-            Oversight access ended
-          </h1>
+          <h1 className="text-lg font-semibold text-ink">Access ended</h1>
         </div>
       </ShellHeader>
       <div className="p-6">
         <Alert tone="warning" data-testid="oversight-access-lost">
           <AlertTitle>Conversation no longer accessible</AlertTitle>
           <AlertDescription>
-            You no longer have Agent Oversight access to this conversation.
-            Agent ownership may have transferred, the agent may have been
-            revoked, or the agent may have left the conversation.
+            You can no longer read this conversation. Your AI left it, was
+            removed, or belongs to another person now.
           </AlertDescription>
           <div className="mt-4">
             <Button
@@ -63,7 +65,7 @@ export function OversightAccessLostView({
               render={<Link href={`/w/${encodedSlug}/communications`} />}
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Back to Agent Communications</span>
+              <span>Back to AI to AI</span>
             </Button>
           </div>
         </Alert>
@@ -73,97 +75,162 @@ export function OversightAccessLostView({
 }
 
 export function OversightConversationHeader({
-  encodedSlug,
+  workspaceSlug,
+  workspaceScope,
   conversation,
+  participants,
+  sidesToMessage,
   onRefresh,
 }: {
-  readonly encodedSlug: string;
+  readonly workspaceSlug: string;
+  readonly workspaceScope: string;
   readonly conversation: OversightConversation;
+  readonly participants: readonly WorkspaceShellParticipantDto[] | undefined;
+  readonly sidesToMessage: readonly ConversationSide[];
   readonly onRefresh: () => void;
 }): React.JSX.Element {
-  const label = formatOversightConversationLabel(conversation);
+  const encodedSlug = encodeURIComponent(workspaceSlug);
   return (
-    <ShellHeader className="flex-wrap">
-      <div className="min-w-[min(12rem,100%)] flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label="Back to Agent Communications"
-            render={<Link href={`/w/${encodedSlug}/communications`} />}
+    <ShellHeader className="items-start">
+      <div className="flex min-w-[min(16rem,100%)] flex-1 items-start gap-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label="Back to AI to AI"
+          render={<Link href={`/w/${encodedSlug}/communications`} />}
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        </Button>
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="min-w-0 text-lg font-semibold text-ink [overflow-wrap:anywhere]">
+              {formatOversightConversationLabel(conversation, participants)}
+            </h1>
+            <Badge tone="accent">Read-only</Badge>
+            {conversation.kind === "dm" ? null : (
+              <Badge tone="neutral">
+                {formatOversightKindLabel(conversation.kind)}
+              </Badge>
+            )}
+            {conversation.archivedAt !== null ? (
+              <Badge tone="warning">Archived</Badge>
+            ) : null}
+          </div>
+          <p
+            data-testid="oversight-readonly-banner"
+            className="text-sm text-ink-secondary"
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          </Button>
-          <Eye className="h-4 w-4 text-accent" aria-hidden="true" />
-          <h1 className="truncate text-lg font-semibold text-ink">{label}</h1>
-          <Badge tone="neutral">
-            {formatOversightKindLabel(conversation.kind)}
-          </Badge>
-          <Badge tone="accent">Read-only oversight</Badge>
-          {conversation.archivedAt !== null ? (
-            <Badge tone="warning">Archived</Badge>
+            {explainOversightAccess(conversation)}
+          </p>
+          {conversation.purpose !== null && conversation.purpose !== "" ? (
+            <p className="text-xs text-ink-secondary [overflow-wrap:anywhere]">
+              {conversation.purpose}
+            </p>
           ) : null}
         </div>
-        {conversation.purpose !== null && conversation.purpose !== "" ? (
-          <p className="truncate text-xs text-ink-muted">
-            {conversation.purpose}
-          </p>
-        ) : null}
       </div>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        aria-label="Refresh oversight conversation"
-        onClick={onRefresh}
-      >
-        <RefreshCw className="h-4 w-4" aria-hidden="true" />
-      </Button>
+      <div className="flex max-w-full flex-wrap items-start gap-2">
+        {conversation.accessScope === "member" ? (
+          <Button
+            variant="primary"
+            size="sm"
+            render={
+              <Link href={memberConversationHref(encodedSlug, conversation)} />
+            }
+          >
+            Open the conversation
+          </Button>
+        ) : null}
+        <MessageSideButtons
+          workspaceSlug={workspaceSlug}
+          workspaceScope={workspaceScope}
+          sides={sidesToMessage}
+        />
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label="Refresh this conversation"
+          onClick={onRefresh}
+        >
+          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      </div>
     </ShellHeader>
   );
 }
 
+function memberConversationHref(
+  encodedSlug: string,
+  conversation: OversightConversation,
+): string {
+  return conversation.slug === null
+    ? `/w/${encodedSlug}/dm/${encodeURIComponent(conversation.conversationId)}`
+    : `/w/${encodedSlug}/channels/${encodeURIComponent(conversation.slug)}`;
+}
+
+function useMinuteClock(): number | null {
+  const [nowMs, setNowMs] = React.useState<number | null>(null);
+  React.useEffect(() => {
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return nowMs;
+}
+
 export function OversightMessagesFeed({
   workspaceSlug,
+  workspaceScope,
   accessibleChannelSlugs,
   participants,
   conversation,
   messages,
+  live,
+  error,
   activeThreadRootId,
   hasNextPage,
   isFetchingNextPage,
   onFetchNextPage,
+  onRetry,
   onOpenThread,
   onOpenRevisions,
+  onAccessLost,
 }: {
   readonly workspaceSlug: string;
+  readonly workspaceScope: string;
   readonly accessibleChannelSlugs: readonly string[];
   readonly participants?: readonly WorkspaceShellParticipantDto[] | undefined;
   readonly conversation: OversightConversation;
   readonly messages: readonly WebConversationMessage[];
+  readonly live: LiveWork;
+  readonly error: string | null;
   readonly activeThreadRootId: string | null;
   readonly hasNextPage: boolean;
   readonly isFetchingNextPage: boolean;
   readonly onFetchNextPage: () => void;
+  readonly onRetry: () => void;
   readonly onOpenThread: (rootId: string) => void;
   readonly onOpenRevisions: (messageId: string) => void;
+  readonly onAccessLost: () => void;
 }): React.JSX.Element {
-  const ownedAgents = conversation.members.filter((member) =>
-    conversation.ownedAgentParticipantIds.includes(member.participantId),
-  );
+  const nowMs = useMinuteClock();
   return (
     <ScrollArea className="h-full flex-1 px-4 py-4 sm:px-6 sm:py-5">
-      <div className="mb-4">
-        <Alert tone="info" data-testid="oversight-readonly-banner">
-          <AlertTitle>Read-only Agent Oversight</AlertTitle>
-          <AlertDescription>
-            {conversation.accessScope === "agent_owner"
-              ? `Visible because you own ${ownedAgents.map((a) => a.displayName).join(", ") || "an active agent"} in this conversation. Posting, editing, and actions are disabled.`
-              : "You are inspecting this conversation in read-only Agent Oversight mode."}
-          </AlertDescription>
+      {error !== null ? (
+        <Alert tone="danger" className="mb-4">
+          <AlertDescription>{error}</AlertDescription>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="mt-3"
+            onClick={onRetry}
+          >
+            Try again
+          </Button>
         </Alert>
-      </div>
-
+      ) : null}
       {hasNextPage ? (
         <div className="mb-4 flex justify-center">
           <Button
@@ -179,28 +246,48 @@ export function OversightMessagesFeed({
       ) : null}
 
       {messages.length === 0 ? (
-        <p className="text-sm text-ink-muted">
+        <p className="text-sm text-ink-secondary">
           No messages in this conversation yet.
         </p>
       ) : (
         <ol
-          aria-label="Oversight messages"
+          aria-label="Messages"
           data-testid="oversight-message-feed"
-          className="space-y-3"
+          className="mx-auto max-w-4xl space-y-3"
         >
-          {messages.map((message) => (
-            <OversightMessageCard
-              key={message.id}
-              workspaceSlug={workspaceSlug}
-              accessibleChannelSlugs={accessibleChannelSlugs}
-              participants={participants}
-              members={conversation.members}
-              message={message}
-              isActiveThread={activeThreadRootId === message.id}
-              onOpenThread={onOpenThread}
-              onOpenRevisions={onOpenRevisions}
-            />
-          ))}
+          {messages.map((message) => {
+            const ref = readKnowledgeRef(message);
+            return ref?.action === "ask" ? (
+              <OversightQuestionCard
+                key={message.id}
+                workspaceSlug={workspaceSlug}
+                workspaceScope={workspaceScope}
+                accessibleChannelSlugs={accessibleChannelSlugs}
+                participants={participants}
+                members={conversation.members}
+                message={message}
+                knowledgeRequestId={ref.knowledgeRequestId}
+                live={live}
+                nowMs={nowMs}
+                isActiveThread={activeThreadRootId === message.id}
+                onOpenThread={onOpenThread}
+                onAccessLost={onAccessLost}
+              />
+            ) : (
+              <OversightMessageCard
+                key={message.id}
+                workspaceSlug={workspaceSlug}
+                accessibleChannelSlugs={accessibleChannelSlugs}
+                participants={participants}
+                members={conversation.members}
+                message={message}
+                live={live}
+                isActiveThread={activeThreadRootId === message.id}
+                onOpenThread={onOpenThread}
+                onOpenRevisions={onOpenRevisions}
+              />
+            );
+          })}
         </ol>
       )}
     </ScrollArea>
@@ -233,7 +320,7 @@ export function OversightMembersPanel({
                 </p>
               </div>
               <div className="flex items-center gap-1.5">
-                {isOwned ? <Badge tone="accent">Owned agent</Badge> : null}
+                {isOwned ? <Badge tone="accent">Your AI</Badge> : null}
                 <Badge tone={member.active ? "success" : "neutral"}>
                   {member.active ? "Active" : "Inactive"}
                 </Badge>

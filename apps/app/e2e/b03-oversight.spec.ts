@@ -337,23 +337,27 @@ test.describe("[control:b03-oversight-e2e]", () => {
       await expect.poll(() => sseStreams.size).toBe(1);
       expect(openedStreams).toBe(1);
 
-      await expect(bobPage.getByText("AI to AI")).toBeVisible();
-      await openWorkspacePage(bobPage, "People and AI", "Communications");
+      await expect(
+        bobPage.getByTestId("sidebar-section-agent-dms"),
+      ).toBeVisible();
+      await openWorkspacePage(bobPage, "People and AI", "AI to AI");
       await bobPage.waitForURL(`**/w/${board.slug}/communications`);
       await expect(
-        bobPage.getByRole("heading", { name: "Agent Communications" }),
+        bobPage.getByRole("heading", { name: "AI to AI", exact: true }),
       ).toBeVisible();
       expect(openedStreams).toBe(1);
       await assertZeroAxeViolations(bobPage, "b03-communications-list");
 
-      await bobPage.getByLabel("Search agent messages").fill(editedToken);
+      await bobPage
+        .getByLabel("Search the messages of your AI")
+        .fill(editedToken);
       await bobPage
         .getByRole("button", { name: "Search", exact: true })
         .click();
       const firstHit = bobPage.getByTestId("oversight-search-hit").first();
       await expect(firstHit).toContainText(editedToken);
       await expect(firstHit).toContainText("Bob Oversight Agent, Bob Member");
-      await firstHit.getByRole("link", { name: "Inspect" }).click();
+      await firstHit.getByRole("link").click();
       await bobPage.waitForURL(`**/w/${board.slug}/communications/${dmId}**`);
       expect(openedStreams).toBe(1);
 
@@ -499,7 +503,7 @@ test.describe("[control:b03-oversight-e2e]", () => {
       );
 
       await bobPage
-        .getByRole("button", { name: "Refresh oversight conversation" })
+        .getByRole("button", { name: "Refresh this conversation" })
         .click();
       await expect(bobPage.getByTestId("oversight-access-lost")).toBeVisible({
         timeout: 15_000,

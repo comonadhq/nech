@@ -775,7 +775,7 @@ export function canDownloadOversightArtefact(
 
 type KnownParticipant = Pick<
   WorkspaceShellParticipantDto,
-  "participantId" | "displayName" | "kind" | "directory"
+  "participantId" | "displayName" | "kind" | "directory" | "primaryProvider"
 >;
 
 export function identifyOversightSender<
@@ -804,8 +804,76 @@ export function identifyOversightSender<
   };
 }
 
+export interface ConversationSide {
+  readonly participantId: string;
+  readonly name: string;
+  readonly kind: OversightConversationSummary["members"][number]["kind"];
+  readonly isYourAi: boolean;
+  readonly isActive: boolean;
+  readonly person: string | null;
+  readonly primaryProvider: string | null;
+}
+
+function describePerson(
+  member: OversightConversationSummary["members"][number],
+  isYourAi: boolean,
+  conversation: OversightConversationSummary,
+  participants: readonly KnownParticipant[],
+): string | null {
+  if (isYourAi) return "your AI";
+  if (member.kind === "external_contact") return "Guest";
+  if (member.kind === "human") return null;
+  if (member.ownerParticipantId === null) return "No person recorded";
+  return (
+    identifyOversightSender(
+      {
+        senderParticipantId: member.participantId,
+        senderDisplayName: member.displayName,
+      },
+      conversation.members,
+      participants,
+    ).senderOwnerDisplayName ?? "Person not active"
+  );
+}
+
+export function listConversationSides(
+  conversation: OversightConversationSummary,
+  participants: readonly KnownParticipant[] = [],
+): readonly ConversationSide[] {
+  const active = conversation.members.filter((member) => member.active);
+  const members =
+    conversation.kind === "dm" || active.length === 0
+      ? conversation.members
+      : active;
+  const sides = members.map((member) => {
+    const isYourAi = conversation.ownedAgentParticipantIds.includes(
+      member.participantId,
+    );
+    return {
+      participantId: member.participantId,
+      name: member.displayName,
+      kind: member.kind,
+      isYourAi,
+      isActive: member.active,
+      person: describePerson(member, isYourAi, conversation, participants),
+      primaryProvider:
+        participants.find((item) => item.participantId === member.participantId)
+          ?.primaryProvider ?? null,
+    };
+  });
+  return [
+    ...sides.filter((side) => side.isYourAi),
+    ...sides.filter((side) => !side.isYourAi),
+  ];
+}
+
+export function formatConversationSide(side: ConversationSide): string {
+  return side.person === null ? side.name : `${side.name} (${side.person})`;
+}
+
 export function formatOversightConversationLabel(
   conversation: OversightConversationSummary,
+  participants: readonly KnownParticipant[] = [],
 ): string {
   if (
     conversation.kind === "public_channel" ||
@@ -815,10 +883,48 @@ export function formatOversightConversationLabel(
       ? `#${conversation.slug}`
       : (conversation.name ?? "Channel");
   }
-  const activeMembers = conversation.members.filter((m) => m.active);
-  const list = activeMembers.length > 0 ? activeMembers : conversation.members;
-  if (list.length === 0) return "Agent DM";
-  return list.map((member) => member.displayName).join(", ");
+  const names = listConversationSides(conversation, participants).map(
+    formatConversationSide,
+  );
+  const [first, second, ...others] = names;
+  if (first === undefined) return "AI to AI";
+  if (second === undefined) return first;
+  return others.length === 0
+    ? `${first} and ${second}`
+    : `${first}, ${second} and ${others.length} more`;
+}
+
+export function explainOversightAccess(
+  conversation: OversightConversationSummary,
+): string {
+  if (conversation.accessScope === "member") {
+    return "You are in this conversation. This page is read-only, so write in the conversation itself.";
+  }
+  const yours = listConversationSides(conversation)
+    .filter((side) => side.isYourAi)
+    .map((side) => side.name);
+  const last = yours.at(-1);
+  const reason =
+    last === undefined
+      ? "one of your AI is in it"
+      : yours.length === 1
+        ? `${last} is your AI`
+        : `${yours.slice(0, -1).join(", ")} and ${last} are your AI`;
+  return `You can read this conversation because ${reason}. You cannot write here.`;
+}
+
+export function listSidesToMessage(
+  conversation: OversightConversationSummary,
+  viewerParticipantId: string,
+): readonly ConversationSide[] {
+  const isDirect = conversation.kind === "dm";
+  return listConversationSides(conversation).filter(
+    (side) =>
+      side.isActive &&
+      side.kind !== "external_contact" &&
+      side.participantId !== viewerParticipantId &&
+      (isDirect || side.isYourAi),
+  );
 }
 
 export function formatOversightKindLabel(
@@ -826,9 +932,9 @@ export function formatOversightKindLabel(
 ): string {
   switch (kind) {
     case "dm":
-      return "Agent DM";
+      return "Direct message";
     case "group_dm":
-      return "Group DM";
+      return "Group";
     case "private_channel":
       return "Private channel";
     case "public_channel":

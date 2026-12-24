@@ -21,7 +21,9 @@ import {
 } from "@tanstack/react-query";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import * as React from "react";
+import { indexLiveWork } from "../../lib/ai-questions-model";
 import {
+  listSidesToMessage,
   OVERSIGHT_DETAIL_TABS,
   type WebOversightListMessagesResponse,
 } from "../../lib/oversight-model";
@@ -30,6 +32,7 @@ import { peopleDirectoryQuery } from "../agents/use-people-directory";
 import { DESKTOP_MEDIA_QUERY } from "../chrome/mobile-shell-model";
 import { MessageRevisionsDialog } from "../message-revisions-dialog";
 import { useOptionalWorkspaceId } from "../providers";
+import { useWorkspaceChrome } from "../workspace-chrome";
 import {
   OversightAccessLostView,
   OversightConversationHeader,
@@ -63,7 +66,13 @@ export function purgeOversightConversationCache(
   workspaceScope: string,
   conversationId: string,
 ): void {
-  for (const key of ["detail", "messages", "entities", "thread"] as const) {
+  for (const key of [
+    "detail",
+    "messages",
+    "entities",
+    "thread",
+    "answer",
+  ] as const) {
     queryClient.removeQueries({
       queryKey: ["oversight", workspaceScope, key, conversationId],
     });
@@ -173,7 +182,16 @@ export function OversightConversationClient({
       onBumpRevisionsTick: bumpRevisionsTick,
     });
 
+  const chrome = useWorkspaceChrome();
+  const live = React.useMemo(
+    () => indexLiveWork(entitiesQuery.data, entitiesQuery.isError),
+    [entitiesQuery.data, entitiesQuery.isError],
+  );
   const conversation = detail.conversation;
+  const sidesToMessage =
+    chrome.status === "ready" && chrome.viewer.canCreateDm
+      ? listSidesToMessage(conversation, chrome.viewer.participantId)
+      : [];
   const isChannel =
     conversation.kind === "public_channel" ||
     conversation.kind === "private_channel";
@@ -185,14 +203,24 @@ export function OversightConversationClient({
   const messagesFeedContent = (
     <OversightMessagesFeed
       workspaceSlug={workspaceSlug}
+      workspaceScope={workspaceScope}
       accessibleChannelSlugs={accessibleChannelSlugs}
       participants={participants}
       conversation={conversation}
       messages={messages}
+      live={live}
+      error={
+        messagesQuery.error?.message ??
+        (entitiesQuery.isError
+          ? `The current states could not load. ${entitiesQuery.error.message}`
+          : null)
+      }
       activeThreadRootId={activeThreadRootId}
       hasNextPage={messagesQuery.hasNextPage}
       isFetchingNextPage={messagesQuery.isFetchingNextPage}
       onFetchNextPage={() => void messagesQuery.fetchNextPage()}
+      onRetry={() => void refreshAll()}
+      onAccessLost={markAccessLost}
       onOpenThread={(rootId) =>
         void setUrlState({ thread: rootId, message: "" })
       }
@@ -210,6 +238,7 @@ export function OversightConversationClient({
         conversationId={conversationId}
         threadRootMessageId={activeThreadRootId}
         targetMessageId={activeTargetMessageId}
+        live={live}
         isMobile={isMobile}
         onClose={() => void setUrlState({ thread: "", message: "" })}
         onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
@@ -220,8 +249,11 @@ export function OversightConversationClient({
   return (
     <ShellMain className="relative min-h-[calc(100dvh-3rem)] md:h-dvh md:min-h-0 md:overflow-hidden">
       <OversightConversationHeader
-        encodedSlug={encodedSlug}
+        workspaceSlug={workspaceSlug}
+        workspaceScope={workspaceScope}
         conversation={conversation}
+        participants={participants}
+        sidesToMessage={sidesToMessage}
         onRefresh={() => void refreshAll()}
       />
       <Tabs
@@ -237,7 +269,7 @@ export function OversightConversationClient({
         className="flex min-h-0 flex-1 flex-col"
       >
         <div className="shrink-0 overflow-x-auto border-b border-edge bg-surface px-4 py-1">
-          <TabsList aria-label="Oversight conversation views">
+          <TabsList aria-label="Parts of this conversation">
             <TabsTab value="messages">Messages</TabsTab>
             <TabsTab value="requests">Requests</TabsTab>
             <TabsTab value="handoffs">Handoffs</TabsTab>
@@ -302,6 +334,7 @@ export function OversightConversationClient({
               entities={entitiesQuery.data ?? null}
               loading={entitiesQuery.isPending}
               error={entitiesQuery.isError ? entitiesQuery.error.message : null}
+              onRetry={() => void refreshAll()}
             />
           </TabsPanel>
         ))}
