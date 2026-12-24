@@ -194,15 +194,18 @@ export function useMessageScroll({
       const byId = new Map(
         messages.map((message) => [message.dataset.messageId, message]),
       );
+      const lastIndex = messages.findIndex(
+        (message) => message.dataset.messageId === held.lastId,
+      );
+      const firstNew = lastIndex < 0 ? undefined : messages[lastIndex + 1];
+      const isUsingFeed =
+        firstNew === undefined && content.contains(document.activeElement);
       const isFollowing =
         held.isAtEnd &&
+        !isUsingFeed &&
         document.visibilityState !== "hidden" &&
         (viewport.scrollTop >= held.scrollTop - 1 || isViewportAtEnd(viewport));
       if (isFollowing) {
-        const lastIndex = messages.findIndex(
-          (message) => message.dataset.messageId === held.lastId,
-        );
-        const firstNew = lastIndex < 0 ? undefined : messages[lastIndex + 1];
         const end = viewport.scrollHeight - viewport.clientHeight;
         viewport.scrollTop =
           firstNew === undefined

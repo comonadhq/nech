@@ -879,6 +879,46 @@ for (const state of ["visible", "hidden"] as const) {
   });
 }
 
+test("[control:b04-e2e-focus-view] at the end of the feed, a long Message that opens under the focus keeps the focused button in the view", async ({
+  board,
+  page,
+}) => {
+  const { alice, bob } = board;
+  const long = [
+    ...notes(1, 5),
+    "```ts",
+    "const answer = 42;",
+    "```",
+    ...notes(6, 40),
+  ].join("\n\n");
+  await seedMessages(board, bob, alice, [
+    ...notes(100, 112),
+    long,
+    "Short end",
+  ]);
+  await bob.login(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await waitForPlace(page);
+  await expect(inFeed(page, "Short end")).toBeInViewport();
+  const copy = page.getByTestId("copy-code-button");
+  const more = page.getByRole("button", { name: "Show more" });
+  await more.focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(copy).toBeFocused();
+  await expect(page.getByRole("button", { name: "Show less" })).toHaveCount(1);
+  await page.waitForTimeout(500);
+  await expect(copy).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "Show less" }).press("Enter");
+  await expect(more).toHaveCount(1);
+  await page.waitForTimeout(300);
+  await page.getByTestId("message-feed").evaluate((feed) => {
+    const viewport = feed.closest('[data-slot="scroll-area-viewport"]');
+    if (viewport !== null) viewport.scrollTop = viewport.scrollHeight;
+  });
+  await alice.message("New at the end");
+  await expect(inFeed(page, "New at the end")).toBeInViewport();
+});
+
 test("[control:b04-e2e-next-thread] a long Thread opens at its root after a short one, and the bar opens the same reply again", async ({
   board,
   page,
