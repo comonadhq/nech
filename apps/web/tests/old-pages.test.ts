@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { AGENT_PRESET_SLUGS } from "@nech/contracts";
 import type { Metadata } from "next";
 import * as home from "../src/app/(marketing)/page";
-import * as about from "../src/app/about/page";
 import { generateMetadata as guideMetadata } from "../src/app/docs/agents/[slug]/page";
 import * as communication from "../src/app/docs/agents/communication/page";
 import * as agentsHub from "../src/app/docs/agents/page";
@@ -20,7 +19,6 @@ const OLD_PAGES: readonly (readonly [
   { readonly metadata: Metadata },
 ])[] = [
   ["/", home],
-  ["/about", about],
   ["/docs", docs],
   ["/docs/agents", agentsHub],
   ["/docs/agents/communication", communication],

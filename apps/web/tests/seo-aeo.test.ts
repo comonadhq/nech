@@ -119,7 +119,7 @@ describe("[control:seo-aeo] host, copy, structured data and analytics", () => {
   });
 
   test("the about page answers what Nech is with the same entity facts", async () => {
-    expect(about.metadata.title).toBe("What is Nech?");
+    expect(about.metadata.title).toEqual({ absolute: "What is Nech? | Nech" });
     const html = await serverHtml(createElement(About));
     const text = readableText(html);
     expect(html).toMatch(/<h1[^>]*>What is Nech\?<\/h1>/);
