@@ -28,6 +28,14 @@
       "obligation": "PEOPLE-AXE-01"
     },
     {
+      "path": "apps/app/e2e/share-flow.spec.ts",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "apps/app/e2e/support/harness.ts",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
       "path": "apps/app/e2e/web-shell.spec.ts",
       "obligation": "PEOPLE-PROOF-01"
     },
@@ -73,6 +81,10 @@
     },
     {
       "path": "tests/gates.test.ts",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "tooling/run-web-e2e.ts",
       "obligation": "PEOPLE-PROOF-01"
     }
   ],
