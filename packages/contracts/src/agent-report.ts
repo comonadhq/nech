@@ -29,6 +29,7 @@ export interface AgentReportPullRequest {
 export interface AgentReportContent {
   readonly tag: WorkflowStatusTag | null;
   readonly title: string;
+  readonly titleLine: readonly RichInline[];
   readonly lead: readonly RichBlock[];
   readonly facts: readonly AgentReportFact[];
   readonly nextAction: AgentReportFact | null;
@@ -304,6 +305,7 @@ export function readAgentReport(
   const facts: { label: string; blocks: RichBlock[] }[] = [];
   let current: (typeof facts)[number] | undefined;
   let title = "";
+  let titleLine: readonly RichInline[] = [];
   let titleOpen = true;
   let openParagraph: RichInline[] | null = null;
 
@@ -322,6 +324,7 @@ export function readAgentReport(
       (label === null || findInlineTag(part.inlines) !== null)
     ) {
       title = toTitle(line);
+      titleLine = trimStart(line);
       titleOpen = title === "";
       continue;
     }
@@ -360,6 +363,7 @@ export function readAgentReport(
   return {
     tag,
     title,
+    titleLine,
     lead,
     facts: facts.filter((fact) => fact !== nextAction),
     nextAction,

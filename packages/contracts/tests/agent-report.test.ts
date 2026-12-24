@@ -237,4 +237,12 @@ describe("agent report reader", () => {
     expect(mixed.nextAction).not.toBeNull();
     expect(mixed.lead).toHaveLength(1);
   });
+
+  test("[control:b02-report-title-link] the line of the tag keeps its link", () => {
+    expect(
+      read(
+        "[DONE] Released [notes](https://x.test/notes)\nEvidence: ok",
+      ).titleLine.map(({ kind }) => kind),
+    ).toEqual(["text", "external_link"]);
+  });
 });

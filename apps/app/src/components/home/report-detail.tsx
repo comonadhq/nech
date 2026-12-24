@@ -236,7 +236,15 @@ export function ReportDetail({
               </h3>
               {hasLabels ? (
                 <div className="space-y-3 text-sm text-ink">
-                  <p className="[overflow-wrap:anywhere]">{content.title}</p>
+                  <RichTextView
+                    document={{
+                      mode: "rich",
+                      blocks: [
+                        { kind: "paragraph", children: content.titleLine },
+                      ],
+                    }}
+                    participantsById={participantsById}
+                  />
                   {content.lead.length === 0 ? null : (
                     <RichTextView
                       document={{ mode: "rich", blocks: content.lead }}
