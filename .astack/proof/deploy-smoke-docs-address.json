@@ -1,0 +1,273 @@
+{
+  "version": 1,
+  "change": "deploy-smoke-docs-address",
+  "base": "e19cd5306f7a84eec8e282f74581180a872a7939",
+  "scope": [
+    {
+      "path": ".astack/proof/deploy-smoke-docs-address.json",
+      "obligation": "CD-PROOF-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b01.json",
+      "obligation": "CD-PROOF-01"
+    },
+    {
+      "path": ".astack/archive/app-redesign-b01.json",
+      "obligation": "CD-PROOF-01"
+    },
+    {
+      "path": ".astack/cicd-auto-deploy-s1-links.json",
+      "obligation": "CD-PROOF-01"
+    },
+    {
+      "path": ".github/workflows/deploy.yml",
+      "obligation": "CD-WORKFLOW-01"
+    },
+    {
+      "path": "docs/runbooks/rollout-rollback.md",
+      "obligation": "CD-RUNBOOK-01"
+    },
+    {
+      "path": "tests/b24-release-smoke.test.ts",
+      "obligation": "CD-VERIFY-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "CD-PROOF-01"
+    },
+    {
+      "path": "tooling/release-smoke.ts",
+      "obligation": "CD-VERIFY-01"
+    }
+  ],
+  "domain": {
+    "context": "Platform",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/cicd-auto-deploy.md",
+    "aggregate": {
+      "path": "tooling/deploy.ts",
+      "symbol": "DeploySurfaceState"
+    },
+    "terms": [
+      "Data Residency",
+      "Readiness Check",
+      "Drain",
+      "Live Scanner",
+      "Status Page",
+      "Release Smoke"
+    ],
+    "invariants": [
+      {
+        "name": "Production deploy runs only after check succeeds on main push or explicit main workflow_dispatch, never on pull requests or failed checks",
+        "modelRef": "TriggerAuthorizationBounds"
+      },
+      {
+        "name": "Database migrations and scanner updates finish before nech-api deploys, and nech-api passes Readiness Check before worker, web apps, and CLI promote",
+        "modelRef": "RolloutOrderBounds"
+      },
+      {
+        "name": "Live Scanner deploys only when infrastructure/scanner files change or force_scanner is true, and @nech/cli publishes only when its semver is unpublished on npm",
+        "modelRef": "ConditionalTargetBounds"
+      },
+      {
+        "name": "Release Smoke runs only after authorized API, worker, app, and web deployments succeed",
+        "modelRef": "SmokeCompletionBounds"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/cicd-auto-deploy-s1-links.json",
+      "criteria": [
+        "CD-PLAN-01",
+        "CD-WORKFLOW-01",
+        "CD-VERIFY-01",
+        "CD-RUNBOOK-01",
+        "CD-PROOF-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0004-ui-sdk-primitives-and-vercel-fly-split.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
+        "decision": "D3"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "GitHub Actions workflow job expressions, git diff path detection, npm registry HTTP lookup, Supabase remote push CLI invocation, Fly remote build deploy, Trigger.dev Node 22 bundling, Vercel remote deploy, and HTTP readiness probes.",
+    "callersKnow": [
+      "Merges to main that pass check automatically deploy Supabase migrations, optional Fly scanner, Fly API with /ready check, Trigger.dev worker, Vercel app and web, optional npm @nech/cli, and live smoke checks.",
+      "Pull requests run only secret-free check.yml and never access production environment credentials.",
+      "Operators can invoke workflow_dispatch on main with force_scanner, skip_migrations, or publish_cli inputs."
+    ],
+    "deletionTest": "Removing tooling/deploy.ts or .github/workflows/deploy.yml reverts Nech to manual CLI deployments with no automated post-merge rollout or smoke verification.",
+    "alternatives": [
+      {
+        "name": "Adding deploy jobs directly inside .github/workflows/check.yml",
+        "rejectedBecause": "Mixing deploy secrets into check.yml breaks PR least-privilege isolation enforced by tests/gates.test.ts."
+      },
+      {
+        "name": "Triggering deploys directly on push to main without waiting for check",
+        "rejectedBecause": "Triggering on workflow_run after check succeeds guarantees every deployed commit passed static, unit, pgTAP RLS, Playwright E2E, and secret-scan gates on main."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "tooling/deploy.ts",
+          "symbol": "isAuthorizedDeployTrigger"
+        },
+        "modelAction": "EvaluateTrigger"
+      },
+      {
+        "concrete": {
+          "path": "tooling/deploy.ts",
+          "symbol": "planProductionDeploy"
+        },
+        "modelAction": "RunDbMigrate"
+      },
+      {
+        "concrete": {
+          "path": "tooling/deploy.ts",
+          "symbol": "shouldDeployScanner"
+        },
+        "modelAction": "RunScanner"
+      },
+      {
+        "concrete": {
+          "path": "tooling/deploy.ts",
+          "symbol": "verifyApiReadiness"
+        },
+        "modelAction": "DeployApi"
+      },
+      {
+        "concrete": {
+          "path": "tooling/deploy.ts",
+          "symbol": "shouldPublishCli"
+        },
+        "modelAction": "DeployDownstream"
+      },
+      {
+        "concrete": {
+          "path": "tooling/deploy.ts",
+          "symbol": "verifyLiveHealthAndReadiness"
+        },
+        "modelAction": "RunSmoke"
+      },
+      {
+        "concrete": {
+          "path": "tooling/release-smoke.ts",
+          "symbol": "runReleaseSmoke"
+        },
+        "modelAction": "RunSmoke"
+      }
+    ],
+    "omitted": [
+      "Network latency, remote Docker image caching on Fly, Vercel edge propagation, and npm OIDC signature internals are verified by live production runs rather than in TLC."
+    ]
+  },
+  "model": {
+    "module": "formal/DeployPipeline.tla",
+    "config": "formal/DeployPipeline.cfg",
+    "invariants": [
+      "TypeOK",
+      "TriggerAuthorizationBounds",
+      "RolloutOrderBounds",
+      "ConditionalTargetBounds",
+      "SmokeCompletionBounds"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Five trigger classes, three secret-environment classes, three database states, four scanner states, three API states, and boolean downstream completion flags."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/DeployPipeline.tla",
+      "action": "EvaluateTrigger",
+      "original": "isAuth == kind \\in {\"main_check_ok\", \"main_dispatch\"}",
+      "replacement": "isAuth == kind \\in {\"main_check_ok\", \"main_dispatch\", \"pr_check_ok\"}",
+      "defect": "N01: authorizing a pull_request check run violates TriggerAuthorizationBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "TriggerAuthorizationBounds"
+      }
+    },
+    {
+      "file": "formal/DeployPipeline.tla",
+      "action": "EvaluateTrigger",
+      "original": "nextEnv == IF isAuth THEN \"production_main\" ELSE \"none\"",
+      "replacement": "nextEnv == IF isAuth THEN \"production_main\" ELSE \"pr_context\"",
+      "defect": "N02: exposing secrets on an unauthorized trigger violates TriggerAuthorizationBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "TriggerAuthorizationBounds"
+      }
+    },
+    {
+      "file": "formal/DeployPipeline.tla",
+      "action": "DeployApi",
+      "original": "       /\\ dbDone\n       /\\ scannerDone",
+      "replacement": "       /\\ scannerDone",
+      "defect": "N03: deploying nech-api before database migrations succeed violates RolloutOrderBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "RolloutOrderBounds"
+      }
+    },
+    {
+      "file": "formal/DeployPipeline.tla",
+      "action": "DeployDownstream",
+      "original": "apiReady == dbState \\in {\"migrated\", \"skipped\"} /\\ apiState = \"ready\"",
+      "replacement": "apiReady == dbState \\in {\"migrated\", \"skipped\"}",
+      "defect": "N04: promoting worker, web apps, and CLI before nech-api passes Readiness Check violates RolloutOrderBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "RolloutOrderBounds"
+      }
+    },
+    {
+      "file": "formal/DeployPipeline.tla",
+      "action": "RunScanner",
+      "original": "needScanner == scannerChanged \\/ forceScanner",
+      "replacement": "needScanner == TRUE",
+      "defect": "N05: deploying Live Scanner without scanner file changes or force_scanner violates ConditionalTargetBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "ConditionalTargetBounds"
+      }
+    },
+    {
+      "file": "formal/DeployPipeline.tla",
+      "action": "DeployDownstream",
+      "original": "allowCli == cliUnpublished",
+      "replacement": "allowCli == TRUE",
+      "defect": "N06: publishing @nech/cli when its version is already on npm violates ConditionalTargetBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "ConditionalTargetBounds"
+      }
+    },
+    {
+      "file": "formal/DeployPipeline.tla",
+      "action": "RunSmoke",
+      "original": "downstreamDone == apiState = \"ready\" /\\ workerDeployed /\\ appDeployed /\\ webDeployed",
+      "replacement": "downstreamDone == apiState = \"ready\"",
+      "defect": "N07: completing Release Smoke before worker, app, and web finish deploying violates SmokeCompletionBounds",
+      "expect": {
+        "kind": "invariant",
+        "name": "SmokeCompletionBounds"
+      }
+    }
+  ],
+  "limits": [
+    "Bounded to one serialized production rollout at a time across representative trigger, database, scanner, API, downstream, and smoke states.",
+    "Actual vendor API auth, CLI flags, YAML parsing, and live HTTP responses are verified by tests/deploy.test.ts and the post-merge GitHub Actions deploy run rather than in TLC.",
+    "The model specifies no PROPERTIES and therefore checks safety invariants only, not liveness.",
+    "Release Smoke reads the docs at the website origin. The unit test covers a moved page, and a live run covers the real addresses."
+  ]
+}
