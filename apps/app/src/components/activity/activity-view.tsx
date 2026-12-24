@@ -29,7 +29,8 @@ export interface ActivityClientProps {
   readonly workspaceSlug: string;
   readonly viewerParticipantId: string;
   readonly retention: GetRetentionResponseDto;
-  readonly initialExports: ListWorkspaceExportsResponseDto | null;
+  readonly initialExports:
+    ListWorkspaceExportsResponseDto | "owner_only" | "not_loaded";
   readonly initialTab: string;
   readonly auditQuery: string;
 }
@@ -64,8 +65,9 @@ export function ActivityClient({
   const exportsQuery = useServerSeededQuery<ListWorkspaceExportsResponseDto>({
     queryClient,
     queryKeyPrefix: ["compliance-exports", workspaceSlug],
-    initialData: initialExports ?? undefined,
-    enabled: initialExports !== null,
+    initialData:
+      typeof initialExports === "string" ? undefined : initialExports,
+    enabled: initialExports !== "owner_only",
     queryFn: ({ signal }) => fetchComplianceExports(workspaceSlug, signal),
   });
 
@@ -196,13 +198,13 @@ export function ActivityClient({
           />
         </TabsPanel>
         <TabsPanel value="exports">
-          {initialExports === null ? (
+          {initialExports === "owner_only" ? (
             <p>{EXPORT_OWNER_ONLY}</p>
           ) : (
             <ExportsTabPanel
               workspaceSlug={workspaceSlug}
               viewerParticipantId={viewerParticipantId}
-              exportsList={(exportsQuery.data ?? initialExports).exports}
+              exportsList={exportsQuery.data?.exports ?? null}
               busy={busy}
               onCreate={handleCreateExport}
               onRefresh={refreshExports}
