@@ -315,7 +315,7 @@ Failure paths:
 
 - A Conversation that the person cannot read gives the not-found page. This is also true for an admin.
 - When access ends during a visit, the page shows "Access ended" and removes cached data.
-- When the current states do not load, each question shows "State not known", and "Try again" reads them again.
+- When the current states do not load, the page shows an error with "Try again". A question then shows an answer that its Thread has, or "State not known".
 - A Thread that is not available shows an error in the Thread panel, and the page stays open.
 
 ### Step in with a message to one side

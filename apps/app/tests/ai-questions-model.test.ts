@@ -166,9 +166,14 @@ describe("The state of a question between two AI", () => {
     expect(at("loading", { status: "loading" })).toBe("loading");
     expect(at("read", { status: "loading" })).toBe("loading");
     expect(at("failed", { status: "failed" })).toBe("not_known");
-    expect(
-      at("read", { status: "read", closing: null, isComplete: true }),
-    ).toBe("no_answer");
+    const complete = {
+      status: "read",
+      closing: null,
+      isComplete: true,
+    } as const;
+    expect(at("read", complete)).toBe("no_answer");
+    expect(at("failed", complete)).toBe("not_known");
+    expect(at("loading", complete)).toBe("loading");
     expect(
       at("read", { status: "read", closing: null, isComplete: false }),
     ).toBe("not_known");

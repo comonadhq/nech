@@ -67,13 +67,13 @@ export function resolveQuestionState(facts: QuestionFacts): QuestionState {
   if (stored !== null) {
     return { kind: stored.overdue ? "expired" : "waiting" };
   }
+  if (storedRead !== "read") {
+    return { kind: storedRead === "failed" ? "not_known" : "loading" };
+  }
   if (thread.status === "read") {
     return { kind: thread.isComplete ? "no_answer" : "not_known" };
   }
-  if (storedRead === "loading" || thread.status === "loading") {
-    return { kind: "loading" };
-  }
-  return { kind: "not_known" };
+  return { kind: thread.status === "loading" ? "loading" : "not_known" };
 }
 
 export function describeQuestionState(state: QuestionState): {
