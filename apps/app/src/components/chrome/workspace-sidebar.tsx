@@ -24,6 +24,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import {
   formatConversationSide,
   listConversationSides,
@@ -89,15 +90,18 @@ export function WorkspaceSidebarContent({
       setJoinError(null);
       let response: Response;
       try {
-        response = await fetch(`/api/workspaces/${encodedSlug}/channels/join`, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            accept: "application/json",
-            [EXPECTED_WORKSPACE_ID_HEADER]: view.workspace.id,
+        response = await fetchWorkspaceApi(
+          `/api/workspaces/${encodedSlug}/channels/join`,
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              accept: "application/json",
+              [EXPECTED_WORKSPACE_ID_HEADER]: view.workspace.id,
+            },
+            body: JSON.stringify({ conversationId: input.conversationId }),
           },
-          body: JSON.stringify({ conversationId: input.conversationId }),
-        });
+        );
       } catch {
         throw new Error("Network error while joining channel.");
       }

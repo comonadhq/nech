@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
+  closeContext,
   field,
   test,
   webOrigin,
@@ -198,7 +199,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         );
         await check("allow page with a long name and host");
       } finally {
-        await context.close();
+        await closeContext(context);
       }
     });
   }

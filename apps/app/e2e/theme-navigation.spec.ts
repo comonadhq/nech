@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
+  closeContext,
   openAccountMenu,
   openWorkspacePage,
   requestApproval,
@@ -179,7 +180,7 @@ for (const theme of ["light", "dark"] as const) {
           }),
         );
       } finally {
-        await context.close();
+        await closeContext(context);
       }
     });
   }
@@ -200,7 +201,7 @@ test("[control:b01-entry-pages-axe] the pages before sign-in and the guest page 
         }),
       );
     } finally {
-      await context.close();
+      await closeContext(context);
     }
   }
 });

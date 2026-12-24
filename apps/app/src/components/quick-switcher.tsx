@@ -21,6 +21,7 @@ import { useRouter } from "next/navigation";
 import * as React from "react";
 import { formatSenderName } from "../lib/sender-person";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
+import { fetchWorkspaceApi } from "../lib/workspace-fetch";
 import { workspaceNavigation } from "../lib/navigation-model";
 import {
   parseFindAgentsResponse,
@@ -132,7 +133,7 @@ export function QuickSwitcher({
         enabled: remoteEnabled,
         retry: false,
         queryFn: async ({ signal }): Promise<readonly Option[]> => {
-          const response = await fetch(
+          const response = await fetchWorkspaceApi(
             `/api/workspaces/${encodedSlug}/participants?kinds=human,agent,service&query=${encodedTerm}&limit=5`,
             {
               signal,
@@ -155,7 +156,7 @@ export function QuickSwitcher({
         enabled: remoteEnabled,
         retry: false,
         queryFn: async ({ signal }): Promise<readonly Option[]> => {
-          const response = await fetch(
+          const response = await fetchWorkspaceApi(
             `/api/workspaces/${encodedSlug}/messages/search?query=${encodedTerm}&limit=5`,
             {
               signal,
@@ -178,7 +179,7 @@ export function QuickSwitcher({
         enabled: remoteEnabled,
         retry: false,
         queryFn: async ({ signal }): Promise<readonly Option[]> => {
-          const response = await fetch(
+          const response = await fetchWorkspaceApi(
             `/api/workspaces/${encodedSlug}/memories/search?statuses=proposed,active,disputed&text=${encodedTerm}&limit=5`,
             {
               signal,

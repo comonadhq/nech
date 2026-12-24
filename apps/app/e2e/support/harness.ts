@@ -3,8 +3,9 @@ import {
   parseCreatedInvitation,
   parseRedemption,
 } from "../../src/lib/contacts-model";
+import { EXPECTED_PERSON_ID_HEADER } from "../../src/lib/tab-person";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Page } from "@playwright/test";
 const SUPABASE_URL =
   process.env.NECH_E2E_SUPABASE_URL ?? "http://127.0.0.1:55321";
 const SERVICE_ROLE_KEY = process.env.NECH_E2E_SUPABASE_SERVICE_ROLE_KEY ?? "";
@@ -239,7 +240,7 @@ async function createWorkspace(
     accessMode?: "web_view",
   ) {
     const response = await page.request.post(webOrigin + base + "invitations", {
-      headers: { origin: webOrigin },
+      headers: { origin: webOrigin, [EXPECTED_PERSON_ID_HEADER]: alice.user },
       data: {
         conversationId: general,
         requireApproval,
@@ -277,9 +278,26 @@ async function createWorkspace(
     invite,
   };
 }
+async function endRoutes(context: BrowserContext): Promise<void> {
+  await Promise.all(
+    [context, ...context.pages()].map((owner) =>
+      owner.unrouteAll({ behavior: "ignoreErrors" }),
+    ),
+  );
+}
+
+export async function closeContext(context: BrowserContext): Promise<void> {
+  await endRoutes(context);
+  await context.close();
+}
+
 export const test = base.extend<{
   board: Awaited<ReturnType<typeof createWorkspace>>;
 }>({
+  page: async ({ page }, use) => {
+    await use(page);
+    await endRoutes(page.context());
+  },
   board: async ({ baseURL }, use) => {
     expect(baseURL).toBe(webOrigin);
     const sql = postgres(

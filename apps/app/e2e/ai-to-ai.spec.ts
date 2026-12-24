@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
   choose,
+  closeContext,
   field,
   isRecord,
   seedAgentToken,
@@ -294,8 +295,8 @@ test("[control:b03-access] a different member, an admin and a guest get nothing 
     await guest.goto(`${board.url}communications/${dm}`);
     await expect(guest).toHaveURL(/\/login\?next=/);
   } finally {
-    await bobContext.close();
-    await guestContext.close();
+    await closeContext(bobContext);
+    await closeContext(guestContext);
   }
 });
 

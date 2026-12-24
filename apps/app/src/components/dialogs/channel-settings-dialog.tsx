@@ -21,6 +21,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Archive, Settings } from "lucide-react";
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import { isRecord, readApiError, readJsonSafe } from "../../lib/shared";
 import { useOptionalWorkspaceId } from "../providers";
 
@@ -59,7 +60,7 @@ export function ChannelSettingsDialog({
     mutationFn: async () => {
       let response: Response;
       try {
-        response = await fetch(
+        response = await fetchWorkspaceApi(
           `/api/workspaces/${encodeURIComponent(workspaceSlug)}/channels`,
           {
             method: "PATCH",
@@ -108,7 +109,7 @@ export function ChannelSettingsDialog({
     mutationFn: async () => {
       let response: Response;
       try {
-        response = await fetch(
+        response = await fetchWorkspaceApi(
           `/api/workspaces/${encodeURIComponent(workspaceSlug)}/channels?conversationId=${encodeURIComponent(channel.conversationId)}`,
           {
             method: "DELETE",

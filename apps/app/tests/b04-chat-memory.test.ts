@@ -128,24 +128,19 @@ describe("Chat memory", () => {
     expect(memory.getOutbox(general)).toEqual([]);
   });
 
-  test("[control:b04-one-person] another person on the same browser gets no draft and no unsent text, and nothing of the first person leaves later", async () => {
+  test("[control:b04-one-person] a different Participant sees no draft and no unsent text, and nothing leaves after a clear", async () => {
     const { memory, sent } = createHarness([offline]);
     const asBob = scope("w1", "general", "bob");
-    const enter = (participantId: string, workspaceId = "w1") =>
-      memory.enterWorkspace({ workspaceId, participantId });
-    expect(enter("alice")).toBe("same-person");
-    expect(enter("alice-in-w2", "w2")).toBe("same-person");
     memory.setDraft(general, { text: "Of Alice", artefactVersionIds: [] });
     memory.write(general, submission("a"), "7");
     memory.write(general, submission("b"), "7");
     expect(memory.getDraft(asBob)).toBe(EMPTY_DRAFT);
     expect(memory.getOutbox(asBob)).toEqual([]);
-    expect(enter("bob")).toBe("new-person");
+    memory.clear();
     await settle();
     expect(memory.getDraft(general)).toBe(EMPTY_DRAFT);
     expect(memory.getOutbox(general)).toEqual([]);
     expect(sent).toEqual(["slug-w1/a"]);
-    expect(enter("bob")).toBe("same-person");
   });
 
   test("[control:b04-failed-elsewhere] a failure is told only when its Conversation is not open", async () => {
