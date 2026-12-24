@@ -20,6 +20,10 @@
       "obligation": "INVITE-SHOWN-01"
     },
     {
+      "path": "AGENTS.md",
+      "obligation": "FORM-GATE-01"
+    },
+    {
       "path": "apps/api/tests/b19-m7-acceptance.test.ts",
       "obligation": "NOTICE-WAIT-01"
     },
@@ -44,6 +48,10 @@
       "obligation": "NOTICE-WAIT-01"
     },
     {
+      "path": "apps/app/e2e/form-body.spec.ts",
+      "obligation": "FORM-BODY-01"
+    },
+    {
       "path": "apps/app/e2e/invite-and-sign-out.spec.ts",
       "obligation": "INVITE-SHOWN-01"
     },
@@ -60,16 +68,148 @@
       "obligation": "INVITE-SHOWN-01"
     },
     {
+      "path": "apps/app/src/components/agents/rename-agent.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/upload-artefact-card.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
       "path": "apps/app/src/components/auth/auth-api.ts",
       "obligation": "INVITE-SHOWN-01"
+    },
+    {
+      "path": "apps/app/src/components/auth/create-workspace-form.tsx",
+      "obligation": "FORM-BODY-01"
     },
     {
       "path": "apps/app/src/components/auth/invite-accept-view.tsx",
       "obligation": "INVITE-SHOWN-01"
     },
     {
+      "path": "apps/app/src/components/auth/login-form.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-menu.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/connect-join-form.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connection-credentials-card.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connection-destination-card.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connection-identity.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connection-secrets-card.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/create-connection-card.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/connect-limits-tab-panel.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/share-dialog-form.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/channel-instructions-panel.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/conversation-members-panel.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/dialogs/channel-settings-dialog.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/dialogs/create-channel-dialog.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/dialogs/new-dm-dialog.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/dialogs/workspace-invites-dialog.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-edit-form.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-artefacts-panel.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-messages-panel.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/handoffs/create-handoff-card.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/home/report-reply.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/communications-list-client.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/requests/create-request-card.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/search-dialog.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/conversation-composer-footer.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/thread-drawer.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "FORM-BODY-01"
+    },
+    {
       "path": "apps/app/src/lib/invite-cookie.ts",
       "obligation": "INVITE-SHOWN-01"
+    },
+    {
+      "path": "apps/app/src/lib/page-form.ts",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/src/proxy.ts",
+      "obligation": "FORM-BODY-01"
+    },
+    {
+      "path": "apps/app/tests/form-body.test.ts",
+      "obligation": "FORM-BODY-01"
     },
     {
       "path": "apps/app/tests/invite-redeem-route.test.ts",
@@ -114,6 +254,14 @@
     {
       "path": "tests/gates.test.ts",
       "obligation": "INVITE-SHOWN-01"
+    },
+    {
+      "path": "tests/ui-sdk.test.ts",
+      "obligation": "FORM-GATE-01"
+    },
+    {
+      "path": "tooling/ui-sdk.ts",
+      "obligation": "FORM-GATE-01"
     }
   ],
   "domain": {
@@ -124,7 +272,12 @@
       "path": "apps/app/src/components/auth/auth-api.ts",
       "symbol": "RedeemInviteOutcome"
     },
-    "terms": ["Workspace", "Workspace Invite", "Participant"],
+    "terms": [
+      "Workspace",
+      "Workspace Invite",
+      "Participant",
+      "External Contact"
+    ],
     "invariants": [
       {
         "name": "A join adds the person only to the Workspace that the page shows",
@@ -149,11 +302,25 @@
       {
         "name": "A revoked account has no session",
         "modelRef": "RevokedAccountHasNoSession"
+      },
+      {
+        "name": "An address never has a field of a form",
+        "modelRef": "AddressHasNoField"
+      },
+      {
+        "name": "A page that gets a form opens again",
+        "modelRef": "FormOpensTheSamePage"
       }
     ],
     "controls": {
       "matrix": ".astack/invite-and-sign-out-links.json",
-      "criteria": ["INVITE-SHOWN-01", "SIGN-OUT-ONE-01", "NOTICE-WAIT-01"]
+      "criteria": [
+        "INVITE-SHOWN-01",
+        "SIGN-OUT-ONE-01",
+        "FORM-BODY-01",
+        "FORM-GATE-01",
+        "NOTICE-WAIT-01"
+      ]
     },
     "adrs": [
       {
@@ -163,6 +330,10 @@
       {
         "file": "docs/adr/0045-one-page-load-belongs-to-one-person.md",
         "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0027-ui-sdk-hard-gate-and-beta-26-primitives.md",
+        "decision": "D2"
       }
     ]
   },
@@ -171,7 +342,8 @@
     "callersKnow": [
       "computePendingInviteFingerprint gives the page a name for its stored invite that is not the secret token.",
       "The redeem route joins only the invite that the page names, and each refusal of this comparison says the next step. A refusal of the API keeps its own text.",
-      "The logout route ends the session of this browser and no other session."
+      "The logout route ends the session of this browser and no other session.",
+      "Each form names the method post, and findPageToReopen gives the page that opens again when a browser sends a form itself."
     ],
     "deletionTest": "Without computePendingInviteFingerprint, the page must hold the token of the invite or the server joins an invite that the person did not see.",
     "alternatives": [
@@ -212,6 +384,20 @@
           "symbol": "POST"
         },
         "modelAction": "SignOut"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/page-form.ts",
+          "symbol": "findPageToReopen"
+        },
+        "modelAction": "SendFormWithoutScripts"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/proxy.ts",
+          "symbol": "proxy"
+        },
+        "modelAction": "OpenSignInAddress"
       }
     ],
     "omitted": [
@@ -234,7 +420,9 @@
       "SameInviteIsNeverRefused",
       "InviteOfADifferentTabStays",
       "SignOutEndsOneSession",
-      "RevokedAccountHasNoSession"
+      "RevokedAccountHasNoSession",
+      "AddressHasNoField",
+      "FormOpensTheSamePage"
     ],
     "properties": []
   },
@@ -315,12 +503,46 @@
         "kind": "invariant",
         "name": "RevokedAccountHasNoSession"
       }
+    },
+    {
+      "file": "formal/InviteAndSignOut.tla",
+      "action": "SendFormWithoutScripts",
+      "original": "address' = \"own parameters\"",
+      "replacement": "address' = \"form fields\"",
+      "defect": "N08: A form that names no method",
+      "expect": {
+        "kind": "invariant",
+        "name": "AddressHasNoField"
+      }
+    },
+    {
+      "file": "formal/InviteAndSignOut.tla",
+      "action": "SendFormWithoutScripts",
+      "original": "reply' = \"same page\"",
+      "replacement": "reply' = \"error\"",
+      "defect": "N09: A page that refuses a form with an error",
+      "expect": {
+        "kind": "invariant",
+        "name": "FormOpensTheSamePage"
+      }
+    },
+    {
+      "file": "formal/InviteAndSignOut.tla",
+      "action": "OpenSignInAddress",
+      "original": "address' = \"own parameters\"",
+      "replacement": "address' = \"form fields\"",
+      "defect": "N10: A sign-in page that keeps each parameter of its address",
+      "expect": {
+        "kind": "invariant",
+        "name": "AddressHasNoField"
+      }
     }
   ],
   "limits": [
     "A page of /invite/continue from before the deploy joins nothing and says to load the page again. A page that opened by a link joins as before.",
     "A tab can store a new invite while a join of a different tab runs. The answer of that join then deletes the new invite. The model has a join as one step and does not show this.",
     "A person cannot end the session of a lost device with \"Sign out\". Issue 104 has that action.",
+    "A person who sends a form before the scripts are ready must enter the text again.",
     "The handoff test sends one export, so it cannot find a double notice."
   ]
 }
