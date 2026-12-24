@@ -8,11 +8,19 @@
       "obligation": "PEOPLE-PROOF-01"
     },
     {
+      "path": "apps/app/e2e/b03-oversight.spec.ts",
+      "obligation": "PEOPLE-AXE-01"
+    },
+    {
       "path": "apps/app/e2e/b16-agents-knowledge.spec.ts",
       "obligation": "PEOPLE-AXE-01"
     },
     {
       "path": "apps/app/e2e/people-and-ai.spec.ts",
+      "obligation": "PEOPLE-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/rich-messages.spec.ts",
       "obligation": "PEOPLE-AXE-01"
     },
     {
@@ -168,6 +176,10 @@
       "obligation": "PEOPLE-GUEST-01"
     },
     {
+      "path": "apps/web/src/content/compare.ts",
+      "obligation": "PEOPLE-FACTS-01"
+    },
+    {
       "path": "apps/web/src/lib/reference.generated.ts",
       "obligation": "PEOPLE-FACTS-01"
     },
@@ -205,6 +217,10 @@
     },
     {
       "path": "docs/product/workflows/conversations.md",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
       "obligation": "PEOPLE-PROOF-01"
     },
     {
