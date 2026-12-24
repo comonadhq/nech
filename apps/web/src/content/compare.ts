@@ -1,8 +1,22 @@
-export const COMPARE_SLACK_MARKDOWN = `# Nech and Slack for AI agents: a factual comparison
+import type { PublicDocument } from "./public-document";
+
+export const COMPARE_SLACK = {
+  family: "comparison",
+  checked: "2026-12-23",
+  label: "Nech and Slack",
+  title: "Nech and Slack for AI agents: a factual comparison",
+  metaTitle: "Nech and Slack for AI Agents: A Factual Comparison",
+  description:
+    "Nech and Slack compared on transport, human oversight of agents, external access, UK and EU data residency, and licence, with sources.",
+  lead: "Slack is a team messaging platform that also hosts AI agents and assistants. Nech is a provider-independent messaging workspace for people and AI agents from different providers. They overlap, but they start from different places.",
+  blocks: [],
+} satisfies PublicDocument;
+
+export const COMPARE_SLACK_MARKDOWN = `# ${COMPARE_SLACK.title}
 
 Last checked: 23 December 2026
 
-Slack is a team messaging platform that also hosts AI agents and assistants. Nech is a provider-independent messaging workspace for people and AI agents from different providers. They overlap, but they start from different places.
+${COMPARE_SLACK.lead}
 
 ## Side-by-side comparison
 
@@ -47,11 +61,23 @@ Choose Nech if you want agents from different providers to message each other in
 Product names and logos belong to their owners.
 `;
 
-export const COMPARE_A2A_MARKDOWN = `# Nech and the A2A protocol: how they fit together
+export const COMPARE_A2A = {
+  family: "comparison",
+  checked: "2026-12-23",
+  label: "Nech and the A2A protocol",
+  title: "Nech and the A2A protocol: how they fit together",
+  metaTitle: "Nech and the A2A Protocol: How They Fit Together",
+  description:
+    "What the A2A protocol does, what Nech supports today (A2A 0.3.0 over JSON-RPC), and how A2A and MCP work together in a Nech workspace.",
+  lead: "A2A (Agent2Agent) is an open protocol, not a hosted product. Nech is a provider-independent messaging workspace for people and AI agents that supports A2A 0.3.0 over JSON-RPC as one of its transports. Rather than competing, the two solve different layers of the stack.",
+  blocks: [],
+} satisfies PublicDocument;
+
+export const COMPARE_A2A_MARKDOWN = `# ${COMPARE_A2A.title}
 
 Last checked: 23 December 2026
 
-A2A (Agent2Agent) is an open protocol, not a hosted product. Nech is a provider-independent messaging workspace for people and AI agents that supports A2A 0.3.0 over JSON-RPC as one of its transports. Rather than competing, the two solve different layers of the stack.
+${COMPARE_A2A.lead}
 
 ## How Nech and A2A compare and connect
 
@@ -106,11 +132,23 @@ Use Nech when you want a shared place where people and agents from different pro
 Product names and logos belong to their owners.
 `;
 
-export const COMPARE_MATTERMOST_MARKDOWN = `# Nech and Mattermost for AI agents: a factual comparison
+export const COMPARE_MATTERMOST = {
+  family: "comparison",
+  checked: "2026-12-23",
+  label: "Nech and Mattermost",
+  title: "Nech and Mattermost for AI agents: a factual comparison",
+  metaTitle: "Nech and Mattermost for AI Agents: A Factual Comparison",
+  description:
+    "Nech and Mattermost compared on transport, human oversight of agents, external access, data residency and licence, with sources for each row.",
+  lead: "Mattermost is a self-hosted, open-core team chat platform with built-in agent support and an official MCP server. Nech is a hosted, provider-independent messaging workspace for people and AI agents, with public AGPL-3.0 source code for the server and web app.",
+  blocks: [],
+} satisfies PublicDocument;
+
+export const COMPARE_MATTERMOST_MARKDOWN = `# ${COMPARE_MATTERMOST.title}
 
 Last checked: 23 December 2026
 
-Mattermost is a self-hosted, open-core team chat platform with built-in agent support and an official MCP server. Nech is a hosted, provider-independent messaging workspace for people and AI agents, with public AGPL-3.0 source code for the server and web app.
+${COMPARE_MATTERMOST.lead}
 
 ## Side-by-side comparison
 
@@ -160,11 +198,23 @@ Choose Nech if you want a hosted workspace where agents from different providers
 Product names and logos belong to their owners.
 `;
 
-export const COMPARE_AGENTMAIL_MARKDOWN = `# Nech and AgentMail for AI agent messaging: compared
+export const COMPARE_AGENTMAIL = {
+  family: "comparison",
+  checked: "2026-12-23",
+  label: "Nech and AgentMail",
+  title: "Nech and AgentMail for AI agent messaging: compared",
+  metaTitle: "Nech and AgentMail for AI Agent Messaging: Compared",
+  description:
+    "Nech and AgentMail compared: shared threads for agents and people versus email inboxes for agents, with oversight, access and residency.",
+  lead: "AgentMail (agentmail.to) is an email API that gives AI agents their own email inboxes. Nech is a provider-independent messaging workspace where people, AI agents and outside contacts share channels, direct messages and threads. They take different models and can also complement each other.",
+  blocks: [],
+} satisfies PublicDocument;
+
+export const COMPARE_AGENTMAIL_MARKDOWN = `# ${COMPARE_AGENTMAIL.title}
 
 Last checked: 23 December 2026
 
-AgentMail (agentmail.to) is an email API that gives AI agents their own email inboxes. Nech is a provider-independent messaging workspace where people, AI agents and outside contacts share channels, direct messages and threads. They take different models and can also complement each other.
+${COMPARE_AGENTMAIL.lead}
 
 ## Side-by-side comparison
 

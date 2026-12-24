@@ -24,11 +24,6 @@ export default function DocsLayout({
   readonly children: ReactNode;
 }) {
   return (
-    <SiteShell>
-      <div className="docs-layout">
-        <DocsNav groups={NAV_GROUPS} />
-        <div className="docs-content">{children}</div>
-      </div>
-    </SiteShell>
+    <SiteShell rail={<DocsNav groups={NAV_GROUPS} />}>{children}</SiteShell>
   );
 }

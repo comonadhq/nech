@@ -3,6 +3,7 @@
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@nech/ui";
 import { useReducer } from "react";
 import {
+  recipeSamples,
   SELF_MADE_RECIPE_GROUPS,
   type SelfMadeRecipeGroup,
 } from "../../lib/agent-guides";
@@ -51,14 +52,12 @@ function RecipePanel({
             </TabsTab>
           ))}
         </TabsList>
-        {group.tabs.map((tab) => (
-          <TabsPanel key={tab.language} value={tab.language} keepMounted>
+        {recipeSamples(group).map(({ tab, ...sample }) => (
+          <TabsPanel key={tab} value={tab} keepMounted>
             <CopyCode
-              label={`${group.title} (${tab.label})`}
-              language={tab.language}
-              code={tab.code}
+              {...sample}
               resetKey={tabChanges}
-              testId={`recipe-code-${group.id}-${tab.language}`}
+              testId={`recipe-code-${group.id}-${tab}`}
             />
           </TabsPanel>
         ))}

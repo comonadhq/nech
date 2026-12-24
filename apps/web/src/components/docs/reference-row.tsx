@@ -2,6 +2,7 @@ import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 
 export interface ReferenceEntry {
+  readonly id?: string;
   readonly label: string;
   readonly name: ReactNode;
   readonly access: string;
@@ -26,7 +27,7 @@ export function ReferenceRow({
       </span>
       <ChevronDown
         aria-hidden="true"
-        className="col-start-2 row-start-1 size-4 text-ink-muted transition-transform group-aria-expanded:rotate-180 sm:col-start-3"
+        className="col-start-2 row-start-1 size-4 text-ink-muted transition-transform group-aria-expanded:rotate-180 sm:col-start-3 forced-colors:text-inherit"
       />
     </>
   );

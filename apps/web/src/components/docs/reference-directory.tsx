@@ -12,8 +12,8 @@ function StillEntries({
 }: {
   readonly entries: readonly ReferenceEntry[];
 }) {
-  return entries.map(({ label, name, access }) => (
-    <div key={label} className="border-b border-edge">
+  return entries.map(({ id, label, name, access }) => (
+    <div key={label} id={id} className="border-b border-edge">
       <div
         className={`w-full items-center text-left text-sm font-medium ${REFERENCE_ROW_CLASS}`}
       >

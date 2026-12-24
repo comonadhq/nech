@@ -38,4 +38,6 @@ if (import.meta.main) {
     new URL("../apps/web/src/lib/reference.generated.ts", import.meta.url),
     renderDocsReference(),
   );
+  const { writePageDates } = await import("./page-dates");
+  writePageDates();
 }

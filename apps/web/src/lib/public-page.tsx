@@ -92,7 +92,7 @@ export function pageJsonLd({
   };
 }
 
-export function slugifyHeading(text: string): string {
+function slugifyHeading(text: string): string {
   return text
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -123,10 +123,6 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
   }
   if (last < text.length) nodes.push(text.slice(last));
   return nodes;
-}
-
-function headingId(text: string, ids: Readonly<Record<string, string>>) {
-  return ids[text] ?? slugifyHeading(text);
 }
 
 function withMiddots(text: string): string {
@@ -165,7 +161,7 @@ type Block =
   | { readonly kind: "h1"; readonly text: string }
   | { readonly kind: "meta"; readonly text: string }
   | { readonly kind: "h2"; readonly text: string; readonly id: string }
-  | { readonly kind: "h3"; readonly text: string; readonly id?: string }
+  | { readonly kind: "h3"; readonly text: string }
   | { readonly kind: "note"; readonly paragraphs: readonly string[] }
   | {
       readonly kind: "table";
@@ -176,10 +172,7 @@ type Block =
   | { readonly kind: "list"; readonly items: readonly string[] }
   | { readonly kind: "p"; readonly text: string };
 
-function parseMarkdown(
-  source: string,
-  headingIds: Readonly<Record<string, string>>,
-): Block[] {
+function parseMarkdown(source: string): Block[] {
   const lines = source.replaceAll("\r\n", "\n").split("\n");
   const blocks: Block[] = [];
   let i = 0;
@@ -206,18 +199,7 @@ function parseMarkdown(
     }
     if (line.startsWith("## ")) {
       const text = line.slice(3);
-      blocks.push({ kind: "h2", text, id: headingId(text, headingIds) });
-      i += 1;
-      continue;
-    }
-    if (line.startsWith("### ")) {
-      const text = line.slice(4);
-      const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(text);
-      blocks.push({
-        kind: "h3",
-        text: link?.[1] ?? text,
-        id: headingId(link?.[1] ?? text, headingIds),
-      });
+      blocks.push({ kind: "h2", text, id: slugifyHeading(text) });
       i += 1;
       continue;
     }
@@ -291,23 +273,18 @@ function parseMarkdown(
   return blocks;
 }
 
-function renderH3(text: string, key: string, id?: string): ReactNode {
+function renderH3(text: string, key: string): ReactNode {
   const linked = /^(.+)\u00a0\(\[#(\d+)\]\(([^)]+)\)\)$/.exec(text);
   if (linked?.[1] && linked[2] && linked[3]) {
     return (
-      <h3 key={key} id={id}>
+      <h3 key={key}>
         {linked[1]}
         {"\u00a0"}
         <a href={linked[3]}>(#{linked[2]})</a>
       </h3>
     );
   }
-  const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(text);
-  return (
-    <h3 key={key} id={id}>
-      {link ? <a href={link[2]}>{link[1]}</a> : text}
-    </h3>
-  );
+  return <h3 key={key}>{text}</h3>;
 }
 
 function renderBlock(
@@ -331,7 +308,7 @@ function renderBlock(
         </h2>
       );
     case "h3":
-      return renderH3(block.text, key, block.id);
+      return renderH3(block.text, key);
     case "note":
       return (
         <blockquote key={key} className="docs-note mb-8">
@@ -406,33 +383,25 @@ function renderBlock(
           ))}
         </ul>
       );
-    case "p": {
-      const text = withMiddots(block.text);
-      if (isLinkRow(block.text)) return renderLinkRow(block.text, key);
-      if (options.lead) {
-        return (
-          <p key={key} className="docs-lead">
-            {renderInline(text, key)}
-          </p>
-        );
-      }
-      return <p key={key}>{renderInline(text, key)}</p>;
-    }
+    case "p":
+      return (
+        <p key={key} className={options.lead ? "docs-lead" : undefined}>
+          {renderInline(block.text, key)}
+        </p>
+      );
     default:
       return block satisfies never;
   }
 }
 
-export function MarkdownBody({
+function MarkdownBody({
   source,
-  headingIds = {},
   layout = "article",
 }: {
   readonly source: string;
-  readonly headingIds?: Readonly<Record<string, string>>;
   readonly layout?: "article" | "manual";
 }) {
-  const blocks = parseMarkdown(source, headingIds);
+  const blocks = parseMarkdown(source);
   const nodes: ReactNode[] = [];
   let leadPending = true;
   let seenHeading = false;
@@ -477,11 +446,7 @@ export function MarkdownBody({
       sectionBlocks.push(block);
       continue;
     }
-    const lead =
-      leadPending &&
-      seenHeading &&
-      block.kind === "p" &&
-      !isLinkRow(block.text);
+    const lead = leadPending && seenHeading && block.kind === "p";
     if (lead) leadPending = false;
     if (block.kind === "note") leadPending = false;
     nodes.push(renderBlock(block, `b${blockIndex}`, { lead }));
@@ -494,13 +459,11 @@ export function MarkdownBody({
 export function PublicArticle({
   jsonLd,
   source,
-  headingIds,
   layout = "article",
   backHref,
 }: {
   readonly jsonLd: unknown;
   readonly source: string;
-  readonly headingIds?: Readonly<Record<string, string>>;
   readonly layout?: "article" | "manual";
   readonly backHref?: string;
 }) {
@@ -512,11 +475,7 @@ export function PublicArticle({
             <a href={backHref}>← Updates</a>
           </p>
         ) : null}
-        <MarkdownBody
-          source={source}
-          headingIds={headingIds ?? {}}
-          layout={layout}
-        />
+        <MarkdownBody source={source} layout={layout} />
       </article>
       <JsonLd data={jsonLd} />
     </SiteShell>

@@ -1203,6 +1203,15 @@ nech memories create --scope workspace --kind fact \\
   },
 ];
 
+export function recipeSamples({ title, tabs }: SelfMadeRecipeGroup) {
+  return tabs.map(({ language, label, code }) => ({
+    tab: language,
+    label: `${title} (${label})`,
+    language: language === "curl" ? "bash" : language,
+    code,
+  }));
+}
+
 const OAUTH_DEFAULT_SCOPE_NOTE =
   " If an OAuth client omits the `scope` parameter at authorize time, Nech defaults to `messages:read` and `messages:send` when the client registered both (otherwise its registered scopes), and the Allow page cannot add a scope that the client did not request. Check granted scopes with `whoami` before verifying knowledge or memory tools; request the full recommended scopes in your client or mint a recommended PAT with `x-nech-workspace-id`.";
 

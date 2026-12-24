@@ -112,14 +112,6 @@
     color: #f3efe8;
   }
 
-  .docs-unplugged {
-    --docs-cord-width: 24px;
-    display: block;
-    width: calc(100% + 2 * var(--mk-gutter));
-    height: clamp(15rem, 24vw, 24rem);
-    margin: 3rem calc(var(--mk-gutter) * -1) 0;
-  }
-
   .docs-plug-edge {
     fill: color-mix(in srgb, var(--docs-cord) 58%, black);
   }

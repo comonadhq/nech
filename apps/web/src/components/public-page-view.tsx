@@ -1,0 +1,360 @@
+import type { ReactNode } from "react";
+import type {
+  PublicDocument,
+  ReferenceEntry,
+} from "../content/public-document";
+import { NOTES_AUTHOR } from "../content/updates";
+import { longDate, pageDate } from "../lib/public-page/dates";
+import { sourceId } from "../lib/public-page/ids";
+import {
+  crumbsOf,
+  noteAfter,
+  pageJsonLd,
+  type PublicPage,
+} from "../lib/public-page/page";
+import type { PageEntry } from "../lib/public-page/page-entry";
+import { readingMinutes } from "../lib/public-page/page-markdown";
+import {
+  readDocument,
+  SHORT_ANSWER,
+  type Part,
+  type ReadDocument,
+  type ReadRow,
+  type ReadSource,
+} from "../lib/public-page/read";
+import { AGENT_CORDS, AgentTile } from "./docs/agent-tile";
+import { DocsCode } from "./docs/docs-code";
+import { ReferenceDirectory } from "./docs/reference-directory";
+import { StepCord } from "./docs/step-cord";
+import { JsonLd } from "./json-ld";
+import type { ContentsEntry } from "./page-frame/contents-links";
+import { ChangeDay, DateCord } from "./page-frame/date-rail";
+import { NoteCord } from "./page-frame/note-cord";
+import { PageFrame, type PageFrameProps } from "./page-frame/page-frame";
+import { RecipePanels } from "./recipe-panels";
+import { InlineText, RichProse } from "./rich-prose";
+
+const DISPLAY_TITLE_CHARACTERS = { docs: 20, site: 40 } as const;
+
+function Rows({ rows }: { readonly rows: readonly ReadRow[] }) {
+  return (
+    <dl className="page-rows">
+      {rows.map(({ term, detail, facts }, index) => (
+        <div key={index}>
+          <dt className="font-semibold">
+            <InlineText nodes={term} />
+          </dt>
+          <dd>
+            <InlineText nodes={detail} />
+          </dd>
+          {facts.map((fact, factIndex) => (
+            <dd key={factIndex} className="text-sm text-ink-muted">
+              <InlineText nodes={fact} />
+            </dd>
+          ))}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function PageRows({ entries }: { readonly entries: readonly PageEntry[] }) {
+  const hasTiles = entries.every(({ document }) => document.family === "guide");
+  return (
+    <ul
+      className={
+        hasTiles ? "docs-directory" : "docs-directory docs-directory-plain"
+      }
+    >
+      {entries.map(({ path, document, summary, facts, id }) => (
+        <li key={path} className="docs-row" {...(id === null ? {} : { id })}>
+          {hasTiles && document.family === "guide" ? (
+            <AgentTile slug={document.agent} className="size-11" />
+          ) : null}
+          <a href={path} className="docs-row-link">
+            {document.title}
+          </a>
+          <div className="docs-row-detail">
+            <p>{summary}</p>
+            {facts.length === 0 ? null : (
+              <p className="docs-facts">
+                {facts.map((fact) => (
+                  <span key={fact}>{fact} </span>
+                ))}
+              </p>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PageTiles({ entries }: { readonly entries: readonly PageEntry[] }) {
+  return (
+    <ul className="docs-tiles">
+      {entries.map(({ path, document }) => (
+        <li key={path}>
+          <a href={path} className="docs-tile-link">
+            {document.family === "guide" ? (
+              <AgentTile slug={document.agent} className="docs-tile-lead" />
+            ) : null}
+            {document.label}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Steps({ agent, steps }: Extract<Part, { readonly kind: "steps" }>) {
+  return (
+    <div className={`docs-cord-${AGENT_CORDS[agent]}`}>
+      <div className="docs-step">
+        <StepCord />
+        <AgentTile slug={agent} className="docs-step-start" />
+      </div>
+      <ol>
+        {steps.map(({ id, heading, body, codeSample }, index) => (
+          <li key={id} className="docs-step">
+            {index === steps.length - 1 ? null : <StepCord />}
+            <span className="docs-socket">
+              <span className="sr-only">Step </span>
+              {index + 1}
+            </span>
+            <div className="min-w-0 pt-2">
+              <h3 id={id} className="mb-1.5">
+                <InlineText nodes={heading} />
+              </h3>
+              <p className="mb-0">
+                <InlineText nodes={body} />
+              </p>
+              {codeSample === undefined ? null : (
+                <DocsCode
+                  {...codeSample}
+                  testId={`guide-step-${index + 1}-code`}
+                />
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function Sources({ sources }: { readonly sources: readonly ReadSource[] }) {
+  return (
+    <ul className="docs-list">
+      {sources.map(({ mark, text }) => (
+        <li key={mark} id={sourceId(mark)}>
+          [{mark}] <InlineText nodes={text} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ReferenceIndex({
+  entries,
+}: {
+  readonly entries: readonly (readonly [ReferenceEntry, string])[];
+}) {
+  return (
+    <ul className="docs-directory docs-directory-plain">
+      {entries.map(([{ id, name, access, summary }, href]) => (
+        <li key={id} id={id} className="docs-row">
+          <a className="docs-row-link" href={href}>
+            <code>{name}</code>
+          </a>
+          <div className="docs-row-detail">
+            <p>
+              <code>{access}</code>
+            </p>
+            {summary === "" ? null : <p className="mb-0">{summary}</p>}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Reference({
+  entries,
+}: {
+  readonly entries: readonly ReferenceEntry[];
+}) {
+  const linked = entries.flatMap((entry) =>
+    entry.schema.kind === "page"
+      ? [[entry, `${entry.schema.path}#${entry.id}`] as const]
+      : [],
+  );
+  const inline = entries.flatMap(({ id, name, access, summary, schema }) =>
+    schema.kind === "inline"
+      ? [
+          {
+            id,
+            label: name,
+            name: <span className="min-w-0 wrap-anywhere">{name}</span>,
+            access,
+            detail: summary === "" ? null : <p>{summary}</p>,
+            code: JSON.stringify(schema.value, null, 2),
+          },
+        ]
+      : [],
+  );
+  return (
+    <>
+      {linked.length === 0 ? null : <ReferenceIndex entries={linked} />}
+      {inline.length === 0 ? null : (
+        <div className="docs-directory">
+          <ReferenceDirectory entries={inline} />
+        </div>
+      )}
+    </>
+  );
+}
+
+function PartView({ part }: { readonly part: Part }): ReactNode {
+  switch (part.kind) {
+    case "prose":
+      return <RichProse blocks={part.blocks} />;
+    case "answer":
+      return (
+        <>
+          <section
+            id={SHORT_ANSWER.id}
+            aria-label={SHORT_ANSWER.title}
+            className="docs-note"
+          >
+            <p>
+              <strong>{SHORT_ANSWER.title}</strong>
+            </p>
+            <RichProse blocks={part.blocks} />
+          </section>
+          <NoteCord />
+        </>
+      );
+    case "code":
+      return (
+        <DocsCode
+          label={part.label}
+          language={part.language}
+          code={part.code}
+        />
+      );
+    case "rows":
+      return <Rows rows={part.rows} />;
+    case "pages":
+      return part.look === "tiles" ? (
+        <PageTiles entries={part.entries} />
+      ) : (
+        <PageRows entries={part.entries} />
+      );
+    case "steps":
+      return <Steps {...part} />;
+    case "recipes":
+      return <RecipePanels />;
+    case "sources":
+      return <Sources sources={part.sources} />;
+    case "reference":
+      return <Reference entries={part.entries} />;
+    default:
+      return part satisfies never;
+  }
+}
+
+const Parts = ({ parts }: { readonly parts: readonly Part[] }) =>
+  parts.map((part, index) => <PartView key={index} part={part} />);
+
+export function PublicPageBody({
+  document,
+}: {
+  readonly document: PublicDocument;
+}) {
+  const { opening, sections } = readDocument(document);
+  return (
+    <>
+      {sections.some(({ kind }) => kind === "day") ? <DateCord /> : null}
+      <Parts parts={opening} />
+      {sections.map((section) =>
+        section.kind === "day" ? (
+          <ChangeDay key={section.id} day={section} />
+        ) : (
+          <section key={section.id}>
+            <h2 id={section.id}>
+              <a href={`#${section.id}`}>{section.title}</a>
+            </h2>
+            <Parts parts={section.parts} />
+          </section>
+        ),
+      )}
+    </>
+  );
+}
+
+function titleStepOf({
+  path,
+  document,
+}: PublicPage): PageFrameProps["titleStep"] {
+  const most =
+    DISPLAY_TITLE_CHARACTERS[path.startsWith("/docs") ? "docs" : "site"];
+  return document.title.length > most ? "long" : "display";
+}
+
+function factsOf(
+  page: PublicPage,
+  { facts }: ReadDocument,
+): readonly ReactNode[] {
+  const { document, updated } = page;
+  const { label, date } = pageDate(document, updated);
+  const day = <time dateTime={date}>{longDate(date)}</time>;
+  if (document.family === "post")
+    return [
+      day,
+      `${readingMinutes(page)}-minute read`,
+      <a href={NOTES_AUTHOR.path}>{NOTES_AUTHOR.name}</a>,
+    ];
+  return [
+    <>
+      {label}: {day}
+    </>,
+    ...facts.map((fact) => <InlineText nodes={fact} />),
+  ];
+}
+
+function contentsOf({
+  opening,
+  sections,
+}: ReadDocument): readonly ContentsEntry[] {
+  return [
+    ...(opening.some(({ kind }) => kind === "answer") ? [SHORT_ANSWER] : []),
+    ...sections.map(({ id, title }) => {
+      const [, number, name] = /^(\d+)\. (.+)$/.exec(title) ?? [];
+      return number === undefined || name === undefined
+        ? { id, title }
+        : { id, title: name, number };
+    }),
+  ];
+}
+
+export function PublicPageView(page: PublicPage) {
+  const { path, document } = page;
+  const { family, title } = document;
+  const read = readDocument(document);
+  return (
+    <PageFrame
+      crumbs={crumbsOf(path)}
+      title={title}
+      titleStep={titleStepOf(page)}
+      lead={read.lead === null ? undefined : <InlineText nodes={read.lead} />}
+      facts={factsOf(page, read)}
+      contents={family === "changelog" ? [] : contentsOf(read)}
+      next={family === "post" ? noteAfter(path) : undefined}
+      closing={family !== "legal"}
+    >
+      <PublicPageBody document={document} />
+      <JsonLd data={pageJsonLd(page)} />
+    </PageFrame>
+  );
+}

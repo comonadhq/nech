@@ -1,0 +1,38 @@
+import type { IsoDate, PublicDocument } from "../../content/public-document";
+
+const LONG_DATE = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+export function longDate(date: IsoDate): string {
+  return LONG_DATE.format(new Date(`${date}T00:00:00Z`));
+}
+
+export interface PageDate {
+  readonly label: "Published" | "Last checked" | "Last updated";
+  readonly date: IsoDate;
+}
+
+export function pageDate(document: PublicDocument, updated: IsoDate): PageDate {
+  switch (document.family) {
+    case "post":
+      return { label: "Published", date: document.published };
+    case "comparison":
+      return { label: "Last checked", date: document.checked };
+    case "home":
+    case "about":
+    case "support":
+    case "legal":
+    case "changelog":
+    case "hub":
+    case "docs":
+    case "guide":
+    case "reference":
+      return { label: "Last updated", date: updated };
+    default:
+      return document satisfies never;
+  }
+}

@@ -123,8 +123,8 @@ describe("[control:docs-brand-overview] overview and agent directory", () => {
     expect(links.slice(10)).toEqual([
       ["/docs/quickstarts", "Quickstarts"],
       ["/docs/agents", "Agent setup guides"],
-      ["/docs/agents/communication", "Two-way communication"],
-      ["/docs/shareable-links", "Shareable WebMCP links"],
+      ["/docs/agents/communication", "Two-way agent communication"],
+      ["/docs/shareable-links", "Shareable WebMCP Links"],
       ["/docs/mcp", "MCP tools"],
       ["/docs/api", "API reference"],
       ["/docs/cli", "CLI operations"],
