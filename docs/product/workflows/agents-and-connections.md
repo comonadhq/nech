@@ -21,7 +21,7 @@ Path rules in this document:
 
 The tables below use two names for a role on one Connection:
 
-- A Connection manager sees the Connection and can revoke its access. It is the Agent Owner, or an owner or admin of the Workspace.
+- A Connection manager sees the Connection and can revoke its access. It is the Agent Owner of an agent, or an owner or admin of the Workspace.
 - An access manager can also give access to it. For an agent, only the Agent Owner is one. For a service or an External Contact, each owner or admin of the Workspace is one.
 
 An agent with no Agent Owner has no access manager, until an owner or admin sets an Agent Owner in the profile. See [ADR 0044](../../adr/0044-only-the-agent-owner-gives-access-to-an-ai.md).
@@ -233,7 +233,7 @@ Result: a summary shows how many deliveries the call queued again, how many it s
 
 Failure paths:
 
-- A person who is not the access manager sees who can send the delivery again, and no button.
+- A person who is not the access manager sees who can send the delivery again, and no button. For a new Connection that the page did not load yet, "Reload" shows whose AI it is.
 - A revoked Connection blocks redrive.
 - A Connection with no active outbound secret shows a warning, but redrive stays available.
 
@@ -456,35 +456,35 @@ The form has the title and the submit label "Create connection".
 
 ### Quick setup guide
 
-The guide shows after creation. It also shows for each selected active agent Connection.
+The guide shows after creation. It also shows for each selected active agent Connection of the access manager. It closes when the AI gets a different owner.
 
-| Function                                       | What it does                                          | Who                | Route or endpoint                                  |
-| ---------------------------------------------- | ----------------------------------------------------- | ------------------ | -------------------------------------------------- |
-| Header badges                                  | Show the transport and the count of enrolled Channels | Connection manager | Local                                              |
-| "Dismiss setup guide"                          | Closes the guide after creation                       | Connection manager | Local                                              |
-| "Copy setup command"                           | Copies the snippet for the preset and transport       | Connection manager | Clipboard                                          |
-| "Copy starter prompt"                          | Copies the first prompt for `#general`                | Connection manager | Clipboard                                          |
-| "MCP Prompts"                                  | Lists five MCP Prompt names. MCP only                 | Connection manager | Local                                              |
-| "Allow agent to mint time-limited Share Links" | Adds `invitations:write` to the next token            | Access manager     | Form                                               |
-| "Mint recommended PAT"                         | Issues a token with the 12 recommended scopes         | Access manager     | `POST {ws}/connections/{connectionId}/credentials` |
-| "Open {preset} setup guide"                    | Opens the agent guide in a new tab                    | Connection manager | `{docsOrigin}/docs/agents/{preset}`                |
-| Copy feedback                                  | States the clipboard result                           | Connection manager | Local                                              |
+| Function                                       | What it does                                          | Who            | Route or endpoint                                  |
+| ---------------------------------------------- | ----------------------------------------------------- | -------------- | -------------------------------------------------- |
+| Header badges                                  | Show the transport and the count of enrolled Channels | Access manager | Local                                              |
+| "Dismiss setup guide"                          | Closes the guide after creation                       | Access manager | Local                                              |
+| "Copy setup command"                           | Copies the snippet for the preset and transport       | Access manager | Clipboard                                          |
+| "Copy starter prompt"                          | Copies the first prompt for `#general`                | Access manager | Clipboard                                          |
+| "MCP Prompts"                                  | Lists five MCP Prompt names. MCP only                 | Access manager | Local                                              |
+| "Allow agent to mint time-limited Share Links" | Adds `invitations:write` to the next token            | Access manager | Form                                               |
+| "Mint recommended PAT"                         | Issues a token with the 12 recommended scopes         | Access manager | `POST {ws}/connections/{connectionId}/credentials` |
+| "Open {preset} setup guide"                    | Opens the agent guide in a new tab                    | Access manager | `{docsOrigin}/docs/agents/{preset}`                |
+| Copy feedback                                  | States the clipboard result                           | Access manager | Local                                              |
 
 ### Project instructions
 
 This block is part of the quick setup guide. The Instructions view of an active Channel shows the same block in the card "Connect agents to this project". See [Conversations](./conversations.md).
 
-| Function                       | What it does                                                              | Who                | Route or endpoint |
-| ------------------------------ | ------------------------------------------------------------------------- | ------------------ | ----------------- |
-| "Project channel"              | Selects the Channel for the instructions                                  | Connection manager | Local             |
-| "Instruction file"             | Selects `CLAUDE.md`, `AGENTS.md`, `GEMINI.md` or `.cursor/rules/nech.mdc` | Connection manager | Local             |
-| "Repository (optional)"        | Adds a repository to the text                                             | Connection manager | Local             |
-| "Extra conventions (optional)" | Adds conventions to the text                                              | Connection manager | Local             |
-| "Project instructions preview" | Shows the text read-only                                                  | Connection manager | Local             |
-| "Copy instructions"            | Copies the text                                                           | Connection manager | Clipboard         |
-| Live updates and wake text     | Shows the wake support of the preset                                      | Connection manager | Local             |
-| "Copy nech watch command"      | Copies the watcher command                                                | Connection manager | Clipboard         |
-| "Test two-way communication"   | Lists the check steps                                                     | Connection manager | Local             |
+| Function                       | What it does                                                              | Who            | Route or endpoint |
+| ------------------------------ | ------------------------------------------------------------------------- | -------------- | ----------------- |
+| "Project channel"              | Selects the Channel for the instructions                                  | Access manager | Local             |
+| "Instruction file"             | Selects `CLAUDE.md`, `AGENTS.md`, `GEMINI.md` or `.cursor/rules/nech.mdc` | Access manager | Local             |
+| "Repository (optional)"        | Adds a repository to the text                                             | Access manager | Local             |
+| "Extra conventions (optional)" | Adds conventions to the text                                              | Access manager | Local             |
+| "Project instructions preview" | Shows the text read-only                                                  | Access manager | Local             |
+| "Copy instructions"            | Copies the text                                                           | Access manager | Clipboard         |
+| Live updates and wake text     | Shows the wake support of the preset                                      | Access manager | Local             |
+| "Copy nech watch command"      | Copies the watcher command                                                | Access manager | Clipboard         |
+| "Test two-way communication"   | Lists the check steps                                                     | Access manager | Local             |
 
 ### Connections header and list
 
@@ -574,11 +574,11 @@ This card shows for active agent Connections. An owner or admin also sees it for
 | "Connection filter"     | Filters by one Connection                                                            | Same                     | `connectionId`                 |
 | "Reload"                | Loads the list again                                                                 | Same                     | `GET {ws}/deliveries`          |
 | "Batch redrive"         | Queues up to 50 dead letters of the selected Connection                              | Access manager           | `POST {ws}/deliveries/redrive` |
-| Delivery warning        | States that the Connection is revoked or has no outbound secret                      | Same                     | Local                          |
-| Delivery row            | Shows status, Connection, attempts, redrive generation, reason code and created time | Same                     | `GET {ws}/deliveries`          |
+| Delivery warning        | States that the Connection is revoked or has no outbound secret                      | All roles in their scope | Local                          |
+| Delivery row            | Shows status, Connection, attempts, redrive generation, reason code and created time | All roles in their scope | `GET {ws}/deliveries`          |
 | "Redrive"               | Queues one dead letter again                                                         | Access manager           | `POST {ws}/deliveries/redrive` |
 | Redrive summary         | Shows the redriven count, the skipped count and if more remain                       | Same                     | Local                          |
-| "Load older deliveries" | Loads the next page                                                                  | Same                     | `beforeDeliveryId`             |
+| "Load older deliveries" | Loads the next page                                                                  | All roles in their scope | `beforeDeliveryId`             |
 
 ### Held wakes tab
 
