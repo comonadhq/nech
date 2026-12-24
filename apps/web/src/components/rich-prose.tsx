@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
 import {
   plainText,
-  readLine,
   sourceId,
-  type Inline,
+  type Line,
   type LinkTarget,
   type ProseBlock,
 } from "../lib/public-page/read";
@@ -23,7 +22,7 @@ function hrefOf(target: LinkTarget): string {
   }
 }
 
-function InlineText({ nodes }: { readonly nodes: readonly Inline[] }) {
+export function InlineText({ nodes }: { readonly nodes: Line }) {
   return nodes.map((node, index): ReactNode => {
     switch (node.kind) {
       case "text":
@@ -64,10 +63,6 @@ function InlineText({ nodes }: { readonly nodes: readonly Inline[] }) {
         return node satisfies never;
     }
   });
-}
-
-export function Line({ markdown }: { readonly markdown: string }) {
-  return <InlineText nodes={readLine(markdown)} />;
 }
 
 function ListItem({ blocks }: { readonly blocks: readonly ProseBlock[] }) {

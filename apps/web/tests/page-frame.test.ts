@@ -59,10 +59,10 @@ const CHANGE_DAY: DaySection = {
   changes: [
     {
       id: "dark-theme",
-      title: "Choose a light or a dark theme",
+      title: [{ kind: "text", text: "Choose a light or a dark theme" }],
       label: "New",
-      text: "The app follows your device.",
-      points: ["Open the account menu to change it."],
+      text: [{ kind: "text", text: "The app follows your device." }],
+      points: [[{ kind: "text", text: "Open the account menu to change it." }]],
       pullRequest: 78,
     },
   ],

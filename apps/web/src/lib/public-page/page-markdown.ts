@@ -1,10 +1,8 @@
 import { NECH_MCP_URL, NECH_WEBSITE_URL } from "@nech/contracts";
 import type {
-  Change,
   IsoDate,
   PublicDocument,
   ReferenceEntry,
-  Row,
 } from "../../content/public-document";
 import type { PublicPath } from "../../content/public-paths";
 import { PUBLIC_PATHS } from "../../content/registry";
@@ -19,8 +17,11 @@ import {
   readDocument,
   readLine,
   SHORT_ANSWER,
+  type Line,
   type LinkTarget,
   type Part,
+  type ReadChange,
+  type ReadRow,
 } from "./read";
 
 type ReferenceDetail = "index" | "full";
@@ -111,16 +112,22 @@ function pageWriter(path: PublicPath, detail: ReferenceDetail | null) {
         return target satisfies never;
     }
   };
-  const line = (markdown: string) => writeInline(readLine(markdown), addressOf);
+  const line = (nodes: Line) => writeInline(nodes, addressOf);
 
-  const writeRow = ({ term, detail: text, facts = [] }: Row) =>
+  const writeRow = ({ term, detail: text, facts }: ReadRow) =>
     [`- **${line(term)}**`, line(text), ...facts.map(line)].join("\n  ");
 
-  const writeChange = ({ title, label, text, points, pullRequest }: Change) =>
+  const writeChange = ({
+    title,
+    label,
+    text,
+    points,
+    pullRequest,
+  }: ReadChange) =>
     [
       `### ${line(title)}`,
       line(text),
-      ...(points === undefined
+      ...(points.length === 0
         ? []
         : [points.map((point) => `- ${line(point)}`).join("\n")]),
       `${label}. [Pull request #${pullRequest}](${pullRequestUrl(pullRequest)})`,
@@ -130,12 +137,12 @@ function pageWriter(path: PublicPath, detail: ReferenceDetail | null) {
     SELF_MADE_RECIPE_GROUPS.map((group) =>
       [
         `### ${group.title}`,
-        line(group.summary),
+        line(readLine(group.summary)),
         group.endpointSummary
           .split(" · ")
           .map((endpoint) => `- \`${endpoint}\``)
           .join("\n"),
-        line(group.authNote),
+        line(readLine(group.authNote)),
         ...group.tabs.map(({ label, language, code }) =>
           codeFence(code, language === "curl" ? "bash" : language, label),
         ),
@@ -162,9 +169,9 @@ function pageWriter(path: PublicPath, detail: ReferenceDetail | null) {
           .join("\n");
       case "steps":
         return part.steps
-          .map(({ title, body, codeSample }, index) =>
+          .map(({ heading, body, codeSample }, index) =>
             [
-              `### Step ${index + 1}. ${title}`,
+              `### Step ${index + 1}. ${line(heading)}`,
               line(body),
               ...(codeSample === undefined
                 ? []
@@ -193,23 +200,23 @@ function pageWriter(path: PublicPath, detail: ReferenceDetail | null) {
     }
   };
 
-  return { addressOf, line, writeChange, writePart };
+  return { line, writeChange, writePart };
 }
 
 export function documentMarkdown(
   { path, document }: Pick<PublicPage, "path" | "document">,
   detail: ReferenceDetail | null = null,
 ): string {
-  const { opening, sections } = readDocument(document);
-  const { addressOf, line, writeChange, writePart } = pageWriter(path, detail);
+  const { lead, facts, opening, sections } = readDocument(document);
+  const { line, writeChange, writePart } = pageWriter(path, detail);
   return [
-    ...(document.lead === undefined ? [] : [line(document.lead)]),
-    ...(document.facts === undefined
+    ...(lead === null ? [] : [line(lead)]),
+    ...(facts.length === 0
       ? []
-      : [document.facts.map((fact) => `- ${fact}`).join("\n")]),
+      : [facts.map((fact) => `- ${line(fact)}`).join("\n")]),
     ...opening.map(writePart),
     ...sections.flatMap((section) => [
-      `## ${writeInline(section.heading, addressOf)}`,
+      `## ${line(section.heading)}`,
       ...(section.kind === "day"
         ? section.changes.map(writeChange)
         : section.parts.map(writePart)),

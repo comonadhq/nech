@@ -15,6 +15,7 @@ import type {
   IsoDate,
   PublicDocument,
 } from "../../content/public-document";
+import type { AgentGuideStep } from "../agent-guides";
 import { longDate } from "./dates";
 
 export type LinkTarget =
@@ -37,14 +38,16 @@ export type Inline =
     }
   | { readonly kind: "citation"; readonly mark: string };
 
+export type Line = readonly Inline[];
+
 export interface Heading {
   readonly id: string;
   readonly title: string;
-  readonly heading: readonly Inline[];
+  readonly heading: Line;
 }
 
 export type ProseBlock =
-  | { readonly kind: "paragraph"; readonly children: readonly Inline[] }
+  | { readonly kind: "paragraph"; readonly children: Line }
   | ({ readonly kind: "subheading" } & Heading)
   | { readonly kind: "quote"; readonly blocks: readonly ProseBlock[] }
   | {
@@ -55,14 +58,44 @@ export type ProseBlock =
   | {
       readonly kind: "table";
       readonly align: readonly RichAlign[];
-      readonly header: readonly (readonly Inline[])[];
-      readonly rows: readonly (readonly (readonly Inline[])[])[];
+      readonly header: readonly Line[];
+      readonly rows: readonly (readonly Line[])[];
     };
+
+export interface ReadRow {
+  readonly term: Line;
+  readonly detail: Line;
+  readonly facts: readonly Line[];
+}
+
+export type ReadStep = Heading &
+  Pick<AgentGuideStep, "codeSample"> & { readonly body: Line };
+
+export interface ReadSource {
+  readonly mark: string;
+  readonly text: Line;
+}
+
+export type ReadChange = Pick<Change, "id" | "label" | "pullRequest"> & {
+  readonly title: Line;
+  readonly text: Line;
+  readonly points: readonly Line[];
+};
+
+type StepsBlock = Extract<Block, { readonly kind: "steps" }>;
 
 export type Part =
   | { readonly kind: "prose"; readonly blocks: readonly ProseBlock[] }
   | { readonly kind: "answer"; readonly blocks: readonly ProseBlock[] }
-  | Exclude<Block, { readonly kind: "prose" | "changelog" }>;
+  | { readonly kind: "rows"; readonly rows: readonly ReadRow[] }
+  | (Pick<StepsBlock, "kind" | "agent"> & {
+      readonly steps: readonly ReadStep[];
+    })
+  | { readonly kind: "sources"; readonly sources: readonly ReadSource[] }
+  | Extract<
+      Block,
+      { readonly kind: "code" | "pages" | "recipes" | "reference" }
+    >;
 
 type TextSection = Heading & {
   readonly kind: "text";
@@ -72,12 +105,14 @@ type TextSection = Heading & {
 export type DaySection = Heading & {
   readonly kind: "day";
   readonly date: IsoDate;
-  readonly changes: readonly Change[];
+  readonly changes: readonly ReadChange[];
 };
 
 export type Section = TextSection | DaySection;
 
 export interface ReadDocument {
+  readonly lead: Line | null;
+  readonly facts: readonly Line[];
   readonly opening: readonly Part[];
   readonly sections: readonly Section[];
 }
@@ -155,7 +190,6 @@ function readText(text: string, { marks }: Context): readonly Inline[] {
   };
   for (const match of text.matchAll(MARK_OR_EMAIL)) {
     const [whole, mark, email] = match;
-    if (mark !== undefined && marks.size === 0) continue;
     if (mark !== undefined && !marks.has(mark))
       throw new Error(`No source has the mark ${mark}`);
     readUpTo(match.index);
@@ -299,11 +333,58 @@ function readBlock(block: RichBlock, context: Context): ProseBlock {
   }
 }
 
-export function readLine(markdown: string): readonly Inline[] {
+export function readLine(markdown: string, context = NO_CONTEXT): Line {
   const [block, ...others] = parse(markdown);
   if (block?.kind !== "paragraph" || others.length > 0)
     throw new Error(`Expected one paragraph: ${markdown}`);
-  return readInlines(block.children, NO_CONTEXT);
+  return readInlines(block.children, context);
+}
+
+function readPart(
+  block: Exclude<Block, { readonly kind: "prose" | "changelog" }>,
+  line: (markdown: string) => Line,
+): Part {
+  switch (block.kind) {
+    case "rows":
+      return {
+        kind: "rows",
+        rows: block.rows.map(({ term, detail, facts = [] }) => ({
+          term: line(term),
+          detail: line(detail),
+          facts: facts.map(line),
+        })),
+      };
+    case "steps":
+      return {
+        ...block,
+        steps: block.steps.map(({ title: text, body, codeSample }) => {
+          const heading = line(text);
+          const title = plainText(heading);
+          return {
+            id: headingId(title),
+            title,
+            heading,
+            body: line(body),
+            codeSample,
+          };
+        }),
+      };
+    case "sources":
+      return {
+        kind: "sources",
+        sources: block.sources.map(({ mark, text }) => ({
+          mark,
+          text: line(text),
+        })),
+      };
+    case "code":
+    case "pages":
+    case "recipes":
+    case "reference":
+      return block;
+    default:
+      return block satisfies never;
+  }
 }
 
 function anchorsOf(part: Part): readonly string[] {
@@ -315,7 +396,7 @@ function anchorsOf(part: Part): readonly string[] {
     case "answer":
       return [SHORT_ANSWER.id];
     case "steps":
-      return part.steps.map(({ title }) => headingId(title));
+      return part.steps.map(({ id }) => id);
     case "sources":
       return part.sources.map(({ mark }) => sourceId(mark));
     case "reference":
@@ -331,7 +412,7 @@ function anchorsOf(part: Part): readonly string[] {
 }
 
 function checkAnchors(
-  { opening, sections }: ReadDocument,
+  { opening, sections }: Pick<ReadDocument, "opening" | "sections">,
   headingIds: Context["headingIds"],
 ): void {
   const anchors = new Set<string>();
@@ -360,6 +441,7 @@ export function readDocument(document: PublicDocument): ReadDocument {
     ),
     headingIds: document.headingIds ?? {},
   };
+  const line = (markdown: string) => readLine(markdown, context);
   const opening: Part[] = [];
   const sections: (DaySection | (TextSection & { readonly parts: Part[] }))[] =
     [];
@@ -386,13 +468,18 @@ export function readDocument(document: PublicDocument): ReadDocument {
           title,
           heading: [{ kind: "text", text: title }],
           date,
-          changes,
+          changes: changes.map((change) => ({
+            ...change,
+            title: line(change.title),
+            text: line(change.text),
+            points: (change.points ?? []).map(line),
+          })),
         });
       }
       continue;
     }
     if (block.kind !== "prose") {
-      addPart(block);
+      addPart(readPart(block, line));
       continue;
     }
     let prose: ProseBlock[] = [];
@@ -412,7 +499,11 @@ export function readDocument(document: PublicDocument): ReadDocument {
     }
     closeProse();
   }
-  const read = { opening, sections };
-  checkAnchors(read, context.headingIds);
-  return read;
+  checkAnchors({ opening, sections }, context.headingIds);
+  return {
+    lead: document.lead === undefined ? null : line(document.lead),
+    facts: (document.facts ?? []).map(line),
+    opening,
+    sections,
+  };
 }

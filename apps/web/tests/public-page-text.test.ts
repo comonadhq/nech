@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import type { PublicDocument } from "../src/content/public-document";
+import type {
+  Block,
+  Change,
+  PublicDocument,
+} from "../src/content/public-document";
 import { documentMarkdown } from "../src/lib/public-page/page-markdown";
 import { writeInline, writeProse } from "../src/lib/public-page/prose-markdown";
 import {
@@ -22,6 +26,82 @@ function recordOf(blocks: PublicDocument["blocks"]): PublicDocument {
     blocks,
   };
 }
+
+const LINE_FIELDS: readonly (readonly [
+  string,
+  (line: string) => PublicDocument,
+])[] = [
+  ["the lead", (line) => ({ ...recordOf([]), lead: line })],
+  ["a fact of the page", (line) => ({ ...recordOf([]), facts: [line] })],
+  ["the text", (line) => recordOf([{ kind: "prose", markdown: line }])],
+  [
+    "the term of a row",
+    (line) => recordOf([{ kind: "rows", rows: [{ term: line, detail: "D" }] }]),
+  ],
+  [
+    "the detail of a row",
+    (line) => recordOf([{ kind: "rows", rows: [{ term: "T", detail: line }] }]),
+  ],
+  [
+    "a fact of a row",
+    (line) =>
+      recordOf([
+        { kind: "rows", rows: [{ term: "T", detail: "D", facts: [line] }] },
+      ]),
+  ],
+  [
+    "the title of a step",
+    (line) =>
+      recordOf([
+        { kind: "steps", agent: "claude", steps: [{ title: line, body: "B" }] },
+      ]),
+  ],
+  [
+    "the body of a step",
+    (line) =>
+      recordOf([
+        { kind: "steps", agent: "claude", steps: [{ title: "T", body: line }] },
+      ]),
+  ],
+  ["the title of a change", (line) => recordOf([changeWith({ title: line })])],
+  ["the text of a change", (line) => recordOf([changeWith({ text: line })])],
+  ["a point of a change", (line) => recordOf([changeWith({ points: [line] })])],
+  [
+    "the text of a source",
+    (line) =>
+      recordOf([{ kind: "sources", sources: [{ mark: "S1", text: line }] }]),
+  ],
+];
+
+function changeWith(change: Partial<Change>): Block {
+  return {
+    kind: "changelog",
+    days: [
+      {
+        date: "2026-12-22",
+        changes: [
+          {
+            id: "a-change",
+            label: "New",
+            title: "Title",
+            text: "Text",
+            pullRequest: 60,
+            ...change,
+          },
+        ],
+      },
+    ],
+  };
+}
+
+const withSource = (document: PublicDocument): PublicDocument => ({
+  ...document,
+  blocks: [
+    ...document.blocks,
+    { kind: "prose", markdown: "## Sources" },
+    { kind: "sources", sources: [{ mark: "N1", text: "A page" }] },
+  ],
+});
 
 const read = (markdown: string): ReadDocument =>
   readDocument(recordOf([{ kind: "prose", markdown }]));
@@ -240,6 +320,18 @@ describe("[control:public-one-record] one text for two readers", () => {
       ),
     ).toThrow(message);
   });
+
+  test.each(LINE_FIELDS)(
+    "a source mark in %s needs a source of the same page",
+    (_name, documentWith) => {
+      expect(() => readDocument(documentWith("Fact [N1]"))).toThrow(
+        "No source has the mark N1",
+      );
+      expect(
+        JSON.stringify(readDocument(withSource(documentWith("Fact [N1]")))),
+      ).toContain('{"kind":"citation","mark":"N1"}');
+    },
+  );
 
   test("a record refuses a block that follows the changelog with no section of its own", () => {
     const [changelog] = SAMPLE_RECORD.blocks.filter(

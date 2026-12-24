@@ -1,8 +1,7 @@
-import type { Change } from "../../content/public-document";
 import { pullRequestUrl } from "../../lib/public-page/page-markdown";
-import type { DaySection } from "../../lib/public-page/read";
+import type { DaySection, ReadChange } from "../../lib/public-page/read";
 import { CORD_STRANDS } from "../docs/cord-strands";
-import { Line } from "../rich-prose";
+import { InlineText } from "../rich-prose";
 import { BrassSocket, CordPlug } from "./cord-parts";
 
 const CORD_ENTRY = "M-140 96C-60 88 22 96 22 236";
@@ -27,24 +26,24 @@ export function DateCord() {
 function ChangeEntry({
   change: { id, title, label, text, points, pullRequest },
 }: {
-  readonly change: Change;
+  readonly change: ReadChange;
 }) {
   return (
     <article id={id} className="release-entry">
       <h3>
         <a href={`#${id}`}>
-          <Line markdown={title} />
+          <InlineText nodes={title} />
         </a>
       </h3>
       <div className="release-text">
         <p>
-          <Line markdown={text} />
+          <InlineText nodes={text} />
         </p>
-        {points === undefined ? null : (
+        {points.length === 0 ? null : (
           <ul className="docs-list list-disc">
-            {points.map((point) => (
-              <li key={point}>
-                <Line markdown={point} />
+            {points.map((point, index) => (
+              <li key={index}>
+                <InlineText nodes={point} />
               </li>
             ))}
           </ul>

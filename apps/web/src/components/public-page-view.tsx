@@ -2,8 +2,6 @@ import type { ReactNode } from "react";
 import type {
   PublicDocument,
   ReferenceEntry,
-  Row,
-  Source,
 } from "../content/public-document";
 import { NOTES_AUTHOR } from "../content/updates";
 import { longDate, pageDate } from "../lib/public-page/dates";
@@ -16,12 +14,13 @@ import {
 import { pageEntries, type PageEntry } from "../lib/public-page/page-entry";
 import { readingMinutes } from "../lib/public-page/page-markdown";
 import {
-  headingId,
   readDocument,
   SHORT_ANSWER,
   sourceId,
   type Part,
   type ReadDocument,
+  type ReadRow,
+  type ReadSource,
 } from "../lib/public-page/read";
 import { AGENT_CORDS, AgentTile } from "./docs/agent-tile";
 import { DocsCode } from "./docs/docs-code";
@@ -33,24 +32,24 @@ import { ChangeDay, DateCord } from "./page-frame/date-rail";
 import { NoteCord } from "./page-frame/note-cord";
 import { PageFrame, type PageFrameProps } from "./page-frame/page-frame";
 import { RecipePanels } from "./recipe-panels";
-import { Line, RichProse } from "./rich-prose";
+import { InlineText, RichProse } from "./rich-prose";
 
 const LONG_TITLE_CHARACTERS = 40;
 
-function Rows({ rows }: { readonly rows: readonly Row[] }) {
+function Rows({ rows }: { readonly rows: readonly ReadRow[] }) {
   return (
     <dl className="page-rows">
-      {rows.map(({ term, detail, facts = [] }) => (
-        <div key={term}>
+      {rows.map(({ term, detail, facts }, index) => (
+        <div key={index}>
           <dt className="font-semibold">
-            <Line markdown={term} />
+            <InlineText nodes={term} />
           </dt>
           <dd>
-            <Line markdown={detail} />
+            <InlineText nodes={detail} />
           </dd>
-          {facts.map((fact) => (
-            <dd key={fact} className="text-sm text-ink-muted">
-              <Line markdown={fact} />
+          {facts.map((fact, factIndex) => (
+            <dd key={factIndex} className="text-sm text-ink-muted">
+              <InlineText nodes={fact} />
             </dd>
           ))}
         </div>
@@ -116,19 +115,19 @@ function Steps({ agent, steps }: Extract<Part, { readonly kind: "steps" }>) {
         <AgentTile slug={agent} className="docs-step-start" />
       </div>
       <ol>
-        {steps.map(({ title, body, codeSample }, index) => (
-          <li key={title} className="docs-step">
+        {steps.map(({ id, heading, body, codeSample }, index) => (
+          <li key={id} className="docs-step">
             {index === steps.length - 1 ? null : <StepCord />}
             <span className="docs-socket">
               <span className="sr-only">Step </span>
               {index + 1}
             </span>
             <div className="min-w-0 pt-2">
-              <h3 id={headingId(title)} className="mb-1.5">
-                {title}
+              <h3 id={id} className="mb-1.5">
+                <InlineText nodes={heading} />
               </h3>
               <p className="mb-0">
-                <Line markdown={body} />
+                <InlineText nodes={body} />
               </p>
               {codeSample === undefined ? null : (
                 <DocsCode
@@ -144,12 +143,12 @@ function Steps({ agent, steps }: Extract<Part, { readonly kind: "steps" }>) {
   );
 }
 
-function Sources({ sources }: { readonly sources: readonly Source[] }) {
+function Sources({ sources }: { readonly sources: readonly ReadSource[] }) {
   return (
     <ul className="docs-list">
       {sources.map(({ mark, text }) => (
         <li key={mark} id={sourceId(mark)}>
-          [{mark}] <Line markdown={text} />
+          [{mark}] <InlineText nodes={text} />
         </li>
       ))}
     </ul>
@@ -300,7 +299,10 @@ function titleStepOf(title: string): PageFrameProps["titleStep"] {
   return title.length > LONG_TITLE_CHARACTERS ? "long" : "display";
 }
 
-function factsOf(page: PublicPage): readonly ReactNode[] {
+function factsOf(
+  page: PublicPage,
+  { facts }: ReadDocument,
+): readonly ReactNode[] {
   const { document, updated } = page;
   const { label, date } = pageDate(document, updated);
   const day = <time dateTime={date}>{longDate(date)}</time>;
@@ -314,7 +316,7 @@ function factsOf(page: PublicPage): readonly ReactNode[] {
     <>
       {label}: {day}
     </>,
-    ...(document.facts ?? []),
+    ...facts.map((fact) => <InlineText nodes={fact} />),
   ];
 }
 
@@ -335,17 +337,16 @@ function contentsOf({
 
 export function PublicPageView(page: PublicPage) {
   const { path, document } = page;
-  const { family, title, lead } = document;
+  const { family, title } = document;
+  const read = readDocument(document);
   return (
     <PageFrame
       crumbs={crumbsOf(path)}
       title={title}
       titleStep={titleStepOf(title)}
-      lead={lead === undefined ? undefined : <Line markdown={lead} />}
-      facts={factsOf(page)}
-      contents={
-        family === "changelog" ? [] : contentsOf(readDocument(document))
-      }
+      lead={read.lead === null ? undefined : <InlineText nodes={read.lead} />}
+      facts={factsOf(page, read)}
+      contents={family === "changelog" ? [] : contentsOf(read)}
       next={family === "post" ? noteAfter(path) : undefined}
       closing={family !== "legal"}
     >
