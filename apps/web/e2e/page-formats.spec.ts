@@ -10,19 +10,22 @@ const ADDRESSES = [
 ] as const;
 
 for (const [address, status] of ADDRESSES)
-  test(`[control:public-accept] the built site answers ${status} for ${address} in both formats`, async ({
+  test(`[control:public-accept] the built site answers ${status} for ${address} in both formats, for GET and for HEAD`, async ({
     request,
   }) => {
-    for (const format of ["text/html", "text/markdown"]) {
-      const answer = await request.get(address, {
-        headers: { accept: format },
-        timeout: 10_000,
-      });
-      expect([answer.status(), answer.headers()["content-type"]]).toEqual([
-        status,
-        `${format}; charset=utf-8`,
-      ]);
-    }
+    for (const method of ["GET", "HEAD"])
+      for (const format of ["text/html", "text/markdown"]) {
+        const answer = await request.fetch(address, {
+          method,
+          headers: { accept: format },
+          timeout: 10_000,
+        });
+        expect([
+          method,
+          answer.status(),
+          answer.headers()["content-type"],
+        ]).toEqual([method, status, `${format}; charset=utf-8`]);
+      }
   });
 
 test("[control:public-accept] each page of the sitemap answers 200 as HTML and as Markdown", async ({

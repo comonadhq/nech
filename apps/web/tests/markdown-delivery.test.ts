@@ -66,15 +66,19 @@ async function copyAt(internal: string): Promise<Response> {
   return missing.GET();
 }
 
+type Method = "GET" | "HEAD";
+
 async function targetOf(
   address: string,
   accept: string | null,
+  method: Method,
 ): Promise<string> {
   const seen = isSeenByProxy(address, accept)
     ? pathnameOf(
         getRewrittenUrl(
           proxy(
             new NextRequest(`${SITE}${address}`, {
+              method,
               headers: headersOf(accept),
             }),
           ),
@@ -88,8 +92,12 @@ async function targetOf(
   );
 }
 
-async function answerOf(address: string, accept: string | null) {
-  const target = await targetOf(address, accept);
+async function answerOf(
+  address: string,
+  accept: string | null,
+  method: Method = "GET",
+) {
+  const target = await targetOf(address, accept, method);
   if (!target.startsWith("/md")) return { format: "page", target } as const;
   const response = await copyAt(target);
   return {
@@ -151,10 +159,11 @@ const ACCEPT_HEADERS = [
 
 describe("[control:public-accept] one address in two formats", () => {
   test.each(ACCEPT_HEADERS)(
-    "[control:public-accept] Accept %p gets the %s",
+    "[control:public-accept] Accept %p gets the %s, for GET and for HEAD",
     async (accept, format) => {
-      expect((await answerOf("/terms", accept)).format).toBe(format);
-      expect((await answerOf("/", accept)).format).toBe(format);
+      for (const address of ["/terms", "/"])
+        for (const method of ["GET", "HEAD"] as const)
+          expect((await answerOf(address, accept, method)).format).toBe(format);
     },
   );
 
