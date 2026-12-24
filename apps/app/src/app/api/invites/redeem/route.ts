@@ -55,7 +55,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return jsonError(
       404,
       "INVITE_UNAVAILABLE",
-      "workspace invite is unavailable",
+      "This browser no longer has the invite of this page, so Nech joined nothing. Open the invite link again.",
+      INVITE_RESPONSE_HEADERS,
+    );
+  }
+
+  if (bodyToken === undefined && body.pendingFingerprint === undefined) {
+    return jsonError(
+      428,
+      "INVALID_INPUT",
+      "Nech changed after you opened this page, so it joined nothing. Load the page again, and then select Join workspace.",
       INVITE_RESPONSE_HEADERS,
     );
   }
@@ -72,10 +81,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             "A different tab opened a second invite, so Nech joined nothing. Load the page again to see that invite.",
         },
       },
-      {
-        status: body.pendingFingerprint === undefined ? 428 : 409,
-        headers: INVITE_RESPONSE_HEADERS,
-      },
+      { status: 409, headers: INVITE_RESPONSE_HEADERS },
     );
   }
 

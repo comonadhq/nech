@@ -89,6 +89,13 @@ test("[control:invite-shown] Join joins the Workspace that the page shows, also 
       },
     );
     expect(joinOfOldClient.status()).toBe(428);
+    expect(await joinOfOldClient.json()).toEqual({
+      error: {
+        code: "INVALID_INPUT",
+        message:
+          "Nech changed after you opened this page, so it joined nothing. Load the page again, and then select Join workspace.",
+      },
+    });
     const answer = boardTab.waitForResponse((response) =>
       response.url().endsWith("/api/invites/redeem"),
     );
@@ -114,12 +121,21 @@ test("[control:invite-shown] Join joins the Workspace that the page shows, also 
     await expect(
       boardTab.getByRole("heading", { name: "Join Other" }),
     ).toBeVisible();
+    const lateTab = await context.newPage();
+    await lateTab.goto("/invite/continue");
     const linkTab = await context.newPage();
     await linkTab.goto(boardInvite);
     await linkTab.getByRole("button", { name: "Join workspace" }).click();
     await expect(linkTab).toHaveURL(`${webOrigin}/w/${board.slug}`);
     await boardTab.getByRole("button", { name: "Join workspace" }).click();
     await expect(boardTab).toHaveURL(`${webOrigin}/w/${otherSlug}`);
+
+    await lateTab.getByRole("button", { name: "Join workspace" }).click();
+    await expect(
+      lateTab.getByText(
+        "This browser no longer has the invite of this page, so Nech joined nothing. Open the invite link again.",
+      ),
+    ).toBeVisible();
   } finally {
     await closeContext(context);
     await deleteSupabaseUser(guest);
