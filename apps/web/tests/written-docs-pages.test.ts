@@ -7,6 +7,7 @@ import { PUBLIC_PATHS } from "../src/content/registry";
 import { publicPage } from "../src/lib/public-page/page";
 import { mainText } from "./page-text";
 import { serverHtml } from "./server-html";
+import { siteRules } from "./site-styles";
 
 test("the company data for search engines has the support address, and no public page shows a personal one", async () => {
   const home = await serverHtml(createElement(Home));
@@ -37,3 +38,31 @@ test.each<[string, ComponentType]>([["the about page", About]])(
     expect(text).not.toContain("Grok connects with");
   },
 );
+
+const widestStyleOf = (selector: string, property: string) =>
+  siteRules
+    .filter((rule) => rule.selector === selector)
+    .map(({ context, declarations }) => ({
+      from: context.find((part) => part.startsWith("@media")),
+      value: declarations.get(property),
+    }))
+    .findLast(({ value }) => value !== undefined);
+
+test.each([
+  ["line", "border-bottom", ".docs-row"],
+  ["space", "padding-block", ".docs-row"],
+  ["columns", "grid-template-columns", ".docs-directory-plain > .docs-row"],
+])(
+  "a list of names has the same %s as a list of pages",
+  (_name, property, pageRow) => {
+    const style = widestStyleOf(pageRow, property);
+    expect(style).toBeDefined();
+    expect(widestStyleOf(".page-rows > div", property)).toEqual(style);
+  },
+);
+
+test("the facts of a page in a list add no space below its row", () => {
+  expect(
+    widestStyleOf(".docs-row-detail > .docs-facts", "margin-bottom"),
+  ).toEqual({ from: undefined, value: "0" });
+});

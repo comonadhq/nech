@@ -254,10 +254,26 @@
   }
 
   .page-rows {
-    display: grid;
-    gap: 1rem;
-    max-width: var(--page-measure);
+    max-width: var(--page-wide);
     margin-bottom: 1rem;
+    border-top: 1px solid var(--nech-color-edge);
+  }
+
+  .page-rows > div {
+    display: grid;
+    gap: 0.25rem 1.25rem;
+    padding-block: 1.125rem;
+    border-bottom: 1px solid var(--nech-color-edge);
+  }
+
+  .page-rows dt code {
+    font-size: 0.9375rem;
+    font-weight: 500;
+  }
+
+  .docs-row-detail > .docs-facts {
+    column-gap: 1rem;
+    margin-bottom: 0;
   }
 
   .note-cord {
@@ -668,6 +684,14 @@
   }
 
   @media (min-width: 48rem) {
+    .page-rows > div {
+      grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
+    }
+
+    .page-rows dd {
+      grid-column: 2;
+    }
+
     .page-bar {
       grid-template-columns: minmax(0, 1fr) auto;
       align-items: center;
