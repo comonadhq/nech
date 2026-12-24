@@ -146,6 +146,9 @@ const NO_CONTEXT: Context = { marks: new Set(), headingIds: {} };
 const CODE_OR_TEXT = /\\[\s\S]|(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|`+|[^`\\]+/g;
 const BARE_TAG = /<[a-z/!?]/i;
 const WEB_ADDRESS = /https?:\/\/[^\s)\]]+/gi;
+const SOURCE_MARK = /^[A-Z]\d+$/;
+const BRACKET_WITH_MARK = /\[[A-Z]\d+\]/;
+const BRACKET_WITH_MARKS = /\[[A-Z]\d+(?:[,; ]+[A-Z]\d+)+\]/;
 const MARK_OR_EMAIL =
   /\[([A-Z]\d+)\]|([\w.+-]+@(?:[a-z][\w-]*\.)+[a-z]{2,})(?![\w-]|[:/.]\w)/g;
 
@@ -196,6 +199,8 @@ function linkTarget(href: string): LinkTarget {
 function readText(text: string, { marks }: Context): readonly Inline[] {
   if (text.includes("]("))
     throw new Error(`The parser refused the address of a link: ${text}`);
+  if (BRACKET_WITH_MARKS.test(text))
+    throw new Error(`Write each source mark in its own bracket: ${text}`);
   const nodes: Inline[] = [];
   let read = 0;
   const readUpTo = (end: number) => {
@@ -239,6 +244,10 @@ function readInlines(
           },
         ];
       case "external_link":
+        if (BRACKET_WITH_MARK.test(plainText(inline.children)))
+          throw new Error(
+            `Write the source mark after the link: ${plainText(inline.children)}`,
+          );
         return [
           inline.bare === true
             ? {
@@ -380,10 +389,13 @@ function readPart(
     case "sources":
       return {
         kind: "sources",
-        sources: block.sources.map(({ mark, text }) => ({
-          mark,
-          text: line(text),
-        })),
+        sources: block.sources.map(({ mark, text }) => {
+          if (!SOURCE_MARK.test(mark))
+            throw new Error(
+              `Write the mark ${mark} as one capital letter and a number`,
+            );
+          return { mark, text: line(text) };
+        }),
       };
     case "code":
     case "recipes":

@@ -380,6 +380,25 @@ The schema of the \`200\` response is long. Read it in the [OpenAPI file](https:
     ).toThrow(message);
   });
 
+  test.each([
+    [
+      "in the label of a link",
+      "[Fact [N1]](https://example.com/a)",
+      "after the link",
+    ],
+    ["in a bracket with another mark", "Fact [N1, N1].", "in its own bracket"],
+  ])("a record refuses a source mark %s", (_name, line, message) => {
+    const document = withSource(recordOf([{ kind: "prose", markdown: line }]));
+    expect(() => readDocument(document)).toThrow(message);
+  });
+
+  test("a record refuses a source whose mark no text can name", () => {
+    const sources = [{ mark: "n1", text: "A page" }];
+    expect(() =>
+      readDocument(recordOf([{ kind: "sources", sources }])),
+    ).toThrow("Write the mark n1 as one capital letter and a number");
+  });
+
   test.each<[string, PublicDocument["blocks"], string]>([
     [
       "two lists that show the same first note of a topic",
