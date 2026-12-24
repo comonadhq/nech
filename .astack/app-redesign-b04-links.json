@@ -21,7 +21,8 @@
         "b04-e2e-open-unread",
         "b04-e2e-open-newest",
         "b04-e2e-return",
-        "b04-e2e-seek-again"
+        "b04-e2e-seek-again",
+        "b04-e2e-return-early"
       ]
     },
     {
@@ -40,7 +41,12 @@
     },
     {
       "criterion": "FEED-STILL-01",
-      "controls": ["b04-history-floor", "b04-e2e-still", "b04-history-events"]
+      "controls": [
+        "b04-history-floor",
+        "b04-e2e-still",
+        "b04-history-events",
+        "b04-e2e-release"
+      ]
     },
     {
       "criterion": "COMPOSER-KEY-01",
