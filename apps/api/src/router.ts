@@ -112,6 +112,7 @@ import {
   joinChannelContract,
   leaveConversationContract,
   listArtefactsContract,
+  listConnectionApprovalsContract,
   listConnectionCredentialsContract,
   listConnectionsContract,
   listDeliveriesContract,
@@ -1699,6 +1700,31 @@ export function createAppRouter() {
                 signal: ctx.signal,
               },
             ),
+          ),
+        ),
+
+      listApprovals: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "GET",
+            path: "/v1/connection-approvals",
+            status: 200,
+          },
+          description:
+            "List the newest approval that the caller gave each OAuth client on active MCP Connections of agents and services that the caller owns",
+          contract: {
+            inputJsonSchema: listConnectionApprovalsContract.inputJsonSchema,
+            outputJsonSchema: listConnectionApprovalsContract.outputJsonSchema,
+          },
+        })
+        .input(listConnectionApprovalsContract.inputStandardSchema)
+        .output(listConnectionApprovalsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListConnectionApprovals(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
           ),
         ),
 

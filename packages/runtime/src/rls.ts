@@ -215,6 +215,7 @@ import {
   leaveConversationInTx,
   listArtefactsInTx,
   listChannelInstructionsInTx,
+  listConnectionApprovalsInTx,
   listConnectionCredentialsInTx,
   listConversationMessagesInTx,
   listCorrelatedMessagesInTx,
@@ -1436,6 +1437,12 @@ function createConnectionAdminScope(
       runDbCall(
         () =>
           listConnectionCredentialsInTx(rlsTx, principal, command.connectionId),
+        mapConnectionAdminFailure,
+      ),
+
+    listConnectionApprovals: () =>
+      runDbCall(
+        () => listConnectionApprovalsInTx(rlsTx, principal),
         mapConnectionAdminFailure,
       ),
 

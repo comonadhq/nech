@@ -228,6 +228,7 @@ import {
   type KnowledgeOperationFailure,
   type LeaveConversationResponse,
   type ListArtefactsResponse,
+  type ListConnectionApprovalsResponse,
   type ListConnectionCredentialsResponse,
   type ListConnectionsResponse,
   type ListDeliveriesResponse,
@@ -454,6 +455,7 @@ import {
   encodeCancelKnowledgeRequest,
   encodeChannelInstructions,
   encodeClaimRequest,
+  encodeConnectionApprovalsList,
   encodeConnectionCredentialsList,
   encodeConnectionsList,
   encodeConversationMembership,
@@ -531,6 +533,7 @@ import {
   oversightListRevisionsContract,
   oversightListThreadContract,
   oversightSearchMessagesContract,
+  listConnectionApprovalsContract,
   listConnectionsContract,
   listWorkspaceInvitesContract,
 } from "./contracts";
@@ -1724,6 +1727,13 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     options?: RunInvocationOptions,
   ) => Promise<
     Result<ListConnectionCredentialsResponse, ConnectionAdminDomainFailure>
+  >;
+  readonly runListConnectionApprovals: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<ListConnectionApprovalsResponse, ConnectionAdminDomainFailure>
   >;
   readonly runRotateCredential: (
     principal: ParticipantPrincipal,
@@ -3711,6 +3721,28 @@ export function createProcessRuntime(
         principal,
         program,
         "credential listing interrupted or failed",
+        options,
+      );
+    },
+
+    runListConnectionApprovals: (principal, rawInput, options) => {
+      const program = listConnectionApprovalsContract
+        .decodeInput(rawInput)
+        .pipe(
+          Effect.flatMap(() =>
+            Effect.gen(function* () {
+              const connections = yield* ConnectionService;
+              const observedAt = new Date();
+              const approvals = yield* connections.listConnectionApprovals();
+              return { approvals, observedAt };
+            }),
+          ),
+          Effect.flatMap(encodeConnectionApprovalsList),
+        );
+      return runTenant(
+        principal,
+        program,
+        "client approval listing interrupted or failed",
         options,
       );
     },

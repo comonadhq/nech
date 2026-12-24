@@ -109,6 +109,7 @@ function makeStubScope(
     revokeConnection: unexpected,
     issueCredential: unexpected,
     listConnectionCredentials: unexpected,
+    listConnectionApprovals: unexpected,
     rotateCredential: unexpected,
     revokeCredential: unexpected,
     setSigningSecret: unexpected,

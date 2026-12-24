@@ -10,6 +10,7 @@ import {
   type Conflict,
   type ContactWebhookManagedByContact,
   type SetPayloadModeCommand,
+  type ConnectionApprovalSnapshot,
   type ConnectionSummarySnapshot,
   type ConnectionUnavailable,
   type CreateConnectionCommand,
@@ -172,6 +173,10 @@ export interface ConnectionAdminScope {
     readonly CredentialSummarySnapshot[],
     ConnectionScopeFailure
   >;
+  readonly listConnectionApprovals: () => Effect.Effect<
+    readonly ConnectionApprovalSnapshot[],
+    ConnectionScopeFailure
+  >;
   readonly rotateCredential: (
     command: RotateCredentialCommand,
   ) => Effect.Effect<RotatedCredentialSnapshot, ConnectionScopeFailure>;
@@ -262,6 +267,11 @@ export interface ConnectionServiceShape {
     command: ListConnectionCredentialsCommand,
   ) => Effect.Effect<
     readonly CredentialSummarySnapshot[],
+    Unauthenticated | ConnectionScopeFailure,
+    ParticipantInvocation
+  >;
+  readonly listConnectionApprovals: () => Effect.Effect<
+    readonly ConnectionApprovalSnapshot[],
     Unauthenticated | ConnectionScopeFailure,
     ParticipantInvocation
   >;
@@ -451,6 +461,8 @@ export const ConnectionServiceLive: Layer.Layer<
         runTx((scope) => scope.issueCredential(command)),
       listConnectionCredentials: (command) =>
         runTx((scope) => scope.listConnectionCredentials(command)),
+      listConnectionApprovals: () =>
+        runTx((scope) => scope.listConnectionApprovals()),
       rotateCredential: (command) =>
         runTx((scope) => scope.rotateCredential(command)),
       revokeCredential: (command) =>
