@@ -1,13 +1,13 @@
 ---
 plan: app-redesign
 tier: programme
-status: draft
+status: active
 home: repo
 tracker: none
-delegate: off
+delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: none
+execute: B01/S1
 reviewed: 2026-12-24
 terms: [Workspace, Participant, Connection, Conversation, Channel, Message, Thread, Request, Handoff, Approval, Knowledge Request, Memory Record, Artefact, Agent Owner, UI SDK Gate]
 ---
@@ -24,7 +24,7 @@ Four milestones let each part ship alone while the old URLs continue to work.
 
 Goal. A person invites somebody with their AI, talks to both in one chat, and sees at home what their own AI did and needs.
 Decision. Does the app change from 14 feature views to Home, chats, People and AI, Library and Settings?
-Done when. The sidebar has 12 fixed controls or fewer (26 today), and zero pages show a create form first (4 today).
+Done when. The sidebar has 14 fixed controls or fewer (26 today), and zero pages show a create form first (4 today).
 
 ## Scope
 

@@ -400,7 +400,7 @@ Each interactive part comes from UI SDK through `@nech/ui`, as [ADR 0027](../../
 
 | Measure                                                  | Today                                      | Goal           |
 | -------------------------------------------------------- | ------------------------------------------ | -------------- |
-| Fixed controls in the sidebar for an owner with an agent | 26                                         | 12 or fewer    |
+| Fixed controls in the sidebar for an owner with an agent | 26                                         | 14 or fewer    |
 | Height of the empty composer area                        | 190 px                                     | 100 px or less |
 | Pages with a create form above the work                  | 4                                          | 0              |
 | Buttons in the Channel header                            | 7                                          | 3 or fewer     |
