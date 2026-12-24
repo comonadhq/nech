@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@nech/ui";
+import { Alert, Button } from "@nech/ui";
 import { RotateCcw, Trash2 } from "lucide-react";
 import type * as React from "react";
 import type { OutboxEntry } from "../../lib/outbox";
@@ -32,16 +32,18 @@ export function UnsentMessage({
         <p className="whitespace-pre-wrap break-words text-sm text-ink">
           {submission.text}
         </p>
-        <p
-          aria-live="polite"
-          className={
-            isFailed
-              ? "mt-1 text-xs font-medium text-danger"
-              : "mt-1 text-xs text-ink-muted"
-          }
-        >
-          {isFailed ? `Not sent. ${status.reason}` : "Sending..."}
-        </p>
+        {isFailed ? (
+          <Alert
+            tone="danger"
+            className="mt-1 border-0 bg-transparent p-0 text-xs font-medium"
+          >
+            Not sent. {status.reason}
+          </Alert>
+        ) : (
+          <p aria-live="polite" className="mt-1 text-xs text-ink-muted">
+            Sending...
+          </p>
+        )}
         {isFailed ? (
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Button type="button" size="sm" onClick={onRetry}>
