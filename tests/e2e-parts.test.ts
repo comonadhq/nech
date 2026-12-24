@@ -100,4 +100,35 @@ describe("the parts of the browser suite", () => {
       "unknown part app-3, use app-1, app-2 or website",
     );
   });
+
+  test("[control:ci-database-ports] each CI job that starts a database first keeps its ports from outgoing connections", () => {
+    const workflow = readFileSync(
+      join(REPO_ROOT, ".github", "workflows", "check.yml"),
+      "utf8",
+    );
+    const reserve = "sudo sysctl -w net.ipv4.ip_local_reserved_ports=";
+    const databaseJobs = workflow
+      .split(/\n(?= {2}[a-z][\w-]*:\n)/)
+      .filter((job) => job.includes("bun run supabase:start"));
+    expect(databaseJobs.length).toBeGreaterThan(1);
+    const databasePorts = [
+      ...readFileSync(
+        join(REPO_ROOT, "packages", "supabase", "supabase", "config.toml"),
+        "utf8",
+      ).matchAll(/^\w*port = (\d+)$/gm),
+    ].map((match) => Number(match[1]));
+    expect(databasePorts.length).toBeGreaterThan(5);
+    for (const job of databaseJobs) {
+      expect(job.indexOf(reserve)).toBeGreaterThan(-1);
+      expect(job.indexOf(reserve)).toBeLessThan(job.indexOf("uses:"));
+      const [first = NaN, last = NaN] = (
+        /ip_local_reserved_ports=(\d+-\d+)\n/.exec(job)?.[1] ?? ""
+      )
+        .split("-")
+        .map(Number);
+      expect(
+        databasePorts.filter((port) => !(port >= first && port <= last)),
+      ).toEqual([]);
+    }
+  });
 });

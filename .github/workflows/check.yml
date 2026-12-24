@@ -60,6 +60,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - name: Reserve the ports of local Supabase
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55329
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
         timeout-minutes: 3
@@ -86,6 +88,8 @@ jobs:
       matrix:
         part: [app-1, app-2, website]
     steps:
+      - name: Reserve the ports of local Supabase
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55329
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
         timeout-minutes: 3
