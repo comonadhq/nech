@@ -252,22 +252,6 @@ function toTitle(inlines: readonly RichInline[]): string {
     .trim();
 }
 
-function appendLine(
-  blocks: RichBlock[],
-  inlines: readonly RichInline[],
-  startsBlock: boolean,
-): void {
-  const last = blocks.at(-1);
-  if (startsBlock || last?.kind !== "paragraph") {
-    blocks.push({ kind: "paragraph", children: inlines });
-    return;
-  }
-  blocks[blocks.length - 1] = {
-    kind: "paragraph",
-    children: [...last.children, { kind: "text", text: "\n" }, ...inlines],
-  };
-}
-
 function findPullRequestInInlines(
   inlines: readonly RichInline[],
 ): AgentReportPullRequest | null {
@@ -312,12 +296,14 @@ export function readAgentReport(
   const facts: { label: string; blocks: RichBlock[] }[] = [];
   let title = "";
   let titleOpen = true;
+  let openParagraph: RichInline[] | null = null;
 
   for (const part of parts) {
     const current = facts.at(-1);
     const mayBeTitle = titleOpen;
     if (part.kind === "block") {
       titleOpen = false;
+      openParagraph = null;
       (current?.blocks ?? lead).push(part.block);
       continue;
     }
@@ -334,17 +320,28 @@ export function readAgentReport(
     titleOpen = false;
     if (label !== null) {
       const value = dropLabel(line, label);
+      openParagraph = value.length === 0 ? null : [...value];
       facts.push({
         label,
         blocks:
-          value.length === 0 ? [] : [{ kind: "paragraph", children: value }],
+          openParagraph === null
+            ? []
+            : [{ kind: "paragraph", children: openParagraph }],
       });
       continue;
     }
     const continuesFact =
       current !== undefined &&
       (!part.startsBlock || current.blocks.length === 0);
-    appendLine(continuesFact ? current.blocks : lead, line, part.startsBlock);
+    if (openParagraph === null || part.startsBlock) {
+      openParagraph = [...line];
+      (continuesFact ? current.blocks : lead).push({
+        kind: "paragraph",
+        children: openParagraph,
+      });
+    } else {
+      openParagraph.push({ kind: "text", text: "\n" }, ...line);
+    }
   }
 
   const nextAction =

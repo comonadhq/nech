@@ -174,4 +174,16 @@ describe("agent report reader", () => {
         expect(text).toContain(`[${tag}]`);
     }
   });
+
+  test("[control:b02-report-linear] reads a Message of the maximum size in linear time", () => {
+    const lines = "A\n".repeat(7_990);
+    const startedAt = performance.now();
+    const summary = summarize(
+      `[START] Big\n${lines}`,
+      ...Array.from({ length: 63 }, () => lines),
+      "Next action: stop",
+    );
+    expect(performance.now() - startedAt).toBeLessThan(8_000);
+    expect(summary).toMatchObject({ title: "Big", nextAction: "stop" });
+  }, 30_000);
 });
