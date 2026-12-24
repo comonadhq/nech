@@ -96,6 +96,16 @@ describe("The two sides of an AI to AI conversation", () => {
     ]);
   });
 
+  test("[control:b03-filtered-side] a filter on one of your AI does not make your other AI look foreign", () => {
+    const helper = member(CLAUDE, "Helper", { ownerParticipantId: ALICE });
+    expect(
+      formatOversightConversationLabel(
+        conversation({ members: [codex, helper] }),
+        people,
+      ),
+    ).toBe("Codex (your AI) and Helper (your AI)");
+  });
+
   test("[control:b03-side-left] a direct message keeps the name of a side that left, and a group counts the others", () => {
     const left = { ...claude, active: false };
     expect(

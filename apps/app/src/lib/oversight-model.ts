@@ -845,10 +845,14 @@ export function listConversationSides(
     conversation.kind === "dm" || active.length === 0
       ? conversation.members
       : active;
+  const isListed = (member: (typeof members)[number]) =>
+    conversation.ownedAgentParticipantIds.includes(member.participantId);
+  const viewerId = conversation.members.find(isListed)?.ownerParticipantId;
   const sides = members.map((member) => {
-    const isYourAi = conversation.ownedAgentParticipantIds.includes(
-      member.participantId,
-    );
+    const isYourAi =
+      isListed(member) ||
+      (member.ownerParticipantId !== null &&
+        member.ownerParticipantId === viewerId);
     return {
       participantId: member.participantId,
       name: member.displayName,
