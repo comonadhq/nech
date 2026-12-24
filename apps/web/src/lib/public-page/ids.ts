@@ -19,6 +19,16 @@ export function sourceId(mark: string): string {
   return `source-${mark.toLowerCase()}`;
 }
 
+const RECIPE = "recipe-";
+
+export function recipeId(group: string): string {
+  return `${RECIPE}${group}`;
+}
+
+export function isRecipeId(id: string): boolean {
+  return id.startsWith(RECIPE);
+}
+
 export function topicId(topic: string): string {
   return `topic-${headingId(topic)}`;
 }

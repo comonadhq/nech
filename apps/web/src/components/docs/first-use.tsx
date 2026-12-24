@@ -20,6 +20,7 @@ function ReportReady({ report }: { readonly report: (isReady: true) => void }) {
 export function onFirstUse<Props extends object>(
   load: () => Promise<(props: Props) => ReactNode>,
   Still: ComponentType<Props>,
+  ownsAddress: (id: string) => boolean = () => false,
 ) {
   let markUsed = () => {};
   const used = new Promise<void>((resolve) => {
@@ -45,11 +46,11 @@ export function onFirstUse<Props extends object>(
           pressed.current = null;
           throw error;
         });
-      const named = document.getElementById(location.hash.slice(1));
-      if (named && region.current?.contains(named)) {
-        pressed.current = named.querySelector("button");
-        void useControl();
-      }
+      const address = location.hash.slice(1);
+      const named = document.getElementById(address);
+      const isInside = region.current?.contains(named) === true;
+      if (isInside) pressed.current = named?.querySelector("button") ?? null;
+      if (isInside || ownsAddress(address)) void useControl();
       const listening = new AbortController();
       const onUse = (event: Event) => {
         const { type, target } = event;

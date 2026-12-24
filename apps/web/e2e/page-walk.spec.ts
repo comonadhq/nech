@@ -39,9 +39,7 @@ const readShape = (page: Page) =>
       repeatedIds: ids.filter((id, index) => ids.indexOf(id) !== index),
       headingsWithNoAddress: [...headings]
         .filter(
-          (heading) =>
-            heading.id === "" &&
-            !heading.closest('article[id], [role="tabpanel"]'),
+          (heading) => heading.id === "" && !heading.closest("article[id]"),
         )
         .map(({ textContent }) => textContent),
     };

@@ -155,6 +155,23 @@ test.describe("[control:docs-scripts]", () => {
     expect(height).toBeLessThan(2 * 720);
   });
 
+  for (const [address, tab] of [
+    ["#recipe-rest", "REST API"],
+    ["#recipe-webhook", "Standard Webhooks"],
+    ["#recipe-cli", "@nech/cli"],
+  ] as const)
+    test(`the address ${address} opens the recipe ${tab} at its heading`, async ({
+      page,
+    }) => {
+      await page.goto(`/docs/agents/custom${address}`);
+      const heading = page.locator(address);
+      await expect(heading).toHaveText(tab);
+      await expect(heading).toBeInViewport();
+      await expect(
+        page.getByRole("tab", { name: tab, exact: true }),
+      ).toHaveAttribute("aria-selected", "true");
+    });
+
   test("one press opens a row once, also when it comes while the page gets ready", async ({
     page,
   }) => {

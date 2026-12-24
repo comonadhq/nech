@@ -1,12 +1,13 @@
 "use client";
 
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@nech/ui";
-import { useReducer } from "react";
+import { useEffect, useReducer, useSyncExternalStore } from "react";
 import {
   recipeSamples,
   SELF_MADE_RECIPE_GROUPS,
   type SelfMadeRecipeGroup,
 } from "../../lib/agent-guides";
+import { recipeId } from "../../lib/public-page/ids";
 import { CopyCode } from "./copy-code";
 import { RecipeIntro } from "./recipe-intro";
 
@@ -55,14 +56,33 @@ function RecipePanel({
   );
 }
 
+const neverChanges = () => () => {};
+
+function useRecipeInAddress(): string | undefined {
+  const address = useSyncExternalStore(
+    neverChanges,
+    () => location.hash,
+    () => "",
+  );
+  return SELF_MADE_RECIPE_GROUPS.find(
+    ({ id }) => address === `#${recipeId(id)}`,
+  )?.id;
+}
+
 export function RecipeTabs() {
+  const named = useRecipeInAddress();
   const [tabChanges, countTabChange] = useReducer(
     (count: number) => count + 1,
     0,
   );
+  useEffect(() => {
+    if (named !== undefined)
+      document.getElementById(recipeId(named))?.scrollIntoView();
+  }, [named]);
   return (
     <Tabs
-      defaultValue="rest"
+      key={named}
+      defaultValue={named ?? "rest"}
       onValueChange={countTabChange}
       data-testid="self-made-transport-tabs"
     >

@@ -1,7 +1,9 @@
 import type { SelfMadeRecipeGroup } from "../../lib/agent-guides";
+import { recipeId } from "../../lib/public-page/ids";
 import { GuideText } from "./guide-text";
 
 export function RecipeIntro({
+  id,
   title,
   summary,
   endpointSummary,
@@ -9,7 +11,7 @@ export function RecipeIntro({
 }: SelfMadeRecipeGroup) {
   return (
     <>
-      <h3>{title}</h3>
+      <h3 id={recipeId(id)}>{title}</h3>
       <p className="mt-1.5">
         <GuideText text={summary} />
       </p>

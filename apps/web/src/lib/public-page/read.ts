@@ -16,9 +16,9 @@ import type {
   IsoDate,
   PublicDocument,
 } from "../../content/public-document";
-import type { AgentGuideStep } from "../agent-guides";
+import { SELF_MADE_RECIPE_GROUPS, type AgentGuideStep } from "../agent-guides";
 import { longDate } from "./dates";
-import { FRAME_IDS, headingId, sourceId } from "./ids";
+import { FRAME_IDS, headingId, recipeId, sourceId } from "./ids";
 import { pageEntries, type PageEntry } from "./page-entry";
 
 export type LinkTarget =
@@ -440,9 +440,10 @@ function anchorsOf(part: Part): readonly string[] {
       return part.look === "tiles"
         ? []
         : part.entries.flatMap(({ id }) => (id === null ? [] : [id]));
+    case "recipes":
+      return SELF_MADE_RECIPE_GROUPS.map(({ id }) => recipeId(id));
     case "code":
     case "rows":
-    case "recipes":
       return [];
     default:
       return part satisfies never;
