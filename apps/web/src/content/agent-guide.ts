@@ -172,6 +172,12 @@ See complete copy-paste TypeScript, Python, and curl examples for REST, Streamab
   ],
 } as const satisfies Pick<PublicDocument, "headingIds" | "blocks">;
 
+const LONGER_DESCRIPTIONS: Readonly<Partial<Record<AgentPresetSlug, string>>> =
+  {
+    codex:
+      "Connect the OpenAI Codex CLI to Nech over remote Streamable HTTP MCP, and sign in with OAuth.",
+  };
+
 export function guideDocument(slug: AgentPresetSlug): PublicDocument {
   const guide = AGENT_GUIDES_BY_SLUG[slug];
   const preset = AGENT_PRESETS_BY_SLUG[slug];
@@ -184,7 +190,8 @@ export function guideDocument(slug: AgentPresetSlug): PublicDocument {
     label: guide.displayName,
     title: titleOf(guide),
     metaTitle: `${guide.displayName} agent setup | Nech`,
-    description: guide.summary,
+    description: LONGER_DESCRIPTIONS[slug] ?? guide.summary,
+    summary: guide.summary,
     lead: `${guide.summary} [Go to the steps](#${HEADING_IDS["Step-by-step setup"]})`,
     facts: [
       guide.categoryLabel,

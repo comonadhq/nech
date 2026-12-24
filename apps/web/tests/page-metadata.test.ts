@@ -5,6 +5,7 @@ import { PublicPageView } from "../src/components/public-page-view";
 import type { PublicPath } from "../src/content/public-paths";
 import { PUBLIC_PATHS } from "../src/content/registry";
 import { pageMetadata, publicPage } from "../src/lib/public-page/page";
+import { pageEntries } from "../src/lib/public-page/page-entry";
 import { pageText } from "./page-text";
 import { serverHtml } from "./server-html";
 
@@ -110,6 +111,23 @@ describe("[control:public-one-record] the data that a page gives to a search eng
 });
 
 describe("[control:public-one-record] the head of a page", () => {
+  test("each description has 70 to 160 characters", () => {
+    const outside = PUBLIC_PATHS.flatMap((path) => {
+      const { length = 0 } = pageMetadata(path).description ?? "";
+      return length < 70 || length > 160 ? [[path, length]] : [];
+    });
+    expect(outside).toEqual([]);
+  });
+
+  test("a list shows the summary of a guide and not its longer description for a search engine", () => {
+    const summary =
+      "Connect OpenAI Codex CLI via remote Streamable HTTP MCP with OAuth.";
+    expect(pageEntries(["/docs/agents/codex"])).toMatchObject([{ summary }]);
+    expect(pageMetadata("/docs/agents/codex").description).toBe(
+      "Connect the OpenAI Codex CLI to Nech over remote Streamable HTTP MCP, and sign in with OAuth.",
+    );
+  });
+
   test("a note is an article with its author and both dates, and another page is a part of the website", () => {
     expect(pageMetadata(NOTE).openGraph).toMatchObject({
       type: "article",
