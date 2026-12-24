@@ -52,26 +52,29 @@ describe("[control:public-one-record] one record fills the frame", () => {
   test.each([
     {
       path: "/terms",
-      Page: Terms,
+      page: createElement(Terms),
       crumbs: ["Home", "Terms of service"],
       closes: false,
     },
     {
       path: "/privacy",
-      Page: PrivacyNotice,
+      page: createElement(PrivacyNotice),
       crumbs: ["Home", "Privacy notice"],
       closes: false,
     },
     {
       path: "/docs/security",
-      Page: Security,
+      page: createElement(PublicPageView, {
+        ...publicPage("/docs/security"),
+        updated: "2026-12-23",
+      }),
       crumbs: ["Home", "Docs", "Security"],
       closes: true,
     },
   ] as const)(
     "$path shows its place, its date and each section of main in the contents list",
-    async ({ path, Page, crumbs, closes }) => {
-      expect(frameOf(await serverHtml(createElement(Page)))).toEqual({
+    async ({ path, page, crumbs, closes }) => {
+      expect(frameOf(await serverHtml(page))).toEqual({
         crumbs: [...crumbs],
         facts: ["Last updated: 23 December 2026"],
         contents: Object.entries(HEADINGS_ON_MAIN[path]).map(([id, title]) => [
@@ -194,13 +197,13 @@ describe("[control:public-one-record] one record fills the frame", () => {
   });
 
   test.each<[PublicPath, string, readonly string[]]>([
-    ["/docs/security", "display", ["Last updated: 23 December 2026"]],
+    ["/docs/security", "display", ["Last updated: 2 January 2027"]],
     ["/compare/slack", "long", ["Last checked: 23 December 2026"]],
     [
       "/docs/agents/claude",
       "display",
       [
-        "Last updated: 24 December 2026",
+        "Last updated: 2 January 2027",
         "Desktop apps",
         "Default: MCP",
         "OAuth 2.1 PKCE",
@@ -210,7 +213,10 @@ describe("[control:public-one-record] one record fills the frame", () => {
   ])(
     "%s has a title in the %s size, its own date and the facts of its record",
     async (path, step, facts) => {
-      const html = await viewHtml(publicPage(path));
+      const html = await viewHtml({
+        ...publicPage(path),
+        updated: "2027-01-02",
+      });
       expect([titleStep(html), frameOf(html).facts]).toEqual([
         step,
         [...facts],
