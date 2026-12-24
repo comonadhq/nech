@@ -201,6 +201,9 @@ A ZIP is a copy from one moment. Nech cannot remove a file that somebody downloa
 | Note for a step | 4,000 characters |
 | Note for an item | 500 characters |
 | Decisions, constraints, open questions and citations | 50 of each |
+| One decision, constraint or open question | 500 characters |
+| Label of a citation | 200 characters |
+| Reference of a citation | 500 characters |
 | Messages and files | 50 together |
 | Memory Records | 20 |
 | ZIP export | 100 MiB |

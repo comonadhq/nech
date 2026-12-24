@@ -24,10 +24,13 @@ import {
   MAX_ARTEFACT_TITLE_CODE_POINTS,
   MAX_ARTEFACT_UPLOAD_BYTES,
   MAX_EXPORT_BINARY_BYTES,
+  MAX_HANDOFF_CITATION_LABEL_CODE_POINTS,
+  MAX_HANDOFF_CITATION_REFERENCE_CODE_POINTS,
   MAX_HANDOFF_EXPECTED_RESULT_CODE_POINTS,
   MAX_HANDOFF_EXPORT_ATTEMPTS,
   MAX_HANDOFF_ITEMS,
   MAX_HANDOFF_ITEM_NOTE_CODE_POINTS,
+  MAX_HANDOFF_LIST_FIELD_CODE_POINTS,
   MAX_HANDOFF_LIST_FIELD_ITEMS,
   MAX_HANDOFF_MEMORIES,
   MAX_HANDOFF_NOTE_CODE_POINTS,
@@ -238,6 +241,18 @@ describe("the tables of the documents pages equal the product", () => {
         [
           "Decisions, constraints, open questions and citations",
           `${MAX_HANDOFF_LIST_FIELD_ITEMS} of each`,
+        ],
+        [
+          "One decision, constraint or open question",
+          characters(MAX_HANDOFF_LIST_FIELD_CODE_POINTS),
+        ],
+        [
+          "Label of a citation",
+          characters(MAX_HANDOFF_CITATION_LABEL_CODE_POINTS),
+        ],
+        [
+          "Reference of a citation",
+          characters(MAX_HANDOFF_CITATION_REFERENCE_CODE_POINTS),
         ],
         ["Messages and files", `${MAX_HANDOFF_ITEMS} together`],
         ["Memory Records", `${MAX_HANDOFF_MEMORIES}`],
