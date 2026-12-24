@@ -84,9 +84,9 @@ function fullEntry(entry: ReferenceEntry): string {
   ].join("\n\n");
 }
 
-function entryLine({ path, document, summary, facts }: PageEntry): string {
+function entryLine({ path, name, summary, facts }: PageEntry): string {
   return [
-    `- [${document.title}](${markdownAddress(path)}): ${summary}`,
+    `- [${name}](${markdownAddress(path)}): ${summary}`,
     ...(facts.length === 0 ? [] : [facts.join("; ")]),
   ].join("\n  ");
 }

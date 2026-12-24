@@ -87,10 +87,8 @@ function partTexts(part: Part): readonly string[] {
         lineTexts(term, detail, ...facts),
       );
     case "pages":
-      return part.entries.flatMap(({ document, summary, facts }) =>
-        part.look === "tiles"
-          ? [document.label]
-          : [document.title, summary, ...facts],
+      return part.entries.flatMap(({ document, name, summary, facts }) =>
+        part.look === "tiles" ? [document.label] : [name, summary, ...facts],
       );
     case "steps":
       return part.steps.flatMap(({ title, body, codeSample }) => [

@@ -215,7 +215,7 @@ describe("[control:public-one-record] one record fills the frame", () => {
     ["/compare/slack", "long", ["Last checked: 23 December 2026"]],
     [
       "/docs/agents/claude",
-      "display",
+      "long",
       [
         "Last updated: 2 January 2027",
         "Desktop apps",

@@ -66,13 +66,13 @@ function PageRows({ entries }: { readonly entries: readonly PageEntry[] }) {
         hasTiles ? "docs-directory" : "docs-directory docs-directory-plain"
       }
     >
-      {entries.map(({ path, document, summary, facts, id }) => (
+      {entries.map(({ path, document, name, summary, facts, id }) => (
         <li key={path} className="docs-row" {...(id === null ? {} : { id })}>
           {hasTiles && document.family === "guide" ? (
             <AgentTile slug={document.agent} className="size-11" />
           ) : null}
           <a href={path} className="docs-row-link">
-            {document.title}
+            {name}
           </a>
           <div className="docs-row-detail">
             <p>{summary}</p>

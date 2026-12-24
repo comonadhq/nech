@@ -8,7 +8,10 @@ export function guideDocument(slug: AgentPresetSlug): PublicDocument {
     family: "guide",
     agent: slug,
     label: guide.displayName,
-    title: guide.displayName,
+    title:
+      slug === "custom"
+        ? "Connect your own agent to Nech"
+        : `Connect ${guide.displayName} to Nech`,
     metaTitle: `${guide.displayName} agent setup | Nech`,
     description: guide.summary,
     lead: guide.summary,

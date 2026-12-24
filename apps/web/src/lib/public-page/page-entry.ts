@@ -8,6 +8,7 @@ import { headingId } from "./ids";
 export interface PageEntry {
   readonly path: PublicPath;
   readonly document: PublicDocument;
+  readonly name: string;
   readonly summary: string;
   readonly facts: readonly string[];
   readonly id: string | null;
@@ -52,6 +53,7 @@ export function pageEntries(
     return {
       path,
       document,
+      name: document.family === "guide" ? document.label : document.title,
       summary: document.summary ?? document.description,
       facts: factsOf(document),
       id: isFirstOfTopic ? `topic-${headingId(topic)}` : null,
