@@ -355,6 +355,30 @@ test("[control:b02-home-phone] on a phone a task opens over the list, and Back a
   expect(await page.evaluate(() => window.history.length)).toBe(entries);
 });
 
+test("[control:b02-home-back-at-once] Back returns to the filtered list when the browser writes addresses slowly", async ({
+  page,
+  board,
+}) => {
+  await seedTasks(board);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "GestureEvent", { value: class {} });
+  });
+  await board.alice.login(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openHome(page, board);
+  await choose(page, "Stage", "Review");
+  await row(page, "Make search fast").click();
+  await expect(page.getByTestId("report-title")).toBeFocused();
+  await page.goBack();
+  await expect(row(page, "Make search fast")).toBeFocused();
+  await expect(page).toHaveURL(`${webOrigin}/w/${board.slug}?stage=REVIEW`);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("report-title")).toBeFocused();
+  await page.goBack();
+  await expect(row(page, "Make search fast")).toBeFocused();
+  await expect(page).toHaveURL(`${webOrigin}/w/${board.slug}?stage=REVIEW`);
+});
+
 test("[control:b02-home-keyboard] J, K and Enter open a task, and the keys stay text in the reply field", async ({
   page,
   board,

@@ -8,7 +8,12 @@ import {
   SegmentedControlItem,
   useShortcut,
 } from "@nech/ui";
-import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
+import {
+  createSerializer,
+  parseAsString,
+  parseAsStringLiteral,
+  useQueryStates,
+} from "nuqs";
 import * as React from "react";
 import {
   groupReports,
@@ -30,6 +35,14 @@ import { useAgentReports } from "./use-agent-reports";
 
 const EVERY = "every";
 const MAX_SEARCHED_PAGES = 4;
+const HOME_PARAMS = {
+  whose: parseAsStringLiteral(["mine", "all"]).withDefault("mine"),
+  ai: parseAsString.withDefault(""),
+  in: parseAsString.withDefault(""),
+  stage: parseAsStringLiteral(WORKFLOW_STATUS_TAGS),
+  report: parseAsString.withDefault(""),
+};
+const serializeHome = createSerializer(HOME_PARAMS);
 
 function ReportSkeleton(): React.JSX.Element {
   return (
@@ -53,16 +66,9 @@ export function HomeClient({
   readonly view: WorkspaceShellView;
   readonly aiSetupLinks: AiSetupLinks;
 }): React.JSX.Element {
-  const [url, setUrl] = useQueryStates(
-    {
-      whose: parseAsStringLiteral(["mine", "all"]).withDefault("mine"),
-      ai: parseAsString.withDefault(""),
-      in: parseAsString.withDefault(""),
-      stage: parseAsStringLiteral(WORKFLOW_STATUS_TAGS),
-      report: parseAsString.withDefault(""),
-    },
-    { history: "replace" },
-  );
+  const [url, setUrl] = useQueryStates(HOME_PARAMS, {
+    history: "replace",
+  });
   const filters: ReportFilters = {
     whose: url.whose,
     ai: parseReportId(url.ai),
@@ -130,7 +136,7 @@ export function HomeClient({
 
   const listRef = React.useRef<HTMLDivElement>(null);
   const headingRef = React.useRef<HTMLHeadingElement>(null);
-  const ownHistoryEntry = React.useRef<Promise<unknown> | null>(null);
+  const hasOwnHistoryEntry = React.useRef(false);
   const isGoingBack = React.useRef(false);
   const keepsFocus = React.useRef(false);
   const lastOpenId = React.useRef(openId);
@@ -143,7 +149,7 @@ export function HomeClient({
       return;
     }
     if (openId === null) {
-      ownHistoryEntry.current = null;
+      hasOwnHistoryEntry.current = false;
       listRef.current
         ?.querySelector<HTMLElement>(
           `[data-report-row="${CSS.escape(closedId ?? "")}"]`,
@@ -157,25 +163,32 @@ export function HomeClient({
   function changeFilters(next: Parameters<typeof setUrl>[0]) {
     setHeld(null);
     keepsFocus.current = openId !== null;
-    ownHistoryEntry.current = null;
+    hasOwnHistoryEntry.current = false;
     void setUrl({ ...next, report: null });
   }
   function open(report: AgentReportDto) {
     setPinnedId(report.rootMessageId);
-    const written = setUrl(
-      { report: report.rootMessageId },
-      { history: openId === null ? "push" : "replace" },
-    );
-    if (openId === null) ownHistoryEntry.current = written;
+    const next = { ...url, report: report.rootMessageId };
+    if (openId !== null || hasOwnHistoryEntry.current) {
+      void setUrl(next);
+      return;
+    }
+    hasOwnHistoryEntry.current = true;
+    const listAddress = serializeHome(window.location.href, {
+      ...url,
+      report: null,
+    });
+    window.history.replaceState(null, "", listAddress);
+    window.history.pushState(null, "", serializeHome(listAddress, next));
+    queueMicrotask(() => void setUrl(next));
   }
   function close() {
     if (openId === null) return;
     setPinnedId(openId);
-    if (ownHistoryEntry.current !== null) {
-      const written = ownHistoryEntry.current;
-      ownHistoryEntry.current = null;
+    if (hasOwnHistoryEntry.current) {
+      hasOwnHistoryEntry.current = false;
       isGoingBack.current = true;
-      void written.then(() => window.history.back());
+      window.history.back();
     } else if (!isGoingBack.current) void setUrl({ report: null });
   }
   useShortcut("escape", close, { when: () => openId !== null });
