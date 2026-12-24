@@ -48,7 +48,7 @@ Done when. 9 functions refuse an owner or admin who is not the Agent Owner (0 to
 ## Domain and effects
 
 ```domain
-context Platform
+context Communication
 agg  AccessTarget @ packages/contracts/src/participant-access.ts: AccessTarget
 inv  AOA1 AccessTarget: only the Agent Owner gives access to an agent, and nobody gives access to an agent with no Agent Owner
 inv  AOA2 AccessTarget: each Agent Owner gives access to the own agent in each role, and each owner or admin gives access to a service

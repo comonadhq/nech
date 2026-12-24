@@ -101,7 +101,7 @@ test("[control:b18-allow-page-reuse] a second Allow of the same client keeps one
   await expect(page.getByTestId("oauth-new-ai")).toContainText("Claude Code 2");
 });
 
-test("[control:allow-page-permitted-only] a Workspace owner can select only their own AI, and reads who can allow a client after the AI gets a new owner", async ({
+test("[control:allow-page-permitted-journey] a Workspace owner can select only their own AI, and reads who can allow a client after the AI gets a new owner", async ({
   board,
   page,
 }) => {

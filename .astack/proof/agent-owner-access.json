@@ -1,0 +1,536 @@
+{
+  "version": 1,
+  "change": "agent-owner-access",
+  "base": "83d433c412baf21299f6b22b88add1430240740b",
+  "scope": [
+    {
+      "path": ".astack/agent-owner-access-links.json",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": ".astack/archive/app-redesign-b03.json",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": ".astack/proof/agent-owner-access.json",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b03.json",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "apps/api/tests/agent-access.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "apps/api/tests/agent-owner-consent.test.ts",
+      "obligation": "ACCESS-OWNER-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "apps/api/tests/connections.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "apps/api/tests/deliveries-inbox.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "apps/api/tests/oauth-mcp.test.ts",
+      "obligation": "ACCESS-OWNER-01"
+    },
+    {
+      "path": "apps/api/tests/requests.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "apps/api/tests/support/agent-access.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "apps/api/tests/webhooks.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "apps/app/e2e/b10-oauth-connections.spec.ts",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/e2e/b18-allow-page.spec.ts",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/e2e/b21-connections.spec.ts",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/e2e/connection-access.spec.ts",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/connections/page.tsx",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connection-credentials-card.tsx",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connection-destination-card.tsx",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connection-identity.tsx",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connection-secrets-card.tsx",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connections-admin-view.tsx",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connections-workspace-view.tsx",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/deliveries-tab-panel.tsx",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/member-connections-view.tsx",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/selected-connection-panel.tsx",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/lib/connection-access-model.ts",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/lib/oauth-workspaces.ts",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/tests/b03-agent-onboarding.test.ts",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/tests/b03-oversight-web.test.ts",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/tests/b18-allow-page.test.ts",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/tests/connection-access.test.ts",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/app/tests/shareable-webmcp-s2.test.ts",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "docs/adr/0008-encrypted-connection-secrets-and-pinned-egress.md",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "docs/adr/0009-leased-outbox-fencing-and-serialized-inbox-cursors.md",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "docs/adr/0010-mcp-oauth-pkce-and-admin-connections-ui.md",
+      "obligation": "ACCESS-OWNER-01"
+    },
+    {
+      "path": "docs/adr/0026-agent-oversight-ownership-and-member-mcp-oauth.md",
+      "obligation": "ACCESS-OWNER-01"
+    },
+    {
+      "path": "docs/adr/0028-member-multi-transport-agents-general-enrollment-and-oauth-callbacks.md",
+      "obligation": "ACCESS-OWNER-01"
+    },
+    {
+      "path": "docs/adr/0040-one-prompt-setup-and-identity-at-consent.md",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "docs/adr/0044-only-the-agent-owner-gives-access-to-an-ai.md",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "docs/plans/agent-owner-access.md",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "ACCESS-PAGES-01"
+    },
+    {
+      "path": "formal/AgentOwnerAccess.cfg",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "formal/AgentOwnerAccess.tla",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/contracts/src/participant-access.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/contracts/tests/participant-access.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/db/src/access-refusal.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/db/src/connections.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/db/src/delivery.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/db/src/oauth.ts",
+      "obligation": "ACCESS-OWNER-01"
+    },
+    {
+      "path": "packages/db/tests/b02-member-onboarding.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/db/tests/b08-connections.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/db/tests/b11-requests.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/db/tests/b14-knowledge.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/db/tests/b24-reseal-secrets.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/db/tests/participant-access.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/domain/src/member-onboarding.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/domain/src/oversight.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/domain/tests/b02-oversight.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/domain/tests/member-onboarding.test.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270101000100_agent_owner_access.sql",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99o_agent_owner_access.sql",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "ACCESS-REFUSED-01"
+    },
+    {
+      "path": "tooling/probe-providers.ts",
+      "obligation": "ACCESS-REFUSED-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/agent-owner-access.md",
+    "aggregate": {
+      "path": "packages/contracts/src/participant-access.ts",
+      "symbol": "AccessTarget"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Delivery",
+      "Held Wake",
+      "Agent Owner",
+      "Agent Oversight",
+      "External Contact",
+      "Audit Event"
+    ],
+    "invariants": [
+      {
+        "name": "Each stored access to an agent comes from its Agent Owner, and to a service from an owner or admin",
+        "modelRef": "OnlyTheRightfulPersonStores"
+      },
+      {
+        "name": "The Agent Owner of an agent and the manager of a service never get a refusal",
+        "modelRef": "TheRightfulPersonIsNeverRefused"
+      },
+      {
+        "name": "An owner or admin can always end the access of a Connection",
+        "modelRef": "AManagerCanEndAccess"
+      },
+      {
+        "name": "Each change of the Agent Owner has a record",
+        "modelRef": "EachOwnerChangeIsRecorded"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/agent-owner-access-links.json",
+      "criteria": [
+        "ACCESS-REFUSED-01",
+        "ACCESS-OWNER-01",
+        "ACCESS-SERVICE-01",
+        "ACCESS-NO-OWNER-01",
+        "ACCESS-REVOKE-01",
+        "ACCESS-AUDIT-01",
+        "ACCESS-PAGES-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0044-only-the-agent-owner-gives-access-to-an-ai.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0044-only-the-agent-owner-gives-access-to-an-ai.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0044-only-the-agent-owner-gives-access-to-an-ai.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0044-only-the-agent-owner-gives-access-to-an-ai.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0044-only-the-agent-owner-gives-access-to-an-ai.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0044-only-the-agent-owner-gives-access-to-an-ai.md",
+        "decision": "D6"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The nine functions, their locks and the kinds of Participant behind one question: can this person act as this Participant?",
+    "callersKnow": [
+      "may_act_as_participant answers from the caller, the role, the kind and the Agent Owner, and reads no table.",
+      "Each function locks the rows, asks the rule and only then writes.",
+      "canActAsParticipant gives the same answer to the pages, and the database decides."
+    ],
+    "deletionTest": "Without the rule function, nine functions, two checks before DNS and two pages each repeat the conditions, and one copy that differs opens the fault again.",
+    "alternatives": [
+      {
+        "name": "A trigger on each table",
+        "rejectedBecause": "A trigger raises an error, and the callers need a typed refusal."
+      },
+      {
+        "name": "The consent alone",
+        "rejectedBecause": "A token gives the same access."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/contracts/src/participant-access.ts",
+          "symbol": "canActAsParticipant"
+        },
+        "modelAction": "CheckRule"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/connections.ts",
+          "symbol": "issueCredentialInTx"
+        },
+        "modelAction": "StoreAccess"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/access-refusal.ts",
+          "symbol": "describeAccessRefusal"
+        },
+        "modelAction": "Refuse"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/connections.ts",
+          "symbol": "revokeConnectionInTx"
+        },
+        "modelAction": "RevokeAccess"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/oauth.ts",
+          "symbol": "issueOAuthAuthorizationCodeInTx"
+        },
+        "modelAction": "LockRows"
+      }
+    ],
+    "omitted": [
+      "The nine functions are one action, because each one uses the same lock, check and write order. The API controls call each function.",
+      "The pages are not in the model. An open page can show an old state, and the browser control proves that the server then refuses.",
+      "The transport, the state of a delivery and the scopes of a token have no effect on the rule."
+    ]
+  },
+  "model": {
+    "module": "formal/AgentOwnerAccess.tla",
+    "config": "formal/AgentOwnerAccess.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Three people with the roles owner, admin and member, one agent or service, one Connection, one call at a time and two changes of the Agent Owner."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "OnlyTheRightfulPersonStores",
+      "TheRightfulPersonIsNeverRefused",
+      "AManagerCanEndAccess",
+      "EachOwnerChangeIsRecorded"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/AgentOwnerAccess.tla",
+      "action": "CheckRule",
+      "original": "IF MayActAs(caller) THEN",
+      "replacement": "IF MayActAs(caller) \\/ caller \\in Managers THEN",
+      "defect": "N01: An owner or admin who gives access to the agent of a different person",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyTheRightfulPersonStores"
+      }
+    },
+    {
+      "file": "formal/AgentOwnerAccess.tla",
+      "action": "ChangeOwner",
+      "original": "/\\ caller = Nobody\n  /\\ person \\in Managers\n",
+      "replacement": "/\\ person \\in Managers\n",
+      "defect": "N02: A change of the Agent Owner between the check and the write",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyTheRightfulPersonStores"
+      }
+    },
+    {
+      "file": "formal/AgentOwnerAccess.tla",
+      "action": "CheckRule",
+      "original": "IF MayActAs(caller) THEN",
+      "replacement": "IF kind = \"agent\" /\\ MayActAs(caller) THEN",
+      "defect": "N03: A rule that is too strict and stops the manager of a service",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheRightfulPersonIsNeverRefused"
+      }
+    },
+    {
+      "file": "formal/AgentOwnerAccess.tla",
+      "action": "RevokeAccess",
+      "original": "person \\in Managers \\/ MayActAs(person)",
+      "replacement": "MayActAs(person)",
+      "defect": "N04: An admin who cannot end the access of a leaked token",
+      "expect": {
+        "kind": "invariant",
+        "name": "AManagerCanEndAccess"
+      }
+    },
+    {
+      "file": "formal/AgentOwnerAccess.tla",
+      "action": "ChangeOwner",
+      "original": "recorded' = recorded + 1",
+      "replacement": "recorded' = recorded",
+      "defect": "N05: A change of the Agent Owner with no record",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachOwnerChangeIsRecorded"
+      }
+    }
+  ],
+  "limits": [
+    "The model has no sign-in or token from before this change. They continue, and a second change handles them.",
+    "A change of the Agent Owner stays a right of an owner or admin. The model proves its record, and not its reason.",
+    "The model does not cover other ways to read a Conversation."
+  ]
+}
