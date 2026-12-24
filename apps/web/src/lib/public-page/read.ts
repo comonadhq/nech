@@ -18,6 +18,8 @@ import type {
 } from "../../content/public-document";
 import type { AgentGuideStep } from "../agent-guides";
 import { longDate } from "./dates";
+import { FRAME_IDS, headingId, sourceId } from "./ids";
+import { pageEntries, type PageEntry } from "./page-entry";
 
 export type LinkTarget =
   | {
@@ -83,20 +85,23 @@ export type ReadChange = Pick<Change, "id" | "label" | "pullRequest"> & {
   readonly points: readonly Line[];
 };
 
-type StepsBlock = Extract<Block, { readonly kind: "steps" }>;
+type BlockOf<Kind extends Block["kind"]> = Extract<
+  Block,
+  { readonly kind: Kind }
+>;
 
 export type Part =
   | { readonly kind: "prose"; readonly blocks: readonly ProseBlock[] }
   | { readonly kind: "answer"; readonly blocks: readonly ProseBlock[] }
   | { readonly kind: "rows"; readonly rows: readonly ReadRow[] }
-  | (Pick<StepsBlock, "kind" | "agent"> & {
+  | (Pick<BlockOf<"pages">, "kind" | "look"> & {
+      readonly entries: readonly PageEntry[];
+    })
+  | (Pick<BlockOf<"steps">, "kind" | "agent"> & {
       readonly steps: readonly ReadStep[];
     })
   | { readonly kind: "sources"; readonly sources: readonly ReadSource[] }
-  | Extract<
-      Block,
-      { readonly kind: "code" | "pages" | "recipes" | "reference" }
-    >;
+  | BlockOf<"code" | "recipes" | "reference">;
 
 type TextSection = Heading & {
   readonly kind: "text";
@@ -277,17 +282,6 @@ export function plainText(inlines: readonly Inline[]): string {
     .join("");
 }
 
-export function headingId(title: string): string {
-  return title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
-export function sourceId(mark: string): string {
-  return `source-${mark.toLowerCase()}`;
-}
-
 function readHeading(
   children: readonly RichInline[],
   context: Context,
@@ -347,7 +341,7 @@ export function readLine(markdown: string, context = NO_CONTEXT): Line {
 }
 
 function readPart(
-  block: Exclude<Block, { readonly kind: "prose" | "changelog" }>,
+  block: BlockOf<Exclude<Block["kind"], "prose" | "changelog">>,
   line: (markdown: string) => Line,
 ): Part {
   switch (block.kind) {
@@ -359,6 +353,12 @@ function readPart(
           detail: line(detail),
           facts: facts.map(line),
         })),
+      };
+    case "pages":
+      return {
+        kind: "pages",
+        look: block.look,
+        entries: pageEntries(block.paths),
       };
     case "steps":
       return {
@@ -384,7 +384,6 @@ function readPart(
         })),
       };
     case "code":
-    case "pages":
     case "recipes":
     case "reference":
       return block;
@@ -393,23 +392,42 @@ function readPart(
   }
 }
 
+function headingIdsIn(blocks: readonly ProseBlock[]): readonly string[] {
+  return blocks.flatMap((block): readonly string[] => {
+    switch (block.kind) {
+      case "subheading":
+        return [block.id];
+      case "quote":
+        return headingIdsIn(block.blocks);
+      case "list":
+        return block.items.flatMap(headingIdsIn);
+      case "paragraph":
+      case "table":
+        return [];
+      default:
+        return block satisfies never;
+    }
+  });
+}
+
 function anchorsOf(part: Part): readonly string[] {
   switch (part.kind) {
     case "prose":
-      return part.blocks.flatMap((block) =>
-        block.kind === "subheading" ? [block.id] : [],
-      );
+      return headingIdsIn(part.blocks);
     case "answer":
-      return [SHORT_ANSWER.id];
+      return [SHORT_ANSWER.id, ...headingIdsIn(part.blocks)];
     case "steps":
       return part.steps.map(({ id }) => id);
     case "sources":
       return part.sources.map(({ mark }) => sourceId(mark));
     case "reference":
       return part.entries.map(({ id }) => id);
+    case "pages":
+      return part.look === "tiles"
+        ? []
+        : part.entries.flatMap(({ id }) => (id === null ? [] : [id]));
     case "code":
     case "rows":
-    case "pages":
     case "recipes":
       return [];
     default:
@@ -421,7 +439,7 @@ function checkAnchors(
   { opening, sections }: Pick<ReadDocument, "opening" | "sections">,
   headingIds: Context["headingIds"],
 ): void {
-  const anchors = new Set<string>();
+  const anchors = new Set<string>(FRAME_IDS);
   for (const id of [
     ...opening.flatMap(anchorsOf),
     ...sections.flatMap((section) => [

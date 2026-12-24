@@ -27,6 +27,8 @@ function recordOf(blocks: PublicDocument["blocks"]): PublicDocument {
   };
 }
 
+const MCP_NOTE = "/updates/remote-mcp-oauth-dcr-cimd";
+
 const LINE_FIELDS: readonly (readonly [
   string,
   (line: string) => PublicDocument,
@@ -319,6 +321,56 @@ describe("[control:public-one-record] one text for two readers", () => {
         ]),
       ),
     ).toThrow(message);
+  });
+
+  test.each<[string, PublicDocument["blocks"], string]>([
+    [
+      "two lists that show the same first note of a topic",
+      [
+        { kind: "pages", look: "rows", paths: [MCP_NOTE] },
+        { kind: "pages", look: "rows", paths: [MCP_NOTE] },
+      ],
+      "topic-mcp-and-auth",
+    ],
+    [
+      "a section with the id of the page text",
+      [{ kind: "prose", markdown: "## Text" }],
+      "text",
+    ],
+    [
+      "a heading in a quote with the id of a heading in a list",
+      [{ kind: "prose", markdown: "> ### Limits\n\n- One\n\n  ### Limits" }],
+      "limits",
+    ],
+    [
+      "a change with the id of a group in the footer",
+      [changeWith({ id: "footer-docs" })],
+      "footer-docs",
+    ],
+    [
+      "a step with the id of a section",
+      [
+        { kind: "prose", markdown: "## Check it" },
+        {
+          kind: "steps",
+          agent: "claude",
+          steps: [{ title: "Check it", body: "Run it." }],
+        },
+      ],
+      "check-it",
+    ],
+  ])("a record refuses %s", (_name, blocks, id) => {
+    expect(() => readDocument(recordOf(blocks))).toThrow(
+      `Two parts have the id ${id}`,
+    );
+  });
+
+  test("tiles have no topic id, so they can stand next to the list of the same notes", () => {
+    const document = recordOf([
+      { kind: "pages", look: "rows", paths: [MCP_NOTE] },
+      { kind: "pages", look: "tiles", paths: [MCP_NOTE] },
+    ]);
+    expect(readDocument(document).opening).toHaveLength(2);
   });
 
   test.each(LINE_FIELDS)(

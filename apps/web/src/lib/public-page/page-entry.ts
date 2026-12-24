@@ -2,7 +2,7 @@ import type { PublicDocument } from "../../content/public-document";
 import type { PublicPath } from "../../content/public-paths";
 import { publicDocument } from "../../content/registry";
 import { longDate } from "./dates";
-import { headingId } from "./read";
+import { headingId } from "./ids";
 
 export interface PageEntry {
   readonly path: PublicPath;

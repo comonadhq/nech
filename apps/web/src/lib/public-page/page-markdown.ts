@@ -11,7 +11,7 @@ import { SELF_MADE_RECIPE_GROUPS } from "../agent-guides";
 import { SOURCE_URL } from "../links";
 import { longDate, pageDate } from "./dates";
 import type { PublicPage } from "./page";
-import { pageEntries, type PageEntry } from "./page-entry";
+import type { PageEntry } from "./page-entry";
 import { codeFence, writeInline, writeProse } from "./prose-markdown";
 import {
   readDocument,
@@ -160,7 +160,7 @@ function pageWriter(path: PublicPath, detail: ReferenceDetail | null) {
       case "rows":
         return part.rows.map(writeRow).join("\n");
       case "pages":
-        return pageEntries(part.paths)
+        return part.entries
           .map((entry) =>
             part.look === "tiles"
               ? `- [${entry.document.label}](${markdownAddress(entry.path)})`

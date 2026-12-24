@@ -11,6 +11,7 @@ import {
 import type { PublicDocument } from "../src/content/public-document";
 import type { PublicPath } from "../src/content/public-paths";
 import { publicDocument } from "../src/content/registry";
+import { FRAME_IDS } from "../src/lib/public-page/ids";
 import { publicPage, type PublicPage } from "../src/lib/public-page/page";
 import { HEADINGS_ON_MAIN } from "./headings-on-main";
 import { pageText } from "./page-text";
@@ -95,6 +96,23 @@ describe("[control:public-one-record] one record fills the frame", () => {
       'type="application/ld+json"',
     ])
       expect([part, html.split(part).length - 1]).toEqual([part, 1]);
+  });
+
+  test("the reader knows each id of the frame, so no part of a record can take one", async () => {
+    const pages = await Promise.all([
+      viewHtml(publicPage(MCP_NOTE)),
+      serverHtml(
+        createElement(
+          DocsLayout,
+          null,
+          createElement(PublicPageView, publicPage("/docs/mcp")),
+        ),
+      ),
+    ]);
+    const ids = pages.flatMap((html) =>
+      [...html.matchAll(/ id="([^"]+)"/g)].map(([, id = ""]) => id),
+    );
+    expect(new Set(ids)).toEqual(new Set(FRAME_IDS));
   });
 
   test("a note shows its day, reading time and author, starts with the short answer and leads to the next note", async () => {

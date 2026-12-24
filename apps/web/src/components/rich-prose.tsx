@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
+import { sourceId } from "../lib/public-page/ids";
 import {
   plainText,
-  sourceId,
   type Line,
   type LinkTarget,
   type ProseBlock,

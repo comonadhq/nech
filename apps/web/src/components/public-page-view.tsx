@@ -5,18 +5,18 @@ import type {
 } from "../content/public-document";
 import { NOTES_AUTHOR } from "../content/updates";
 import { longDate, pageDate } from "../lib/public-page/dates";
+import { sourceId } from "../lib/public-page/ids";
 import {
   crumbsOf,
   noteAfter,
   pageJsonLd,
   type PublicPage,
 } from "../lib/public-page/page";
-import { pageEntries, type PageEntry } from "../lib/public-page/page-entry";
+import type { PageEntry } from "../lib/public-page/page-entry";
 import { readingMinutes } from "../lib/public-page/page-markdown";
 import {
   readDocument,
   SHORT_ANSWER,
-  sourceId,
   type Part,
   type ReadDocument,
   type ReadRow,
@@ -245,14 +245,12 @@ function PartView({ part }: { readonly part: Part }): ReactNode {
       );
     case "rows":
       return <Rows rows={part.rows} />;
-    case "pages": {
-      const entries = pageEntries(part.paths);
+    case "pages":
       return part.look === "tiles" ? (
-        <PageTiles entries={entries} />
+        <PageTiles entries={part.entries} />
       ) : (
-        <PageRows entries={entries} />
+        <PageRows entries={part.entries} />
       );
-    }
     case "steps":
       return <Steps {...part} />;
     case "recipes":
