@@ -16,8 +16,8 @@ const ONE_PAGE_OF_EACH_TYPE = [
   "/docs/api/memories",
 ] as const;
 
-const copyButton = (page: Page) =>
-  page.getByRole("button", { name: "Copy as Markdown" });
+const copyLink = (page: Page) =>
+  page.getByRole("link", { name: "Copy as Markdown" });
 const menuButton = (page: Page) =>
   page.getByRole("button", { name: "More ways to use this page" });
 const items = (page: Page) => page.getByRole("menuitem");
@@ -25,7 +25,7 @@ const answer = (page: Page) => page.locator(".page-copy-answer");
 const failure = (page: Page) => page.getByText("That did not work.");
 
 async function seeCopied(page: Page): Promise<void> {
-  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Copied" })).toBeVisible();
   await expect(answer(page)).toHaveText("Copied");
 }
 
@@ -69,11 +69,11 @@ test.describe("the control of a page", () => {
     page,
   }) => {
     await openPage(page);
-    await copyButton(page).click();
+    await copyLink(page).click();
     await seeCopied(page);
     expect(await clipboardText(page)).toBe(await readMarkdown(page));
     expect(await writeEvents(page)).toEqual(["click, by a person: true"]);
-    await expect(copyButton(page)).toBeVisible();
+    await expect(copyLink(page)).toBeVisible();
   });
 
   for (const path of ONE_PAGE_OF_EACH_TYPE)
@@ -82,7 +82,7 @@ test.describe("the control of a page", () => {
     }) => {
       const markdown = await readMarkdown(page, path);
       await page.goto(path, { waitUntil: "networkidle" });
-      await copyButton(page).click();
+      await copyLink(page).click();
       await seeCopied(page);
       expect(await clipboardText(page)).toBe(markdown);
       await menuButton(page).click();
@@ -106,6 +106,45 @@ test.describe("the control of a page", () => {
     await expect(menuButton(page)).toBeFocused();
   });
 
+  for (const key of ["Enter", "Space"])
+    test(`[control:public-copy-text] the ${key} key copies the page one time`, async ({
+      page,
+    }) => {
+      await openPage(page);
+      await copyLink(page).focus();
+      await page.keyboard.press(key);
+      await seeCopied(page);
+      expect(await clipboardText(page)).toBe(await readMarkdown(page));
+      expect(await writeEvents(page)).toHaveLength(1);
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+    });
+
+  test("a press with the Command or Control key opens the Markdown in a new tab and copies nothing", async ({
+    page,
+    context,
+  }) => {
+    await openPage(page);
+    const [opened] = await Promise.all([
+      context.waitForEvent("page"),
+      copyLink(page).click({ modifiers: ["ControlOrMeta"] }),
+    ]);
+    await expect.poll(() => opened.url()).toContain(`${PATH}.md`);
+    expect(await writeEvents(page)).toEqual([]);
+  });
+
+  test("a press before the scripts of the page are ready opens the Markdown", async ({
+    page,
+  }) => {
+    const markdown = await readMarkdown(page);
+    await page.route("**/_next/static/**/*.js", (route) => route.abort());
+    await page.goto(PATH, { waitUntil: "domcontentloaded" });
+    const [opened] = await Promise.all([
+      page.waitForResponse(`**${PATH}.md`),
+      copyLink(page).click(),
+    ]);
+    expect(await opened.text()).toBe(markdown);
+  });
+
   test("a press on a slow network shows that the copy runs, and a second press waits for it", async ({
     page,
   }) => {
@@ -118,8 +157,8 @@ test.describe("the control of a page", () => {
       await slow.promise;
       await route.continue();
     });
-    await copyButton(page).click();
-    const copying = page.getByRole("button", { name: "Copying" });
+    await copyLink(page).click();
+    const copying = page.getByRole("link", { name: "Copying" });
     await expect(copying).toBeVisible();
     await expect(answer(page)).toHaveText("Copying");
     await expect(page.locator('.page-copy[aria-busy="true"]')).toBeVisible();
@@ -151,10 +190,10 @@ test.describe("the control of a page", () => {
   }) => {
     const markdown = await readMarkdown(page);
     await openPage(page);
-    await copyButton(page).click();
+    await copyLink(page).click();
     await seeCopied(page);
     await page.route("**/*.md", (route) => route.fulfill({ status: 404 }));
-    await copyButton(page).click();
+    await copyLink(page).click();
     await expect(failure(page)).toBeVisible();
     await expect(failure(page).getByRole("link")).toHaveAttribute(
       "href",
@@ -170,7 +209,7 @@ test.describe("the control of a page", () => {
     await page.route("**/_next/static/**", (route) =>
       route.fulfill({ status: 404 }),
     );
-    await copyButton(page).click();
+    await copyLink(page).click();
     await seeCopied(page);
     expect(await clipboardText(page)).toBe(await readMarkdown(page));
     await menuButton(page).click();
@@ -274,7 +313,7 @@ test.describe("the place of the control", () => {
         "/terms",
       ]) {
         await page.goto(path);
-        await expect(copyButton(page)).toBeVisible();
+        await expect(copyLink(page)).toBeVisible();
         const place = await page.evaluate(() => {
           const boxOf = (selector: string) =>
             document.querySelector(selector)?.getBoundingClientRect();

@@ -39,30 +39,28 @@ export function PageActionsButtons({
 }: PageActionsProps & { readonly copy: CopyPage }) {
   return (
     <div className="flex">
-      <form action={markdown} className="flex-1">
-        <Button
-          data-copy
-          type="submit"
-          variant="ghost"
-          className={cn(
-            BUTTON_CLASS,
-            "grid w-full rounded-l-[0.6875rem] group-data-[answer=reading]/copy:cursor-progress group-data-[answer=reading]/copy:bg-surface-hover group-data-[answer=reading]/copy:opacity-75 md:w-48",
-          )}
-        >
-          <span className="page-copy-label">
-            <Copy aria-hidden="true" className="size-4 shrink-0" />
-            Copy as Markdown
-          </span>
-          <span className="page-copy-label" data-for="reading">
-            <Copy aria-hidden="true" className="size-4 shrink-0" />
-            Copying
-          </span>
-          <span className="page-copy-label" data-for="copied">
-            <Check aria-hidden="true" className="size-4 shrink-0" />
-            Copied
-          </span>
-        </Button>
-      </form>
+      <Button
+        data-copy
+        variant="ghost"
+        render={<a href={markdown} />}
+        className={cn(
+          BUTTON_CLASS,
+          "grid flex-1 rounded-l-[0.6875rem] no-underline group-data-[answer=reading]/copy:cursor-progress group-data-[answer=reading]/copy:bg-surface-hover group-data-[answer=reading]/copy:opacity-75 md:w-48 md:flex-none",
+        )}
+      >
+        <span className="page-copy-label">
+          <Copy aria-hidden="true" className="size-4 shrink-0" />
+          Copy as Markdown
+        </span>
+        <span className="page-copy-label" data-for="reading">
+          <Copy aria-hidden="true" className="size-4 shrink-0" />
+          Copying
+        </span>
+        <span className="page-copy-label" data-for="copied">
+          <Check aria-hidden="true" className="size-4 shrink-0" />
+          Copied
+        </span>
+      </Button>
       <Menu presentation="popover">
         <MenuTrigger
           aria-label="More ways to use this page"

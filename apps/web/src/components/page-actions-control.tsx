@@ -89,12 +89,28 @@ export function PageActionsControl(page: PageActionsProps) {
   useLayoutEffect(() => {
     const listening = new AbortController();
     window.addEventListener(
+      "keydown",
+      (event) => {
+        const { key, repeat, target } = event;
+        if (
+          key !== " " ||
+          !(target instanceof Element) ||
+          !target.matches("[data-copy]")
+        )
+          return;
+        event.preventDefault();
+        if (!repeat) void copy();
+      },
+      { capture: true, signal: listening.signal },
+    );
+    window.addEventListener(
       "click",
       (event) => {
         const { target } = event;
         if (!(target instanceof Element) || !region.current?.contains(target))
           return;
         if (target.closest("[data-copy]")) {
+          if (event.metaKey || event.ctrlKey || event.shiftKey) return;
           event.preventDefault();
           event.stopImmediatePropagation();
           void copy();

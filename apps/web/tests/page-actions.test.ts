@@ -298,15 +298,10 @@ describe("control of a page", () => {
       const html = await serverHtml(
         createElement(PublicPageView, publicPage(path)),
       );
-      const targets = [...html.matchAll(/<form [^>]*action="([^"]+)"/g)];
-      expect([path, targets.map(([, target]) => target)]).toEqual([
-        path,
-        [markdownPath(path)],
-      ]);
-      expect([path, html.match(/<button [^>]*data-copy/g)?.length]).toEqual([
-        path,
-        1,
-      ]);
+      const copies = html.match(/<\w+ [^>]*data-copy[^>]*>/g) ?? [];
+      expect([path, copies.length]).toEqual([path, 1]);
+      expect(copies[0]).toStartWith("<a ");
+      expect(copies[0]).toContain(`href="${markdownPath(path)}"`);
     }
     const missing = await serverHtml(createElement(NotFound));
     expect(missing).not.toContain("page-control");
