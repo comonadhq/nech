@@ -22,7 +22,8 @@
         "b02-report-budget",
         "b02-door-pages",
         "b02-merge-pages",
-        "b02-home-groups"
+        "b02-home-groups",
+        "b02-report-reply-budget"
       ]
     },
     {
@@ -60,14 +61,29 @@
         "b02-trace",
         "b02-latest-report",
         "b02-home-detail",
-        "b02-home-reply"
+        "b02-home-reply",
+        "b02-report-linear",
+        "b02-report-fact-ends",
+        "b02-report-pull-request",
+        "b02-report-next-forms",
+        "b02-report-invisible",
+        "b02-report-mixed-list",
+        "b02-report-title-link"
       ]
     },
     {
       "criterion": "REPORT-LIVE-01",
-      "controls": ["b02-hold-order", "b02-hold-gone", "b02-home-live"]
+      "controls": [
+        "b02-hold-order",
+        "b02-hold-gone",
+        "b02-home-live",
+        "b02-hold-same-group"
+      ]
     },
-    { "criterion": "REPORT-AGENT-TEXT-01", "controls": ["b02-mention-rule"] },
+    {
+      "criterion": "REPORT-AGENT-TEXT-01",
+      "controls": ["b02-mention-rule"]
+    },
     {
       "criterion": "REPORT-AXE-01",
       "controls": ["b02-home-phone", "b02-home-keyboard", "b02-home-axe"]

@@ -140,6 +140,14 @@
       "obligation": "REPORT-DETAIL-01"
     },
     {
+      "path": "apps/app/src/components/workspace-chrome.tsx",
+      "obligation": "REPORT-HOME-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "REPORT-HOME-01"
+    },
+    {
       "path": "apps/app/src/lib/active-workspace.ts",
       "obligation": "REPORT-HOME-01"
     },
@@ -169,6 +177,10 @@
     },
     {
       "path": "apps/app/tests/b01-mobile-shell.test.ts",
+      "obligation": "REPORT-HOME-01"
+    },
+    {
+      "path": "apps/app/tests/b18-allow-page.test.ts",
       "obligation": "REPORT-HOME-01"
     },
     {
@@ -214,6 +226,10 @@
     {
       "path": "docs/product/workflows/agents-and-connections.md",
       "obligation": "REPORT-AGENT-TEXT-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "REPORT-GROUP-01"
     },
     {
       "path": "docs/product/workflows/home.md",
