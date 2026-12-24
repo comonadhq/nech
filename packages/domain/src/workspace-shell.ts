@@ -87,6 +87,7 @@ export const WorkspaceShellInputSchema = Schema.Struct({
       Schema.isLessThanOrEqualTo(MAX_SHELL_MESSAGE_LIMIT),
     ),
   ),
+  includeDirectory: Schema.optionalKey(Schema.Boolean),
 });
 
 export const WorkspaceShellChannelSchema = Schema.Struct({
@@ -113,6 +114,29 @@ export const WorkspaceShellDiscoverableChannelSchema = Schema.Struct({
   canJoin: Schema.Boolean,
 });
 
+export const ParticipantDirectoryFactsSchema = Schema.Struct({
+  ownerParticipantId: Schema.NullOr(UuidStringSchema),
+  ownerDisplayName: Schema.NullOr(NonBlankNameSchema),
+  description: Schema.NullOr(Schema.String),
+  capabilities: Schema.Array(Schema.String),
+  providers: Schema.Array(PrimaryProviderSchema),
+  lastMessageAt: Schema.NullOr(IsoUtcTimestampSchema),
+  openRequestCount: Schema.NullOr(NonNegativeIntSchema),
+  guest: Schema.NullOr(
+    Schema.Struct({
+      status: Schema.Literals([
+        "pending_approval",
+        "active",
+        "blocked",
+        "revoked",
+      ]),
+      invitedByParticipantId: Schema.NullOr(UuidStringSchema),
+      invitedByDisplayName: Schema.NullOr(NonBlankNameSchema),
+      accessEndsAt: Schema.NullOr(IsoUtcTimestampSchema),
+    }),
+  ),
+});
+
 export const WorkspaceShellParticipantSchema = Schema.Struct({
   participantId: UuidStringSchema,
   handle: HandleSchema,
@@ -120,6 +144,7 @@ export const WorkspaceShellParticipantSchema = Schema.Struct({
   kind: ShellParticipantKindSchema,
   role: ShellParticipantRoleSchema,
   primaryProvider: Schema.optionalKey(Schema.NullOr(PrimaryProviderSchema)),
+  directory: Schema.optionalKey(ParticipantDirectoryFactsSchema),
 });
 
 export const WorkspaceShellConversationMemberSchema = Schema.Struct({
@@ -219,6 +244,9 @@ export type WorkspaceShellChannel = Schema.Schema.Type<
 export type WorkspaceShellDiscoverableChannel = Schema.Schema.Type<
   typeof WorkspaceShellDiscoverableChannelSchema
 >;
+export type ParticipantDirectoryFacts = Schema.Schema.Type<
+  typeof ParticipantDirectoryFactsSchema
+>;
 export type WorkspaceShellParticipant = Schema.Schema.Type<
   typeof WorkspaceShellParticipantSchema
 >;
@@ -253,6 +281,7 @@ export interface LoadWorkspaceShellQuery {
   readonly channelSlug?: string | undefined;
   readonly conversationId?: ConversationId | undefined;
   readonly messageLimit: number;
+  readonly includeDirectory: boolean;
 }
 
 export interface WorkspaceShellChannelSnapshot {
@@ -279,6 +308,18 @@ export interface WorkspaceShellDiscoverableChannelSnapshot {
   readonly canJoin: boolean;
 }
 
+export interface ParticipantDirectorySnapshot extends Omit<
+  ParticipantDirectoryFacts,
+  "lastMessageAt" | "guest"
+> {
+  readonly lastMessageAt: Date | null;
+  readonly guest:
+    | (Omit<NonNullable<ParticipantDirectoryFacts["guest"]>, "accessEndsAt"> & {
+        readonly accessEndsAt: Date | null;
+      })
+    | null;
+}
+
 export interface WorkspaceShellParticipantSnapshot {
   readonly participantId: ParticipantId;
   readonly handle: string;
@@ -286,6 +327,7 @@ export interface WorkspaceShellParticipantSnapshot {
   readonly kind: "human" | "agent" | "service" | "external_contact";
   readonly role: "owner" | "admin" | "member" | "contact";
   readonly primaryProvider?: string | null | undefined;
+  readonly directory?: ParticipantDirectorySnapshot | undefined;
 }
 
 export interface WorkspaceShellConversationMemberSnapshot {
@@ -405,6 +447,7 @@ export function parseWorkspaceShellQuery(
       : {}),
     ...(parsedConvId !== undefined ? { conversationId: parsedConvId } : {}),
     messageLimit: limit,
+    includeDirectory: input.includeDirectory === true,
   });
 }
 
@@ -460,6 +503,29 @@ function toShellConversationMemberWire(
     ...(member.primaryProvider !== undefined
       ? { primaryProvider: member.primaryProvider }
       : {}),
+  };
+}
+
+function toParticipantDirectoryWire(
+  directory: ParticipantDirectorySnapshot,
+): ParticipantDirectoryFacts {
+  return {
+    ownerParticipantId: directory.ownerParticipantId,
+    ownerDisplayName: directory.ownerDisplayName,
+    description: directory.description,
+    capabilities: [...directory.capabilities],
+    providers: [...directory.providers],
+    lastMessageAt: directory.lastMessageAt?.toISOString() ?? null,
+    openRequestCount: directory.openRequestCount,
+    guest:
+      directory.guest === null
+        ? null
+        : {
+            status: directory.guest.status,
+            invitedByParticipantId: directory.guest.invitedByParticipantId,
+            invitedByDisplayName: directory.guest.invitedByDisplayName,
+            accessEndsAt: directory.guest.accessEndsAt?.toISOString() ?? null,
+          },
   };
 }
 
@@ -529,6 +595,9 @@ export function toWorkspaceShellWireRecord(
       role: participant.role,
       ...(participant.primaryProvider !== undefined
         ? { primaryProvider: participant.primaryProvider }
+        : {}),
+      ...(participant.directory !== undefined
+        ? { directory: toParticipantDirectoryWire(participant.directory) }
         : {}),
     })),
     activeChannel:

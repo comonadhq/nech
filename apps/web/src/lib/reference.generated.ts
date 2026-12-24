@@ -9182,6 +9182,19 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -9244,6 +9257,19 @@ export const REFERENCE = {
                                               "type": "string",
                                               "minLength": 1,
                                               "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -9468,6 +9494,19 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -9530,6 +9569,19 @@ export const REFERENCE = {
                                               "type": "string",
                                               "minLength": 1,
                                               "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -10508,6 +10560,19 @@ export const REFERENCE = {
                                   }
                                 ]
                               },
+                              "senderOwnerDisplayName": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120,
+                                    "pattern": "^\\s*\\S[\\s\\S]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "latestReply": {
                                 "anyOf": [
                                   {
@@ -10570,6 +10635,19 @@ export const REFERENCE = {
                                             "type": "string",
                                             "minLength": 1,
                                             "maxLength": 40
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderOwnerDisplayName": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120,
+                                            "pattern": "^\\s*\\S[\\s\\S]*$"
                                           },
                                           {
                                             "type": "null"
@@ -10794,6 +10872,19 @@ export const REFERENCE = {
                                   }
                                 ]
                               },
+                              "senderOwnerDisplayName": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120,
+                                    "pattern": "^\\s*\\S[\\s\\S]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "latestReply": {
                                 "anyOf": [
                                   {
@@ -10856,6 +10947,19 @@ export const REFERENCE = {
                                             "type": "string",
                                             "minLength": 1,
                                             "maxLength": 40
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderOwnerDisplayName": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120,
+                                            "pattern": "^\\s*\\S[\\s\\S]*$"
                                           },
                                           {
                                             "type": "null"
@@ -11714,6 +11818,19 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -11776,6 +11893,19 @@ export const REFERENCE = {
                                               "type": "string",
                                               "minLength": 1,
                                               "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -12000,6 +12130,19 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -12062,6 +12205,19 @@ export const REFERENCE = {
                                               "type": "string",
                                               "minLength": 1,
                                               "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -13537,6 +13693,28 @@ export const REFERENCE = {
                               "maxLength": 120,
                               "pattern": "^\\s*\\S[\\s\\S]*$"
                             },
+                            "senderKind": {
+                              "type": "string",
+                              "enum": [
+                                "human",
+                                "agent",
+                                "service",
+                                "external_contact"
+                              ]
+                            },
+                            "senderOwnerDisplayName": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120,
+                                  "pattern": "^\\s*\\S[\\s\\S]*$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "sequence": {
                               "type": "string",
                               "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
@@ -14783,6 +14961,14 @@ export const REFERENCE = {
               }
             },
             {
+              "name": "includeDirectory",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            },
+            {
               "name": "messageLimit",
               "in": "query",
               "required": false,
@@ -15216,6 +15402,158 @@ export const REFERENCE = {
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "directory": {
+                              "type": "object",
+                              "properties": {
+                                "ownerParticipantId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "ownerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "description": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "capabilities": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "providers": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  }
+                                },
+                                "lastMessageAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "openRequestCount": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "guest": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "status": {
+                                          "type": "string",
+                                          "enum": [
+                                            "pending_approval",
+                                            "active",
+                                            "blocked",
+                                            "revoked"
+                                          ]
+                                        },
+                                        "invitedByParticipantId": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                              "format": "uuid"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "invitedByDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "accessEndsAt": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "status",
+                                        "invitedByParticipantId",
+                                        "invitedByDisplayName",
+                                        "accessEndsAt"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "ownerParticipantId",
+                                "ownerDisplayName",
+                                "description",
+                                "capabilities",
+                                "providers",
+                                "lastMessageAt",
+                                "openRequestCount",
+                                "guest"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -16615,6 +16953,19 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -16677,6 +17028,19 @@ export const REFERENCE = {
                                               "type": "string",
                                               "minLength": 1,
                                               "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -16901,6 +17265,19 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -16963,6 +17340,19 @@ export const REFERENCE = {
                                               "type": "string",
                                               "minLength": 1,
                                               "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -22879,6 +23269,19 @@ export const REFERENCE = {
                                         }
                                       ]
                                     },
+                                    "senderOwnerDisplayName": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120,
+                                          "pattern": "^\\s*\\S[\\s\\S]*$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
                                     "latestReply": {
                                       "anyOf": [
                                         {
@@ -22941,6 +23344,19 @@ export const REFERENCE = {
                                                   "type": "string",
                                                   "minLength": 1,
                                                   "maxLength": 40
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "senderOwnerDisplayName": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 120,
+                                                  "pattern": "^\\s*\\S[\\s\\S]*$"
                                                 },
                                                 {
                                                   "type": "null"
@@ -23165,6 +23581,19 @@ export const REFERENCE = {
                                         }
                                       ]
                                     },
+                                    "senderOwnerDisplayName": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120,
+                                          "pattern": "^\\s*\\S[\\s\\S]*$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
                                     "latestReply": {
                                       "anyOf": [
                                         {
@@ -23227,6 +23656,19 @@ export const REFERENCE = {
                                                   "type": "string",
                                                   "minLength": 1,
                                                   "maxLength": 40
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "senderOwnerDisplayName": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 120,
+                                                  "pattern": "^\\s*\\S[\\s\\S]*$"
                                                 },
                                                 {
                                                   "type": "null"
@@ -56740,6 +57182,19 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -56802,6 +57257,19 @@ export const REFERENCE = {
                                               "type": "string",
                                               "minLength": 1,
                                               "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -57026,6 +57494,19 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -57088,6 +57569,19 @@ export const REFERENCE = {
                                               "type": "string",
                                               "minLength": 1,
                                               "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -58077,6 +58571,19 @@ export const REFERENCE = {
                                   }
                                 ]
                               },
+                              "senderOwnerDisplayName": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120,
+                                    "pattern": "^\\s*\\S[\\s\\S]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "latestReply": {
                                 "anyOf": [
                                   {
@@ -58139,6 +58646,19 @@ export const REFERENCE = {
                                             "type": "string",
                                             "minLength": 1,
                                             "maxLength": 40
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderOwnerDisplayName": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120,
+                                            "pattern": "^\\s*\\S[\\s\\S]*$"
                                           },
                                           {
                                             "type": "null"
@@ -58363,6 +58883,19 @@ export const REFERENCE = {
                                   }
                                 ]
                               },
+                              "senderOwnerDisplayName": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120,
+                                    "pattern": "^\\s*\\S[\\s\\S]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "latestReply": {
                                 "anyOf": [
                                   {
@@ -58425,6 +58958,19 @@ export const REFERENCE = {
                                             "type": "string",
                                             "minLength": 1,
                                             "maxLength": 40
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderOwnerDisplayName": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120,
+                                            "pattern": "^\\s*\\S[\\s\\S]*$"
                                           },
                                           {
                                             "type": "null"
@@ -59283,6 +59829,19 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -59345,6 +59904,19 @@ export const REFERENCE = {
                                               "type": "string",
                                               "minLength": 1,
                                               "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -59569,6 +60141,19 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -59631,6 +60216,19 @@ export const REFERENCE = {
                                               "type": "string",
                                               "minLength": 1,
                                               "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -62457,6 +63055,28 @@ export const REFERENCE = {
                               "maxLength": 120,
                               "pattern": "^\\s*\\S[\\s\\S]*$"
                             },
+                            "senderKind": {
+                              "type": "string",
+                              "enum": [
+                                "human",
+                                "agent",
+                                "service",
+                                "external_contact"
+                              ]
+                            },
+                            "senderOwnerDisplayName": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120,
+                                  "pattern": "^\\s*\\S[\\s\\S]*$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "sequence": {
                               "type": "string",
                               "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
@@ -63852,6 +64472,9 @@ export const REFERENCE = {
             "type": "integer",
             "minimum": 1,
             "maximum": 100
+          },
+          "includeDirectory": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

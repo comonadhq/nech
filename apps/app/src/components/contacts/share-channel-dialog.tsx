@@ -109,7 +109,7 @@ export function ShareChannelDialog({
           </AlertTitle>
           <AlertDescription className="text-xs">
             External guests can read and post inside the chosen boundary until
-            the hard expiry deadline. All guest posts carry an External badge,
+            the hard expiry deadline. All guest posts carry a Guest mark,
             workspace Memory Records stay closed, and you can revoke access
             instantly.
           </AlertDescription>

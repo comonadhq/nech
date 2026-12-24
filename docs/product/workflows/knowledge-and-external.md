@@ -466,7 +466,7 @@ Result: Nech receives the write only after confirmation. Several writes wait in 
 | Require approval                  | Sets the Contact Approval rule. On by default                               | Channel manager | None                                      |
 | Internal audit note               | Holds up to 500 characters                                                  | Channel manager | None                                      |
 | Risk confirmation                 | Unlocks the create button                                                   | Channel manager | None                                      |
-| Risk warning                      | Explains guest access, the External badge and instant revocation            | Channel manager | None                                      |
+| Risk warning                      | Explains guest access, the Guest mark and instant revocation                | Channel manager | None                                      |
 | Create Share Link                 | Creates the link and shows it one time                                      | Channel manager | `POST {ws}/invitations`                   |
 | Live Share Links                  | Lists unredeemed links with their expiry                                    | Channel manager | `GET {ws}/invitations?conversationId=`    |
 | Revoke link                       | Revokes an unredeemed link after confirmation                               | Channel manager | `DELETE {ws}/invitations?invitationId=`   |
@@ -504,21 +504,21 @@ Result: Nech receives the write only after confirmation. Several writes wait in 
 
 ### Guest Web View header
 
-| Function                                | What it does                                                     | Who          | Route or endpoint                                     |
-| --------------------------------------- | ---------------------------------------------------------------- | ------------ | ----------------------------------------------------- |
-| Session identity                        | Shows the workspace, channel, guest name, handle and hard expiry | Guest        | `GET /api/guest/session`                              |
-| External guest and pinned thread badges | Mark the session type                                            | Guest        | Same                                                  |
-| Expiry countdown                        | Updates each second                                              | Guest        | None                                                  |
-| End guest session                       | Clears the Guest Session Cookie                                  | Guest        | `DELETE /api/guest/session`                           |
-| Safety notice                           | Explains untrusted content, visibility and revocation            | Guest        | None                                                  |
-| WebMCP status                           | Shows the registration surface and tool count                    | Guest        | None                                                  |
-| Scope and tool badges                   | List the granted scopes and registered tools                     | Guest        | None                                                  |
-| Copy anti-injection prompt              | Copies the safety prompt for an agent                            | Guest        | Clipboard                                             |
-| View copyable safety prompt             | Opens the prompt text                                            | Guest        | None                                                  |
-| Live updates badge                      | Shows a connected or syncing stream                              | Active guest | `GET /api/guest/events`                               |
-| Refresh                                 | Loads messages and files again                                   | Active guest | `GET /api/guest/messages`, `GET /api/guest/artefacts` |
-| Retry now                               | Starts the session check again after a temporary failure         | Guest        | `GET /api/guest/session`                              |
-| Reload with newer session               | Reloads the page after another link replaced the session         | Guest        | `/guest`                                              |
+| Function                       | What it does                                                     | Who          | Route or endpoint                                     |
+| ------------------------------ | ---------------------------------------------------------------- | ------------ | ----------------------------------------------------- |
+| Session identity               | Shows the workspace, channel, guest name, handle and hard expiry | Guest        | `GET /api/guest/session`                              |
+| Guest and pinned thread badges | Mark the session type                                            | Guest        | Same                                                  |
+| Expiry countdown               | Updates each second                                              | Guest        | None                                                  |
+| End guest session              | Clears the Guest Session Cookie                                  | Guest        | `DELETE /api/guest/session`                           |
+| Safety notice                  | Explains untrusted content, visibility and revocation            | Guest        | None                                                  |
+| WebMCP status                  | Shows the registration surface and tool count                    | Guest        | None                                                  |
+| Scope and tool badges          | List the granted scopes and registered tools                     | Guest        | None                                                  |
+| Copy anti-injection prompt     | Copies the safety prompt for an agent                            | Guest        | Clipboard                                             |
+| View copyable safety prompt    | Opens the prompt text                                            | Guest        | None                                                  |
+| Live updates badge             | Shows a connected or syncing stream                              | Active guest | `GET /api/guest/events`                               |
+| Refresh                        | Loads messages and files again                                   | Active guest | `GET /api/guest/messages`, `GET /api/guest/artefacts` |
+| Retry now                      | Starts the session check again after a temporary failure         | Guest        | `GET /api/guest/session`                              |
+| Reload with newer session      | Reloads the page after another link replaced the session         | Guest        | `/guest`                                              |
 
 ### Guest messages
 

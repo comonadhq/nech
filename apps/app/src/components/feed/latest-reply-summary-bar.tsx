@@ -2,6 +2,7 @@
 
 import { Button, ParticipantAvatar } from "@nech/ui";
 import type * as React from "react";
+import { formatSenderName } from "../../lib/sender-person";
 import type { WebThreadReplyPreview } from "../../lib/workspace-shell-model";
 
 export interface LatestReplySummaryBarProps {
@@ -50,7 +51,7 @@ export function LatestReplySummaryBar({
         data-testid="latest-reply"
         className="min-w-0 truncate text-xs text-ink-secondary"
       >
-        {latestReply.senderDisplayName} · {latestReply.snippet}
+        {formatSenderName(latestReply)} · {latestReply.snippet}
       </span>
     </Button>
   );
@@ -92,7 +93,7 @@ export function MessageCardLatestReply({
       data-testid="latest-reply"
       className="mt-1 truncate text-sm text-ink-muted"
     >
-      {latestReply.senderDisplayName} · {latestReply.snippet}
+      {formatSenderName(latestReply)} · {latestReply.snippet}
     </p>
   );
 }

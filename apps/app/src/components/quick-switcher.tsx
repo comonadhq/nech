@@ -19,6 +19,7 @@ import {
 import { useQueries } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import * as React from "react";
+import { formatSenderName } from "../lib/sender-person";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
 import { workspaceNavigation } from "../lib/navigation-model";
 import {
@@ -114,7 +115,7 @@ export function QuickSwitcher({
           root +
           "&message=" +
           hit.messageId,
-        label: hit.senderDisplayName + " · " + hit.snippet,
+        label: formatSenderName(hit) + " · " + hit.snippet,
       };
     },
     [base],

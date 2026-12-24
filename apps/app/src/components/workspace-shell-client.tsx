@@ -23,6 +23,7 @@ import { RotateCcw, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { parseAsString, useQueryStates } from "nuqs";
 import * as React from "react";
+import { formatSenderName } from "../lib/sender-person";
 import {
   EXPECTED_WORKSPACE_ID_HEADER,
   writeBrowserActiveWorkspaceCookie,
@@ -792,7 +793,7 @@ export function WorkspaceShellClient({
                       : `Message ${msg.sequence}`;
                   return {
                     id: msg.id,
-                    label: `${msg.senderDisplayName} · ${preview}`,
+                    label: `${formatSenderName(msg)} · ${preview}`,
                   };
                 })
         }
