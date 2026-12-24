@@ -26,14 +26,12 @@ function parseAccept(accept: string): readonly AcceptRange[] {
 }
 
 export function connectFormatOf(accept: string | null): ConnectFormat {
-  const ranges = parseAccept(accept ?? "");
+  const ranges = parseAccept(accept ?? "").filter((range) => range.quality > 0);
   if (ranges.some((range) => range.type === "application/json"))
     return "manifest";
   const preferred = ranges
-    .filter(
-      (range) =>
-        range.quality > 0 &&
-        ["text/plain", "text/markdown", "text/html"].includes(range.type),
+    .filter((range) =>
+      ["text/plain", "text/markdown", "text/html"].includes(range.type),
     )
     .reduce<AcceptRange | undefined>(
       (best, range) =>
