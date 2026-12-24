@@ -44,6 +44,7 @@ It loads 5 pages of 100 at most. Then it opens at the oldest loaded Message, and
 ### D6. New Messages do not move the text
 
 The feed holds the first visible Message at its place after each change. It follows the end only while the person is at the end.
+When the focus is inside the feed and only the height changes, the text stays, so an opened long Message keeps the focused button in the view.
 A Message that came while the feed was not in the view gets the "New" line, also when its read ends after the return.
 Messages that leave the newest page stay in memory until the person is at the end again. Older pages load again only after a gap, a refresh or an event that changes them in this Conversation.
 

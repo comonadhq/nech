@@ -103,7 +103,8 @@
         "b04-e2e-axe",
         "b04-e2e-many-files",
         "b04-e2e-audit-scroll",
-        "b04-e2e-bar-focus"
+        "b04-e2e-bar-focus",
+        "b04-e2e-focus-view"
       ]
     }
   ],
