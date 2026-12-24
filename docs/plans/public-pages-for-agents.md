@@ -71,7 +71,7 @@ Done when. 34 of 34 sitemap addresses answer with Markdown, and 33 of 34 use the
 | D18 | rule | Facts that repeat come from one constant, such as how Grok signs in, the company details and the agent names. The dated notes keep their words | The same sentence typed in seven files, which B18 makes false | two-way | user R2 | plan |
 | D19 | rule | The home page gets the new footer. Nothing else on it changes, and D7 holds for the rest | Two footers | two-way | user R2 | plan |
 | D20 | rule | The footer, the page data and the replies to waiting list emails use `support@nech.ai` | `alex@comonad.co.uk`, as the landing plan decided | two-way | user R2 | plan |
-| D21 | rule | A named person signs the notes, and `/about` has one sentence on that person | "Nech team", which no page explains | two-way | user R2 | plan |
+| D21 | rule | Alex Vakhitov, Founder, signs the notes. `/about` says "Alex Vakhitov, founder of Nech, writes the update notes." | "Nech team", which no page explains | two-way | user R2 | plan |
 | D22 | rule | New agents get `handoffs:read` and `handoffs:write` by default, in a separate small PR | A docs page that tells each reader to add them | two-way | user R2 | plan |
 
 ## Domain and effects
@@ -162,7 +162,7 @@ Contracts from the spec review. Each row is one named test.
 - The build starts from the two branches as references. No commit of them goes to `main` unchanged.
 - Each step updates the tests that it breaks, so each commit is green.
 - Step 1 deletes the unused hub text and the unused exports before it adds a record.
-- The notes show "Nech team" until the owner sends the name and the sentence of D21. The owner also makes sure that `support@nech.ai` receives mail before the merge (D20).
+- The name in the notes, their Markdown and their JSON-LD come from one constant (D21). The dates of the notes do not move. The owner makes sure that `support@nech.ai` receives mail before the merge (D20).
 - The Markdown of a legal page has no line about the MCP server. The site sends no copy event, because the privacy notice does not name one.
 - Steps 5 and 6 read the guide text that B18 leaves, and change no meaning in it.
 - A new page needs an address, a record and a route file. The type check names what is missing.
