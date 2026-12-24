@@ -14,7 +14,11 @@ import {
   TabsPanel,
   TabsTab,
 } from "@nech/ui";
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import {
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import * as React from "react";
 import {
@@ -22,6 +26,7 @@ import {
   type WebOversightListMessagesResponse,
 } from "../../lib/oversight-model";
 import { UUID_PATTERN } from "../../lib/return-url";
+import { peopleDirectoryQuery } from "../agents/use-people-directory";
 import { DESKTOP_MEDIA_QUERY } from "../chrome/mobile-shell-model";
 import { MessageRevisionsDialog } from "../message-revisions-dialog";
 import { useOptionalWorkspaceId } from "../providers";
@@ -80,12 +85,16 @@ export function purgeOversightConversationCache(
 export function OversightConversationClient({
   workspaceSlug,
   accessibleChannelSlugs = [],
-  participants,
+  participants: shellParticipants,
   initialDetail,
   initialMessages,
 }: OversightConversationClientProps): React.JSX.Element {
   const queryClient = useQueryClient();
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
+  const directory = useQuery(
+    peopleDirectoryQuery(workspaceSlug, workspaceScope),
+  );
+  const participants = directory.data ?? shellParticipants;
   const encodedSlug = encodeURIComponent(workspaceSlug);
   const conversationId = initialDetail.conversation.conversationId;
   const encodedConv = encodeURIComponent(conversationId);

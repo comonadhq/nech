@@ -136,6 +136,10 @@
       "obligation": "PEOPLE-GUEST-01"
     },
     {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "PEOPLE-FACTS-01"
+    },
+    {
       "path": "apps/app/src/lib/oversight-model.ts",
       "obligation": "PEOPLE-MESSAGE-01"
     },

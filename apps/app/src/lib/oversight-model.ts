@@ -788,27 +788,19 @@ export function identifyOversightSender<
   const isSender = (item: { readonly participantId: string }) =>
     item.participantId === sender.senderParticipantId;
   const member = members.find(isSender);
-  if (member === undefined) {
-    const known = participants.find(isSender);
-    return {
-      ...sender,
-      ...(known === undefined ? {} : { senderKind: known.kind }),
-      ...(known?.directory === undefined
-        ? {}
-        : { senderOwnerDisplayName: known.directory.ownerDisplayName }),
-    };
-  }
+  const known = participants.find(isSender);
+  const senderKind = member?.kind ?? known?.kind;
   const owner = [...members, ...participants].find(
-    (item) => item.participantId === member.ownerParticipantId,
+    (item) => item.participantId === member?.ownerParticipantId,
   );
+  const senderOwnerDisplayName =
+    member?.ownerParticipantId === null
+      ? null
+      : (owner?.displayName ?? known?.directory?.ownerDisplayName);
   return {
     ...sender,
-    senderKind: member.kind,
-    ...(member.ownerParticipantId === null
-      ? { senderOwnerDisplayName: null }
-      : owner !== undefined
-        ? { senderOwnerDisplayName: owner.displayName }
-        : {}),
+    ...(senderKind === undefined ? {} : { senderKind }),
+    ...(senderOwnerDisplayName === undefined ? {} : { senderOwnerDisplayName }),
   };
 }
 
