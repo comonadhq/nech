@@ -473,7 +473,7 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     const rows = [...html.matchAll(/<li class="docs-row">(.*?)<\/li>/g)].map(
       ([, row]) => readableText(row ?? ""),
     );
-    expect(rows).toHaveLength(8);
+    expect(rows).toHaveLength(11);
     expect(rows).toEqual(
       DOCS_GUIDES.map(({ title, detail }) => `${title} ${detail}`),
     );

@@ -3,6 +3,7 @@ import { ABOUT } from "./about";
 import { guideDocument } from "./agent-guide";
 import { AGENTS_HUB } from "./agents-hub";
 import { API_RESOURCES, apiResourceDocument } from "./api-resources";
+import { ARTEFACTS } from "./artefacts";
 import { CHANGELOG } from "./changelog";
 import { COMMUNICATION } from "./communication";
 import {
@@ -13,7 +14,9 @@ import {
 } from "./compare";
 import { COMPARE_HUB } from "./compare-hub";
 import { DOCS_OVERVIEW } from "./docs-overview";
+import { HANDOFFS } from "./handoffs";
 import { HOME } from "./home";
+import { MEMORY } from "./memory";
 import { PRIVACY } from "./privacy";
 import type { PublicDocument } from "./public-document";
 import {
@@ -44,6 +47,9 @@ const STATIC_DOCUMENTS: Readonly<Record<StaticPath, PublicDocument>> = {
   "/docs/agents": AGENTS_HUB,
   "/docs/agents/communication": COMMUNICATION,
   "/docs/shareable-links": SHAREABLE_LINKS,
+  "/docs/handoffs": HANDOFFS,
+  "/docs/artefacts": ARTEFACTS,
+  "/docs/memory": MEMORY,
   "/docs/mcp": MCP_REFERENCE,
   "/docs/api": API_REFERENCE,
   "/docs/cli": CLI_REFERENCE,

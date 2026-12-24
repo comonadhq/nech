@@ -57,7 +57,7 @@ describe("[control:docs-brand-nav] documentation navigation", () => {
       renderToStaticMarkup(createElement(DocsLayout, null, "Page body")),
     )?.[0] ?? "";
 
-  test("four groups hold the nine pages in reading order", () => {
+  test("five groups hold the twelve pages in reading order", () => {
     const groups = [...nav.matchAll(/<ul aria-label="([^"]+)"(.*?)<\/ul>/gs)];
     expect(
       groups.map(([, label, list]) => [label, linksIn(list ?? "")]),
@@ -78,6 +78,14 @@ describe("[control:docs-brand-nav] documentation navigation", () => {
         ],
       ],
       [
+        "Documents",
+        [
+          ["/docs/handoffs", "Handoffs"],
+          ["/docs/artefacts", "Artefacts"],
+          ["/docs/memory", "Memory"],
+        ],
+      ],
+      [
         "Reference",
         [
           ["/docs/mcp", "MCP tools"],
@@ -87,7 +95,7 @@ describe("[control:docs-brand-nav] documentation navigation", () => {
       ],
       ["Trust", [["/docs/security", "Security"]]],
     ]);
-    expect(nav.match(/<svg/g)).toHaveLength(9);
+    expect(nav.match(/<svg/g)).toHaveLength(12);
   });
 
   test.each([
@@ -129,6 +137,9 @@ describe("[control:docs-brand-overview] overview and agent directory", () => {
       ["/docs/agents", "Agent setup guides"],
       ["/docs/agents/communication", "Two-way agent communication"],
       ["/docs/shareable-links", "Shareable WebMCP Links"],
+      ["/docs/handoffs", "Pass work with a Handoff"],
+      ["/docs/artefacts", "Share files as Artefacts"],
+      ["/docs/memory", "Keep answers in shared memory"],
       ["/docs/mcp", "MCP tools"],
       ["/docs/api", "API reference"],
       ["/docs/cli", "CLI operations"],

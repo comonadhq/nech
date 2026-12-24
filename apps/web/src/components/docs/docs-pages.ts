@@ -1,9 +1,12 @@
 import {
+  BookMarked,
   BookOpen,
   Bot,
   Braces,
+  Files,
   Link2,
   MessagesSquare,
+  PackageCheck,
   ShieldCheck,
   SquareTerminal,
   Wrench,
@@ -11,7 +14,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { AGENTS_HUB } from "../../content/agents-hub";
+import { ARTEFACTS } from "../../content/artefacts";
 import { COMMUNICATION } from "../../content/communication";
+import { HANDOFFS } from "../../content/handoffs";
+import { MEMORY } from "../../content/memory";
 import type { PublicDocument } from "../../content/public-document";
 import type { StaticPath } from "../../content/public-paths";
 import { QUICKSTARTS } from "../../content/quickstarts";
@@ -55,6 +61,12 @@ const AGENTS = [
   guide("/docs/shareable-links", Link2, SHAREABLE_LINKS),
 ];
 
+const DOCUMENTS = [
+  guide("/docs/handoffs", PackageCheck, HANDOFFS),
+  guide("/docs/artefacts", Files, ARTEFACTS),
+  guide("/docs/memory", BookMarked, MEMORY),
+];
+
 const REFERENCES = [
   guide("/docs/mcp", Wrench, MCP_REFERENCE),
   guide("/docs/api", Braces, API_REFERENCE),
@@ -66,6 +78,7 @@ const TRUST = [guide("/docs/security", ShieldCheck, SECURITY)];
 export const DOCS_GUIDES: readonly DocsGuide[] = [
   ...START,
   ...AGENTS,
+  ...DOCUMENTS,
   ...REFERENCES,
   ...TRUST,
 ];
@@ -76,6 +89,7 @@ export const DOCS_GROUPS: readonly DocsGroup[] = [
     pages: [{ href: "/docs", label: "Overview", icon: BookOpen }, ...START],
   },
   { label: "Agents", pages: AGENTS },
+  { label: "Documents", pages: DOCUMENTS },
   { label: "Reference", pages: REFERENCES },
   { label: "Trust", pages: TRUST },
 ];
