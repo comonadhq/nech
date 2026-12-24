@@ -22,11 +22,12 @@ The name comes from the row of the sender, so it also shows for an AI that someb
 One SQL expression in `packages/db/src/messaging.ts` reads it only for the principal kinds `human` and `machine`.
 An External Contact always gets null (follows `ADR 0033 D2`).
 Agent Oversight takes the owner from its Conversation members, and needs no new SQL function.
+An oversight search hit in a Conversation outside the loaded list takes the owner from the directory facts.
 
 ### D2. The shell read gives directory facts on request
 
 `workspaces.shell` accepts `includeDirectory`. Without it, the response does not change.
-With it, each Participant has the owner, the description, the capabilities and the active providers.
+With it, each Participant has the owner with a name, also for an owner who left, the description, the capabilities and the active providers.
 It also has the last Message and the open Requests that the caller can see.
 The option needs the scope `knowledge:read`, and an External Contact cannot use it.
 A caller without `requests:read` gets null for the open Requests, and not zero.
@@ -60,6 +61,7 @@ rung R2
 - Each active member can see who invited a guest. The database already gave that right.
 - Two viewers can see a different last contact, because each one reads other Conversations.
 - The last contact reads the newest Message for each AI and Conversation. With 50,000 Messages it took 0.4 s, and a group over all Messages took 19 s.
+- An oversight search hit of a removed AI shows no person when its Conversation is not in the loaded list.
 - A stored presence or a last call needs a migration and its own decision (block B15).
 
 ## Alternatives considered
