@@ -105,10 +105,13 @@ const WIDE_TITLE_SIZES = [
   { characters: 64, fontSize: 92 },
 ] as const;
 const LONGEST_TITLE_SIZE = 80;
+const REFERENCE_TITLE_SIZE = 104;
 const NO_BREAK_SPACE = "\u00a0";
 
 function titleBox({ family, title }: InnerDocument) {
   if (family === "guide") return { maxWidth: 660, fontSize: 84 };
+  if (family === "reference")
+    return { maxWidth: 1072, fontSize: REFERENCE_TITLE_SIZE };
   const step = WIDE_TITLE_SIZES.find(
     ({ characters }) => title.length <= characters,
   );

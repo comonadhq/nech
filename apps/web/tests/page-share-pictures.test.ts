@@ -238,6 +238,22 @@ describe("[control:public-one-record] the share image of a page", () => {
     },
   );
 
+  test("all pages of the reference print their title in one size", () => {
+    const sizes = [...INNER_PAGES.values()].flatMap((document) =>
+      document.family === "reference"
+        ? [
+            /max-width:1072px;font-size:(\d+)px/.exec(
+              renderToStaticMarkup(
+                createElement(PageSharePicture, { document }),
+              ),
+            )?.[1],
+          ]
+        : [],
+    );
+    expect(sizes.length).toBeGreaterThan(40);
+    expect([...new Set(sizes)]).toEqual(["104"]);
+  });
+
   test("a line of the title never ends inside the name of an agent", () => {
     const { document } = innerPage("/docs/agents/claude-code");
     expect(
