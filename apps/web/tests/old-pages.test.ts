@@ -4,12 +4,9 @@ import type { Metadata } from "next";
 import * as home from "../src/app/(marketing)/page";
 import { generateMetadata as guideMetadata } from "../src/app/docs/agents/[slug]/page";
 import * as communication from "../src/app/docs/agents/communication/page";
-import * as agentsHub from "../src/app/docs/agents/page";
 import * as api from "../src/app/docs/api/page";
 import * as cli from "../src/app/docs/cli/page";
 import * as mcp from "../src/app/docs/mcp/page";
-import * as docs from "../src/app/docs/page";
-import * as quickstarts from "../src/app/docs/quickstarts/page";
 import * as shareableLinks from "../src/app/docs/shareable-links/page";
 import type { PublicPath } from "../src/content/public-paths";
 import { pageMetadata } from "../src/lib/public-page/page";
@@ -19,13 +16,10 @@ const OLD_PAGES: readonly (readonly [
   { readonly metadata: Metadata },
 ])[] = [
   ["/", home],
-  ["/docs", docs],
-  ["/docs/agents", agentsHub],
   ["/docs/agents/communication", communication],
   ["/docs/api", api],
   ["/docs/cli", cli],
   ["/docs/mcp", mcp],
-  ["/docs/quickstarts", quickstarts],
   ["/docs/shareable-links", shareableLinks],
 ];
 

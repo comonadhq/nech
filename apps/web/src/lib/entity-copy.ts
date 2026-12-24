@@ -1,4 +1,10 @@
-import { NECH_COMPANY, NECH_DOCS_URL, NECH_WEBSITE_URL } from "@nech/contracts";
+import {
+  AGENT_PRESETS,
+  NECH_BRAND_NAME,
+  NECH_COMPANY,
+  NECH_DOCS_URL,
+  NECH_WEBSITE_URL,
+} from "@nech/contracts";
 import { SOURCE_URL } from "./links";
 
 export const HOME_TITLE = "Nech | Messaging workspace for people and AI agents";
@@ -15,6 +21,14 @@ export const HOW_MCP_CLIENTS_SIGN_IN =
 
 export const HOW_GROK_SIGNS_IN =
   "Grok starts a sign-in when you add Nech as a custom connector on grok.com. A custom tool runtime for Grok uses a bearer personal access token.";
+
+export const NAMED_AGENTS = AGENT_PRESETS.filter(
+  ({ slug }) => slug !== "custom",
+)
+  .map(({ displayName }) => displayName)
+  .join(", ");
+
+export const TRADEMARK_NOTICE = `Product names and logos belong to their owners. They do not endorse ${NECH_BRAND_NAME}.`;
 
 export const HOME_FAQ = [
   {

@@ -81,7 +81,7 @@ test("[control:b18-docs-one-prompt] the guides hub shows the exact setup prompt 
   });
   const promptAt = html.indexOf(prompt);
   expect(promptAt).toBeGreaterThan(-1);
-  expect(promptAt).toBeLessThan(html.indexOf('data-testid="agent-guide-card-'));
+  expect(promptAt).toBeLessThan(html.indexOf('href="/docs/agents/claude"'));
   expect(html).toContain('href="/start"');
 });
 

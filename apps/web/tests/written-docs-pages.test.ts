@@ -2,11 +2,18 @@ import { expect, test } from "bun:test";
 import { createElement, type ComponentType } from "react";
 import Home from "../src/app/(marketing)/page";
 import About from "../src/app/about/page";
+import AgentsHub from "../src/app/docs/agents/page";
+import Quickstarts from "../src/app/docs/quickstarts/page";
 import { PublicPageView } from "../src/components/public-page-view";
 import { PUBLIC_PATHS } from "../src/content/registry";
+import {
+  AGENT_GUIDE_CATEGORIES,
+  formatCategoryLabel,
+  listAgentGuides,
+} from "../src/lib/agent-guides";
 import { publicPage } from "../src/lib/public-page/page";
 import { pageEntries } from "../src/lib/public-page/page-entry";
-import { mainText } from "./page-text";
+import { mainText, pageText } from "./page-text";
 import { serverHtml } from "./server-html";
 import { siteRules } from "./site-styles";
 
@@ -29,7 +36,10 @@ test("the company data for search engines has the support address, and no public
   ).toEqual([]);
 });
 
-test.each<[string, ComponentType]>([["the about page", About]])(
+test.each<[string, ComponentType]>([
+  ["the about page", About],
+  ["the quickstarts page", Quickstarts],
+])(
   "%s says that a person signs in to Grok, and that only a tool runtime needs a token",
   async (_name, Page) => {
     const text = mainText(await serverHtml(createElement(Page)));
@@ -39,6 +49,26 @@ test.each<[string, ComponentType]>([["the about page", About]])(
     expect(text).not.toContain("Grok connects with");
   },
 );
+
+test("the agents page lists each agent one time, below the title of its group", async () => {
+  const html = await serverHtml(createElement(AgentsHub));
+  const groups = html
+    .split("<section>")
+    .slice(1)
+    .map((section) => ({
+      title: pageText(/<h2[^>]*>(.*?)<\/h2>/s.exec(section)?.[1] ?? ""),
+      guides: [
+        ...section.matchAll(/<a href="([^"]+)" class="docs-row-link">/g),
+      ].map(([, href]) => href),
+    }))
+    .filter(({ guides }) => guides.length > 0);
+  expect(groups).toEqual(
+    AGENT_GUIDE_CATEGORIES.map((category) => ({
+      title: formatCategoryLabel(category),
+      guides: listAgentGuides(category).map(({ href }) => href),
+    })),
+  );
+});
 
 const widestStyleOf = (selector: string, property: string) =>
   siteRules

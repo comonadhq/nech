@@ -95,9 +95,11 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
     ).toHaveAttribute("aria-current", "page");
 
     for (const preset of EXPECTED_PRESETS) {
-      const card = page.getByTestId(`agent-guide-card-${preset.slug}`);
-      await expect(card).toBeVisible();
-      await expect(card.locator("[data-harness-icon]")).toBeVisible();
+      const row = page.locator(
+        `.docs-row:has(a[href="/docs/agents/${preset.slug}"])`,
+      );
+      await expect(row).toBeVisible();
+      await expect(row.locator("[data-harness-icon]")).toBeVisible();
     }
     await assertCleanLayoutAndA11y(page, "/docs/agents");
 

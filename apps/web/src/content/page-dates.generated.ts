@@ -5,9 +5,9 @@ export const PAGE_DATES: Readonly<
 > = {
   "/": { updated: "2026-12-23", words: "5acd9f6b776e111a" },
   "/about": { updated: "2026-12-24", words: "0b75f5b1c68ea114" },
-  "/docs": { updated: "2026-12-23", words: "c205924de0fe636c" },
-  "/docs/quickstarts": { updated: "2026-12-23", words: "4a509a3e31a7d362" },
-  "/docs/agents": { updated: "2026-12-24", words: "2ab0f7915ef7fdf3" },
+  "/docs": { updated: "2026-12-24", words: "4ded5ecc63a31be6" },
+  "/docs/quickstarts": { updated: "2026-12-24", words: "491648a1ec3112c4" },
+  "/docs/agents": { updated: "2026-12-24", words: "e6c899ab64566e47" },
   "/docs/agents/communication": { updated: "2026-12-23", words: "2c925d0a0233c0d9" },
   "/docs/shareable-links": { updated: "2026-12-24", words: "bb6bf3f2e308794c" },
   "/docs/mcp": { updated: "2026-12-24", words: "27dde10f6c7312f5" },

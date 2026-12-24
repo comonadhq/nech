@@ -159,7 +159,6 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(hubHtml).toContain("Agent setup guides");
     for (const slug of AGENT_PRESET_SLUGS) {
       expect(hubHtml).toContain(`href="/docs/agents/${slug}"`);
-      expect(hubHtml).toContain(`data-testid="agent-guide-card-${slug}"`);
     }
     for (const prompt of NECH_MCP_PROMPT_GUIDES) {
       expect(hubHtml).toContain(prompt.name);

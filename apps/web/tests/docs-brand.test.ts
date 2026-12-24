@@ -116,7 +116,9 @@ describe("[control:docs-brand-nav] documentation navigation", () => {
 describe("[control:docs-brand-overview] overview and agent directory", () => {
   test("the overview leads with one logo tile for each agent, then lists the other guides", () => {
     const html = renderToStaticMarkup(createElement(Docs));
-    const links = linksIn(html);
+    const links = linksIn(
+      /<div class="page-body">.*?<\/article>/s.exec(html)?.[0] ?? "",
+    ).filter(([href]) => !href.startsWith("#"));
     expect(links.slice(0, 10)).toEqual(
       AGENT_GUIDE_CATALOG.map(({ href, displayName }) => [href, displayName]),
     );
@@ -136,11 +138,13 @@ describe("[control:docs-brand-overview] overview and agent directory", () => {
       ).toHaveLength(2);
   });
 
-  test("the agent hub shows the logo of each agent on its card", () => {
+  test("the agent hub shows the logo of each agent in its row", () => {
     const html = renderToStaticMarkup(createElement(AgentsDocsHubPage));
     for (const slug of AGENT_PRESET_SLUGS) {
-      const card = html.split(`data-testid="agent-guide-card-${slug}"`)[1];
-      expect(card?.split("</li>")[0]).toContain(
+      const row = html
+        .split('<li class="docs-row">')
+        .find((part) => part.includes(`href="/docs/agents/${slug}"`));
+      expect(row?.split("</li>")[0]).toContain(
         `data-harness-icon="${resolveHarnessIconId(slug)}"`,
       );
     }

@@ -3,11 +3,10 @@ import {
   NECH_COMPANY,
   NECH_WEBSITE_URL,
 } from "@nech/contracts";
+import { TRADEMARK_NOTICE } from "../lib/entity-copy";
 import { SIGN_IN_URL, SOURCE_URL, STATUS_URL } from "../lib/links";
 import { BrandMark } from "./brand-mark";
 import { FooterLink } from "./page-frame/footer-link";
-
-export const TRADEMARK_NOTICE = `Product names and logos belong to their owners. They do not endorse ${NECH_BRAND_NAME}.`;
 
 const FOOTER_GROUPS = [
   {
