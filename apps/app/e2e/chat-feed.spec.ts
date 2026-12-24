@@ -800,6 +800,35 @@ test("[control:b04-e2e-bar-focus] the focus moves to the text when the bar goes 
   await expect.poll(() => isFocusAround("thread-drawer")).toBe(true);
 });
 
+test("[control:b04-e2e-save-retry] when a save and a later Mark all both fail, the app saves the read position again", async ({
+  board,
+  page,
+}) => {
+  const { alice, bob } = board;
+  const root = await alice.message("Release plan");
+  await alice.message("Unseen reply", board.general, root);
+  const gate = Promise.withResolvers<void>();
+  let held = 0;
+  await page.route("**/conversations/read", async (route) => {
+    if (held >= 2) return route.continue();
+    held += 1;
+    await gate.promise;
+    return route.abort("failed");
+  });
+  await bob.login(page);
+  await expect.poll(() => held).toBe(1);
+  await page.getByTestId("mark-read-button").click();
+  await expect.poll(() => held).toBe(2);
+  gate.resolve();
+  await expect(page.getByTestId("unread-notice")).toContainText(
+    "Network error",
+  );
+  expect(await readPosition(board, bob)).toBe(0);
+  await expect
+    .poll(() => readPosition(board, bob), { timeout: 20_000 })
+    .toBe(1);
+});
+
 test("[control:b04-e2e-many-files] with 50 files on a small phone, the list scrolls and the field and Send stay in view", async ({
   board,
   page,

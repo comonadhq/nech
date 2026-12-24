@@ -17,6 +17,10 @@ import {
   type UnreadNotice,
   type UnreadThread,
 } from "../../lib/read-position";
+import {
+  createPositionSaver,
+  type SaveOutcome,
+} from "../../lib/position-saver";
 import { readApiError, readJsonSafe } from "../../lib/shared";
 import { parseMarkConversationReadResponse } from "../../lib/workspace-shell-model";
 import type { MessageView } from "./use-message-scroll";
@@ -39,15 +43,6 @@ export interface Reading {
   readonly goToUnread: () => void;
   readonly markAllRead: () => void;
 }
-
-type SaveOutcome =
-  | { readonly kind: "saved" }
-  | {
-      readonly kind: "failed";
-      readonly reason: string;
-      readonly isPermanent: boolean;
-    }
-  | { readonly kind: "signed-out" };
 
 async function savePosition(
   scope: {
@@ -140,9 +135,7 @@ export function useReading({
   newLineRef.current = newLine;
   const [isMarking, setIsMarking] = React.useState(false);
   const [markError, setMarkError] = React.useState<string | null>(null);
-  const savedRef = React.useRef(BigInt(lastReadSequence));
   const hasOpenedRef = React.useRef(false);
-  const isClosedRef = React.useRef(false);
   const isLiveRef = React.useRef(isLive);
   isLiveRef.current = isLive;
   const signedOutRef = React.useRef(onSignedOut);
@@ -186,86 +179,50 @@ export function useReading({
   const unreadRef = React.useRef(unread);
   unreadRef.current = unread;
 
-  const save = React.useCallback(
-    async (sequence: string): Promise<SaveOutcome> => {
-      if (conversationId === null) return { kind: "saved" };
-      const before = savedRef.current;
-      savedRef.current = BigInt(sequence);
-      const outcome = await savePosition(
-        { workspaceId, workspaceSlug, conversationId },
-        sequence,
-      );
-      switch (outcome.kind) {
-        case "saved":
-          setMarkError(null);
-          reportSeen(
-            unreadRef.current.messages
-              .filter((message) => BigInt(message.sequence) <= BigInt(sequence))
-              .map((message) => message.messageId),
-          );
-          if (!isLiveRef.current)
-            await queryClient.invalidateQueries({
-              queryKey: ["workspace-shell", workspaceId],
-            });
-          break;
-        case "failed":
-          if (savedRef.current === BigInt(sequence)) savedRef.current = before;
-          break;
-        case "signed-out":
-          signedOutRef.current();
-          break;
-        default: {
-          const unhandled: never = outcome;
-          return unhandled;
-        }
-      }
-      return outcome;
-    },
-    [conversationId, queryClient, reportSeen, workspaceId, workspaceSlug],
-  );
-
-  const wantedRef = React.useRef(wanted);
-  wantedRef.current = wanted;
-  const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const saveSoon = React.useCallback(
-    (delay: number): void => {
-      if (timerRef.current !== null || isClosedRef.current) return;
-      timerRef.current = setTimeout(() => {
-        timerRef.current = null;
-        const latest = wantedRef.current;
-        if (latest === null || BigInt(latest) <= savedRef.current) return;
-        void save(latest).then((outcome) => {
-          if (outcome.kind === "failed" && !outcome.isPermanent)
-            saveSoon(RETRY_DELAY_MS);
-        });
-      }, delay);
-    },
-    [save],
+  const sendPosition = async (sequence: bigint): Promise<SaveOutcome> => {
+    if (conversationId === null) return { kind: "saved" };
+    const outcome = await savePosition(
+      { workspaceId, workspaceSlug, conversationId },
+      sequence.toString(),
+    );
+    if (outcome.kind === "signed-out") signedOutRef.current();
+    if (outcome.kind !== "saved") return outcome;
+    setMarkError(null);
+    reportSeen(
+      unreadRef.current.messages
+        .filter((message) => BigInt(message.sequence) <= sequence)
+        .map((message) => message.messageId),
+    );
+    if (!isLiveRef.current)
+      await queryClient.invalidateQueries({
+        queryKey: ["workspace-shell", workspaceId],
+      });
+    return outcome;
+  };
+  const sendPositionRef = React.useRef(sendPosition);
+  sendPositionRef.current = sendPosition;
+  const [saver] = React.useState(() =>
+    createPositionSaver({
+      confirmed: BigInt(lastReadSequence),
+      send: (sequence) => sendPositionRef.current(sequence),
+      saveDelayMs: SAVE_DELAY_MS,
+      retryDelayMs: RETRY_DELAY_MS,
+    }),
   );
   React.useEffect(() => {
-    if (wanted !== null && BigInt(wanted) > savedRef.current)
-      saveSoon(SAVE_DELAY_MS);
-  }, [wanted, saveSoon]);
-
+    saver.want(wanted === null ? null : BigInt(wanted));
+  }, [saver, wanted]);
   React.useEffect(() => {
-    const saveNow = (): void => {
-      const latest = wantedRef.current;
-      if (latest !== null && BigInt(latest) > savedRef.current)
-        void save(latest);
-    };
     const handleVisibility = (): void => {
-      if (document.visibilityState === "hidden") saveNow();
+      if (document.visibilityState === "hidden") saver.saveNow();
     };
-    isClosedRef.current = false;
+    saver.open();
     document.addEventListener("visibilitychange", handleVisibility);
     return () => {
-      isClosedRef.current = true;
       document.removeEventListener("visibilitychange", handleVisibility);
-      if (timerRef.current !== null) clearTimeout(timerRef.current);
-      timerRef.current = null;
-      saveNow();
+      saver.close();
     };
-  }, [save]);
+  }, [saver]);
 
   const reportView = React.useCallback((next: MessageView) => {
     setView((known) =>
@@ -312,7 +269,7 @@ export function useReading({
       if (isMarking) return;
       setIsMarking(true);
       setMarkError(null);
-      void save(snapshotSequence).then((outcome) => {
+      void saver.save(BigInt(snapshotSequence)).then((outcome) => {
         setIsMarking(false);
         if (outcome.kind === "failed") setMarkError(outcome.reason);
       });
