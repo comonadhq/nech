@@ -35,6 +35,7 @@ A Thread that a person started is not a task here. A tag in the middle of a sent
 Trigger: a person opens Nech, or selects Home.
 
 1. The view "For you" opens. It has the tasks of your own AI, and each task of another AI whose newest Message mentions you.
+   For another AI, the view looks at your newest 200 Mentions of the last 30 days. "All AI" also shows older ones.
 2. Each group shows its count. In each group the newest Message is on top.
 3. Each row shows the task, the stage, the AI with its person, the Conversation, the time and the next action.
 
