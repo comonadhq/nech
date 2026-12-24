@@ -55,9 +55,11 @@ const PRERENDERED = new Set(
 );
 
 async function copyAt(internal: string): Promise<Response> {
-  if (PRERENDERED.has(internal))
+  if (internal === "/md-404") return missing.GET();
+  const name = decodeURIComponent(internal);
+  if (PRERENDERED.has(name))
     return copies.GET(new Request(`${SITE}${internal}`), {
-      params: Promise.resolve({ file: internal.split("/").slice(2) }),
+      params: Promise.resolve({ file: name.split("/").slice(2) }),
     });
   const fallback = pathnameOf(getRewrittenUrl(await throughConfig(internal)));
   if (fallback !== "/md-404") throw new Error(`No fallback for ${internal}`);
@@ -88,7 +90,7 @@ async function targetOf(
 
 async function answerOf(address: string, accept: string | null) {
   const target = await targetOf(address, accept);
-  if (!target.startsWith("/md/")) return { format: "page", target } as const;
+  if (!target.startsWith("/md")) return { format: "page", target } as const;
   const response = await copyAt(target);
   return {
     format: "markdown",
@@ -231,6 +233,15 @@ describe("[control:public-accept] an address that does not exist", () => {
       expect(await answerOf(`${address}.md`, null)).toMatchObject({
         status: 200,
       });
+    },
+  );
+
+  test.each(["/%74erms", "/docs/%6Dcp", "/%E0%A4%A", "/docs/%zz", "/100%"])(
+    "[control:public-accept] %s with an escape is no page for an agent, as for a browser",
+    async (address) => {
+      expect(await answerOf(address, "text/markdown")).toMatchObject(
+        MISSING_COPY,
+      );
     },
   );
 

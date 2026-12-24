@@ -3,12 +3,17 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const INTERNAL_ADDRESS = /^\/md(?:-404|\/(?!.*\.md$).*)?$/;
 
+function copyOf(pathname: string): string {
+  if (pathname.includes("%")) return "/md-404";
+  return pathname === "/" ? "/md/home" : `/md/page${pathname}`;
+}
+
 export function proxy(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl;
   const rewriteTo = (address: string) =>
     NextResponse.rewrite(new URL(address, request.url));
   if (connectFormatOf(request.headers.get("accept")) === "guide")
-    return rewriteTo(pathname === "/" ? "/md/home" : `/md/page${pathname}`);
+    return rewriteTo(copyOf(pathname));
   return INTERNAL_ADDRESS.test(pathname)
     ? rewriteTo("/_not-found")
     : NextResponse.next();

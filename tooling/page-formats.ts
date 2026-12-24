@@ -18,6 +18,8 @@ const NOT_PAGES = [
   "/no-such-page",
   "/docs/agents/no-such-agent",
   "/docs/mcp/full",
+  "/%74erms",
+  "/%E0%A4%A",
   "/home",
   "/md/home",
   "/md/page/terms",
