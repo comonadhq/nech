@@ -1,13 +1,13 @@
 ---
 plan: public-pages-for-agents
 tier: standard
-status: draft
+status: active
 home: repo
 tracker: none
 delegate: off
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: none
+execute: [S1]
 reviewed: 2026-12-24
 terms: [Artefact, Handoff, Memory Record, Waiting List, Agent Preset, UI SDK Gate, Data Residency, Invitation]
 ---
@@ -42,7 +42,7 @@ Done when. 34 of 34 sitemap addresses answer with Markdown, and 33 of 34 use the
 - In. New docs pages for Handoffs, Artefacts and Memory, from facts that the code proves, and a `/compare` page.
 - In. Copy as Markdown, copy as prompt, `.md` addresses, `Accept: text/markdown`, `llms.txt`, `llms-full.txt`, one feed, JSON-LD, dates and share images.
 - In. One API reference page for each resource group (39 today). `/docs/api` stays as the index.
-- Out. The home page and its animation, except the footer when question 2 says so.
+- Out. The home page and its animation, except the footer (D19), and the default access of new agents (D22), which has its own PR.
 - Out. The words of the terms and the privacy notice.
 - Out. The portal in `apps/app`, also copy buttons on Artefacts and Handoffs, and the setup prompt and `/start` of B18.
 - Out. The disputed AI Gateway sentence on `/docs/security` (issue #65), the trust pages (issue #32) and a dark theme (`ADR 0037 D1`).
@@ -60,15 +60,19 @@ Done when. 34 of 34 sitemap addresses answer with Markdown, and 33 of 34 use the
 | D7 | rule | The home page, the legal words and the current addresses do not change | A new home section, a rewrite of legal text, or new addresses | two-way | user R1 | plan |
 | D8 | tech | Each address has one typed record with typed blocks. Long text is a prose block that `parseRichText` reads once. A React and a Markdown renderer read the same tree and end with a `never` check | Markdown files, which hold 11 of 34 pages. A walk over React elements, which lost recipe text with no type error | two-way | evidence | branch `sketch/public-pages` |
 | D9 | tech | `.md` addresses are `afterFiles` rewrites to one static handler. `src/proxy.ts` gives Markdown when the header names Markdown or plain text before HTML and names no JSON. The function shares its parser with `connectFormatOf` | An `Accept` pattern in the rewrites. It fails 8 of 20 test headers | two-way | evidence | branch `sketch/public-pages` |
-| D10 | rule | All pages share one frame. A 13rem rail, text at x=342 at 1440px, a 38rem measure, a breadcrumb, a title, one date line and the page control | Three grids as today. A rail at x=528, which the docs do not use | two-way | default | plan |
-| D11 | rule | The main control is "Copy as Markdown". The menu has "Copy as prompt", "View as Markdown", "Open in ChatGPT" and "Open in Claude". Legal pages do not have the last two. A prompt marks the page text as data | A control only on docs pages. A copy of the setup prompt of B18 | two-way | default | plan |
+| D10 | rule | All pages share one frame. A 13rem rail, text at x=342 at 1440px, a 38rem measure, a breadcrumb, a title, one date line and the page control | Three grids as today. A rail at x=528, which the docs do not use | two-way | user R2 | plan |
+| D11 | rule | The main control is "Copy as Markdown". The menu has "Copy as prompt", "View as Markdown", "Open in ChatGPT" and "Open in Claude". Legal pages do not have the last two. A prompt marks the page text as data | A control only on docs pages. A copy of the setup prompt of B18 | two-way | user R2 | plan |
 | D12 | tech | The API reference is an index and one page for each resource group. No HTML page is above 2,000,000 bytes. Tool and command descriptions are in `<main>` in the first HTML | One page of 6.16 MB. One full Markdown file of 2.28 MB | two-way | evidence | branch `sketch/public-pages` |
-| D13 | tech | A generated file holds the updated date of each page and moves only when its words change. The page, JSON-LD, sitemap and feed read it. After a deploy, IndexNow gets only the changed addresses | One typed date for all pages, which was wrong in one day | two-way | default | plan |
-| D14 | rule | The footer has four groups (Product, Docs, Compare, Company) with five links or fewer in each. `/compare` is a short hub page | One flat row that hides the compare pages | two-way | default | plan |
-| D15 | rule | Three new docs pages ship now. Pages for the workspace, for Requests and for Approvals are ticket drafts | Six new pages in this PR | two-way | default | plan |
-| D16 | rule | A guide title names the task, such as "Connect Claude to Nech", with a 4rem tile | A bare product name in the largest size, which can look like a page of that company | two-way | default | plan |
-| D17 | rule | The changelog is one page, with an anchor for each entry. One feed holds the notes and the changelog. Only correct basic JSON-LD ships, with no new FAQ markup | One page for each entry. More markup for AEO, which Google does not use | two-way | default | plan |
-| D18 | rule | Facts that repeat come from one constant, such as how Grok signs in, the company details and the agent names. The dated notes keep their words | The same sentence typed in seven files, which B18 makes false | two-way | default | plan |
+| D13 | tech | A generated file holds the updated date of each page and moves only when its words change. The page, JSON-LD, sitemap and feed read it. After a deploy, IndexNow gets only the changed addresses | One typed date for all pages, which was wrong in one day | two-way | user R2 | plan |
+| D14 | rule | The footer has four groups (Product, Docs, Compare, Company) with five links or fewer in each. `/compare` is a short hub page | One flat row that hides the compare pages | two-way | user R2 | plan |
+| D15 | rule | Three new docs pages ship now. Pages for the workspace, for Requests and for Approvals are ticket drafts | Six new pages in this PR | two-way | user R2 | plan |
+| D16 | rule | A guide title names the task, such as "Connect Claude to Nech", with a 4rem tile | A bare product name in the largest size, which can look like a page of that company | two-way | user R2 | plan |
+| D17 | rule | The changelog is one page, with an anchor for each entry. One feed holds the notes and the changelog. Only correct basic JSON-LD ships, with no new FAQ markup | One page for each entry. More markup for AEO, which Google does not use | two-way | user R2 | plan |
+| D18 | rule | Facts that repeat come from one constant, such as how Grok signs in, the company details and the agent names. The dated notes keep their words | The same sentence typed in seven files, which B18 makes false | two-way | user R2 | plan |
+| D19 | rule | The home page gets the new footer. Nothing else on it changes, and D7 holds for the rest | Two footers | two-way | user R2 | plan |
+| D20 | rule | The footer, the page data and the replies to waiting list emails use `support@nech.ai` | `alex@comonad.co.uk`, as the landing plan decided | two-way | user R2 | plan |
+| D21 | rule | A named person signs the notes, and `/about` has one sentence on that person | "Nech team", which no page explains | two-way | user R2 | plan |
+| D22 | rule | New agents get `handoffs:read` and `handoffs:write` by default, in a separate small PR | A docs page that tells each reader to add them | two-way | user R2 | plan |
 
 ## Domain and effects
 
@@ -111,10 +115,10 @@ Proof. `bun run check && bun run test:e2e:ui`
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
 | 1 | Add the record types, the shared parse, both renderers, the date tool and one record for each address, and move the legal and security pages | W1 | integrator | apps/web/src/content/, apps/web/src/lib/public-page/, apps/web/src/lib/public-page/page.ts#publicPage, apps/web/src/lib/public-page/page-markdown.ts#pageMarkdown, apps/web/src/components/public-page-view.tsx, apps/web/src/components/rich-prose.tsx, apps/web/src/app/terms/, apps/web/src/app/privacy/, apps/web/src/app/docs/security/, tooling/page-dates.ts, tooling/generate-docs-reference.ts, apps/web/tests/public-pages.test.ts | D7, D8, D13 | Terms and privacy keep their words and the date 23 December 2026. A list holds each heading id of `main` | `bun test ./apps/web/tests` | report |
-| 2 | Build the frame from the prototype, with the corrections below, and use it on the pages of step 1 and the 404 page | W1 | a | apps/web/src/app/docs.css, apps/web/src/app/docs/cords.css, apps/web/src/app/globals.css, apps/web/src/app/layout.tsx, apps/web/src/app/not-found.tsx, apps/web/src/components/page-frame/, apps/web/src/components/site-header.tsx, apps/web/src/components/site-footer.tsx, apps/web/tests/marketing-legal.test.ts | D4, D10, D14 | The terms page matches its approved picture at four widths, also in print and in forced colours | `bun run check:ui-sdk && bun test ./apps/web/tests` | report |
+| 2 | Build the frame from the prototype, with the corrections below, and use it on the pages of step 1 and the 404 page | W1 | a | apps/web/src/app/docs.css, apps/web/src/app/docs/cords.css, apps/web/src/app/globals.css, apps/web/src/app/layout.tsx, apps/web/src/app/not-found.tsx, apps/web/src/components/page-frame/, apps/web/src/components/site-header.tsx, apps/web/src/components/site-footer.tsx, apps/web/tests/marketing-legal.test.ts | D4, D10, D14, D19 | The terms page matches its approved picture at four widths, also in print and in forced colours | `bun run check:ui-sdk && bun test ./apps/web/tests` | report |
 | 3 | Fill support, updates and compare, and link each source | W2 | a | apps/web/src/content/support.ts, apps/web/src/content/updates.ts, apps/web/src/content/compare.ts, apps/web/src/content/compare-hub.ts, apps/web/src/app/support/, apps/web/src/app/updates/, apps/web/src/app/compare/ | D8, D14, D17 | 42 source addresses are links, and `/compare` answers 200 | `bun test ./apps/web/tests` | report |
 | 4 | Write the changelog for people who use Nech | W2 | b | apps/web/src/content/changelog.ts, apps/web/src/app/changelog/ | D5, D17 | Each entry names a merged PR that proves it, up to the last product PR on `main` | `bun test ./apps/web/tests` | report |
-| 5 | Fill about and the hand-written docs pages | W2 | c | apps/web/src/content/about.ts, apps/web/src/content/docs-overview.ts, apps/web/src/content/quickstarts.ts, apps/web/src/content/communication.ts, apps/web/src/content/shareable-links.ts, apps/web/src/content/agents-hub.ts, apps/web/src/app/about/, apps/web/src/app/docs/page.tsx, apps/web/src/app/docs/layout.tsx, apps/web/src/app/docs/quickstarts/, apps/web/src/app/docs/agents/page.tsx, apps/web/src/app/docs/agents/communication/, apps/web/src/app/docs/shareable-links/, apps/web/src/lib/entity-copy.ts, packages/contracts/src/company.ts | D8, D18 | The Grok, company and agent facts each have one source | `bun test ./apps/web/tests ./packages/protocols/tests` | report |
+| 5 | Fill about and the hand-written docs pages, and change the contact address | W2 | c | apps/web/src/content/about.ts, apps/web/src/content/docs-overview.ts, apps/web/src/content/quickstarts.ts, apps/web/src/content/communication.ts, apps/web/src/content/shareable-links.ts, apps/web/src/content/agents-hub.ts, apps/web/src/app/about/, apps/web/src/app/docs/page.tsx, apps/web/src/app/docs/layout.tsx, apps/web/src/app/docs/quickstarts/, apps/web/src/app/docs/agents/page.tsx, apps/web/src/app/docs/agents/communication/, apps/web/src/app/docs/shareable-links/, apps/web/src/lib/entity-copy.ts, packages/contracts/src/company.ts | D8, D18, D20, D21 | The Grok, company and agent facts each have one source, and no public page shows the old address | `bun test ./apps/web/tests ./packages/protocols/tests` | report |
 | 6 | Fill the ten guides and the references, and split the API pages | W2 | d | apps/web/src/content/agent-guide.ts, apps/web/src/content/reference.ts, apps/web/src/content/api-resources.ts, apps/web/src/lib/agent-guides.ts, apps/web/src/app/docs/api/, apps/web/src/app/docs/mcp/, apps/web/src/app/docs/cli/, apps/web/src/app/docs/agents/[slug]/, apps/web/src/components/docs/ | D12, D16 | The largest API page is below 1,000,000 bytes, and each tool description is in `<main>` | `bun test ./apps/web/tests ./tests` | report |
 | 7 | Serve Markdown, the index files and the feed | W3 | integrator | apps/web/src/app/md/, apps/web/src/app/md-404/, apps/web/src/app/llms.txt/, apps/web/src/app/llms-full.txt/, apps/web/src/app/feed.xml/, apps/web/src/app/sitemap.ts, apps/web/src/app/robots.ts, apps/web/src/lib/public-page/site-files.ts, apps/web/src/proxy.ts, apps/web/next.config.ts, apps/web/public/llms.txt, packages/contracts/src/connect-guide.ts | D6, D9 | 20 of 20 headers give the expected format, and each row of the contract table for step 7 passes | `bun test ./apps/web/tests ./packages/contracts/tests` | report |
 | 8 | Add the page control and the prompts, and compare each page family with the approved pictures | W3 | a | apps/web/src/components/page-actions.tsx, apps/web/src/components/page-actions-control.tsx, apps/web/src/lib/public-page/page-prompt.ts | D4, D10, D11 | One press makes one clipboard write. The control adds less than 1,000 bytes before its first use | `bun test ./apps/web/tests` | approve ui |
@@ -157,6 +161,8 @@ Contracts from the spec review. Each row is one named test.
 
 - The build starts from the two branches as references. No commit of them goes to `main` unchanged.
 - Each step updates the tests that it breaks, so each commit is green.
+- Step 1 deletes the unused hub text and the unused exports before it adds a record.
+- The notes show "Nech team" until the owner sends the name and the sentence of D21. The owner also makes sure that `support@nech.ai` receives mail before the merge (D20).
 - The Markdown of a legal page has no line about the MCP server. The site sends no copy event, because the privacy notice does not name one.
 - Steps 5 and 6 read the guide text that B18 leaves, and change no meaning in it.
 - A new page needs an address, a record and a route file. The type check names what is missing.
@@ -188,10 +194,4 @@ Contracts from the spec review. Each row is one named test.
 
 ## Unresolved questions
 
-1. Do the three prototype pages have the look that you want for all inner pages? Recommended. Yes, with the ten corrections of the judge, because they share the cords, type and colour of the home page (principle experience-first). Rejected. Another round from zero. Settles. D4, D10. Blocks. S1.
-2. Can the home page get the new footer too? Recommended. Yes, because one footer on all pages lets visitors find the compare pages (principle redesign-from-first-principles). Rejected. Two footers. Settles. D7, D14. Blocks. S1.
-3. Which contact address do the footer, the page data and the replies to waiting list emails use? Recommended. `support@nech.ai`, because the terms and the support page use it. Rejected. `alex@comonad.co.uk`, as decided for the landing page. Settles. D14, D18. Blocks. S1.
-4. Who signs the notes? Recommended. A named person with one sentence on `/about`, because Google asks who wrote a page. Rejected. "Nech team", which no page explains. Settles. D17. Blocks. S1.
-5. Can new agents get the Handoff permission by default? Recommended. Yes, in a separate small PR, because our MCP text tells agents to create Handoffs. Rejected. A docs page that tells each reader to add it. Settles. D15. Blocks. S1.
-6. Does the build start when #80 and #83 are on `main`? Recommended. Yes. Rejected. A new question at that time. Settles. D1. Blocks. S1.
-7. Do the defaults of the page control, the dates, the guide titles, the changelog page and the shared facts stay? Recommended. Yes, because each is cheap to reverse. Rejected. A separate question for each. Settles. D11, D13, D16, D17, D18. Blocks. S1.
+None.
