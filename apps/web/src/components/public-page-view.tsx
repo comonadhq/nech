@@ -309,7 +309,8 @@ function titleStepOf({
 }: PublicPage): PageFrameProps["titleStep"] {
   const most =
     DISPLAY_TITLE_CHARACTERS[path.startsWith("/docs") ? "docs" : "site"];
-  return document.title.length > most ? "long" : "display";
+  const isBelowDocsPage = path.split("/").length > 3;
+  return isBelowDocsPage || document.title.length > most ? "long" : "display";
 }
 
 function factsOf(

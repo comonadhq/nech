@@ -76,6 +76,20 @@ describe("[control:public-one-record] the name of a guide", () => {
     },
   );
 
+  test("each guide and each API group has its title in the same size", async () => {
+    const paths = [
+      ...GUIDE_PATHS,
+      ...API_RESOURCES.map((group) => `/docs/api/${group}` as const),
+    ];
+    const steps = await Promise.all(
+      paths.map(async (path) => [
+        path,
+        /<h1 data-step="(\w+)"/.exec(await viewHtml(path))?.[1],
+      ]),
+    );
+    expect(steps.filter(([, step]) => step !== "long")).toEqual([]);
+  });
+
   test("a docs page that is no guide has no logo before its title", async () => {
     const html = await viewHtml("/docs/security");
     expect(html.slice(0, html.indexOf("<h1"))).not.toContain(
