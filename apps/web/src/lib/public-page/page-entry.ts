@@ -3,7 +3,7 @@ import type { PublicPath } from "../../content/public-paths";
 import { publicDocument } from "../../content/registry";
 import { AGENT_GUIDES_BY_SLUG } from "../agent-guides";
 import { longDate } from "./dates";
-import { headingId } from "./ids";
+import { topicId } from "./ids";
 
 export interface PageEntry {
   readonly path: PublicPath;
@@ -56,7 +56,7 @@ export function pageEntries(
       name: document.family === "guide" ? document.label : document.title,
       summary: document.summary ?? document.description,
       facts: factsOf(document),
-      id: isFirstOfTopic ? `topic-${headingId(topic)}` : null,
+      id: isFirstOfTopic ? topicId(topic) : null,
     };
   });
 }

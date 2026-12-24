@@ -18,3 +18,7 @@ export function headingId(title: string): string {
 export function sourceId(mark: string): string {
   return `source-${mark.toLowerCase()}`;
 }
+
+export function topicId(topic: string): string {
+  return `topic-${headingId(topic)}`;
+}

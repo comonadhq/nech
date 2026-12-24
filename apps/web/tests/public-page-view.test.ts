@@ -134,7 +134,7 @@ describe("[control:public-one-record] one record fills the frame", () => {
     expect(new Set(ids)).toEqual(new Set(FRAME_IDS));
   });
 
-  test("a note shows its day, reading time and author, starts with the short answer and leads to the next note", async () => {
+  test("a note shows its day, reading time, author and topic, starts with the short answer and leads to the next note", async () => {
     const html = await viewHtml({
       path: MCP_NOTE,
       document: SAMPLE_RECORD,
@@ -144,9 +144,10 @@ describe("[control:public-one-record] one record fills the frame", () => {
     expect(frameOf(html)).toEqual({
       crumbs: ["Home", "Updates", "Remote MCP server auth"],
       facts: [
-        "23 December 2026",
+        "Published: 23 December 2026",
         expect.stringMatching(/^\d+-minute read$/),
         "Alex Vakhitov, Founder",
+        "Topic: Oversight",
       ],
       contents: [
         ["#short-answer", "Short answer"],

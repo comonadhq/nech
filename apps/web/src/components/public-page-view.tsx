@@ -6,7 +6,7 @@ import type {
 import { NOTES_AUTHOR } from "../content/updates";
 import { recipeSamples, SELF_MADE_RECIPE_GROUPS } from "../lib/agent-guides";
 import { longDate, pageDate } from "../lib/public-page/dates";
-import { sourceId } from "../lib/public-page/ids";
+import { sourceId, topicId } from "../lib/public-page/ids";
 import {
   crumbsOf,
   noteAfter,
@@ -337,7 +337,11 @@ function factsOf(
 ): readonly ReactNode[] {
   const { document, updated } = page;
   const { label, date } = pageDate(document, updated);
-  const day = <time dateTime={date}>{longDate(date)}</time>;
+  const day = (
+    <>
+      {label}: <time dateTime={date}>{longDate(date)}</time>
+    </>
+  );
   if (document.family === "post")
     return [
       day,
@@ -345,13 +349,12 @@ function factsOf(
       <>
         <a href={NOTES_AUTHOR.path}>{NOTES_AUTHOR.name}</a>, {NOTES_AUTHOR.role}
       </>,
+      <>
+        Topic:{" "}
+        <a href={`/updates#${topicId(document.topic)}`}>{document.topic}</a>
+      </>,
     ];
-  return [
-    <>
-      {label}: {day}
-    </>,
-    ...facts.map((fact) => <InlineText nodes={fact} />),
-  ];
+  return [day, ...facts.map((fact) => <InlineText nodes={fact} />)];
 }
 
 function contentsOf({
