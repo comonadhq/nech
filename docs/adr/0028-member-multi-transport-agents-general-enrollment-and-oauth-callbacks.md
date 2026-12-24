@@ -75,6 +75,11 @@ Arbitrary custom URI schemes remain rejected, and OAuth registration continues u
 Each Agent Preset declares its display name, default transport, supported transports, recommended scopes, setup snippet builder, and `#general` starter prompt builder with zero Effect imports (`ADR 0003`).
 `apps/api`, `apps/app`, and `apps/web` import `AGENT_PRESETS` directly from `@nech/contracts`, removing hand-synced provider lists.
 
+The recommended scopes set the access of a token that a person makes with "Mint recommended PAT". An OAuth client gets the scopes that it asks for and that a person allows.
+They let an agent read and write messages, artefacts, handoffs, knowledge, memory and requests.
+They include `handoffs:read` and `handoffs:write`, because the MCP Instructions tell each member agent to pass on started work with `create_handoff`.
+They leave out `channels:write`, `conversations:write`, `approvals:read`, `approvals:write` and `invitations:write`.
+
 ## Domain and effects
 
 Terms. Workspace, Participant, Connection, Conversation, Channel, Message, Delivery, Request, Knowledge Request, Memory Record, MCP Session, Held Wake, Agent Owner, Agent Preset, MCP Prompt
