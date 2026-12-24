@@ -206,10 +206,10 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] app-redesign-b02 spec-links matrix, ChangeProof, and formal/AgentReports reference existing files, all 7 criteria, 5 invariants, 4 negatives, and real exported symbols", () => {
+  test("[control:spec-trace-valid] app-redesign-b02 spec-links matrix, ChangeProof, and formal/AgentReports reference existing files, all 7 criteria, 6 invariants, 5 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/app-redesign/B02.md";
     const linksPath = ".astack/app-redesign-b02-links.json";
-    const proofPath = ".astack/proof/app-redesign-b02.json";
+    const proofPath = ".astack/proof/home-back-history.json";
     for (const path of [
       planPath,
       linksPath,
@@ -235,6 +235,8 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/app-redesign-b17-guest-privacy.json",
       ".astack/archive/app-redesign-b18.json",
       ".astack/archive/standing-merge-authority.json",
+      ".astack/archive/app-redesign-b02.json",
+      ".astack/archive/default-handoff-scopes.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
@@ -333,8 +335,8 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("app-redesign-b02");
-    expect(proof.base).toBe("4533f6938e0653ec2ff200762a75d6520b2bf3c1");
+    expect(proof.change).toBe("home-back-history");
+    expect(proof.base).toBe("86dd5b884a6cc4ee91d2e386fd960a0809b9b917");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Communication");
     expect(domain.glossary).toBe("CONTEXT.md");
@@ -353,7 +355,7 @@ describe("PR CI workflow security and pin invariants", () => {
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(5);
+    expect(invariants).toHaveLength(6);
     expect(invariants[0]).toBe("TypeOK");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
@@ -361,7 +363,7 @@ describe("PR CI workflow security and pin invariants", () => {
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter((id) => id !== "TypeOK");
-    expect(safety).toHaveLength(4);
+    expect(safety).toHaveLength(5);
     expect(
       rows(domain.invariants)
         .map((inv) => textValue(inv.modelRef))
@@ -374,7 +376,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(4);
+    expect(negatives).toHaveLength(5);
     for (const requiredAction of [
       "AiPosts",
       "PassDay",
@@ -467,6 +469,11 @@ describe("PR CI workflow security and pin invariants", () => {
         modelAction: "SendReply",
         path: "apps/app/src/components/home/report-reply.tsx",
         symbol: "ReportReply",
+      },
+      {
+        modelAction: "OpenRow",
+        path: "apps/app/src/components/home/home-client.tsx",
+        symbol: "HomeClient",
       },
     ]);
 

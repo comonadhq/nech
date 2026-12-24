@@ -90,7 +90,12 @@
     },
     {
       "criterion": "REPORT-AXE-01",
-      "controls": ["b02-home-phone", "b02-home-keyboard", "b02-home-axe"]
+      "controls": [
+        "b02-home-phone",
+        "b02-home-back-at-once",
+        "b02-home-keyboard",
+        "b02-home-axe"
+      ]
     }
   ],
   "exemptions": []
