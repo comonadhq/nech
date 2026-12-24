@@ -26,7 +26,8 @@
         "owner-change-two-messages",
         "owner-change-beside-secret",
         "owner-change-stale",
-        "owner-change-webhook-reason"
+        "owner-change-webhook-reason",
+        "owner-change-long-history"
       ]
     },
     {
@@ -51,6 +52,7 @@
       "controls": [
         "owner-message-texts",
         "owner-message-names",
+        "owner-message-two-names",
         "owner-message-sent",
         "owner-message-self",
         "owner-message-same-owner"

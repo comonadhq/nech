@@ -61,7 +61,7 @@ async function oldRows(db: Sql) {
     const rows = await db<{ readonly id: string }[]>`
       select id::text from private.credentials where workspace_id = ${ws} and token_prefix = 'nech_pat_' and revoked_at is null
       union all
-      select distinct family_id::text from private.oauth_refresh_tokens where workspace_id = ${ws} and revoked_at is null
+      select distinct family_id::text from private.oauth_refresh_tokens where workspace_id = ${ws} and revoked_at is null and consumed_at is null
       union all
       select id::text from public.connections where workspace_id = ${ws} and destination_url is not null`;
     return new Set(rows.map(({ id }) => id));
@@ -160,7 +160,7 @@ test(
 );
 
 test(
-  "[control:foreign-access-migration-order] a client that changes its own profile passes while the migration waits for its access",
+  "[control:foreign-access-migration-order] a call that changes the agent or its Connection passes while the migration waits for its access",
   () =>
     withMigrationDatabase(async (db, name, files, apply) => {
       for (const file of files.filter((candidate) => candidate < MIGRATION)) {
@@ -180,13 +180,14 @@ test(
             waits = row?.waits === true;
           }
           await tx`update public.participants set description = 'Writes the reports' where id = ${agent.participant}`;
+          await tx`update public.connections set destination_url = 'https://hooks.partner-company.com/new' where id = ${agent.connection}`;
           return { pending: migration };
         });
         await pending;
       } finally {
         await client.end();
       }
-      expect(await old.live()).toEqual(new Set());
+      expect(await old.live()).toEqual(new Set([agent.connection]));
       expect(await old.events()).toEqual(["credential.revoked"]);
     }),
   60_000,

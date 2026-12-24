@@ -88,11 +88,15 @@ export function describeEndedAccess(
     )
     .toSorted((a, b) => timeOf(b.revokedAt) - timeOf(a.revokedAt))[0];
   if (ended === undefined) return null;
-  const worksAgain = credentials.some(
-    ({ createdAt, expiresAt, revokedAt }) =>
-      timeOf(createdAt) > timeOf(ended.revokedAt) ||
-      (revokedAt === null && (expiresAt === null || timeOf(expiresAt) > nowMs)),
-  );
+  const worksAgain =
+    (connection.destinationUrl !== null &&
+      connection.activeOutboundSecretCount > 0) ||
+    credentials.some(
+      ({ createdAt, expiresAt, revokedAt }) =>
+        timeOf(createdAt) > timeOf(ended.revokedAt) ||
+        (revokedAt === null &&
+          (expiresAt === null || timeOf(expiresAt) > nowMs)),
+    );
   return worksAgain ? null : (ENDED_ACCESS[ended.revokeReason ?? ""] ?? null);
 }
 

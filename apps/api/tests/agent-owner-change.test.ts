@@ -164,7 +164,7 @@ describe("a change of the Agent Owner", () => {
   async function live(ai: Ai) {
     const [row] = await f.admin`
       select
-        (select count(distinct r.family_id)::int from private.oauth_refresh_tokens r join private.credentials k on k.id = r.access_credential_id where r.connection_id = ${ai.connectionId} and (r.revoked_at is null or k.revoked_at is null)) as sign_ins,
+        (select count(distinct r.family_id)::int from private.oauth_refresh_tokens r join private.credentials k on k.id = r.access_credential_id where r.connection_id = ${ai.connectionId} and ((r.revoked_at is null and r.consumed_at is null) or (k.revoked_at is null and k.expires_at > now()))) as sign_ins,
         (select count(*)::int from private.credentials where connection_id = ${ai.connectionId} and usage = 'bearer' and token_prefix = 'nech_pat_' and revoked_at is null) as tokens,
         (select count(*)::int from private.connection_secrets where connection_id = ${ai.connectionId} and revoked_at is null) as secrets,
         (select count(*)::int from private.credentials where connection_id = ${ai.connectionId} and usage = 'webhook_binding' and revoked_at is null) as bindings,
@@ -313,31 +313,63 @@ describe("a change of the Agent Owner", () => {
     ]);
   });
 
-  test("[control:owner-change-webhook-reason] the Connection keeps the reason until the new owner sets an address or a secret", async () => {
-    const { admin, first, second, ai } = await team("webhook");
-    await setAddress(ai, first);
-    expect((await changeOwner(ai, admin, second)).status).toBe(200);
-    const reason = async () => (await connection(ai)).revoke_reason;
-    expect(await reason()).toBe("agent_owner_changed");
-    await setAddress(ai, second);
-    expect(await reason()).toBeNull();
-    const cleared = await f.request(ai.ws, second, "PATCH", "/v1/connections", {
-      connectionId: ai.connectionId,
-      destinationUrl: null,
-    });
-    expect(cleared.status).toBe(200);
-    expect(await reason()).toBeNull();
+  test("[control:owner-change-webhook-reason] a webhook keeps the reason until it has an address and an outbound secret again", async () => {
+    for (const order of ["address first", "secret first"]) {
+      const { admin, first, second, ai } = await team("webhook");
+      await setAddress(ai, first);
+      await setSecret(ai, first, "outbound_sign");
+      expect((await changeOwner(ai, admin, second)).status).toBe(200);
+      const reason = async () => (await connection(ai)).revoke_reason;
+      const steps = [
+        () => setAddress(ai, second),
+        () => setSecret(ai, second, "outbound_sign"),
+      ];
+      const [step, last] =
+        order === "address first" ? steps : [...steps].reverse();
+      await step?.();
+      expect(await reason()).toBe("agent_owner_changed");
+      await last?.();
+      expect(await reason()).toBeNull();
+      const cleared = await f.request(
+        ai.ws,
+        second,
+        "PATCH",
+        "/v1/connections",
+        { connectionId: ai.connectionId, destinationUrl: null },
+      );
+      expect(cleared.status).toBe(200);
+      expect(await reason()).toBeNull();
+    }
+  });
 
-    const other = await team("webhook");
-    await setSecret(other.ai, other.first, "outbound_sign");
-    expect(
-      (await changeOwner(other.ai, other.admin, other.second)).status,
-    ).toBe(200);
-    expect((await connection(other.ai)).revoke_reason).toBe(
-      "agent_owner_changed",
-    );
-    await setSecret(other.ai, other.second, "outbound_sign");
-    expect((await connection(other.ai)).revoke_reason).toBeNull();
+  test("[control:owner-change-long-history] an AI with months of refreshes still gets a new owner, and only the live rows change", async () => {
+    const { admin, first, second, ai } = await team("mcp");
+    const sessions = [];
+    for (let count = 0; count < 3; count += 1) {
+      sessions.push(await signIn(ai, first));
+    }
+    await f.admin`
+      with history as (
+        select r.family_id, r.client_id, r.resource, gen_random_uuid() as credential, gen_random_uuid() as token, n
+          from private.oauth_refresh_tokens r, generate_series(1, 2000) n
+         where r.connection_id = ${ai.connectionId}
+      ), old_credentials as (
+        insert into private.credentials (id, workspace_id, participant_id, connection_id, principal_kind, token_prefix, oauth_resource, token_hash, token_hint, scopes, created_at, expires_at)
+        select credential, ${ai.ws}, ${ai.participantId}, ${ai.connectionId}, 'machine', 'nech_mcp_', resource, md5(credential::text) || md5(token::text), 'hint', array['messages:read'], now() - make_interval(hours => n + 1), now() - make_interval(hours => n)
+          from history returning id
+      )
+      insert into private.oauth_refresh_tokens (token_hash, family_id, client_id, workspace_id, connection_id, access_credential_id, resource, scopes, created_at, expires_at, consumed_at)
+      select md5(token::text) || md5(credential::text), family_id, client_id, ${ai.ws}, ${ai.connectionId}, credential, resource, array['messages:read'], now() - interval '1 hour', now() + interval '1 day', now()
+        from history where (select count(*) from old_credentials) > 0`;
+    expect((await changeOwner(ai, admin, second)).status).toBe(200);
+    for (const session of sessions) {
+      expect(await reads(ai, session.access)).toBe(401);
+      expect(await refresh(session)).toBeNull();
+    }
+    const [rows] = await f.admin`
+      select count(*) filter (where revoked_at is not null)::int as ended, count(*)::int as total
+        from private.credentials where connection_id = ${ai.connectionId}`;
+    expect({ ...rows }).toEqual({ ended: 3, total: 6003 });
   });
 
   test("[control:owner-change-own-access] an AI with no Agent Owner that goes to the person who made its access keeps it", async () => {
@@ -570,7 +602,7 @@ describe("a change of the Agent Owner", () => {
     const response = await changeOwner(ai, admin, second);
     expect(record(await response.json()).ownerChange).toEqual({
       effect:
-        "The change ends each access of Codex that The member did not make: sign-ins, tokens, signing secrets, webhook addresses and event subscriptions. If Codex stops, The member must connect it again.",
+        "The change ends each access of Codex that The member did not make: sign-ins, tokens, signing secrets and webhook addresses. It also ends all event subscriptions of Codex. If Codex stops, The member must connect it again.",
       messages: [
         { recipientParticipantId: first.id, text: LOST, sent: true },
         { recipientParticipantId: second.id, text: GOT, sent: true },
@@ -672,6 +704,9 @@ describe("a change of the Agent Owner", () => {
       expect(await ownerOf(ai)).toBe(admin.id);
       expect(await reads(ai, session.access)).toBe(401);
       expect(await messages(ai)).toEqual([]);
+      const [empty] =
+        await f.admin`select count(*)::int as chats from public.conversations c where c.workspace_id = ${ws} and c.kind = 'dm' and not exists (select 1 from public.conversation_members m where m.conversation_id = c.id and m.revoked_at is not null)`;
+      expect(empty?.chats).toBe(0);
       expect(await notSent(ai)).toEqual([
         {
           actor: admin.id,

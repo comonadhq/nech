@@ -104,7 +104,7 @@ Independent reviewers read the final diff. One of them looks only for an Agent O
 ## Risks
 
 - An AI with access from a different person stops one time after the deploy. The page Connections tells its owner why.
-- The web app of the last release refuses the new part of the API answer for some minutes. It shows an error, and the change is saved.
+- The web app of the last release refuses the new part of the API answer for some minutes. It shows an error, and Nech saved the change. A rollback of the web app alone needs a rollback of the API too.
 
 ## Gates
 

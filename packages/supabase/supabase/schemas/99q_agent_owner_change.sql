@@ -180,6 +180,7 @@ begin
        where r.workspace_id = p_workspace_id
          and r.connection_id = any (v_connections)
          and r.revoked_at is null
+         and r.consumed_at is null
        order by r.family_id
     ) f;
 
@@ -188,6 +189,7 @@ begin
    where r.workspace_id = p_workspace_id
      and r.connection_id = any (v_connections)
      and r.revoked_at is null
+     and r.consumed_at is null
    order by r.id
      for no key update;
 
@@ -196,6 +198,7 @@ begin
    where k.workspace_id = p_workspace_id
      and k.connection_id = any (v_connections)
      and k.revoked_at is null
+     and (k.expires_at is null or k.expires_at > pg_catalog.clock_timestamp())
    order by k.id
      for no key update;
 
@@ -234,7 +237,7 @@ begin
 end;
 $$;
 
-create or replace function private.lock_own_direct_message_in_tx(p_conversation_id uuid)
+create or replace function private.lock_own_direct_messages_in_tx(p_conversation_ids uuid[])
 returns void
 language sql
 volatile
@@ -244,9 +247,10 @@ as $$
   select c.id
     from public.conversations c
    where c.workspace_id = private.current_workspace_id()
-     and c.id = p_conversation_id
+     and c.id = any (p_conversation_ids)
      and c.kind = 'dm'
      and private.current_participant_id()::text = any (pg_catalog.string_to_array(c.dm_pair_key, ':'))
+   order by c.id
      for no key update
 $$;
 
@@ -310,11 +314,14 @@ begin
            set revoked_at = v_now, revocation_reason = 'credential_revoked'
          where r.workspace_id = p_workspace_id
            and r.family_id = v_access.access_id::uuid
-           and r.revoked_at is null;
+           and r.revoked_at is null
+           and r.consumed_at is null;
         update private.credentials k
            set revoked_at = v_now, revoked_by_participant_id = p_actor_participant_id, revoke_reason = p_reason
          where k.workspace_id = p_workspace_id
+           and k.connection_id = v_access.connection_id
            and k.revoked_at is null
+           and k.expires_at > v_now
            and k.id in (
              select r.access_credential_id
                from private.oauth_refresh_tokens r
@@ -372,7 +379,8 @@ begin
       update public.connections c
          set revoke_reason = p_reason
        where c.workspace_id = p_workspace_id
-         and c.id = v_access.connection_id;
+         and c.id = v_access.connection_id
+         and c.transport = 'webhook';
     end if;
     v_connections := pg_catalog.array_append(v_connections, v_access.connection_id);
     v_ended := v_ended + 1;
@@ -585,6 +593,24 @@ begin
 end;
 $$;
 
+create or replace function private.has_live_outbound_secret(p_workspace_id uuid, p_connection_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+      from private.connection_secrets s
+     where s.workspace_id = p_workspace_id
+       and s.connection_id = p_connection_id
+       and s.purpose = 'outbound_sign'
+       and s.revoked_at is null
+       and (s.not_after is null or s.not_after > pg_catalog.clock_timestamp())
+  )
+$$;
+
 create or replace function private.clear_ended_access_reason()
 returns trigger
 language plpgsql
@@ -594,9 +620,9 @@ set search_path = ''
 as $$
 begin
   if tg_table_name = 'connections' then
-    if new.destination_url is not null
-       and new.destination_url is distinct from old.destination_url
-       and new.revoke_reason in ('agent_owner_changed', 'made_by_different_person') then
+    if new.revoke_reason in ('agent_owner_changed', 'made_by_different_person')
+       and new.destination_url is not null
+       and private.has_live_outbound_secret(new.workspace_id, new.id) then
       new.revoke_reason := null;
     end if;
     return new;
@@ -605,7 +631,9 @@ begin
      set revoke_reason = null
    where c.workspace_id = new.workspace_id
      and c.id = new.connection_id
-     and c.revoke_reason in ('agent_owner_changed', 'made_by_different_person');
+     and c.revoke_reason in ('agent_owner_changed', 'made_by_different_person')
+     and c.destination_url is not null
+     and private.has_live_outbound_secret(new.workspace_id, new.connection_id);
   return new;
 end;
 $$;
@@ -674,9 +702,10 @@ alter function private.lock_agent_access_in_tx(uuid) owner to nech_billing_write
 alter function private.end_agent_access(uuid, uuid, uuid, text, boolean) owner to nech_billing_writer;
 alter function private.end_access_after_owner_change() owner to nech_billing_writer;
 alter function private.record_owner_message_not_sent_in_tx(uuid, uuid, text) owner to nech_billing_writer;
-alter function private.lock_own_direct_message_in_tx(uuid) owner to nech_message_writer;
+alter function private.lock_own_direct_messages_in_tx(uuid[]) owner to nech_message_writer;
 alter function private.end_foreign_agent_access() owner to nech_billing_writer;
 alter function private.clear_ended_access_reason() owner to nech_billing_writer;
+alter function private.has_live_outbound_secret(uuid, uuid) owner to nech_billing_writer;
 revoke create on schema private from nech_audit_writer, nech_compliance_writer, nech_mcp_events_writer, nech_billing_writer, nech_message_writer;
 
 revoke all on function private.record_agent_access_audit(uuid, uuid, text, text, uuid, jsonb) from public, anon, authenticated, service_role;
@@ -688,17 +717,20 @@ revoke all on function private.lock_agent_access_in_tx(uuid) from public, anon, 
 revoke all on function private.end_agent_access(uuid, uuid, uuid, text, boolean) from public, anon, authenticated, service_role;
 revoke all on function private.end_access_after_owner_change() from public, anon, authenticated, service_role;
 revoke all on function private.record_owner_message_not_sent_in_tx(uuid, uuid, text) from public, anon, authenticated, service_role;
-revoke all on function private.lock_own_direct_message_in_tx(uuid) from public, anon, authenticated, service_role;
+revoke all on function private.lock_own_direct_messages_in_tx(uuid[]) from public, anon, authenticated, service_role;
 revoke all on function private.end_foreign_agent_access() from public, anon, authenticated, service_role;
 revoke all on function private.clear_ended_access_reason() from public, anon, authenticated, service_role;
+revoke all on function private.has_live_outbound_secret(uuid, uuid) from public, anon, authenticated, service_role;
 grant execute on function private.record_agent_access_audit(uuid, uuid, text, text, uuid, jsonb) to nech_billing_writer;
 grant execute on function private.connection_address_maker(uuid, uuid, text) to nech_billing_writer;
 grant execute on function private.end_connection_subscriptions(uuid, uuid[], text) to nech_billing_writer;
 grant execute on function private.lock_agent_access_in_tx(uuid) to nech_tenant;
-grant execute on function private.lock_own_direct_message_in_tx(uuid) to nech_tenant;
+grant execute on function private.lock_own_direct_messages_in_tx(uuid[]) to nech_tenant;
 grant execute on function private.lock_active_credential(uuid, uuid) to nech_mcp_events_writer;
 grant execute on function private.current_credential_id() to nech_mcp_events_writer;
 grant execute on function private.record_owner_message_not_sent_in_tx(uuid, uuid, text) to nech_tenant;
+
+select private.end_foreign_agent_access();
 
 create or replace trigger connections_clear_ended_access
   before update of destination_url on public.connections
@@ -709,8 +741,6 @@ create or replace trigger connection_secrets_clear_ended_access
   after insert on private.connection_secrets
   for each row
   execute function private.clear_ended_access_reason();
-
-select private.end_foreign_agent_access();
 
 create or replace trigger participants_withdraw_access
   after update of owner_participant_id on public.participants

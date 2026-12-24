@@ -54,7 +54,7 @@ test("[control:owner-change-preview] the preview names the receivers and shows t
     text: "Nech sends this message for Alice Admin, who made you the owner of the AI Codex_1. You can read the Conversations of Codex_1, also the Messages from before this change. Each access of Codex_1 that you did not make ended. If Codex_1 stopped, open Connections and connect it again.",
   };
   const effect =
-    "The change ends each access of Codex_1 that Cara did not make: sign-ins, tokens, signing secrets, webhook addresses and event subscriptions. If Codex_1 stops, Cara must connect it again.";
+    "The change ends each access of Codex_1 that Cara did not make: sign-ins, tokens, signing secrets and webhook addresses. It also ends all event subscriptions of Codex_1. If Codex_1 stops, Cara must connect it again.";
   expect(preview(CODEX, CARA.participantId)).toEqual({
     agentName: "Codex_1",
     effect,
@@ -246,4 +246,14 @@ test("[control:access-ended-note] the page says why an AI stopped until its owne
   expect(note(webhook)).toBe(changed);
   expect(note(webhook, { ...live, ...made })).toBe(changed);
   expect(note({ ...webhook, revokeReason: null }, live)).toBeNull();
+  const connected = {
+    ...webhook,
+    revokeReason: null,
+    destinationUrl: "https://hooks.partner-company.com/in",
+    activeOutboundSecretCount: 1,
+  };
+  expect(note(connected, {})).toBeNull();
+  expect(note({ ...connected, activeOutboundSecretCount: 0 }, {})).toBe(
+    changed,
+  );
 });
