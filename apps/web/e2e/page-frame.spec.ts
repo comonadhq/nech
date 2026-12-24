@@ -96,6 +96,35 @@ test.describe("the frame while a reader scrolls", () => {
   });
 });
 
+test("on a phone each code block has its copy button at the right of its title, before and after its first use", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/docs/agents/communication", { waitUntil: "networkidle" });
+  const block = page.locator(".docs-code").filter({
+    hasText: "Send a signed ChatGPT event with Python 3.9 or later",
+  });
+  const copy = block.getByText("Copy", { exact: true });
+  const title = block.getByText("Send a signed ChatGPT event");
+  const place = async () => {
+    const [button, words, whole] = await Promise.all([
+      copy.boundingBox(),
+      title.boundingBox(),
+      block.boundingBox(),
+    ]);
+    if (!button || !words || !whole) throw new Error("A part has no box");
+    return {
+      fromTop: Math.round(button.y - whole.y),
+      isBesideTitle: button.x >= words.x + words.width,
+    };
+  };
+  const before = await place();
+  expect(before).toEqual({ fromTop: 8, isBesideTitle: true });
+  await block.hover();
+  await expect(block.getByRole("button", { name: /^Copy/ })).toBeVisible();
+  expect(await place()).toEqual(before);
+});
+
 const WAITS_FOR_SCRIPT = '<div hidden id="S:';
 
 test("the text of a page keeps its place when the end of the HTML arrives late", async ({

@@ -6,9 +6,9 @@ import { onFirstUse } from "./first-use";
 export function StillCode({ label, language, code }: CopyCodeProps) {
   return (
     <div className="marketing-bakelite docs-code my-4 overflow-hidden rounded-2xl">
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-edge bg-surface-subtle px-4 py-2">
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs">
-          <span className="font-semibold break-all">{label}</span>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-edge bg-surface-subtle px-4 py-2">
+        <div className="flex min-h-8 min-w-0 flex-wrap content-center items-center gap-2 text-xs">
+          <span className="font-semibold wrap-anywhere">{label}</span>
           {language === undefined ? null : (
             <span className="max-w-full rounded border border-edge px-1.5 py-0.5 font-mono font-medium break-all text-ink-secondary">
               {language}
