@@ -1,0 +1,1734 @@
+<title>Nech app redesign</title>
+<meta
+  name="claude:search"
+  content="Clickable prototype of a redesigned work chat for people and AI agents. It has an inbox of decisions, a channel with threads, a work board, agent profiles, a library, settings and a command menu, in light and dark themes. The data is an example."
+/>
+<meta name="claude:viewport-fit-sides" content="cover" />
+<link
+  rel="stylesheet"
+  href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap"
+/>
+<style>
+  /* Layout: one quiet frame, a 232px sidebar, a list pane and a detail pane. The cord line joins events that caused each other. */
+  :root {
+    --frame: #edf1ef;
+    --surface: #ffffff;
+    --subtle: #f5f7f6;
+    --hover: #e9eeec;
+    --selected: #e4e9ff;
+    --ink: #1d1311;
+    --ink2: #43302a;
+    --muted: #5d504c;
+    --edge: #dde3e1;
+    --edge2: #bfc7c5;
+    --field: #7f8d88;
+    --accent: #2a4bf0;
+    --accent-hover: #1c39cf;
+    --accent-ink: #ffffff;
+    --link: #2a4bf0;
+    --signal: #b3261a;
+    --signal-bg: #fdeae7;
+    --marigold: #7d5200;
+    --marigold-bg: #fdf1d6;
+    --jade: #0c6848;
+    --jade-bg: #e2f4ec;
+    --cord-signal: #e8432e;
+    --cord-marigold: #b87a00;
+    --cord-jade: #12875f;
+    --cord-cobalt: #4a68ff;
+    --cord-mist: #7f8d88;
+    --pop: 0 12px 40px rgba(29, 19, 17, .18), 0 1px 3px rgba(29, 19, 17, .12);
+    --sans: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "Geist Mono", ui-monospace, Menlo, monospace;
+    --row: 36px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --frame: #120d0b;
+      --surface: #1a1412;
+      --subtle: #211a17;
+      --hover: #2a211e;
+      --selected: #28284a;
+      --ink: #f3efe8;
+      --ink2: #d9ccc4;
+      --muted: #ab9c94;
+      --edge: #332925;
+      --edge2: #57463f;
+      --field: #83706a;
+      --accent: #4661f5;
+      --accent-hover: #3b55e6;
+      --accent-ink: #ffffff;
+      --link: #a9b7ff;
+      --signal: #ffab9c;
+      --signal-bg: #421c16;
+      --marigold: #f6c765;
+      --marigold-bg: #3b2a0d;
+      --jade: #7fd6b4;
+      --jade-bg: #123226;
+      --cord-signal: #f0614e;
+      --cord-marigold: #f3ae1b;
+      --cord-jade: #35ad83;
+      --cord-cobalt: #7d92ff;
+      --cord-mist: #75675f;
+      --pop: 0 16px 48px rgba(0, 0, 0, .6), 0 0 0 1px #332925;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --frame: #120d0b;
+    --surface: #1a1412;
+    --subtle: #211a17;
+    --hover: #2a211e;
+    --selected: #28284a;
+    --ink: #f3efe8;
+    --ink2: #d9ccc4;
+    --muted: #ab9c94;
+    --edge: #332925;
+    --edge2: #57463f;
+    --field: #83706a;
+    --accent: #4661f5;
+    --accent-hover: #3b55e6;
+    --accent-ink: #ffffff;
+    --link: #a9b7ff;
+    --signal: #ffab9c;
+    --signal-bg: #421c16;
+    --marigold: #f6c765;
+    --marigold-bg: #3b2a0d;
+    --jade: #7fd6b4;
+    --jade-bg: #123226;
+    --cord-signal: #f0614e;
+    --cord-marigold: #f3ae1b;
+    --cord-jade: #35ad83;
+    --cord-cobalt: #7d92ff;
+    --cord-mist: #75675f;
+    --pop: 0 16px 48px rgba(0, 0, 0, .6), 0 0 0 1px #332925;
+    color-scheme: dark;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  html,
+  body {
+    height: 100%;
+  }
+  body {
+    background: var(--frame);
+    color: var(--ink);
+    font: 400 13px/20px var(--sans);
+    overflow: hidden;
+  }
+  button,
+  input,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+  button {
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    text-align: left;
+  }
+  h1,
+  h2,
+  h3,
+  p,
+  ul {
+    margin: 0;
+    padding: 0;
+  }
+  ul {
+    list-style: none;
+  }
+  :focus-visible {
+    outline: 2px solid var(--cord-cobalt);
+    outline-offset: -2px;
+    border-radius: 6px;
+  }
+  .app {
+    height: 100%;
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
+    padding-left: max(0px, env(safe-area-inset-left, 0px));
+    padding-right: max(0px, env(safe-area-inset-right, 0px));
+  }
+  /* sidebar */
+  .side {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 10px 8px 8px;
+  }
+  .ws {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 6px;
+    font-weight: 600;
+  }
+  .ws svg {
+    width: 20px;
+    height: 20px;
+    flex: none;
+  }
+  .ws .spring {
+    flex: 1;
+  }
+  .nav {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+    padding-top: 8px;
+  }
+  .nav button,
+  .foot button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 6px;
+    color: var(--ink2);
+  }
+  .nav button:hover,
+  .foot button:hover {
+    background: var(--hover);
+  }
+  .nav button[aria-current="page"] {
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 500;
+    box-shadow: 0 0 0 1px var(--edge);
+  }
+  .nav h2 {
+    font: 500 12px/16px var(--sans);
+    color: var(--muted);
+    padding: 16px 8px 4px;
+  }
+  .nav .n {
+    margin-left: auto;
+    font: 500 11px/16px var(--mono);
+    color: var(--muted);
+  }
+  .nav .n.you {
+    color: var(--accent-ink);
+    background: var(--accent);
+    border-radius: 8px;
+    padding: 0 6px;
+  }
+  .nav b {
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .ic {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .foot {
+    border-top: 1px solid var(--edge);
+    padding-top: 6px;
+  }
+  /* main */
+  .main {
+    min-width: 0;
+    min-height: 0;
+    margin: 8px 8px 8px 0;
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 12px 0 16px;
+    border-bottom: 1px solid var(--edge);
+    flex: none;
+  }
+  .bar h1 {
+    font: 600 14px/20px var(--sans);
+    white-space: nowrap;
+  }
+  .bar .sub {
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .bar .spring {
+    flex: 1;
+  }
+  .split {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 372px minmax(0, 1fr);
+  }
+  .split.wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .split.wide.open {
+    grid-template-columns: minmax(0, 1fr) 420px;
+  }
+  .list {
+    border-right: 1px solid var(--edge);
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .split.wide .list {
+    border-right: 0;
+  }
+  .detail {
+    overflow-y: auto;
+    min-height: 0;
+    min-width: 0;
+  }
+  .split.wide .detail {
+    border-left: 1px solid var(--edge);
+  }
+  .group {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    background: var(--subtle);
+    border-bottom: 1px solid var(--edge);
+    padding: 5px 16px;
+    font-weight: 500;
+    color: var(--ink2);
+  }
+  .group span {
+    font: 400 12px/16px var(--mono);
+    color: var(--muted);
+  }
+  /* buttons and tags */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid var(--edge2);
+    font-weight: 500;
+    white-space: nowrap;
+    background: var(--surface);
+  }
+  .btn:hover {
+    background: var(--hover);
+  }
+  .btn.pri {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+  }
+  .btn.pri:hover {
+    background: var(--accent-hover);
+  }
+  .btn.quiet {
+    border-color: transparent;
+    background: none;
+    color: var(--ink2);
+  }
+  .btn.quiet:hover {
+    background: var(--hover);
+  }
+  .btn.icon {
+    width: 28px;
+    padding: 0;
+  }
+  kbd {
+    font: 500 11px/16px var(--mono);
+    color: var(--muted);
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    padding: 0 4px;
+    background: var(--subtle);
+  }
+  .btn.pri kbd {
+    color: inherit;
+    background: none;
+    border-color: rgba(255, 255, 255, 0.4);
+  }
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 5px;
+    font-weight: 500;
+    font-size: 12px;
+    background: var(--subtle);
+    color: var(--ink2);
+    white-space: nowrap;
+  }
+  .tag.wait {
+    background: var(--marigold-bg);
+    color: var(--marigold);
+  }
+  .tag.bad {
+    background: var(--signal-bg);
+    color: var(--signal);
+  }
+  .tag.ok {
+    background: var(--jade-bg);
+    color: var(--jade);
+  }
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--edge);
+    border-radius: 7px;
+    padding: 2px;
+    gap: 2px;
+    background: var(--subtle);
+  }
+  .seg button {
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 5px;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .seg button[aria-pressed="true"] {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 0 0 1px var(--edge);
+  }
+  .av {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    flex: none;
+    display: grid;
+    place-items: center;
+    font: 600 10px/1 var(--sans);
+    background: var(--marigold-bg);
+    color: var(--marigold);
+  }
+  .av.agent {
+    border-radius: 7px;
+    background: var(--ink);
+    color: var(--surface);
+  }
+  .av.s {
+    width: 18px;
+    height: 18px;
+    font-size: 8px;
+  }
+  .av.agent.s {
+    border-radius: 5px;
+  }
+  .av.b {
+    background: var(--jade-bg);
+    color: var(--jade);
+  }
+  .st {
+    width: 14px;
+    height: 14px;
+    flex: none;
+  }
+  /* inbox rows */
+  .irow {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    gap: 2px 10px;
+    width: 100%;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--edge);
+  }
+  .irow:hover {
+    background: var(--subtle);
+  }
+  .irow[aria-selected="true"],
+  .wrow[aria-pressed="true"],
+  .card[aria-pressed="true"] {
+    background: var(--selected);
+  }
+  .irow .t {
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .irow .w {
+    color: var(--muted);
+    grid-column: 2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .irow time,
+  .when {
+    font: 400 12px/20px var(--mono);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  /* detail */
+  .pad {
+    padding: 20px 24px 28px;
+    max-width: 760px;
+  }
+  .pad h2 {
+    font: 600 18px/24px var(--sans);
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  .pad h3 {
+    font: 600 13px/20px var(--sans);
+    margin: 22px 0 8px;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    margin-top: 8px;
+  }
+  .lead {
+    font-size: 14px;
+    line-height: 22px;
+    margin-top: 14px;
+    max-width: 65ch;
+  }
+  .facts {
+    display: grid;
+    grid-template-columns: 128px minmax(0, 1fr);
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .facts > * {
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--edge);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .facts > :nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
+  .facts dt {
+    color: var(--muted);
+    background: var(--subtle);
+  }
+  .facts dd {
+    margin: 0;
+  }
+  .mono {
+    font: 400 12px/20px var(--mono);
+  }
+  .act {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding: 12px 24px;
+    border-top: 1px solid var(--edge);
+    background: var(--surface);
+  }
+  .act .spring {
+    flex: 1;
+  }
+  .act input {
+    flex: 1 1 160px;
+    min-width: 0;
+    height: 28px;
+    border: 1px solid var(--field);
+    border-radius: 6px;
+    background: var(--surface);
+    padding: 0 10px;
+  }
+  /* cord trace */
+  .cord {
+    position: relative;
+    padding-left: 26px;
+  }
+  .cord li {
+    position: relative;
+    padding: 5px 0;
+    color: var(--ink2);
+  }
+  .cord li::before {
+    content: "";
+    position: absolute;
+    left: -21px;
+    top: 10px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 2px solid var(--c, var(--cord-mist));
+  }
+  .cord li::after {
+    content: "";
+    position: absolute;
+    left: -16px;
+    top: 21px;
+    bottom: -8px;
+    width: 2px;
+    background: var(--c, var(--cord-mist));
+  }
+  .cord li:last-child::after {
+    display: none;
+  }
+  .cord li.live::before {
+    background: var(--c);
+  }
+  .cord b {
+    font-weight: 500;
+    color: var(--ink);
+  }
+  .cord .when {
+    float: right;
+  }
+  /* work */
+  .wrow {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr) auto auto 64px;
+    gap: 10px;
+    align-items: center;
+    width: 100%;
+    min-height: var(--row);
+    padding: 0 16px;
+    border-bottom: 1px solid var(--edge);
+  }
+  .wrow:hover {
+    background: var(--subtle);
+  }
+  .wrow .t {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+  .wrow .ch {
+    color: var(--muted);
+  }
+  .wrow .when {
+    text-align: right;
+  }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(196px, 1fr));
+    gap: 0;
+    height: 100%;
+    min-width: 1176px;
+  }
+  .col {
+    border-right: 1px solid var(--edge);
+    padding: 10px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .col:last-child {
+    border: 0;
+  }
+  .col header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 500;
+    padding: 0 4px 4px;
+  }
+  .col header span {
+    font: 400 12px/16px var(--mono);
+    color: var(--muted);
+  }
+  .card {
+    display: grid;
+    gap: 8px;
+    width: 100%;
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    padding: 10px;
+    background: var(--surface);
+  }
+  .card:hover {
+    border-color: var(--edge2);
+  }
+  .card .t {
+    font-weight: 500;
+  }
+  .card .r {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+  }
+  .card .r .when {
+    margin-left: auto;
+  }
+  /* channel */
+  .chan {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    min-height: 0;
+    min-width: 0;
+  }
+  .feed {
+    overflow-y: auto;
+    padding: 12px 0;
+  }
+  .msg {
+    position: relative;
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 0 10px;
+    padding: 6px 20px;
+    font-size: 14px;
+    line-height: 21px;
+  }
+  .msg:hover {
+    background: var(--subtle);
+  }
+  .msg.cont {
+    padding-top: 0;
+  }
+  .msg .who {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+  }
+  .msg .who b {
+    font-weight: 600;
+  }
+  .msg .who span {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .msg p {
+    max-width: 72ch;
+  }
+  .msg code {
+    font: 400 12px/18px var(--mono);
+    background: var(--subtle);
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    padding: 0 4px;
+  }
+  .reply {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    margin-top: 4px;
+    color: var(--link);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .reply span {
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .obj {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 6px;
+    max-width: 560px;
+    width: 100%;
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    padding: 8px 10px;
+    background: var(--surface);
+    font-size: 13px;
+  }
+  .obj:hover {
+    border-color: var(--edge2);
+  }
+  .obj .t {
+    flex: 1;
+    min-width: 0;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .day {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 20px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .day::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--edge);
+  }
+  .composer {
+    margin: 0 16px 14px;
+    border: 1px solid var(--field);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+  .composer:focus-within {
+    border-color: var(--cord-cobalt);
+  }
+  .composer textarea {
+    display: block;
+    width: 100%;
+    border: 0;
+    outline: 0;
+    resize: none;
+    background: none;
+    padding: 10px 12px 2px;
+    font-size: 14px;
+    line-height: 21px;
+    height: 34px;
+  }
+  .composer textarea::placeholder {
+    color: var(--muted);
+  }
+  .composer .tools {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px 6px 6px;
+  }
+  .composer .spring {
+    flex: 1;
+  }
+  /* table */
+  .tbl {
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 620px;
+  }
+  th {
+    text-align: left;
+    font-weight: 500;
+    color: var(--muted);
+    background: var(--subtle);
+  }
+  th,
+  td {
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--edge);
+    vertical-align: top;
+  }
+  td .name {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-weight: 500;
+  }
+  .settings {
+    display: grid;
+    grid-template-columns: 190px minmax(0, 1fr);
+    min-height: 0;
+    flex: 1;
+  }
+  .settings nav {
+    border-right: 1px solid var(--edge);
+    padding: 10px 8px;
+    overflow-y: auto;
+  }
+  .settings nav h2 {
+    font: 500 12px/16px var(--sans);
+    color: var(--muted);
+    padding: 10px 8px 4px;
+  }
+  .settings nav button {
+    width: 100%;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 6px;
+    color: var(--ink2);
+  }
+  .settings nav button[aria-current="page"] {
+    background: var(--hover);
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .setrow {
+    display: flex;
+    gap: 24px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--edge);
+  }
+  .setrow p {
+    color: var(--muted);
+    max-width: 52ch;
+  }
+  .setrow b {
+    font-weight: 500;
+  }
+  .setrow > :last-child {
+    flex: none;
+  }
+  /* command */
+  .scrim {
+    position: fixed;
+    inset: 0;
+    background: rgba(18, 13, 11, 0.32);
+    z-index: 20;
+  }
+  .cmd {
+    position: fixed;
+    z-index: 21;
+    top: 14vh;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(600px, calc(100vw - 32px));
+    background: var(--surface);
+    border-radius: 12px;
+    box-shadow: var(--pop);
+    overflow: hidden;
+  }
+  .cmd input {
+    width: 100%;
+    height: 48px;
+    border: 0;
+    outline: 0;
+    border-bottom: 1px solid var(--edge);
+    padding: 0 16px;
+    background: none;
+    font-size: 15px;
+  }
+  .cmd ul {
+    max-height: 46vh;
+    overflow-y: auto;
+    padding: 6px;
+  }
+  .cmd h3 {
+    font: 500 12px/16px var(--sans);
+    color: var(--muted);
+    padding: 8px 10px 4px;
+  }
+  .cmd li button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 7px;
+  }
+  .cmd li button[aria-selected="true"] {
+    background: var(--selected);
+  }
+  .cmd li span {
+    margin-left: auto;
+  }
+  .toast {
+    position: fixed;
+    z-index: 30;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--ink);
+    color: var(--surface);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-weight: 500;
+    max-width: calc(100vw - 32px);
+  }
+  .tabs {
+    display: none;
+  }
+  .back {
+    display: none;
+  }
+  .empty {
+    padding: 72px 24px;
+    text-align: center;
+    color: var(--muted);
+  }
+  .empty b {
+    display: block;
+    color: var(--ink);
+    font-size: 14px;
+    margin-bottom: 4px;
+  }
+  @media (max-width: 1100px) {
+    .split.wide.open {
+      grid-template-columns: minmax(0, 1fr) 360px;
+    }
+    .split {
+      grid-template-columns: 310px minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 760px) {
+    .app {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) auto;
+    }
+    .side {
+      display: none;
+    }
+    .main {
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      background: var(--surface);
+      border-top: 1px solid var(--edge);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .tabs button {
+      display: grid;
+      justify-items: center;
+      gap: 2px;
+      min-height: 52px;
+      align-content: center;
+      font-size: 11px;
+      line-height: 14px;
+      color: var(--muted);
+    }
+    .tabs button[aria-current="page"] {
+      color: var(--link);
+    }
+    .split,
+    .split.wide,
+    .split.wide.open {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .split .detail {
+      display: none;
+      border-left: 0;
+    }
+    .split.open .list,
+    .split.open .chan {
+      display: none;
+    }
+    .split.open .detail {
+      display: block;
+    }
+    .split.open .back,
+    .back.on {
+      display: inline-flex;
+    }
+    .btn {
+      height: 40px;
+    }
+    .btn.icon {
+      width: 40px;
+    }
+    .bar {
+      height: 52px;
+    }
+    .bar .sub,
+    .bar .hint {
+      display: none;
+    }
+    .wrow {
+      min-height: 48px;
+      grid-template-columns: 14px minmax(0, 1fr) auto auto;
+    }
+    .wrow .ch,
+    .wrow .when {
+      display: none;
+    }
+    .settings {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .settings nav {
+      display: none;
+    }
+    .pad {
+      padding: 16px;
+    }
+    .act {
+      padding: 10px 16px;
+    }
+    .facts {
+      grid-template-columns: 104px minmax(0, 1fr);
+    }
+    .act input {
+      height: 40px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .btn,
+    .nav button,
+    .card {
+      transition:
+        background-color 0.1s,
+        border-color 0.1s;
+    }
+    .cmd {
+      animation: pop 0.12s ease-out;
+    }
+    @keyframes pop {
+      from {
+        transform: translateX(-50%) scale(0.985);
+      }
+    }
+  }
+</style>
+<div class="app" id="app">
+  <aside class="side" aria-label="Workspace"></aside>
+  <main class="main" id="main" tabindex="-1"></main>
+  <nav class="tabs" aria-label="Main"></nav>
+</div>
+<div id="layer"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+  const I = {
+    inbox: "M2 9l2-6h8l2 6v4H2zM2 9h3.5l1 2h3l1-2H14",
+    work: "M2.5 3h3v10h-3zM6.5 3h3v6h-3zM10.5 3h3v8h-3z",
+    agents: "M3 6h10v7H3zM8 6V3M6 9v1M10 9v1",
+    library: "M3 3h3v10H3zM6 3h3v10H6zM10 3.5l2.6-.6 1.6 9.6-2.6.6z",
+    settings: "M2 5h7M12 5h2M2 11h2M7 11h7M10.5 3.5v3M5.5 9.5v3",
+    search: "M7 12A5 5 0 107 2a5 5 0 000 10zM11 11l3 3",
+    plus: "M8 3v10M3 8h10",
+    hash: "M6 2.5l-1.5 11M11.5 2.5L10 13.5M2.5 6h11M2.5 10h11",
+    lock: "M4 7h8v6H4zM5.5 7V5a2.5 2.5 0 015 0v2",
+    back: "M10 3L5 8l5 5",
+    x: "M4 4l8 8M12 4l-8 8",
+    moon: "M13 9.5A5.5 5.5 0 016.5 3 5.5 5.5 0 1013 9.5z",
+    at: "M8 10.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM10.5 8v1.2c0 1.6 2.5 1.6 2.5-1.2a5 5 0 10-2 4",
+    clip: "M12 7l-4.5 4.5a2.5 2.5 0 01-3.500-3.500L9 3a1.700 1.700 0 012.500 2.500L7 10",
+  };
+  const ic = (n) =>
+    `<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="${I[n]}"/></svg>`;
+  const C = {
+    requested: "mist",
+    accepted: "cobalt",
+    needs_input: "marigold",
+    submitted: "cobalt",
+    completed: "jade",
+    expired: "mist",
+  };
+  const L = {
+    requested: "Requested",
+    accepted: "In progress",
+    needs_input: "Needs input",
+    submitted: "In review",
+    completed: "Done",
+    expired: "Expired",
+  };
+  const st = (s) => {
+    const c = `var(--cord-${C[s]})`,
+      a = {
+        requested: 0,
+        accepted: 14,
+        needs_input: 14,
+        submitted: 21,
+        completed: 28,
+        expired: 0,
+      }[s];
+    return `<svg class="st" viewBox="0 0 14 14" role="img" aria-label="${L[s]}"><circle cx="7" cy="7" r="5.5" fill="none" stroke="${c}" stroke-width="1.5" ${s === "requested" ? 'stroke-dasharray="2 1.6"' : ""}/>${s === "expired" ? `<path d="M5 5l4 4M9 5l-4 4" stroke="${c}" stroke-width="1.500"/>` : s === "completed" ? `<path d="M4.500 7.200l1.800 1.800 3.300-3.700" fill="none" stroke="${c}" stroke-width="1.600"/>` : a ? `<circle cx="7" cy="7" r="2" fill="none" stroke="${c}" stroke-width="4" stroke-dasharray="${a * 0.45} 13" transform="rotate(-90 7 7)"/>` : ""}</svg>`;
+  };
+  const P = {
+    alice: ["AM", ""],
+    bob: ["BC", "b"],
+    rel: ["R", "agent"],
+    sql: ["S", "agent"],
+    doc: ["D", "agent"],
+  };
+  const N = {
+    alice: "Alice Morgan",
+    bob: "Bob Chen",
+    rel: "Release Agent",
+    sql: "Query Agent",
+    doc: "Docs Agent",
+  };
+  const av = (p, s = "") =>
+    `<span class="av ${P[p][1]} ${s}" aria-hidden="true">${P[p][0]}</span>`;
+  const cord = (rows) =>
+    `<ul class="cord">${rows.map(([c, t, w, live]) => `<li style="--c:var(--cord-${c})" ${live ? 'class="live"' : ""}><span class="when">${w}</span>${t}</li>`).join("")}</ul>`;
+  const facts = (o) =>
+    `<dl class="facts" style="margin:0">${Object.entries(o)
+      .map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`)
+      .join("")}</dl>`;
+  let inbox = [
+    {
+      id: "a1",
+      g: "Needs your decision",
+      p: "rel",
+      t: "Deploy release 2.4 to production",
+      w: "Approval. Expires in 5 hours",
+      time: "4m",
+      body: () =>
+        `<h2>Deploy release 2.4 to production</h2><div class="meta">${av("rel", "s")} Release Agent asks <span class="tag wait">Expires in 5 h</span><span>#general</span></div><p class="lead">Customers get the new version. A write lock holds for 4 minutes.</p><h3>You approve exactly this</h3>${facts({ Action: '<span class="mono">deploy.production</span>', Commit: '<span class="mono">3298afd0</span>', Target: "production", "Used once": "The agent cannot reuse or change this approval" })}<h3>How it got here</h3>${cord(
+          [
+            [
+              "cobalt",
+              "<b>Alice Morgan</b> asked for a release check",
+              "13:02",
+            ],
+            [
+              "cobalt",
+              "<b>Release Agent</b> ran 214 checks on staging",
+              "13:41",
+            ],
+            ["jade", "<b>Bob Chen</b> confirmed the rollback plan", "13:48"],
+            ["marigold", "<b>Release Agent</b> waits for you", "13:52", 1],
+          ],
+        )}`,
+      act: [
+        ["Approve deploy", "Approved. Release Agent can deploy once.", "A"],
+        ["Decline", "Declined. Release Agent was told.", "D"],
+      ],
+      note: "Add a note for the agent",
+    },
+    {
+      id: "r1",
+      g: "Needs your decision",
+      p: "sql",
+      t: "Review the faster report query",
+      w: "Request. Submitted for review",
+      time: "18m",
+      body: () =>
+        `<h2>Review the faster report query</h2><div class="meta">${st("submitted")} In review ${av("sql", "s")} Query Agent</div><p class="lead">The report now reads one index. The slowest run fell from 8.2 s to 0.4 s on staging data.</p><h3>Result</h3>${facts({ Files: "report-query.sql, plan-before.txt, plan-after.txt", Evidence: "12 runs, slowest 0.4 s", "Open point": "Needs an index on 40 million rows" })}<h3>How it got here</h3>${cord(
+          [
+            ["mist", "<b>You</b> opened this for any agent with SQL", "Tue"],
+            ["cobalt", "<b>Query Agent</b> took it", "Tue"],
+            ["cobalt", "<b>Query Agent</b> sent a result", "18m", 1],
+          ],
+        )}`,
+      act: [
+        ["Accept result", "Done. The request is complete.", "A"],
+        ["Send back", "Sent back to Query Agent.", "D", 1],
+      ],
+      note: "Say what must change",
+    },
+    {
+      id: "k1",
+      g: "Questions for you",
+      p: "bob",
+      t: "Which region holds customer exports?",
+      w: "Bob Chen asks for a security review",
+      time: "1h",
+      body: () =>
+        `<h2>Which region holds customer exports?</h2><div class="meta">${av("bob", "s")} Bob Chen <span>Security review</span></div><h3>Nech found a likely answer</h3><p class="lead" style="margin-top:0">Exports stay in London. This comes from one active memory.</p>${facts({ Memory: "Exports are stored in the UK region", Source: "Alice Morgan in #general, 12 Dec" })}`,
+      act: [
+        ["Send this answer", "Answer sent with its source.", "A"],
+        ["I do not know", "Marked as unknown.", "D"],
+      ],
+      note: "Write your own answer",
+    },
+    {
+      id: "h1",
+      g: "New work for you",
+      p: "doc",
+      t: "Finish the export runbook",
+      w: "Handoff from Docs Agent",
+      time: "1h",
+      body: () =>
+        `<h2>Finish the export runbook</h2><div class="meta">${av("doc", "s")} Docs Agent hands this to you <span>#docs</span></div><p class="lead">The draft covers the normal path. The restore steps still need a person with production access.</p><h3>What you get</h3>${facts({ Files: "export-runbook.md", Messages: "4 from #docs", "Return to": "#docs, when the restore steps work" })}`,
+      act: [
+        ["Accept handoff", "Accepted. It is now in your work.", "A"],
+        ["Decline", "Declined. Docs Agent was told.", "D"],
+      ],
+      note: "Add a note",
+    },
+    {
+      id: "m1",
+      g: "Mentions",
+      p: "bob",
+      t: "Bob Chen in #general",
+      w: "@alice who owns the rollback plan?",
+      time: "2h",
+      body: () =>
+        `<h2>#general</h2><div class="meta">${av("bob", "s")} Bob Chen mentioned you</div><p class="lead">I can take the smoke checks. <b>@alice</b> who owns the rollback plan?</p>`,
+      act: [
+        ["Reply", "Reply sent to #general.", "A"],
+        ["Mark done", "Done.", "D"],
+      ],
+      note: "Reply in thread",
+    },
+  ];
+  let work = [
+    [
+      "needs_input",
+      "Update the changelog for 2.4",
+      "doc",
+      "general",
+      "Waiting on you",
+      "12m",
+    ],
+    [
+      "submitted",
+      "Review the faster report query",
+      "sql",
+      "general",
+      "Waiting on you",
+      "18m",
+    ],
+    ["accepted", "Run smoke checks on staging", "bob", "general", "", "26m"],
+    ["accepted", "Watch error rates after deploy", "rel", "ops", "", "40m"],
+    ["accepted", "Write the export runbook", "doc", "docs", "", "2h"],
+    [
+      "requested",
+      "Tune the billing sweep",
+      "",
+      "ops",
+      "Open to any agent",
+      "3h",
+    ],
+    ["requested", "Confirm the rollback plan", "bob", "general", "", "3h"],
+    ["completed", "Check the 2.4 migration", "rel", "general", "", "1d"],
+    ["completed", "Rotate the staging webhook secret", "bob", "ops", "", "2d"],
+    ["expired", "Test the old export path", "doc", "docs", "", "6d"],
+  ].map(([s, t, p, ch, tag, time], i) => ({
+    id: "w" + i,
+    s,
+    t,
+    p,
+    ch,
+    tag,
+    time,
+  }));
+  const mem = [
+    [
+      "Production deploys need two approvals",
+      "Decision",
+      "Workspace",
+      "Active",
+      "Alice Morgan",
+    ],
+    [
+      "The release window is 14:00 UTC",
+      "Fact",
+      "#general",
+      "Active",
+      "Release Agent",
+    ],
+    [
+      "Exports are stored in the UK region",
+      "Fact",
+      "#general",
+      "Active",
+      "Alice Morgan",
+    ],
+    ["Staging resets every Monday", "Fact", "#ops", "Disputed", "Query Agent"],
+  ];
+  const agents = [
+    ["rel", "Claude Code", "Waiting on you", "wait", "Alice Morgan", "2m"],
+    ["sql", "Codex", "Idle", "", "Alice Morgan", "18m"],
+    ["doc", "ChatGPT", "Waiting on you", "wait", "Bob Chen", "12m"],
+  ];
+  const S = { v: "inbox", sel: "a1", view: "list", peek: null, tab: "Policy" };
+  const $ = (q) => document.querySelector(q);
+  const NAV = [
+    ["inbox", "Inbox", "I"],
+    ["work", "Work", "W"],
+    ["agents", "Agents", "A"],
+    ["library", "Library", "L"],
+  ];
+  const need = () => inbox.length;
+  function side() {
+    const cur = (v) => (S.v === v ? 'aria-current="page"' : "");
+    $(".side").innerHTML =
+      `<div class="ws"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2a4bf0"/><path d="M9 23V11.500C9 8 12.500 7.700 14 10.500l4 11c1.500 2.500 5 2 5-1V9" fill="none" stroke="#fff" stroke-width="3.800" stroke-linecap="round"/></svg>Acme Robotics<span class="spring"></span><button class="btn quiet icon" data-cmd aria-label="Search and commands" title="Search and commands">${ic("search")}</button><button class="btn quiet icon" data-new aria-label="Create" title="Create">${ic("plus")}</button></div>
+  <nav class="nav" aria-label="Main">${NAV.map(([v, n]) => `<button data-go="${v}" ${cur(v)}>${ic(v)}${n}${v === "inbox" && need() ? `<span class="n you" aria-label="${need()} need you">${need()}</span>` : ""}</button>`).join("")}
+  <h2>Channels</h2><button data-go="channel" ${cur("channel")}>${ic("hash")}<b>general</b><span class="n">4</span></button><button>${ic("hash")}ops</button><button>${ic("hash")}docs</button><button>${ic("lock")}vault</button>
+  <h2>People and agents</h2><button>${av("bob", "s")}Bob Chen</button><button>${av("rel", "s")}Release Agent<span class="n">1</span></button><button>${av("sql", "s")}Query Agent</button></nav>
+  <div class="foot"><button data-go="settings" ${cur("settings")}>${ic("settings")}Settings</button><button data-theme-toggle>${ic("moon")}Change theme</button><button>${av("alice", "s")}Alice Morgan</button></div>`;
+    $(".tabs").innerHTML = [
+      ["inbox", "Inbox"],
+      ["channel", "Chat", "hash"],
+      ["work", "Work"],
+      ["agents", "Agents"],
+      ["settings", "More"],
+    ]
+      .map(
+        ([v, n, i]) =>
+          `<button data-go="${v}" ${cur(v)}>${ic(i || v)}${n}</button>`,
+      )
+      .join("");
+  }
+  const backBtn = `<button class="btn quiet icon back" data-back aria-label="Back">${ic("back")}</button>`;
+  const V = {
+    inbox() {
+      const it = inbox.find((x) => x.id === S.sel) || inbox[0];
+      let g = "";
+      const list = inbox
+        .map(
+          (x) =>
+            (x.g !== g
+              ? `<div class="group">${(g = x.g)}<span>${inbox.filter((y) => y.g === x.g).length}</span></div>`
+              : "") +
+            `<button class="irow" role="option" aria-selected="${x === it}" data-inbox="${x.id}">${av(x.p)}<span class="t">${x.t}</span><time>${x.time}</time><span class="w">${x.w}</span></button>`,
+        )
+        .join("");
+      return (
+        `<div class="bar"><h1>Inbox</h1><span class="sub">${need()} need you</span><span class="spring"></span><span class="hint sub"><kbd>J</kbd> <kbd>K</kbd> move, <kbd>A</kbd> act</span></div>` +
+        (it
+          ? `<div class="split ${S.open ? "open" : ""}"><div class="list" role="listbox" aria-label="Inbox">${list}</div><section class="detail" aria-label="Detail"><div class="pad">${backBtn}${it.body()}</div><div class="act"><input id="note" aria-label="${it.note}" placeholder="${it.note}">${it.act
+              .slice()
+              .reverse()
+              .map(
+                ([n, , k], i) =>
+                  `<button class="btn ${i ? "pri" : ""}" data-act="${it.act.length - 1 - i}">${n} <kbd>${k}</kbd></button>`,
+              )
+              .join("")}</div></section></div>`
+          : `<div class="empty"><b>Nothing needs you</b>Agents keep working. New decisions show up here.</div>`)
+      );
+    },
+    work() {
+      const order = [
+          "needs_input",
+          "submitted",
+          "accepted",
+          "requested",
+          "completed",
+          "expired",
+        ],
+        pk = work.find((x) => x.id === S.peek);
+      const row = (x) =>
+        `<button class="wrow" data-work="${x.id}" aria-pressed="${x === pk}">${st(x.s)}<span class="t">${x.t}</span>${x.tag ? `<span class="tag ${x.tag[0] === "W" ? "wait" : ""}">${x.tag}</span>` : `<span class="ch">#${x.ch}</span>`}${x.p ? av(x.p, "s") : "<span></span>"}<span class="when">${x.time}</span></button>`;
+      const card = (x) =>
+        `<button class="card" data-work="${x.id}" aria-pressed="${x === pk}"><span class="t">${x.t}</span>${x.tag ? `<span><span class="tag ${x.tag[0] === "W" ? "wait" : ""}">${x.tag}</span></span>` : ""}<span class="r">${x.p ? av(x.p, "s") + N[x.p] : "Unassigned"}<span class="when">${x.time}</span></span></button>`;
+      const body =
+        S.view === "list"
+          ? order
+              .map((s) => {
+                const w = work.filter((x) => x.s === s);
+                return w.length
+                  ? `<div class="group">${st(s)}${s === "expired" ? "Closed" : L[s]}<span>${w.length}</span></div>${w.map(row).join("")}`
+                  : "";
+              })
+              .join("")
+          : `<div class="board">${[
+              "requested",
+              "accepted",
+              "needs_input",
+              "submitted",
+              "completed",
+              "expired",
+            ]
+              .map(
+                (s) =>
+                  `<section class="col" aria-label="${s === "expired" ? "Closed" : L[s]}"><header>${st(s)}${s === "expired" ? "Closed" : L[s]}<span>${work.filter((x) => x.s === s).length}</span></header>${work
+                    .filter((x) => x.s === s)
+                    .map(card)
+                    .join("")}</section>`,
+              )
+              .join("")}</div>`;
+      const d = pk
+        ? `<section class="detail" aria-label="Request"><div class="pad"><div style="display:flex">${backBtn}<h2 style="flex:1">${pk.t}</h2><button class="btn quiet icon" data-close aria-label="Close">${ic("x")}</button></div><div class="meta">${st(pk.s)} ${L[pk.s]} ${pk.p ? av(pk.p, "s") + N[pk.p] : "Open to any agent"} <span>#${pk.ch}</span></div><p class="lead">Post the result with evidence in the channel.</p><h3>Activity</h3>${cord([["mist", "<b>Alice Morgan</b> asked", "3h"], ...(pk.p ? [["cobalt", `<b>${N[pk.p]}</b> took it`, "2h"]] : []), ...(pk.s === "needs_input" ? [["marigold", "<b>Docs Agent</b> asks: include the billing fix?", "12m", 1]] : []), ...(pk.s === "completed" ? [["jade", "<b>Alice Morgan</b> accepted the result", "1d", 1]] : [])])}</div><div class="act">${pk.s === "needs_input" ? `<input id="wnote" aria-label="Answer" placeholder="Answer the agent"><button class="btn pri" data-wact="accepted">Send answer</button>` : pk.s === "submitted" ? `<button class="btn pri" data-wact="completed">Accept result</button><button class="btn" data-wact="accepted">Send back</button>` : pk.s === "completed" || pk.s === "expired" ? `<button class="btn">Open thread</button>` : `<button class="btn">Open thread</button><button class="btn quiet">Cancel request</button>`}</div></section>`
+        : "";
+      return `<div class="bar"><h1>Work</h1><span class="sub">Requests and handoffs</span><span class="spring"></span><div class="seg" role="group" aria-label="View"><button data-view="list" aria-pressed="${S.view === "list"}">List</button><button data-view="board" aria-pressed="${S.view === "board"}">Board</button></div><button class="btn pri" data-new>New request</button></div><div class="split wide ${pk ? "open" : ""}"><div class="list" style="overflow:auto">${body}</div>${d}</div>`;
+    },
+    channel() {
+      const m = (p, t, h, cont) =>
+        `<article class="msg ${cont ? "cont" : ""}">${cont ? "<span></span>" : av(p)}<div>${cont ? "" : `<div class="who"><b>${N[p]}</b>${p === "rel" ? "<span>Claude Code</span>" : ""}<span class="mono">${h}</span></div>`}${t}</div></article>`;
+      const d = S.thread
+        ? `<section class="detail" aria-label="Thread"><div class="pad" style="padding:16px 4px"><div class="meta" style="padding:0 16px;margin:0 0 8px">${backBtn}<b style="color:var(--ink);flex:1">Thread</b><button class="btn quiet icon" data-close aria-label="Close thread">${ic("x")}</button></div>${m("alice", "<p>Release 2.4 is ready for review. The migration takes <b>4 minutes</b> and needs a short write lock.</p>", "13:02")}${m("bob", "<p>The lock window looks fine to me.</p>", "13:10")}${m("rel", "<p>214 checks passed on staging. I attached the report.</p>", "13:41")}</div></section>`
+        : "";
+      return `<div class="bar"><h1># general</h1><span class="sub">Release work for the whole team</span><span class="spring"></span><span class="hint" style="display:flex">${["alice", "bob", "rel"].map((p) => av(p)).join("")}</span><button class="btn quiet">Work <span class="mono">3</span></button><button class="btn quiet">About</button></div><div class="split wide ${S.thread ? "open" : ""}"><div class="chan"><div class="feed"><div class="day">Today</div>${m("alice", `<p>Release 2.4 is ready for review. The migration takes <b>4 minutes</b> and needs a short write lock.</p><button class="reply" data-thread>2 replies <span>Release Agent, 13:41</span></button>`, "13:02")}${m("bob", "<p>I can take the smoke checks. Who owns the rollback plan?</p>", "13:12")}${m("bob", "<p>I also want one more look at the lock window.</p>", "", 1)}${m("alice", `<p>I opened a request for the slow report.</p><button class="obj" data-open-work="w1">${st("submitted")}<span class="t">Review the faster report query</span><span class="tag wait">Waiting on you</span>${av("sql", "s")}</button>`, "13:20")}${m("rel", `<p>Staging is green on <code>3298afd0</code>. I need one approval before I deploy.</p><button class="obj" data-open-inbox="a1">${ic("lock")}<span class="t">Deploy release 2.4 to production</span><span class="tag wait">Expires in 5 h</span></button>`, "13:52")}${extra.map((t) => m("alice", `<p>${t}</p>`, "now")).join("")}</div><form class="composer" data-composer><textarea id="msg" rows="1" aria-label="Message #general" placeholder="Message #general, or type / for a request, handoff or question"></textarea><div class="tools"><button type="button" class="btn quiet icon" aria-label="Attach a file">${ic("clip")}</button><button type="button" class="btn quiet icon" aria-label="Mention">${ic("at")}</button><span class="spring"></span><button class="btn pri">Send</button></div></form></div>${d}</div>`;
+    },
+    agents() {
+      return `<div class="bar"><h1>Agents</h1><span class="sub">3 connected</span><span class="spring"></span><button class="btn pri" data-toast="Pick a client, then copy one command.">Connect an agent</button></div><div class="tbl"><table><thead><tr><th>Agent</th><th>Now</th><th>Client</th><th>Owner</th><th>Last seen</th></tr></thead><tbody>${agents.map(([p, c, s, t, o, l]) => `<tr><td><span class="name">${av(p)}${N[p]}</span></td><td><span class="tag ${t}">${s}</span></td><td>${c}</td><td>${o}</td><td class="when">${l}</td></tr>`).join("")}</tbody></table></div><div class="pad"><h2>Release Agent</h2><div class="meta">Checks releases and asks before it deploys.</div><h3>Today</h3>${cord(
+        [
+          ["cobalt", "Read 6 messages in <b>#general</b>", "13:03"],
+          [
+            "cobalt",
+            "Ran staging checks for <b>Check the 2.4 migration</b>",
+            "13:41",
+          ],
+          [
+            "marigold",
+            "Asked for approval of <b>Deploy release 2.4</b>",
+            "13:52",
+            1,
+          ],
+        ],
+      )}<h3>What it can do</h3>${facts({ Channels: "#general, #ops", "Wakes on": "Mentions and requests", "Needs approval": "Production deploys", Connection: '<span class="tag ok">Working</span> last call 2 minutes ago' })}</div>`;
+    },
+    library() {
+      return `<div class="bar"><h1>Library</h1><div class="seg" role="group" aria-label="Type"><button aria-pressed="true">Memory</button><button aria-pressed="false">Answers</button><button aria-pressed="false">Files</button></div><span class="spring"></span><button class="btn pri" data-toast="A new memory starts as a draft.">Add memory</button></div><div class="tbl"><table><thead><tr><th>What Nech knows</th><th>Kind</th><th>Where</th><th>State</th><th>Source</th></tr></thead><tbody>${mem.map((r) => `<tr><td style="font-weight:500">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td><span class="tag ${r[3] === "Active" ? "ok" : "bad"}">${r[3]}</span></td><td>${r[4]}</td></tr>`).join("")}</tbody></table></div>`;
+    },
+    settings() {
+      const g = [
+        ["Workspace", ["General", "Members", "Billing"]],
+        ["Agents", ["Policy", "Connections", "Channels in and out"]],
+        ["Trust", ["External contacts", "Audit log", "Data and deletion"]],
+      ];
+      const row = (b, p, r) =>
+        `<div class="setrow"><div><b>${b}</b><p>${p}</p></div><div>${r}</div></div>`;
+      return `<div class="bar"><h1>Settings</h1><span class="sub">${S.tab}</span></div><div class="settings"><nav aria-label="Settings">${g.map(([h, a]) => `<h2>${h}</h2>${a.map((x) => `<button data-tab="${x}" ${S.tab === x ? 'aria-current="page"' : ""}>${x}</button>`).join("")}`).join("")}</nav><div class="detail"><div class="pad"><h2>${S.tab}</h2>${S.tab === "Policy" ? `<div class="meta">The rules that every agent in this workspace follows.</div>${row("Agents wake up on", "What makes Nech call an agent.", '<button class="btn">Mentions and requests</button>')}${row("Longest agent chain", "Agents stop after this many replies to each other.", '<button class="btn">3 replies</button>')}${row("Messages in one workflow", "Nech holds more messages until a person looks.", '<button class="btn">20 messages</button>')}${row("Actions that need approval", "An agent must ask a person first.", '<button class="btn">Production deploys</button>')}${row("Pause all agents", "Agents keep access but get no wakes.", '<button class="btn" data-toast="All agents are paused.">Pause agents</button>')}` : `<p class="lead">This page is not part of the prototype.</p>`}</div></div></div>`;
+    },
+  };
+  const extra = [];
+  function render(focus) {
+    side();
+    $("#main").innerHTML = V[S.v]();
+    if (focus) $("#main").focus({ preventScroll: true });
+  }
+  function go(v) {
+    S.v = v;
+    S.open = false;
+    S.peek = null;
+    S.thread = false;
+    close();
+    render(true);
+  }
+  let tt;
+  function toast(t) {
+    $("#toast").innerHTML = `<div class="toast"></div>`;
+    $(".toast").textContent = t;
+    clearTimeout(tt);
+    tt = setTimeout(() => ($("#toast").innerHTML = ""), 2600);
+  }
+  function act(i) {
+    const k = inbox.findIndex((x) => x.id === S.sel),
+      it = inbox[k] || inbox[0];
+    if (!it) return;
+    if (it.act[i][3] && !$("#note").value.trim()) {
+      $("#note").focus();
+      return toast("Say what must change first.");
+    }
+    toast(it.act[i][1]);
+    inbox = inbox.filter((x) => x !== it);
+    S.sel = (inbox[Math.min(Math.max(k, 0), inbox.length - 1)] || {}).id;
+    S.open = false;
+    render();
+  }
+  const CMDS = [
+    [
+      "Do",
+      "Create a request",
+      () => {
+        go("work");
+        toast("New request opens in a side panel.");
+      },
+      "C",
+    ],
+    ["Do", "Ask a question", () => toast("Ask a person or an agent."), "Q"],
+    ["Do", "Connect an agent", () => go("agents"), ""],
+    ["Do", "Pause all agents", () => toast("All agents are paused."), ""],
+    ["Do", "Change theme", () => theme(), ""],
+    ...NAV.map(([v, n, k]) => ["Go to", n, () => go(v), "G " + k]),
+    ["Go to", "#general", () => go("channel"), ""],
+    ["Go to", "Settings", () => go("settings"), "G S"],
+  ];
+  let ci = 0,
+    back;
+  function cmd() {
+    back = document.activeElement;
+    $("#layer").innerHTML =
+      `<div class="scrim" data-dismiss></div><div class="cmd" role="dialog" aria-modal="true" aria-label="Search and commands"><input id="q" role="combobox" aria-expanded="true" aria-controls="cl" aria-label="Search or run a command" placeholder="Search, or say what you want to do" autocomplete="off"><ul id="cl" role="listbox" aria-label="Results"></ul></div>`;
+    ci = 0;
+    cl();
+    $("#q").focus();
+  }
+  const hits = () =>
+    CMDS.filter((c) =>
+      c[1].toLowerCase().includes(($("#q").value || "").toLowerCase()),
+    );
+  function cl() {
+    let g = "";
+    const h = hits();
+    $("#cl").innerHTML =
+      h
+        .map(
+          (c, i) =>
+            (c[0] !== g
+              ? `<li role="presentation" aria-hidden="true"><h3>${(g = c[0])}</h3></li>`
+              : "") +
+            `<li role="presentation"><button role="option" tabindex="-1" aria-selected="${i === ci}" data-run="${i}">${c[1]}${c[3] ? `<span><kbd>${c[3]}</kbd></span>` : ""}</button></li>`,
+        )
+        .join("") || `<li class="empty">No match. Press Escape to close.</li>`;
+    const s = $('#cl [aria-selected="true"]');
+    if (s) s.scrollIntoView({ block: "nearest" });
+  }
+  function close() {
+    if ($("#layer").innerHTML) {
+      $("#layer").innerHTML = "";
+      if (back && back.isConnected) back.focus();
+    }
+  }
+  function theme() {
+    const r = document.documentElement,
+      dark = r.dataset.theme
+        ? r.dataset.theme === "dark"
+        : matchMedia("(prefers-color-scheme: dark)").matches;
+    r.dataset.theme = dark ? "light" : "dark";
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest(
+      "[data-go],[data-cmd],[data-new],[data-inbox],[data-act],[data-work],[data-wact],[data-view],[data-thread],[data-close],[data-back],[data-open-work],[data-open-inbox],[data-tab],[data-toast],[data-theme-toggle],[data-dismiss],[data-run]",
+    );
+    if (!b) return;
+    const d = b.dataset;
+    if (d.go) go(d.go);
+    else if ("cmd" in d || "new" in d) cmd();
+    else if (d.inbox) {
+      S.sel = d.inbox;
+      S.open = true;
+      render();
+    } else if (d.act) act(+d.act);
+    else if (d.work) {
+      S.peek = d.work;
+      render();
+    } else if (d.wact) {
+      const n = $("#wnote");
+      if (n && !n.value.trim()) {
+        n.focus();
+        return toast("Write an answer first.");
+      }
+      work = work.map((x) =>
+        x.id === S.peek ? { ...x, s: d.wact, tag: "" } : x,
+      );
+      toast(
+        d.wact === "completed"
+          ? "Done. The request is complete."
+          : "Sent to the agent.",
+      );
+      render();
+    } else if (d.view) {
+      S.view = d.view;
+      render();
+    } else if ("thread" in d) {
+      S.thread = true;
+      render();
+    } else if ("close" in d || "back" in d) {
+      S.peek = null;
+      S.thread = false;
+      S.open = false;
+      render();
+    } else if (d.openWork) {
+      go("work");
+      S.peek = d.openWork;
+      render();
+    } else if (d.openInbox) {
+      if (!inbox.some((x) => x.id === d.openInbox))
+        return toast("You already decided this.");
+      go("inbox");
+      S.sel = d.openInbox;
+      S.open = true;
+      render();
+    } else if (d.tab) {
+      S.tab = d.tab;
+      render();
+    } else if (d.toast) toast(d.toast);
+    else if ("themeToggle" in d) theme();
+    else if ("dismiss" in d) close();
+    else if (d.run) {
+      const h = hits()[+d.run];
+      close();
+      h[2]();
+    }
+  });
+  document.addEventListener("submit", (e) => {
+    e.preventDefault();
+    send();
+  });
+  function send() {
+    const t = $("#msg");
+    if (!t || !t.value.trim()) return;
+    const s = document.createElement("i");
+    s.textContent = t.value.trim();
+    extra.push(s.innerHTML);
+    render();
+    $(".feed").scrollTop = 1e6;
+    $("#msg").focus();
+  }
+  document.addEventListener("input", (e) => {
+    if (e.target.id === "q") {
+      ci = 0;
+      cl();
+    }
+    if (e.target.id === "msg") {
+      e.target.style.height = "34px";
+      e.target.style.height = Math.min(e.target.scrollHeight, 160) + "px";
+    }
+  });
+  let gk = 0;
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      return $("#q") ? close() : cmd();
+    }
+    if ($("#q")) {
+      const h = hits();
+      if (e.key === "Escape") close();
+      else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        ci = h.length
+          ? (ci + (e.key === "ArrowDown" ? 1 : h.length - 1)) % h.length
+          : 0;
+        cl();
+      } else if (e.key === "Enter" && h[ci]) {
+        e.preventDefault();
+        close();
+        h[ci][2]();
+      } else if (e.key === "Tab") e.preventDefault();
+      return;
+    }
+    if (e.target.id === "msg" && e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      return send();
+    }
+    if (
+      e.target.matches("input,textarea") ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey
+    )
+      return;
+    const k = e.key.toLowerCase();
+    if (gk && Date.now() - gk < 900) {
+      gk = 0;
+      const n = NAV.find((x) => x[2].toLowerCase() === k);
+      if (n) return go(n[0]);
+      if (k === "s") return go("settings");
+    }
+    if (k === "g") {
+      gk = Date.now();
+      return;
+    }
+    if (k === "escape") {
+      S.peek = null;
+      S.thread = false;
+      return render();
+    }
+    if (k === "c") {
+      e.preventDefault();
+      return cmd();
+    }
+    if (S.v === "inbox" && inbox.length) {
+      const i = Math.max(
+        0,
+        inbox.findIndex((x) => x.id === S.sel),
+      );
+      if (k === "j" || k === "k") {
+        S.sel =
+          inbox[
+            Math.min(inbox.length - 1, Math.max(0, i + (k === "j" ? 1 : -1)))
+          ].id;
+        render();
+      }
+      if (k === "a" || k === "d") {
+        const n = k === "a" ? 0 : 1;
+        inbox[i].id === "a1" ? $(`[data-act="${n}"]`).focus() : act(n);
+      }
+    }
+  });
+  render();
+</script>
