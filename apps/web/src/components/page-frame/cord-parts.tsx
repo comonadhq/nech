@@ -63,3 +63,40 @@ export function CordPath({ d }: { readonly d: string }) {
     <path key={strand} d={d} className={strand} />
   ));
 }
+
+const HANG_WIDTH = 576;
+const RISE_WIDTH = 524;
+const SOCKET = { x: 46, y: 52 };
+
+export function HangingCord({
+  look,
+  height,
+  hang,
+  rise,
+  tip,
+  angle,
+}: {
+  readonly look: string;
+  readonly height: number;
+  readonly hang: string;
+  readonly rise: string;
+  readonly tip: Point;
+  readonly angle: number;
+}) {
+  return (
+    <div aria-hidden="true" className={`note-cord ${look}`}>
+      <svg
+        viewBox={`${HANG_WIDTH} 0 ${RISE_WIDTH} ${height}`}
+        preserveAspectRatio="none"
+        className="note-cord-rise"
+      >
+        <CordPath d={rise} />
+      </svg>
+      <svg viewBox={`0 0 ${HANG_WIDTH} ${height}`} className="note-cord-hang">
+        <BrassSocket center={SOCKET} radius={46} />
+        <CordPath d={hang} />
+        <CordPlug tip={tip} angle={angle} width={24} />
+      </svg>
+    </div>
+  );
+}

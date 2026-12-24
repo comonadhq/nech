@@ -33,7 +33,6 @@
   }
 
   .page-frame {
-    --page-start: var(--mk-gutter);
     position: relative;
     z-index: 0;
     display: grid;
@@ -222,6 +221,11 @@
     height: calc(var(--note-cord-size) * 6.5);
     margin: 2rem calc(var(--mk-gutter) * -1) 2.25rem 0;
     overflow: hidden;
+  }
+
+  .note-cord-unplugged {
+    height: calc(var(--note-cord-size) * 10);
+    margin-block: 3rem 0;
   }
 
   .note-cord svg {
@@ -675,9 +679,6 @@
     }
 
     .page-frame {
-      --page-start: calc(
-        var(--mk-gutter) + var(--page-rail) + var(--page-rail-gap)
-      );
       padding-bottom: 7rem;
     }
 
@@ -751,6 +752,10 @@
 
     .page-body:has(> .docs-note:first-child) {
       margin-top: 2.5rem;
+    }
+
+    .page-body:has(> .note-cord-unplugged) {
+      margin-top: 2rem;
     }
 
     .page-frame-docs {

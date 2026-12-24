@@ -337,13 +337,16 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
       "/docs",
     ]);
 
-    const cord = /<svg[^>]*aria-hidden="true".*?<\/svg>/.exec(main)?.[0] ?? "";
-    const strands = [...cord.matchAll(/<path d="(M[^"]+)"/g)].map(
-      ([, path]) => path,
-    );
-    expect(strands).toHaveLength(4);
-    expect(new Set(strands).size).toBe(1);
-    expect(strands[0]?.match(/Q/g)).toHaveLength(23);
+    const [socket = [], plug = []] = [
+      ...main.matchAll(/translate\(([\d.]+) ([\d.]+)\)/g),
+    ].map(([, x, y]) => [Number(x), Number(y)]);
+    const [socketX = 0, socketY = 0] = socket;
+    const [plugX = 0, plugY = 0] = plug;
+    const radius = Number(/<circle r="(\d+)"/.exec(main)?.[1]);
+    expect(socketX).toBe(radius);
+    expect(
+      Math.hypot(plugX - socketX, plugY - socketY) / radius,
+    ).toBeGreaterThan(2);
   });
 });
 
