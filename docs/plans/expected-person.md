@@ -71,6 +71,7 @@ Done when. Zero of the three send paths store a text of the first person (3 of 3
 | D6 | tech | Send the header from `fetchWorkspaceApi` only | A copy in each file, which is the cause of this fault | two-way | delegated | plan |
 | D7 | rule | Refuse a read with a different person by the same line | A read that mixes two accounts on one page | two-way | delegated | plan |
 | D8 | rule | Load a refused tab again one time, and then only after the server accepted a call | A load after each refusal, which can go on without an end | two-way | delegated | ADR 0045 D3 |
+| D9 | tech | Divide the browser job of CI into two app parts and one website part, with the shards of Playwright | A longer time limit, or a list of files by hand, which can lose a new file | two-way | delegated | plan |
 
 ## Domain and effects
 
@@ -106,6 +107,7 @@ Baseline. `main` after B03 (#93) stores the text of all three send paths under t
 | 2 | After #94, connect the queue, Retry, the Thread reply and the chat reads | W2 | integrator | apps/app/src/lib/send-message.ts, apps/app/src/components/thread-drawer.tsx, apps/app/src/components/workspace-shell-client.tsx, apps/app/src/components/workspace-chrome.tsx, apps/app/src/components/message-feed.tsx, apps/app/e2e/expected-person.spec.ts | D5, D6 | The browser tests of the ticket pass | `bun run test:e2e:ui` | report |
 | 3 | After #88, name the person on the Allow page, and refuse a write with no expected person | W3 | integrator | apps/app/src/proxy.ts, apps/app/src/components/oauth/, apps/app/e2e/ | D3, D4 | Each write route gives 428 with no person | `bun test ./apps/app/tests` | report |
 | 4 | Record the ADR, the product documents, the model and the proof | W4 | integrator | docs/, formal/, .astack/, tests/gates.test.ts | D1, D2, D3, D4, D5, D8 | All gates pass | `bun run check:all && bun run test:e2e:ui` | report |
+| 5 | Divide the browser job of CI, because the complete suite is as long as its limit | W5 | integrator | .github/workflows/check.yml, tooling/run-web-e2e.ts, tests/e2e-parts.test.ts, docs/runbooks/ | D9 | The parts together list each test one time | `bun test ./tests/e2e-parts.test.ts` | report |
 
 ## How each step runs
 

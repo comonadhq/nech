@@ -20,6 +20,10 @@
       "obligation": "PERSON-REFUSE-01"
     },
     {
+      "path": ".github/workflows/check.yml",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
       "path": "apps/app/e2e/b10-oauth-connections.spec.ts",
       "obligation": "PERSON-REFUSE-01"
     },
@@ -220,6 +224,10 @@
       "obligation": "PERSON-REFUSE-01"
     },
     {
+      "path": "docs/runbooks/rollout-rollback.md",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
       "path": "formal/TabPerson.cfg",
       "obligation": "PERSON-REFUSE-01"
     },
@@ -228,7 +236,15 @@
       "obligation": "PERSON-REFUSE-01"
     },
     {
+      "path": "tests/e2e-parts.test.ts",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
       "path": "tests/gates.test.ts",
+      "obligation": "PERSON-REFUSE-01"
+    },
+    {
+      "path": "tooling/run-web-e2e.ts",
       "obligation": "PERSON-REFUSE-01"
     }
   ],
