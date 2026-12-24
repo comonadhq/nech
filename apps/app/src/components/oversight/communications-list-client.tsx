@@ -58,6 +58,7 @@ import {
   readJsonSafe,
 } from "../../lib/shared";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
+import { peopleDirectoryQuery } from "../agents/use-people-directory";
 import { useOptionalWorkspaceId } from "../providers";
 
 interface CommunicationsListClientProps {
@@ -201,6 +202,10 @@ export function CommunicationsListClient({
       }
       return parsed;
     },
+  });
+  const directory = useQuery({
+    ...peopleDirectoryQuery(workspaceSlug, workspaceScope),
+    enabled: (searchQuery.data?.hits.length ?? 0) > 0,
   });
 
   const conversations = React.useMemo(() => {
@@ -452,7 +457,7 @@ export function CommunicationsListClient({
                                         item.conversationId ===
                                         hit.conversationId,
                                     )?.members ?? [],
-                                    participants,
+                                    directory.data ?? participants,
                                   ),
                                 )}
                               </span>

@@ -1260,7 +1260,7 @@ test.describe("Rich message presentation E2E", () => {
       const replyBar = dualCard.getByTestId("latest-reply-bar");
       await expect(replyBar).toBeVisible();
       await expect(dualCard.getByTestId("latest-reply")).toContainText(
-        "Shared Runner · Shipped clean PR #73 with zero raw Markdown.",
+        "Shared Runner, Alice Owner · Shipped clean PR #73 with zero raw Markdown.",
       );
       await expect(dualCard.getByTestId("latest-reply")).not.toContainText(
         "**",

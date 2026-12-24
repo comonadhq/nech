@@ -6,6 +6,7 @@ import {
   rowsBeforeButton,
   type DirectoryInput,
 } from "../src/lib/people-directory-model";
+import { parseSearchMessagesResponse } from "../src/lib/workspace-shell-model";
 import { identifyOversightSender } from "../src/lib/oversight-model";
 import {
   formatSenderName,
@@ -32,6 +33,7 @@ function participant(
     primaryProvider,
     directory: {
       ownerParticipantId: null,
+      ownerDisplayName: null,
       description: null,
       capabilities: [],
       providers: primaryProvider === null ? [] : [primaryProvider],
@@ -48,6 +50,7 @@ function guest(id: string, value: Partial<NonNullable<Facts["guest"]>> = {}) {
     guest: {
       status: "active",
       invitedByParticipantId: "Alice",
+      invitedByDisplayName: "Alice",
       accessEndsAt: null,
       ...value,
     },
@@ -63,15 +66,24 @@ const PARTICIPANTS = [
     "agent",
     {
       ownerParticipantId: "Bob",
+      ownerDisplayName: "Bob",
       lastMessageAt: minutesAgo(3),
       providers: ["antigravity", "claude-code"],
       capabilities: ["deploy"],
     },
     "claude-code",
   ),
-  participant("Chat", "agent", { ownerParticipantId: "Bob" }, "chatgpt"),
+  participant(
+    "Chat",
+    "agent",
+    { ownerParticipantId: "Bob", ownerDisplayName: "Bob" },
+    "chatgpt",
+  ),
   participant("Nightly", "service", { lastMessageAt: minutesAgo(16) }),
-  participant("Lost", "agent", { ownerParticipantId: "Removed person" }),
+  participant("Lost", "agent", {
+    ownerParticipantId: "removed",
+    ownerDisplayName: "Removed person",
+  }),
   guest("Partner"),
   guest("Pending", { status: "pending_approval" }),
   guest("Blocked", { status: "blocked" }),
@@ -103,7 +115,7 @@ describe("People and AI directory", () => {
       ["Zoe", []],
       ["Bob", ["Coder", "Chat"]],
       ["Alice", []],
-      ["no_person", ["Nightly", "Lost"]],
+      ["no_active_person", ["Nightly", "Lost"]],
       ["guests", ["Partner", "Pending"]],
     ]);
   });
@@ -133,7 +145,11 @@ describe("People and AI directory", () => {
     });
     expect(rows.get("Chat")?.kind).toBe("App");
     expect(rows.get("Nightly")?.kind).toBe("Service");
-    expect(rows.get("Lost")).toMatchObject({ kind: "Agent", personName: null });
+    expect(rows.get("Lost")).toMatchObject({
+      kind: "Agent",
+      personName: "Removed person",
+    });
+    expect(rows.get("Nightly")?.personName).toBeNull();
     expect(rows.get("Partner")).toMatchObject({
       kind: "Guest",
       personName: null,
@@ -150,6 +166,34 @@ describe("People and AI directory", () => {
     expect(outline({ filter: "outside" })).toEqual([
       ["guests", ["Partner", "Pending"]],
     ]);
+  });
+
+  test("a search response keeps the kind and the person of the sender", () => {
+    const hit = {
+      messageId: "m",
+      conversationId: "c",
+      conversationKind: "public_channel",
+      channelSlug: "general",
+      channelName: "General",
+      senderParticipantId: "Coder",
+      senderDisplayName: "Coder",
+      senderKind: "agent",
+      senderOwnerDisplayName: "Bob",
+      sequence: "1",
+      kind: "message",
+      requestId: null,
+      correlationId: null,
+      causationId: null,
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      postedAt: minutesAgo(1),
+      editedAt: null,
+      snippet: "Release",
+      blocks: [{ type: "text", text: "Release" }],
+      mentions: [],
+    };
+    const parsed = parseSearchMessagesResponse({ query: "r", hits: [hit] });
+    expect(parsed?.hits.map(formatSenderName)).toEqual(["Coder, Bob"]);
   });
 
   test("[control:b17-four-rows] four rows show first, and a selected row is never hidden", () => {
@@ -202,12 +246,30 @@ describe("People and AI directory", () => {
         identifyOversightSender(
           { senderParticipantId, senderDisplayName: "Sender" },
           members,
-          [{ participantId: "alice", displayName: "Alice" }],
+          [{ participantId: "alice", displayName: "Alice", kind: "human" }],
         ),
       );
     expect(person("coder")).toEqual({ kind: "named", name: "Alice" });
     expect(person("job")).toEqual({ kind: "not_recorded" });
     expect(person("stranger")).toEqual({ kind: "none" });
+    expect(
+      formatSenderName(
+        identifyOversightSender(
+          { senderParticipantId: "Coder", senderDisplayName: "Coder" },
+          [],
+          [participant("Coder", "agent", { ownerDisplayName: "Bob" })],
+        ),
+      ),
+    ).toBe("Coder, Bob");
+    expect(
+      formatSenderName(
+        identifyOversightSender(
+          { senderParticipantId: "Partner", senderDisplayName: "Partner" },
+          [],
+          [guest("Partner")],
+        ),
+      ),
+    ).toBe("Partner (Guest)");
   });
 
   test("[control:b17-sender-name] a sender name has the person of an AI and the mark of a guest", () => {
@@ -236,6 +298,13 @@ describe("People and AI directory", () => {
         senderOwnerDisplayName: null,
       }),
     ).toEqual({ kind: "not_recorded" });
+    expect(
+      formatSenderName({
+        ...base,
+        senderKind: "service",
+        senderOwnerDisplayName: null,
+      }),
+    ).toBe("Claude Code (No person recorded)");
     expect(resolveSenderPerson({ ...base, senderKind: "agent" })).toEqual({
       kind: "none",
     });

@@ -835,6 +835,13 @@ describe("B05 Memory, Knowledge, Agents, and Conversation Panels", () => {
       ),
     ).toBe(false);
 
+    expect(
+      canMessageOrAskProfile(
+        makeParticipantProfile({ kind: "external_contact" }),
+        VIEWER_ID,
+      ),
+    ).toBe(false);
+
     expect(formatAgentOwnerLabel(null, PARTICIPANTS)).toBe("Unassigned");
     expect(formatAgentOwnerLabel(VIEWER_ID, PARTICIPANTS)).toBe(
       "Alice Owner (@alice)",

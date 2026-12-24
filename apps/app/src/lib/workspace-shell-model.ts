@@ -639,6 +639,7 @@ function isDirectoryGuest(
         value.status === "blocked" ||
         value.status === "revoked") &&
       isNullableString(value.invitedByParticipantId) &&
+      isNullableString(value.invitedByDisplayName) &&
       isNullableString(value.accessEndsAt))
   );
 }
@@ -647,6 +648,7 @@ function isDirectoryFacts(value: unknown): value is ParticipantDirectoryFacts {
   return (
     isRecord(value) &&
     isNullableString(value.ownerParticipantId) &&
+    isNullableString(value.ownerDisplayName) &&
     isNullableString(value.description) &&
     isStringArray(value.capabilities) &&
     isStringArray(value.providers) &&

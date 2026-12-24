@@ -34,6 +34,7 @@ export function canMessageOrAskProfile(
   return (
     profile !== undefined &&
     profile.active &&
+    profile.kind !== "external_contact" &&
     profile.participantId !== viewerParticipantId
   );
 }

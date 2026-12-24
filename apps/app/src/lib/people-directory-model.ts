@@ -36,7 +36,7 @@ export type DirectoryGroup =
       readonly rows: readonly DirectoryRow[];
     }
   | {
-      readonly kind: "no_person" | "guests";
+      readonly kind: "no_active_person" | "guests";
       readonly rows: readonly DirectoryRow[];
     };
 
@@ -101,7 +101,7 @@ export function groupPeopleDirectory({
       .map((item) => [item.participantId, item]),
   );
   const rowsByPerson = new Map<string, DirectoryRow[]>();
-  const withoutPerson: DirectoryRow[] = [];
+  const withoutActivePerson: DirectoryRow[] = [];
   const guests: DirectoryRow[] = [];
 
   for (const item of participants) {
@@ -114,9 +114,7 @@ export function groupPeopleDirectory({
       facts.ownerParticipantId === null
         ? undefined
         : people.get(facts.ownerParticipantId);
-    const inviterId = facts.guest?.invitedByParticipantId ?? null;
-    const invitedByName =
-      inviterId === null ? null : (people.get(inviterId)?.displayName ?? null);
+    const invitedByName = facts.guest?.invitedByDisplayName ?? null;
     const worksThrough = [
       ...new Set(
         facts.providers.map(
@@ -135,7 +133,7 @@ export function groupPeopleDirectory({
       primaryProvider,
       handle: item.handle,
       name: item.displayName,
-      personName: person?.displayName ?? null,
+      personName: facts.ownerDisplayName,
       kind,
       worksThrough,
       state: resolveState(facts, nowMs),
@@ -145,7 +143,7 @@ export function groupPeopleDirectory({
       searchText: [
         item.displayName,
         "@" + item.handle,
-        person?.displayName,
+        facts.ownerDisplayName,
         person === undefined ? undefined : "@" + person.handle,
         invitedByName,
         kind,
@@ -164,7 +162,7 @@ export function groupPeopleDirectory({
       continue;
     }
     if (isGuest) guests.push(row);
-    else if (person === undefined) withoutPerson.push(row);
+    else if (person === undefined) withoutActivePerson.push(row);
     else {
       const rows = rowsByPerson.get(person.participantId) ?? [];
       rows.push(row);
@@ -199,11 +197,11 @@ export function groupPeopleDirectory({
 
   return [
     ...personGroups,
-    ...(withoutPerson.length > 0
+    ...(withoutActivePerson.length > 0
       ? [
           {
-            kind: "no_person" as const,
-            rows: withoutPerson.sort(byRecentContactThenName),
+            kind: "no_active_person" as const,
+            rows: withoutActivePerson.sort(byRecentContactThenName),
           },
         ]
       : []),

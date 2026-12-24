@@ -72,13 +72,14 @@ test("[control:b17-people-journey] a member finds an AI below its person, by sea
   );
   await bob.getByRole("button", { name: /Show 1 more AI/ }).click();
   await expect(bob.getByTestId("ai-row")).toHaveCount(5);
+  await expect(bob.getByTestId("ai-row").last()).toBeFocused();
   await expect(bob).toContainText("No Message that you can see");
 
   const unowned = page.getByRole("region", {
-    name: "AI with no recorded person",
+    name: "AI with no active person",
   });
   await expect(unowned.getByTestId("ai-row")).toContainText(
-    /Alpha Bot.*No active Connection.*Last contact 1 hour ago/,
+    /Alpha Bot.*No active Connection.*No person recorded.*Last contact 1 hour ago/,
   );
   await expect(unowned).not.toContainText("Answers now");
 
@@ -121,6 +122,13 @@ test("[control:b17-message-surfaces] the feed, the reply summary and the search 
   ).toBeVisible();
   const reply = page.getByTestId("latest-reply");
   await expect(reply).toHaveText("Claude Code, Bob Member · I ship it");
+  await page.getByTestId("open-search-button").click();
+  await page.getByLabel("Search query").fill("Release 2.4");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByTestId("search-hit")).toContainText(
+    "Claude Code, Bob Member",
+  );
+  await page.keyboard.press("Escape");
   await page.getByTestId("latest-reply-bar").click();
   await expect(page.getByLabel("Thread replies")).toContainText(
     "Claude Code, Bob Member",

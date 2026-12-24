@@ -124,7 +124,7 @@ test("[control:b01-newer-choice-wins] a slow profile save does not replace a new
   await page.getByLabel("Description").fill("Reviewer");
   await page.getByRole("button", { name: "Save profile" }).click();
   await page.getByRole("button", { name: /Bob Member/ }).click();
-  const bob = page.getByRole("heading", { name: /Bob Member/ });
+  const bob = page.getByRole("heading", { name: /^Bob Member · @/ });
   await expect(bob).toBeVisible();
   const saved = page.waitForResponse(
     (response) => response.request().method() === "PATCH",

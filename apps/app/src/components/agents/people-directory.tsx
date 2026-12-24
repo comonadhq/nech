@@ -2,6 +2,7 @@
 
 import { Badge, Button, ParticipantAvatar } from "@nech/ui";
 import * as React from "react";
+import { flushSync } from "react-dom";
 import {
   formatLastContact,
   rowsBeforeButton,
@@ -14,8 +15,8 @@ function groupTitle(group: DirectoryGroup): string {
   switch (group.kind) {
     case "person":
       return group.isViewer ? `${group.name} (you)` : group.name;
-    case "no_person":
-      return "AI with no recorded person";
+    case "no_active_person":
+      return "AI with no active person";
     case "guests":
       return "Guests";
     default: {
@@ -100,8 +101,14 @@ function AiRow({
             ) : null}
           </span>
           <span className="block text-xs text-ink-secondary [overflow-wrap:anywhere]">
+            <span className="font-mono">@{row.handle}</span> ·{" "}
             {worksThroughText(row)}
           </span>
+          {row.kind !== "Guest" && row.personName === null ? (
+            <span className="block text-xs text-ink-secondary">
+              No person recorded
+            </span>
+          ) : null}
           {row.kind === "Guest" ? (
             <span className="block text-xs text-ink-secondary">
               Person not recorded.{" "}
@@ -172,10 +179,7 @@ export function PeopleDirectory({
             aria-labelledby={headingId}
             className="rounded-xl border border-edge bg-surface p-2"
           >
-            <h2
-              id={headingId}
-              className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-ink"
-            >
+            <h2 className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-ink">
               {group.kind === "person" ? (
                 <Button
                   variant="ghost"
@@ -186,10 +190,15 @@ export function PeopleDirectory({
                   className="h-auto max-w-full whitespace-normal px-3 py-1.5 text-left"
                   onClick={() => onSelect(group.participantId)}
                 >
-                  {title}
+                  <span id={headingId}>{title}</span>
+                  <span className="font-mono text-xs font-normal text-ink-secondary">
+                    @{group.handle}
+                  </span>
                 </Button>
               ) : (
-                <span className="px-3 py-1.5">{title}</span>
+                <span id={headingId} className="px-3 py-1.5">
+                  {title}
+                </span>
               )}
             </h2>
             {rows.length > 0 ? (
@@ -214,9 +223,15 @@ export function PeopleDirectory({
                 variant="ghost"
                 size="sm"
                 className="mt-1"
-                onClick={() =>
-                  setOpenGroups((current) => new Set([...current, id]))
-                }
+                onClick={(event) => {
+                  const section = event.currentTarget.closest("section");
+                  flushSync(() =>
+                    setOpenGroups((current) => new Set([...current, id])),
+                  );
+                  section
+                    ?.querySelectorAll<HTMLElement>("li button")
+                    [rows.length]?.focus();
+                }}
               >
                 Show {hiddenCount} more AI
                 <span className="sr-only"> of {title}</span>

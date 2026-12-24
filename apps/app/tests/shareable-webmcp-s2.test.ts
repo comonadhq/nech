@@ -2012,7 +2012,9 @@ describe("shareable-webmcp-links S2", () => {
     expect(bannerHtml).toContain(
       "Safety and guardrails for external collaboration",
     );
-    expect(bannerHtml).toContain("Guest");
+    expect(bannerHtml).toMatch(
+      /data-testid="guest-external-badge"[^>]*>Guest</,
+    );
     expect(bannerHtml).toContain("Pinned thread only");
     expect(bannerHtml).toContain("4h 0m remaining");
     expect(bannerHtml).toContain("nech_post_message");

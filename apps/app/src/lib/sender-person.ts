@@ -26,7 +26,16 @@ export function formatSenderName(sender: SenderIdentity): string {
     return `${sender.senderDisplayName} (Guest)`;
   }
   const person = resolveSenderPerson(sender);
-  return person.kind === "named"
-    ? `${sender.senderDisplayName}, ${person.name}`
-    : sender.senderDisplayName;
+  switch (person.kind) {
+    case "named":
+      return `${sender.senderDisplayName}, ${person.name}`;
+    case "not_recorded":
+      return `${sender.senderDisplayName} (No person recorded)`;
+    case "none":
+      return sender.senderDisplayName;
+    default: {
+      const unhandled: never = person;
+      return unhandled;
+    }
+  }
 }

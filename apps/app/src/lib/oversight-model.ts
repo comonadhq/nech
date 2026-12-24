@@ -6,6 +6,7 @@ import type {
   OversightListMessagesResponseDto,
   OversightListThreadResponseDto,
   OversightSearchMessagesResponseDto,
+  WorkspaceShellParticipantDto,
 } from "@nech/contracts";
 import { statuses as APPROVAL_STATUSES } from "./approvals-model";
 import {
@@ -772,23 +773,32 @@ export function canDownloadOversightArtefact(
   return latest.scanStatus === "clean";
 }
 
-interface NamedParticipant {
-  readonly participantId: string;
-  readonly displayName: string;
-}
+type KnownParticipant = Pick<
+  WorkspaceShellParticipantDto,
+  "participantId" | "displayName" | "kind" | "directory"
+>;
 
 export function identifyOversightSender<
   T extends SenderIdentity & { readonly senderParticipantId: string },
 >(
   sender: T,
   members: OversightConversationSummary["members"],
-  people: readonly NamedParticipant[],
+  participants: readonly KnownParticipant[],
 ): T & SenderIdentity {
-  const member = members.find(
-    (item) => item.participantId === sender.senderParticipantId,
-  );
-  if (member === undefined) return sender;
-  const owner = [...members, ...people].find(
+  const isSender = (item: { readonly participantId: string }) =>
+    item.participantId === sender.senderParticipantId;
+  const member = members.find(isSender);
+  if (member === undefined) {
+    const known = participants.find(isSender);
+    return {
+      ...sender,
+      ...(known === undefined ? {} : { senderKind: known.kind }),
+      ...(known?.directory === undefined
+        ? {}
+        : { senderOwnerDisplayName: known.directory.ownerDisplayName }),
+    };
+  }
+  const owner = [...members, ...participants].find(
     (item) => item.participantId === member.ownerParticipantId,
   );
   return {
