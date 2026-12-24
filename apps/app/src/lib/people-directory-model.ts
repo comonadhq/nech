@@ -8,7 +8,7 @@ export const ROWS_BEFORE_BUTTON = 4;
 
 export type DirectoryFilter = "all" | "answers_now" | "outside";
 export type AiKind = "Agent" | "Harness" | "App" | "Service" | "Guest";
-export type AiState = "answers_now" | "waits_for_approval" | "quiet";
+export type AiState = "answers_now" | "quiet";
 
 export interface DirectoryRow {
   readonly participantId: string;
@@ -64,19 +64,10 @@ function resolveAgentKind(primaryProvider: string | null): AiKind {
 }
 
 function resolveState(facts: DirectoryFacts, nowMs: number): AiState {
-  if (facts.guest?.status === "pending_approval") return "waits_for_approval";
   if (facts.lastMessageAt === null) return "quiet";
   return nowMs - Date.parse(facts.lastMessageAt) <= ANSWERS_NOW_WINDOW_MS
     ? "answers_now"
     : "quiet";
-}
-
-function guestHasAccess(guest: DirectoryFacts["guest"], nowMs: number) {
-  return (
-    guest !== null &&
-    (guest.status === "active" || guest.status === "pending_approval") &&
-    (guest.accessEndsAt === null || Date.parse(guest.accessEndsAt) > nowMs)
-  );
 }
 
 function byRecentContactThenName(a: DirectoryRow, b: DirectoryRow): number {
@@ -108,7 +99,7 @@ export function groupPeopleDirectory({
     const facts = item.directory;
     if (item.kind === "human" || facts === undefined) continue;
     const isGuest = item.kind === "external_contact";
-    if (isGuest && !guestHasAccess(facts.guest, nowMs)) continue;
+    if (isGuest && facts.guest === null) continue;
     const primaryProvider = item.primaryProvider ?? null;
     const person =
       facts.ownerParticipantId === null
