@@ -46,15 +46,20 @@ test("[control:public-focus-in-view] the date line of the changelog leaves the w
   expect(cut).toEqual([]);
 });
 
-test("the second row of the date line and its focus rings stay clear of the copy button", async ({
+test("the rows of the date line and their focus rings stay clear of the copy button", async ({
   page,
 }) => {
   for (const width of [768, 820, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/updates/remote-mcp-oauth-dcr-cimd");
-    const links = page.locator(".page-facts a");
-    await expect(links).toHaveText(["Alex Vakhitov", "MCP and auth"]);
-    for (const link of await links.all()) {
+    await expect(page.locator(".page-facts a")).toHaveCount(2);
+    for (const [name, rowSpace] of [
+      ["Alex Vakhitov", 12],
+      ["MCP and auth", 48],
+    ] as const) {
+      const link = page
+        .locator(".page-facts")
+        .getByRole("link", { name, exact: true });
       await link.focus();
       const space = await link.evaluate((focused) => {
         const button = document.querySelector("[data-copy]");
@@ -71,8 +76,11 @@ test("the second row of the date line and its focus rings stay clear of the copy
             bottom,
         };
       });
-      expect(space?.row, `the row at ${width}`).toBe(12);
-      expect(space?.ring, `the ring at ${width}`).toBeGreaterThanOrEqual(0);
+      expect(space?.row, `the row of ${name} at ${width}`).toBe(rowSpace);
+      expect(
+        space?.ring,
+        `the ring of ${name} at ${width}`,
+      ).toBeGreaterThanOrEqual(0);
     }
   }
 });
