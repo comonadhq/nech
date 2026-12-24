@@ -63,6 +63,15 @@ export function ReportReply({
   const [text, setText] = React.useState(pendingReply?.text ?? "");
   const [wasSent, setWasSent] = React.useState(false);
   const submission = React.useRef<PendingSubmission | null>(null);
+  const isSending = pendingReply !== null && pendingReply.errorMessage === null;
+  const [seenPending, setSeenPending] = React.useState(pendingReply);
+  if (seenPending !== pendingReply) {
+    setSeenPending(pendingReply);
+    if (seenPending !== null && pendingReply === null) {
+      setWasSent(true);
+      if (text.trim() === seenPending.text) setText("");
+    }
+  }
   const send = useMutation({
     mutationFn: async () => {
       if (submission.current !== null)
@@ -71,8 +80,6 @@ export function ReportReply({
     onSuccess: () => {
       submission.current = null;
       setPendingReply(null);
-      setText("");
-      setWasSent(true);
       onSent();
     },
     onError: (error) => {
@@ -85,7 +92,7 @@ export function ReportReply({
 
   function submit() {
     const trimmed = text.trim();
-    if (trimmed === "" || send.isPending || isBlocked) return;
+    if (trimmed === "" || isSending || isBlocked) return;
     submission.current =
       pendingReply?.text === trimmed
         ? pendingReply
@@ -148,9 +155,9 @@ export function ReportReply({
         <Button
           type="submit"
           size="lg"
-          disabled={isBlocked || send.isPending || text.trim() === ""}
+          disabled={isBlocked || isSending || text.trim() === ""}
         >
-          {send.isPending
+          {isSending
             ? "Sending"
             : pendingReply?.errorMessage
               ? "Send again"
