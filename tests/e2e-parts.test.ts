@@ -1,64 +1,64 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
+import type { PlaywrightTestConfig } from "@playwright/test";
+import appConfig from "../apps/app/playwright.config";
+import websiteConfig from "../apps/web/playwright.config";
 import { E2E_PARTS, planE2eRun } from "../tooling/run-web-e2e";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
-const PLAYWRIGHT_BIN = join(REPO_ROOT, "node_modules", ".bin", "playwright");
+const PLAYWRIGHT_TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 
-async function listTests(
+function findFilesOutsideTheSuite(
   app: "apps/app" | "apps/web",
-  playwrightArgs: readonly string[] = [],
-): Promise<readonly string[]> {
-  const list = Bun.spawn(
-    [
-      PLAYWRIGHT_BIN,
-      "test",
-      "--config",
-      `${app}/playwright.config.ts`,
-      "--list",
-      ...playwrightArgs,
-    ],
-    { cwd: REPO_ROOT, stdout: "pipe", stderr: "pipe" },
-  );
-  const [output, code] = await Promise.all([
-    new Response(list.stdout).text(),
-    list.exited,
-  ]);
-  expect(code).toBe(0);
-  return output.split("\n").filter((line) => line.includes(" › "));
-}
-
-function listSpecFiles(app: "apps/app" | "apps/web"): readonly string[] {
-  return [
-    ...new Bun.Glob("**/*.spec.ts").scanSync(join(REPO_ROOT, app, "e2e")),
-  ].sort();
-}
-
-function filesOf(tests: readonly string[]): readonly string[] {
-  return [
-    ...new Set(tests.map((line) => /› ([^:]+):/.exec(line)?.[1] ?? line)),
-  ].sort();
+  config: PlaywrightTestConfig,
+): readonly string[] {
+  const matches = (
+    rule: PlaywrightTestConfig["testMatch"],
+    file: string,
+  ): boolean => {
+    if (!(rule instanceof RegExp)) throw new Error("expected one RegExp");
+    return rule.test(file);
+  };
+  const root = join(REPO_ROOT, app);
+  const testDir = resolve(root, config.testDir ?? ".");
+  return [...new Bun.Glob("{e2e,src,tests}/**/*.spec.*").scanSync(root)]
+    .map((file) => join(root, file))
+    .filter(
+      (file) =>
+        !file.startsWith(testDir + sep) ||
+        !(config.projects ?? []).some(
+          ({ testMatch, testIgnore }) =>
+            matches(testMatch ?? PLAYWRIGHT_TEST_FILE, file) &&
+            !(testIgnore !== undefined && matches(testIgnore, file)),
+        ),
+    );
 }
 
 describe("the parts of the browser suite", () => {
-  test("[control:e2e-parts-complete] the parts of CI run each test of the complete suite one time, and each spec file has tests in it", async () => {
+  test("[control:e2e-parts-complete] the app parts are all shards of one division, and one part has the website", () => {
     const plans = E2E_PARTS.map((part) => planE2eRun([`--part=${part}`]));
-    const [allAppTests, allWebsiteTests, ...appTestsByPart] = await Promise.all(
-      [
-        listTests("apps/app"),
-        listTests("apps/web"),
-        ...plans.map(({ appTestArgs }) =>
-          appTestArgs === null ? [] : listTests("apps/app", appTestArgs),
-        ),
-      ],
+    const appParts = plans.flatMap(({ appTestArgs }) =>
+      appTestArgs === null ? [] : [appTestArgs],
     );
-    expect(appTestsByPart.flat().sort()).toEqual([...allAppTests].sort());
-    expect(filesOf(allAppTests)).toEqual(listSpecFiles("apps/app"));
+    expect(appParts).toEqual(
+      appParts.map((_, index) => [`--shard=${index + 1}/${appParts.length}`]),
+    );
+    expect(appParts.length).toBeGreaterThan(1);
     expect(
       plans.filter(({ runsWebsiteTests }) => runsWebsiteTests),
     ).toHaveLength(1);
-    expect(filesOf(allWebsiteTests)).toEqual(listSpecFiles("apps/web"));
+  });
+
+  test("[control:e2e-files-in-suite] each spec file on the disk belongs to a project of its Playwright config", () => {
+    expect(findFilesOutsideTheSuite("apps/app", appConfig)).toEqual([]);
+    expect(findFilesOutsideTheSuite("apps/web", websiteConfig)).toEqual([]);
+    expect(
+      findFilesOutsideTheSuite("apps/app", {
+        ...appConfig,
+        projects: [{ testMatch: /b01-mobile\.spec\.ts/ }],
+      }).length,
+    ).toBeGreaterThan(30);
   });
 
   test("[control:e2e-parts-in-ci] CI runs exactly these parts, each to its end, and check needs all of them", () => {

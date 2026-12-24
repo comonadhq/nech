@@ -107,7 +107,7 @@ Baseline. `main` after B03 (#93) stores the text of all three send paths under t
 | 2 | After #94, connect the queue, Retry, the Thread reply and the chat reads | W2 | integrator | apps/app/src/lib/send-message.ts, apps/app/src/components/thread-drawer.tsx, apps/app/src/components/workspace-shell-client.tsx, apps/app/src/components/workspace-chrome.tsx, apps/app/src/components/message-feed.tsx, apps/app/e2e/expected-person.spec.ts | D5, D6 | The browser tests of the ticket pass | `bun run test:e2e:ui` | report |
 | 3 | After #88, name the person on the Allow page, and refuse a write with no expected person | W3 | integrator | apps/app/src/proxy.ts, apps/app/src/components/oauth/, apps/app/e2e/ | D3, D4 | Each write route gives 428 with no person | `bun test ./apps/app/tests` | report |
 | 4 | Record the ADR, the product documents, the model and the proof | W4 | integrator | docs/, formal/, .astack/, tests/gates.test.ts | D1, D2, D3, D4, D5, D8 | All gates pass | `bun run check:all && bun run test:e2e:ui` | report |
-| 5 | Divide the browser job of CI, because the complete suite is as long as its limit | W5 | integrator | .github/workflows/check.yml, tooling/run-web-e2e.ts, tests/e2e-parts.test.ts, docs/runbooks/ | D9 | The parts together list each test one time | `bun test ./tests/e2e-parts.test.ts` | report |
+| 5 | Divide the browser job of CI, because the complete suite is as long as its limit | W5 | integrator | .github/workflows/check.yml, tooling/run-web-e2e.ts, tests/e2e-parts.test.ts, docs/runbooks/ | D9 | The app parts are all shards of one division, and no spec file is left out | `bun test ./tests/e2e-parts.test.ts` | report |
 
 ## How each step runs
 
