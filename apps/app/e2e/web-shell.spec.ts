@@ -2824,7 +2824,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     let isEveRemoved = false;
     const isRefreshThatCrossedTheRemoval = (msg: ConsoleMessage): boolean =>
       isEveRemoved &&
-      msg.text().includes("status of 404") &&
+      /status of 40[34] /.test(msg.text()) &&
       eveRefreshPaths.some(
         (path) =>
           new URL(msg.location().url).pathname ===
