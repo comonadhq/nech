@@ -14,6 +14,7 @@ import * as React from "react";
 import {
   describeQuestionState,
   hasAnswerText,
+  hasQuestionEnded,
   needsThreadRead,
   readQuestionThread,
   resolveQuestionState,
@@ -131,6 +132,7 @@ export function OversightQuestionCard({
     stored,
     storedRead: live.read,
     thread,
+    hasEnded: hasQuestionEnded(message.postedAt, nowMs),
   });
   const described = describeQuestionState(state);
   const people = participants ?? [];

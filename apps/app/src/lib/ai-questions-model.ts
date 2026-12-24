@@ -40,12 +40,13 @@ export interface QuestionFacts {
     KnowledgeRequestSummaryDto,
     "status" | "overdue" | "responseOutcome"
   > | null;
-  readonly storedRead: "loading" | "failed" | "read";
+  readonly storedRead: "loading" | "failed" | "refreshing" | "read";
   readonly thread: QuestionThread;
+  readonly hasEnded: boolean;
 }
 
 export function resolveQuestionState(facts: QuestionFacts): QuestionState {
-  const { stored, storedRead, thread } = facts;
+  const { stored, storedRead, thread, hasEnded } = facts;
   if (stored !== null) {
     switch (stored.status) {
       case "responded":
@@ -68,13 +69,25 @@ export function resolveQuestionState(facts: QuestionFacts): QuestionState {
     if (stored.overdue) return { kind: "expired" };
     return { kind: storedRead === "failed" ? "not_known" : "waiting" };
   }
-  if (storedRead !== "read") {
-    return { kind: storedRead === "failed" ? "not_known" : "loading" };
+  if (storedRead === "failed") return { kind: "not_known" };
+  if (storedRead === "loading") return { kind: "loading" };
+  if (thread.status !== "read") {
+    return { kind: thread.status === "loading" ? "loading" : "not_known" };
   }
-  if (thread.status === "read") {
-    return { kind: thread.isComplete ? "no_answer" : "not_known" };
-  }
-  return { kind: thread.status === "loading" ? "loading" : "not_known" };
+  if (!thread.isComplete) return { kind: "not_known" };
+  if (hasEnded) return { kind: "no_answer" };
+  return { kind: storedRead === "refreshing" ? "loading" : "not_known" };
+}
+
+const LONGEST_QUESTION_LIFE_MS = 604_800_000;
+
+export function hasQuestionEnded(
+  askedAt: string,
+  nowMs: number | null,
+): boolean {
+  return (
+    nowMs !== null && nowMs - Date.parse(askedAt) >= LONGEST_QUESTION_LIFE_MS
+  );
 }
 
 export function describeQuestionState(state: QuestionState): {
@@ -144,7 +157,12 @@ export function needsThreadRead({
   if (stored === null) return storedRead !== "loading";
   if (stored.status === "open") return replyCount > 0;
   return hasAnswerText(
-    resolveQuestionState({ stored, storedRead, thread: { status: "loading" } }),
+    resolveQuestionState({
+      stored,
+      storedRead,
+      thread: { status: "loading" },
+      hasEnded: false,
+    }),
   );
 }
 
@@ -231,12 +249,23 @@ export interface LiveWork {
   readonly handoffs: ReadonlyMap<string, string>;
 }
 
-export function indexLiveWork(
-  entities: OversightListEntitiesResponseDto | undefined,
-  hasFailed: boolean,
-): LiveWork {
+export function indexLiveWork({
+  data: entities,
+  isError,
+  isFetching,
+}: {
+  readonly data: OversightListEntitiesResponseDto | undefined;
+  readonly isError: boolean;
+  readonly isFetching: boolean;
+}): LiveWork {
   return {
-    read: hasFailed ? "failed" : entities === undefined ? "loading" : "read",
+    read: isError
+      ? "failed"
+      : entities === undefined
+        ? "loading"
+        : isFetching
+          ? "refreshing"
+          : "read",
     questions: new Map(
       entities?.knowledgeRequests.map((item) => [item.id, item]),
     ),
@@ -245,7 +274,11 @@ export function indexLiveWork(
   };
 }
 
-export const NO_LIVE_WORK: LiveWork = indexLiveWork(undefined, true);
+export const NO_LIVE_WORK: LiveWork = indexLiveWork({
+  data: undefined,
+  isError: true,
+  isFetching: false,
+});
 
 export function describeWorkRef(block: WorkRef, live: LiveWork): string {
   const current =

@@ -169,7 +169,7 @@ function memberConversationHref(
     : `/w/${encodedSlug}/channels/${encodeURIComponent(conversation.slug)}`;
 }
 
-function useMinuteClock(): number | null {
+export function useMinuteClock(): number | null {
   const [nowMs, setNowMs] = React.useState<number | null>(null);
   React.useEffect(() => {
     setNowMs(Date.now());
@@ -187,6 +187,7 @@ export function OversightMessagesFeed({
   conversation,
   messages,
   live,
+  nowMs,
   error,
   activeThreadRootId,
   hasNextPage,
@@ -204,6 +205,7 @@ export function OversightMessagesFeed({
   readonly conversation: OversightConversation;
   readonly messages: readonly WebConversationMessage[];
   readonly live: LiveWork;
+  readonly nowMs: number | null;
   readonly error: string | null;
   readonly activeThreadRootId: string | null;
   readonly hasNextPage: boolean;
@@ -214,7 +216,6 @@ export function OversightMessagesFeed({
   readonly onOpenRevisions: (messageId: string) => void;
   readonly onAccessLost: () => void;
 }): React.JSX.Element {
-  const nowMs = useMinuteClock();
   return (
     <ScrollArea className="h-full flex-1 px-4 py-4 sm:px-6 sm:py-5">
       {error !== null ? (

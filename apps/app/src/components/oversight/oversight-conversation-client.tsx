@@ -39,6 +39,7 @@ import {
   OversightInstructionsPanel,
   OversightMembersPanel,
   OversightMessagesFeed,
+  useMinuteClock,
 } from "./oversight-conversation-views";
 import { OversightEntitiesPanel } from "./oversight-entities-panel";
 import { OversightThreadDrawer } from "./oversight-thread-drawer";
@@ -183,10 +184,12 @@ export function OversightConversationClient({
     });
 
   const chrome = useWorkspaceChrome();
+  const { data, isError, isFetching } = entitiesQuery;
   const live = React.useMemo(
-    () => indexLiveWork(entitiesQuery.data, entitiesQuery.isError),
-    [entitiesQuery.data, entitiesQuery.isError],
+    () => indexLiveWork({ data, isError, isFetching }),
+    [data, isError, isFetching],
   );
+  const nowMs = useMinuteClock();
   const conversation = detail.conversation;
   const sidesToMessage =
     chrome.status === "ready" && chrome.viewer.canCreateDm
@@ -213,6 +216,7 @@ export function OversightConversationClient({
       conversation={conversation}
       messages={messages}
       live={live}
+      nowMs={nowMs}
       error={
         messagesQuery.error?.message ??
         (entitiesQuery.isError
@@ -243,6 +247,7 @@ export function OversightConversationClient({
         threadRootMessageId={activeThreadRootId}
         targetMessageId={activeTargetMessageId}
         live={live}
+        nowMs={nowMs}
         isMobile={isMobile}
         onClose={() => void setUrlState({ thread: "", message: "" })}
         onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}

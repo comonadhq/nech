@@ -8,6 +8,7 @@ import {
   describeWorkRef,
   findQuestionClosing,
   hasAnswerText,
+  hasQuestionEnded,
   indexLiveWork,
   needsThreadRead,
   nextQuestionRefreshMs,
@@ -140,14 +141,17 @@ function reply(
 describe("The state of a question between two AI", () => {
   test("[control:b03-current-state] each stored status and outcome gives one label, also while the Thread loads or fails", () => {
     const labels = storedFacts.map((stored) =>
-      threads
-        .slice(0, 2)
-        .map(
-          (thread) =>
-            describeQuestionState(
-              resolveQuestionState({ stored, storedRead: "read", thread }),
-            ).label,
-        ),
+      threads.slice(0, 2).map(
+        (thread) =>
+          describeQuestionState(
+            resolveQuestionState({
+              stored,
+              storedRead: "read",
+              thread,
+              hasEnded: false,
+            }),
+          ).label,
+      ),
     );
     expect(labels).toEqual(
       [
@@ -166,12 +170,22 @@ describe("The state of a question between two AI", () => {
 
   test("[control:b03-never-reopens] one final fact from any source gives a final state", () => {
     for (const stored of [null, ...storedFacts]) {
-      for (const storedRead of ["loading", "failed", "read"] as const) {
+      for (const storedRead of [
+        "loading",
+        "failed",
+        "refreshing",
+        "read",
+      ] as const) {
         for (const thread of threads) {
           const hasFinalFact =
             (stored !== null && (stored.status !== "open" || stored.overdue)) ||
             (thread.status === "read" && thread.closing !== null);
-          const state = resolveQuestionState({ stored, storedRead, thread });
+          const state = resolveQuestionState({
+            stored,
+            storedRead,
+            thread,
+            hasEnded: true,
+          });
           expect(FINAL.has(state.kind)).toBe(hasFinalFact);
           if (stored === null) expect(state.kind).not.toBe("waiting");
         }
@@ -183,7 +197,9 @@ describe("The state of a question between two AI", () => {
     const at = (
       storedRead: QuestionFacts["storedRead"],
       thread: QuestionThread,
-    ) => resolveQuestionState({ stored: null, storedRead, thread }).kind;
+    ) =>
+      resolveQuestionState({ stored: null, storedRead, thread, hasEnded: true })
+        .kind;
     expect(at("loading", { status: "loading" })).toBe("loading");
     expect(at("read", { status: "loading" })).toBe("loading");
     expect(at("failed", { status: "failed" })).toBe("not_known");
@@ -202,18 +218,25 @@ describe("The state of a question between two AI", () => {
 
   test("[control:b03-failed-refresh] a refresh that failed keeps a final state and shows nothing else as current", () => {
     const kept = (item: KnowledgeRequestSummaryDto) => {
-      const live = indexLiveWork(entities([item]), true);
+      const live = indexLiveWork({
+        data: entities([item]),
+        isError: true,
+        isFetching: false,
+      });
       return resolveQuestionState({
         stored: live.questions.get(QUESTION) ?? null,
         storedRead: live.read,
         thread: { status: "read", closing: null, isComplete: true },
+        hasEnded: true,
       }).kind;
     };
     expect(kept(question({ id: OTHER }))).toBe("not_known");
     expect(kept(question({}))).toBe("not_known");
     expect(kept(question({ status: "cancelled" }))).toBe("cancelled");
     expect(kept(question({ overdue: true }))).toBe("expired");
-    expect(indexLiveWork(entities([]), false).read).toBe("read");
+    const readOf = (isFetching: boolean) =>
+      indexLiveWork({ data: entities([]), isError: false, isFetching }).read;
+    expect([readOf(false), readOf(true)]).toEqual(["read", "refreshing"]);
     expect(
       readQuestionThread(QUESTION, {
         replies: [],
@@ -221,6 +244,24 @@ describe("The state of a question between two AI", () => {
         hasFailed: true,
       }).thread,
     ).toEqual({ status: "read", closing: null, isComplete: false });
+  });
+
+  test("[control:b03-must-have-ended] a question has no answer only after the longest life of a question", () => {
+    const at = (storedRead: QuestionFacts["storedRead"], hasEnded: boolean) =>
+      resolveQuestionState({
+        stored: null,
+        storedRead,
+        thread: { status: "read", closing: null, isComplete: true },
+        hasEnded,
+      }).kind;
+    expect(at("read", false)).toBe("not_known");
+    expect(at("refreshing", false)).toBe("loading");
+    expect(at("read", true)).toBe("no_answer");
+    expect(at("refreshing", true)).toBe("no_answer");
+    const asked = "2026-12-17T12:00:00.000Z";
+    expect(hasQuestionEnded(asked, NOW)).toBe(true);
+    expect(hasQuestionEnded(asked, NOW - 1)).toBe(false);
+    expect(hasQuestionEnded(asked, null)).toBe(false);
   });
 
   test("[control:b03-answer-in-thread] the answer is the reply that names the question, not the newest reply", () => {

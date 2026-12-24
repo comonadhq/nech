@@ -17,6 +17,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import * as React from "react";
 import {
+  hasQuestionEnded,
   readKnowledgeRef,
   readQuestionThread,
   resolveQuestionState,
@@ -43,6 +44,7 @@ interface OversightThreadDrawerProps {
   readonly threadRootMessageId: string;
   readonly targetMessageId: string | null;
   readonly live: LiveWork;
+  readonly nowMs: number | null;
   readonly isMobile: boolean;
   readonly onClose: () => void;
   readonly onOpenRevisions: (messageId: string) => void;
@@ -58,6 +60,7 @@ export function OversightThreadDrawer({
   threadRootMessageId,
   targetMessageId,
   live,
+  nowMs,
   isMobile,
   onClose,
   onOpenRevisions,
@@ -119,7 +122,7 @@ export function OversightThreadDrawer({
 
   const questionRef = root === null ? null : readKnowledgeRef(root);
   const questionState =
-    questionRef === null
+    root === null || questionRef === null
       ? undefined
       : resolveQuestionState({
           stored: live.questions.get(questionRef.knowledgeRequestId) ?? null,
@@ -129,6 +132,7 @@ export function OversightThreadDrawer({
             hasMore: threadQuery.hasNextPage,
             hasFailed: threadQuery.isError,
           }).thread,
+          hasEnded: hasQuestionEnded(root.postedAt, nowMs),
         });
 
   React.useEffect(() => {

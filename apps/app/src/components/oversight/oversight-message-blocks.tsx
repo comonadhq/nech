@@ -53,6 +53,7 @@ function describeRefAlone(
         stored: live.questions.get(block.knowledgeRequestId) ?? null,
         storedRead: live.read,
         thread: { status: "failed" },
+        hasEnded: false,
       });
     default: {
       const unhandled: never = block.action;

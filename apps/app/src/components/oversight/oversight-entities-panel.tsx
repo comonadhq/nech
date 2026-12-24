@@ -162,6 +162,7 @@ export function OversightEntitiesPanel({
                 stored: kr,
                 storedRead: "read",
                 thread: { status: "loading" },
+                hasEnded: false,
               }),
             );
             return (
