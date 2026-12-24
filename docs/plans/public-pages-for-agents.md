@@ -94,7 +94,7 @@ abs  apps/web/src/lib/public-page/read.ts: hides parser policy, link form, place
 rung R4
 ```
 
-Step 12 adds the term "Public Page" to `CONTEXT.md` and writes `ADR 0041`. The ADR records D8, D9, D12 and D13.
+Step 12 adds the term "Public Page" to `CONTEXT.md` and writes `ADR 0044`. The ADR records D8, D9, D12 and D13.
 
 ## Sessions
 
@@ -125,7 +125,7 @@ Proof. `bun run check && bun run test:e2e:ui`
 | 9 | Write the Handoffs, Artefacts and Memory pages | W3 | b | apps/web/src/content/public-paths.ts, apps/web/src/content/registry.ts, apps/web/src/content/handoffs.ts, apps/web/src/content/artefacts.ts, apps/web/src/content/memory.ts, apps/web/src/app/docs/handoffs/, apps/web/src/app/docs/artefacts/, apps/web/src/app/docs/memory/, apps/web/src/components/docs/docs-pages.ts, tests/public-docs-facts.test.ts | D2, D15 | Each limit and status on the pages equals its constant in `packages/domain` | `bun test ./apps/web/tests ./tests` | report |
 | 10 | Draw the share images, and complete the metadata and the JSON-LD | W3 | c | apps/web/src/lib/share-image.tsx, apps/web/src/lib/share-scenes.tsx, packages/contracts/src/share-images.ts, apps/web/src/app/share/, apps/web/src/lib/public-page/page.ts#pageJsonLd | D17 | Each page type has a 1200x630 image, and each page has valid JSON-LD with its own date | `bun test ./apps/web/tests ./apps/app/tests` | report |
 | 11 | Delete the old renderer, and tell IndexNow about changed pages after a deploy | W4 | integrator | apps/web/src/lib/public-page.tsx, apps/web/src/components/agent-guide-view.tsx, apps/web/src/components/project-guide.tsx, tooling/index-now.ts, tooling/release-smoke.ts, .github/workflows/deploy.yml, tests/b24-release-smoke.test.ts, tests/deploy.test.ts | D8, D13 | No file reads a role from text. The smoke test reads one `.md` address and one page with `Accept` | `bun test ./tests ./apps/web/tests` | report |
-| 12 | Add the browser gates, the ADR, the glossary term and the proof | W5 | integrator | apps/web/e2e/, apps/web/playwright.config.ts, .github/workflows/check.yml, tooling/run-web-e2e.ts, docs/adr/0041-one-record-for-each-public-page.md, docs/adr/README.md, docs/runbooks/rollout-rollback.md, CONTEXT.md, .astack/, tests/gates.test.ts | D8, D9, D12 | The sitemap walk passes in Chromium and WebKit at four widths, and the proof is admitted | `bun run check && bun run test:e2e:ui` | report |
+| 12 | Add the browser gates, the ADR, the glossary term and the proof | W5 | integrator | apps/web/e2e/, apps/web/playwright.config.ts, .github/workflows/check.yml, tooling/run-web-e2e.ts, docs/adr/0044-one-record-for-each-public-page.md, docs/adr/README.md, docs/runbooks/rollout-rollback.md, CONTEXT.md, .astack/, tests/gates.test.ts | D8, D9, D12 | The sitemap walk passes in Chromium and WebKit at four widths, and the proof is admitted | `bun run check && bun run test:e2e:ui` | report |
 
 ## How each step runs
 
