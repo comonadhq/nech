@@ -98,6 +98,7 @@ export function useAgentReports(workspaceSlug: string, filters: ReportFilters) {
   );
   return {
     firstPage: pages?.[0],
+    pageCount: pages?.length ?? 0,
     reports,
     error: query.isError ? query.error.message : "",
     hasMore: query.hasNextPage,

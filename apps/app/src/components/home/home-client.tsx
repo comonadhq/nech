@@ -29,6 +29,7 @@ import { ReportList } from "./report-list";
 import { useAgentReports } from "./use-agent-reports";
 
 const EVERY = "every";
+const MAX_SEARCHED_PAGES = 4;
 
 function ReportSkeleton(): React.JSX.Element {
   return (
@@ -81,14 +82,21 @@ export function HomeClient({
   if (openId !== null && held === null && reports !== undefined)
     setHeld(groupReports(reports));
   if (openId === null && held !== null) setHeld(null);
+  const [lastOpened, setLastOpened] = React.useState<AgentReportDto | null>(
+    null,
+  );
+  const openReport = reports?.find((row) => row.rootMessageId === openId);
+  if (openReport !== undefined && openReport !== lastOpened)
+    setLastOpened(openReport);
   const isOpenIn = (list: readonly AgentReportDto[]) =>
     list.some((report) => report.rootMessageId === openId);
   if (
     held !== null &&
     openId !== null &&
     reports !== undefined &&
-    isOpenIn(reports) &&
-    !isOpenIn(held.flatMap((section) => section.rows))
+    !isOpenIn(held.flatMap((section) => section.rows)) &&
+    lastOpened?.rootMessageId !== openId &&
+    reports.length !== held.flatMap((section) => section.rows).length
   )
     setHeld(groupReports(reports));
   const shown =
@@ -102,10 +110,19 @@ export function HomeClient({
   const firstId = rows[0]?.rootMessageId ?? null;
   if (!isPinnedShown && pinnedId !== firstId) setPinnedId(firstId);
   const activeId = openId ?? (isPinnedShown ? pinnedId : firstId);
-  const active = rows.find((row) => row.rootMessageId === activeId);
+  const listed = rows.find((row) => row.rootMessageId === activeId);
+  const active =
+    listed ??
+    (lastOpened !== null && lastOpened.rootMessageId === openId
+      ? { ...lastOpened, need: null }
+      : undefined);
 
   const isSearching =
-    openId !== null && active === undefined && data.hasMore && !data.error;
+    openId !== null &&
+    active === undefined &&
+    data.hasMore &&
+    !data.error &&
+    data.pageCount < MAX_SEARCHED_PAGES;
   const { loadMore, loadingMore } = data;
   React.useEffect(() => {
     if (isSearching && !loadingMore) void loadMore();
@@ -114,11 +131,13 @@ export function HomeClient({
   const listRef = React.useRef<HTMLDivElement>(null);
   const headingRef = React.useRef<HTMLHeadingElement>(null);
   const isOwnHistoryEntry = React.useRef(false);
+  const isGoingBack = React.useRef(false);
   const keepsFocus = React.useRef(false);
   const lastOpenId = React.useRef(openId);
   React.useEffect(() => {
     const closedId = lastOpenId.current;
     lastOpenId.current = openId;
+    isGoingBack.current = false;
     if (keepsFocus.current || closedId === openId) {
       keepsFocus.current = false;
       return;
@@ -152,8 +171,11 @@ export function HomeClient({
   function close() {
     if (openId === null) return;
     setPinnedId(openId);
-    if (isOwnHistoryEntry.current) window.history.back();
-    else void setUrl({ report: null });
+    if (isOwnHistoryEntry.current) {
+      isOwnHistoryEntry.current = false;
+      isGoingBack.current = true;
+      window.history.back();
+    } else if (!isGoingBack.current) void setUrl({ report: null });
   }
   useShortcut("escape", close, { when: () => openId !== null });
 
@@ -369,6 +391,15 @@ export function HomeClient({
                 <p className="text-sm text-ink-secondary">
                   This task is not in the list that you see now.
                 </p>
+                {data.hasMore ? (
+                  <Button
+                    variant="secondary"
+                    disabled={data.loadingMore}
+                    onClick={() => void loadMore()}
+                  >
+                    Look further back
+                  </Button>
+                ) : null}{" "}
                 {filters.whose === "all" && !hasFilter ? null : (
                   <Button
                     variant="secondary"

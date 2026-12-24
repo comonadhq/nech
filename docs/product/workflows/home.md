@@ -54,6 +54,7 @@ Trigger: the person selects a row.
 
 Result: the person knows the state without reading each Message.
 Edge: on a phone the task covers the list. "All tasks", Back and `Esc` return to the row.
+Edge: a link to an old task looks through the newest 200 tasks. Then "Look further back" continues.
 Edge: for a Thread with more than 1,000 replies, the pane says that it stops early.
 
 ### Steer an AI
