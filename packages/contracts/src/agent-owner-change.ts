@@ -1,3 +1,4 @@
+import { scanInlineMentions } from "./mentions";
 import { parseRichText, type RichTextPolicy } from "./rich-text";
 
 export interface OwnerChangePerson<Id extends string = string> {
@@ -29,8 +30,7 @@ const NO_LINKS: RichTextPolicy = {
   accessibleChannelSlugs: new Set(),
   mentions: [],
 };
-const MENTION_OR_CHANNEL =
-  /(?:^|[^A-Za-z0-9._%+@-])@|#(?!\d+(?![\w-]))[\p{L}\p{N}]/iu;
+const CHANNEL_LINK = /#(?!\d+(?![\w\u017F\u212A-]))[\p{L}\p{N}]/u;
 
 function oneLine(name: string): string {
   return name.replace(/\s+/g, " ").trim();
@@ -52,7 +52,8 @@ function composeText(
 ): string {
   const text = compose(oneLine);
   return staysPlain(text) &&
-    !names.some((name) => MENTION_OR_CHANNEL.test(oneLine(name)))
+    scanInlineMentions([{ type: "text", text }]).spans.length === 0 &&
+    !names.some((name) => CHANNEL_LINK.test(oneLine(name)))
     ? text
     : compose((name) => oneLine(name).replace(/[\\`*_~[\]<>|@:/#]/g, "\\$&"));
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { describeOwnerChange, parseRichText } from "../src";
+import { describeOwnerChange, parseRichText, scanInlineMentions } from "../src";
 
 const ALICE = { participantId: "alice", displayName: "Alice Admin" };
 const BOB = { participantId: "bob", displayName: "Bob" };
@@ -60,6 +60,9 @@ function messageTo(agentName: string) {
   return message?.text ?? "";
 }
 
+const mentionsIn = (text: string) =>
+  scanInlineMentions([{ type: "text", text }]).spans.map(({ token }) => token);
+
 test("[control:owner-message-names] a name with syntax adds no link, mention, line or format, and an ordinary name has no backslash", () => {
   const policy = {
     allowInternalWorkspaceLinks: true,
@@ -81,7 +84,11 @@ test("[control:owner-message-names] a name with syntax adds no link, mention, li
     "a | b",
     "@[nech:p:11111111-1111-4111-8111-111111111111]",
     "nech:p:11111111-1111-4111-8111-111111111111",
+    "Bot @codex",
+    "Bot \u212A@codex",
+    "Bot \u017F@codex",
   ]) {
+    expect(mentionsIn(messageTo(name))).toEqual([]);
     const { blocks } = parseRichText({ text: messageTo(name), policy });
     const line = name.replace(/\s+/g, " ");
     expect(blocks).toEqual([
@@ -108,6 +115,7 @@ test("[control:owner-message-names] a name with syntax adds no link, mention, li
     "O'Neil's bot",
   ]) {
     expect(messageTo(name)).toContain(`the AI ${name}. You`);
+    expect(mentionsIn(messageTo(name))).toEqual([]);
   }
 });
 
