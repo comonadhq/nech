@@ -245,4 +245,12 @@ describe("agent report reader", () => {
       ).titleLine.map(({ kind }) => kind),
     ).toEqual(["text", "external_link"]);
   });
+
+  test("[control:b02-report-list-value] a list below a label stays whole, also when one item looks like a label", () => {
+    expect(
+      summarize(
+        "[PR] Ready\nNext action:\n- Wait for CI\n- Merge\n- Note: use squash",
+      ).nextAction,
+    ).toBe("Wait for CI Merge Note: use squash");
+  });
 });
