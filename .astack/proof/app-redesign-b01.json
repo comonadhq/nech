@@ -120,6 +120,10 @@
       "obligation": "NAV-WEB-01"
     },
     {
+      "path": "apps/web/src/components/marketing/app-preview.tsx",
+      "obligation": "NAV-WEB-01"
+    },
+    {
       "path": "docs/adr/0004-ui-sdk-primitives-and-vercel-fly-split.md",
       "obligation": "NAV-PROOF-01"
     },
