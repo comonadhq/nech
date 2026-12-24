@@ -39,7 +39,7 @@ export function complianceApi(f: Fixture) {
     path: string,
     method = "GET",
     body?: unknown,
-    user = f.user,
+    user: string = f.user,
   ) =>
     app.request(path, {
       method,

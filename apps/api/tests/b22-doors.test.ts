@@ -17,7 +17,7 @@ test("[control:b22-door-counts] door totals and billing migration", () => {
   )
     .filter((name) => name.endsWith(".sql"))
     .sort();
-  expect(migrations).toHaveLength(34);
-  expect(migrations.at(-1)).toBe("20270101000100_agent_owner_access.sql");
+  expect(migrations).toHaveLength(35);
+  expect(migrations.at(-1)).toBe("20270102000100_owner_exports.sql");
   expect(migrations.filter((name) => name.includes("_b21_"))).toEqual([]);
 });

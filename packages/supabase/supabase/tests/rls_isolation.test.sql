@@ -1,6 +1,6 @@
 begin;
 
-select plan(1109);
+select plan(1110);
 
 select is(
   (
@@ -8165,6 +8165,13 @@ select is((select outcome from private.create_workspace_export_in_tx('b23-export
 select is((select outcome from private.create_workspace_export_in_tx('b23-second')), 'busy', 'only one export can run');
 select set_config('pgtap.b23_export',(select export_id::text from private.list_workspace_exports_in_tx(null,1)),true);
 select is((select outcome from private.resolve_workspace_export_download_in_tx(current_setting('pgtap.b23_export')::uuid)), 'not_ready', 'pending export has no download');
+update public.participants set role='admin' where id=private.current_participant_id();
+select is(array[
+  (select outcome from private.create_workspace_export_in_tx('b23-export')),
+  (select outcome from private.list_workspace_exports_in_tx(null,1)),
+  (select outcome from private.resolve_workspace_export_download_in_tx(current_setting('pgtap.b23_export')::uuid))
+], array['forbidden','forbidden','forbidden'], '[control:export-owner-only] an admin gets no export, also not the own one from before');
+update public.participants set role='owner' where id=private.current_participant_id();
 select is((select outcome from private.fail_workspace_export_in_tx(current_setting('pgtap.b23_export')::uuid,null,'internal_error')), 'stale', 'null token cannot fail an export');
 select is((select outcome from private.complete_workspace_export_in_tx(current_setting('pgtap.b23_export')::uuid,null,22,repeat('a',64),repeat('b',64),0,false)), 'stale', 'null token cannot publish an export');
 select is((select private.export_redact('{"token":"hidden","name":"retained"}')), '{"name":"retained"}'::jsonb, 'export removes secret fields');

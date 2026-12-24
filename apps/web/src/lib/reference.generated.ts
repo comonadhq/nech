@@ -42363,7 +42363,7 @@ export const REFERENCE = {
       "/v1/exports/{exportId}": {
         "get": {
           "operationId": "exports.get",
-          "description": "Read the status of a workspace export",
+          "description": "Read the status of a workspace export. Only a Workspace owner",
           "security": [
             {
               "humanJwtAuth": []
@@ -42580,7 +42580,7 @@ export const REFERENCE = {
       "/v1/exports": {
         "get": {
           "operationId": "exports.list",
-          "description": "List workspace exports",
+          "description": "List workspace exports. Only a Workspace owner",
           "security": [
             {
               "humanJwtAuth": []
@@ -42808,7 +42808,7 @@ export const REFERENCE = {
         },
         "post": {
           "operationId": "exports.create",
-          "description": "Request a workspace export",
+          "description": "Request a workspace export. Only a Workspace owner",
           "security": [
             {
               "humanJwtAuth": []
