@@ -2,10 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import DocsLayout from "../src/app/docs/layout";
+import { CORD_STRANDS } from "../src/components/docs/cord-strands";
 import { DocsCode } from "../src/components/docs/docs-code";
 import { ReferenceRow } from "../src/components/docs/reference-row";
 import { currentSection } from "../src/components/page-frame/current-section";
 import { ChangeDay } from "../src/components/page-frame/date-rail";
+import { NoteCord } from "../src/components/page-frame/note-cord";
+import { PageCord } from "../src/components/page-frame/page-cord";
 import {
   PageFrame,
   type PageFrameProps,
@@ -438,6 +441,31 @@ describe("look of the frame", () => {
         "64rem",
       ),
     ).toBe(text);
+  });
+
+  test.each([
+    ["from a socket to the edge of the window", createElement(NoteCord)],
+    ["between two sockets", createElement(PageCord, { family: "docs" })],
+  ])("a cord %s is one curve", (_name, cord) => {
+    const html = renderToStaticMarkup(cord);
+    const curves = [...html.matchAll(/<path d="([^"]+)" class="docs-strand/g)];
+    expect(curves).toHaveLength(CORD_STRANDS.length);
+    const [curve = "", ...others] = new Set(curves.map(([, d]) => d));
+    expect(others).toEqual([]);
+    expect(curve).toMatch(/^M[\d.]+ [\d.]+Q[\d.]+ [\d.]+ [\d.]+ [\d.]+$/);
+  });
+
+  test("the plug of a cord points along the start of its curve", () => {
+    const html = renderToStaticMarkup(createElement(NoteCord));
+    const [, startY, bendX, bendY] =
+      /<path d="M0 ([\d.]+)Q([\d.]+) ([\d.]+)/.exec(html) ?? [];
+    const unitsPerCordWidth = 24;
+    const drop =
+      ((Number(bendY) - Number(startY)) * (1000 / Number(bendX))) /
+      unitsPerCordWidth;
+    expect(styleOf(".note-cord-plug", "rotate").replace(/\s+/g, " ")).toBe(
+      `calc( atan2(var(--note-cord-size) * ${drop.toFixed(2)}, var(--note-cord-run)) - 17.4deg )`,
+    );
   });
 
   test("the form of the closing band leaves more space for the title on a narrow desktop", () => {

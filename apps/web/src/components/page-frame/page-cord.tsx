@@ -1,5 +1,5 @@
 import type { PublicDocument } from "../../content/public-document";
-import { JoiningCord } from "./cord-parts";
+import { PluggedCord } from "./cord-parts";
 import { NoteCord } from "./note-cord";
 
 export function PageCord({ family }: Pick<PublicDocument, "family">) {
@@ -17,7 +17,10 @@ export function PageCord({ family }: Pick<PublicDocument, "family">) {
     case "reference":
       return (
         <div className="page-cord page-cord-joined">
-          <JoiningCord look="docs-cord-cobalt" />
+          <PluggedCord
+            curve="M0 52Q500 216 1000 52"
+            ends={["note-cord-near-end", "note-cord-far-end"]}
+          />
         </div>
       );
     case "home":

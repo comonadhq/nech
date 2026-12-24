@@ -64,77 +64,38 @@ export function CordPath({ d }: { readonly d: string }) {
   ));
 }
 
-const HANG_WIDTH = 576;
-const RISE_WIDTH = 524;
 const SOCKET = { x: 46, y: 52 };
 
-interface CordEnd {
-  readonly height: number;
-  readonly hang: string;
-  readonly tip: Point;
-  readonly angle: number;
-}
-
-function HangingEnd({
-  height,
-  hang,
-  tip,
-  angle,
-  className,
-}: CordEnd & { readonly className: string }) {
+function PluggedEnd({ className }: { readonly className: string }) {
   return (
-    <svg viewBox={`0 0 ${HANG_WIDTH} ${height}`} className={className}>
-      <BrassSocket center={SOCKET} radius={46} />
-      <CordPath d={hang} />
-      <CordPlug tip={tip} angle={angle} width={24} />
+    <svg viewBox="0 0 156 156" className={`note-cord-end ${className}`}>
+      <BrassSocket center={SOCKET} radius={SOCKET.x} />
+      <g className="note-cord-plug">
+        <CordPlug tip={SOCKET} angle={197.4} width={24} />
+      </g>
     </svg>
   );
 }
 
-export function HangingCord({
-  look,
-  rise,
-  ...end
-}: CordEnd & {
-  readonly look: string;
-  readonly rise: string;
+export function PluggedCord({
+  curve,
+  ends,
+}: {
+  readonly curve: string;
+  readonly ends: readonly string[];
 }) {
   return (
-    <div aria-hidden="true" className={`note-cord ${look}`}>
+    <div aria-hidden="true" className="note-cord docs-cord-cobalt">
       <svg
-        viewBox={`${HANG_WIDTH} 0 ${RISE_WIDTH} ${end.height}`}
+        viewBox="0 0 1000 156"
         preserveAspectRatio="none"
-        className="note-cord-rise"
+        className="note-cord-line"
       >
-        <CordPath d={rise} />
+        <CordPath d={curve} />
       </svg>
-      <HangingEnd {...end} className="note-cord-hang" />
-    </div>
-  );
-}
-
-export const PLUGGED_END = {
-  height: 156,
-  hang: "M577 134H576C380 134 190 97 46 52",
-  tip: { x: 46, y: 52 },
-  angle: 197.4,
-} as const satisfies CordEnd;
-
-export function JoiningCord({ look }: { readonly look: string }) {
-  return (
-    <div aria-hidden="true" className={`note-cord ${look}`}>
-      <svg
-        viewBox={`0 0 1 ${PLUGGED_END.height}`}
-        preserveAspectRatio="none"
-        className="note-cord-rise"
-      >
-        <CordPath d="M0 134H1" />
-      </svg>
-      <HangingEnd {...PLUGGED_END} className="note-cord-hang" />
-      <HangingEnd
-        {...PLUGGED_END}
-        className="note-cord-hang note-cord-other-end"
-      />
+      {ends.map((end) => (
+        <PluggedEnd key={end} className={end} />
+      ))}
     </div>
   );
 }

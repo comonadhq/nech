@@ -369,7 +369,13 @@
 
   .note-cord {
     --note-cord-size: 1rem;
+    --note-cord-socket: calc(var(--note-cord-size) * 46 / 24);
+    --note-cord-run: max(
+      var(--note-cord-size) * 48,
+      100cqi - var(--note-cord-socket)
+    );
     position: relative;
+    container-type: inline-size;
     height: calc(var(--note-cord-size) * 6.5);
     margin: 2rem calc(var(--mk-gutter) * -1) 2.25rem 0;
     overflow: hidden;
@@ -402,8 +408,27 @@
     );
   }
 
-  .note-cord-rise path {
+  .note-cord :is(.note-cord-rise, .note-cord-line) path {
     vector-effect: non-scaling-stroke;
+  }
+
+  .note-cord .note-cord-line {
+    --docs-cord-width: var(--note-cord-size);
+    left: var(--note-cord-socket);
+    width: var(--note-cord-run);
+  }
+
+  .note-cord-end {
+    width: calc(var(--note-cord-size) * 6.5);
+    overflow: visible;
+  }
+
+  .note-cord-plug {
+    transform-box: view-box;
+    transform-origin: 46px 52px;
+    rotate: calc(
+      atan2(var(--note-cord-size) * 14.89, var(--note-cord-run)) - 17.4deg
+    );
   }
 
   .note-cord .docs-strand-weave {
@@ -424,25 +449,24 @@
   }
 
   .page-cord-joined {
-    --joined-cord-size: 1rem;
     max-width: var(--page-wide);
     container-type: inline-size;
   }
 
-  .page-frame-docs .page-cord-joined {
-    --joined-cord-size: 0.75rem;
-  }
-
   .page-cord-joined > .note-cord {
-    --note-cord-size: min(var(--joined-cord-size), 100cqi / 48);
+    --note-cord-size: calc(100cqi / 48);
     margin-right: 0;
   }
 
-  .page-cord-joined .note-cord-rise {
-    width: calc(100% - var(--note-cord-size) * 48);
+  .page-cord-joined .note-cord-line {
+    width: calc(100% - var(--note-cord-socket) * 2);
   }
 
-  .note-cord .note-cord-other-end {
+  .page-cord-joined .note-cord-plug {
+    rotate: none;
+  }
+
+  .note-cord .note-cord-far-end {
     right: 0;
     left: auto;
     scale: -1 1;
