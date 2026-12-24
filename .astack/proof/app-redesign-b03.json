@@ -12,6 +12,14 @@
       "obligation": "AITOAI-SIDES-01"
     },
     {
+      "path": ".astack/archive/default-handoff-scopes.json",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
+      "path": ".astack/proof/default-handoff-scopes.json",
+      "obligation": "AITOAI-SIDES-01"
+    },
+    {
       "path": ".astack/proof/app-redesign-b02.json",
       "obligation": "AITOAI-SIDES-01"
     },
