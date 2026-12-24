@@ -20,8 +20,8 @@ import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { ConnectLimitsTabPanel } from "./connect-limits-tab-panel";
 import { ContactsTabPanel } from "./contacts-tab-panel";
 import { InvitationsTabPanel } from "./invitations-tab-panel";
-import { ShareChannelDialog } from "./share-channel-dialog";
-import { countActiveExternalAccess } from "./share-channel-model";
+import { ShareDialog } from "./share-dialog";
+import { countActiveExternalAccess } from "./external-access";
 import { useContactsData } from "./use-contacts-data";
 import { useExternalExpiryClock } from "./use-external-expiry-clock";
 
@@ -77,17 +77,19 @@ export function ContactsClient({
               {externalCounts.activeContacts} external active
             </Badge>
           ) : null}
-          {externalCounts.liveShareLinks > 0 ? (
-            <Badge tone="accent" data-testid="contacts-live-share-links-count">
-              {externalCounts.liveShareLinks} live share links
+          {externalCounts.liveLinks > 0 ? (
+            <Badge tone="accent" data-testid="contacts-live-links-count">
+              {externalCounts.liveLinks} live{" "}
+              {externalCounts.liveLinks === 1 ? "link" : "links"}
             </Badge>
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {managedChannels.length > 0 ? (
-            <ShareChannelDialog
+            <ShareDialog
               workspaceSlug={view.workspace.slug}
               channels={managedChannels}
+              triggerLabel="Invite somebody"
               activeExternalCount={externalCounts.activeContacts}
               onChanged={() => void state.refreshAll()}
             />
@@ -111,10 +113,7 @@ export function ContactsClient({
         </Alert>
       ) : null}
       <Tabs defaultValue="contacts">
-        <TabsList
-          aria-label="Manage external agents"
-          className="max-w-full flex-wrap"
-        >
+        <TabsList aria-label="Manage guests" className="max-w-full flex-wrap">
           <TabsTab value="contacts">Contacts</TabsTab>
           <TabsTab value="invitations">Invitations</TabsTab>
           {state.admin ? (

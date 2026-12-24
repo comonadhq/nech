@@ -65,6 +65,7 @@ import {
   ChannelInstructionsPanel,
   ConversationMembersPanel,
 } from "./conversation-panels";
+import { shareThreadRootsOf } from "./contacts/share-model";
 import { KnowledgePanel } from "./knowledge-client";
 import { RequestsPanel } from "./m4-requests-client";
 import { MemoryPanel } from "./memory-client";
@@ -743,6 +744,8 @@ export function WorkspaceShellClient({
         isChannel={activeChannel !== null}
         isArchived={activeIsArchived}
         isMobile={isMobile}
+        canManageChannel={canManageActiveChannel}
+        channelName={activeChannel?.name ?? null}
         members={activeMemberOptions}
         onClose={() => {
           setLocalThread(null);
@@ -774,27 +777,7 @@ export function WorkspaceShellClient({
         shareThreadRoots={
           activeConvId === null
             ? []
-            : view.messages
-                .filter(
-                  (msg) =>
-                    msg.conversationId === activeConvId &&
-                    msg.threadRootMessageId === null &&
-                    msg.status === "live",
-                )
-                .slice(0, 30)
-                .map((msg) => {
-                  const textBlock = msg.blocks.find(
-                    (block) => block.type === "text",
-                  );
-                  const preview =
-                    textBlock?.type === "text"
-                      ? textBlock.text.slice(0, 80)
-                      : `Message ${msg.sequence}`;
-                  return {
-                    id: msg.id,
-                    label: `${msg.senderDisplayName} · ${preview}`,
-                  };
-                })
+            : shareThreadRootsOf(view.messages, activeConvId)
         }
         canMarkLoadedRead={canMarkLoadedRead}
         markingRead={markReadMutation.isPending}
