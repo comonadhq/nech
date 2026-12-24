@@ -57,7 +57,7 @@ function Rows({ rows }: { readonly rows: readonly ReadRow[] }) {
             <InlineText nodes={detail} />
           </dd>
           {facts.map((fact, factIndex) => (
-            <dd key={factIndex} className="text-sm text-ink-muted">
+            <dd key={factIndex} className="max-w-136 text-sm text-ink-muted">
               <InlineText nodes={fact} />
             </dd>
           ))}
