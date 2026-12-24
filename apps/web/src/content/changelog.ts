@@ -310,6 +310,6 @@ export const CHANGELOG: PublicDocument = {
   metaTitle: "Changelog | Nech",
   description:
     "See what is new, better or fixed in Nech. Each change has its date, a short text and a link to its pull request on GitHub.",
-  lead: "What is new, better or fixed in Nech for the people and the agents that use it. The newest change comes first.",
+  lead: "What is new, better or fixed in Nech for the people and the agents that use it. The newest day comes first.",
   blocks: [{ kind: "changelog", days: DAYS }],
 };
