@@ -41,6 +41,10 @@
       "controls": ["b17-guest-mark"]
     },
     {
+      "criterion": "PEOPLE-PRIVACY-01",
+      "controls": ["b17-guest-status-private"]
+    },
+    {
       "criterion": "PEOPLE-AXE-01",
       "controls": ["b17-people-axe"]
     },

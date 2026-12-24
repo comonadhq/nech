@@ -206,10 +206,10 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] app-redesign-b17 spec-links matrix, ChangeProof, and formal/PeopleAndAi reference existing files, all 7 criteria, 3 invariants, 2 negatives, and real exported symbols", () => {
+  test("[control:spec-trace-valid] app-redesign-b17-guest-privacy spec-links matrix, ChangeProof, and formal/PeopleAndAi reference existing files, all 8 criteria, 4 invariants, 3 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/app-redesign/B17.md";
     const linksPath = ".astack/app-redesign-b17-links.json";
-    const proofPath = ".astack/proof/app-redesign-b17.json";
+    const proofPath = ".astack/proof/app-redesign-b17-guest-privacy.json";
     for (const path of [
       planPath,
       linksPath,
@@ -229,6 +229,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/waiting-list-open.json",
       ".astack/archive/chat-experience-and-avatars.json",
       ".astack/archive/app-redesign-b01.json",
+      ".astack/archive/app-redesign-b17.json",
       ".astack/archive/deploy-smoke-docs-address.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
@@ -273,7 +274,7 @@ describe("PR CI workflow security and pin invariants", () => {
     const criteria = [...plan.matchAll(/\[criterion:([A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
-    expect(criteria).toHaveLength(7);
+    expect(criteria).toHaveLength(8);
     expect(new Set(criteria).size).toBe(criteria.length);
 
     const matrix = record(JSON.parse(read(linksPath)));
@@ -324,8 +325,8 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("app-redesign-b17");
-    expect(proof.base).toBe("f2adac7401313d8e1353e609eed8020953ed3703");
+    expect(proof.change).toBe("app-redesign-b17-guest-privacy");
+    expect(proof.base).toBe("bb49374b159f49b2159faf028f0ae7cbb3968f08");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Surface");
     expect(domain.glossary).toBe("CONTEXT.md");
@@ -344,7 +345,7 @@ describe("PR CI workflow security and pin invariants", () => {
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(3);
+    expect(invariants).toHaveLength(4);
     expect(invariants[0]).toBe("TypeOK");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
@@ -352,7 +353,7 @@ describe("PR CI workflow security and pin invariants", () => {
     );
     expect(invariants).toEqual(cfgInvariants);
     const safety = invariants.filter((id) => id !== "TypeOK");
-    expect(safety).toHaveLength(2);
+    expect(safety).toHaveLength(3);
     expect(
       rows(domain.invariants)
         .map((inv) => textValue(inv.modelRef))
@@ -365,12 +366,13 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(2);
+    expect(negatives).toHaveLength(3);
     for (const requiredAction of [
       "PostMessage",
       "PassTime",
       "LoadDirectory",
       "ReadMessage",
+      "ChangeAccess",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -453,6 +455,11 @@ describe("PR CI workflow security and pin invariants", () => {
         modelAction: "ReadMessage",
         path: "packages/db/src/messaging.ts",
         symbol: "listConversationMessagesInTx",
+      },
+      {
+        modelAction: "ChangeAccess",
+        path: "packages/db/src/participant-directory.ts",
+        symbol: "loadParticipantDirectoryInTx",
       },
     ]);
 
