@@ -1196,6 +1196,17 @@
     --nech-color-ink-secondary: #43302a;
   }
 
+  .docs-tile {
+    print-color-adjust: exact;
+  }
+
+  .docs-note,
+  .docs-method,
+  .release-label,
+  .page-frame-docs .page-facts > li + li {
+    border: 1px solid CanvasText;
+  }
+
   .page-body :is(h2, h3) {
     break-after: avoid;
   }

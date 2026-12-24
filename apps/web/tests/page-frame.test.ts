@@ -399,6 +399,24 @@ describe("reading aids", () => {
     },
   );
 
+  test("on paper an agent tile keeps its colour, and each grey box has a line around it", () => {
+    const onPaper = (property: string, value: string) =>
+      siteRules
+        .filter(
+          ({ context, declarations }) =>
+            context.includes("@media print") &&
+            declarations.get(property) === value,
+        )
+        .flatMap(selectorList);
+    expect(onPaper("print-color-adjust", "exact")).toEqual([".docs-tile"]);
+    expect(onPaper("border", "1px solid CanvasText")).toEqual([
+      ".docs-note",
+      ".docs-method",
+      ".release-label",
+      ".page-frame-docs .page-facts > li + li",
+    ]);
+  });
+
   test("a day number stays readable when the browser removes the brass picture behind it", () => {
     for (const medium of ["@media (forced-colors: active)", "@media print"]) {
       const socket = siteRules.find(
