@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type ConsoleMessage, type Page } from "@playwright/test";
 import postgres from "postgres";
 
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
@@ -2807,15 +2807,33 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     const eveSseResponses: { readonly url: string; readonly status: number }[] =
       [];
 
+    const eveRefreshPaths = [
+      "shell",
+      "participants",
+      "oversight/conversations",
+    ];
+    const eveWorkspaceRequests: string[] = [];
+    let isEveRemoved = false;
+    const isRefreshThatCrossedTheRemoval = (msg: ConsoleMessage): boolean =>
+      isEveRemoved &&
+      msg.text().includes("status of 404") &&
+      eveRefreshPaths.some(
+        (path) =>
+          new URL(msg.location().url).pathname ===
+          `/api/workspaces/${fixture.wsASlug}/${path}`,
+      );
     for (const p of [alicePage, evePage]) {
       p.on("pageerror", (err) => pageErrors.push(err.message));
       p.on("console", (msg) => {
-        if (msg.type() === "error") {
-          consoleErrors.push(msg.text());
-        }
+        if (msg.type() !== "error") return;
+        if (p === evePage && isRefreshThatCrossedTheRemoval(msg)) return;
+        consoleErrors.push(`${msg.text()} ${msg.location().url}`);
       });
     }
     evePage.on("request", (req) => {
+      if (req.url().includes(`/api/workspaces/${fixture.wsASlug}/`)) {
+        eveWorkspaceRequests.push(req.url());
+      }
       if (req.url().includes("/realtime/ticket")) {
         eveTicketRequests.push(req.url());
       }
@@ -3222,6 +3240,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       const ticketsBeforeRevoke = eveTicketRequests.length;
       const sseBeforeRevoke = eveSseRequests.length;
 
+      isEveRemoved = true;
       await admin`
         update public.participants
            set revoked_at = clock_timestamp()
@@ -3234,6 +3253,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         { timeout: 10_000 },
       );
       await expect(evePage.getByTestId("realtime-revoked-alert")).toBeVisible();
+      const requestsBeforeNotice = eveWorkspaceRequests.length;
       await assertZeroAxeViolations(evePage, "B07 realtime revoked alert");
 
       const postRevokeSecret = `POST_REVOKE_SECRET_${suffix}`;
@@ -3250,6 +3270,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await evePage.waitForTimeout(1200);
       expect(eveTicketRequests.length).toBe(ticketsBeforeRevoke);
       expect(eveSseRequests.length).toBe(sseBeforeRevoke);
+      expect(eveWorkspaceRequests.slice(requestsBeforeNotice)).toEqual([]);
       await expect(evePage.getByText(postRevokeSecret)).toHaveCount(0);
 
       const archiveRes = await fetch(
