@@ -89,7 +89,10 @@ async function sendTestQuestion(
     kind: "sent",
     conversationId: chat.data,
     knowledgeRequestId: sent.data.request.id,
-    question: { status: "open" },
+    question:
+      sent.data.request.status === "responded"
+        ? { status: "responded", answer: null }
+        : { status: sent.data.request.status },
   };
 }
 
@@ -131,9 +134,17 @@ export async function advanceAiSetup({
   if (question.kind === "failed" && !question.sendAgain) return snapshot;
   const progress = resolveSnapshotProgress(snapshot);
   if (progress.kind !== "signed_in") return snapshot;
+  const sent = await sendTestQuestion(workspaceSlug, progress.approval, signal);
+  const answeredBeforeOpen =
+    previous === undefined &&
+    sent.kind === "sent" &&
+    sent.question.status === "responded";
+  if (!answeredBeforeOpen) return { ...snapshot, question: sent };
+  forgetSetupStart(workspaceSlug);
   return {
     ...snapshot,
-    question: await sendTestQuestion(workspaceSlug, progress.approval, signal),
+    startedAt: rememberSetupStart(workspaceSlug, view.observedAt),
+    approval: null,
   };
 }
 

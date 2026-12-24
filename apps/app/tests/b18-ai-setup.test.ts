@@ -552,6 +552,56 @@ describe("B18 Add your AI dialog", () => {
     }
   });
 
+  test("[control:b18-answered-while-closed] an answer that came while the dialog was closed starts a new setup for the next AI", async () => {
+    const stored = new Map<string, string>();
+    Reflect.set(globalThis, "window", {
+      localStorage: {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => stored.set(key, value),
+        removeItem: (key: string) => stored.delete(key),
+      },
+    });
+    try {
+      const first = openDialog();
+      await settle();
+      server.state.now = 8;
+      const claude = makeApproval({ signedInAt: at(7) });
+      server.state.approvals = [claude];
+      await nextPoll();
+      expect(first.data()).toMatchObject({ question: { kind: "sent" } });
+      first.close();
+
+      server.state.now = 1_800;
+      server.state.answer = "Claude Code";
+      const second = openDialog(1);
+      await settle();
+      expect(second.data()).toEqual(
+        makeSnapshot({
+          startedAt: at(1_800),
+          openedAt: at(1_800),
+          observedAt: at(1_800),
+        }),
+      );
+
+      server.state.now = 1_810;
+      server.state.approvals = [
+        claude,
+        makeApproval({
+          connectionId: MESSAGE_ID,
+          participantDisplayName: "Codex",
+          approvedAt: at(1_805),
+        }),
+      ];
+      await nextPoll();
+      expect(second.data()).toMatchObject({
+        approval: { participantDisplayName: "Codex" },
+      });
+      second.close();
+    } finally {
+      Reflect.deleteProperty(globalThis, "window");
+    }
+  });
+
   test("[control:b18-closed-before-send] a dialog that closes during a poll sends no question", async () => {
     const dialog = openDialog();
     await settle();
