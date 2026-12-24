@@ -241,6 +241,20 @@ describe("[control:public-one-record] one record fills the frame", () => {
     },
   );
 
+  test("a note in the text has the space of a paragraph below it", async () => {
+    const html = await serverHtml(
+      createElement(PublicPageBody, {
+        document: {
+          ...SAMPLE_RECORD,
+          blocks: [{ kind: "prose", markdown: "> Keep the token private." }],
+        },
+      }),
+    );
+    expect(html).toContain(
+      '<blockquote class="docs-note"><p>Keep the token private.</p></blockquote>',
+    );
+  });
+
   test("the security page opens with its summary", async () => {
     const html = await viewHtml(publicPage("/docs/security"));
     expect(pageText(partOf(html, /<p class="docs-lead">.*?<\/p>/s))).toBe(

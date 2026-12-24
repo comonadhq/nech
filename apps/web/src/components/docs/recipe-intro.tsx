@@ -10,7 +10,7 @@ export function RecipeIntro({
   return (
     <>
       <h3>{title}</h3>
-      <p className="mt-1">
+      <p className="mt-1.5">
         <GuideText text={summary} />
       </p>
       <ul className="docs-handle mb-3 space-y-1">

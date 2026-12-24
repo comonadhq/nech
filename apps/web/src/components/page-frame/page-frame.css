@@ -113,7 +113,7 @@
     color: var(--nech-color-ink-muted);
   }
 
-  .page-sign ~ .page-bar .page-facts > :first-child {
+  .page-frame-docs .page-facts > :first-child {
     flex-basis: 100%;
   }
 
@@ -257,11 +257,6 @@
     text-wrap: balance;
   }
 
-  .page-body .docs-directory-plain .docs-facts {
-    column-gap: 1rem;
-    font-size: 0.875rem;
-  }
-
   .page-body .docs-directory-plain .docs-row-detail {
     max-width: var(--page-measure);
     text-wrap: pretty;
@@ -286,7 +281,6 @@
   }
 
   .docs-row-detail > .docs-facts {
-    column-gap: 1rem;
     margin-bottom: 0;
   }
 

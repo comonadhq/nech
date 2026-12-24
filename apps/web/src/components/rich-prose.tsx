@@ -141,7 +141,7 @@ export function RichProse({
         );
       case "quote":
         return (
-          <blockquote key={index} className="docs-note mb-8">
+          <blockquote key={index} className="docs-note">
             <RichProse blocks={block.blocks} />
           </blockquote>
         );

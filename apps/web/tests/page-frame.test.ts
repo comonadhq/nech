@@ -399,6 +399,26 @@ describe("look of the frame", () => {
     expect(formWidth("80rem")).toBeLessThan(formWidth("90rem"));
   });
 
+  test("a docs page with more facts than its date gives the date its own row", () => {
+    expect(
+      styleOf(".page-frame-docs .page-facts > :first-child", "flex-basis"),
+    ).toBe("100%");
+  });
+
+  test.each([
+    ["font-size", ["0.875rem"]],
+    ["gap", ["0.25rem 1rem"]],
+    ["column-gap", []],
+  ])("the facts of each list of pages have the same %s", (property, values) => {
+    const rules = siteRules.filter(
+      ({ selector, declarations }) =>
+        selector.endsWith(".docs-facts") && declarations.has(property),
+    );
+    expect(rules.map((rule) => rule.declarations.get(property))).toEqual(
+      values,
+    );
+  });
+
   test("the closed contents row has the same space above and below", () => {
     const below = siteRules.find(
       ({ context, selector }) =>
