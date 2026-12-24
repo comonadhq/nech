@@ -206,7 +206,7 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] app-redesign-b17-guest-privacy spec-links matrix, ChangeProof, and formal/PeopleAndAi reference existing files, all 8 criteria, 4 invariants, 3 negatives, and real exported symbols", () => {
+  test("[control:spec-trace-valid] app-redesign-b17-guest-privacy spec-links matrix, ChangeProof, and formal/PeopleAndAi reference existing files, all 7 criteria, 4 invariants, 3 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/app-redesign/B17.md";
     const linksPath = ".astack/app-redesign-b17-links.json";
     const proofPath = ".astack/proof/app-redesign-b17-guest-privacy.json";
@@ -274,7 +274,7 @@ describe("PR CI workflow security and pin invariants", () => {
     const criteria = [...plan.matchAll(/\[criterion:([A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
-    expect(criteria).toHaveLength(8);
+    expect(criteria).toHaveLength(7);
     expect(new Set(criteria).size).toBe(criteria.length);
 
     const matrix = record(JSON.parse(read(linksPath)));

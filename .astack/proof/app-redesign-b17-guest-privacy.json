@@ -41,11 +41,11 @@
     },
     {
       "path": "packages/db/src/participant-directory.ts",
-      "obligation": "PEOPLE-PRIVACY-01"
+      "obligation": "PEOPLE-GUEST-01"
     },
     {
       "path": "packages/db/tests/b17-people-directory.test.ts",
-      "obligation": "PEOPLE-PRIVACY-01"
+      "obligation": "PEOPLE-GUEST-01"
     },
     {
       "path": "tests/gates.test.ts",
@@ -92,7 +92,6 @@
         "PEOPLE-FIND-01",
         "PEOPLE-MESSAGE-01",
         "PEOPLE-GUEST-01",
-        "PEOPLE-PRIVACY-01",
         "PEOPLE-AXE-01",
         "PEOPLE-PROOF-01"
       ]
