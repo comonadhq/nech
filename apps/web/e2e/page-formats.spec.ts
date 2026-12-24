@@ -4,7 +4,7 @@ import { readSitemapPaths } from "./support/landing";
 const ADDRESSES = [
   ["/terms", 200],
   ["/docs/mcp/full", 404],
-  ["/%74erms", 404],
+  ["/docs%2Fmcp", 404],
   ["/%E0%A4%A", 404],
   ["/MD/home", 404],
 ] as const;
