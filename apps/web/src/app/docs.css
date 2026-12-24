@@ -254,7 +254,7 @@
     }
 
     .docs-row {
-      grid-template-columns: auto minmax(0, 15rem) minmax(0, 1fr);
+      grid-template-columns: auto minmax(0, 12rem) minmax(0, 1fr);
       column-gap: 1.25rem;
     }
 
