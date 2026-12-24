@@ -127,20 +127,12 @@ function headingId(text: string, ids: Readonly<Record<string, string>>) {
   return ids[text] ?? slugifyHeading(text);
 }
 
-function isMetaLine(text: string): boolean {
-  return META_LINE.test(text);
-}
-
 function withMiddots(text: string): string {
   return text.replaceAll(" | ", " · ");
 }
 
 function isLinkRow(text: string): boolean {
-  return (
-    text.includes(" | ") &&
-    /\[[^\]]+\]\([^)]+\)/.test(text) &&
-    !isMetaLine(text)
-  );
+  return text.includes(" | ") && /\[[^\]]+\]\([^)]+\)/.test(text);
 }
 
 function renderLinkRow(text: string, key: string): ReactNode {
@@ -205,6 +197,7 @@ function supportDocRows(item: string, key: string): ReactNode[] | null {
 
 type Block =
   | { readonly kind: "h1"; readonly text: string }
+  | { readonly kind: "meta"; readonly text: string }
   | { readonly kind: "h2"; readonly text: string; readonly id: string }
   | { readonly kind: "h3"; readonly text: string; readonly id?: string }
   | { readonly kind: "note"; readonly paragraphs: readonly string[] }
@@ -308,6 +301,10 @@ function parseMarkdown(
     )
       .join(" ")
       .trim();
+    if (blocks.at(-1)?.kind === "h1" && META_LINE.test(paragraph)) {
+      blocks.push({ kind: "meta", text: paragraph });
+      continue;
+    }
     const changelog = CHANGELOG_ENTRY.exec(paragraph);
     if (changelog?.[1] && changelog[2] && changelog[3]) {
       blocks.push({
@@ -352,6 +349,12 @@ function renderBlock(
   switch (block.kind) {
     case "h1":
       return <h1 key={key}>{block.text}</h1>;
+    case "meta":
+      return (
+        <p key={key} className="docs-meta">
+          {renderInline(withMiddots(block.text), key)}
+        </p>
+      );
     case "h2":
       return (
         <h2 key={key} id={block.id}>
@@ -440,13 +443,6 @@ function renderBlock(
     }
     case "p": {
       const text = withMiddots(block.text);
-      if (isMetaLine(block.text) || isMetaLine(text)) {
-        return (
-          <p key={key} className="docs-meta">
-            {renderInline(text, key)}
-          </p>
-        );
-      }
       if (isLinkRow(block.text)) return renderLinkRow(block.text, key);
       if (options.lead) {
         return (
@@ -524,12 +520,10 @@ export function MarkdownBody({
       sectionBlocks.push(block);
       continue;
     }
-    const meta = block.kind === "p" && isMetaLine(block.text);
     const lead =
       leadPending &&
       seenHeading &&
       block.kind === "p" &&
-      !meta &&
       !isLinkRow(block.text);
     if (lead) leadPending = false;
     if (block.kind === "note") leadPending = false;

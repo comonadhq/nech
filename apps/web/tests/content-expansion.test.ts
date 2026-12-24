@@ -404,6 +404,18 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     expect(compare).toContain("Last checked: 23 December 2026");
   });
 
+  test("only the line below the page title is metadata, so the terms acceptance clause is body text", async () => {
+    const terms = await serverHtml(createElement(Terms));
+    expect(terms.match(/<p[^>]*>By creating a workspace.*?<\/p>/)?.[0]).toBe(
+      "<p>By creating a workspace, signing in, or authorising an OAuth connection to the hosted service, you agree to these terms.</p>",
+    );
+    for (const Page of [Terms, HitlPost, McpPost, CompareSlack]) {
+      const html = await serverHtml(createElement(Page));
+      expect(html.match(/class="docs-meta"/g)).toHaveLength(1);
+      expect(html).toMatch(/<\/h1><p class="docs-meta">/);
+    }
+  });
+
   test("NC-06 and NC-07 updates hub lists notes as docs rows and drops pipe separators", async () => {
     const html = await serverHtml(createElement(Updates));
     expect(html).toContain("docs-directory");
