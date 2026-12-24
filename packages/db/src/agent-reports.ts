@@ -300,6 +300,15 @@ interface OpenConversation {
   readonly beforeSequence: bigint;
 }
 
+async function setSortedPlansInTx(
+  tx: RlsTx,
+  mode: "on" | "off",
+): Promise<void> {
+  await tx.execute(sql`select
+    set_config('enable_sort', ${mode}, true),
+    set_config('enable_bitmapscan', ${mode}, true)`);
+}
+
 async function loadRootsInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
@@ -319,6 +328,7 @@ async function loadRootsInTx(
           conversationId,
           beforeSequence: MAX_BIGINT,
         }));
+  await setSortedPlansInTx(tx, "off");
   while (open.length > 0 && roots.length < MAX_CHECKED_ROOTS) {
     const share = Math.ceil((MAX_CHECKED_ROOTS - roots.length) / open.length);
     const parsed = parseStoredMessages(
@@ -339,7 +349,7 @@ async function loadRootsInTx(
             and m.deleted_at is null
             and m.kind = 'message'
             and m.sender_participant_id = any(${toPgUuidArrayLiteral(senderIds)}::uuid[])
-          order by m.sequence desc
+          order by m.thread_root_message_id desc nulls first, m.sequence desc
           limit ${share}
         ) root`),
     );
@@ -359,6 +369,7 @@ async function loadRootsInTx(
           ];
     });
   }
+  await setSortedPlansInTx(tx, "on");
   return { ok: true, value: { roots, hasOlderRoots: open.length > 0 } };
 }
 

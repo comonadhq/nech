@@ -282,4 +282,22 @@ describe("agent report facts", () => {
       [...byTitle.keys()].filter((t) => t.startsWith("Talk")),
     ).toHaveLength(300);
   }, 30_000);
+
+  test("[control:b02-report-mention-places] a Mention in the first Message, or two in one Thread, gives one report, and a deleted first Message gives none", async () => {
+    const first = await say(
+      general,
+      bobAi,
+      "[PLAN] Mention first",
+      null,
+      alice,
+    );
+    await say(general, bobAi, "[PR] Again", first, alice);
+    const gone = await say(general, bobAi, "[PLAN] Deleted task");
+    await say(general, bobAi, "[PR] For Alice", gone, alice);
+    await admin`update public.messages set deleted_at = now(), deleted_by_participant_id = ${bobAi}, blocks = '[]'::jsonb where id = ${gone}`;
+    const { facts } = must(await listAgentReportFacts(db, asAlice, "mine"));
+    const titles = facts.map((fact) => fact.root.title);
+    expect(titles.filter((title) => title === "Mention first")).toHaveLength(1);
+    expect(titles).not.toContain("Deleted task");
+  });
 });

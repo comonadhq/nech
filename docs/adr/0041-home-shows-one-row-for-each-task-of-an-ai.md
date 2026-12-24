@@ -72,6 +72,7 @@ rung R4
 - In that test the start view took 2.5 s for 700 reports, and all AI took 5.5 s for 1,500 reports.
 - A function that checks access once for each Conversation makes the read faster. It needs a migration, so it waits for a measured need.
 - A Workspace with more than 1,500 first Messages from AI shows its newest tasks only.
+- A sort before the limit makes PostgreSQL check the access rule on each first Message of a busy Conversation. The read turns such plans off for that search. With one Conversation of 4,000 tasks, it took 0.6 s in place of 4.2 s.
 - A filter does not make the read faster, because the server counts all groups first.
 
 ## Alternatives considered
