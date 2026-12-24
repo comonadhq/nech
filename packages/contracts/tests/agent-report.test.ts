@@ -217,4 +217,11 @@ describe("agent report reader", () => {
         summarize(`[BLOCKED] Need key\nNext action:\n${form}`).nextAction,
       ).toBe(expected ?? "");
   });
+
+  test("[control:b02-report-invisible] invisible and reversing characters never reach a title or a next action", () => {
+    expect(summarize("[START] \u200B\nReal title").title).toBe("Real title");
+    expect(
+      summarize("[START] Pay \u202Eevil\u202C now\nNext action: a\u202Eb"),
+    ).toMatchObject({ title: "Pay evil now", nextAction: "ab" });
+  });
 });

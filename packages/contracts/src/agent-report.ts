@@ -10,6 +10,7 @@ import {
 import {
   collectBlockParts,
   flattenInlines,
+  stripDisallowedPreviewChars,
   toPlainMessagePreview,
   truncateCodePoints,
   type PreviewMentionLike,
@@ -254,7 +255,7 @@ function withoutTag(inlines: readonly RichInline[]): readonly RichInline[] {
 }
 
 function toTitle(inlines: readonly RichInline[]): string {
-  return flattenInlines(inlines)
+  return stripDisallowedPreviewChars(flattenInlines(inlines))
     .replace(/\s+/g, " ")
     .replace(/^[\s:–—-]+/, "")
     .trim();
@@ -375,7 +376,9 @@ export function readAgentReport(
 function flattenFact(fact: AgentReportFact): string {
   const parts: string[] = [];
   collectBlockParts(fact.blocks, parts);
-  return parts.join(" ").replace(/\s+/g, " ").trim();
+  return stripDisallowedPreviewChars(parts.join(" "))
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export function summarizeAgentReport(input: {

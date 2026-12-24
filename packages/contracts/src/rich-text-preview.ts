@@ -122,7 +122,7 @@ function stripUnsafeMarkdownLinksInText(value: string): string {
   return out;
 }
 
-function stripDisallowedPreviewChars(value: string): string {
+export function stripDisallowedPreviewChars(value: string): string {
   let out = "";
   for (const ch of value) {
     const cp = ch.codePointAt(0);
