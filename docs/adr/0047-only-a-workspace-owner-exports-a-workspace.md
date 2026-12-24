@@ -20,13 +20,15 @@ A Workspace Export holds the Messages of each Conversation, also of private Chan
 Workspace Deletion uses the same function. When a Workspace has more than one owner, each of them has this right.
 An owner sees the exports of the other owners, and downloads only an export that they made.
 
-An admin gets the outcome `forbidden`, which gives `403`. The text says who can do it, and the refusal stores nothing.
+An admin gets the outcome `forbidden`, which gives `403`. The text says who can do it, and the refusal stores nothing. The API document names only the owner for these doors.
 An admin also loses the exports that they made before this change.
 
 ### D2. An admin keeps the other tabs of Activity
 
 An admin reads Audit Events, changes Retention Windows and redacts a correlated Message.
 The Activity page loads the exports only for an owner. For an admin, the tab Exports says who can export.
+When the list of exports is refused or fails for an owner, the page stays open and says that the list is not available.
+An admin still sees in the Audit Events who requested or downloaded an export. An Audit Event has no content of the export.
 
 ## Domain and effects
 
@@ -37,6 +39,7 @@ None. This record changes who can call three functions of `ADR 0023`. `formal/Wo
 ## Consequences
 
 - An admin who needs a copy of the Workspace asks an owner.
+- Today no function gives a second person the role `owner`. When the only owner is gone, only an operator can make an export possible again. Workspace Deletion has the same limit.
 - An export that an admin requested before the change still completes and expires after 7 days. Nobody downloads it, unless that person becomes an owner.
 - While such an export is live, an owner gets `409` with `busy`, as with each second export.
 - The migration replaces three functions. It adds no table, role or grant, and it changes no row.

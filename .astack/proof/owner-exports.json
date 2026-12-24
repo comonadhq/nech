@@ -24,6 +24,10 @@
       "obligation": "EXPORT-OWNER-01"
     },
     {
+      "path": "apps/api/src/openapi.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
       "path": "apps/api/src/router.ts",
       "obligation": "EXPORT-OWNER-01"
     },
@@ -33,6 +37,10 @@
     },
     {
       "path": "apps/api/tests/b23-doors.test.ts",
+      "obligation": "EXPORT-OWNER-01"
+    },
+    {
+      "path": "apps/api/tests/b23-export-download.test.ts",
       "obligation": "EXPORT-OWNER-01"
     },
     {
@@ -57,6 +65,10 @@
     },
     {
       "path": "apps/app/tests/activity-exports.test.ts",
+      "obligation": "EXPORT-ADMIN-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
       "obligation": "EXPORT-ADMIN-01"
     },
     {
@@ -188,7 +200,7 @@
     ],
     "controls": {
       "matrix": ".astack/owner-exports-links.json",
-      "criteria": ["EXPORT-OWNER-01", "EXPORT-ADMIN-01"]
+      "criteria": ["EXPORT-OWNER-01", "EXPORT-ADMIN-01", "EXPORT-OPEN-01"]
     },
     "adrs": [
       {
@@ -257,6 +269,7 @@
       }
     ],
     "omitted": [
+      "The model keeps the last export of each person. An older export of the same person has the same rule.",
       "The door that gets one export uses the list function, so it has no own action.",
       "The lease of the worker and the content of the ZIP do not change.",
       "The page is not in the model. The browser control proves it."
@@ -267,7 +280,7 @@
     "config": "formal/WorkspaceExport.cfg",
     "dependencies": [],
     "bounds": [
-      "Two people with each combination of the roles owner, admin and member, one export at a time, one new export and one change of a role. The first state also has a ready export of each person."
+      "Two people with each combination of the roles owner, admin and member, two new exports and one change of a role. Each person has no export or a ready one from before the change."
     ],
     "fairness": [],
     "invariants": [
@@ -283,8 +296,8 @@
     {
       "file": "formal/WorkspaceExport.tla",
       "action": "CreateExport",
-      "original": "LET permission == IsOwner(person) IN",
-      "replacement": "LET permission == role[person] \\in {\"owner\", \"admin\"} IN",
+      "original": "LET permission == IsOwner(person)",
+      "replacement": "LET permission == role[person] \\in {\"owner\", \"admin\"}",
       "defect": "N01: An admin who makes an export",
       "expect": {
         "kind": "invariant",
@@ -305,8 +318,8 @@
     {
       "file": "formal/WorkspaceExport.tla",
       "action": "DownloadExport",
-      "original": "IsOwner(person) /\\ requester = person",
-      "replacement": "requester = person",
+      "original": "IsOwner(person) /\\ maker = person",
+      "replacement": "maker = person",
       "defect": "N03: An admin who downloads an export from before the change",
       "expect": {
         "kind": "invariant",
@@ -316,7 +329,7 @@
     {
       "file": "formal/WorkspaceExport.tla",
       "action": "DownloadExport",
-      "original": "IsOwner(person) /\\ requester = person",
+      "original": "IsOwner(person) /\\ maker = person",
       "replacement": "IsOwner(person)",
       "defect": "N04: An owner who downloads the export of a different owner",
       "expect": {
@@ -328,7 +341,7 @@
       "file": "formal/WorkspaceExport.tla",
       "action": "ListExports",
       "original": "LET permission == IsOwner(person) IN",
-      "replacement": "LET permission == IsOwner(person) /\\ requester = person IN",
+      "replacement": "LET permission == IsOwner(person) /\\ exports[person] # \"none\" IN",
       "defect": "N05: A rule that is too strict and hides the list from an owner",
       "expect": {
         "kind": "invariant",
@@ -338,8 +351,8 @@
     {
       "file": "formal/WorkspaceExport.tla",
       "action": "CreateExport",
-      "original": "stores' = IF permission THEN stores + 1 ELSE stores",
-      "replacement": "stores' = stores + 1",
+      "original": "stores' = IF new THEN stores + 1 ELSE stores",
+      "replacement": "stores' = IF new \\/ ~permission THEN stores + 1 ELSE stores",
       "defect": "N06: A refusal that stores an export",
       "expect": {
         "kind": "invariant",

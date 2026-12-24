@@ -26,6 +26,7 @@ Done when. An admin gets 403 from the 4 export doors (1 today), and the other ta
 ## Scope
 
 - In. The three export functions, the text of the refusal, and the tab Exports on the Activity page.
+- In. The roles in the API document of each door that only an owner can use.
 - Out. Audit Events, Retention Windows and the redaction of a Message. An admin keeps them.
 - Out. The export of a Handoff, which has only the content of that Handoff.
 - Out. The other rules of issue `#100`. A second PR handles them.
@@ -63,6 +64,7 @@ Depends on. None.
 Exit.
 - `[criterion:EXPORT-OWNER-01]` Given two owners, an admin and a member, when each uses the 4 export doors, then only an owner gets no 403.
 - `[criterion:EXPORT-ADMIN-01]` Given an admin, when they open Activity, then 3 tabs work as before and the tab Exports says who can export.
+- `[criterion:EXPORT-OPEN-01]` Given an owner, when the list of exports fails, then the page stays open and says that the list is not available.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 Baseline. An admin gets 201 from the door that makes an export.
 

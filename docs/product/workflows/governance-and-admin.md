@@ -19,26 +19,26 @@ A Workspace has three human roles: `owner`, `admin` and `member`. A Channel also
 
 "Yes" means that the page opens. The text gives the difference between roles. Every Workspace page sends a signed-out person to `/login?next=...` and shows "Not found" to a person who is not a Workspace member.
 
-| Page                                        | Owner                                                  | Admin                        | Member                                                         |
-| ------------------------------------------- | ------------------------------------------------------ | ---------------------------- | -------------------------------------------------------------- |
-| `/w/{slug}`                                 | Yes                                                    | Yes                          | Yes                                                            |
-| `/w/{slug}/channels/{channelSlug}`          | Yes, plus the Channel Audit tab and the Redact control | Same as owner                | Yes. No Channel Audit tab and no Redact control                |
-| `/w/{slug}/dm/{conversationId}`             | Yes, plus the Redact control. No audit tab             | Same as owner                | Yes                                                            |
-| `/w/{slug}/approvals`                       | Yes                                                    | Yes                          | Yes                                                            |
-| `/w/{slug}/governance`                      | Yes. Edits all scopes                                  | Yes. Edits all scopes        | Yes. Reads the Effective Policy. Edits only as Channel owner   |
-| `/w/{slug}/adapters`                        | Yes, with Workspace adapters                           | Yes, with Workspace adapters | Yes. Only available Adapters and own Adapter Bindings          |
-| `/w/{slug}/communications`                  | Yes. Lists conversations of agents that they own       | Same rule                    | Same rule                                                      |
-| `/w/{slug}/communications/{conversationId}` | Yes, when Agent Oversight allows it                    | Same rule                    | Same rule. If not, "Not found"                                 |
-| `/w/{slug}/agents`                          | Yes. Can edit agent and service profiles               | Same as owner                | Yes. No admin profile editor                                   |
-| `/w/{slug}/knowledge`                       | Yes                                                    | Yes                          | Yes                                                            |
-| `/w/{slug}/memory`                          | Yes                                                    | Yes                          | Yes                                                            |
-| `/w/{slug}/requests`                        | Yes, plus the admin cancel                             | Same as owner                | Yes                                                            |
-| `/w/{slug}/artefacts`                       | Yes. Can revoke any visible Artefact                   | Same as owner                | Yes. Can revoke only their own Artefacts                       |
-| `/w/{slug}/handoffs`                        | Yes, plus the admin cancel                             | Same as owner                | Yes                                                            |
-| `/w/{slug}/billing`                         | Yes, with checkout and portal                          | Same as owner                | Yes. Read only                                                 |
-| `/w/{slug}/connections`                     | Yes. All Connections                                   | Same as owner                | Yes, titled "My Agent Connections"                             |
-| `/w/{slug}/contacts`                        | Yes, with connect limits                               | Same as owner                | Only as `owner` of a Channel that is not archived. If not, 403 |
-| `/w/{slug}/activity`                        | Yes. Can change deletion                               | Yes. Cannot change deletion  | 403                                                            |
+| Page                                        | Owner                                                  | Admin                                               | Member                                                         |
+| ------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------- | -------------------------------------------------------------- |
+| `/w/{slug}`                                 | Yes                                                    | Yes                                                 | Yes                                                            |
+| `/w/{slug}/channels/{channelSlug}`          | Yes, plus the Channel Audit tab and the Redact control | Same as owner                                       | Yes. No Channel Audit tab and no Redact control                |
+| `/w/{slug}/dm/{conversationId}`             | Yes, plus the Redact control. No audit tab             | Same as owner                                       | Yes                                                            |
+| `/w/{slug}/approvals`                       | Yes                                                    | Yes                                                 | Yes                                                            |
+| `/w/{slug}/governance`                      | Yes. Edits all scopes                                  | Yes. Edits all scopes                               | Yes. Reads the Effective Policy. Edits only as Channel owner   |
+| `/w/{slug}/adapters`                        | Yes, with Workspace adapters                           | Yes, with Workspace adapters                        | Yes. Only available Adapters and own Adapter Bindings          |
+| `/w/{slug}/communications`                  | Yes. Lists conversations of agents that they own       | Same rule                                           | Same rule                                                      |
+| `/w/{slug}/communications/{conversationId}` | Yes, when Agent Oversight allows it                    | Same rule                                           | Same rule. If not, "Not found"                                 |
+| `/w/{slug}/agents`                          | Yes. Can edit agent and service profiles               | Same as owner                                       | Yes. No admin profile editor                                   |
+| `/w/{slug}/knowledge`                       | Yes                                                    | Yes                                                 | Yes                                                            |
+| `/w/{slug}/memory`                          | Yes                                                    | Yes                                                 | Yes                                                            |
+| `/w/{slug}/requests`                        | Yes, plus the admin cancel                             | Same as owner                                       | Yes                                                            |
+| `/w/{slug}/artefacts`                       | Yes. Can revoke any visible Artefact                   | Same as owner                                       | Yes. Can revoke only their own Artefacts                       |
+| `/w/{slug}/handoffs`                        | Yes, plus the admin cancel                             | Same as owner                                       | Yes                                                            |
+| `/w/{slug}/billing`                         | Yes, with checkout and portal                          | Same as owner                                       | Yes. Read only                                                 |
+| `/w/{slug}/connections`                     | Yes. All Connections                                   | Same as owner                                       | Yes, titled "My Agent Connections"                             |
+| `/w/{slug}/contacts`                        | Yes, with connect limits                               | Same as owner                                       | Only as `owner` of a Channel that is not archived. If not, 403 |
+| `/w/{slug}/activity`                        | Yes. Can export the Workspace and change deletion      | Yes. Cannot export the Workspace or change deletion | 403                                                            |
 
 These pages are outside one Workspace, so no Workspace role applies.
 
@@ -257,6 +257,7 @@ Failure paths:
 - The list shows only the newest 20 exports and has no control for older rows.
 - Only one export can be `pending` or `exporting`. A second request returns 409 with the message `busy`.
 - A `failed` row shows only the status.
+- When the list of exports fails, the page stays open and shows "The list of exports is not available now."
 - An admin sees "Only an owner of the Workspace can export it. An export has the private Conversations of each person." and no buttons.
 - A different owner sees "Only the owner of the Workspace who made this export can download it."
 - An archive above the binary limit shows "Binaries truncated: true".
