@@ -455,18 +455,33 @@ describe("look of the frame", () => {
     expect(curve).toMatch(/^M[\d.]+ [\d.]+Q[\d.]+ [\d.]+ [\d.]+ [\d.]+$/);
   });
 
-  test("the plug of a cord points along the start of its curve", () => {
-    const html = renderToStaticMarkup(createElement(NoteCord));
-    const [, startY, bendX, bendY] =
-      /<path d="M0 ([\d.]+)Q([\d.]+) ([\d.]+)/.exec(html) ?? [];
-    const unitsPerCordWidth = 24;
-    const drop =
-      ((Number(bendY) - Number(startY)) * (1000 / Number(bendX))) /
-      unitsPerCordWidth;
-    expect(styleOf(".note-cord-plug", "rotate").replace(/\s+/g, " ")).toBe(
-      `calc( atan2(var(--note-cord-size) * ${drop.toFixed(2)}, var(--note-cord-run)) - 17.4deg )`,
-    );
-  });
+  test.each([
+    [
+      "from a socket to the edge of the window",
+      createElement(NoteCord),
+      ".note-cord-plug",
+    ],
+    [
+      "between two sockets",
+      createElement(PageCord, { family: "docs" }),
+      ".page-cord-joined .note-cord-plug",
+    ],
+  ])(
+    "the plug of a cord %s points along the start of its curve",
+    (_name, cord, plug) => {
+      const [, startY, bendX, bendY] =
+        /<path d="M0 ([\d.]+)Q([\d.]+) ([\d.]+)/.exec(
+          renderToStaticMarkup(cord),
+        ) ?? [];
+      const unitsPerCordWidth = 24;
+      const drop =
+        ((Number(bendY) - Number(startY)) * (1000 / Number(bendX))) /
+        unitsPerCordWidth;
+      expect(styleOf(plug, "rotate").replace(/\s+/g, " ")).toBe(
+        `calc( atan2(var(--note-cord-size) * ${drop.toFixed(2)}, var(--note-cord-run)) - 17.4deg )`,
+      );
+    },
+  );
 
   test("the form of the closing band leaves more space for the title on a narrow desktop", () => {
     const formWidth = (from: string) =>

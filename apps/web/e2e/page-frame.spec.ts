@@ -96,6 +96,19 @@ test.describe("the frame while a reader scrolls", () => {
   });
 });
 
+test("on a phone the cord between two sockets keeps a cord of 12px", async ({
+  page,
+}) => {
+  const sizeAt = async (width: number) => {
+    await page.setViewportSize({ width, height: 844 });
+    const socket = page.locator(".note-cord-near-end");
+    return Math.round(((await socket.boundingBox())?.height ?? 0) / 6.5);
+  };
+  await page.goto("/docs");
+  expect(await sizeAt(390)).toBe(12);
+  expect(await sizeAt(1440)).toBe(17);
+});
+
 test("on a phone each code block has its copy button at the right of its title, before and after its first use", async ({
   page,
 }) => {

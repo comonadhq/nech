@@ -463,16 +463,15 @@
   }
 
   .page-cord-joined > .note-cord {
-    --note-cord-size: calc(100cqi / 48);
+    --note-cord-size: max(0.75rem, 100cqi / 48);
+    --note-cord-run: calc(100cqi - var(--note-cord-socket) * 2);
     margin-right: 0;
   }
 
-  .page-cord-joined .note-cord-line {
-    width: calc(100% - var(--note-cord-socket) * 2);
-  }
-
   .page-cord-joined .note-cord-plug {
-    rotate: none;
+    rotate: calc(
+      atan2(var(--note-cord-size) * 13.67, var(--note-cord-run)) - 17.4deg
+    );
   }
 
   .note-cord .note-cord-far-end {
