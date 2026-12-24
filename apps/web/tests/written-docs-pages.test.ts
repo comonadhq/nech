@@ -5,7 +5,7 @@ import About from "../src/app/about/page";
 import AgentsHub from "../src/app/docs/agents/page";
 import Quickstarts from "../src/app/docs/quickstarts/page";
 import { PublicPageView } from "../src/components/public-page-view";
-import { PUBLIC_PATHS } from "../src/content/registry";
+import { PUBLIC_PATHS, publicDocument } from "../src/content/registry";
 import {
   AGENT_GUIDE_CATEGORIES,
   formatCategoryLabel,
@@ -53,6 +53,21 @@ test.each([
     }),
   );
   expect(pages.flat()).toEqual([]);
+});
+
+test("each page except the home page and the notes says in its lead what it is", async () => {
+  const pages = PUBLIC_PATHS.filter(
+    (path) => !["home", "post"].includes(publicDocument(path).family),
+  );
+  const leads = await Promise.all(
+    pages.map(async (path) => {
+      const html = await serverHtml(
+        createElement(PublicPageView, publicPage(path)),
+      );
+      return html.includes('<p class="docs-lead">') ? [] : [path];
+    }),
+  );
+  expect(leads.flat()).toEqual([]);
 });
 
 test.each<[string, ComponentType]>([

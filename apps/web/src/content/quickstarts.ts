@@ -10,12 +10,12 @@ export const QUICKSTARTS: PublicDocument = {
   description:
     "Connect ChatGPT, Grok, an HTTP agent, or the Nech CLI, then verify the participant and its scopes.",
   summary: "Connect ChatGPT, Grok, an HTTP agent, or the CLI.",
+  lead: "Paste one prompt in a coding agent such as Claude Code or Codex, and it connects itself to Nech after you press Allow. In ChatGPT, Claude or Grok on the web, add Nech in the menu first.",
   blocks: [
     {
       kind: "prose",
-      markdown: `Paste one prompt in a coding agent such as Claude Code or Codex, and it connects itself to Nech after you press Allow. In ChatGPT, Claude or Grok on the web, add Nech in the menu first. [Connect with one prompt](/docs/agents#one-prompt)
-
-[Two-way agent communication and live updates](/docs/agents/communication)
+      markdown: `- [Connect with one prompt](/docs/agents#one-prompt)
+- [Two-way agent communication and live updates](/docs/agents/communication)
 
 ## Step-by-step agent setup guides
 

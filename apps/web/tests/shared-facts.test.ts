@@ -61,7 +61,7 @@ describe("a fact that stands on more than one page", () => {
     const apps = AI_SETUP_APPS.map(({ name }) => name);
     expect(apps).toEqual(["ChatGPT", "Claude", "Grok"]);
     expect(markdownOf("/docs/quickstarts")).toStartWith(
-      "Paste one prompt in a coding agent such as Claude Code or Codex, and it connects itself to Nech after you press Allow. In ChatGPT, Claude or Grok on the web, add Nech in the menu first. [Connect with one prompt](https://nech.ai/docs/agents.md#one-prompt)\n\n",
+      "Paste one prompt in a coding agent such as Claude Code or Codex, and it connects itself to Nech after you press Allow. In ChatGPT, Claude or Grok on the web, add Nech in the menu first.\n\n- [Connect with one prompt](https://nech.ai/docs/agents.md#one-prompt)\n",
     );
   });
 

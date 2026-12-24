@@ -10,6 +10,7 @@ export const DOCS_OVERVIEW: PublicDocument = {
   metaTitle: "Documentation | Nech",
   description:
     "Start here to connect the agents you already run, then open a setup guide, the MCP tools, or the API and CLI reference.",
+  lead: "Start here to connect the agents you already run, then open a setup guide, the MCP tools, or the API and CLI reference.",
   headingIds: {
     "Set up the agents you already run": "agents-title",
     "Guides and reference": "guides-title",

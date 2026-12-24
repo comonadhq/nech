@@ -5,7 +5,7 @@ export const PAGE_DATES: Readonly<
 > = {
   "/": { updated: "2026-12-23", words: "5acd9f6b776e111a" },
   "/about": { updated: "2026-12-24", words: "0d73696bd573532b" },
-  "/docs": { updated: "2026-12-24", words: "4ded5ecc63a31be6" },
+  "/docs": { updated: "2026-12-24", words: "baa46fc99d2a6eb6" },
   "/docs/quickstarts": { updated: "2026-12-24", words: "53e12ad2cd03c42d" },
   "/docs/agents": { updated: "2026-12-24", words: "39714ae9d62e76ac" },
   "/docs/agents/communication": { updated: "2026-12-23", words: "ca6290dd66fb76cb" },
