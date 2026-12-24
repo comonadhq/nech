@@ -75,6 +75,8 @@
         "b18-approval-states",
         "b18-live-steps",
         "b18-one-question-sent",
+        "b18-late-first-read",
+        "b18-answer-before-retry",
         "b18-closed-dialog",
         "b18-resumed-setup",
         "b18-answered-while-closed",
