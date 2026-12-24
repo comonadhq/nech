@@ -1,6 +1,7 @@
 import {
   NECH_WEBSITE_URL,
   parseRichText,
+  resolveRichLink,
   type RichAlign,
   type RichBlock,
   type RichCodeSpan,
@@ -137,7 +138,9 @@ const NO_CONTEXT: Context = { marks: new Set(), headingIds: {} };
 
 const CODE_OR_TEXT = /\\[\s\S]|(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|`+|[^`\\]+/g;
 const BARE_TAG = /<[a-z/!?]/i;
-const MARK_OR_EMAIL = /\[([A-Z]\d+)\]|([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/g;
+const WEB_ADDRESS = /https?:\/\/[^\s)\]]+/gi;
+const MARK_OR_EMAIL =
+  /\[([A-Z]\d+)\]|([\w.+-]+@(?:[a-z][\w-]*\.)+[a-z]{2,})(?![\w-]|[:/.]\w)/g;
 
 function outsideCode(
   markdown: string,
@@ -155,6 +158,9 @@ function withFullLinks(text: string): string {
     throw new Error(
       `Write a link to this site as a path from the root: ${text}`,
     );
+  for (const [address] of text.matchAll(WEB_ADDRESS))
+    if (resolveRichLink(address, POLICY).kind === "withheld")
+      throw new Error(`A public page cannot link to a workspace: ${address}`);
   return text
     .replaceAll("](/", `](${SITE}`)
     .replaceAll("](#", `](${SECTION_LINK}`);

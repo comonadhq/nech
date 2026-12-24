@@ -333,6 +333,39 @@ describe("[control:public-one-record] one text for two readers", () => {
     },
   );
 
+  test.each(LINE_FIELDS)(
+    "a link to a workspace of the app is refused in %s",
+    (_name, documentWith) => {
+      for (const line of [
+        "[Open it](https://app.nech.ai/w/acme/settings)",
+        "Open https://app.nech.ai/w/acme now",
+      ])
+        expect(() => readDocument(documentWith(line))).toThrow(
+          "A public page cannot link to a workspace: https://app.nech.ai/w/acme",
+        );
+    },
+  );
+
+  test.each([
+    ["Write to support@nech.ai.", "support@nech.ai"],
+    ["Use privacy@nech.ai: we answer.", "privacy@nech.ai"],
+    ["Run git clone git@github.com:comonadhq/nech.git", undefined],
+    ["Install next@16.5.0-canary.next", undefined],
+  ])("%s links to %s", (line, address) => {
+    const links = readLine(line).filter(({ kind }) => kind === "link");
+    expect(links).toEqual(
+      address === undefined
+        ? []
+        : [
+            {
+              kind: "link",
+              target: { kind: "web", href: `mailto:${address}` },
+              children: [{ kind: "text", text: address }],
+            },
+          ],
+    );
+  });
+
   test("a record refuses a block that follows the changelog with no section of its own", () => {
     const [changelog] = SAMPLE_RECORD.blocks.filter(
       ({ kind }) => kind === "changelog",
