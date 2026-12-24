@@ -919,6 +919,43 @@ test("[control:b04-e2e-focus-view] at the end of the feed, a long Message that o
   await expect(inFeed(page, "New at the end")).toBeInViewport();
 });
 
+for (const change of ["thread-panel", "reply-bar"] as const) {
+  test(`[control:b04-e2e-follow-focus] with the focus on a button at the end, the feed follows a new Message after a ${change} changes the height`, async ({
+    board,
+    page,
+  }) => {
+    const { alice, bob } = board;
+    const wide = "This sentence wraps when the Thread panel opens. ".repeat(3);
+    const ids = await seedMessages(board, bob, alice, [
+      ...notes(1, 30),
+      `${wide}One`,
+      `${wide}Two`,
+      "Last note",
+    ]);
+    await bob.login(page);
+    await waitForPlace(page);
+    await expect(inFeed(page, "Last note")).toBeInViewport();
+    const reply = feedOf(page)
+      .locator(`[data-message-id="${ids.at(-1)}"]`)
+      .getByRole("button", { name: "Reply in thread" });
+    const heightOf = () =>
+      feedOf(page).evaluate((feed) => feed.getBoundingClientRect().height);
+    const before = await heightOf();
+    if (change === "thread-panel") {
+      await reply.click();
+      await expect(page.getByTestId("thread-drawer")).toBeVisible();
+    } else {
+      await reply.focus();
+      await alice.message("First reply", board.general, ids.at(-2));
+      await expect(feedOf(page).getByTestId("latest-reply")).toHaveCount(1);
+    }
+    await expect.poll(heightOf).toBeGreaterThan(before + 24);
+    await page.waitForTimeout(300);
+    await alice.message("Arrives at the end");
+    await expect(inFeed(page, "Arrives at the end")).toBeInViewport();
+  });
+}
+
 test("[control:b04-e2e-next-thread] a long Thread opens at its root after a short one, and the bar opens the same reply again", async ({
   board,
   page,

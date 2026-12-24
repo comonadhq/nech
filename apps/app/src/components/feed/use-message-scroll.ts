@@ -198,11 +198,16 @@ export function useMessageScroll({
         (message) => message.dataset.messageId === held.lastId,
       );
       const firstNew = lastIndex < 0 ? undefined : messages[lastIndex + 1];
-      const isUsingFeed =
-        firstNew === undefined && content.contains(document.activeElement);
+      const focused = document.activeElement;
+      const wouldHideFocus =
+        firstNew === undefined &&
+        focused instanceof HTMLElement &&
+        content.contains(focused) &&
+        offsetIn(viewport, focused) <
+          viewport.scrollHeight - viewport.clientHeight;
       const isFollowing =
         held.isAtEnd &&
-        !isUsingFeed &&
+        !wouldHideFocus &&
         document.visibilityState !== "hidden" &&
         (viewport.scrollTop >= held.scrollTop - 1 || isViewportAtEnd(viewport));
       if (isFollowing) {
