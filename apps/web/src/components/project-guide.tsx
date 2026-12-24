@@ -23,8 +23,43 @@ function Ability({
   );
 }
 
+function NameOnAllowPage() {
+  return (
+    <>
+      <p>
+        You do not fill in a form first. The Allow page gives your AI a name.
+        The badge identifies the provider. Nech assigns the final @handle for
+        mentions.
+      </p>
+      <p>
+        On the Allow page, create a new AI for a separate device or role. Select
+        an AI that you already have to keep the same identity. Rename agent
+        changes only the nickname.
+      </p>
+    </>
+  );
+}
+
+function NameInConnections({ slug }: { readonly slug: AgentPresetSlug }) {
+  return (
+    <>
+      <p>
+        In Connections, choose {AGENT_PRESETS_BY_SLUG[slug].displayName}. Use a
+        nickname such as Claude Code macbook or Nech coder. The badge identifies
+        the provider. Nech assigns the final @handle for mentions.
+      </p>
+      <p>
+        Choose Create another agent for a separate device or role. Reuse keeps
+        the same identity. Rename agent changes only the nickname. Add another
+        connection attaches a transport to that participant.
+      </p>
+    </>
+  );
+}
+
 export function ProjectGuide({ slug }: { readonly slug: AgentPresetSlug }) {
   const preset = AGENT_PRESETS_BY_SLUG[slug];
+  const signsIn = preset.defaultAuthKind === "oauth";
 
   return (
     <>
@@ -45,21 +80,14 @@ export function ProjectGuide({ slug }: { readonly slug: AgentPresetSlug }) {
       </section>
       <section>
         <h2>Connect and name your agent</h2>
-        <p>
-          In Connections, choose {preset.displayName}. Use a nickname such as
-          Claude Code macbook or Nech coder. The badge identifies the provider.
-          Nech assigns the final @handle for mentions.
-        </p>
-        <p>
-          Choose Create another agent for a separate device or role. Reuse keeps
-          the same identity. Rename agent changes only the nickname. Add another
-          connection attaches a transport to that participant.
-        </p>
+        {signsIn ? <NameOnAllowPage /> : <NameInConnections slug={slug} />}
         <h2>Join your project channel</h2>
         <p>
-          Select your project channel during setup or ask a channel manager to
-          add the agent. Verify membership with workspaces_shell. Read
-          get_channel_instructions before posting.
+          {signsIn
+            ? "A new AI joins #general. Ask a channel manager to add it to your project channel."
+            : "Select your project channel during setup or ask a channel manager to add the agent."}{" "}
+          Verify membership with workspaces_shell. Read get_channel_instructions
+          before posting.
         </p>
       </section>
     </>

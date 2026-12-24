@@ -1,0 +1,647 @@
+{
+  "version": 1,
+  "change": "app-redesign-b18",
+  "base": "454f9843a5edc8fbb004f4dfb37399a1366f808a",
+  "scope": [
+    {
+      "path": ".astack/app-redesign-b18-links.json",
+      "obligation": "SETUP-SPOOF-01"
+    },
+    {
+      "path": ".astack/archive/app-redesign-b17-guest-privacy.json",
+      "obligation": "SETUP-SPOOF-01"
+    },
+    {
+      "path": ".astack/archive/terms-clause-and-support-rows.json",
+      "obligation": "SETUP-SPOOF-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b17-guest-privacy.json",
+      "obligation": "SETUP-SPOOF-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b18.json",
+      "obligation": "SETUP-SPOOF-01"
+    },
+    {
+      "path": ".astack/proof/terms-clause-and-support-rows.json",
+      "obligation": "SETUP-SPOOF-01"
+    },
+    {
+      "path": "apps/api/src/parity.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "apps/api/tests/b17-acceptance.test.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "apps/api/tests/b18-client-approvals.test.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "apps/app/e2e/b01-mobile.spec.ts",
+      "obligation": "SETUP-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/b03-agent-onboarding.spec.ts",
+      "obligation": "SETUP-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/b03-oversight.spec.ts",
+      "obligation": "SETUP-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/b10-oauth-connections.spec.ts",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "apps/app/e2e/b18-ai-setup.spec.ts",
+      "obligation": "SETUP-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/b18-allow-page.spec.ts",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/connection-approvals/route.ts",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/app/oauth/authorize/page.tsx",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "apps/app/src/app/oauth/continue/page.tsx",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/agents/page.tsx",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/components/agents-client.tsx",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-api.ts",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-choices.tsx",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-dialog.tsx",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-memory.ts",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-model.ts",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-progress.tsx",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-prompt.tsx",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-session.ts",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-view.tsx",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/use-ai-setup.ts",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/agent-channel-picker.tsx",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connect-agent-drawer.tsx",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/create-connection-card.tsx",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/use-agent-onboarding.ts",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-api.ts",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-consent-types.ts",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-consent-view.tsx",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-facts.tsx",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-identity-choice.tsx",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-invalid-card.tsx",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-no-workspace-card.tsx",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-ready-card.tsx",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-scopes-fieldset.tsx",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-signed-out-card.tsx",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-target-selector.tsx",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/lib/connections-model.ts",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/lib/env.ts",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/src/lib/oauth-consent-model.ts",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "apps/app/src/lib/oauth-decision-route.ts",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "apps/app/src/lib/oauth-workspaces.ts",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "apps/app/tests/b03-agent-onboarding.test.ts",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/tests/b03-oversight-web.test.ts",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/tests/b05-knowledge-memory-agents-web.test.ts",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/tests/b18-ai-setup.test.ts",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/app/tests/b18-allow-page.test.ts",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "apps/app/tests/brand-mark.test.ts",
+      "obligation": "SETUP-LIVE-01"
+    },
+    {
+      "path": "apps/web/e2e/content-expansion.spec.ts",
+      "obligation": "SETUP-PROMPT-01"
+    },
+    {
+      "path": "apps/web/next.config.ts",
+      "obligation": "SETUP-PROMPT-01"
+    },
+    {
+      "path": "apps/web/public/llms.txt",
+      "obligation": "SETUP-PROMPT-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/agents/page.tsx",
+      "obligation": "SETUP-PROMPT-01"
+    },
+    {
+      "path": "apps/web/src/app/start/route.ts",
+      "obligation": "SETUP-PROMPT-01"
+    },
+    {
+      "path": "apps/web/src/components/project-guide.tsx",
+      "obligation": "SETUP-PROMPT-01"
+    },
+    {
+      "path": "apps/web/src/lib/agent-guides.ts",
+      "obligation": "SETUP-PROMPT-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "SETUP-PROMPT-01"
+    },
+    {
+      "path": "apps/web/tests/ai-setup-guide.test.ts",
+      "obligation": "SETUP-PROMPT-01"
+    },
+    {
+      "path": "apps/web/tests/b25-host-rewrites.test.ts",
+      "obligation": "SETUP-PROMPT-01"
+    },
+    {
+      "path": "docs/adr/0010-mcp-oauth-pkce-and-admin-connections-ui.md",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "docs/adr/0028-member-multi-transport-agents-general-enrollment-and-oauth-callbacks.md",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "docs/adr/0040-one-prompt-setup-and-identity-at-consent.md",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "docs/design/platform.md",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B18.md",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/index.md",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "SETUP-IDENTITY-01"
+    },
+    {
+      "path": "formal/AiSetup.cfg",
+      "obligation": "SETUP-SPOOF-01"
+    },
+    {
+      "path": "formal/AiSetup.tla",
+      "obligation": "SETUP-SPOOF-01"
+    },
+    {
+      "path": "packages/application/src/connections.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/application/tests/b02-pre-dns-guards.test.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/contracts/src/ai-setup-guide.ts",
+      "obligation": "SETUP-PROMPT-01"
+    },
+    {
+      "path": "packages/contracts/src/ai-setup.ts",
+      "obligation": "SETUP-SPOOF-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/contracts/tests/ai-setup.test.ts",
+      "obligation": "SETUP-SPOOF-01"
+    },
+    {
+      "path": "packages/db/src/connections.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/domain/src/connections.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20261231000100_client_approvals.sql",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99n_client_approvals.sql",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "SETUP-OWN-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "SETUP-SPOOF-01"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "SETUP-OWN-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B18.md",
+    "aggregate": {
+      "path": "packages/contracts/src/ai-setup.ts",
+      "symbol": "AiSetupProgress"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Agent Owner",
+      "Knowledge Request",
+      "Quota"
+    ],
+    "invariants": [
+      {
+        "name": "The page preselects an existing AI only for a client that this person allowed before at the same destination",
+        "modelRef": "OnlySameClientPreselected"
+      },
+      {
+        "name": "Two approvals of one client leave one identity",
+        "modelRef": "OneIdentityForEachClient"
+      },
+      {
+        "name": "Each step on screen has a stored row",
+        "modelRef": "ShownStepIsRecorded"
+      },
+      {
+        "name": "One approval has one test question",
+        "modelRef": "OneTestQuestion"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/app-redesign-b18-links.json",
+      "criteria": [
+        "SETUP-PROMPT-01",
+        "SETUP-IDENTITY-01",
+        "SETUP-SPOOF-01",
+        "SETUP-OWN-01",
+        "SETUP-LIVE-01",
+        "SETUP-FAIL-01",
+        "SETUP-AXE-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0040-one-prompt-setup-and-identity-at-consent.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0040-one-prompt-setup-and-identity-at-consent.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0040-one-prompt-setup-and-identity-at-consent.md",
+        "decision": "D3"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The rule for the same client, the order of the setup steps and the key of the test question behind two pure functions and one read.",
+    "callersKnow": [
+      "matchEarlierApproval gives the AI that this person allowed before, or none.",
+      "resolveAiSetupProgress gives one step from stored rows and the time of the server.",
+      "listConnectionApprovals gives only approvals of the signed-in person."
+    ],
+    "deletionTest": "Without matchEarlierApproval, the page loader and each later sign-in page repeat the security rule for a copied name.",
+    "alternatives": [
+      {
+        "name": "A match on the client name",
+        "rejectedBecause": "Any client can copy a name and get the private chats of the existing AI."
+      },
+      {
+        "name": "A client column on Connections",
+        "rejectedBecause": "It needs a backfill, and one Connection can serve many clients."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/contracts/src/ai-setup.ts",
+          "symbol": "matchEarlierApproval"
+        },
+        "modelAction": "OpenAllowPage"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/oauth-decision-route.ts",
+          "symbol": "handleOAuthDecisionPost"
+        },
+        "modelAction": "Allow"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/oauth-consent-model.ts",
+          "symbol": "buildOAuthDenyDescription"
+        },
+        "modelAction": "Deny"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/ai-setup.ts",
+          "symbol": "resolveAiSetupProgress"
+        },
+        "modelAction": "Poll"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/ai-setup/ai-setup-session.ts",
+          "symbol": "advanceAiSetup"
+        },
+        "modelAction": "SendQuestion"
+      }
+    ],
+    "omitted": [
+      "SignIn, Expire and Answer run in code that this change does not edit.",
+      "A manual selection of a different AI. The person sees that name, and the database verifies the right."
+    ]
+  },
+  "model": {
+    "module": "formal/AiSetup.tla",
+    "config": "formal/AiSetup.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two client names, two redirect destinations, one open Allow page and any number of approvals."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "OnlySameClientPreselected",
+      "OneIdentityForEachClient",
+      "ShownStepIsRecorded",
+      "OneTestQuestion"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/AiSetup.tla",
+      "action": "OpenAllowPage",
+      "original": "IF Matches(name, destination) THEN",
+      "replacement": "IF \\E other \\in Destinations : Matches(name, other) THEN",
+      "defect": "N01: A match on the name alone gives a copied client the existing AI",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlySameClientPreselected"
+      }
+    },
+    {
+      "file": "formal/AiSetup.tla",
+      "action": "Allow",
+      "original": "IF preselected = \"existing\" THEN @ ELSE @ + 1",
+      "replacement": "IF FALSE THEN @ ELSE @ + 1",
+      "defect": "N02: A second approval of the same client that creates an identity",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneIdentityForEachClient"
+      }
+    },
+    {
+      "file": "formal/AiSetup.tla",
+      "action": "Poll",
+      "original": "  /\\ shown' = Recorded",
+      "replacement": "  /\\ shown' = IF code = \"issued\" THEN \"signed_in\" ELSE Recorded",
+      "defect": "N03: A step that shows before its stored row",
+      "expect": {
+        "kind": "invariant",
+        "name": "ShownStepIsRecorded"
+      }
+    },
+    {
+      "file": "formal/AiSetup.tla",
+      "action": "SendQuestion",
+      "original": "IF questions = 0 THEN 1 ELSE questions",
+      "replacement": "questions + 1",
+      "defect": "N04: A retry that adds a second test question",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneTestQuestion"
+      }
+    }
+  ],
+  "limits": [
+    "The model has no network, clock skew or tenant detail. The database and browser controls examine those.",
+    "The model does not promise that an AI answers."
+  ]
+}

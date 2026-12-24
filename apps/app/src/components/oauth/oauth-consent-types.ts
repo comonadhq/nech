@@ -1,6 +1,6 @@
 import type { ParticipantScopeDto } from "../../lib/connections-model";
 import type { PendingOAuthRequestParams } from "../../lib/oauth-cookie";
-import type { OAuthWorkspaceOption } from "../../lib/oauth-workspaces";
+import type { OAuthWorkspaceOption } from "../../lib/oauth-consent-model";
 
 export interface VerifiedOAuthSummary {
   readonly clientId: string;
@@ -18,9 +18,12 @@ export interface VerifiedOAuthSummary {
   readonly tosUri?: string | undefined;
 }
 
+export type OAuthInvalidNextStep = "sign_in_again" | "load_again";
+
 export type OAuthConsentState =
   | {
       readonly kind: "invalid";
+      readonly nextStep: OAuthInvalidNextStep;
       readonly title: string;
       readonly message: string;
     }
@@ -145,19 +148,19 @@ export function buildOAuthDecisionPayload(
   }
 
   if (input.workspaceCount === 0 || input.selectedWorkspaceId === "") {
-    return { ok: false, error: "Select an active workspace." };
+    return { ok: false, error: "Select a Workspace." };
   }
   if (input.selectedScopes.length === 0) {
-    return { ok: false, error: "Select at least one permission scope." };
+    return { ok: false, error: "Select at least one right." };
   }
   if (input.targetMode === "existing" && input.selectedConnectionId === "") {
-    return { ok: false, error: "Select an existing MCP connection." };
+    return { ok: false, error: "Select an AI that you already have." };
   }
   const trimmedName = input.displayName.trim();
   if (input.targetMode === "create" && trimmedName === "") {
     return {
       ok: false,
-      error: "Enter a display name for the new MCP connection.",
+      error: "Enter a name for the new AI.",
     };
   }
 

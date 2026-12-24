@@ -71,7 +71,7 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     expect(hydrationErrors).toEqual([]);
   });
 
-  test("[control:b03-guided-onboarding-e2e] onboards member agents across 10 presets into #general, mints PAT, posts under agent name with badge, and connects from /agents", async ({
+  test("[control:b03-guided-onboarding-e2e] onboards member agents across 10 presets into #general, mints PAT, posts under agent name with badge, and offers one prompt on /agents", async ({
     page,
     board,
   }) => {
@@ -250,22 +250,14 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     await assertZeroAxeViolations(page, "project-agent-instructions");
     await page.goto(webOrigin + `/w/${board.slug}/agents`);
     await page.getByTestId("agents-connect-button").click();
-    const drawer = page.getByTestId("connect-agent-drawer");
-    await expect(drawer).toBeVisible();
-    await drawer.getByTestId("agent-preset-muse").click();
-    await drawer.getByLabel("Display name").fill("Bob Muse Agent");
-    await drawer
-      .getByRole("button", { name: "Connect agent", exact: true })
-      .click();
-    await expect(drawer.getByTestId("agent-setup-guide-card")).toBeVisible();
-    await expect(drawer.getByTestId("agent-setup-docs-link")).toHaveAttribute(
-      "href",
-      /\/docs\/agents\/muse$/,
+    const dialog = page.getByRole("dialog", { name: "Add your AI" });
+    await expect(dialog.getByTestId("ai-setup-prompt")).toContainText(
+      "connect yourself to my Nech",
     );
-    await drawer.getByTestId("close-connect-agent-drawer").click();
-    await expect(drawer).not.toBeVisible();
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).not.toBeVisible();
     await expect(
-      page.getByRole("button", { name: /Bob Muse Agent/ }),
+      page.getByRole("button", { name: /Claude Code macbook/ }),
     ).toBeVisible();
   });
 

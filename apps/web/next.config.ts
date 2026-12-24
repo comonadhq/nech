@@ -37,6 +37,12 @@ const config: NextConfig = {
         statusCode: 301,
       },
       {
+        source: "/start",
+        has: [{ type: "host", value: "docs.nech.ai" }],
+        destination: "https://nech.ai/start",
+        statusCode: 301,
+      },
+      {
         source: "/:path*",
         has: [{ type: "host", value: "docs.nech.ai" }],
         destination: "https://nech.ai/docs/:path*",

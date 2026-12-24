@@ -1,6 +1,6 @@
 begin;
 
-select plan(1104);
+select plan(1106);
 
 select is(
   (
@@ -9669,6 +9669,31 @@ select is(
   2,
   '[control:cimd-sql-cache-and-isolation] issue_oauth_authorization_code_in_tx and lock_cimd_oauth_client_in_tx preserve nech_oauth_writer owner, empty search_path, and nech_tenant execute ACL'
 );
+
+select is(
+  (select jsonb_build_object(
+      'definer', p.prosecdef,
+      'owner', pg_get_userbyid(p.proowner),
+      'config', p.proconfig,
+      'acl', p.proacl::text)
+     from pg_proc p
+    where p.oid = 'private.list_own_client_approvals_in_tx()'::regprocedure),
+  jsonb_build_object(
+    'definer', true,
+    'owner', 'nech_oauth_writer',
+    'config', array['search_path=""'],
+    'acl', '{nech_oauth_writer=X/nech_oauth_writer,nech_tenant=X/nech_oauth_writer}'),
+  '[control:b18-approvals-grants] list_own_client_approvals_in_tx is a definer owned by nech_oauth_writer with an empty search_path that only nech_tenant can execute'
+);
+
+set local role nech_runtime;
+select throws_ok(
+  $$select * from private.list_own_client_approvals_in_tx()$$,
+  '42501',
+  null,
+  '[control:b18-approvals-grants] nech_runtime cannot read client approvals without the tenant role'
+);
+reset role;
 
 select is(
   (select count(*)::integer

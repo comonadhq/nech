@@ -4,27 +4,11 @@
   "base": "454f9843a5edc8fbb004f4dfb37399a1366f808a",
   "scope": [
     {
-      "path": ".astack/archive/app-redesign-b17-guest-privacy.json",
-      "obligation": "B02-PROOF-01"
-    },
-    {
-      "path": ".astack/archive/terms-clause-and-support-rows.json",
-      "obligation": "B02-PROOF-01"
-    },
-    {
       "path": ".astack/mobile-agents-docs-b02-s1-links.json",
       "obligation": "B02-PROOF-01"
     },
     {
-      "path": ".astack/proof/app-redesign-b17-guest-privacy.json",
-      "obligation": "B02-PROOF-01"
-    },
-    {
       "path": ".astack/proof/default-handoff-scopes.json",
-      "obligation": "B02-PROOF-01"
-    },
-    {
-      "path": ".astack/proof/terms-clause-and-support-rows.json",
       "obligation": "B02-PROOF-01"
     },
     {
@@ -42,10 +26,6 @@
     {
       "path": "tests/agent-default-access.test.ts",
       "obligation": "B02-PRESETS-01"
-    },
-    {
-      "path": "tests/gates.test.ts",
-      "obligation": "B02-PROOF-01"
     }
   ],
   "domain": {

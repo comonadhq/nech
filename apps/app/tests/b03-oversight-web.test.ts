@@ -1282,7 +1282,7 @@ describe("B03 oversight and member connection BFF routes", () => {
 });
 
 describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
-  test("[control:b03-member-oauth-ui] loads active member workspaces for OAuth consent and renders Approve for members while blocking zero-workspace callers", async () => {
+  test("[control:b03-member-oauth-ui] loads active member workspaces for OAuth consent and renders Allow for members while blocking zero-workspace callers", async () => {
     const sampleConnection = {
       connectionId: CONN_ID,
       workspaceId: WS_ID,
@@ -1301,7 +1301,25 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
       revokedAt: null,
       revokeReason: null,
     };
-    const loaded = await loadOAuthWorkspaces("jwt-token", {
+    const summary = {
+      clientId: "client-1",
+      clientName: "MCP Desktop",
+      redirectUri: "http://127.0.0.1:9999/cb",
+      resource: "https://api.nech.test/mcp",
+      codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+      scopes: ["messages:read", "messages:send"] as const,
+    };
+    const loadInput = {
+      accessToken: "jwt-token",
+      client: summary,
+      activeWorkspaceCookie: undefined,
+    };
+    const loaded = await loadOAuthWorkspaces(loadInput, {
+      listConnectionApprovals: async () => ({
+        ok: true,
+        status: 200,
+        data: { approvals: [], observedAt: "2026-12-19T00:00:00.000Z" },
+      }),
       listWorkspaces: async () => ({
         ok: true,
         status: 200,
@@ -1337,14 +1355,6 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
     expect(loaded?.[0]?.role).toBe("member");
     expect(loaded?.[0]?.mcpConnections).toHaveLength(1);
 
-    const summary = {
-      clientId: "client-1",
-      clientName: "MCP Desktop",
-      redirectUri: "http://127.0.0.1:9999/cb",
-      resource: "https://api.nech.test/mcp",
-      codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
-      scopes: ["messages:read", "messages:send"] as const,
-    };
     const memberHtml = renderToStaticMarkup(
       React.createElement(OAuthConsentClient, {
         state: {
@@ -1356,8 +1366,7 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
         },
       }),
     );
-    expect(memberHtml).toContain("Approve");
-    expect(memberHtml).toContain("Active members authorize MCP access");
+    expect(memberHtml).toContain("<span>Allow</span>");
     expect(memberHtml).not.toContain("Admin role required");
 
     const outsiderHtml = renderToStaticMarkup(
@@ -1371,9 +1380,9 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
         },
       }),
     );
-    expect(outsiderHtml).toContain("Workspace membership required");
-    expect(outsiderHtml).toContain("Deny request");
-    expect(outsiderHtml).not.toContain(">Approve<");
+    expect(outsiderHtml).toContain("You have no Workspace yet");
+    expect(outsiderHtml).toContain("<span>Deny</span>");
+    expect(outsiderHtml).not.toContain("<span>Allow</span>");
   });
 
   test("[control:b03-member-connections-ui] renders full-transport member Connections with 10 presets, PATs, secrets, deliveries, agent-only lock, and builds admin owner patches", () => {

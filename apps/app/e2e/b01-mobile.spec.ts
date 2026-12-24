@@ -284,11 +284,11 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
 
     await page.goto(webOrigin + `/w/${board.slug}/agents`);
     await page.getByTestId("agents-connect-button").click();
-    const connectDrawer = page.getByTestId("connect-agent-drawer");
-    await expect(connectDrawer).toBeVisible();
-    await assertNoHorizontalOverflow(page, "connect-agent-drawer (390x844)");
-    await assertZeroAxeViolations(page, "connect-agent-drawer (390x844)");
-    await connectDrawer.getByTestId("close-connect-agent-drawer").click();
-    await expect(connectDrawer).not.toBeVisible();
+    const addAiDialog = page.getByRole("dialog", { name: "Add your AI" });
+    await expect(addAiDialog).toBeVisible();
+    await assertNoHorizontalOverflow(page, "add your AI dialog (390x844)");
+    await assertZeroAxeViolations(page, "add your AI dialog (390x844)");
+    await addAiDialog.getByRole("button", { name: "Close" }).click();
+    await expect(addAiDialog).not.toBeVisible();
   });
 });

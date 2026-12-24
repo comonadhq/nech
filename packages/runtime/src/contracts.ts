@@ -156,6 +156,8 @@ import {
   LeaveConversationResponseSchema,
   ListArtefactsInputSchema,
   ListArtefactsResponseSchema,
+  ListConnectionApprovalsInputSchema,
+  ListConnectionApprovalsResponseSchema,
   ListConnectionCredentialsInputSchema,
   ListConnectionCredentialsResponseSchema,
   ListConnectionsInputSchema,
@@ -394,6 +396,7 @@ import {
   toIssueStreamTicketWireRecord,
   toIssueWorkspaceInviteWireRecord,
   toListArtefactsWireRecord,
+  toListConnectionApprovalsWireRecord,
   toListConnectionCredentialsWireRecord,
   toListConnectionsWireRecord,
   toListDeliveriesWireRecord,
@@ -490,6 +493,7 @@ import {
   type CompleteHandoffInput,
   type CompleteRequestInput,
   type ConfirmMemoryInput,
+  type ConnectionApprovalsSnapshot,
   type ConnectionSummarySnapshot,
   type ConversationMembershipResponse,
   type ConversationMembershipSnapshot,
@@ -661,6 +665,8 @@ import {
   type LeaveConversationInput,
   type LeaveConversationResponse,
   type LeftConversationSnapshot,
+  type ListConnectionApprovalsInput,
+  type ListConnectionApprovalsResponse,
   type ListConnectionCredentialsCommand,
   type ListConnectionCredentialsInput,
   type ListConnectionCredentialsResponse,
@@ -1967,6 +1973,19 @@ export const listConnectionCredentialsContract: ContractBridge<
   {
     input: "ListConnectionCredentialsInput",
     output: "ListConnectionCredentialsResponse",
+  },
+);
+
+export const listConnectionApprovalsContract: ContractBridge<
+  ListConnectionApprovalsInput,
+  ListConnectionApprovalsResponse
+> = createContractBridge(
+  "connections.listApprovals",
+  ListConnectionApprovalsInputSchema,
+  ListConnectionApprovalsResponseSchema,
+  {
+    input: "ListConnectionApprovalsInput",
+    output: "ListConnectionApprovalsResponse",
   },
 );
 
@@ -3719,6 +3738,27 @@ export function encodeConnectionCredentialsList(
   }
   return listConnectionCredentialsContract.encodeOutput(
     toListConnectionCredentialsWireRecord(snapshots),
+  );
+}
+
+export function encodeConnectionApprovalsList(
+  snapshot: ConnectionApprovalsSnapshot,
+): Effect.Effect<ListConnectionApprovalsResponse, OutputEncodingFailure> {
+  for (const item of snapshot.approvals) {
+    if (
+      !isValidDate(item.approvedAt) ||
+      !isValidDate(item.signedInAt) ||
+      !isValidDate(item.codeExpiresAt)
+    ) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "client approval contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  return listConnectionApprovalsContract.encodeOutput(
+    toListConnectionApprovalsWireRecord(snapshot),
   );
 }
 
@@ -5795,6 +5835,17 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "ListConnectionCredentialsResponseDto",
       listConnectionCredentialsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ConnectionApprovalDto",
+      extractArrayItemSchema(
+        listConnectionApprovalsContract.outputJsonSchema,
+        "approvals",
+      ),
+    ),
+    renderNamedInterface(
+      "ListConnectionApprovalsResponseDto",
+      listConnectionApprovalsContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "RotateCredentialInputDto",
