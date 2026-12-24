@@ -1484,12 +1484,14 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       messages: [],
       nextBeforeSequence: null,
     };
-    const withoutOwned = navigationViews(baseView, {
+    const withoutOwned = navigationViews({
+      view: baseView,
       hasOwnedAgents: false,
     }).map((v) => v.href);
-    const withOwned = navigationViews(baseView, { hasOwnedAgents: true }).map(
-      (v) => v.href,
-    );
+    const withOwned = navigationViews({
+      view: baseView,
+      hasOwnedAgents: true,
+    }).map((v) => v.href);
     expect(withoutOwned).not.toContain("/w/team/communications");
     expect(withOwned).toContain("/w/team/communications");
 

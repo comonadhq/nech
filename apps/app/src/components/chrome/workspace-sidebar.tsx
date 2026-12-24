@@ -127,7 +127,8 @@ export function WorkspaceSidebarContent({
     (channel) => !channel.isMember,
   );
   const showAgentDms = hasOwnedAgents || agentDms.length > 0;
-  const navigation = workspaceNavigation(view, {
+  const navigation = workspaceNavigation({
+    view,
     hasOwnedAgents: showAgentDms,
   });
   const mainGroups = navigation.filter(({ id }) => id !== "settings");

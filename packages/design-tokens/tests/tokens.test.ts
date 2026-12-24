@@ -86,6 +86,29 @@ describe("@nech/design-tokens platform-neutral tokens and CSS sheet", () => {
     expect(scoped).not.toContain(":root");
   });
 
+  test("[control:b01-web-pinned] the website pins each sidebar colour and shadow of its app preview", () => {
+    const marketing = readFileSync(
+      resolve(PACKAGE_ROOT, "../../apps/web/src/app/marketing.css"),
+      "utf8",
+    );
+    const [scope = ""] = marketing.split(".marketing-bakelite {");
+    const pinned = [
+      ...scope.matchAll(/--nech-((?:color-sidebar|shadow)[a-z-]*):/g),
+    ]
+      .map(([, name]) => name)
+      .toSorted();
+    expect(pinned).toEqual([
+      "color-sidebar",
+      "color-sidebar-border",
+      "color-sidebar-hover",
+      "color-sidebar-ink",
+      "color-sidebar-muted",
+      "color-sidebar-surface",
+      "shadow-card",
+      "shadow-dialog",
+    ]);
+  });
+
   test("designTokens stays decoupled from React, DOM, and Effect", () => {
     expect(designTokens.color.canvas).toMatch(/^#[0-9a-f]{6}$/i);
     const files = ["tokens.ts", "css.ts", "index.ts"];

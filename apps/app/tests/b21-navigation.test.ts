@@ -4,7 +4,7 @@ import { workspaceNavigation } from "../src/lib/navigation-model";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
 
 function navigationViews(view: WorkspaceShellView) {
-  return workspaceNavigation(view, { hasOwnedAgents: false }).flatMap(
+  return workspaceNavigation({ view, hasOwnedAgents: false }).flatMap(
     ({ views }) => views,
   );
 }

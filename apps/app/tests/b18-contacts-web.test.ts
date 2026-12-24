@@ -35,7 +35,7 @@ import {
 import { sanitizeReturnUrl } from "../src/lib/return-url";
 
 function navigationViews(view: shell.WorkspaceShellView) {
-  return workspaceNavigation(view, { hasOwnedAgents: false }).flatMap(
+  return workspaceNavigation({ view, hasOwnedAgents: false }).flatMap(
     ({ views }) => views,
   );
 }

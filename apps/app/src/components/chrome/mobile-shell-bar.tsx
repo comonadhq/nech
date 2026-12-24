@@ -367,7 +367,7 @@ export function WorkspaceChromeShell({
           </div>
         ) : null}
         <WorkspacePageTabs
-          groups={workspaceNavigation(view, { hasOwnedAgents: showAgentDms })}
+          groups={workspaceNavigation({ view, hasOwnedAgents: showAgentDms })}
           pathname={pathname}
         />
         {children}

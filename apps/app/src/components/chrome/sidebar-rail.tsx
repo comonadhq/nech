@@ -61,7 +61,8 @@ export function SidebarRail({
   const base = "/w/" + workspaceSlug;
   const encodedSlug = encodeURIComponent(workspaceSlug);
   const showAgentDms = hasOwnedAgents || agentDms.length > 0;
-  const navigation = workspaceNavigation(view, {
+  const navigation = workspaceNavigation({
+    view,
     hasOwnedAgents: showAgentDms,
   });
   const railChannels = view.channels.slice(0, 6);

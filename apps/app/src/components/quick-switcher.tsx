@@ -251,7 +251,7 @@ export function QuickSwitcher({
       : []),
     {
       name: "Views",
-      items: workspaceNavigation(view, { hasOwnedAgents })
+      items: workspaceNavigation({ view, hasOwnedAgents })
         .flatMap(({ views }) => views)
         .map((item) => ({
           value: "view:" + item.name,

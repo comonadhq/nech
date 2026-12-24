@@ -16,10 +16,15 @@ export interface NavigationGroup {
   readonly views: readonly NavigationView[];
 }
 
-export function workspaceNavigation(
-  view: WorkspaceShellView,
-  options: { readonly hasOwnedAgents: boolean },
-): readonly NavigationGroup[] {
+export interface NavigationInput {
+  readonly view: WorkspaceShellView;
+  readonly hasOwnedAgents: boolean;
+}
+
+export function workspaceNavigation({
+  view,
+  hasOwnedAgents,
+}: NavigationInput): readonly NavigationGroup[] {
   const group = (
     id: NavigationGroupId,
     name: string,
@@ -45,7 +50,7 @@ export function workspaceNavigation(
       "People and AI",
       "Agents",
       "Connections",
-      ...(options.hasOwnedAgents ? ["Communications"] : []),
+      ...(hasOwnedAgents ? ["Communications"] : []),
       ...(canOpenContactsView(view) ? ["Contacts"] : []),
     ),
     group("library", "Library", "Memory", "Knowledge", "Artefacts"),

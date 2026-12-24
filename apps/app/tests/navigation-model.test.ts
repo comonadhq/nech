@@ -87,10 +87,10 @@ describe("workspace navigation", () => {
   ])(
     "[control:b01-navigation-complete] %s reaches each permitted page once",
     (_role, canManageWorkspace, ownsChannel, hasOwnedAgents, extra) => {
-      const groups = workspaceNavigation(
-        viewFor({ canManageWorkspace, ownsChannel }),
-        { hasOwnedAgents },
-      );
+      const groups = workspaceNavigation({
+        view: viewFor({ canManageWorkspace, ownsChannel }),
+        hasOwnedAgents,
+      });
       expect(
         groups.flatMap(({ views }) => views.map(({ href }) => href)).toSorted(),
       ).toEqual(
@@ -100,10 +100,10 @@ describe("workspace navigation", () => {
   );
 
   test("[control:b01-navigation-groups] shows five destinations that open their first page", () => {
-    const groups = workspaceNavigation(
-      viewFor({ canManageWorkspace: true, ownsChannel: false }),
-      { hasOwnedAgents: true },
-    );
+    const groups = workspaceNavigation({
+      view: viewFor({ canManageWorkspace: true, ownsChannel: false }),
+      hasOwnedAgents: true,
+    });
     expect(groups.map(({ name, href }) => [name, href])).toEqual([
       ["Approvals", "/w/team/approvals"],
       ["Work", "/w/team/requests"],
@@ -115,10 +115,10 @@ describe("workspace navigation", () => {
 
   test("[control:b01-navigation-active] marks only the destination that holds the open page", () => {
     const activeAt = (pathname: string) =>
-      workspaceNavigation(
-        viewFor({ canManageWorkspace: true, ownsChannel: false }),
-        { hasOwnedAgents: true },
-      )
+      workspaceNavigation({
+        view: viewFor({ canManageWorkspace: true, ownsChannel: false }),
+        hasOwnedAgents: true,
+      })
         .filter((group) => isActiveGroup(group, pathname))
         .map(({ name }) => name);
     expect(activeAt("/w/team/handoffs")).toEqual(["Work"]);
