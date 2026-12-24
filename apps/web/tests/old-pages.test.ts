@@ -6,7 +6,6 @@ import { generateMetadata as guideMetadata } from "../src/app/docs/agents/[slug]
 import * as api from "../src/app/docs/api/page";
 import * as cli from "../src/app/docs/cli/page";
 import * as mcp from "../src/app/docs/mcp/page";
-import * as shareableLinks from "../src/app/docs/shareable-links/page";
 import type { PublicPath } from "../src/content/public-paths";
 import { pageMetadata } from "../src/lib/public-page/page";
 
@@ -18,7 +17,6 @@ const OLD_PAGES: readonly (readonly [
   ["/docs/api", api],
   ["/docs/cli", cli],
   ["/docs/mcp", mcp],
-  ["/docs/shareable-links", shareableLinks],
 ];
 
 function shownTitle({ title }: Metadata): string | undefined {

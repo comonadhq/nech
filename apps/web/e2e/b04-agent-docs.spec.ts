@@ -279,10 +279,8 @@ test.describe("[control:b04-agent-docs-e2e]", () => {
         .getByTestId("docs-subnav")
         .getByRole("link", { name: "Shareable links" }),
     ).toHaveAttribute("aria-current", "page");
-    await expect(page.getByTestId("docs-shareable-links-page")).toContainText(
-      "create_share_link",
-    );
-    await expect(page.getByTestId("docs-shareable-links-page")).toContainText(
+    await expect(page.getByRole("article")).toContainText("create_share_link");
+    await expect(page.getByRole("article")).toContainText(
       "window.toolManager, then document.modelContext, then navigator.modelContext",
     );
     await assertCleanLayoutAndA11y(page, "/docs/shareable-links");

@@ -9,7 +9,7 @@ export const PAGE_DATES: Readonly<
   "/docs/quickstarts": { updated: "2026-12-24", words: "491648a1ec3112c4" },
   "/docs/agents": { updated: "2026-12-24", words: "e6c899ab64566e47" },
   "/docs/agents/communication": { updated: "2026-12-23", words: "ca6290dd66fb76cb" },
-  "/docs/shareable-links": { updated: "2026-12-24", words: "bb6bf3f2e308794c" },
+  "/docs/shareable-links": { updated: "2026-12-24", words: "6adee3fac099deb2" },
   "/docs/mcp": { updated: "2026-12-24", words: "27dde10f6c7312f5" },
   "/docs/api": { updated: "2026-12-24", words: "64a82ae94ee0509a" },
   "/docs/cli": { updated: "2026-12-23", words: "8dca88aa2464f28b" },
