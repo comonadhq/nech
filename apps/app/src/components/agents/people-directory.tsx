@@ -187,7 +187,7 @@ export function PeopleDirectory({
                   aria-current={
                     selectedId === group.participantId ? "true" : undefined
                   }
-                  className="h-auto max-w-full whitespace-normal px-3 py-1.5 text-left"
+                  className="h-auto max-w-full whitespace-normal px-3 py-1.5 text-left text-sm font-semibold text-ink"
                   onClick={() => onSelect(group.participantId)}
                 >
                   <span id={headingId}>{title}</span>
