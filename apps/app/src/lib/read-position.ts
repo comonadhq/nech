@@ -62,6 +62,19 @@ export function resolveReadPosition(facts: ReadPositionFacts): ReadPosition {
     : { kind: "stay" };
 }
 
+export function resolveSeenSample(sample: {
+  readonly sampledBefore: ReadonlySet<string>;
+  readonly inView: readonly string[];
+  readonly leftAtTop: readonly string[];
+}): { readonly seen: readonly string[]; readonly inView: ReadonlySet<string> } {
+  return {
+    seen: [...sample.leftAtTop, ...sample.inView].filter((id) =>
+      sample.sampledBefore.has(id),
+    ),
+    inView: new Set(sample.inView),
+  };
+}
+
 export function unseenIn(
   unread: UnreadMessages,
   seen: ReadonlySet<string>,

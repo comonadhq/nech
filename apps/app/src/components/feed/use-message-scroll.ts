@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { resolveSeenSample } from "../../lib/read-position";
 
 const VIEWPORT_SELECTOR = '[data-slot="scroll-area-viewport"]';
 const MESSAGE_SELECTOR = "[data-message-id]";
@@ -65,6 +66,15 @@ function endsInView(viewport: HTMLElement, message: HTMLElement): boolean {
     bottom > viewport.getBoundingClientRect().top &&
     bottom <= visibleBottomOf(viewport) + 1
   );
+}
+
+function idsOf(
+  messages: readonly HTMLElement[],
+  isWanted: (message: HTMLElement) => boolean,
+): readonly string[] {
+  return messages
+    .filter(isWanted)
+    .map((message) => message.dataset.messageId ?? "");
 }
 
 export function useMessageScroll({
@@ -132,18 +142,22 @@ export function useMessageScroll({
         candidatesRef.current = new Set();
         return;
       }
-      const inView = messagesIn(content)
-        .filter((message) => endsInView(viewport, message))
-        .map((message) => message.dataset.messageId ?? "")
-        .filter((id) => current.current.isUnseen(id));
-      if (viewport.closest("[inert], [aria-hidden='true']") !== null) {
-        candidatesRef.current = new Set();
-      } else {
-        const stayed = inView.filter((id) => candidatesRef.current.has(id));
-        candidatesRef.current = new Set(inView);
-        if (stayed.length > 0) current.current.onSeen(stayed);
-      }
-      if (inView.length > 0) {
+      const isCovered =
+        viewport.closest("[inert], [aria-hidden='true']") !== null;
+      const top = viewport.getBoundingClientRect().top;
+      const unseen = messagesIn(content).filter((message) =>
+        current.current.isUnseen(message.dataset.messageId ?? ""),
+      );
+      const sampled = resolveSeenSample({
+        sampledBefore: candidatesRef.current,
+        inView: isCovered ? [] : idsOf(unseen, (m) => endsInView(viewport, m)),
+        leftAtTop: isCovered
+          ? []
+          : idsOf(unseen, (m) => m.getBoundingClientRect().bottom <= top),
+      });
+      candidatesRef.current = sampled.inView;
+      if (sampled.seen.length > 0) current.current.onSeen(sampled.seen);
+      if (sampled.inView.size > 0 || isCovered) {
         timerRef.current = setTimeout(sample, SEEN_SAMPLE_MS);
       }
     };

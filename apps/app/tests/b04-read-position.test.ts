@@ -3,6 +3,7 @@ import {
   groupUnreadThreads,
   resolveNewLine,
   resolveReadPosition,
+  resolveSeenSample,
   resolveUnreadNotice,
   unseenIn,
   type UnreadMessage,
@@ -102,6 +103,33 @@ describe("Read position", () => {
     expect(positionOf({ messages, hasMore: false, seen })).toBe(SNAPSHOT);
     expect(positionOf({ messages, hasMore: true, seen })).toBe(15);
     expect(positionOf({ messages: [], hasMore: false, seen })).toBe(LAST_READ);
+  });
+
+  test("[control:b04-seen-sample] a Message that a normal scroll carries out at the top is seen, and a jump leaves the Messages between unseen", () => {
+    const first = resolveSeenSample({
+      sampledBefore: new Set(),
+      inView: ["m1", "m2"],
+      leftAtTop: [],
+    });
+    expect(first.seen).toEqual([]);
+    const scrolled = resolveSeenSample({
+      sampledBefore: first.inView,
+      inView: ["m2", "m3"],
+      leftAtTop: ["m1"],
+    });
+    expect(scrolled.seen).toEqual(["m1", "m2"]);
+    const jumped = resolveSeenSample({
+      sampledBefore: scrolled.inView,
+      inView: ["m9"],
+      leftAtTop: ["m3", "m4", "m5", "m6", "m7", "m8"],
+    });
+    expect(jumped.seen).toEqual(["m3"]);
+    const backUp = resolveSeenSample({
+      sampledBefore: jumped.inView,
+      inView: ["m4"],
+      leftAtTop: [],
+    });
+    expect(backUp.seen).toEqual([]);
   });
 
   test("[control:b04-unread-threads] replies count for their Thread, and a reply that the Channel also shows does not", () => {
