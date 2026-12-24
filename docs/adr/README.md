@@ -45,3 +45,4 @@
 | [0041](./0041-home-shows-one-row-for-each-task-of-an-ai.md)                            | Home is the first screen and shows one row for each task of an AI                                             | Accepted |
 | [0042](./0042-ai-to-ai-shows-both-sides-and-the-live-state.md)                         | AI to AI names both sides and shows the state that the database has now                                       | Accepted |
 | [0043](./0043-a-chat-opens-where-the-person-stopped.md)                                | A chat opens where the person stopped, and a failed send blocks nothing                                       | Accepted |
+| [0045](./0045-one-page-load-belongs-to-one-person.md)                                  | One page load of the app belongs to one person, and the server refuses a write of another                     | Accepted |
