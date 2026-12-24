@@ -47,3 +47,4 @@
 | [0043](./0043-a-chat-opens-where-the-person-stopped.md)                                | A chat opens where the person stopped, and a failed send blocks nothing                                       | Accepted |
 | [0044](./0044-only-the-agent-owner-gives-access-to-an-ai.md)                           | Only the Agent Owner gives access to an AI                                                                    | Accepted |
 | [0047](./0047-only-a-workspace-owner-exports-a-workspace.md)                           | Only a Workspace owner exports a Workspace                                                                    | Accepted |
+| [0048](./0048-each-access-of-an-ai-comes-from-its-present-agent-owner.md)              | Each access of an AI comes from its present Agent Owner                                                       | Accepted |
