@@ -22,7 +22,7 @@ import {
 } from "@nech/ui";
 import * as React from "react";
 import { useIsTouchScreen } from "./feed/use-touch-screen";
-import { isSendPress } from "../lib/send-key";
+import { isLinePress, isSendPress, type SendKeyPress } from "../lib/send-key";
 import { useWorkspaceOrigins } from "./rich-message/use-workspace-origins";
 
 export const COMPOSER_INPUT_ID = "channel-message-input";
@@ -127,6 +127,18 @@ function collectComposerLinks(
   return results;
 }
 
+function pressOf(event: React.KeyboardEvent): SendKeyPress {
+  return {
+    key: event.key,
+    shiftKey: event.shiftKey,
+    altKey: event.altKey,
+    metaKey: event.metaKey,
+    ctrlKey: event.ctrlKey,
+    isComposing: event.nativeEvent.isComposing,
+    keyCode: event.keyCode,
+  };
+}
+
 export function MessageComposer({
   members,
   value,
@@ -198,24 +210,20 @@ export function MessageComposer({
           disabled={disabled}
           value={value}
           onChange={(event) => onChange(event.currentTarget.value)}
+          onKeyDownCapture={(event) => {
+            const isLeftToField =
+              isMenuOpen &&
+              matches.length === 0 &&
+              isLinePress(pressOf(event), { sendKey, isTouch });
+            if (isLeftToField) event.stopPropagation();
+          }}
           onKeyDown={(event) => {
             const isChoosing =
               isMenuOpen &&
               matches.length > 0 &&
               !event.metaKey &&
               !event.ctrlKey;
-            const isSend = isSendPress(
-              {
-                key: event.key,
-                shiftKey: event.shiftKey,
-                altKey: event.altKey,
-                metaKey: event.metaKey,
-                ctrlKey: event.ctrlKey,
-                isComposing: event.nativeEvent.isComposing,
-                keyCode: event.keyCode,
-              },
-              { sendKey, isTouch },
-            );
+            const isSend = isSendPress(pressOf(event), { sendKey, isTouch });
             if (isSend && !isChoosing) {
               event.preventDefault();
               if (!event.repeat) event.currentTarget.form?.requestSubmit();

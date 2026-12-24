@@ -22,6 +22,20 @@ export function isSendPress(
   return input.sendKey === "enter" && !input.isTouch;
 }
 
+export function isLinePress(
+  press: SendKeyPress,
+  input: { readonly sendKey: SendKey; readonly isTouch: boolean },
+): boolean {
+  return (
+    press.key === "Enter" &&
+    !press.isComposing &&
+    press.keyCode !== COMPOSITION_KEY_CODE &&
+    !press.metaKey &&
+    !press.ctrlKey &&
+    !isSendPress(press, input)
+  );
+}
+
 export function describeSendKey(input: {
   readonly sendKey: SendKey;
   readonly isTouch: boolean;

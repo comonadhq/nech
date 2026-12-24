@@ -643,6 +643,20 @@ test.describe("on a phone", () => {
     isMobile: true,
   });
 
+  test("[control:b04-e2e-menu-line] Enter adds a line while the Mention menu has no match", async ({
+    board,
+    page,
+  }) => {
+    await board.bob.login(page);
+    const composer = composerOf(page);
+    await composer.tap();
+    await page.keyboard.type("Mail @nobody");
+    await expect(page.getByText("No matching members")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Next");
+    await expect(composer).toHaveValue("Mail @nobody\nNext");
+  });
+
   test("[control:b04-e2e-phone] the chat keeps its place, Enter adds a line, and the field stays in view with the screen keyboard open", async ({
     board,
     page,
