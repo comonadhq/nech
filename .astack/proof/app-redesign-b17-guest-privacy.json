@@ -8,6 +8,22 @@
       "obligation": "PEOPLE-PROOF-01"
     },
     {
+      "path": "apps/api/src/index.ts",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "apps/api/src/parity.ts",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "apps/api/tests/doors.test.ts",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
+      "path": "apps/app/e2e/b03-oversight.spec.ts",
+      "obligation": "PEOPLE-PROOF-01"
+    },
+    {
       "path": "apps/app/e2e/people-and-ai.spec.ts",
       "obligation": "PEOPLE-AXE-01"
     },
