@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
+import { createHistoryQueue } from "../../lib/history-queue";
 import {
   createFeedHistoryController,
   emptyFeedHistory,
@@ -149,47 +150,33 @@ export function useFeedHistory({
 
   const isSeekingRef = React.useRef(isSeeking);
   isSeekingRef.current = isSeeking;
-  const isSyncDueRef = React.useRef(false);
-  const isOlderDueRef = React.useRef(false);
-  const isRunningRef = React.useRef(false);
   const [isOlderQueued, setIsOlderQueued] = React.useState(false);
-  const runDue = React.useCallback(async (): Promise<void> => {
-    if (isRunningRef.current) return;
-    isRunningRef.current = true;
-    try {
-      while (
-        isOlderDueRef.current ||
-        (isSyncDueRef.current && !isSeekingRef.current)
-      ) {
-        if (isOlderDueRef.current) {
-          isOlderDueRef.current = false;
-          await controller.loadOlder(conversation, headCursorRef.current);
-          setIsOlderQueued(false);
-          continue;
-        }
-        isSyncDueRef.current = false;
+  const conversationRef = React.useRef(conversation);
+  conversationRef.current = conversation;
+  const [queue] = React.useState(() =>
+    createHistoryQueue({
+      isSeeking: () => isSeekingRef.current,
+      reload: async () => {
         await controller.sync(
-          conversation,
+          conversationRef.current,
           headCursorRef.current,
           oldestLeftIdRef.current,
         );
-        if (controller.getState().error !== "") {
-          isSyncDueRef.current = true;
-          return;
-        }
-      }
-    } finally {
-      isRunningRef.current = false;
-    }
-  }, [controller, conversation]);
-  const syncHistory = React.useCallback(async (): Promise<void> => {
-    isSyncDueRef.current = true;
-    await runDue();
-  }, [runDue]);
+        return controller.getState().error === "" ? "done" : "failed";
+      },
+      loadOlderPage: async () => {
+        await controller.loadOlder(
+          conversationRef.current,
+          headCursorRef.current,
+        );
+        setIsOlderQueued(false);
+      },
+    }),
+  );
 
   React.useEffect(() => {
-    if (!isSeeking && isSyncDueRef.current) void runDue();
-  }, [isSeeking, runDue, view.messages]);
+    if (!isSeeking) void queue.runDue();
+  }, [isSeeking, queue, view.messages]);
 
   const syncedForRef = React.useRef({ refreshTick, gapCount });
   React.useEffect(() => {
@@ -197,20 +184,20 @@ export function useFeedHistory({
     if (synced.refreshTick === refreshTick && synced.gapCount === gapCount)
       return;
     syncedForRef.current = { refreshTick, gapCount };
-    void syncHistory();
-  }, [refreshTick, gapCount, syncHistory]);
+    void queue.requestReload();
+  }, [refreshTick, gapCount, queue]);
 
   const hasKeptOlder = leftHead.length > 0 || history.pagesLoaded > 0;
   React.useEffect(() => {
     if (!isAtEnd) hasLoadedAtEndRef.current = false;
     if (!isAtEnd || isSeeking || !hasKeptOlder || hasLoadedAtEndRef.current)
       return;
-    isSyncDueRef.current = false;
+    queue.dropReload();
     setLeftHead([]);
     controller.reset(conversation);
   }, [controller, conversation, hasKeptOlder, isAtEnd, isSeeking]);
 
-  useWorkspaceEvent(["history"], () => void syncHistory(), {
+  useWorkspaceEvent(["history"], () => void queue.requestReload(), {
     conversationId: conversation,
   });
 
@@ -228,10 +215,9 @@ export function useFeedHistory({
   );
   const loadOlder = React.useCallback((): void => {
     hasLoadedAtEndRef.current = isAtEnd;
-    isOlderDueRef.current = true;
     setIsOlderQueued(true);
-    void runDue();
-  }, [isAtEnd, runDue]);
+    void queue.requestOlderPage();
+  }, [isAtEnd, queue]);
 
   return {
     messages: orderedMessages,
@@ -240,6 +226,6 @@ export function useFeedHistory({
     loading: loading || isOlderQueued,
     error,
     loadOlder,
-    refresh: syncHistory,
+    refresh: queue.requestReload,
   };
 }

@@ -318,7 +318,7 @@ describe("Feed rows", () => {
         conversationId: "general",
         headNextBeforeSequence: String(head),
         pagesLoaded,
-        floorKey: "m30",
+        floorKeys: ["m30"],
         fetchPage: async (before) => {
           const first = Math.max(1, Number(before) - PAGE);
           return {

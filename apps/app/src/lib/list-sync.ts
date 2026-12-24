@@ -306,7 +306,7 @@ export async function reloadFeedHistoryPages<T>(options: {
   readonly conversationId: string;
   readonly headNextBeforeSequence: MaybeCursor;
   readonly pagesLoaded: number;
-  readonly floorKey?: string | undefined;
+  readonly floorKeys?: readonly string[] | undefined;
   readonly fetchPage: (beforeSequence: string) => Promise<
     | {
         readonly ok: true;
@@ -324,7 +324,7 @@ export async function reloadFeedHistoryPages<T>(options: {
     conversationId,
     headNextBeforeSequence,
     pagesLoaded,
-    floorKey,
+    floorKeys = [],
     fetchPage,
     getKey,
   } = options;
@@ -344,7 +344,7 @@ export async function reloadFeedHistoryPages<T>(options: {
   let merged: readonly T[] = [];
   let loaded = 0;
   const isFloorLoaded = (): boolean =>
-    floorKey === undefined || merged.some((item) => getKey(item) === floorKey);
+    floorKeys.every((key) => merged.some((item) => getKey(item) === key));
   while (cursor !== null && (loaded < pagesLoaded || !isFloorLoaded())) {
     const result = await fetchPage(cursor);
     if (!result.ok) return result;
@@ -356,6 +356,7 @@ export async function reloadFeedHistoryPages<T>(options: {
     }
     cursor = result.nextBeforeSequence;
   }
+  const floor = merged.find((item) => floorKeys.includes(getKey(item)));
   return {
     ok: true,
     history: {
@@ -364,7 +365,7 @@ export async function reloadFeedHistoryPages<T>(options: {
       nextCursor: bindCursor(conversationId, cursor),
       pagesLoaded: Math.min(loaded, pagesLoaded),
       anchorHeadCursor: headNextBeforeSequence,
-      ...(floorKey !== undefined ? { floorKey } : {}),
+      ...(floor !== undefined ? { floorKey: getKey(floor) } : {}),
     },
   };
 }
@@ -441,11 +442,13 @@ export function createFeedHistoryController<T>(options: {
       keepFromKey?: string,
     ) => {
       const current = state.history;
-      const floorKey = current.floorKey ?? keepFromKey;
+      const floorKeys = [current.floorKey, keepFromKey].filter(
+        (key) => key !== undefined,
+      );
       if (
         !conversationId ||
         current.conversationId !== conversationId ||
-        (current.pagesLoaded <= 0 && floorKey === undefined)
+        (current.pagesLoaded <= 0 && floorKeys.length === 0)
       ) {
         return;
       }
@@ -455,7 +458,7 @@ export function createFeedHistoryController<T>(options: {
           conversationId,
           headNextBeforeSequence,
           pagesLoaded: Math.max(1, current.pagesLoaded),
-          floorKey,
+          floorKeys,
           fetchPage: (beforeSequence) =>
             options.fetchPage(conversationId, beforeSequence, ticket.signal),
           getKey: options.getKey,
@@ -496,7 +499,10 @@ export function createFeedHistoryController<T>(options: {
             conversationId,
             headNextBeforeSequence,
             pagesLoaded: targetPages,
-            floorKey: state.history.floorKey,
+            floorKeys:
+              state.history.floorKey === undefined
+                ? []
+                : [state.history.floorKey],
             fetchPage: (beforeSequence) =>
               options.fetchPage(conversationId, beforeSequence, ticket.signal),
             getKey: options.getKey,
