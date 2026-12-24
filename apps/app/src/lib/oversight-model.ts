@@ -920,15 +920,28 @@ export function explainOversightAccess(
 export function listSidesToMessage(
   conversation: OversightConversationSummary,
   viewerParticipantId: string,
+  participants: readonly KnownParticipant[] = [],
 ): readonly ConversationSide[] {
   const isDirect = conversation.kind === "dm";
-  return listConversationSides(conversation).filter(
+  return listConversationSides(conversation, participants).filter(
     (side) =>
       side.isActive &&
       side.kind !== "external_contact" &&
       side.participantId !== viewerParticipantId &&
       (isDirect || side.isYourAi),
   );
+}
+
+export function labelSidesToMessage(
+  sides: readonly ConversationSide[],
+): readonly { readonly side: ConversationSide; readonly label: string }[] {
+  return sides.map((side) => ({
+    side,
+    label:
+      sides.filter((other) => other.name === side.name).length > 1
+        ? formatConversationSide(side)
+        : side.name,
+  }));
 }
 
 export function formatOversightKindLabel(

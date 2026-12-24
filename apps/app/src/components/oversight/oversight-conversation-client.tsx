@@ -190,7 +190,11 @@ export function OversightConversationClient({
   const conversation = detail.conversation;
   const sidesToMessage =
     chrome.status === "ready" && chrome.viewer.canCreateDm
-      ? listSidesToMessage(conversation, chrome.viewer.participantId)
+      ? listSidesToMessage(
+          conversation,
+          chrome.viewer.participantId,
+          participants,
+        )
       : [];
   const isChannel =
     conversation.kind === "public_channel" ||

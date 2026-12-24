@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   explainOversightAccess,
   formatOversightConversationLabel,
+  labelSidesToMessage,
   listConversationSides,
   listSidesToMessage,
   type OversightConversationSummary,
@@ -161,5 +162,18 @@ describe("The two sides of an AI to AI conversation", () => {
     expect(
       names(conversation({ kind: "private_channel", slug: "ops" })),
     ).toEqual(["Codex"]);
+  });
+
+  test("[control:b03-same-name] two sides with one name get their persons on the buttons", () => {
+    const labels = (item: OversightConversationSummary) =>
+      labelSidesToMessage(listSidesToMessage(item, ALICE, people)).map(
+        ({ label }) => label,
+      );
+    const twin = { ...claude, displayName: "Codex" };
+    expect(labels(conversation({ members: [codex, twin] }))).toEqual([
+      "Codex (your AI)",
+      "Codex (Bob Member)",
+    ]);
+    expect(labels(conversation({}))).toEqual(["Codex", "Claude"]);
   });
 });

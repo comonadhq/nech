@@ -16,6 +16,7 @@ import { useRouter } from "next/navigation";
 import type * as React from "react";
 import {
   formatConversationSide,
+  labelSidesToMessage,
   type ConversationSide,
 } from "../../lib/oversight-model";
 import { createDirectMessage } from "../knowledge/knowledge-api";
@@ -56,7 +57,7 @@ export function MessageSideButtons({
     <div className="flex max-w-full flex-col items-start gap-2">
       <div className="flex max-w-full flex-wrap gap-2">
         {sides.length <= MAX_BUTTONS ? (
-          sides.map((side) => (
+          labelSidesToMessage(sides).map(({ side, label }) => (
             <Button
               key={side.participantId}
               type="button"
@@ -68,7 +69,7 @@ export function MessageSideButtons({
               onClick={() => open.mutate(side)}
             >
               <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="truncate">Message {side.name}</span>
+              <span className="truncate">Message {label}</span>
             </Button>
           ))
         ) : (
