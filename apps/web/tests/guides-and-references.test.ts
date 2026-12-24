@@ -1,10 +1,19 @@
 import { describe, expect, test } from "bun:test";
-import { AGENT_PRESET_SLUGS, type AgentPresetSlug } from "@nech/contracts";
+import {
+  AGENT_PRESET_SLUGS,
+  resolveHarnessIconId,
+  type AgentPresetSlug,
+} from "@nech/contracts";
 import { createElement } from "react";
 import { wordsDigest } from "../../../tooling/page-dates";
-import { PublicPageBody } from "../src/components/public-page-view";
+import {
+  PublicPageBody,
+  PublicPageView,
+} from "../src/components/public-page-view";
 import type { PublicDocument } from "../src/content/public-document";
+import type { PublicPath } from "../src/content/public-paths";
 import { publicDocument } from "../src/content/registry";
+import { publicPage } from "../src/lib/public-page/page";
 import { pageEntries } from "../src/lib/public-page/page-entry";
 import { documentMarkdown } from "../src/lib/public-page/page-markdown";
 import { serverHtml } from "./server-html";
@@ -35,7 +44,31 @@ const LIST_OF_GUIDES: PublicDocument = {
   blocks: [{ kind: "pages", look: "rows", paths: GUIDE_PATHS }],
 };
 
+const viewHtml = (path: PublicPath) =>
+  serverHtml(createElement(PublicPageView, publicPage(path)));
+
 describe("[control:public-one-record] the name of a guide", () => {
+  test.each(AGENT_PRESET_SLUGS)(
+    "the %s guide shows the logo of its agent one time before its title",
+    async (slug) => {
+      const html = await viewHtml(`/docs/agents/${slug}`);
+      const head = html.slice(
+        html.indexOf('<div class="page-head">'),
+        html.indexOf("<h1"),
+      );
+      expect(head.match(/data-harness-icon="[^"]+"/g)).toEqual([
+        `data-harness-icon="${resolveHarnessIconId(slug)}"`,
+      ]);
+    },
+  );
+
+  test("a docs page that is no guide has no logo before its title", async () => {
+    const html = await viewHtml("/docs/security");
+    expect(html.slice(0, html.indexOf("<h1"))).not.toContain(
+      "data-harness-icon",
+    );
+  });
+
   test.each(AGENT_PRESET_SLUGS)(
     "the title of the %s guide names the task",
     (slug) => {

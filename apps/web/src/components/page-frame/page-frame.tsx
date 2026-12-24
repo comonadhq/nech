@@ -8,6 +8,7 @@ import { PageContents } from "./page-contents";
 
 export interface PageFrameProps {
   readonly crumbs: readonly Crumb[];
+  readonly sign?: ReactNode;
   readonly title: string;
   readonly titleStep: "display" | "long";
   readonly lead?: ReactNode;
@@ -79,6 +80,7 @@ function NextPage({
 
 export function PageFrame({
   crumbs,
+  sign,
   title,
   titleStep,
   lead,
@@ -97,6 +99,7 @@ export function PageFrame({
       >
         <div className="page-head">
           {crumbs.length === 0 ? null : <Breadcrumb crumbs={crumbs} />}
+          {sign}
           <h1 data-step={titleStep}>{title}</h1>
           {lead === undefined ? null : <p className="docs-lead">{lead}</p>}
           {facts.length === 0 && actions === undefined ? null : (

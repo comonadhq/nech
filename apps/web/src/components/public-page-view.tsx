@@ -345,6 +345,11 @@ export function PublicPageView(page: PublicPage) {
   return (
     <PageFrame
       crumbs={crumbsOf(path)}
+      sign={
+        family === "guide" && (
+          <AgentTile slug={document.agent} className="page-sign" />
+        )
+      }
       title={title}
       titleStep={titleStepOf(page)}
       lead={read.lead === null ? undefined : <InlineText nodes={read.lead} />}
