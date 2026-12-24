@@ -160,7 +160,7 @@ Contracts from the spec review. Each row is one named test.
 | PP-LLMS-01 | `llms.txt` keeps its heading, the summary, the company facts and the `/start` line of B18 one time | 7 |
 | PP-FEED-01 | The feed is valid XML with one stable id for each entry, also for a title with `&` or `<` | 7 |
 | PP-COPY-02 | Each press ends in "Copied" or in a failure text with the Markdown link, also after a new deploy or with no clipboard support | 8 |
-| PP-INDEXNOW-01 | The post compares word digests with the last announced deploy. An unreadable or empty list sends nothing | 11 |
+| PP-INDEXNOW-01 | The post compares word digests with the last announced deploy. An unreadable or empty list of this deploy sends nothing. An earlier form of the old list sends all addresses one time | 11 |
 
 - The build starts from the two branches as references. No commit of them goes to `main` unchanged.
 - Each step updates the tests that it breaks, so each commit is green.

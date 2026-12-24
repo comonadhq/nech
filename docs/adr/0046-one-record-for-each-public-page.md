@@ -63,8 +63,8 @@ The page, JSON-LD, sitemap, Markdown copy and feed read this date.
 - Each other page shows "Last updated".
 
 After a deploy, `tooling/index-now.ts` tells search engines only about addresses with new words.
-It compares the digests with the newest deploy that announced its pages. With a list that it cannot read, it sends nothing. A refused post does not fail the deploy, and the next deploy sends the same addresses again.
-When none of the last 30 successful deploys announced its pages, it sends all addresses.
+It compares the digests with the newest deploy that announced its pages. When it cannot read the list of the present deploy, it sends nothing. A refused post does not fail the deploy, and the next deploy sends the same addresses again.
+When none of the last 30 successful deploys announced its pages, it sends all addresses. It does this too when the list of the last announced deploy has an earlier form.
 
 ### D5. Each page has its own share image
 

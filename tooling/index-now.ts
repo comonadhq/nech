@@ -27,7 +27,8 @@ type Outcome =
 
 interface Steps {
   readonly lastAnnounced: () => Promise<Result<string | null, string>>;
-  readonly pagesAt: (commit: string) => Result<PageWords, string>;
+  readonly pagesBefore: (commit: string) => Result<PageWords, string>;
+  readonly pagesNow: () => Result<PageWords, string>;
   readonly post: (addresses: Addresses) => Promise<Result<number, string>>;
 }
 
@@ -80,12 +81,10 @@ export async function announce(steps: Steps): Promise<Outcome> {
   const before: Result<PageWords, string> =
     last.value === null
       ? { ok: true, value: new Map() }
-      : steps.pagesAt(last.value);
+      : steps.pagesBefore(last.value);
   if (!before.ok) return { kind: "unread", reason: before.error };
-  const now = steps.pagesAt("HEAD");
+  const now = steps.pagesNow();
   if (!now.ok) return { kind: "unread", reason: now.error };
-  if (now.value.size === 0)
-    return { kind: "unread", reason: "This deploy has no list of pages." };
   const addresses = changedAddresses(before.value, now.value);
   if (addresses.length === 0) return { kind: "unchanged" };
   const answer = await steps.post(addresses);
@@ -94,16 +93,27 @@ export async function announce(steps: Steps): Promise<Outcome> {
     : { kind: "refused", reason: answer.error, addresses };
 }
 
-function pagesAt(root: string, commit: string): Result<PageWords, string> {
+function pageListAt(root: string, commit: string): Result<string, string> {
   const file = runGit(root, "ls-tree", "--name-only", commit, "--", DATES_FILE);
   if (!file.success)
     return failed(`git cannot read the commit ${commit}. ${file.reason}`);
-  if (file.output === "") return { ok: true, value: new Map() };
+  if (file.output === "") return { ok: true, value: "" };
   const list = runGit(root, "show", `${commit}:${DATES_FILE}`);
-  if (!list.success)
-    return failed(`git cannot read the list of ${commit}. ${list.reason}`);
-  const pages = readPageList(list.output);
-  return pages.ok ? pages : failed(`${commit}: ${pages.error}`);
+  return list.success
+    ? { ok: true, value: list.output }
+    : failed(`git cannot read the list of ${commit}. ${list.reason}`);
+}
+
+function pagesBefore(root: string, commit: string): Result<PageWords, string> {
+  const list = pageListAt(root, commit);
+  if (!list.ok) return list;
+  const pages = readPageList(list.value);
+  return { ok: true, value: pages.ok ? pages.value : new Map() };
+}
+
+function pagesNow(root: string): Result<PageWords, string> {
+  const list = pageListAt(root, "HEAD");
+  return list.ok ? readPageList(list.value) : list;
 }
 
 async function answerFrom(
@@ -205,7 +215,8 @@ export function announceDeploy({
   const key = keyIn(root);
   return announce({
     lastAnnounced: () => lastAnnounced(github, send),
-    pagesAt: (commit) => pagesAt(root, commit),
+    pagesBefore: (commit) => pagesBefore(root, commit),
+    pagesNow: () => pagesNow(root),
     post: async (addresses) => {
       const answer = await answerFrom(
         "IndexNow",

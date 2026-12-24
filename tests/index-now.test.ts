@@ -213,9 +213,13 @@ describe("[control:public-index-now] the order of the effects", () => {
             ? ({ ok: true, value: "a1" } as const)
             : ({ ok: false, error: last } as const);
         },
-        pagesAt: (commit: string) => {
+        pagesBefore: (commit: string) => {
           effects.push(`read ${commit}`);
-          return read(commit === "a1" ? before : now);
+          return read(before);
+        },
+        pagesNow: () => {
+          effects.push("read HEAD");
+          return read(now);
         },
         post: async (addresses: readonly string[]) => {
           effects.push(`post ${addresses.join(" ")}`);
@@ -249,12 +253,6 @@ describe("[control:public-index-now] the order of the effects", () => {
     ["the last deploy", { last: "no answer" }, reads.slice(0, 1), "no answer"],
     ["the old list", { before: "bad list" }, reads.slice(0, 2), "bad list"],
     ["the new list", { now: "bad list" }, reads, "bad list"],
-    [
-      "one page in the new list",
-      { now: new Map() },
-      reads,
-      "This deploy has no list of pages.",
-    ],
   ] as const)(
     "[control:public-index-now] without %s nothing is sent",
     async (_name, changes, expected, reason) => {
@@ -341,13 +339,42 @@ describe("[control:public-index-now] the last announced deploy", () => {
     },
   );
 
-  test("[control:public-index-now] nothing is sent when the old list or the old commit cannot be read", async () => {
-    const { root, commits } = history(listOf({}), SECOND);
-    for (const commit of [commits[0] ?? "", "f".repeat(40)]) {
-      const site = network([{ commit, announced: "success" }]);
+  test("[control:public-index-now] nothing is sent when git cannot read the last announced commit", async () => {
+    const { root } = history(SECOND);
+    const site = network([{ commit: "f".repeat(40), announced: "success" }]);
+    expect(await deploy(root, site)).toMatchObject({ kind: "unread" });
+    expect(site.posts).toEqual([]);
+  });
+
+  test.each([
+    ["no list", null],
+    ["an empty list", listOf({})],
+    ["a list in another form", listOf({ "/terms": "1".repeat(12) })],
+  ])(
+    "[control:public-index-now] nothing is sent when this deploy has %s",
+    async (_name, list) => {
+      const { root } = history(list);
+      const site = network([]);
       expect(await deploy(root, site)).toMatchObject({ kind: "unread" });
       expect(site.posts).toEqual([]);
-    }
+    },
+  );
+
+  test("[control:public-index-now] after a change of the form of the list, one deploy sends all addresses and the next one only its changes", async () => {
+    const oldForm = listOf({ "/": "1".repeat(12), "/terms": "1".repeat(12) });
+    const { root, commits } = history(oldForm, FIRST);
+    const [first = "", second = ""] = commits;
+    const announced = { commit: first, announced: "success" };
+    expect(await deploy(root, network([announced]))).toMatchObject({
+      kind: "sent",
+      addresses: [`${SITE}/`, `${SITE}/terms`, `${SITE}/old`],
+    });
+    expect(
+      await deploy(
+        root,
+        network([{ commit: second, announced: "success" }, announced]),
+      ),
+    ).toEqual({ kind: "unchanged" });
   });
 });
 
