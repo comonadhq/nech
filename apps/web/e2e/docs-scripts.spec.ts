@@ -1,8 +1,9 @@
 import { gzipSync } from "node:zlib";
 import { expect, test, type Page, type Response } from "@playwright/test";
-
-const SCRIPT_LIMIT_BYTES = 160_000;
-const HOME_SCRIPT_LIMIT_BYTES = 200 * 1024;
+import {
+  HOME_SCRIPT_LIMIT_BYTES,
+  SCRIPT_LIMIT_BYTES,
+} from "./support/script-limits";
 
 const HTML_LIMIT_BYTES = 1_000_000;
 
@@ -48,6 +49,19 @@ function rowHeights(page: Page, selector: string): Promise<readonly number[]> {
 }
 
 test.describe("[control:docs-scripts]", () => {
+  test("a page of this suite reaches no address outside this machine", async ({
+    page,
+  }) => {
+    const [blocked] = await Promise.all([
+      page.waitForEvent("requestfailed"),
+      page.goto("/terms"),
+    ]);
+    expect([
+      new URL(blocked.url()).origin,
+      blocked.failure()?.errorText,
+    ]).toEqual(["https://plausible.io", "net::ERR_PROXY_CONNECTION_FAILED"]);
+  });
+
   test("each public page loads at most 160 KB of scripts before the reader uses a control", async ({
     page,
   }) => {
