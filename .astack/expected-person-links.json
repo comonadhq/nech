@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/expected-person.md"],
+  "tests": [
+    "apps/app/tests/tab-person.test.ts",
+    "apps/app/e2e/expected-person.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "PERSON-REFUSE-01",
+      "controls": [
+        "person-retry",
+        "person-new-message",
+        "person-thread-reply",
+        "person-read-position",
+        "person-allow-page"
+      ]
+    },
+    {
+      "criterion": "PERSON-EACH-WRITE-01",
+      "controls": [
+        "person-each-write",
+        "person-each-read",
+        "person-unnamed-write",
+        "person-own-server",
+        "person-live-ticket"
+      ]
+    },
+    {
+      "criterion": "PERSON-RELOAD-01",
+      "controls": [
+        "person-live",
+        "person-not-a-member",
+        "person-forbidden",
+        "person-one-reload",
+        "person-new-layout",
+        "person-no-storage",
+        "person-blocked-storage",
+        "person-refused-join"
+      ]
+    },
+    {
+      "criterion": "PERSON-SAME-01",
+      "controls": ["person-same", "person-own-tabs", "person-sign-out"]
+    },
+    {
+      "criterion": "PERSON-OLD-CLIENT-01",
+      "controls": ["person-old-client"]
+    }
+  ],
+  "exemptions": []
+}
