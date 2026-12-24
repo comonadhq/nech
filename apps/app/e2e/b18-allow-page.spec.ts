@@ -132,6 +132,14 @@ for (const colorScheme of ["light", "dark"] as const) {
         };
         await openLoopbackAllowPage(tab, 41004);
         await expect(tab.getByRole("radio")).toHaveCount(2);
+        for (const name of ["Allow", "Deny"]) {
+          const box = await tab
+            .getByRole("button", { name, exact: true })
+            .boundingBox();
+          expect(box?.height, `${name} at ${width} px`).toBeGreaterThanOrEqual(
+            40,
+          );
+        }
         await check("allow page with an earlier AI");
         await tab.getByRole("radio", { name: /^Add as a new AI/ }).click();
         await tab.getByRole("button", { name: "Change details" }).click();

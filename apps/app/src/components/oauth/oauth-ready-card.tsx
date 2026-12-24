@@ -348,7 +348,7 @@ export function OAuthReadyCard({
             type="button"
             variant="primary"
             size="lg"
-            className="flex-1"
+            className="sm:flex-1"
             disabled={submitting}
             onClick={() => handleSubmit("approve")}
           >
@@ -359,7 +359,7 @@ export function OAuthReadyCard({
             type="button"
             variant="secondary"
             size="lg"
-            className="flex-1"
+            className="sm:flex-1"
             disabled={submitting}
             onClick={() => handleSubmit("deny")}
           >

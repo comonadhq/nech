@@ -52,7 +52,7 @@ export function OAuthNoWorkspaceCard({
           <Button
             variant="primary"
             size="lg"
-            className="flex-1"
+            className="sm:flex-1"
             render={<Link href="/onboarding" />}
           >
             <span>Create a Workspace</span>
@@ -62,7 +62,7 @@ export function OAuthNoWorkspaceCard({
             type="button"
             variant="secondary"
             size="lg"
-            className="flex-1"
+            className="sm:flex-1"
             disabled={submitting}
             onClick={onDeny}
           >
