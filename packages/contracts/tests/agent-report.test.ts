@@ -186,4 +186,16 @@ describe("agent report reader", () => {
     expect(performance.now() - startedAt).toBeLessThan(8_000);
     expect(summary).toMatchObject({ title: "Big", nextAction: "stop" });
   }, 30_000);
+
+  test("[control:b02-report-fact-ends] a heading without a label ends the fact, so a later list is not the next action", () => {
+    const report = summarize(
+      "[PR] Ready\n\nNext action: @bob merges\n\nWhat I did not do\n\n- delete the table",
+    );
+    expect(report.nextAction).toBe("@bob merges");
+    expect(
+      read(
+        "[PR] Ready\n\nRisk: low\n\n## Changes\n\n- removed the cache",
+      ).lead.map(({ kind }) => kind),
+    ).toEqual(["paragraph", "list"]);
+  });
 });

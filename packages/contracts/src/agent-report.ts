@@ -294,12 +294,12 @@ export function readAgentReport(
   const tag = findReportTag(documents);
   const lead: RichBlock[] = [];
   const facts: { label: string; blocks: RichBlock[] }[] = [];
+  let current: (typeof facts)[number] | undefined;
   let title = "";
   let titleOpen = true;
   let openParagraph: RichInline[] | null = null;
 
   for (const part of parts) {
-    const current = facts.at(-1);
     const mayBeTitle = titleOpen;
     if (part.kind === "block") {
       titleOpen = false;
@@ -321,21 +321,23 @@ export function readAgentReport(
     if (label !== null) {
       const value = dropLabel(line, label);
       openParagraph = value.length === 0 ? null : [...value];
-      facts.push({
+      current = {
         label,
         blocks:
           openParagraph === null
             ? []
             : [{ kind: "paragraph", children: openParagraph }],
-      });
+      };
+      facts.push(current);
       continue;
     }
     const continuesFact =
       current !== undefined &&
       (!part.startsBlock || current.blocks.length === 0);
+    if (!continuesFact) current = undefined;
     if (openParagraph === null || part.startsBlock) {
       openParagraph = [...line];
-      (continuesFact ? current.blocks : lead).push({
+      (current?.blocks ?? lead).push({
         kind: "paragraph",
         children: openParagraph,
       });
