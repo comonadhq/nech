@@ -282,7 +282,7 @@ describe("a change of the Agent Owner", () => {
     ]);
     expect(await connection(ai)).toEqual({
       status: "active",
-      revoke_reason: "agent_owner_changed",
+      revoke_reason: null,
     });
 
     const next = await signIn(ai, second);
@@ -311,6 +311,72 @@ describe("a change of the Agent Owner", () => {
       "connection_secret.revoked",
       "credential.revoked",
     ]);
+  });
+
+  test("[control:owner-change-webhook-reason] the Connection keeps the reason until the new owner sets an address or a secret", async () => {
+    const { admin, first, second, ai } = await team("webhook");
+    await setAddress(ai, first);
+    expect((await changeOwner(ai, admin, second)).status).toBe(200);
+    const reason = async () => (await connection(ai)).revoke_reason;
+    expect(await reason()).toBe("agent_owner_changed");
+    await setAddress(ai, second);
+    expect(await reason()).toBeNull();
+    const cleared = await f.request(ai.ws, second, "PATCH", "/v1/connections", {
+      connectionId: ai.connectionId,
+      destinationUrl: null,
+    });
+    expect(cleared.status).toBe(200);
+    expect(await reason()).toBeNull();
+
+    const other = await team("webhook");
+    await setSecret(other.ai, other.first, "outbound_sign");
+    expect(
+      (await changeOwner(other.ai, other.admin, other.second)).status,
+    ).toBe(200);
+    expect((await connection(other.ai)).revoke_reason).toBe(
+      "agent_owner_changed",
+    );
+    await setSecret(other.ai, other.second, "outbound_sign");
+    expect((await connection(other.ai)).revoke_reason).toBeNull();
+  });
+
+  test("[control:owner-change-own-access] an AI with no Agent Owner that goes to the person who made its access keeps it", async () => {
+    const { admin, first, second, ai } = await team("mcp");
+    const own = await signIn(ai, first);
+    const foreign = await issueToken(ai, first);
+    await f.admin`update private.credentials set created_by_participant_id = ${second.id} where id = ${foreign.id}`;
+    await f.admin.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`update public.participants set owner_participant_id = null where id = ${ai.participantId}`;
+    });
+    expect((await changeOwner(ai, admin, first)).status).toBe(200);
+    expect(await reads(ai, own.access)).toBe("reads");
+    expect(await reads(ai, foreign.secret)).toBe(401);
+    expect(await connection(ai)).toEqual({
+      status: "active",
+      revoke_reason: null,
+    });
+  });
+
+  test("[control:owner-change-stale] a change from an old page ends nothing and sends nothing", async () => {
+    const { ws, admin, first, second, ai } = await team("mcp");
+    const session = await signIn(ai, first);
+    await f.admin`update public.participants set profile_revision = 7 where id = ${ai.participantId}`;
+    const response = await f.request(
+      ws,
+      admin,
+      "POST",
+      "/v1/participants/admin-profile",
+      {
+        participantId: ai.participantId,
+        expectedRevision: 6,
+        ownerParticipantId: second.id,
+      },
+    );
+    expect(response.status).toBe(409);
+    expect(await reads(ai, session.access)).toBe("reads");
+    expect(await messages(ai)).toEqual([]);
+    expect(await ended(ai)).toEqual([]);
   });
 
   test("[control:owner-change-unassigned] an AI with no Agent Owner has no access, also when no record names the maker", async () => {
@@ -495,15 +561,16 @@ describe("a change of the Agent Owner", () => {
   });
 
   const LOST =
-    "Nech sends this message for The admin, who changed the owner of your AI Codex. The new owner is The member. All access of Codex ended, also the access that you made. The new owner can read the Conversations of Codex, also the Messages from before this change.";
+    "Nech sends this message for The admin, who changed the owner of your AI Codex. The new owner is The member. The access of Codex that you made ended. The new owner can read the Conversations of Codex, also the Messages from before this change.";
   const GOT =
-    "Nech sends this message for The admin, who made you the owner of the AI Codex. You can read the Conversations of Codex, also the Messages from before this change. All access from before ended. To use Codex, open Connections and connect it again.";
+    "Nech sends this message for The admin, who made you the owner of the AI Codex. You can read the Conversations of Codex, also the Messages from before this change. Each access of Codex that you did not make ended. If Codex stopped, open Connections and connect it again.";
 
   test("[control:owner-message-sent] both owners get one direct message in the name of the admin, and the API answer has the same text", async () => {
     const { admin, first, second, ai } = await team("mcp");
     const response = await changeOwner(ai, admin, second);
     expect(record(await response.json()).ownerChange).toEqual({
-      accessEnded: true,
+      effect:
+        "The change ends each access of Codex that The member did not make: sign-ins, tokens, signing secrets, webhook addresses and event subscriptions. If Codex stops, The member must connect it again.",
       messages: [
         { recipientParticipantId: first.id, text: LOST, sent: true },
         { recipientParticipantId: second.id, text: GOT, sent: true },

@@ -45359,11 +45359,8 @@ export const REFERENCE = {
                       "ownerChange": {
                         "type": "object",
                         "properties": {
-                          "accessEnded": {
-                            "type": "boolean",
-                            "enum": [
-                              true
-                            ]
+                          "effect": {
+                            "type": "string"
                           },
                           "messages": {
                             "type": "array",
@@ -45392,7 +45389,7 @@ export const REFERENCE = {
                           }
                         },
                         "required": [
-                          "accessEnded",
+                          "effect",
                           "messages"
                         ],
                         "additionalProperties": false

@@ -415,7 +415,7 @@ export const parseAdminUpdateParticipantProfileResponse = parser(
       exact<
         NonNullable<Dto.AdminUpdateParticipantProfileResponseDto["ownerChange"]>
       >({
-        accessEnded: oneOf(true),
+        effect: string,
         messages: array(
           exact<
             NonNullable<

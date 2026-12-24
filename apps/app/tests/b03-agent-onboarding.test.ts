@@ -1774,6 +1774,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
           primaryProvider: "t3-code",
           profileRevision: 1,
         },
+        original: null,
         editing: null,
         self: false,
         asking: false,

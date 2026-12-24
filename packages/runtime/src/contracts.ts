@@ -4724,7 +4724,7 @@ export function encodeAdminUpdateParticipantProfile(
       ? {}
       : {
           ownerChange: {
-            accessEnded: true,
+            effect: snapshot.ownerChange.effect,
             messages: snapshot.ownerChange.messages.map(
               ({ recipientParticipantId, text, sent }) => ({
                 recipientParticipantId,

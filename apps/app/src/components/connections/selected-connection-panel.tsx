@@ -51,7 +51,7 @@ export function SelectedConnectionPanel({
   const canGiveAccess = access.kind === "permitted";
   const endedAccess = admin.loadingCredentials
     ? null
-    : describeEndedAccess(connection, admin.credentials);
+    : describeEndedAccess(connection, admin.credentials, Date.now());
   const presetSlug =
     connection.participantKind === "agent" && connection.status === "active"
       ? isAgentPresetSlug(connection.provider)

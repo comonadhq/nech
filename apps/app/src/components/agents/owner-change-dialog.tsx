@@ -38,13 +38,12 @@ export function OwnerChangeDialog({
         <AlertDialogTitle>
           Change the owner of {preview?.agentName}?
         </AlertDialogTitle>
-        <AlertDialogDescription>
-          This ends all present access of {preview?.agentName}: its sign-ins,
-          tokens, signing secrets and webhook address.{" "}
-          {preview?.nextOwnerName === null
-            ? "Nobody can connect it until it has an owner again."
-            : `Then ${preview?.nextOwnerName} must connect it again.`}
-        </AlertDialogDescription>
+        <AlertDialogDescription>{preview?.effect}</AlertDialogDescription>
+        {preview?.earlierOwnerIsGone ? (
+          <p className="mt-4 text-sm text-ink-secondary">
+            The earlier owner left the Workspace and gets no message.
+          </p>
+        ) : null}
         {preview !== null && preview.messages.length > 0 ? (
           <div className="mt-4 space-y-3 text-sm">
             <p className="font-medium text-ink">

@@ -1,7 +1,6 @@
 set lock_timeout = '5s';
 
 grant update (destination_url) on table public.connections to nech_billing_writer;
-drop function if exists private.lock_agent_access_in_tx(uuid);
 
 create or replace function private.record_agent_access_audit(
   p_workspace_id uuid,
@@ -172,7 +171,7 @@ begin
      and o.revoked_at is null
      and o.consumed_at is null
    order by o.code_hash
-     for update;
+     for no key update;
 
   perform pg_catalog.pg_advisory_xact_lock(9091, pg_catalog.hashtext(f.family_id::text))
     from (
@@ -190,7 +189,7 @@ begin
      and r.connection_id = any (v_connections)
      and r.revoked_at is null
    order by r.id
-     for update;
+     for no key update;
 
   perform 1
     from private.credentials k
@@ -198,7 +197,7 @@ begin
      and k.connection_id = any (v_connections)
      and k.revoked_at is null
    order by k.id
-     for update;
+     for no key update;
 
   perform 1
     from public.connections c
@@ -210,7 +209,7 @@ end;
 $$;
 
 create or replace function private.lock_agent_access_in_tx(p_agent_id uuid)
-returns table (owner_participant_id uuid)
+returns table (display_name text, owner_participant_id uuid, profile_revision integer)
 language plpgsql
 volatile
 security definer
@@ -219,18 +218,36 @@ as $$
 declare
   v_workspace_id uuid := private.current_workspace_id();
 begin
-  if private.current_principal_kind() is distinct from 'human' or not private.is_workspace_admin() then
+  if private.current_principal_kind() is distinct from 'human'
+     or not private.is_workspace_admin()
+     or not private.is_workspace_writable(v_workspace_id) then
     return;
   end if;
   perform private.lock_agent_access(v_workspace_id, p_agent_id);
   return query
-    select p.owner_participant_id
+    select p.display_name, p.owner_participant_id, p.profile_revision
       from public.participants p
      where p.workspace_id = v_workspace_id
        and p.id = p_agent_id
        and p.kind = 'agent'
        for no key update;
 end;
+$$;
+
+create or replace function private.lock_own_direct_message_in_tx(p_conversation_id uuid)
+returns void
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  select c.id
+    from public.conversations c
+   where c.workspace_id = private.current_workspace_id()
+     and c.id = p_conversation_id
+     and c.kind = 'dm'
+     and private.current_participant_id()::text = any (pg_catalog.string_to_array(c.dm_pair_key, ':'))
+     for no key update
 $$;
 
 create or replace function private.end_agent_access(
@@ -351,15 +368,15 @@ begin
           pg_catalog.jsonb_build_object('destinationHost', null, 'cleared', true, 'reason', p_reason));
     end case;
 
+    if v_access.access_kind in ('secret', 'address') then
+      update public.connections c
+         set revoke_reason = p_reason
+       where c.workspace_id = p_workspace_id
+         and c.id = v_access.connection_id;
+    end if;
     v_connections := pg_catalog.array_append(v_connections, v_access.connection_id);
     v_ended := v_ended + 1;
   end loop;
-
-  update public.connections c
-     set revoke_reason = p_reason
-   where c.workspace_id = p_workspace_id
-     and c.id = any (v_connections)
-     and c.revoked_at is null;
 
   if v_owner_id is null or p_end_unknown_maker then
     select coalesce(pg_catalog.array_agg(c.id), '{}')
@@ -405,6 +422,222 @@ begin
 end;
 $$;
 
+create or replace function private.prepare_mcp_event_subscription_in_tx(
+  p_id text,
+  p_owner_key text,
+  p_event_name text,
+  p_conversation_id uuid,
+  p_bound_scopes text[]
+)
+returns table (
+  outcome text,
+  resolved_payload_mode text,
+  existing_secret_sha256 text,
+  existing_secret_key_id text,
+  existing_secret_iv bytea,
+  existing_secret_ciphertext bytea,
+  existing_secret_auth_tag bytea
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_ws uuid := private.current_workspace_id();
+  v_actor uuid := private.current_participant_id();
+  v_kind text := private.current_principal_kind();
+  v_conn uuid := private.current_connection_id();
+  v_contact uuid := private.current_contact_id();
+  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_req_scope text;
+  v_payload_mode text := 'full';
+  v_conn_mode text;
+  v_active_count integer := 0;
+  v_existing private.mcp_event_subscriptions%rowtype;
+begin
+  if v_ws is null
+     or v_actor is null
+     or v_kind not in ('human', 'machine', 'external-contact')
+     or private.current_auth_mode() = 'adapter' then
+    return query select 'forbidden'::text, null::text, null::text, null::text, null::bytea, null::bytea, null::bytea;
+    return;
+  end if;
+
+  if v_kind = 'machine'
+     and not private.lock_active_credential(v_ws, private.current_credential_id()) then
+    return query select 'forbidden'::text, null::text, null::text, null::text, null::bytea, null::bytea, null::bytea;
+    return;
+  end if;
+
+  if not private.is_workspace_writable(v_ws) then
+    return query select 'workspace_read_only'::text, null::text, null::text, null::text, null::bytea, null::bytea, null::bytea;
+    return;
+  end if;
+
+  v_req_scope := case p_event_name
+    when 'message.mentioned' then 'messages:read'
+    when 'message.created' then 'messages:read'
+    when 'request.assigned' then 'requests:read'
+    when 'handoff.assigned' then 'handoffs:read'
+    else null
+  end;
+  if v_req_scope is null or p_bound_scopes is null or not (v_req_scope = any(p_bound_scopes)) then
+    return query select 'forbidden'::text, null::text, null::text, null::text, null::bytea, null::bytea, null::bytea;
+    return;
+  end if;
+
+  if not exists (
+    select 1
+      from public.participants p
+     where p.workspace_id = v_ws
+       and p.id = v_actor
+       and p.revoked_at is null
+  ) then
+    return query select 'forbidden'::text, null::text, null::text, null::text, null::bytea, null::bytea, null::bytea;
+    return;
+  end if;
+
+  if v_kind = 'machine' then
+    select c.delivery_payload_mode
+      into v_conn_mode
+      from public.connections c
+     where c.workspace_id = v_ws
+       and c.id = v_conn
+       and c.participant_id = v_actor
+       and c.status = 'active'
+       and c.revoked_at is null;
+    if not found then
+      return query select 'forbidden'::text, null::text, null::text, null::text, null::bytea, null::bytea, null::bytea;
+      return;
+    end if;
+    if v_conn_mode = 'pointer' then
+      v_payload_mode := 'pointer';
+    end if;
+  elsif v_kind = 'external-contact' then
+    if not exists (
+      select 1
+        from public.contacts ct
+       where ct.workspace_id = v_ws
+         and ct.id = v_contact
+         and ct.participant_id = v_actor
+         and ct.status = 'active'
+         and ct.revoked_at is null
+         and v_req_scope = any(ct.scopes)
+    ) then
+      return query select 'forbidden'::text, null::text, null::text, null::text, null::bytea, null::bytea, null::bytea;
+      return;
+    end if;
+    v_payload_mode := 'pointer';
+  end if;
+
+  if p_conversation_id is not null then
+    if not exists (
+      select 1
+        from public.conversation_members cm
+       where cm.workspace_id = v_ws
+         and cm.conversation_id = p_conversation_id
+         and cm.participant_id = v_actor
+         and cm.revoked_at is null
+    ) then
+      return query select 'conversation_unavailable'::text, null::text, null::text, null::text, null::bytea, null::bytea, null::bytea;
+      return;
+    end if;
+  end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(9250, pg_catalog.hashtext(v_ws::text || ':' || p_owner_key));
+
+  select count(*)::integer
+    into v_active_count
+    from private.mcp_event_subscriptions s
+   where s.workspace_id = v_ws
+     and s.owner_key = p_owner_key
+     and s.id <> p_id
+     and s.revoked_at is null
+     and s.expires_at > v_now;
+
+  if v_active_count >= 32 then
+    return query select 'cap_reached'::text, null::text, null::text, null::text, null::bytea, null::bytea, null::bytea;
+    return;
+  end if;
+
+  select *
+    into v_existing
+    from private.mcp_event_subscriptions s
+   where s.workspace_id = v_ws
+     and s.id = p_id
+     and s.owner_key = p_owner_key
+   for update;
+
+  if found then
+    return query select
+      'ok'::text,
+      v_payload_mode,
+      v_existing.secret_sha256,
+      v_existing.secret_key_id,
+      v_existing.secret_iv,
+      v_existing.secret_ciphertext,
+      v_existing.secret_auth_tag;
+    return;
+  end if;
+
+  return query select 'ok'::text, v_payload_mode, null::text, null::text, null::bytea, null::bytea, null::bytea;
+end;
+$$;
+
+create or replace function private.clear_ended_access_reason()
+returns trigger
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_table_name = 'connections' then
+    if new.destination_url is not null
+       and new.destination_url is distinct from old.destination_url
+       and new.revoke_reason in ('agent_owner_changed', 'made_by_different_person') then
+      new.revoke_reason := null;
+    end if;
+    return new;
+  end if;
+  update public.connections c
+     set revoke_reason = null
+   where c.workspace_id = new.workspace_id
+     and c.id = new.connection_id
+     and c.revoke_reason in ('agent_owner_changed', 'made_by_different_person');
+  return new;
+end;
+$$;
+
+create or replace function private.end_foreign_agent_access()
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_agent record;
+begin
+  for v_agent in
+    select p.workspace_id, p.id
+      from public.participants p
+     where p.kind = 'agent'
+       and p.revoked_at is null
+       and p.owner_participant_id is not null
+       and exists (
+         select 1
+           from private.list_agent_access(p.workspace_id, p.id) a
+          where a.made_by_participant_id <> p.owner_participant_id
+       )
+     order by p.workspace_id, p.id
+  loop
+    perform private.end_agent_access(v_agent.workspace_id, v_agent.id, null, 'made_by_different_person', false);
+  end loop;
+end;
+$$;
+
 create or replace function private.record_owner_message_not_sent_in_tx(
   p_agent_id uuid,
   p_recipient_id uuid,
@@ -431,7 +664,7 @@ begin
 end;
 $$;
 
-grant create on schema private to nech_audit_writer, nech_compliance_writer, nech_mcp_events_writer, nech_billing_writer;
+grant create on schema private to nech_audit_writer, nech_compliance_writer, nech_mcp_events_writer, nech_billing_writer, nech_message_writer;
 alter function private.record_agent_access_audit(uuid, uuid, text, text, uuid, jsonb) owner to nech_audit_writer;
 alter function private.connection_address_maker(uuid, uuid, text) owner to nech_compliance_writer;
 alter function private.end_connection_subscriptions(uuid, uuid[], text) owner to nech_mcp_events_writer;
@@ -441,7 +674,10 @@ alter function private.lock_agent_access_in_tx(uuid) owner to nech_billing_write
 alter function private.end_agent_access(uuid, uuid, uuid, text, boolean) owner to nech_billing_writer;
 alter function private.end_access_after_owner_change() owner to nech_billing_writer;
 alter function private.record_owner_message_not_sent_in_tx(uuid, uuid, text) owner to nech_billing_writer;
-revoke create on schema private from nech_audit_writer, nech_compliance_writer, nech_mcp_events_writer, nech_billing_writer;
+alter function private.lock_own_direct_message_in_tx(uuid) owner to nech_message_writer;
+alter function private.end_foreign_agent_access() owner to nech_billing_writer;
+alter function private.clear_ended_access_reason() owner to nech_billing_writer;
+revoke create on schema private from nech_audit_writer, nech_compliance_writer, nech_mcp_events_writer, nech_billing_writer, nech_message_writer;
 
 revoke all on function private.record_agent_access_audit(uuid, uuid, text, text, uuid, jsonb) from public, anon, authenticated, service_role;
 revoke all on function private.connection_address_maker(uuid, uuid, text) from public, anon, authenticated, service_role;
@@ -452,37 +688,35 @@ revoke all on function private.lock_agent_access_in_tx(uuid) from public, anon, 
 revoke all on function private.end_agent_access(uuid, uuid, uuid, text, boolean) from public, anon, authenticated, service_role;
 revoke all on function private.end_access_after_owner_change() from public, anon, authenticated, service_role;
 revoke all on function private.record_owner_message_not_sent_in_tx(uuid, uuid, text) from public, anon, authenticated, service_role;
+revoke all on function private.lock_own_direct_message_in_tx(uuid) from public, anon, authenticated, service_role;
+revoke all on function private.end_foreign_agent_access() from public, anon, authenticated, service_role;
+revoke all on function private.clear_ended_access_reason() from public, anon, authenticated, service_role;
 grant execute on function private.record_agent_access_audit(uuid, uuid, text, text, uuid, jsonb) to nech_billing_writer;
 grant execute on function private.connection_address_maker(uuid, uuid, text) to nech_billing_writer;
 grant execute on function private.end_connection_subscriptions(uuid, uuid[], text) to nech_billing_writer;
 grant execute on function private.lock_agent_access_in_tx(uuid) to nech_tenant;
+grant execute on function private.lock_own_direct_message_in_tx(uuid) to nech_tenant;
+grant execute on function private.lock_active_credential(uuid, uuid) to nech_mcp_events_writer;
+grant execute on function private.current_credential_id() to nech_mcp_events_writer;
 grant execute on function private.record_owner_message_not_sent_in_tx(uuid, uuid, text) to nech_tenant;
+
+create or replace trigger connections_clear_ended_access
+  before update of destination_url on public.connections
+  for each row
+  execute function private.clear_ended_access_reason();
+
+create or replace trigger connection_secrets_clear_ended_access
+  after insert on private.connection_secrets
+  for each row
+  execute function private.clear_ended_access_reason();
+
+select private.end_foreign_agent_access();
 
 create or replace trigger participants_withdraw_access
   after update of owner_participant_id on public.participants
   for each row
   execute function private.end_access_after_owner_change();
 
-do $$
-declare
-  v_agent record;
-begin
-  for v_agent in
-    select p.workspace_id, p.id
-      from public.participants p
-     where p.kind = 'agent'
-       and p.revoked_at is null
-       and p.owner_participant_id is not null
-       and exists (
-         select 1
-           from private.list_agent_access(p.workspace_id, p.id) a
-          where a.made_by_participant_id <> p.owner_participant_id
-       )
-     order by p.workspace_id, p.id
-  loop
-    perform private.end_agent_access(v_agent.workspace_id, v_agent.id, null, 'made_by_different_person', false);
-  end loop;
-end;
-$$;
+select private.end_foreign_agent_access();
 
 reset lock_timeout;

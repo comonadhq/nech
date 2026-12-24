@@ -407,7 +407,7 @@ export const AdminUpdateParticipantProfileResponseSchema = Schema.Struct({
   participant: ParticipantProfileSchema,
   ownerChange: Schema.optionalKey(
     Schema.Struct({
-      accessEnded: Schema.Literal(true),
+      effect: Schema.String,
       messages: Schema.Array(
         Schema.Struct({
           recipientParticipantId: UuidStringSchema,
@@ -531,7 +531,10 @@ export interface OwnerMessageSnapshot {
 }
 
 export interface AdminUpdatedParticipantSnapshot extends ParticipantProfileSnapshot {
-  readonly ownerChange?: { readonly messages: readonly OwnerMessageSnapshot[] };
+  readonly ownerChange?: {
+    readonly effect: string;
+    readonly messages: readonly OwnerMessageSnapshot[];
+  };
 }
 
 export interface SelfProfileSnapshot {

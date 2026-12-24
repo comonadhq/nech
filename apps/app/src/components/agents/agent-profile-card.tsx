@@ -21,6 +21,7 @@ import { OwnerChangeDialog } from "./owner-change-dialog";
 export function AgentProfileCard({
   view,
   profile,
+  original,
   editing,
   self,
   asking,
@@ -40,6 +41,7 @@ export function AgentProfileCard({
 }: {
   readonly view: WorkspaceShellView;
   readonly profile: ParticipantProfileDto | undefined;
+  readonly original: ParticipantProfileDto | null;
   readonly editing: ParticipantProfileDto | null;
   readonly self: boolean;
   readonly asking: boolean;
@@ -64,12 +66,13 @@ export function AgentProfileCard({
   const humanOwners = view.participants.filter(
     (participant) => participant.kind === "human",
   );
-  const [confirming, setConfirming] = React.useState(false);
+  const [confirming, setConfirming] =
+    React.useState<ParticipantProfileDto | null>(null);
   const ownerChange =
-    profile !== undefined && editing !== null
+    original !== null && editing !== null
       ? previewOwnerChange({
           viewer: view.viewer,
-          profile,
+          profile: original,
           nextOwnerId: editing.ownerParticipantId,
           people: view.participants,
         })
@@ -183,17 +186,17 @@ export function AgentProfileCard({
                 disabled={writeBusy}
                 onClick={() => {
                   if (ownerChange === null) void onSave();
-                  else setConfirming(true);
+                  else setConfirming(editing);
                 }}
               >
                 Save profile
               </Button>{" "}
               <OwnerChangeDialog
-                preview={confirming ? ownerChange : null}
+                preview={confirming === editing ? ownerChange : null}
                 busy={writeBusy}
-                onCancel={() => setConfirming(false)}
+                onCancel={() => setConfirming(null)}
                 onConfirm={() => {
-                  setConfirming(false);
+                  setConfirming(null);
                   void onSave();
                 }}
               />

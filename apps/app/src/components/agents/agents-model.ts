@@ -69,7 +69,8 @@ export function formatAgentOwnerLabel(
 
 export interface OwnerChangePreview {
   readonly agentName: string;
-  readonly nextOwnerName: string | null;
+  readonly effect: string;
+  readonly earlierOwnerIsGone: boolean;
   readonly messages: readonly {
     readonly recipientName: string;
     readonly text: string;
@@ -90,24 +91,22 @@ export function previewOwnerChange({
   if (profile.kind !== "agent" || nextOwnerId === profile.ownerParticipantId) {
     return null;
   }
-  const person = (participantId: string | null): OwnerChangePerson | null =>
-    participantId === null
-      ? null
-      : {
-          participantId,
-          displayName: personName(participantId, people),
-        };
-  const nextOwner = person(nextOwnerId);
+  const person = (id: string | null) =>
+    people.find(({ participantId }) => participantId === id) ?? null;
+  const previousOwner = person(profile.ownerParticipantId);
+  const { effect, messages } = describeOwnerChange({
+    agentName: profile.displayName,
+    changedBy: viewer,
+    previousOwner,
+    nextOwner: person(nextOwnerId),
+  });
   return {
     agentName: profile.displayName,
-    nextOwnerName: nextOwner?.displayName ?? null,
-    messages: describeOwnerChange({
-      agentName: profile.displayName,
-      changedBy: viewer,
-      previousOwner: person(profile.ownerParticipantId),
-      nextOwner,
-    }).map(({ recipientParticipantId, text }) => ({
-      recipientName: personName(recipientParticipantId, people),
+    effect,
+    earlierOwnerIsGone:
+      profile.ownerParticipantId !== null && previousOwner === null,
+    messages: messages.map(({ recipientParticipantId, text }) => ({
+      recipientName: person(recipientParticipantId)?.displayName ?? "",
       text: toPlainMessagePreview({
         blocks: [{ type: "text", text }],
         maxCodePoints: 4000,
@@ -116,21 +115,22 @@ export function previewOwnerChange({
   };
 }
 
+export interface UnsentOwnerMessages {
+  readonly agentName: string;
+  readonly recipientIds: readonly string[];
+}
+
 export function describeUnsentOwnerMessages(
-  recipientIds: readonly string[],
+  { agentName, recipientIds }: UnsentOwnerMessages,
   people: readonly OwnerChangePerson[],
 ): string {
   if (recipientIds.length === 0) return "";
-  const names = recipientIds.map((id) => personName(id, people)).join(" and ");
-  return `The owner changed, but Nech did not send the message to ${names}. Tell them yourself.`;
-}
-
-function personName(
-  participantId: string,
-  people: readonly OwnerChangePerson[],
-): string {
-  return (
-    people.find((person) => person.participantId === participantId)
-      ?.displayName ?? "a different person"
-  );
+  const names = recipientIds
+    .map(
+      (id) =>
+        people.find(({ participantId }) => participantId === id)?.displayName ??
+        "the earlier owner, who left the Workspace",
+    )
+    .join(" and ");
+  return `The owner of ${agentName} changed, but Nech did not send the message to ${names}. Tell them yourself.`;
 }

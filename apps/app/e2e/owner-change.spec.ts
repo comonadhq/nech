@@ -9,7 +9,7 @@ import {
 } from "./support/harness";
 
 const TO_BOB =
-  "Nech sends this message for Alice Owner, who changed the owner of your AI Alpha Bot. The new owner is Alice Owner. All access of Alpha Bot ended, also the access that you made. The new owner can read the Conversations of Alpha Bot, also the Messages from before this change.";
+  "Nech sends this message for Alice Owner, who changed the owner of your AI Alpha Bot. The new owner is Alice Owner. The access of Alpha Bot that you made ended. The new owner can read the Conversations of Alpha Bot, also the Messages from before this change.";
 
 async function giveBotToBob(board: Board) {
   await board.sql`
@@ -40,7 +40,7 @@ test("[control:owner-change-journey] an owner of the Workspace reads the message
   await selectAliceAsOwner(board, page);
   const dialog = page.getByTestId("owner-change-dialog");
   await expect(dialog).toContainText(
-    "This ends all present access of Alpha Bot",
+    "The change ends each access of Alpha Bot that you did not make",
   );
   await expect(dialog.getByRole("figure")).toHaveText([
     `To Bob Member${TO_BOB}`,
@@ -77,7 +77,7 @@ test("[control:owner-change-journey] an owner of the Workspace reads the message
   await page.getByRole("button", { name: /^Alpha Bot/ }).click();
   const note = page.getByTestId("connection-ended-note");
   await expect(note).toHaveText(
-    "All access of this AI ended when its owner changed. The owner must connect it again.",
+    "The access of this AI ended when its owner changed. The owner must connect it again.",
   );
   await page.getByRole("button", { name: "Issue PAT credential" }).click();
   await page.getByRole("button", { name: "Done" }).click();
@@ -98,7 +98,7 @@ test("[control:owner-change-unsent] the page says when a message did not go out,
   await selectAliceAsOwner(board, page);
   await page.getByRole("button", { name: "Change owner" }).click();
   await expect(page.getByTestId("owner-message-notice")).toHaveText(
-    "The owner changed, but Nech did not send the message to Bob Member. Tell them yourself.",
+    "The owner of Alpha Bot changed, but Nech did not send the message to Bob Member. Tell them yourself.",
   );
   await expect(page.getByText("Owner · Alice Owner (@alice)")).toBeVisible();
 });

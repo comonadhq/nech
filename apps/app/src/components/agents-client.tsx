@@ -197,15 +197,20 @@ export function AgentsClient({
         <AgentProfileCard
           view={view}
           profile={data.profile}
+          original={data.original}
           editing={data.editing}
           self={data.self}
           asking={data.asking}
           profileError={data.profileError}
           writeError={data.writeError}
-          writeNotice={describeUnsentOwnerMessages(
-            data.unsentOwnerMessages,
-            view.participants,
-          )}
+          writeNotice={
+            data.unsentOwnerMessages === null
+              ? ""
+              : describeUnsentOwnerMessages(
+                  data.unsentOwnerMessages,
+                  view.participants,
+                )
+          }
           writeBusy={data.writeBusy}
           onStartEdit={data.startEdit}
           onChangeEditing={data.setEditing}

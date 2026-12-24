@@ -1,12 +1,17 @@
 import {
   parseIdempotencyKey,
   parseParticipantId,
+  type ConversationId,
   type ParticipantId,
   type ParticipantPrincipal,
   type Result,
   type OutboxId,
 } from "@nech/auth";
-import { describeOwnerChange, type OwnerChangePerson } from "@nech/contracts";
+import {
+  describeOwnerChange,
+  type OwnerChangeMessage,
+  type OwnerChangePerson,
+} from "@nech/contracts";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DbFailure } from "./billing";
 import { createDirectMessageInTx } from "./conversations";
@@ -19,7 +24,7 @@ import {
   type ParticipantMutationFailure,
   type ParticipantProfileRecord,
 } from "./participants";
-import { isRecord, type RlsTx } from "./rls";
+import { isRecord, type RlsTx, type StorageFailure } from "./rls";
 import { participants } from "./schema/workspaces";
 
 export interface OwnerMessageRecord {
@@ -30,7 +35,10 @@ export interface OwnerMessageRecord {
 }
 
 export interface AdminUpdatedParticipantRecord extends ParticipantProfileRecord {
-  readonly ownerChange?: { readonly messages: readonly OwnerMessageRecord[] };
+  readonly ownerChange?: {
+    readonly effect: string;
+    readonly messages: readonly OwnerMessageRecord[];
+  };
 }
 
 type MessageFailure = Extract<
@@ -45,15 +53,21 @@ class MessageRefused extends Error {
   }
 }
 
-async function lockAgentOwnerInTx(tx: RlsTx, agentId: ParticipantId) {
+async function lockAgentInTx(tx: RlsTx, agentId: ParticipantId) {
   const [row] = await tx.execute(
-    sql`select owner_participant_id from private.lock_agent_access_in_tx(${agentId}::uuid)`,
+    sql`select display_name, owner_participant_id, profile_revision from private.lock_agent_access_in_tx(${agentId}::uuid)`,
   );
   if (!isRecord(row)) return null;
-  if (typeof row.owner_participant_id !== "string") return { id: null };
+  const { display_name: name, profile_revision: revision } = row;
+  if (typeof name !== "string" || typeof revision !== "number") {
+    throw new Error("corrupt lock_agent_access_in_tx response");
+  }
+  if (typeof row.owner_participant_id !== "string") {
+    return { name, revision, ownerId: null };
+  }
   const owner = parseParticipantId(row.owner_participant_id);
   if (!owner.ok) throw new Error(owner.error);
-  return { id: owner.value };
+  return { name, revision, ownerId: owner.value };
 }
 
 async function readPeopleInTx(
@@ -83,33 +97,15 @@ async function readPeopleInTx(
   };
 }
 
-async function sendOwnerMessageInTx(
+async function attemptInTx<T>(
   tx: RlsTx,
-  principal: ParticipantPrincipal,
-  recipient: ParticipantId,
-  text: string,
-  key: string,
-): Promise<Result<OutboxId | null, MessageFailure>> {
-  const idempotencyKey = parseIdempotencyKey(key);
-  if (!idempotencyKey.ok) {
-    return {
-      ok: false,
-      error: { _tag: "StorageUnavailable", reason: idempotencyKey.error },
-    };
-  }
+  run: (savepoint: RlsTx) => Promise<Result<T, MessageFailure>>,
+): Promise<Result<T, MessageFailure>> {
   try {
     return await tx.transaction(async (savepoint) => {
-      const conversation = await createDirectMessageInTx(savepoint, principal, {
-        participantIds: [recipient],
-      });
-      if (!conversation.ok) throw new MessageRefused(conversation.error);
-      const posted = await appendMessageInTx(savepoint, principal, {
-        conversationId: conversation.value.conversationId,
-        idempotencyKey: idempotencyKey.value,
-        blocks: [{ type: "text", text }],
-      });
-      if (!posted.ok) throw new MessageRefused(posted.error);
-      return { ok: true, value: posted.value.outboxId ?? null };
+      const result = await run(savepoint);
+      if (!result.ok) throw new MessageRefused(result.error);
+      return result;
     });
   } catch (error) {
     return {
@@ -122,6 +118,81 @@ async function sendOwnerMessageInTx(
   }
 }
 
+function openDirectMessageInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  recipient: ParticipantId,
+): Promise<Result<ConversationId, MessageFailure>> {
+  return attemptInTx(tx, async (savepoint) => {
+    const opened = await createDirectMessageInTx(savepoint, principal, {
+      participantIds: [recipient],
+    });
+    if (!opened.ok) return opened;
+    const { conversationId } = opened.value;
+    await savepoint.execute(
+      sql`select private.lock_own_direct_message_in_tx(${conversationId}::uuid)`,
+    );
+    return { ok: true, value: conversationId };
+  });
+}
+
+async function sendOwnerMessagesInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  agentId: ParticipantId,
+  revision: number,
+  messages: readonly OwnerChangeMessage<ParticipantId>[],
+): Promise<Result<readonly OwnerMessageRecord[], StorageFailure>> {
+  const opened = new Map<
+    ParticipantId,
+    Result<ConversationId, MessageFailure>
+  >();
+  for (const recipient of messages
+    .map(({ recipientParticipantId }) => recipientParticipantId)
+    .sort()) {
+    opened.set(
+      recipient,
+      await openDirectMessageInTx(tx, principal, recipient),
+    );
+  }
+
+  const records: OwnerMessageRecord[] = [];
+  for (const { recipientParticipantId, text } of messages) {
+    const key = parseIdempotencyKey(
+      `owner-change:${agentId}:${revision}:${recipientParticipantId}`,
+    );
+    if (!key.ok) throw new Error(key.error);
+    const conversation = opened.get(recipientParticipantId);
+    if (conversation === undefined) throw new Error("conversation not opened");
+    const sent = conversation.ok
+      ? await attemptInTx(tx, (savepoint) =>
+          appendMessageInTx(savepoint, principal, {
+            conversationId: conversation.value,
+            idempotencyKey: key.value,
+            blocks: [{ type: "text", text }],
+          }),
+        )
+      : conversation;
+    if (sent.ok) {
+      records.push({
+        recipientParticipantId,
+        text,
+        sent: true,
+        outboxId: sent.value.outboxId ?? null,
+      });
+      continue;
+    }
+    if (sent.error._tag === "StorageUnavailable") {
+      return { ok: false, error: sent.error };
+    }
+    await tx.execute(
+      sql`select private.record_owner_message_not_sent_in_tx(${agentId}::uuid, ${recipientParticipantId}::uuid, ${sent.error._tag}::text)`,
+    );
+    records.push({ recipientParticipantId, text, sent: false, outboxId: null });
+  }
+  return { ok: true, value: records };
+}
+
 export async function adminUpdateParticipantInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
@@ -132,56 +203,51 @@ export async function adminUpdateParticipantInTx(
   if (principal.kind !== "human" || input.setOwnerParticipantId !== true) {
     return adminUpdateParticipantProfileInTx(tx, principal, input);
   }
+  const nextOwnerId = input.ownerParticipantId ?? null;
   try {
     await applyParticipantTxTimeouts(tx);
-    const before = await lockAgentOwnerInTx(tx, input.participantId);
+    const agent = await lockAgentInTx(tx, input.participantId);
+    if (agent === null || agent.ownerId === nextOwnerId) {
+      return adminUpdateParticipantProfileInTx(tx, principal, input);
+    }
+    const person = await readPeopleInTx(tx, principal, [
+      principal.participantId,
+      agent.ownerId,
+      nextOwnerId,
+    ]);
+    const changedBy = person(principal.participantId);
+    const nextOwner = person(nextOwnerId);
+    if (changedBy === null || (nextOwnerId !== null && nextOwner === null)) {
+      return adminUpdateParticipantProfileInTx(tx, principal, input);
+    }
+    const { effect, messages } = describeOwnerChange({
+      agentName: agent.name,
+      changedBy,
+      previousOwner: person(agent.ownerId),
+      nextOwner,
+    });
+    const sent = await sendOwnerMessagesInTx(
+      tx,
+      principal,
+      input.participantId,
+      agent.revision,
+      messages,
+    );
+    if (!sent.ok) return sent;
     const updated = await adminUpdateParticipantProfileInTx(
       tx,
       principal,
       input,
     );
-    if (!updated.ok) return updated;
-    const profile = updated.value;
-    if (before === null || before.id === profile.ownerParticipantId) {
-      return updated;
-    }
-    const person = await readPeopleInTx(tx, principal, [
-      principal.participantId,
-      before.id,
-      profile.ownerParticipantId,
-    ]);
-    const changedBy = person(principal.participantId);
-    if (changedBy === null) throw new Error("the caller is not readable");
-
-    const messages: OwnerMessageRecord[] = [];
-    for (const message of describeOwnerChange({
-      agentName: profile.displayName,
-      changedBy,
-      previousOwner: person(before.id),
-      nextOwner: person(profile.ownerParticipantId),
-    })) {
-      const sent = await sendOwnerMessageInTx(
-        tx,
-        principal,
-        message.recipientParticipantId,
-        message.text,
-        `owner-change:${profile.participantId}:${profile.profileRevision}:${message.recipientParticipantId}`,
-      );
-      if (!sent.ok) {
-        if (sent.error._tag === "StorageUnavailable") {
-          return { ok: false, error: sent.error };
+    return updated.ok
+      ? {
+          ok: true,
+          value: {
+            ...updated.value,
+            ownerChange: { effect, messages: sent.value },
+          },
         }
-        await tx.execute(
-          sql`select private.record_owner_message_not_sent_in_tx(${profile.participantId}::uuid, ${message.recipientParticipantId}::uuid, ${sent.error._tag}::text)`,
-        );
-      }
-      messages.push({
-        ...message,
-        sent: sent.ok,
-        outboxId: sent.ok ? sent.value : null,
-      });
-    }
-    return { ok: true, value: { ...profile, ownerChange: { messages } } };
+      : updated;
   } catch (error) {
     return { ok: false, error: mapPgErrorToStorageFailure(error) };
   }

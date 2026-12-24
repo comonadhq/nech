@@ -158,3 +158,36 @@ test(
     }),
   60_000,
 );
+
+test(
+  "[control:foreign-access-migration-order] a client that changes its own profile passes while the migration waits for its access",
+  () =>
+    withMigrationDatabase(async (db, name, files, apply) => {
+      for (const file of files.filter((candidate) => candidate < MIGRATION)) {
+        await apply(file);
+      }
+      const old = await oldRows(db);
+      const agent = await old.ai(old.owner);
+      const token = await old.token(agent, old.other);
+      const client = postgres(databaseUrl(ADMIN_URL, name), { max: 1 });
+      try {
+        const { pending } = await client.begin(async (tx) => {
+          await tx`select 1 from private.credentials where id = ${token} for share`;
+          const migration = apply(MIGRATION);
+          for (let waits = false; !waits;) {
+            const [row] =
+              await tx`select exists (select 1 from pg_stat_activity a where pg_backend_pid() = any (pg_blocking_pids(a.pid))) as waits`;
+            waits = row?.waits === true;
+          }
+          await tx`update public.participants set description = 'Writes the reports' where id = ${agent.participant}`;
+          return { pending: migration };
+        });
+        await pending;
+      } finally {
+        await client.end();
+      }
+      expect(await old.live()).toEqual(new Set());
+      expect(await old.events()).toEqual(["credential.revoked"]);
+    }),
+  60_000,
+);

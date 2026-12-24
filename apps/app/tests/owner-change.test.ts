@@ -49,23 +49,41 @@ test("[control:owner-change-preview] the preview names the receivers and shows t
 
   expect(preview(CODEX, BOB.participantId)).toBeNull();
   expect(preview({ ...CODEX, kind: "service" }, CARA.participantId)).toBeNull();
+  const toCara = {
+    recipientName: "Cara",
+    text: "Nech sends this message for Alice Admin, who made you the owner of the AI Codex_1. You can read the Conversations of Codex_1, also the Messages from before this change. Each access of Codex_1 that you did not make ended. If Codex_1 stopped, open Connections and connect it again.",
+  };
+  const effect =
+    "The change ends each access of Codex_1 that Cara did not make: sign-ins, tokens, signing secrets, webhook addresses and event subscriptions. If Codex_1 stops, Cara must connect it again.";
   expect(preview(CODEX, CARA.participantId)).toEqual({
     agentName: "Codex_1",
-    nextOwnerName: "Cara",
+    effect,
+    earlierOwnerIsGone: false,
     messages: [
       {
         recipientName: "Bob",
-        text: "Nech sends this message for Alice Admin, who changed the owner of your AI Codex_1. The new owner is Cara. All access of Codex_1 ended, also the access that you made. The new owner can read the Conversations of Codex_1, also the Messages from before this change.",
+        text: "Nech sends this message for Alice Admin, who changed the owner of your AI Codex_1. The new owner is Cara. The access of Codex_1 that you made ended. The new owner can read the Conversations of Codex_1, also the Messages from before this change.",
       },
-      {
-        recipientName: "Cara",
-        text: "Nech sends this message for Alice Admin, who made you the owner of the AI Codex_1. You can read the Conversations of Codex_1, also the Messages from before this change. All access from before ended. To use Codex_1, open Connections and connect it again.",
-      },
+      toCara,
     ],
   });
   expect(
+    preview(
+      {
+        ...CODEX,
+        ownerParticipantId: "99999999-9999-4999-8999-999999999999",
+      },
+      CARA.participantId,
+    ),
+  ).toEqual({
+    agentName: "Codex_1",
+    effect,
+    earlierOwnerIsGone: true,
+    messages: [toCara],
+  });
+  expect(
     preview({ ...CODEX, ownerParticipantId: ALICE.participantId }, null),
-  ).toEqual({ agentName: "Codex_1", nextOwnerName: null, messages: [] });
+  ).toMatchObject({ earlierOwnerIsGone: false, messages: [] });
 });
 
 async function save(ownerChange: unknown) {
@@ -123,22 +141,27 @@ test("[control:owner-change-old-tab] an open page of the last release still read
   });
   const saved = { status: 200, body: { participant: CODEX } };
   expect(await save(undefined)).toEqual(saved);
-  expect(await save({ accessEnded: true, messages: [message(true)] })).toEqual(
+  expect(await save({ effect: "effect", messages: [message(true)] })).toEqual(
     saved,
   );
   expect(
     await save({
-      accessEnded: true,
+      effect: "effect",
       messages: [message(true), message(false)],
     }),
   ).toEqual({
     status: 200,
     body: { participant: CODEX, unsentOwnerMessages: [BOB.participantId] },
   });
-  expect(describeUnsentOwnerMessages([BOB.participantId], people)).toBe(
-    "The owner changed, but Nech did not send the message to Bob. Tell them yourself.",
+  const unsent = (...recipientIds: string[]) =>
+    describeUnsentOwnerMessages({ agentName: "Codex_1", recipientIds }, people);
+  expect(unsent(BOB.participantId)).toBe(
+    "The owner of Codex_1 changed, but Nech did not send the message to Bob. Tell them yourself.",
   );
-  expect(describeUnsentOwnerMessages([], people)).toBe("");
+  expect(unsent("99999999-9999-4999-8999-999999999999")).toBe(
+    "The owner of Codex_1 changed, but Nech did not send the message to the earlier owner, who left the Workspace. Tell them yourself.",
+  );
+  expect(unsent()).toBe("");
 });
 
 const CONNECTION: ConnectionSummaryDto = {
@@ -157,7 +180,7 @@ const CONNECTION: ConnectionSummaryDto = {
   createdAt: "2026-12-24T10:00:00.000Z",
   updatedAt: "2026-12-24T10:00:00.000Z",
   revokedAt: null,
-  revokeReason: "agent_owner_changed",
+  revokeReason: null,
 };
 const ENDED: CredentialSummaryDto = {
   credentialId: "77777777-7777-4777-8777-777777777777",
@@ -174,46 +197,53 @@ const ENDED: CredentialSummaryDto = {
   rotatedAt: null,
   rotatedFromCredentialId: null,
 };
-const NEW: CredentialSummaryDto = {
-  ...ENDED,
-  credentialId: "88888888-8888-4888-8888-888888888888",
-  createdAt: "2026-12-24T12:00:00.000Z",
-  revokedAt: null,
-  revokeReason: null,
-};
-
 test("[control:access-ended-note] the page says why an AI stopped until its owner connects it again", () => {
+  const now = Date.parse("2026-12-24T13:00:00.000Z");
+  const note = (
+    connection: Partial<ConnectionSummaryDto>,
+    ...credentials: Partial<CredentialSummaryDto>[]
+  ) =>
+    describeEndedAccess(
+      { ...CONNECTION, ...connection },
+      credentials.map((credential) => ({ ...ENDED, ...credential })),
+      now,
+    );
   const changed =
-    "All access of this AI ended when its owner changed. The owner must connect it again.";
+    "The access of this AI ended when its owner changed. The owner must connect it again.";
   const foreign =
     "An access of this AI ended, because a different person made it. Only the owner of an AI can give it access. If the AI stopped, the owner must connect it again.";
-  expect(describeEndedAccess(CONNECTION, [ENDED])).toBe(changed);
-  expect(
-    describeEndedAccess(
-      { ...CONNECTION, revokeReason: "made_by_different_person" },
-      [{ ...ENDED, revokeReason: "made_by_different_person" }],
-    ),
-  ).toBe(foreign);
-  expect(describeEndedAccess(CONNECTION, [NEW, ENDED])).toBeNull();
-  expect(describeEndedAccess(CONNECTION, [])).toBeNull();
-  expect(
-    describeEndedAccess({ ...CONNECTION, revokeReason: null }, [ENDED]),
-  ).toBeNull();
-  expect(
-    describeEndedAccess({ ...CONNECTION, status: "revoked" }, [ENDED]),
-  ).toBeNull();
+  const live = { revokedAt: null, revokeReason: null };
+  const made = { createdAt: "2026-12-24T12:00:00.000Z" };
+  const byHand = { ...made, revokeReason: "leaked" };
 
-  const webhook = { ...CONNECTION, transport: "webhook" } as const;
-  expect(describeEndedAccess(webhook, [])).toBe(changed);
-  expect(describeEndedAccess(webhook, [NEW])).toBe(changed);
-  expect(
-    describeEndedAccess(
-      {
-        ...webhook,
-        destinationUrl: "https://hooks.partner-company.com/in",
-        activeOutboundSecretCount: 1,
-      },
-      [NEW],
-    ),
-  ).toBeNull();
+  expect(note({}, {})).toBe(changed);
+  expect(note({}, { revokeReason: "made_by_different_person" })).toBe(foreign);
+  expect(note({})).toBeNull();
+  expect(note({ status: "revoked" }, {})).toBeNull();
+
+  const older = { createdAt: "2026-12-24T09:00:00.000Z" };
+  const newerButDead = {
+    createdAt: "2026-12-24T10:30:00.000Z",
+    revokedAt: "2026-12-24T10:40:00.000Z",
+    revokeReason: null,
+  };
+  const newerButExpired = {
+    ...live,
+    createdAt: "2026-12-24T10:30:00.000Z",
+    expiresAt: "2026-12-24T10:45:00.000Z",
+  };
+  expect(note({}, newerButDead, older)).toBe(changed);
+  expect(note({}, newerButExpired, older)).toBe(changed);
+
+  expect(note({}, { ...live, ...made }, {})).toBeNull();
+  expect(note({}, byHand, {})).toBeNull();
+  expect(note({}, { ...live, ...older }, {})).toBeNull();
+
+  const webhook = {
+    transport: "webhook",
+    revokeReason: "agent_owner_changed",
+  } as const;
+  expect(note(webhook)).toBe(changed);
+  expect(note(webhook, { ...live, ...made })).toBe(changed);
+  expect(note({ ...webhook, revokeReason: null }, live)).toBeNull();
 });

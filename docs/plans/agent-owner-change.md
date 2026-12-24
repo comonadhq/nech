@@ -41,7 +41,8 @@ Done when. A change of the owner ends 5 kinds of access (0 today) and sends a Me
 | D4 | goal | Send a direct Message in the name of the person who makes the change | A Message from Nech, which is not a Participant | two-way | user R1 | ADR 0048 D4 |
 | D5 | rule | A Message that cannot go out does not stop the change, and an Audit Event records it | Stop the change | two-way | user R1 | ADR 0048 D5 |
 | D6 | tech | One function in `@nech/contracts` makes the text for the Message, the dialog and the API answer | A text in each place | two-way | delegated | ADR 0048 D4 |
-| D7 | tech | Store the reason in `connections.revoke_reason`, which the API already gives to the page | A new field, which the web app of the last release refuses | two-way | delegated | ADR 0048 D1 |
+| D7 | tech | Store the reason in `revoke_reason` of the token and the Connection, which the API already gives to the page | A new field, which the web app of the last release refuses | two-way | delegated | ADR 0048 D1 |
+| D8 | tech | Send the Messages before the update of the agent, in one transaction | Send them after it, which deadlocks with a Message in a Conversation of the agent | two-way | delegated | ADR 0048 D2 |
 
 ## Domain and effects
 
@@ -54,6 +55,7 @@ inv  AOC3 AgentOwnerChange: each person in the change except the one who makes i
 inv  AOC4 AgentOwnerChange: a Message that cannot go out leaves a record and does not stop the change
 inv  AOC5 AgentOwnerChange: an error of the database changes nothing
 law  L1 AOC1 a refresh at the same moment leaves no access   check: prop owner-change-refresh-race
+law  L6 AOC1 a subscribe call at the same moment leaves no subscription   check: prop owner-change-late-subscribe
 law  L2 AOC2 the kept access is equal before and after the migration   check: prop foreign-access-migration
 law  L3 AOC3 each case of the change gives the exact receivers and texts   check: prop owner-message-texts
 law  L4 AOC4 each refused Message gives one Audit Event   check: prop owner-message-not-permitted
@@ -73,7 +75,7 @@ Exit.
 - `[criterion:OWNER-ONCE-01]` Given access from a different person, when the migration runs 2 times, then the first run ends it and the second changes nothing.
 - `[criterion:OWNER-TELLS-01]` Given a change of the owner, when it is saved, then each other person in it gets 1 direct Message with the exact text.
 - `[criterion:OWNER-GOES-ON-01]` Given a Message that cannot go out, when the owner changes, then the change is saved and 1 Audit Event records the missing Message.
-- `[criterion:OWNER-PAGES-01]` Given an admin, when they select a new owner, then the dialog shows the receivers and the texts before the change.
+- `[criterion:OWNER-PAGES-01]` Given an admin, when they select a new owner, then the dialog shows the effect, the receivers and the texts before the change.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 Baseline. A change of the owner ends 0 kinds of access and sends 0 Messages.
 
@@ -92,7 +94,7 @@ Independent reviewers read the final diff. One of them looks only for an Agent O
 ## Proof
 
 - `bun run check:all && bun run build && bun run test:e2e:ui` passes on the session branch.
-- The migration ran on 2,000 agents, 6,000 sign-ins and 100,000 Audit Events in 1.0 s, with 334 refreshes at the same time and no error.
+- The migration ran on 2,000 agents, 6,000 sign-ins and 100,000 Audit Events in 1.6 s, with 286 refreshes at the same time and no error.
 
 ## Premises
 

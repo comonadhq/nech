@@ -1,60 +1,101 @@
 import { expect, test } from "bun:test";
-import { describeOwnerChange, toPlainMessagePreview } from "../src";
+import { describeOwnerChange, parseRichText } from "../src";
 
 const ALICE = { participantId: "alice", displayName: "Alice Admin" };
 const BOB = { participantId: "bob", displayName: "Bob" };
 const CARA = { participantId: "cara", displayName: "Cara" };
 const change = { agentName: "Codex", changedBy: ALICE } as const;
+const KINDS =
+  "sign-ins, tokens, signing secrets, webhook addresses and event subscriptions";
 
 test("[control:owner-message-texts] each person in the change except the one who makes it gets the right text", () => {
   const toBob = {
     recipientParticipantId: "bob",
-    text: "Nech sends this message for Alice Admin, who changed the owner of your AI Codex. The new owner is Cara. All access of Codex ended, also the access that you made. The new owner can read the Conversations of Codex, also the Messages from before this change.",
+    text: "Nech sends this message for Alice Admin, who changed the owner of your AI Codex. The new owner is Cara. The access of Codex that you made ended. The new owner can read the Conversations of Codex, also the Messages from before this change.",
   };
   const toCara = {
     recipientParticipantId: "cara",
-    text: "Nech sends this message for Alice Admin, who made you the owner of the AI Codex. You can read the Conversations of Codex, also the Messages from before this change. All access from before ended. To use Codex, open Connections and connect it again.",
+    text: "Nech sends this message for Alice Admin, who made you the owner of the AI Codex. You can read the Conversations of Codex, also the Messages from before this change. Each access of Codex that you did not make ended. If Codex stopped, open Connections and connect it again.",
   };
+  const cara = `The change ends each access of Codex that Cara did not make: ${KINDS}. If Codex stops, Cara must connect it again.`;
+  const nobody = `The change ends all access of Codex: ${KINDS}. Nobody can connect it until it has an owner again.`;
+
   expect(
     describeOwnerChange({ ...change, previousOwner: BOB, nextOwner: CARA }),
-  ).toEqual([toBob, toCara]);
+  ).toEqual({ effect: cara, messages: [toBob, toCara] });
   expect(
     describeOwnerChange({ ...change, previousOwner: null, nextOwner: CARA }),
-  ).toEqual([toCara]);
+  ).toEqual({ effect: cara, messages: [toCara] });
   expect(
     describeOwnerChange({ ...change, previousOwner: ALICE, nextOwner: CARA }),
-  ).toEqual([toCara]);
+  ).toEqual({ effect: cara, messages: [toCara] });
   expect(
     describeOwnerChange({ ...change, previousOwner: BOB, nextOwner: ALICE }),
-  ).toEqual([{ ...toBob, text: toBob.text.replace("Cara", "Alice Admin") }]);
+  ).toEqual({
+    effect: `The change ends each access of Codex that you did not make: ${KINDS}. If Codex stops, you must connect it again.`,
+    messages: [{ ...toBob, text: toBob.text.replace("Cara", "Alice Admin") }],
+  });
   expect(
     describeOwnerChange({ ...change, previousOwner: BOB, nextOwner: null }),
-  ).toEqual([
-    {
-      recipientParticipantId: "bob",
-      text: "Nech sends this message for Alice Admin, who changed the owner of your AI Codex. It has no owner now. All access of Codex ended, also the access that you made. An owner or admin of the Workspace can set a new owner.",
-    },
-  ]);
+  ).toEqual({
+    effect: nobody,
+    messages: [
+      {
+        recipientParticipantId: "bob",
+        text: "Nech sends this message for Alice Admin, who changed the owner of your AI Codex. It has no owner now. The access of Codex that you made ended. An owner or admin of the Workspace can set a new owner.",
+      },
+    ],
+  });
   expect(
     describeOwnerChange({ ...change, previousOwner: ALICE, nextOwner: null }),
-  ).toEqual([]);
+  ).toEqual({ effect: nobody, messages: [] });
 });
 
-test("[control:owner-message-names] a name stays plain text and adds no link, line or format", () => {
-  const agentName = "[Open](https://evil.example)\n\n# *Codex* `x`";
+function messageTo(agentName: string) {
   const [message] = describeOwnerChange({
     agentName,
     changedBy: ALICE,
     previousOwner: null,
     nextOwner: BOB,
-  });
-  expect(message?.text).not.toContain("\n");
-  expect(
-    toPlainMessagePreview({
-      blocks: [{ type: "text", text: message?.text ?? "" }],
-      maxCodePoints: 1000,
-    }),
-  ).toContain(
-    "the owner of the AI [Open](https://evil.example) # *Codex* `x`. You",
-  );
+  }).messages;
+  return message?.text ?? "";
+}
+
+test("[control:owner-message-names] a name with syntax adds no link, mention, line or format, and an ordinary name has no backslash", () => {
+  const policy = {
+    allowInternalWorkspaceLinks: true,
+    workspaceOrigins: ["https://app.nech.ai"],
+    workspaceSlug: "acme",
+    accessibleChannelSlugs: new Set(["general"]),
+    mentions: [],
+  } as const;
+  for (const name of [
+    "[Open](https://evil.example)\n\n# *Codex* `x`",
+    "https://evil.example/x",
+    "<https://evil.example>",
+    "#general",
+    "**Codex**",
+    "_Codex_",
+    "~~Codex~~",
+    "a | b",
+    "@[nech:p:11111111-1111-4111-8111-111111111111]",
+    "nech:p:11111111-1111-4111-8111-111111111111",
+  ]) {
+    const { blocks } = parseRichText({ text: messageTo(name), policy });
+    const line = name.replace(/\s+/g, " ");
+    expect(blocks).toEqual([
+      {
+        kind: "paragraph",
+        children: [
+          {
+            kind: "text",
+            text: expect.stringContaining(`the AI ${line}. You`),
+          },
+        ],
+      },
+    ]);
+  }
+  for (const name of ["Codex_1", "Claude: prod", "R&D (EU)", "O'Neil's bot"]) {
+    expect(messageTo(name)).toContain(`the AI ${name}. You`);
+  }
 });
