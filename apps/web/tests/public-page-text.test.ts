@@ -258,7 +258,7 @@ describe("[control:public-one-record] one text for two readers", () => {
     expect(text).toBe(SAMPLE_MARKDOWN);
   });
 
-  test("a reference has its schemas only in the full file, and leaves the named keys to OpenAPI", () => {
+  test("a reference has its schemas only in the full file, and names the response that it leaves to OpenAPI", () => {
     const page: PublicPage = {
       path: "/docs/mcp",
       updated: "2026-12-24",
@@ -274,8 +274,8 @@ describe("[control:public-one-record] one text for two readers", () => {
               summary: "Ask one question.",
               schema: {
                 kind: "inline",
-                value: { type: "object", responses: { "200": "An answer" } },
-                leftToOpenApi: ["responses"],
+                value: { type: "object" },
+                leftToOpenApi: ["200"],
               },
             },
           ],
@@ -298,6 +298,8 @@ Each schema is in the full file: https://nech.ai/docs/mcp/full.md
 Required access: knowledge:write
 
 Ask one question.
+
+The schema of the \`200\` response is long. Read it in the [OpenAPI file](https://api.nech.ai/openapi.json).
 
 \`\`\`json ask_agent
 {

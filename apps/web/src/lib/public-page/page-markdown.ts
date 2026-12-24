@@ -13,6 +13,7 @@ import { longDate, pageDate } from "./dates";
 import type { PublicPage } from "./page";
 import type { PageEntry } from "./page-entry";
 import { codeFence, writeInline, writeProse } from "./prose-markdown";
+import { schemaCode, schemaNote } from "./reference";
 import {
   readDocument,
   readLine,
@@ -57,31 +58,12 @@ export function hasFullFile(document: PublicDocument): boolean {
   );
 }
 
-function schemaJson(value: object, leftOut: readonly string[]): string {
-  return JSON.stringify(
-    value,
-    (key, item: unknown) => (leftOut.includes(key) ? undefined : item),
-    2,
-  );
-}
-
 function indexLine({ name, access, summary, schema }: ReferenceEntry): string {
   const target =
     schema.kind === "page"
       ? `[\`${name}\`](${markdownAddress(schema.path)})`
       : `\`${name}\``;
   return `- ${target} (${access})${summary === "" ? "" : `: ${summary}`}`;
-}
-
-function fullEntry(entry: ReferenceEntry): string {
-  const { name, access, summary, schema } = entry;
-  if (schema.kind === "page") return indexLine(entry);
-  return [
-    `### ${name}`,
-    `Required access: ${access}`,
-    ...(summary === "" ? [] : [summary]),
-    codeFence(schemaJson(schema.value, schema.leftToOpenApi), "json", name),
-  ].join("\n\n");
 }
 
 function entryLine({ path, name, summary, facts }: PageEntry): string {
@@ -113,6 +95,19 @@ function pageWriter(path: PublicPath, detail: ReferenceDetail | null) {
     }
   };
   const line = (nodes: Line) => writeInline(nodes, addressOf);
+
+  const fullEntry = (entry: ReferenceEntry): string => {
+    const { name, access, summary, schema } = entry;
+    if (schema.kind === "page") return indexLine(entry);
+    const note = schemaNote(schema.leftToOpenApi);
+    return [
+      `### ${name}`,
+      `Required access: ${access}`,
+      ...(summary === "" ? [] : [summary]),
+      ...(note === null ? [] : [line(readLine(note))]),
+      codeFence(schemaCode(schema.value), "json", name),
+    ].join("\n\n");
+  };
 
   const writeRow = ({ term, detail: text, facts }: ReadRow) =>
     [`- **${line(term)}**`, line(text), ...facts.map(line)].join("\n  ");
