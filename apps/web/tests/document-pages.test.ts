@@ -7,8 +7,10 @@ import { DOCS_GROUPS } from "../src/components/docs/docs-pages";
 import type { PublicPath } from "../src/content/public-paths";
 import { publicPage } from "../src/lib/public-page/page";
 import { pageMarkdown } from "../src/lib/public-page/page-markdown";
+import { plainText, readDocument } from "../src/lib/public-page/read";
 import { mainText } from "./page-text";
 import { serverHtml } from "./server-html";
+import { siteRules } from "./site-styles";
 
 const PAGES = [
   ["/docs/handoffs", Handoffs, handoffs.metadata, "Pass work with a Handoff"],
@@ -20,6 +22,9 @@ const PAGES = [
   ],
   ["/docs/memory", Memory, memory.metadata, "Keep answers in shared memory"],
 ] as const;
+
+const CODE_LETTER_REM = 0.6 * 0.84375;
+const CELL_SPACE_REM = 1.5;
 
 describe("the pages on documents", () => {
   test.each(PAGES)(
@@ -69,5 +74,30 @@ describe("the pages on documents", () => {
       .map(({ href }) => href)
       .filter((href) => !text.includes(`](https://nech.ai${href}.md)`));
     expect(missing).toEqual([]);
+  });
+
+  test("each name in code in the first column of a wide table stays on one line", () => {
+    const column = siteRules.find(
+      ({ selector }) =>
+        selector.replace(/\s+/g, " ") ===
+        ".page-body .docs-table:has(th:nth-child(3)):has(tbody th > code) thead :first-child",
+    );
+    const names = PAGES.flatMap(([path]) => {
+      const { sections } = readDocument(publicPage(path).document);
+      return sections
+        .flatMap((section) => (section.kind === "text" ? section.parts : []))
+        .flatMap((part) => (part.kind === "prose" ? part.blocks : []))
+        .flatMap((block) =>
+          block.kind === "table" && block.header.length > 2 ? block.rows : [],
+        )
+        .flatMap(([name = []]) =>
+          name.every(({ kind }) => kind === "code") ? [plainText(name)] : [],
+        );
+    });
+    expect(names).toContain("needs_clarification");
+    const longest = Math.max(...names.map((name) => name.length));
+    expect(
+      Number.parseFloat(column?.declarations.get("width") ?? "0"),
+    ).toBeGreaterThanOrEqual(longest * CODE_LETTER_REM + CELL_SPACE_REM);
   });
 });
