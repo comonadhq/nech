@@ -175,12 +175,18 @@ function rowsAt(root: string, commit: string): readonly PageDateRow[] | null {
   return rows;
 }
 
-function publishedRows(root: string): readonly PageDateRow[] {
+function knownRows(
+  root: string,
+  file: readonly PageDateRow[],
+): readonly PageDateRow[] {
   if (gitOutput(root, "rev-parse", "--verify", "--quiet", MAIN) === null)
     throw new Error(
       `${MAIN} is missing, so no page has a date to compare with. Run git fetch origin main:refs/remotes/${MAIN}`,
     );
-  return rowsAt(root, MAIN) ?? rowsAt(root, "HEAD") ?? [];
+  const main = rowsAt(root, MAIN);
+  return main === null
+    ? [...file, ...(rowsAt(root, "HEAD") ?? [])]
+    : [...main, ...file];
 }
 
 function currentDate(): IsoDate {
@@ -199,10 +205,7 @@ export function writePageDates({
   readonly today?: IsoDate;
 } = {}): void {
   const path = join(root, DATES_FILE);
-  const known = [
-    ...publishedRows(root),
-    ...readRows(readFileSync(path, "utf8")),
-  ];
+  const known = knownRows(root, readRows(readFileSync(path, "utf8")));
   const rows = [...words].map(([page, digest]) => {
     const updated =
       known.find((row) => row.path === page && row.words === digest)?.updated ??

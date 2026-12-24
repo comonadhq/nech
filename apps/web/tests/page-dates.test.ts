@@ -177,6 +177,18 @@ describe("[control:public-page-dates] the date of a page", () => {
     },
   );
 
+  test.each([
+    ["has no file yet", "2026-12-24"],
+    ["holds the file", "2026-12-23"],
+  ] as const)(
+    "when main %s, a date that a person corrects reads %s after the next run",
+    (main, updated) => {
+      const { write, run } = repositoryWith(PUBLISHED, main);
+      write([row("/terms", "2026-12-24", A)]);
+      expect(run(A)).toEqual([{ path: "/terms", updated, words: A }]);
+    },
+  );
+
   test("an undo of a committed edit gives the date of main back", () => {
     const { run, commit } = repositoryWith(PUBLISHED, "holds the file");
     run(B, "2027-01-05");
