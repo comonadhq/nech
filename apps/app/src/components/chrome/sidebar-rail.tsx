@@ -1,11 +1,8 @@
 "use client";
 
 import {
-  Avatar,
-  AvatarFallback,
   Badge,
   Button,
-  buttonVariants,
   cn,
   ShellSidebar,
   Tooltip,
@@ -16,7 +13,6 @@ import {
 import {
   Hash,
   Lock,
-  LogOut,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
@@ -26,9 +22,13 @@ import { usePathname } from "next/navigation";
 import * as React from "react";
 import type { OversightConversationSummary } from "../../lib/oversight-model";
 import type { RealtimeConnectionStatus } from "../../lib/realtime-client";
-import { initialsFor } from "../../lib/shared";
+import { workspaceNavigation } from "../../lib/navigation-model";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
-import { workspaceViews } from "../quick-switcher";
+import { AccountMenu } from "./account-menu";
+import {
+  RAIL_ICON_BUTTON_CLASS,
+  RailNavigationLinks,
+} from "./navigation-links";
 import { WorkspaceMenu } from "./workspace-menu";
 
 export interface SidebarRailProps {
@@ -43,11 +43,6 @@ export interface SidebarRailProps {
   readonly onCollapseSidebar: () => void;
   readonly onSignOut: () => Promise<void>;
 }
-
-const RAIL_ICON_BUTTON_CLASS = cn(
-  buttonVariants({ variant: "sidebar", size: "icon" }),
-  "relative h-9 w-9 justify-center text-sidebar-ink",
-);
 
 export function SidebarRail({
   workspaceSlug,
@@ -66,7 +61,10 @@ export function SidebarRail({
   const base = "/w/" + workspaceSlug;
   const encodedSlug = encodeURIComponent(workspaceSlug);
   const showAgentDms = hasOwnedAgents || agentDms.length > 0;
-  const navViews = workspaceViews(view, { hasOwnedAgents: showAgentDms });
+  const navigation = workspaceNavigation({
+    view,
+    hasOwnedAgents: showAgentDms,
+  });
   const railChannels = view.channels.slice(0, 6);
 
   return (
@@ -163,22 +161,7 @@ export function SidebarRail({
           <div className="my-1.5 h-px w-8 bg-sidebar-border" />
         ) : null}
 
-        {navViews.map(({ name, icon: Icon, href }) => {
-          const isActive = pathname === href;
-          return (
-            <Tooltip key={href}>
-              <TooltipTrigger
-                aria-label={name}
-                data-active={isActive ? "true" : "false"}
-                aria-current={isActive ? "page" : undefined}
-                render={<Link href={href} className={RAIL_ICON_BUTTON_CLASS} />}
-              >
-                <Icon className="h-4 w-4" aria-hidden="true" />
-              </TooltipTrigger>
-              <TooltipContent side="right">{name}</TooltipContent>
-            </Tooltip>
-          );
-        })}
+        <RailNavigationLinks groups={navigation} pathname={pathname} />
       </nav>
 
       <div className="flex flex-col items-center gap-2 border-t border-sidebar-border px-2 py-3">
@@ -194,23 +177,12 @@ export function SidebarRail({
               ? "Rev"
               : "Off"}
         </Badge>
-        <Avatar className="h-8 w-8 border-sidebar-border bg-accent text-accent-ink">
-          <AvatarFallback>
-            {initialsFor(view.viewer.displayName)}
-          </AvatarFallback>
-        </Avatar>
-        <Tooltip>
-          <TooltipTrigger
-            type="button"
-            aria-label="Sign out"
-            onClick={() => void onSignOut()}
-            disabled={signingOut}
-            className={RAIL_ICON_BUTTON_CLASS}
-          >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-          </TooltipTrigger>
-          <TooltipContent side="right">Sign out</TooltipContent>
-        </Tooltip>
+        <AccountMenu
+          viewer={view.viewer}
+          signingOut={signingOut}
+          onSignOut={onSignOut}
+          variant="rail"
+        />
       </div>
     </ShellSidebar>
   );

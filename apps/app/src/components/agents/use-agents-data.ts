@@ -12,7 +12,8 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import * as React from "react";
-import { mergePaginatedItems, pinFirstSelection } from "../../lib/list-sync";
+import { mergePaginatedItems } from "../../lib/list-sync";
+import { useListSelection } from "../../lib/use-list-selection";
 import { createDirectMessage } from "../knowledge/knowledge-api";
 import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceChrome, useWorkspaceEvent } from "../workspace-chrome";
@@ -118,18 +119,12 @@ export function useAgentsData({
     return merged;
   }, [queryEnabled, directoryQuery.data]);
 
-  const pinnedParticipantId = pinFirstSelection(
+  const { activeId, select: selectRow } = useListSelection({
     selectedId,
-    rows[0]?.participantId,
-  );
-  React.useEffect(() => {
-    if (selectedId === null && pinnedParticipantId !== null) {
-      pendingInternalIdRef.current = pinnedParticipantId.toLowerCase();
-      onSelect(pinnedParticipantId);
-    }
-  }, [selectedId, pinnedParticipantId, onSelect]);
-
-  const participantId = pinnedParticipantId ?? undefined;
+    firstRowId: rows[0]?.participantId,
+    onSelect,
+  });
+  const participantId = activeId ?? undefined;
   const detailQuery = useQuery<GetParticipantResponseDto, Error>({
     queryKey: ["agent-detail", workspaceScope, participantId ?? ""] as const,
     enabled: participantId !== undefined,
@@ -171,8 +166,10 @@ export function useAgentsData({
 
   useWorkspaceEvent(["agents"], refresh);
 
+  const openCountRef = React.useRef(0);
   const open = React.useCallback(
     (id: string | null, own = false) => {
+      openCountRef.current += 1;
       const normalized = id !== null ? id.toLowerCase() : null;
       if (normalized !== prevSelectedIdRef.current) {
         pendingInternalIdRef.current = normalized;
@@ -184,12 +181,12 @@ export function useAgentsData({
         });
       }
       setSelf(own);
-      onSelect(normalized);
+      selectRow(normalized);
       setEditing(null);
       setAsking(false);
       setWriteError("");
     },
-    [onSelect, queryClient, workspaceScope],
+    [selectRow, queryClient, workspaceScope],
   );
 
   const startEdit = React.useCallback((item: ParticipantProfileDto) => {
@@ -229,13 +226,15 @@ export function useAgentsData({
     },
     onMutate: () => {
       setWriteError("");
+      return { openCount: openCountRef.current };
     },
-    onSuccess: (result) => {
+    onSuccess: (result, _variables, { openCount }) => {
+      const isStillOpen = openCount === openCountRef.current;
       if (!result.ok) {
-        if (result.message) setWriteError(result.message);
+        if (result.message && isStillOpen) setWriteError(result.message);
         return;
       }
-      open(result.data.participant.participantId, false);
+      if (isStillOpen) open(result.data.participant.participantId, false);
       refresh();
       if (chrome.status === "ready") void chrome.refreshSidebar();
     },

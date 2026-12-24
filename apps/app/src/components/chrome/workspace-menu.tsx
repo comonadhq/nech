@@ -197,7 +197,6 @@ export function WorkspaceMenu({
       <Menu>
         {variant === "rail" ? (
           <MenuTrigger
-            aria-label={`Workspace menu for ${view.workspace.name}`}
             data-testid="rail-workspace-menu-trigger"
             className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-sidebar-ink hover:bg-sidebar-hover"
           >
@@ -209,6 +208,9 @@ export function WorkspaceMenu({
                 {initialsFor(view.workspace.name)}
               </AvatarFallback>
             </Avatar>
+            <span className="sr-only">
+              Workspace menu for {view.workspace.name}
+            </span>
           </MenuTrigger>
         ) : (
           <MenuTrigger

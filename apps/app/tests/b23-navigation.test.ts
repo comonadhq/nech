@@ -4,8 +4,14 @@ import {
   channelAuditConversationId,
   canRedactCorrelatedMessage,
 } from "../src/lib/workspace-shell-model";
-import { workspaceViews } from "../src/components/quick-switcher";
+import { workspaceNavigation } from "../src/lib/navigation-model";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
+
+function navigationViews(view: WorkspaceShellView) {
+  return workspaceNavigation({ view, hasOwnedAgents: false }).flatMap(
+    ({ views }) => views,
+  );
+}
 const id = crypto.randomUUID();
 test("[control:b23-web-channel-audit] only administrators can open Activity and redact correlated messages", () => {
   for (const canManageWorkspace of [true, false]) {
@@ -36,7 +42,7 @@ test("[control:b23-web-channel-audit] only administrators can open Activity and 
       messages: [],
       nextBeforeSequence: null,
     };
-    expect(workspaceViews(view).find((v) => v.name === "Activity")?.href).toBe(
+    expect(navigationViews(view).find((v) => v.name === "Activity")?.href).toBe(
       canManageWorkspace ? "/w/team/activity" : undefined,
     );
     expect(

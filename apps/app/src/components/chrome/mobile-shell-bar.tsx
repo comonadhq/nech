@@ -19,6 +19,7 @@ import { usePathname } from "next/navigation";
 import * as React from "react";
 import type { OversightConversationSummary } from "../../lib/oversight-model";
 import type { RealtimeConnectionStatus } from "../../lib/realtime-client";
+import { workspaceNavigation } from "../../lib/navigation-model";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { QuickSwitcher } from "../quick-switcher";
 import {
@@ -31,6 +32,7 @@ import {
   SIDEBAR_MODE_STORAGE_KEY,
 } from "./mobile-shell-model";
 import { DesktopSidebarRestoreBar, SidebarRail } from "./sidebar-rail";
+import { WorkspacePageTabs } from "./workspace-page-tabs";
 import { WorkspaceSidebar, WorkspaceSidebarContent } from "./workspace-sidebar";
 
 export interface MobileShellBarProps {
@@ -279,9 +281,6 @@ export function WorkspaceChromeShell({
           onMinimizeSidebar={() =>
             dispatchNav({ type: "desktop_sidebar_set", mode: "minimized" })
           }
-          onCollapseSidebar={() =>
-            dispatchNav({ type: "desktop_sidebar_set", mode: "collapsed" })
-          }
           onSignOut={onSignOut}
         />
       ) : null}
@@ -367,6 +366,10 @@ export function WorkspaceChromeShell({
             </Alert>
           </div>
         ) : null}
+        <WorkspacePageTabs
+          groups={workspaceNavigation({ view, hasOwnedAgents: showAgentDms })}
+          pathname={pathname}
+        />
         {children}
       </div>
     </ShellFrame>

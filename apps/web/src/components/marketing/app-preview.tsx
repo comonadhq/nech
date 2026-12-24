@@ -154,7 +154,7 @@ function RoomPanel({ room }: { readonly room: PreviewRoom }) {
 
 export function AppWindow({ openRoom, onOpenRoom }: AppWindowProps) {
   return (
-    <div className="relative mx-auto grid min-h-165 w-[calc(100%-1.75rem)] grid-rows-[auto_1fr] overflow-hidden rounded-t-2xl bg-surface shadow-dialog lg:h-155 lg:min-h-0 lg:w-[min(76%,65rem)] lg:grid-cols-[13.75rem_1fr] lg:grid-rows-1">
+    <div className="mk-app-window relative mx-auto grid min-h-165 w-[calc(100%-1.75rem)] grid-rows-[auto_1fr] overflow-hidden rounded-t-2xl bg-surface shadow-dialog lg:h-155 lg:min-h-0 lg:w-[min(76%,65rem)] lg:grid-cols-[13.75rem_1fr] lg:grid-rows-1">
       <RoomNavigation openRoom={openRoom} onOpenRoom={onOpenRoom} />
       <RoomPanel room={openRoom} />
     </div>

@@ -524,11 +524,10 @@ describe("B01 mobile shell model and chrome", () => {
     );
     expect(chromeHtml).toContain('data-testid="mobile-nav-trigger"');
     expect(chromeHtml).toContain('data-testid="sidebar-minimize-button"');
-    expect(chromeHtml).toContain('data-testid="sidebar-collapse-button"');
     expect(chromeHtml).toContain('data-testid="sidebar-section-channels"');
     expect(chromeHtml).toContain('data-testid="sidebar-section-dms"');
     expect(chromeHtml).toContain('data-testid="sidebar-section-agent-dms"');
-    expect(chromeHtml).toContain('data-testid="sidebar-section-workspace"');
+    expect(chromeHtml).toContain('data-testid="sidebar-destinations"');
     expect(chromeHtml).toContain("hidden md:flex");
     expect(
       chromeHtml.match(/<nav[^>]*aria-label="Workspace navigation"/g),

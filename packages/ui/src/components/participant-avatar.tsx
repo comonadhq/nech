@@ -7,7 +7,7 @@ import {
 import { Bot, Cog, Globe } from "lucide-react";
 import { cn } from "../lib/cn";
 import { HarnessIcon } from "./harness-icon";
-import { getBrandIconTheme } from "./harness-icons";
+import { brandTileStyle, getBrandIconTheme } from "./harness-icons";
 
 export type ParticipantAvatarSize = "xs" | "sm" | "md" | "lg";
 
@@ -145,13 +145,7 @@ export function ParticipantAvatar({
           ? getBrandIconTheme(spec.cornerIconId)
           : null;
       const baseStyle =
-        baseTheme !== null
-          ? {
-              backgroundColor: baseTheme.tileBg,
-              borderColor: baseTheme.tileBorder,
-              color: baseTheme.tileFg,
-            }
-          : undefined;
+        baseTheme !== null ? brandTileStyle(baseTheme) : undefined;
       return (
         <span
           aria-hidden="true"
@@ -162,11 +156,9 @@ export function ParticipantAvatar({
           data-avatar-corner-icon={spec.cornerIconId ?? undefined}
           style={baseStyle}
           className={cn(
-            "relative inline-flex shrink-0 select-none items-center justify-center border",
+            "relative inline-flex shrink-0 select-none items-center justify-center border border-edge bg-surface-subtle text-ink-secondary",
             tokens.box,
             tokens.squareRadius,
-            baseTheme === null &&
-              "border-edge bg-surface-subtle text-ink-secondary",
             className,
           )}
         >
@@ -185,9 +177,9 @@ export function ParticipantAvatar({
           {spec.cornerIconId !== null && cornerTheme !== null ? (
             <span
               data-avatar-corner-badge={spec.cornerIconId}
-              style={{ borderColor: cornerTheme.tileBorder }}
+              style={{ borderColor: brandTileStyle(cornerTheme).borderColor }}
               className={cn(
-                "absolute flex items-center justify-center rounded-full border bg-surface shadow-xs",
+                "absolute flex items-center justify-center rounded-full border border-edge bg-surface shadow-xs",
                 tokens.pipBox,
               )}
             >

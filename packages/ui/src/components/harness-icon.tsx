@@ -6,6 +6,7 @@ import {
 import type { ReactNode } from "react";
 import { cn } from "../lib/cn";
 import {
+  brandInk,
   getBrandIconTheme,
   HARNESS_ICONS,
   type HarnessSvgDefinition,
@@ -135,7 +136,7 @@ export function HarnessIcon({
   const definition: HarnessSvgDefinition = HARNESS_ICONS[resolvedId];
   const inlineStyle =
     effectiveColorMode === "brand"
-      ? { color: getBrandIconTheme(resolvedId).inlineFg }
+      ? { color: brandInk(getBrandIconTheme(resolvedId).inlineFg) }
       : undefined;
   return (
     <svg

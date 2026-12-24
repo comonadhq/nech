@@ -1,4 +1,5 @@
 import {
+  openWorkspacePage,
   isRecord,
   createSupabaseUser,
   deleteSupabaseUser,
@@ -144,11 +145,7 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL(new RegExp(`/w/${wsSlug}`), { timeout: 20_000 });
 
-    await expect(page.getByRole("link", { name: "Requests" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Artefacts" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Handoffs" })).toBeVisible();
-
-    await page.getByRole("link", { name: "Requests" }).click();
+    await page.getByRole("link", { name: "Work", exact: true }).click();
     await page.waitForURL(new RegExp(`/w/${wsSlug}/requests`), {
       timeout: 15_000,
     });
@@ -214,7 +211,7 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
       { timeout: 15_000 },
     );
 
-    await page.getByRole("link", { name: "Artefacts" }).click();
+    await openWorkspacePage(page, "Library", "Artefacts");
     await page.waitForURL(new RegExp(`/w/${wsSlug}/artefacts`), {
       timeout: 15_000,
     });
@@ -310,7 +307,7 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
       "release-notes.txt (v1)",
     );
 
-    await page.getByRole("link", { name: "Handoffs" }).click();
+    await openWorkspacePage(page, "Work", "Handoffs");
     await page.waitForURL(new RegExp(`/w/${wsSlug}/handoffs`), {
       timeout: 15_000,
     });

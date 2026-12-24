@@ -1,0 +1,452 @@
+{
+  "version": 1,
+  "change": "app-redesign-b01",
+  "base": "3298afd0164130d14e8dc2326d26980de4b01666",
+  "scope": [
+    {
+      "path": "apps/app/e2e/b03-oversight.spec.ts",
+      "obligation": "NAV-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/b10-oauth-connections.spec.ts",
+      "obligation": "NAV-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/b16-memory.spec.ts",
+      "obligation": "NAV-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/m4-workflows.spec.ts",
+      "obligation": "NAV-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/support/harness.ts",
+      "obligation": "NAV-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/theme-navigation.spec.ts",
+      "obligation": "NAV-AXE-01"
+    },
+    {
+      "path": "apps/app/e2e/web-shell.spec.ts",
+      "obligation": "NAV-AXE-01"
+    },
+    {
+      "path": "apps/app/src/app/forbidden.tsx",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/app/src/app/layout.tsx",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/use-agents-data.ts",
+      "obligation": "NAV-CLICK-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/account-menu.tsx",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/navigation-links.tsx",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/sidebar-rail.tsx",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-page-tabs.tsx",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-sidebar.tsx",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/use-knowledge-data.ts",
+      "obligation": "NAV-CLICK-01"
+    },
+    {
+      "path": "apps/app/src/components/providers.tsx",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/app/src/components/quick-switcher.tsx",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/app/src/lib/navigation-model.ts",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/app/src/lib/use-list-selection.ts",
+      "obligation": "NAV-CLICK-01"
+    },
+    {
+      "path": "apps/app/tests/b01-mobile-shell.test.ts",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/app/tests/b03-oversight-web.test.ts",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/app/tests/b18-contacts-web.test.ts",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/app/tests/b21-navigation.test.ts",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/app/tests/b22-navigation.test.ts",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/app/tests/b23-navigation.test.ts",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/app/tests/navigation-model.test.ts",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/web/src/app/marketing.css",
+      "obligation": "NAV-WEB-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/app-preview.tsx",
+      "obligation": "NAV-WEB-01"
+    },
+    {
+      "path": "docs/adr/0004-ui-sdk-primitives-and-vercel-fly-split.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/adr/0021-m7-governance-ui-cli-and-acceptance.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/adr/0026-agent-oversight-ownership-and-member-mcp-oauth.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/adr/0035-chat-avatars-brand-icons-and-mcp-harness-fallback.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/adr/0037-app-themes-and-five-destinations.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/design/app-redesign/README.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/design/app-redesign/prototype.html",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/design/platform.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B01.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/index.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/product/README.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/product/workflows/governance-and-admin.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/product/workflows/work.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/research/app-redesign/midday-and-ramp-glass.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/research/app-redesign/ui-sdk-coverage.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "docs/research/app-redesign/vercel-and-linear.md",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "formal/AppThemeAndNavigation.cfg",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "formal/AppThemeAndNavigation.tla",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "packages/design-tokens/src/css.ts",
+      "obligation": "NAV-WEB-01"
+    },
+    {
+      "path": "packages/design-tokens/src/index.ts",
+      "obligation": "NAV-WEB-01"
+    },
+    {
+      "path": "packages/design-tokens/src/tokens.generated.css",
+      "obligation": "NAV-WEB-01"
+    },
+    {
+      "path": "packages/design-tokens/src/tokens.ts",
+      "obligation": "NAV-WEB-01"
+    },
+    {
+      "path": "packages/design-tokens/tests/tokens.test.ts",
+      "obligation": "NAV-WEB-01"
+    },
+    {
+      "path": "packages/ui/src/components/alert-dialog.tsx",
+      "obligation": "NAV-THEME-01"
+    },
+    {
+      "path": "packages/ui/src/components/button.tsx",
+      "obligation": "NAV-THEME-01"
+    },
+    {
+      "path": "packages/ui/src/components/color-scheme.tsx",
+      "obligation": "NAV-THEME-01"
+    },
+    {
+      "path": "packages/ui/src/components/dialog.tsx",
+      "obligation": "NAV-THEME-01"
+    },
+    {
+      "path": "packages/ui/src/components/drawer.tsx",
+      "obligation": "NAV-THEME-01"
+    },
+    {
+      "path": "packages/ui/src/components/harness-icon.tsx",
+      "obligation": "NAV-THEME-01"
+    },
+    {
+      "path": "packages/ui/src/components/harness-icons/brand-colors.ts",
+      "obligation": "NAV-THEME-01"
+    },
+    {
+      "path": "packages/ui/src/components/harness-icons/index.ts",
+      "obligation": "NAV-THEME-01"
+    },
+    {
+      "path": "packages/ui/src/components/link-site-icon.tsx",
+      "obligation": "NAV-THEME-01"
+    },
+    {
+      "path": "packages/ui/src/components/participant-avatar.tsx",
+      "obligation": "NAV-THEME-01"
+    },
+    {
+      "path": "packages/ui/src/index.ts",
+      "obligation": "NAV-THEME-01"
+    },
+    {
+      "path": "packages/ui/tests/harness-icon.test.tsx",
+      "obligation": "NAV-THEME-01"
+    },
+    {
+      "path": ".astack/**",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "NAV-PROOF-01"
+    },
+    {
+      "path": "apps/app/e2e/b01-mobile.spec.ts",
+      "obligation": "NAV-AXE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-menu.tsx",
+      "obligation": "NAV-ROLES-01"
+    },
+    {
+      "path": "apps/web/e2e/docs-scripts.spec.ts",
+      "obligation": "NAV-AXE-01"
+    },
+    {
+      "path": "packages/ui/src/components/copy-code-block.tsx",
+      "obligation": "NAV-AXE-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B01.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/navigation-model.ts",
+      "symbol": "NavigationGroup"
+    },
+    "terms": ["Workspace", "Channel", "Approval", "UI SDK Gate"],
+    "invariants": [
+      {
+        "name": "The theme on screen is the choice of the person, or the theme of the device when the person made no choice",
+        "modelRef": "ThemeFollowsChoice"
+      },
+      {
+        "name": "The open page is the page of the last click",
+        "modelRef": "ClickWins"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/app-redesign-b01-links.json",
+      "criteria": [
+        "NAV-THEME-01",
+        "NAV-ROLES-01",
+        "NAV-COUNT-01",
+        "NAV-WEB-01",
+        "NAV-AXE-01",
+        "NAV-CLICK-01",
+        "NAV-PROOF-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0037-app-themes-and-five-destinations.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0037-app-themes-and-five-destinations.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0037-app-themes-and-five-destinations.md",
+        "decision": "D3"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The storage and the first paint of the theme, the dark value of each token, and the pages of each role behind @nech/ui, @nech/design-tokens and one navigation function.",
+    "callersKnow": [
+      "useColorScheme gives the choice and a setter.",
+      "workspaceNavigation gives the destinations and pages of a role.",
+      "useListSelection gives the open item and never writes a default to the URL."
+    ],
+    "deletionTest": "Without workspaceNavigation, the sidebar, the rail, the page tabs and the quick switcher each repeat the role rules.",
+    "alternatives": [
+      {
+        "name": "dark: classes in each component",
+        "rejectedBecause": "Approximately 180 component files hold the classes."
+      },
+      {
+        "name": "A retry of the lost click",
+        "rejectedBecause": "It hides the late URL write that cancels the click."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/use-list-selection.ts",
+          "symbol": "useListSelection"
+        },
+        "modelAction": "ShowDefaultItem"
+      },
+      {
+        "concrete": {
+          "path": "packages/ui/src/components/color-scheme.tsx",
+          "symbol": "useColorScheme"
+        },
+        "modelAction": "ChooseTheme"
+      },
+      {
+        "concrete": {
+          "path": "packages/ui/src/components/color-scheme.tsx",
+          "symbol": "ColorSchemeProvider"
+        },
+        "modelAction": "Reload"
+      },
+      {
+        "concrete": {
+          "path": "packages/design-tokens/src/css.ts",
+          "symbol": "renderDesignTokensCss"
+        },
+        "modelAction": "ChangeDevice"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/navigation-model.ts",
+          "symbol": "workspaceNavigation"
+        },
+        "modelAction": "OpenPage"
+      }
+    ],
+    "omitted": [
+      "Contrast, layout and the list of pages. Unit and browser controls check them."
+    ]
+  },
+  "model": {
+    "module": "formal/AppThemeAndNavigation.tla",
+    "config": "formal/AppThemeAndNavigation.cfg",
+    "dependencies": [],
+    "bounds": ["Three theme choices, two device themes and three pages."],
+    "fairness": [],
+    "invariants": ["TypeOK", "ThemeFollowsChoice", "ClickWins"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/AppThemeAndNavigation.tla",
+      "action": "Reload",
+      "original": "  /\\ shown' = Resolve(stored, device)",
+      "replacement": "  /\\ shown' = \"light\"",
+      "defect": "N01: A reload that always paints the light theme violates ThemeFollowsChoice",
+      "expect": {
+        "kind": "invariant",
+        "name": "ThemeFollowsChoice"
+      }
+    },
+    {
+      "file": "formal/AppThemeAndNavigation.tla",
+      "action": "ShowDefaultItem",
+      "original": "  /\\ page' = page",
+      "replacement": "  /\\ page' = \"agents\"",
+      "defect": "N02: A late write of the default item that returns to its page violates ClickWins",
+      "expect": {
+        "kind": "invariant",
+        "name": "ClickWins"
+      }
+    }
+  ],
+  "limits": [
+    "The model has no contrast, layout, role or browser storage detail. The linked unit and browser controls check those."
+  ]
+}

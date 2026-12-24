@@ -1,4 +1,4 @@
-import { designTokens } from "./tokens";
+import { darkColorTokens, designTokens } from "./tokens";
 
 function toKebabCase(value: string): string {
   return value.replace(/[A-Z]/g, (match) => `-${match.toLowerCase()}`);
@@ -38,9 +38,29 @@ export function renderDesignTokensCss(): string {
     themeVars.push(`  --shadow-${cssName}: var(--nech-shadow-${cssName});`);
   }
 
+  const darkVars = Object.entries(darkColorTokens).map(
+    ([key, value]) => `--nech-color-${toKebabCase(key)}: ${value};`,
+  );
+
   return [
     ":root {",
     ...rootVars,
+    "}",
+    "",
+    '[data-color-scheme="light"] {',
+    "  color-scheme: light;",
+    "}",
+    "",
+    '[data-color-scheme="dark"] {',
+    "  color-scheme: dark;",
+    ...darkVars.map((line) => `  ${line}`),
+    "}",
+    "",
+    "@media (prefers-color-scheme: dark) {",
+    '  [data-color-scheme="system"] {',
+    "    color-scheme: dark;",
+    ...darkVars.map((line) => `    ${line}`),
+    "  }",
     "}",
     "",
     "@theme inline {",

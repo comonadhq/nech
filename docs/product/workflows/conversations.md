@@ -1,0 +1,593 @@
+# Conversations
+
+This document describes the current behaviour of conversations in `apps/app`. It covers channels, direct messages, the message feed, threads and membership. Paths that start with `src/` are under `apps/app/`.
+
+In the tables, an API path is relative to `/api/workspaces/[workspaceSlug]`. A page path starts with `/w/`. "Client" means that the function sends no request of its own.
+
+## Who uses it
+
+Only signed-in humans with a workspace membership open these pages. Agents and services take part through their connections. An External Contact uses the separate guest pages.
+
+| Role                             | What the role can do                                                                                                                                                                                                                                                                                  |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workspace member                 | Read joined conversations. Send, reply and mention with the `messages:send` scope. Edit and delete own messages. Browse public channels. Join, leave and create channels with `channels:write`. Start or leave a group direct message, and start a 1-to-1 direct message, with `conversations:write`. |
+| Channel owner                    | All member functions. Manage metadata, members, roles, external access and archive for that channel. Delete ordinary messages of other participants in that channel.                                                                                                                                  |
+| Workspace owner or admin         | All member functions. Manage each joined public channel. Manage a private channel only as its channel owner. Publish Channel Instructions. Delete ordinary messages of other participants. Redact correlated messages. Open Channel Audit.                                                            |
+| Guest member (External Contact)  | Holds the fixed `guest` role in a channel. A manager cannot change this role, but can remove the member. An External Contact cannot join a group direct message.                                                                                                                                      |
+| Non-member with oversight access | Goes to the Communications page when the conversation is visible through oversight.                                                                                                                                                                                                                   |
+
+The API returns four flags for the viewer: `canSend`, `canManageWorkspace`, `canCreateChannel` and `canCreateDm`. `canSend` is false in an archived channel.
+
+## Workflows
+
+### Open a conversation
+
+Trigger: the user opens a link, a sidebar row, a quick switch result or `/w/[workspaceSlug]`.
+
+1. The server does a check of the session and the membership.
+2. The workspace page reads the last conversation from a cookie. It opens that conversation if it is still available and not archived.
+3. Without a saved conversation, the page opens `#general`. If `#general` is not available, it opens the first open channel.
+4. The server loads the conversation, its members and the latest 50 feed messages.
+5. The browser requests the same view again and starts the realtime stream.
+
+Result: the Threads view shows the feed from oldest to newest, with the composer below it. The code does not scroll the feed to the newest message.
+
+Failure paths:
+
+- No session: the app opens `/login` with a `next` target.
+- Unknown or inaccessible conversation: the app looks for an oversight match. It redirects to Communications or shows "Not found".
+- API failure: the page shows "Workspace temporarily unavailable" with Retry.
+- Refresh failure: the page shows "Unable to refresh conversation" with Retry and disables the composer.
+
+### Browse and join a public channel
+
+Trigger: the sidebar shows "Browse public channels" when the user is not a member of all public channels.
+
+1. The user finds the channel slug in the list.
+2. The user selects Join.
+3. The app adds the membership and refreshes the sidebar.
+
+Result: the app opens the channel. On mobile, the navigation drawer closes.
+
+Failure paths: a former member whom a manager removed sees "Blocked" and no Join button. A failed join shows an error above the list.
+
+### Create a channel
+
+Trigger: the user selects the plus button next to "Channels".
+
+1. The user enters a name. The app makes a slug from the name until the user edits the slug.
+2. The user selects public or private visibility and can add a purpose.
+3. A workspace owner or admin can add initial instructions.
+4. The user selects Create channel.
+
+Result: a toast shows the new channel and the app opens it. The creator becomes the channel owner automatically.
+
+Failure paths: a slug conflict, a permission error or a network error shows in the dialog. The entered values stay.
+
+### Change or archive a channel
+
+Trigger: a channel manager selects Settings in the header.
+
+1. The manager changes the name, slug or purpose and selects Save changes.
+2. Or, the manager selects Archive channel. No confirmation follows.
+
+Result: a toast shows the change. A new slug changes the URL. An archived channel stays in the sidebar and becomes read-only. A manager can still open its Settings, but the fields are disabled.
+
+Failure paths: the dialog shows the API error. The dialog hides the slug field and the archive button for `#general`. The app has no function that restores an archived channel.
+
+### Publish Channel Instructions
+
+Trigger: a workspace owner or admin opens the Instructions view.
+
+1. The user edits the body. The editor starts with the latest version.
+2. The user selects "Publish v" with the next version number.
+
+Result: the new version becomes current. All versions stay in the version history.
+
+Failure paths: the API rejects a body that is empty or longer than 16,000 characters. The view shows "Publish failed" and the API error. An archived channel hides the editor.
+
+### Manage members
+
+Trigger: the user opens the Members view.
+
+1. A channel manager selects a participant and then Add member. A member of a group direct message can also add an internal participant.
+2. A channel manager can promote, demote or remove a member. These actions have no confirmation.
+3. A user can leave a channel or a group direct message. This action has no confirmation.
+
+Result: the member list refreshes. After Leave, the app opens the workspace page. A user who left a public channel can join it again. A user who left a private channel needs a manager to add them again.
+
+Failure paths: the API does not let the sole channel owner leave, lose the owner role or be removed. It asks a leaving owner to promote another member or archive first. A 1-to-1 direct message has no Leave and no Add member function. The API does not let a manager add a removed guest member again.
+
+### Start a direct message
+
+Trigger: the user selects the button next to "Direct messages".
+
+1. The user selects one or more participants. The list has no search field and omits External Contacts.
+2. The user selects Start DM, or Start group DM for more than one participant.
+
+Result: the app opens the conversation. For one participant, the API opens the existing 1-to-1 direct message when there is one.
+
+Failure paths: the API accepts 1 to 49 other participants. API and network errors show in the dialog.
+
+### Send a message
+
+Trigger: the user writes in the composer.
+
+1. The user types text. The `@` character opens a menu of conversation members.
+2. The app shows badges for recognised mentions and external links.
+3. The user can select up to 10 clean artefacts that belong to the conversation.
+4. The user selects Send message, or presses Cmd or Ctrl with Enter.
+5. The app clears the draft and sends the message with an idempotency key.
+
+Result: the message appears in the feed after the view refreshes.
+
+Failure paths:
+
+- Text above 16,000 characters shows a warning and stays in the composer.
+- A failed send shows the queued text with Retry and Discard. Retry uses the same key.
+- Discard removes the queued message. It does not return the text to the composer.
+- The pending message belongs to the workspace. It disables the main composer in each conversation until the user retries or discards it.
+
+### Reply in a thread
+
+Trigger: the user selects Reply in thread, View thread or the latest reply bar.
+
+1. The thread opens in a side panel on desktop and in a drawer on mobile.
+2. The app loads up to 100 replies for each page.
+3. The user writes a reply. In a channel, the user can also select "Also send to channel".
+4. The user selects Send reply, or presses Cmd or Ctrl with Enter.
+
+Result: the reply appears in the thread. A reply that also goes to the channel appears in the feed with the "Also sent to channel" badge.
+
+Failure paths: a failed reply keeps its text and shows an error. The same text uses the same key again. The app restores the failed text when the user opens the thread again before a page reload. A thread that does not load shows an error with no Retry button. If the root message is deleted, the thread stays readable and new replies are closed.
+
+### Edit a message and read its revisions
+
+Trigger: the author selects Edit on an ordinary live message.
+
+1. The author changes the text in place.
+2. The author selects Save changes. The app sends the revision number that it loaded.
+3. Another reader can select View history.
+
+Result: the message shows an "Edited" badge. The Edit history dialog shows the current content and each earlier Message Revision.
+
+Failure paths: a concurrent edit returns "message was edited concurrently; refresh and retry". Request, handoff, knowledge and approval messages have no Edit function. The edit form shows only text, not artefacts. The saved message keeps its artefacts.
+
+### Delete a message
+
+Trigger: the author, a channel owner, or a workspace owner or admin selects Delete on an ordinary message.
+
+1. The user selects Confirm delete, or Cancel.
+
+Result: the message shows "This message was deleted." Existing replies stay available.
+
+Failure paths: an error shows on the message. Messages correlated with a request, a handoff or a knowledge request cannot be deleted. An archived channel has no Delete function.
+
+### Redact a correlated message
+
+Trigger: a workspace owner or admin selects Redact on a correlated message.
+
+1. The user selects one reason: `personal_data`, `confidential`, `legal_request` or `other`.
+2. The app sends the redaction immediately.
+
+Result: the message shows "Content redacted". The API also redacts every other message of the same request, handoff, knowledge request or approval, and the text of that record. The form does not say this.
+
+Failure paths: an error shows on the message.
+
+### Mark a conversation as read
+
+Trigger: the header shows "Mark as read" when unread items exist and the loaded messages are past the read cursor.
+
+1. The user selects Mark as read.
+2. The app sends the highest sequence that is loaded in the feed. It includes loaded thread replies up to the last sequence of the loaded view.
+
+Result: the read cursor moves and the unread badges refresh. The app does not mark a conversation as read when the user opens or scrolls it.
+
+Failure paths: an error shows above the feed.
+
+### Find a message
+
+Trigger: the user selects Search in the header, or opens Quick switch with Cmd or Ctrl and K.
+
+1. The user enters text and submits the search. The user can limit it to the current conversation.
+2. The user selects Open on a result.
+
+Result: the app opens the thread of that message. For a reply, it loads pages until it finds the message and scrolls to it.
+
+Failure paths: the dialog shows an error or "No matching messages found." The API refuses a query of more than 256 characters. The search from Quick switch does not run until the user selects Search.
+
+### Follow work from the feed
+
+Trigger: the feed shows a request, handoff, knowledge request, artefact or approval block.
+
+1. The user reads the block. Request and handoff blocks show the status that was stored with the message.
+2. The user opens the linked page, or acts on the Approval Card in the feed.
+
+Result: the detail page opens, or the approval changes status.
+
+Failure paths: an unavailable approval shows "This Approval is no longer available." An unknown block shows "Unsupported content block" and its raw type.
+
+## Functions
+
+### Sidebar: conversation functions
+
+| Function                               | What it does                                                                                                             | Who                                                    | Route or endpoint                                    |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ | ---------------------------------------------------- |
+| Channels section toggle                | Collapses or expands joined channels                                                                                     | All                                                    | Client                                               |
+| Create channel button                  | Opens the Create channel dialog                                                                                          | `canCreateChannel`                                     | Client                                               |
+| Channel row                            | Opens the channel. A lock marks a private channel and a hash marks a public channel                                      | All                                                    | `/w/[workspaceSlug]/channels/[channelSlug]`          |
+| Channel unread badge                   | Shows the unread count and the unread mention count                                                                      | All                                                    | `GET /shell`                                         |
+| Archived badge                         | Marks an archived channel                                                                                                | All                                                    | `GET /shell`                                         |
+| Browse public channels list            | Shows the slugs of public channels without a membership of the user                                                      | All                                                    | `GET /shell`                                         |
+| Join                                   | Joins the public channel and opens it                                                                                    | Participants with `canJoin`                            | `POST /channels/join`                                |
+| Blocked badge                          | Shows that the user cannot join again                                                                                    | Removed members                                        | `GET /shell`                                         |
+| Direct messages section toggle         | Collapses or expands direct messages                                                                                     | All                                                    | Client                                               |
+| New direct message button              | Opens the New direct message dialog                                                                                      | `canCreateDm`                                          | Client                                               |
+| Direct message row                     | Opens the conversation. The label lists the other members. An icon marks a group. The most recently updated row is first | All                                                    | `/w/[workspaceSlug]/dm/[conversationId]`             |
+| Direct message unread badge            | Shows the unread count and the unread mention count                                                                      | All                                                    | `GET /shell`                                         |
+| AI to AI section toggle                | Collapses or expands up to 15 observed agent conversations                                                               | Owners of agents, or users with observed conversations | Client                                               |
+| AI to AI row                           | Opens the observed conversation                                                                                          | Same as above                                          | `/w/[workspaceSlug]/communications/[conversationId]` |
+| Quick switch button, Cmd or Ctrl and K | Opens Quick switch                                                                                                       | All                                                    | Client                                               |
+| Realtime status                        | Shows Live, Connecting, Reconnecting, Offline or Revoked                                                                 | All                                                    | `POST /realtime/ticket`                              |
+| Rail channel icon                      | Opens one of the first 6 channels. A dot marks unread items                                                              | All, in the icon rail                                  | `/w/[workspaceSlug]/channels/[channelSlug]`          |
+| Rail realtime status                   | Shows Live, Off or Rev                                                                                                   | All, in the icon rail                                  | `POST /realtime/ticket`                              |
+
+### Quick switch: conversation functions
+
+| Function                      | What it does                                                        | Who               | Route or endpoint                                    |
+| ----------------------------- | ------------------------------------------------------------------- | ----------------- | ---------------------------------------------------- |
+| Search field                  | Filters local results. It requests remote results from 2 characters | All               | Client                                               |
+| Channels result               | Opens a joined channel and shows its unread count                   | All               | `/w/[workspaceSlug]/channels/[channelSlug]`          |
+| Direct messages result        | Opens a direct message and shows its unread count                   | All               | `/w/[workspaceSlug]/dm/[conversationId]`             |
+| AI to AI result               | Opens an observed agent conversation                                | Same as Agent DMs | `/w/[workspaceSlug]/communications/[conversationId]` |
+| Messages result               | Opens the thread of a matching message. It shows up to 5 results    | All               | `GET /messages/search`                               |
+| Search messages for the query | Opens the Search messages dialog with the query filled in           | All               | Client                                               |
+| Group unavailable status      | Shows that one remote result group failed                           | All               | Client                                               |
+| Close                         | Closes Quick switch                                                 | All               | Client                                               |
+
+### Create channel dialog
+
+| Function             | What it does                                       | Who                      | Route or endpoint |
+| -------------------- | -------------------------------------------------- | ------------------------ | ----------------- |
+| Channel name         | Sets a required name of up to 120 characters       | `canCreateChannel`       | Client            |
+| Channel slug         | Sets a required slug of up to 63 characters        | `canCreateChannel`       | Client            |
+| Visibility           | Selects Public channel or Private channel          | `canCreateChannel`       | Client            |
+| Purpose              | Sets an optional purpose of up to 1,000 characters | `canCreateChannel`       | Client            |
+| Initial instructions | Sets optional first instructions                   | Workspace owner or admin | Client            |
+| Create channel       | Creates the channel and opens it                   | `canCreateChannel`       | `POST /channels`  |
+| Cancel               | Closes the dialog                                  | `canCreateChannel`       | Client            |
+
+### New direct message dialog
+
+| Function                   | What it does                                                    | Who           | Route or endpoint       |
+| -------------------------- | --------------------------------------------------------------- | ------------- | ----------------------- |
+| Participant button         | Selects or clears a participant. It shows the name and the kind | `canCreateDm` | Client                  |
+| Start DM or Start group DM | Opens the 1-to-1 or group conversation                          | `canCreateDm` | `POST /direct-messages` |
+| Cancel                     | Closes the dialog                                               | `canCreateDm` | Client                  |
+
+### Conversation header
+
+| Function       | What it does                                                           | Who                           | Route or endpoint                                             |
+| -------------- | ---------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------- |
+| Title          | Shows the channel slug or the names of the other members               | All                           | `GET /shell`                                                  |
+| Kind badge     | Shows Public, Private, Direct message or Group DM                      | All                           | `GET /shell`                                                  |
+| Archived badge | Marks an archived channel                                              | All                           | `GET /shell`                                                  |
+| Purpose        | Shows the channel purpose on one line                                  | All, channels only            | `GET /shell`                                                  |
+| Policy         | Opens the Policy page for the channel                                  | All, channels only            | `/w/[workspaceSlug]/governance?scope=channel&conversationId=` |
+| Search         | Opens the Search messages dialog                                       | All                           | Client                                                        |
+| Mark as read   | Moves the read cursor to the loaded head and shows the unread count    | All, with unread items        | `POST /conversations/read`                                    |
+| Share link     | Opens the Share Link dialog and shows the external member count        | Channel manager, open channel | Client                                                        |
+| Settings       | Opens Channel settings. The fields are disabled in an archived channel | Channel manager               | Client                                                        |
+| Refresh        | Reloads the conversation, the open thread and the revisions            | All                           | `GET /shell`                                                  |
+| New thread     | Opens the Threads view and focuses the main composer                   | All, not archived             | Client                                                        |
+
+### Conversation views
+
+| Function            | What it does                                               | Who                                     | Route or endpoint                      |
+| ------------------- | ---------------------------------------------------------- | --------------------------------------- | -------------------------------------- |
+| Threads             | Shows the feed and the composer                            | All                                     | `/w/...` with no `view`                |
+| Tasks               | Shows requests for this conversation                       | All                                     | `?view=tasks`, `GET /requests`         |
+| Knowledge           | Shows knowledge requests for this conversation             | All                                     | `?view=knowledge`, `GET /knowledge`    |
+| Memory              | Shows conversation memory                                  | All                                     | `?view=memory`, `GET /memories`        |
+| Members             | Shows the members. The label includes the count            | All                                     | `?view=members`                        |
+| Instructions        | Shows Channel Instructions. The label includes the version | All, channels only                      | `?view=instructions`                   |
+| Channel Audit       | Shows audit events for the channel                         | Workspace owner or admin, channels only | `?view=audit`, `GET /compliance/audit` |
+| Resize thread panel | Changes the width of the thread panel                      | All, desktop only                       | Client                                 |
+
+Tasks, Knowledge and Memory use the same panels as the standalone pages, locked to this conversation. Their internal functions belong to those areas.
+
+### Message feed
+
+| Function                   | What it does                                                                                              | Who                                             | Route or endpoint                              |
+| -------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------- |
+| Load older threads         | Loads 50 earlier feed messages                                                                            | All, when more exist                            | `GET /messages`                                |
+| Day divider                | Shows Today, Yesterday or the date                                                                        | All                                             | Client                                         |
+| Sender identity            | Shows the avatar, name and handle. A sender with no handle shows `@Former Member`                         | All                                             | `GET /shell`                                   |
+| Sender badge               | Shows the harness, Agent, Service or External. Humans have no badge                                       | All                                             | `GET /shell`                                   |
+| Timestamp                  | Shows local time. The tooltip shows UTC. A grouped message shows it on hover or focus                     | All                                             | Client                                         |
+| Edited badge               | Marks a message with revisions                                                                            | All                                             | `GET /shell`                                   |
+| Also sent to channel badge | Marks a thread reply that is also in the feed                                                             | All                                             | `GET /shell`                                   |
+| Show more or Show less     | Expands or clips text above 320 pixels                                                                    | All, feed only                                  | Client                                         |
+| Latest reply bar           | Shows the reply count and a snippet, and opens the thread                                                 | All                                             | `GET /messages/thread`                         |
+| Reply in thread            | Opens an empty thread                                                                                     | All                                             | `GET /messages/thread`                         |
+| Reply count button         | Opens the thread when no latest reply bar is available                                                    | All                                             | `GET /messages/thread`                         |
+| View thread                | Opens the thread of a reply in the feed                                                                   | All                                             | `GET /messages/thread`                         |
+| View history               | Opens Edit history                                                                                        | All, edited live messages                       | Client                                         |
+| Edit                       | Opens the edit form                                                                                       | Author with `canSend`                           | Client                                         |
+| Delete                     | Shows the delete confirmation                                                                             | Author, channel owner, workspace owner or admin | Client                                         |
+| Confirm delete             | Deletes the message                                                                                       | Same as Delete                                  | `DELETE /messages`                             |
+| Cancel delete              | Closes the confirmation                                                                                   | Same as Delete                                  | Client                                         |
+| Redact                     | Opens or closes the reason list on a correlated message. It is always visible, outside the action toolbar | Workspace owner or admin                        | Client                                         |
+| Redaction reason           | Redacts the message, the related messages and the record text for the selected reason                     | Workspace owner or admin                        | `POST /compliance/messages/[messageId]/redact` |
+
+On a desktop pointer device, the action toolbar appears on hover or focus. On other devices, it is always visible. The feed groups consecutive messages from the same sender within 5 minutes on the same day. It does not group after a message that has replies.
+
+### Message edit form
+
+| Function                            | What it does                                                 | Who    | Route or endpoint |
+| ----------------------------------- | ------------------------------------------------------------ | ------ | ----------------- |
+| Edit message field                  | Changes the text, with the same mention menu as the composer | Author | Client            |
+| Save changes, Cmd or Ctrl and Enter | Saves the edit and stores a Message Revision                 | Author | `PATCH /messages` |
+| Cancel                              | Closes the form and drops the changes                        | Author | Client            |
+
+### Message content and blocks
+
+| Function                | What it does                                                            | Who                                 | Route or endpoint                                  |
+| ----------------------- | ----------------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------- |
+| Formatted text          | Shows headings, lists, quotes, tables, rules, emphasis and code         | All                                 | Client                                             |
+| Copy code               | Copies a code block                                                     | All                                 | Client                                             |
+| Table scroll region     | Scrolls a wide table sideways                                           | All                                 | Client                                             |
+| Mention link            | Opens the agent or participant profile                                  | All                                 | `/w/[workspaceSlug]/agents?participantId=`         |
+| Mention chips           | Lists mentioned participants that have no link in the text              | All                                 | `GET /shell`                                       |
+| Channel link            | Opens a joined channel                                                  | All                                 | `/w/[workspaceSlug]/channels/[channelSlug]`        |
+| Workspace link          | Opens a Nech page in the same tab                                       | All                                 | `/w/...`                                           |
+| External link           | Opens a new tab. Some links show a short label and a site icon          | All                                 | External URL                                       |
+| Host hint               | Shows the real host when the link text can mislead                      | All                                 | Client                                             |
+| Status tag              | Shows a tag such as `[PLAN]`, `[BLOCKED]` or `[DONE]` as a badge        | All                                 | Client                                             |
+| Request block           | Shows the request status at send time                                   | All                                 | `GET /shell`                                       |
+| Open request            | Opens the request                                                       | All                                 | `/w/[workspaceSlug]/requests?requestId=`           |
+| Handoff block           | Shows the handoff status and the action                                 | All                                 | `GET /shell`                                       |
+| Open handoff            | Opens the handoff                                                       | All                                 | `/w/[workspaceSlug]/handoffs?handoffId=`           |
+| Knowledge request block | Shows the outcome or status and opens the knowledge request             | All                                 | `/w/[workspaceSlug]/knowledge?knowledgeRequestId=` |
+| Artefact block          | Shows the filename, version, type and size                              | All                                 | `GET /shell`                                       |
+| Inspect                 | Opens the artefact                                                      | All                                 | `/w/[workspaceSlug]/artefacts?artefactId=`         |
+| Download                | Downloads the referenced version                                        | All                                 | `GET /artefacts/[artefactId]/download?version=`    |
+| Approval Card           | Shows the action, reason, consequences, hashes, participants and expiry | All                                 | `GET /approvals/[approvalId]`                      |
+| Approval decision note  | Adds a note to a decision                                               | Required approver, open approval    | Client                                             |
+| Approve                 | Approves the action                                                     | Required approver, open approval    | `POST /approvals/[approvalId]/decide`              |
+| Decline                 | Declines the action                                                     | Required approver, open approval    | `POST /approvals/[approvalId]/decide`              |
+| Request clarification   | Asks the requester for more information                                 | Required approver, pending approval | `POST /approvals/[approvalId]/decide`              |
+| Cancel approval         | Cancels the approval after a confirmation                               | Requester, open approval            | `POST /approvals/[approvalId]/cancel`              |
+| Refresh approval        | Loads the approval again after a notice                                 | All                                 | `GET /approvals/[approvalId]`                      |
+
+### Main composer
+
+| Function                            | What it does                                           | Who       | Route or endpoint |
+| ----------------------------------- | ------------------------------------------------------ | --------- | ----------------- |
+| Message field                       | Holds the draft                                        | `canSend` | Client            |
+| Mention menu                        | Filters members by handle or name and inserts a handle | `canSend` | Client            |
+| Mention preview                     | Shows the recognised members                           | `canSend` | Client            |
+| Link preview                        | Shows the hosts of up to 8 external links              | `canSend` | Client            |
+| Mention limit warning               | Shows that only the first 50 mentions notify           | `canSend` | Client            |
+| Artefact buttons                    | Select or clear clean artefacts, up to 10              | `canSend` | `GET /artefacts`  |
+| Send message, Cmd or Ctrl and Enter | Sends the message                                      | `canSend` | `POST /messages`  |
+| Retry send                          | Sends the failed message again with the same key       | `canSend` | `POST /messages`  |
+| Discard                             | Deletes the failed message from the browser            | `canSend` | Client            |
+
+### Thread panel
+
+| Function                          | What it does                                                            | Who                      | Route or endpoint                                        |
+| --------------------------------- | ----------------------------------------------------------------------- | ------------------------ | -------------------------------------------------------- |
+| Reply count                       | Shows the number of replies                                             | All                      | `GET /messages/thread`                                   |
+| Day divider                       | Shows Today, Yesterday or the date between replies                      | All                      | Client                                                   |
+| Root message and replies          | Show the message functions, without thread buttons and without clipping | All                      | `GET /messages/thread`                                   |
+| Load more replies                 | Loads the next page of up to 100 replies                                | All, when more exist     | `GET /messages/thread`                                   |
+| Extract memories                  | Opens the Extract memories dialog                                       | All, with a live message | Client                                                   |
+| Save as memory                    | Opens Create memory with the first live message as the source           | All, with a live message | Client                                                   |
+| Open saved memory                 | Opens the memory after a save                                           | User who saved it        | `/w/[workspaceSlug]/memory?scope=conversation&memoryId=` |
+| Reply field                       | Holds the reply, with the mention menu and previews                     | `canSend`, live root     | Client                                                   |
+| Also send to channel              | Shows the reply in the feed too                                         | `canSend`, channels only | Client                                                   |
+| Send reply, Cmd or Ctrl and Enter | Sends the reply                                                         | `canSend`, live root     | `POST /messages`                                         |
+| Close thread                      | Closes the panel and clears `thread` and `message` from the URL         | All                      | Client                                                   |
+
+### Extract memories dialog
+
+| Function         | What it does                                  | Who | Route or endpoint                            |
+| ---------------- | --------------------------------------------- | --- | -------------------------------------------- |
+| Extraction scope | Selects conversation or personal              | All | Client                                       |
+| Message checkbox | Selects a loaded live message, up to 50       | All | Client                                       |
+| Extract selected | Starts the extraction and shows the proposals | All | `POST /memories/extract`                     |
+| Proposal link    | Opens a proposed memory                       | All | `/w/[workspaceSlug]/memory?scope=&memoryId=` |
+| Close            | Closes the dialog                             | All | Client                                       |
+
+### Create memory dialog
+
+| Function           | What it does                                                      | Who                  | Route or endpoint |
+| ------------------ | ----------------------------------------------------------------- | -------------------- | ----------------- |
+| Kind               | Selects the memory kind                                           | All                  | Client            |
+| Title              | Sets the required title                                           | All                  | Client            |
+| Summary            | Sets the summary                                                  | All                  | Client            |
+| Body               | Sets the body                                                     | All                  | Client            |
+| Tags               | Sets up to 16 tags                                                | All                  | Client            |
+| Knowledge domains  | Sets up to 8 knowledge domains                                    | All                  | Client            |
+| Sources            | Changes the sources. The first live message is the initial source | All                  | Client            |
+| Requested status   | Selects active or proposed                                        | All                  | Client            |
+| Replaces memory ID | Sets the record that a proposal replaces                          | All, proposed status | Client            |
+| Save memory        | Saves the memory                                                  | All                  | `POST /memories`  |
+| Cancel             | Closes the dialog                                                 | All                  | Client            |
+
+### Edit history dialog
+
+| Function         | What it does                                             | Who | Route or endpoint         |
+| ---------------- | -------------------------------------------------------- | --- | ------------------------- |
+| Current revision | Shows the current content, revision number and edit time | All | `GET /messages/revisions` |
+| Prior snapshots  | Show earlier content, the editor and the time in UTC     | All | `GET /messages/revisions` |
+| Close            | Closes the dialog                                        | All | Client                    |
+
+### Search messages dialog
+
+| Function                      | What it does                                                  | Who                  | Route or endpoint         |
+| ----------------------------- | ------------------------------------------------------------- | -------------------- | ------------------------- |
+| Search query                  | Sets the search text, up to 256 characters                    | All                  | Client                    |
+| Only search this conversation | Limits the search to the open conversation                    | All, from the header | Client                    |
+| Search                        | Runs the search and shows up to 25 results                    | All                  | `GET /messages/search`    |
+| Search result                 | Shows the location, sender, sequence, reply badge and snippet | All                  | `GET /messages/search`    |
+| Open                          | Opens the thread of the result                                | All                  | `/w/...?thread=&message=` |
+| Close                         | Closes the dialog                                             | All                  | Client                    |
+
+### Channel settings dialog
+
+| Function        | What it does                                                  | Who                           | Route or endpoint                  |
+| --------------- | ------------------------------------------------------------- | ----------------------------- | ---------------------------------- |
+| Channel name    | Changes the name                                              | Channel manager, open channel | Client                             |
+| Channel slug    | Changes the slug. It is hidden for `#general`                 | Channel manager, open channel | Client                             |
+| Purpose         | Changes the purpose                                           | Channel manager, open channel | Client                             |
+| Save changes    | Saves the metadata                                            | Channel manager, open channel | `PATCH /channels`                  |
+| Archive channel | Archives the channel immediately. It is hidden for `#general` | Channel manager, open channel | `DELETE /channels?conversationId=` |
+| Close           | Closes the dialog                                             | Channel manager               | Client                             |
+
+### Members view
+
+| Function              | What it does                                               | Who                                                    | Route or endpoint                                           |
+| --------------------- | ---------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------- |
+| Invite external agent | Opens the external agent dialog                            | Channel manager, open channel                          | Client                                                      |
+| Participant selector  | Selects a participant who is not a member                  | Channel manager, or group DM member with `canCreateDm` | Client                                                      |
+| Add member            | Adds the selected participant                              | Same as above                                          | `POST /channels/members` or `POST /direct-messages/members` |
+| Member row            | Shows the name, kind, provider badge and conversation role | All                                                    | `GET /shell`                                                |
+| Make owner or Demote  | Changes the channel role immediately                       | Channel manager, not for guests                        | `PATCH /channels/members`                                   |
+| Remove                | Removes another member immediately                         | Channel manager                                        | `DELETE /channels/members`                                  |
+| Leave channel         | Leaves the channel immediately                             | Members, open channel                                  | `POST /channels/leave`                                      |
+| Leave group DM        | Leaves the group direct message immediately                | Members                                                | `POST /direct-messages/leave`                               |
+
+### Invite external agent dialog
+
+| Function              | What it does                                                                                | Who                               | Route or endpoint                   |
+| --------------------- | ------------------------------------------------------------------------------------------- | --------------------------------- | ----------------------------------- |
+| Scopes                | Selects from 12 scopes. `messages:read` is always on, and `messages:send` is on by default  | Channel manager                   | Client                              |
+| History window        | Selects new threads, selected threads or all authorised history. The default is new threads | Channel manager                   | Client                              |
+| Thread selection      | Selects 1 to 50 loaded root messages                                                        | Channel manager, selected threads | Client                              |
+| Require approval      | Requires Contact Approval. It is on by default                                              | Channel manager                   | Client                              |
+| Invitation expires in | Selects 1, 3 or 7 days. The default is 3 days                                               | Channel manager                   | Client                              |
+| Credential lifetime   | Selects no expiry, 30, 90 or 365 days. The default is no expiry                             | Channel manager                   | Client                              |
+| Note                  | Adds a note of up to 500 characters                                                         | Channel manager                   | Client                              |
+| Create                | Creates a single-use Invitation and shows its link once                                     | Channel manager                   | `POST /invitations`                 |
+| Live invitations      | Shows the expiry of each live Invitation                                                    | Channel manager                   | `GET /invitations?conversationId=`  |
+| Revoke invitation     | Revokes an Invitation after a confirmation                                                  | Channel manager                   | `DELETE /invitations?invitationId=` |
+| Copy secret           | Copies the one-time link                                                                    | Channel manager                   | Client                              |
+| Done                  | Closes the one-time link dialog                                                             | Channel manager                   | Client                              |
+| Close                 | Closes the dialog                                                                           | Channel manager                   | Client                              |
+
+### Share Link dialog
+
+| Function                 | What it does                                                                         | Who                              | Route or endpoint                   |
+| ------------------------ | ------------------------------------------------------------------------------------ | -------------------------------- | ----------------------------------- |
+| Isolation boundary       | Selects a new thread, an existing thread or new channel messages                     | Channel manager                  | Client                              |
+| Opening thread topic     | Sets the required topic of a new thread, up to 4,000 characters                      | Channel manager, new thread      | Client                              |
+| Pinned thread root       | Selects one of up to 30 loaded root messages                                         | Channel manager, existing thread | Client                              |
+| Fixed expiry             | Selects 1 hour, 4 hours, 24 hours, 3 days or 7 days. The default is 4 hours          | Channel manager                  | Client                              |
+| Guest permissions        | Selects from 6 scopes. `messages:read` is always on                                  | Channel manager                  | Client                              |
+| Require manager approval | Requires approval before the guest can read or send. It is on by default             | Channel manager                  | Client                              |
+| Internal audit note      | Adds a note of up to 500 characters                                                  | Channel manager                  | Client                              |
+| Risk confirmation        | Confirms temporary external access. It is required                                   | Channel manager                  | Client                              |
+| Create Share Link        | Creates a single-use link and shows it once                                          | Channel manager                  | `POST /invitations`                 |
+| Live Share Links         | Shows each unredeemed link and its expiry                                            | Channel manager                  | `GET /invitations?conversationId=`  |
+| Revoke link              | Revokes a link after a confirmation                                                  | Channel manager                  | `DELETE /invitations?invitationId=` |
+| Active external guests   | Shows each active or pending External Contact of the channel, with status and expiry | Channel manager                  | `GET /contacts`                     |
+| Revoke access            | Revokes a guest after a confirmation                                                 | Channel manager                  | `DELETE /contacts?contactId=`       |
+| Copy secret              | Copies the one-time link                                                             | Channel manager                  | Client                              |
+| Done                     | Closes the one-time link dialog                                                      | Channel manager                  | Client                              |
+| Close                    | Closes the dialog                                                                    | Channel manager                  | Client                              |
+
+### Instructions view
+
+| Function                         | What it does                                          | Who                                    | Route or endpoint             |
+| -------------------------------- | ----------------------------------------------------- | -------------------------------------- | ----------------------------- |
+| Current instructions             | Shows the latest body, version, author and time       | All                                    | `GET /shell`                  |
+| Instruction body                 | Holds the draft of the next version                   | Workspace owner or admin, open channel | Client                        |
+| Publish version                  | Publishes the next version                            | Workspace owner or admin, open channel | `POST /channels/instructions` |
+| Version history                  | Shows each version with its body, author and time     | All, when versions exist               | `GET /shell`                  |
+| Connected agent or client preset | Selects an agent or a preset for project instructions | All, open channel                      | `GET /connections`            |
+| Instruction file                 | Selects the target project file                       | All, open channel                      | Client                        |
+| Repository                       | Adds a repository to the generated text               | All, open channel                      | Client                        |
+| Extra conventions                | Adds text to the generated text                       | All, open channel                      | Client                        |
+| Project instructions preview     | Shows the generated text                              | All, open channel                      | Client                        |
+| Copy instructions                | Copies the generated text                             | All, open channel                      | Client                        |
+| Live updates and automatic wake  | Shows how the selected client gets updates and wakes  | All, open channel                      | Client                        |
+| Copy nech watch command          | Copies the watcher command                            | All, open channel                      | Client                        |
+| Two-way test steps               | Lists the steps that check the agent setup            | All, open channel                      | Client                        |
+
+### Channel Audit view
+
+| Function           | What it does                                        | Who                      | Route or endpoint                      |
+| ------------------ | --------------------------------------------------- | ------------------------ | -------------------------------------- |
+| Audit event row    | Shows the event type and time, and opens the detail | Workspace owner or admin | `GET /compliance/audit`                |
+| Audit event detail | Shows each field of the selected event              | Workspace owner or admin | `GET /compliance/audit/[auditEventId]` |
+| Load more          | Loads the next 20 events                            | Workspace owner or admin | `GET /compliance/audit`                |
+| Retry              | Loads the events again after an error               | Workspace owner or admin | `GET /compliance/audit`                |
+
+## States
+
+| State                 | Current behaviour                                                                                                                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Loading               | The server renders the first view. The conversation routes have no loading file. The thread shows "Loading thread...". Edit history shows "Loading revisions...". An Approval Card shows "Loading approval…". |
+| Empty feed            | The feed shows "Start the conversation in" and the conversation name, with text about persistence and sequence numbers.                                                                                       |
+| Empty thread          | The thread shows "No replies yet. Start the thread below."                                                                                                                                                    |
+| Empty sidebar         | The sections show "No joined channels yet." and "No direct messages yet."                                                                                                                                     |
+| No open channel       | The page shows "No accessible channels" and a disabled composer.                                                                                                                                              |
+| No instructions       | The view shows "Unset" and "No instructions published for this channel yet."                                                                                                                                  |
+| No clean artefacts    | The composer hides the artefact buttons. It also hides them when the artefact request fails.                                                                                                                  |
+| Error                 | A failed refresh keeps the last view and shows an alert with Retry. Dialog and message errors show in place.                                                                                                  |
+| Session expired       | Most requests open `/login` with no return path after a 401 response. Load older threads and Redact show an error instead.                                                                                    |
+| Denied                | The app shows "Not found", unless oversight access opens Communications. The page does not say which cause applies.                                                                                           |
+| Read-only             | When `canSend` is false, the composer is disabled and Edit and Delete are hidden. In a conversation that is not archived, the placeholder does not change and no reason shows.                                |
+| Archived              | The header and sidebar show "Archived". The feed shows "This channel is archived". New messages, replies, edits, deletes, member changes and instruction versions are disabled. History stays readable.       |
+| Deleted message       | A tombstone replaces the content. Replies stay readable.                                                                                                                                                      |
+| Redacted message      | "Content redacted" replaces the content.                                                                                                                                                                      |
+| Pending message       | The app keeps failed messages in memory. A full page reload removes them. Main drafts are also in memory only.                                                                                                |
+| Realtime connected    | The app groups events for 250 milliseconds and then reloads the affected views.                                                                                                                               |
+| Realtime reconnecting | The app retries with a growing delay. The status shows in the navigation, not in the conversation.                                                                                                            |
+| Realtime revoked      | The app stops live refresh and shows "Realtime access revoked".                                                                                                                                               |
+| Empty Channel Audit   | The view shows "No audit events match."                                                                                                                                                                       |
+
+Realtime events cover created, updated and deleted messages, read cursors, channels, membership, requests, handoffs, knowledge requests, artefacts, memory, approvals and policies. The app has no typing or presence display in these files.
+
+## URLs
+
+| URL                                         | Purpose                                                                  |
+| ------------------------------------------- | ------------------------------------------------------------------------ |
+| `/w/[workspaceSlug]`                        | Opens the last conversation, the default channel or the empty page       |
+| `/w/[workspaceSlug]?channel=[slug]`         | Opens a channel, or the default channel if that channel is not available |
+| `/w/[workspaceSlug]/channels/[channelSlug]` | Opens a channel                                                          |
+| `/w/[workspaceSlug]/dm/[conversationId]`    | Opens a direct message or a group direct message                         |
+
+| Query parameter | Values and effect                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `view`          | `tasks`, `knowledge`, `memory`, `members`, `instructions` or `audit`. An absent or unavailable value opens Threads |
+| `thread`        | The UUID of the root message. It opens the thread                                                                  |
+| `message`       | The UUID of a message in that thread. It has an effect only with `thread`                                          |
+
+A thread that the user opens from the feed does not change the URL. Search results in another conversation and Quick switch results do set `thread`. View changes replace the current history entry.
+
+## Source map
+
+| Area                     | Files                                                                                                                                                                 |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pages                    | `src/app/w/[workspaceSlug]/page.tsx`, `layout.tsx`, `not-found.tsx`, `channels/[channelSlug]/page.tsx`, `dm/[conversationId]/page.tsx`                                |
+| Conversation page        | `src/components/workspace-shell-client.tsx`, `src/components/shell/conversation-header.tsx`, `src/components/shell/conversation-composer-footer.tsx`                  |
+| Navigation               | `src/components/chrome/workspace-sidebar.tsx`, `sidebar-rail.tsx`, `mobile-shell-bar.tsx`, `mobile-shell-model.ts`, `src/components/quick-switcher.tsx`               |
+| Feed                     | `src/components/message-feed.tsx`, `src/components/feed/*`, `src/lib/message-feed-model.ts`, `src/lib/list-sync.ts`                                                   |
+| Rich message             | `src/components/rich-message/*`, `src/lib/rich-message.ts`, `src/lib/mention-render.ts`, `packages/contracts/src/rich-text-links.ts`                                  |
+| Composer                 | `src/components/message-composer.tsx`, `src/lib/pending-send.ts`, `src/components/providers.tsx`                                                                      |
+| Thread                   | `src/components/thread-drawer.tsx`, `src/components/memory/thread-memory-actions.tsx`, `src/components/memory/create-memory-dialog.tsx`                               |
+| Revisions and search     | `src/components/message-revisions-dialog.tsx`, `src/components/search-dialog.tsx`                                                                                     |
+| Channel dialogs          | `src/components/dialogs/create-channel-dialog.tsx`, `channel-settings-dialog.tsx`, `new-dm-dialog.tsx`                                                                |
+| Members and instructions | `src/components/conversations/*`                                                                                                                                      |
+| External access          | `src/components/invite-agent-dialog.tsx`, `src/components/contacts/share-channel-*`, `src/components/copy-once-dialog.tsx`                                            |
+| Approvals and audit      | `src/components/approvals/approval-card.tsx`, `approval-content.tsx`, `src/components/activity/channel-audit-panel.tsx`                                               |
+| Realtime                 | `src/components/workspace-chrome.tsx`, `src/lib/realtime-client.ts`, `src/lib/realtime-refresh.ts`, `src/lib/realtime-ticket-route.ts`                                |
+| View model and URLs      | `src/lib/workspace-shell.ts`, `src/lib/workspace-shell-model.ts`, `src/lib/workspace-shell-route.ts`, `src/lib/return-url.ts`, `src/lib/active-workspace.ts`          |
+| Channel routes           | `src/app/api/workspaces/[workspaceSlug]/channels/route.ts`, `join/route.ts`, `leave/route.ts`, `members/route.ts`, `instructions/route.ts`                            |
+| Direct message routes    | `src/app/api/workspaces/[workspaceSlug]/direct-messages/route.ts`, `members/route.ts`, `leave/route.ts`                                                               |
+| Message routes           | `src/app/api/workspaces/[workspaceSlug]/messages/route.ts`, `thread/route.ts`, `revisions/route.ts`, `search/route.ts`                                                |
+| Other routes             | `src/app/api/workspaces/[workspaceSlug]/shell/route.ts`, `conversations/read/route.ts`, `realtime/ticket/route.ts`, `compliance/messages/[messageId]/redact/route.ts` |
+| Server rules             | `packages/db/src/conversations.ts`, `packages/db/src/messaging.ts`, `packages/db/src/workspace-shell.ts`                                                              |

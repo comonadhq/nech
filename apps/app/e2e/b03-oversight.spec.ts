@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import * as http from "node:http";
 import { expect, type Page, type Request } from "@playwright/test";
 import {
+  openWorkspacePage,
   assertZeroAxeViolations,
   choose,
   field,
@@ -332,14 +333,8 @@ test.describe("[control:b03-oversight-e2e]", () => {
       await expect.poll(() => sseStreams.size).toBe(1);
       expect(openedStreams).toBe(1);
 
-      await expect(bobPage.getByText("Agent DMs")).toBeVisible();
-      await expect(
-        bobPage.getByRole("link", { name: "Communications", exact: true }),
-      ).toBeVisible();
-
-      await bobPage
-        .getByRole("link", { name: "Communications", exact: true })
-        .click();
+      await expect(bobPage.getByText("AI to AI")).toBeVisible();
+      await openWorkspacePage(bobPage, "People and AI", "Communications");
       await bobPage.waitForURL(`**/w/${board.slug}/communications`);
       await expect(
         bobPage.getByRole("heading", { name: "Agent Communications" }),

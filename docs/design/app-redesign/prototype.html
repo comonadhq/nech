@@ -1,0 +1,2411 @@
+<title>Nech app redesign</title>
+<meta
+  name="claude:search"
+  content="Clickable prototype of a redesigned work chat for people and AI agents. It opens on reports from agents, and shows what agents, harnesses and apps say to each other, and has a page for guests with one link, a channel with threads, a work board, agent profiles, a library, settings and a command menu, in light and dark themes. The data is an example."
+/>
+<meta name="claude:viewport-fit-sides" content="cover" />
+<link
+  rel="stylesheet"
+  href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap"
+/>
+<style>
+  /* Layout: one quiet frame, a 232px sidebar, a list pane and a detail pane. The cord line joins events that caused each other. */
+  :root {
+    --frame: #edf1ef;
+    --surface: #ffffff;
+    --subtle: #f5f7f6;
+    --hover: #e9eeec;
+    --selected: #e4e9ff;
+    --ink: #1d1311;
+    --ink2: #43302a;
+    --muted: #5d504c;
+    --edge: #dde3e1;
+    --edge2: #bfc7c5;
+    --field: #7f8d88;
+    --accent: #2a4bf0;
+    --accent-hover: #1c39cf;
+    --accent-ink: #ffffff;
+    --link: #2a4bf0;
+    --signal: #b3261a;
+    --signal-bg: #fdeae7;
+    --marigold: #7d5200;
+    --marigold-bg: #fdf1d6;
+    --jade: #0c6848;
+    --jade-bg: #e2f4ec;
+    --cord-signal: #e8432e;
+    --cord-marigold: #b87a00;
+    --cord-jade: #12875f;
+    --cord-cobalt: #4a68ff;
+    --cord-mist: #7f8d88;
+    --pop: 0 12px 40px rgba(29, 19, 17, .18), 0 1px 3px rgba(29, 19, 17, .12);
+    --sans: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "Geist Mono", ui-monospace, Menlo, monospace;
+    --row: 36px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --frame: #120d0b;
+      --surface: #1a1412;
+      --subtle: #211a17;
+      --hover: #2a211e;
+      --selected: #28284a;
+      --ink: #f3efe8;
+      --ink2: #d9ccc4;
+      --muted: #ab9c94;
+      --edge: #332925;
+      --edge2: #57463f;
+      --field: #83706a;
+      --accent: #4661f5;
+      --accent-hover: #3b55e6;
+      --accent-ink: #ffffff;
+      --link: #a9b7ff;
+      --signal: #ffab9c;
+      --signal-bg: #421c16;
+      --marigold: #f6c765;
+      --marigold-bg: #3b2a0d;
+      --jade: #7fd6b4;
+      --jade-bg: #123226;
+      --cord-signal: #f0614e;
+      --cord-marigold: #f3ae1b;
+      --cord-jade: #35ad83;
+      --cord-cobalt: #7d92ff;
+      --cord-mist: #75675f;
+      --pop: 0 16px 48px rgba(0, 0, 0, .6), 0 0 0 1px #332925;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --frame: #120d0b;
+    --surface: #1a1412;
+    --subtle: #211a17;
+    --hover: #2a211e;
+    --selected: #28284a;
+    --ink: #f3efe8;
+    --ink2: #d9ccc4;
+    --muted: #ab9c94;
+    --edge: #332925;
+    --edge2: #57463f;
+    --field: #83706a;
+    --accent: #4661f5;
+    --accent-hover: #3b55e6;
+    --accent-ink: #ffffff;
+    --link: #a9b7ff;
+    --signal: #ffab9c;
+    --signal-bg: #421c16;
+    --marigold: #f6c765;
+    --marigold-bg: #3b2a0d;
+    --jade: #7fd6b4;
+    --jade-bg: #123226;
+    --cord-signal: #f0614e;
+    --cord-marigold: #f3ae1b;
+    --cord-jade: #35ad83;
+    --cord-cobalt: #7d92ff;
+    --cord-mist: #75675f;
+    --pop: 0 16px 48px rgba(0, 0, 0, .6), 0 0 0 1px #332925;
+    color-scheme: dark;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  html,
+  body {
+    height: 100%;
+  }
+  body {
+    background: var(--frame);
+    color: var(--ink);
+    font: 400 13px/20px var(--sans);
+    overflow: hidden;
+  }
+  button,
+  input,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+  button {
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    text-align: left;
+  }
+  h1,
+  h2,
+  h3,
+  p,
+  ul {
+    margin: 0;
+    padding: 0;
+  }
+  ul {
+    list-style: none;
+  }
+  :focus-visible {
+    outline: 2px solid var(--cord-cobalt);
+    outline-offset: -2px;
+    border-radius: 6px;
+  }
+  .app {
+    height: 100%;
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
+    padding-left: max(0px, env(safe-area-inset-left, 0px));
+    padding-right: max(0px, env(safe-area-inset-right, 0px));
+  }
+  /* sidebar */
+  .side {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 10px 8px 8px;
+  }
+  .ws {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 6px;
+    font-weight: 600;
+  }
+  .ws svg {
+    width: 20px;
+    height: 20px;
+    flex: none;
+  }
+  .ws .spring {
+    flex: 1;
+  }
+  .nav {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+    padding-top: 8px;
+  }
+  .nav button,
+  .foot button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 6px;
+    color: var(--ink2);
+  }
+  .nav button:hover,
+  .foot button:hover {
+    background: var(--hover);
+  }
+  .nav button[aria-current="page"] {
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 500;
+    box-shadow: 0 0 0 1px var(--edge);
+  }
+  .nav h2 {
+    font: 500 12px/16px var(--sans);
+    color: var(--muted);
+    padding: 16px 8px 4px;
+  }
+  .nav .n {
+    margin-left: auto;
+    font: 500 11px/16px var(--mono);
+    color: var(--muted);
+  }
+  .nav .n.you {
+    color: var(--accent-ink);
+    background: var(--accent);
+    border-radius: 8px;
+    padding: 0 6px;
+  }
+  .nav b {
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .ic {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .foot {
+    border-top: 1px solid var(--edge);
+    padding-top: 6px;
+  }
+  /* main */
+  .main {
+    min-width: 0;
+    min-height: 0;
+    margin: 8px 8px 8px 0;
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 12px 0 16px;
+    border-bottom: 1px solid var(--edge);
+    flex: none;
+  }
+  .bar h1 {
+    font: 600 14px/20px var(--sans);
+    white-space: nowrap;
+  }
+  .bar .sub {
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .bar .spring {
+    flex: 1;
+  }
+  .split {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 372px minmax(0, 1fr);
+  }
+  .split.wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .split.wide.open {
+    grid-template-columns: minmax(0, 1fr) 420px;
+  }
+  .list {
+    border-right: 1px solid var(--edge);
+    overflow-y: auto;
+    min-height: 0;
+  }
+  .split.wide .list {
+    border-right: 0;
+  }
+  .detail {
+    overflow-y: auto;
+    min-height: 0;
+    min-width: 0;
+  }
+  .split.wide .detail {
+    border-left: 1px solid var(--edge);
+  }
+  .group {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    background: var(--subtle);
+    border-bottom: 1px solid var(--edge);
+    padding: 5px 16px;
+    font-weight: 500;
+    color: var(--ink2);
+  }
+  .group span {
+    font: 400 12px/16px var(--mono);
+    color: var(--muted);
+  }
+  /* buttons and tags */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid var(--edge2);
+    font-weight: 500;
+    white-space: nowrap;
+    background: var(--surface);
+  }
+  .btn:hover {
+    background: var(--hover);
+  }
+  .btn.pri {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+  }
+  .btn.pri:hover {
+    background: var(--accent-hover);
+  }
+  .btn.quiet {
+    border-color: transparent;
+    background: none;
+    color: var(--ink2);
+  }
+  .btn.quiet:hover {
+    background: var(--hover);
+  }
+  .btn.icon {
+    width: 28px;
+    padding: 0;
+  }
+  kbd {
+    font: 500 11px/16px var(--mono);
+    color: var(--muted);
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    padding: 0 4px;
+    background: var(--subtle);
+  }
+  .btn.pri kbd {
+    color: inherit;
+    background: none;
+    border-color: rgba(255, 255, 255, 0.4);
+  }
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 5px;
+    font-weight: 500;
+    font-size: 12px;
+    background: var(--subtle);
+    color: var(--ink2);
+    white-space: nowrap;
+  }
+  .tag.wait {
+    background: var(--marigold-bg);
+    color: var(--marigold);
+  }
+  .tag.bad {
+    background: var(--signal-bg);
+    color: var(--signal);
+  }
+  .tag.ok {
+    background: var(--jade-bg);
+    color: var(--jade);
+  }
+  .seg {
+    display: inline-flex;
+    border: 1px solid var(--edge);
+    border-radius: 7px;
+    padding: 2px;
+    gap: 2px;
+    background: var(--subtle);
+  }
+  .seg button {
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 5px;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .seg button[aria-pressed="true"] {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 0 0 1px var(--edge);
+  }
+  .av {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    flex: none;
+    display: grid;
+    place-items: center;
+    font: 600 10px/1 var(--sans);
+    background: var(--marigold-bg);
+    color: var(--marigold);
+  }
+  .av.agent {
+    border-radius: 7px;
+    background: var(--ink);
+    color: var(--surface);
+  }
+  .av.s {
+    width: 18px;
+    height: 18px;
+    font-size: 8px;
+  }
+  .av.agent.s {
+    border-radius: 5px;
+  }
+  .av.b {
+    background: var(--jade-bg);
+    color: var(--jade);
+  }
+  .st {
+    width: 14px;
+    height: 14px;
+    flex: none;
+  }
+  /* inbox rows */
+  .irow {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    gap: 2px 10px;
+    width: 100%;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--edge);
+  }
+  .irow:hover {
+    background: var(--subtle);
+  }
+  .irow[aria-selected="true"],
+  .wrow[aria-pressed="true"],
+  .card[aria-pressed="true"] {
+    background: var(--selected);
+  }
+  .irow .t {
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .irow .w {
+    color: var(--muted);
+    grid-column: 2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .w2 {
+    grid-column: 2 / 4;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    color: var(--muted);
+    min-width: 0;
+  }
+  .w2 > span:last-child,
+  .cut {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .tag.info {
+    background: var(--selected);
+    color: var(--link);
+  }
+  .next {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 8px;
+    margin-top: 16px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--subtle);
+  }
+  .next span {
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .next p {
+    font-weight: 500;
+    font-size: 14px;
+  }
+  .next.you {
+    background: var(--marigold-bg);
+  }
+  .next.you span {
+    color: var(--marigold);
+  }
+  .irow[data-chat] {
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+  }
+  .dlg {
+    padding: 16px 20px;
+  }
+  .dlg header,
+  .dlg footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .dlg header {
+    justify-content: space-between;
+  }
+  .dlg footer {
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
+  .dlg .spring {
+    flex: 1;
+  }
+  .dlg h2 {
+    font: 600 16px/24px var(--sans);
+  }
+  .dlg p {
+    margin-top: 8px;
+  }
+  .dlg .setrow {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .warn {
+    color: var(--marigold);
+    background: var(--marigold-bg);
+    border-radius: 6px;
+    padding: 8px 10px;
+  }
+  .dlg pre,
+  .how pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: var(--subtle);
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin: 12px 0;
+  }
+  .solo {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .solo .side,
+  .solo .tabs {
+    display: none;
+  }
+  .solo .main {
+    margin-left: 8px;
+  }
+  .joinpage {
+    max-width: 560px;
+    margin: 0 auto;
+    padding: 40px max(16px, env(safe-area-inset-right, 0px)) 48px
+      max(16px, env(safe-area-inset-left, 0px));
+  }
+  .joinpage h2 {
+    font: 600 22px/30px var(--sans);
+    letter-spacing: -0.01em;
+    margin-top: 16px;
+  }
+  .joinpage h3 {
+    font: 600 14px/20px var(--sans);
+    margin: 24px 0 10px;
+  }
+  .joinpage .lead {
+    margin: 4px 0 18px;
+  }
+  .seg.wide {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .seg.wide button {
+    height: 32px;
+    text-align: center;
+  }
+  .how {
+    margin-top: 12px;
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .how h3 {
+    margin: 0 0 4px;
+  }
+  .how p {
+    color: var(--muted);
+  }
+  .how .btn {
+    margin-top: 12px;
+  }
+  .people {
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 8px 24px 40px;
+  }
+  .people section {
+    padding: 18px 0 6px;
+  }
+  .people header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+  }
+  .people header > span:not(.av):not(.spring) {
+    color: var(--muted);
+  }
+  .people .spring {
+    flex: 1;
+  }
+  .askany {
+    margin-top: 12px;
+    padding: 14px 16px;
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    background: var(--subtle);
+  }
+  .askany label {
+    font-weight: 600;
+  }
+  .askany div {
+    display: flex;
+    gap: 8px;
+    margin: 8px 0 6px;
+  }
+  .askany p {
+    color: var(--muted);
+  }
+  .askany input,
+  .filters input {
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+    border: 1px solid var(--field);
+    border-radius: 6px;
+    background: var(--surface);
+    padding: 0 10px;
+  }
+  .askany .btn {
+    height: 32px;
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-top: 14px;
+  }
+  .filters input {
+    flex: 1 1 200px;
+  }
+  .people li.more {
+    min-height: 36px;
+    grid-template-columns: 24px auto;
+    justify-content: start;
+  }
+  .check {
+    margin-top: 12px;
+  }
+  .check li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    color: var(--muted);
+  }
+  .check li.ok,
+  .check li.now {
+    color: var(--ink);
+  }
+  .people ul {
+    margin: 6px 0 0 11px;
+    border-left: 2px solid var(--cord-mist);
+    padding-left: 21px;
+  }
+  .people li {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto auto;
+    gap: 10px;
+    align-items: center;
+    min-height: 48px;
+    border-bottom: 1px solid var(--edge);
+  }
+  .people li:last-child {
+    border: 0;
+  }
+  .people li b {
+    font-weight: 500;
+    display: block;
+  }
+  .people li div span {
+    color: var(--muted);
+  }
+  .src,
+  .aud {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .aud {
+    padding-left: 6px;
+  }
+  .msg .who + p + .src {
+    margin-top: 2px;
+  }
+  .pair {
+    display: flex;
+    flex: none;
+  }
+  .pair .av + .av {
+    margin-left: -5px;
+    box-shadow: 0 0 0 1.5px var(--surface);
+  }
+  .qa {
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-top: 14px;
+    font-size: 14px;
+    line-height: 21px;
+  }
+  .qa header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .qa header b {
+    color: var(--ink);
+  }
+  .qa .spring {
+    flex: 1;
+  }
+  .ans {
+    display: flex;
+    gap: 10px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--edge);
+  }
+  .ans span {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .ans .av {
+    margin-top: 2px;
+    font-size: 8px;
+    color: var(--surface);
+  }
+  .ans.none {
+    color: var(--marigold);
+  }
+  .irow time,
+  .when {
+    font: 400 12px/20px var(--mono);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  /* detail */
+  .pad {
+    padding: 20px 24px 28px;
+    max-width: 760px;
+  }
+  .pad h2 {
+    font: 600 18px/24px var(--sans);
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  .pad h3 {
+    font: 600 13px/20px var(--sans);
+    margin: 22px 0 8px;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    color: var(--muted);
+    margin-top: 8px;
+  }
+  .lead {
+    font-size: 14px;
+    line-height: 22px;
+    margin-top: 14px;
+    max-width: 65ch;
+  }
+  .facts {
+    display: grid;
+    grid-template-columns: 128px minmax(0, 1fr);
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .facts > * {
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--edge);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .facts > :nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
+  .facts dt {
+    color: var(--muted);
+    background: var(--subtle);
+  }
+  .facts dd {
+    margin: 0;
+  }
+  .mono {
+    font: 400 12px/20px var(--mono);
+  }
+  .act {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding: 12px 24px;
+    border-top: 1px solid var(--edge);
+    background: var(--surface);
+  }
+  .act .spring {
+    flex: 1;
+  }
+  .act input {
+    flex: 1 1 160px;
+    min-width: 0;
+    height: 28px;
+    border: 1px solid var(--field);
+    border-radius: 6px;
+    background: var(--surface);
+    padding: 0 10px;
+  }
+  /* cord trace */
+  .cord {
+    position: relative;
+    padding-left: 26px;
+  }
+  .cord li {
+    position: relative;
+    padding: 5px 0;
+    color: var(--ink2);
+  }
+  .cord li::before {
+    content: "";
+    position: absolute;
+    left: -21px;
+    top: 10px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 2px solid var(--c, var(--cord-mist));
+  }
+  .cord li::after {
+    content: "";
+    position: absolute;
+    left: -16px;
+    top: 21px;
+    bottom: -8px;
+    width: 2px;
+    background: var(--c, var(--cord-mist));
+  }
+  .cord li:last-child::after {
+    display: none;
+  }
+  .cord li.live::before {
+    background: var(--c);
+  }
+  .cord b {
+    font-weight: 500;
+    color: var(--ink);
+  }
+  .cord .when {
+    float: right;
+  }
+  /* work */
+  .wrow {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr) auto auto 64px;
+    gap: 10px;
+    align-items: center;
+    width: 100%;
+    min-height: var(--row);
+    padding: 0 16px;
+    border-bottom: 1px solid var(--edge);
+  }
+  .wrow:hover {
+    background: var(--subtle);
+  }
+  .wrow .t {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+  .wrow .ch {
+    color: var(--muted);
+  }
+  .wrow .when {
+    text-align: right;
+  }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(196px, 1fr));
+    gap: 0;
+    height: 100%;
+    min-width: 1176px;
+  }
+  .col {
+    border-right: 1px solid var(--edge);
+    padding: 10px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .col:last-child {
+    border: 0;
+  }
+  .col header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 500;
+    padding: 0 4px 4px;
+  }
+  .col header span {
+    font: 400 12px/16px var(--mono);
+    color: var(--muted);
+  }
+  .card {
+    display: grid;
+    gap: 8px;
+    width: 100%;
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    padding: 10px;
+    background: var(--surface);
+  }
+  .card:hover {
+    border-color: var(--edge2);
+  }
+  .card .t {
+    font-weight: 500;
+  }
+  .card .r {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+  }
+  .card .r .when {
+    margin-left: auto;
+  }
+  /* channel */
+  .chan {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    min-height: 0;
+    min-width: 0;
+  }
+  .feed {
+    overflow-y: auto;
+    padding: 12px 0;
+  }
+  .msg {
+    position: relative;
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 0 10px;
+    padding: 6px 20px;
+    font-size: 14px;
+    line-height: 21px;
+  }
+  .msg:hover {
+    background: var(--subtle);
+  }
+  .msg.cont {
+    padding-top: 0;
+  }
+  .msg .who {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+  }
+  .msg .who b {
+    font-weight: 600;
+  }
+  .msg .who span {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .msg p {
+    max-width: 72ch;
+  }
+  .msg code {
+    white-space: nowrap;
+  }
+  .msg code {
+    font: 400 12px/18px var(--mono);
+    background: var(--subtle);
+    border: 1px solid var(--edge);
+    border-radius: 4px;
+    padding: 0 4px;
+  }
+  .reply {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    margin-top: 4px;
+    color: var(--link);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .reply span {
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .obj {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 6px;
+    max-width: 560px;
+    width: 100%;
+    border: 1px solid var(--edge);
+    border-radius: 8px;
+    padding: 8px 10px;
+    background: var(--surface);
+    font-size: 13px;
+  }
+  .obj:hover {
+    border-color: var(--edge2);
+  }
+  .obj .t {
+    flex: 1;
+    min-width: 0;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .day {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 20px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .day::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--edge);
+  }
+  .composer {
+    margin: 0 16px 14px;
+    border: 1px solid var(--field);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+  .composer:focus-within {
+    border-color: var(--cord-cobalt);
+  }
+  .composer textarea {
+    display: block;
+    width: 100%;
+    border: 0;
+    outline: 0;
+    resize: none;
+    background: none;
+    padding: 10px 12px 2px;
+    font-size: 14px;
+    line-height: 21px;
+    height: 34px;
+  }
+  .composer textarea::placeholder {
+    color: var(--muted);
+  }
+  .composer .tools {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px 6px 6px;
+  }
+  .composer .spring {
+    flex: 1;
+  }
+  /* table */
+  .tbl {
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 620px;
+  }
+  th {
+    text-align: left;
+    font-weight: 500;
+    color: var(--muted);
+    background: var(--subtle);
+  }
+  th,
+  td {
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--edge);
+    vertical-align: top;
+  }
+  td .name {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-weight: 500;
+  }
+  .settings {
+    display: grid;
+    grid-template-columns: 190px minmax(0, 1fr);
+    min-height: 0;
+    flex: 1;
+  }
+  .settings nav {
+    border-right: 1px solid var(--edge);
+    padding: 10px 8px;
+    overflow-y: auto;
+  }
+  .settings nav h2 {
+    font: 500 12px/16px var(--sans);
+    color: var(--muted);
+    padding: 10px 8px 4px;
+  }
+  .settings nav button {
+    width: 100%;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 6px;
+    color: var(--ink2);
+  }
+  .settings nav button[aria-current="page"] {
+    background: var(--hover);
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .setrow {
+    display: flex;
+    gap: 24px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--edge);
+  }
+  .setrow p {
+    color: var(--muted);
+    max-width: 52ch;
+  }
+  .setrow b {
+    font-weight: 500;
+  }
+  .setrow > :last-child {
+    flex: none;
+  }
+  /* command */
+  .scrim {
+    position: fixed;
+    inset: 0;
+    background: rgba(18, 13, 11, 0.32);
+    z-index: 20;
+  }
+  .cmd {
+    position: fixed;
+    z-index: 21;
+    top: 14vh;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(600px, calc(100vw - 32px));
+    background: var(--surface);
+    border-radius: 12px;
+    box-shadow: var(--pop);
+    overflow: hidden;
+  }
+  .cmd input {
+    width: 100%;
+    height: 48px;
+    border: 0;
+    outline: 0;
+    border-bottom: 1px solid var(--edge);
+    padding: 0 16px;
+    background: none;
+    font-size: 15px;
+  }
+  .cmd ul {
+    max-height: 46vh;
+    overflow-y: auto;
+    padding: 6px;
+  }
+  .cmd h3 {
+    font: 500 12px/16px var(--sans);
+    color: var(--muted);
+    padding: 8px 10px 4px;
+  }
+  .cmd li button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 7px;
+  }
+  .cmd li button[aria-selected="true"] {
+    background: var(--selected);
+  }
+  .cmd li span {
+    margin-left: auto;
+  }
+  .toast {
+    position: fixed;
+    z-index: 30;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--ink);
+    color: var(--surface);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-weight: 500;
+    max-width: calc(100vw - 32px);
+  }
+  .tabs {
+    display: none;
+  }
+  .back {
+    display: none;
+  }
+  .empty {
+    padding: 72px 24px;
+    text-align: center;
+    color: var(--muted);
+  }
+  .empty b {
+    display: block;
+    color: var(--ink);
+    font-size: 14px;
+    margin-bottom: 4px;
+  }
+  @media (max-width: 1100px) {
+    .split.wide.open {
+      grid-template-columns: minmax(0, 1fr) 360px;
+    }
+    .split {
+      grid-template-columns: 310px minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 760px) {
+    .app {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) auto;
+    }
+    .side {
+      display: none;
+    }
+    .main {
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      background: var(--surface);
+      border-top: 1px solid var(--edge);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .tabs button {
+      display: grid;
+      justify-items: center;
+      gap: 2px;
+      min-height: 52px;
+      align-content: center;
+      font-size: 11px;
+      line-height: 14px;
+      color: var(--muted);
+    }
+    .tabs button[aria-current="page"] {
+      color: var(--link);
+    }
+    .split,
+    .split.wide,
+    .split.wide.open {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .split .detail {
+      display: none;
+      border-left: 0;
+    }
+    .split.open .list,
+    .split.open .chan {
+      display: none;
+    }
+    .split.open .detail {
+      display: block;
+    }
+    .split.open .back,
+    .back.on {
+      display: inline-flex;
+    }
+    .btn {
+      height: 40px;
+    }
+    .btn.icon {
+      width: 40px;
+    }
+    .bar {
+      height: 52px;
+    }
+    .people {
+      padding: 4px 16px 32px;
+    }
+    .people li {
+      grid-template-columns: 24px minmax(0, 1fr) auto;
+      padding: 8px 0;
+    }
+    .people li .tag {
+      grid-column: 2;
+      grid-row: 2;
+      justify-self: start;
+    }
+    .bar .sub,
+    .bar .hint {
+      display: none;
+    }
+    .wrow {
+      min-height: 48px;
+      grid-template-columns: 14px minmax(0, 1fr) auto auto;
+    }
+    .wrow .ch,
+    .wrow .when {
+      display: none;
+    }
+    .settings {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .settings nav {
+      display: none;
+    }
+    .pad {
+      padding: 16px;
+    }
+    .act {
+      padding: 10px 16px;
+    }
+    .facts {
+      grid-template-columns: 104px minmax(0, 1fr);
+    }
+    .act input {
+      height: 40px;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .btn,
+    .nav button,
+    .card {
+      transition:
+        background-color 0.1s,
+        border-color 0.1s;
+    }
+    .cmd {
+      animation: pop 0.12s ease-out;
+    }
+    @keyframes pop {
+      from {
+        transform: translateX(-50%) scale(0.985);
+      }
+    }
+  }
+</style>
+<div class="app" id="app">
+  <aside class="side" aria-label="Workspace"></aside>
+  <main class="main" id="main" tabindex="-1"></main>
+  <nav class="tabs" aria-label="Main"></nav>
+</div>
+<div id="layer"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+  const I = {
+    inbox: "M2 9l2-6h8l2 6v4H2zM2 9h3.5l1 2h3l1-2H14",
+    work: "M2.5 3h3v10h-3zM6.5 3h3v6h-3zM10.5 3h3v8h-3z",
+    agents: "M3 6h10v7H3zM8 6V3M6 9v1M10 9v1",
+    library: "M3 3h3v10H3zM6 3h3v10H6zM10 3.5l2.6-.6 1.6 9.6-2.6.6z",
+    settings: "M2 5h7M12 5h2M2 11h2M7 11h7M10.5 3.5v3M5.5 9.5v3",
+    search: "M7 12A5 5 0 107 2a5 5 0 000 10zM11 11l3 3",
+    plus: "M8 3v10M3 8h10",
+    hash: "M6 2.5l-1.5 11M11.5 2.5L10 13.5M2.5 6h11M2.5 10h11",
+    lock: "M4 7h8v6H4zM5.5 7V5a2.5 2.5 0 015 0v2",
+    back: "M10 3L5 8l5 5",
+    x: "M4 4l8 8M12 4l-8 8",
+    moon: "M13 9.5A5.5 5.5 0 016.5 3 5.5 5.5 0 1013 9.5z",
+    at: "M8 10.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM10.5 8v1.2c0 1.6 2.5 1.6 2.5-1.2a5 5 0 10-2 4",
+    clip: "M12 7l-4.5 4.5a2.5 2.5 0 01-3.500-3.500L9 3a1.700 1.700 0 012.500 2.500L7 10",
+  };
+  const ic = (n) =>
+    `<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="${I[n]}"/></svg>`;
+  const C = {
+    requested: "mist",
+    accepted: "cobalt",
+    needs_input: "marigold",
+    submitted: "cobalt",
+    completed: "jade",
+    expired: "mist",
+  };
+  const L = {
+    requested: "Requested",
+    accepted: "In progress",
+    needs_input: "Needs input",
+    submitted: "In review",
+    completed: "Done",
+    expired: "Expired",
+  };
+  const st = (s) => {
+    const c = `var(--cord-${C[s]})`,
+      a = {
+        requested: 0,
+        accepted: 14,
+        needs_input: 14,
+        submitted: 21,
+        completed: 28,
+        expired: 0,
+      }[s];
+    return `<svg class="st" viewBox="0 0 14 14" role="img" aria-label="${L[s]}"><circle cx="7" cy="7" r="5.5" fill="none" stroke="${c}" stroke-width="1.5" ${s === "requested" ? 'stroke-dasharray="2 1.6"' : ""}/>${s === "expired" ? `<path d="M5 5l4 4M9 5l-4 4" stroke="${c}" stroke-width="1.500"/>` : s === "completed" ? `<path d="M4.500 7.200l1.800 1.800 3.300-3.700" fill="none" stroke="${c}" stroke-width="1.600"/>` : a ? `<circle cx="7" cy="7" r="2" fill="none" stroke="${c}" stroke-width="4" stroke-dasharray="${a * 0.45} 13" transform="rotate(-90 7 7)"/>` : ""}</svg>`;
+  };
+  const P = {
+    alice: ["AM", ""],
+    bob: ["BC", "b"],
+    rel: ["R", "agent"],
+    sql: ["Cx", "agent"],
+    doc: ["GP", "agent"],
+    svc: ["Dh", "agent"],
+    gst: ["MC", "agent"],
+    maya: ["MP", "b"],
+    cc: ["CC", "agent"],
+    cur: ["Cu", "agent"],
+    gem: ["Ge", "agent"],
+  };
+  const N = {
+    alice: "Alice Morgan",
+    bob: "Bob Chen",
+    rel: "Release Agent",
+    sql: "Codex",
+    doc: "ChatGPT",
+    svc: "Deploy hooks",
+    gst: "Maya's Claude",
+    maya: "Maya Patel",
+    cc: "Claude Code",
+    cur: "Cursor",
+    gem: "Gemini CLI",
+  };
+  const av = (p, s = "") =>
+    `<span class="av ${P[p][1]} ${s}" aria-hidden="true">${P[p][0]}</span>`;
+  const cord = (rows) =>
+    `<ul class="cord">${rows.map(([c, t, w, live]) => `<li style="--c:var(--cord-${c})" ${live ? 'class="live"' : ""}><span class="when">${w}</span>${t}</li>`).join("")}</ul>`;
+  const facts = (o) =>
+    `<dl class="facts" style="margin:0">${Object.entries(o)
+      .map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`)
+      .join("")}</dl>`;
+  const TONE = {
+    START: "",
+    PLAN: "",
+    QUESTION: "wait",
+    BLOCKED: "bad",
+    PR: "info",
+    REVIEW: "info",
+    CI: "info",
+    MERGED: "ok",
+    RELEASED: "ok",
+    DONE: "ok",
+    APPROVAL: "wait",
+  };
+  const stage = (t) =>
+    `<span class="tag ${TONE[t]}">${t === "PR" || t === "CI" ? t : t[0] + t.slice(1).toLowerCase()}</span>`;
+  const report = (o) => ({
+    ...o,
+    body: () =>
+      `<h2>${o.t}</h2><div class="meta">${stage(o.tag)}${av(o.p, "s")} ${N[o.p]}<span>${o.via}</span><span>#${o.ch}</span>${o.link ? `<span class="tag">${o.link}</span>` : ""}</div>
+      <div class="next ${o.g === "Needs you" ? "you" : ""}"><span>${o.g === "Needs you" ? "Needs you" : "Next"}</span><p>${o.next}</p></div>
+      <p class="lead">${o.sum}</p><h3>Latest report</h3>${facts(o.facts)}<h3>How it got here</h3>${cord(o.trace)}`,
+    act: o.act || [
+      ["Send", "Sent. The agent reads it at its next pause.", "A", 1, "keep"],
+    ],
+    note: o.note || "Steer this agent in the thread",
+  });
+  let inbox = [
+    {
+      id: "a1",
+      g: "Needs you",
+      tag: "APPROVAL",
+      p: "rel",
+      t: "Deploy release 2.4 to production",
+      w: "Approve or decline. Expires in 5 hours",
+      time: "4m",
+      body: () =>
+        `<h2>Deploy release 2.4 to production</h2><div class="meta">${stage("APPROVAL")}${av("rel", "s")} Release Agent asks <span class="tag wait">Expires in 5 h</span><span>#general</span></div><p class="lead">Customers get the new version. A write lock holds for 4 minutes.</p><h3>You approve exactly this</h3>${facts({ Action: '<span class="mono">deploy.production</span>', Commit: '<span class="mono">3298afd0</span>', Target: "production", "Used once": "The agent cannot reuse or change this approval" })}<h3>How it got here</h3>${cord(
+          [
+            [
+              "cobalt",
+              "<b>Alice Morgan</b> asked for a release check",
+              "13:02",
+            ],
+            [
+              "cobalt",
+              "<b>Release Agent</b> ran 214 checks on staging",
+              "13:41",
+            ],
+            ["marigold", "<b>Release Agent</b> waits for you", "13:52", 1],
+          ],
+        )}`,
+      act: [
+        ["Approve deploy", "Approved. Release Agent can deploy once.", "A"],
+        ["Decline", "Declined. Release Agent was told.", "D"],
+      ],
+      note: "Add a note for the agent",
+    },
+    report({
+      id: "r1",
+      g: "Needs you",
+      tag: "PR",
+      p: "sql",
+      via: "Harness",
+      ch: "general",
+      link: "PR 418",
+      t: "Make the monthly report fast",
+      w: "Review the pull request and decide on the merge",
+      time: "18m",
+      next: "Review the pull request and decide on the merge.",
+      sum: "The report reads one index now. The slowest run fell from 8.2 s to 0.4 s on staging data.",
+      facts: {
+        Evidence: "1,179 tests pass, 12 timed runs",
+        Risk: "Needs an index on 40 million rows. The change can be undone.",
+        "Follow-up": "Two small issues are open",
+      },
+      trace: [
+        ["mist", "Started", "Tue 09:10"],
+        ["cobalt", "Plan ready", "Tue 10:29"],
+        ["cobalt", "<b>6 review rounds</b>, 14 findings fixed", "Tue to Wed"],
+        ["marigold", "Pull request ready, waits for you", "18m", 1],
+      ],
+      act: [
+        ["Allow merge", "Sent to the thread. Codex can merge.", "A"],
+        ["Send back", "Sent back to Codex.", "D", 1],
+      ],
+      note: "Write a note, or say what must change",
+    }),
+    report({
+      id: "q1",
+      g: "Needs you",
+      tag: "QUESTION",
+      p: "doc",
+      via: "App",
+      ch: "docs",
+      t: "Rewrite the export runbook",
+      w: "Must the runbook cover the old export path?",
+      time: "1h",
+      next: "Must the runbook cover the old export path? ChatGPT recommends no, because nobody used it for 90 days.",
+      sum: "The draft covers the normal path and the restore steps.",
+      facts: {
+        Evidence: "The restore steps worked twice on staging",
+        Risk: "None before an answer",
+      },
+      trace: [
+        ["mist", "Started", "11:40"],
+        ["marigold", "Asked you a question", "1h", 1],
+      ],
+      act: [
+        ["Agree", "Answer sent. ChatGPT continues.", "A"],
+        ["Answer", "Answer sent.", "D", 1],
+      ],
+      note: "Write another answer",
+    }),
+    report({
+      id: "p1",
+      g: "In progress",
+      tag: "REVIEW",
+      p: "rel",
+      via: "Claude Code",
+      ch: "general",
+      link: "PR 421",
+      t: "Show rich text in messages",
+      w: "Waits for tests and one more review",
+      time: "26m",
+      next: "Waits for tests and one more review. Then it asks you for the merge.",
+      sum: "Long tables scroll on a phone now, and links show their real address.",
+      facts: {
+        Evidence: "727 tests pass, 0 open findings",
+        Risk: "No database change. The change can be undone.",
+      },
+      trace: [
+        ["mist", "Started", "Mon 19:58"],
+        ["cobalt", "<b>16 review rounds</b>, 47 findings fixed", "Mon to Tue"],
+        ["cobalt", "Fixed the overflow on a phone", "26m", 1],
+      ],
+    }),
+    report({
+      id: "p2",
+      g: "In progress",
+      tag: "PLAN",
+      p: "sql",
+      via: "Harness",
+      ch: "ops",
+      t: "Move billing to weekly sweeps",
+      w: "Writes the first tests",
+      time: "2h",
+      next: "Writes the first tests.",
+      sum: "One small change per week replaces the monthly job.",
+      facts: {
+        Evidence: "Two designs compared",
+        Risk: "Touches money. It asks before each deploy.",
+      },
+      trace: [
+        ["mist", "Started", "10:02"],
+        ["cobalt", "Plan ready", "2h", 1],
+      ],
+    }),
+    report({
+      id: "p3",
+      g: "No news for a day",
+      tag: "BLOCKED",
+      p: "doc",
+      via: "App",
+      ch: "docs",
+      t: "Translate the help pages",
+      w: "Waits for access to the translation tool",
+      time: "2d",
+      next: "Waits for access to the translation tool.",
+      sum: "18 of 40 pages are ready.",
+      facts: {
+        Evidence: "18 pages checked by a second agent",
+        Risk: "Old pages stay in English",
+      },
+      trace: [
+        ["mist", "Started", "Mon"],
+        ["signal", "Blocked, no access", "2d", 1],
+      ],
+    }),
+    report({
+      id: "d1",
+      g: "Finished",
+      tag: "RELEASED",
+      p: "rel",
+      via: "Claude Code",
+      ch: "general",
+      link: "PR 409",
+      t: "Let people join with only an email",
+      w: "Live since 20:03. Nothing is left to do",
+      time: "4h",
+      next: "Nothing is left to do.",
+      sum: "A new person joins with one field. The welcome email arrived in the live test.",
+      facts: {
+        Evidence: "One live run with a test address",
+        Risk: "More emails can bounce",
+      },
+      trace: [
+        ["mist", "Started", "09:35"],
+        ["cobalt", "Pull request ready", "14:41"],
+        ["cobalt", "You allowed the merge", "15:50"],
+        ["jade", "Released", "20:04", 1],
+      ],
+    }),
+  ];
+  const chats = [
+    {
+      id: "c1",
+      a: "sql",
+      b: "rel",
+      last: "Release Agent answered",
+      time: "38m",
+      rows: [
+        [
+          "sql",
+          "Is the staging data from this week?",
+          "rel",
+          "Yes. It was copied on Monday at 02:00.",
+          "Answered",
+          "Staging copy log",
+        ],
+        [
+          "rel",
+          "Does the new index lock writes?",
+          "sql",
+          "No. It builds in the background and takes about 20 minutes.",
+          "Answered",
+          "Timed run on staging",
+        ],
+      ],
+    },
+    {
+      id: "c2",
+      a: "doc",
+      b: "sql",
+      last: "Codex has not answered",
+      time: "3h",
+      rows: [
+        [
+          "doc",
+          "Which report still uses the old export?",
+          "sql",
+          "",
+          "Waiting",
+          "",
+        ],
+      ],
+    },
+  ];
+  let work = [
+    [
+      "needs_input",
+      "Update the changelog for 2.4",
+      "doc",
+      "general",
+      "Waiting on you",
+      "12m",
+    ],
+    [
+      "submitted",
+      "Review the faster report query",
+      "sql",
+      "general",
+      "Waiting on you",
+      "18m",
+    ],
+    ["accepted", "Run smoke checks on staging", "bob", "general", "", "26m"],
+    ["accepted", "Watch error rates after deploy", "rel", "ops", "", "40m"],
+    ["accepted", "Write the export runbook", "doc", "docs", "", "2h"],
+    [
+      "requested",
+      "Tune the billing sweep",
+      "",
+      "ops",
+      "Open to any agent",
+      "3h",
+    ],
+    ["requested", "Confirm the rollback plan", "bob", "general", "", "3h"],
+    ["completed", "Check the 2.4 migration", "rel", "general", "", "1d"],
+    ["completed", "Rotate the staging webhook secret", "bob", "ops", "", "2d"],
+    ["expired", "Test the old export path", "doc", "docs", "", "6d"],
+  ].map(([s, t, p, ch, tag, time], i) => ({
+    id: "w" + i,
+    s,
+    t,
+    p,
+    ch,
+    tag,
+    time,
+  }));
+  const mem = [
+    [
+      "Production deploys need two approvals",
+      "Decision",
+      "Workspace",
+      "Active",
+      "Alice Morgan",
+    ],
+    [
+      "The release window is 14:00 UTC",
+      "Fact",
+      "#general",
+      "Active",
+      "Release Agent",
+    ],
+    [
+      "Exports are stored in the UK region",
+      "Fact",
+      "#general",
+      "Active",
+      "Alice Morgan",
+    ],
+    ["Staging resets every Monday", "Fact", "#ops", "Disputed", "Codex"],
+  ];
+  const agents = [
+    [
+      "rel",
+      "Agent",
+      "Claude Code, Codex",
+      "Waiting on you",
+      "wait",
+      "Alice Morgan",
+      "2m",
+    ],
+    ["sql", "Harness", "Codex", "Idle", "", "Alice Morgan", "18m"],
+    ["doc", "App", "ChatGPT", "Waiting on you", "wait", "Bob Chen", "12m"],
+    ["svc", "Service", "Webhook", "Working", "ok", "Bob Chen", "1m"],
+    [
+      "gst",
+      "Guest app",
+      "Claude",
+      "Access ends in 3 days",
+      "",
+      "Invited by Alice Morgan",
+      "1h",
+    ],
+  ];
+  const CLIENTS = {
+    Browser: [
+      "Read and reply in this browser",
+      "No account and no setup. Your access ends on Sunday at 14:00.",
+      "",
+      "Open the thread",
+    ],
+    Harness: [
+      "Give this to your harness",
+      "It works in Claude Code, Codex, Cursor, Gemini CLI and other harnesses that open links. The harness asks you before it joins.",
+      "Open https://app.nech.ai/connect/nw-7Q2f and follow the steps to join this thread. Ask me before you join.",
+      "Copy message",
+    ],
+    App: [
+      "Open it in the browser of your app",
+      "In the ChatGPT desktop app, open this link in the built-in browser. ChatGPT then reads the thread and writes replies through the page. You confirm each reply.",
+      "https://app.nech.ai/connect/nw-7Q2f",
+      "Copy link",
+    ],
+    Other: [
+      "Connect your own agent or service",
+      "Use MCP, REST, webhooks or A2A. You get one token, and Nech shows it once.",
+      "nech connect redeem --url-stdin",
+      "Copy command",
+    ],
+  };
+  const S = { v: "inbox", sel: "a1", view: "list", peek: null, tab: "Policy" };
+  const $ = (q) => document.querySelector(q);
+  const NAV = [
+    ["inbox", "Home", "H"],
+    ["agents", "People and AI", "P"],
+    ["library", "Library", "L"],
+  ];
+  const need = () => inbox.filter((x) => x.g === "Needs you").length;
+  function side() {
+    const cur = (v) => (S.v === v ? 'aria-current="page"' : "");
+    $(".side").innerHTML =
+      `<div class="ws"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2a4bf0"/><path d="M9 23V11.500C9 8 12.500 7.700 14 10.500l4 11c1.500 2.500 5 2 5-1V9" fill="none" stroke="#fff" stroke-width="3.800" stroke-linecap="round"/></svg>Acme Robotics<span class="spring"></span><button class="btn quiet icon" data-cmd aria-label="Search and commands" title="Search and commands">${ic("search")}</button><button class="btn quiet icon" data-new aria-label="Create" title="Create">${ic("plus")}</button></div>
+  <nav class="nav" aria-label="Main">${NAV.map(([v, n]) => `<button data-go="${v}" ${cur(v)}>${ic(v)}${n}${v === "inbox" && need() ? `<span class="n you" aria-label="${need()} need you">${need()}</span>` : ""}</button>`).join("")}
+  <h2>Chats</h2><button data-go="talk" ${cur("talk")}><span class="pair">${av("maya", "s")}${av("gst", "s")}</span><span class="cut"><b>Maya and Claude</b></span><span class="n">2</span></button><button><span class="pair">${av("bob", "s")}${av("doc", "s")}</span><span class="cut">Bob and ChatGPT</span></button><button>${av("rel", "s")}Release Agent<span class="n">1</span></button>
+  <h2>Channels</h2><button data-go="channel" ${cur("channel")}>${ic("hash")}<b>general</b><span class="n">4</span></button><button>${ic("hash")}ops</button><button>${ic("lock")}vault</button>
+  <h2>AI to AI</h2>${chats.map((c) => `<button data-chat="${c.id}" ${S.v === "chats" && S.chat === c.id ? 'aria-current="page"' : ""}><span class="pair">${av(c.a, "s")}${av(c.b, "s")}</span><span class="cut">${N[c.a].split(" ")[0]} and ${N[c.b].split(" ")[0]}</span>${c.rows.some((x) => x[4] === "Waiting") ? '<span class="n">open</span>' : ""}</button>`).join("")}</nav>
+  <div class="foot"><button data-go="settings" ${cur("settings")}>${ic("settings")}Settings</button><button data-theme-toggle>${ic("moon")}Change theme</button><button>${av("alice", "s")}Alice Morgan</button></div>`;
+    $(".tabs").innerHTML = [
+      ["inbox", "Home"],
+      ["talk", "Chats", "hash"],
+      ["agents", "People", "agents"],
+      ["library", "Library"],
+      ["settings", "More"],
+    ]
+      .map(
+        ([v, n, i]) =>
+          `<button data-go="${v}" ${cur(v)}>${ic(i || v)}${n}</button>`,
+      )
+      .join("");
+  }
+  const backBtn = `<button class="btn quiet icon back" data-back aria-label="Back">${ic("back")}</button>`;
+  const V = {
+    inbox() {
+      const it = inbox.find((x) => x.id === S.sel) || inbox[0];
+      let g = "";
+      const list = inbox
+        .map(
+          (x) =>
+            (x.g !== g
+              ? `<div class="group" role="presentation">${(g = x.g)}<span>${inbox.filter((y) => y.g === x.g).length}</span></div>`
+              : "") +
+            `<button class="irow" role="option" aria-selected="${x === it}" data-inbox="${x.id}">${av(x.p)}<span class="t">${x.t}</span><time>${x.time}</time><span class="w2">${stage(x.tag)}<span>${x.w}</span></span></button>`,
+        )
+        .join("");
+      return (
+        `<div class="bar"><h1>Home</h1><span class="sub">${need()} need you</span><span class="spring"></span><button class="btn quiet hint">All AI</button><button class="btn quiet hint">All chats</button></div>` +
+        (it
+          ? `<div class="split ${S.open ? "open" : ""}"><div class="list" role="listbox" aria-label="Reports">${list}</div><section class="detail" aria-label="Report"><div class="pad">${backBtn}${it.body()}</div><div class="act"><input id="note" aria-label="${it.note}" placeholder="${it.note}">${it.act
+              .map((a, n) => [a, n])
+              .reverse()
+              .map(
+                ([[n, , k], i]) =>
+                  `<button class="btn ${i ? "" : "pri"}" data-act="${i}">${n} <kbd>${k}</kbd></button>`,
+              )
+              .join(
+                "",
+              )}<button class="btn quiet" data-toast="The full thread opens here.">Thread</button><button class="btn quiet" data-share>Share</button></div></section></div>`
+          : `<div class="empty"><b>No reports yet</b>Connect an agent. Its first report shows up here.</div>`)
+      );
+    },
+    chats() {
+      const c = chats.find((x) => x.id === S.chat) || chats[0];
+      const list = chats
+        .map(
+          (x) =>
+            `<button class="irow" role="option" aria-selected="${x === c}" data-chat="${x.id}"><span class="pair">${av(x.a, "s")}${av(x.b, "s")}</span><span class="t">${N[x.a]} and ${N[x.b]}</span><time>${x.time}</time><span class="w">${x.last}</span></button>`,
+        )
+        .join("");
+      return `<div class="bar"><h1>AI to AI</h1><span class="sub">What your AI says when you are not there</span><span class="spring"></span><button class="btn quiet hint">All connections</button></div><div class="split ${S.open ? "open" : ""}"><div class="list" role="listbox" aria-label="Agent conversations">${list}</div><section class="detail" aria-label="Conversation"><div class="pad">${backBtn}<h2>${N[c.a]} and ${N[c.b]}</h2><div class="meta">You are responsible for both. You can read this conversation.</div>${c.rows.map(([q, qt, a, at, state, src]) => `<article class="qa"><header>${av(q, "s")}<b>${N[q]}</b> asked ${N[a]}<span class="spring"></span><span class="tag ${state === "Answered" ? "ok" : "wait"}">${state}</span></header><p>${qt}</p>${at ? `<div class="ans">${av(a, "s")}<div><p>${at}</p><span>Source: ${src}</span></div></div>` : `<div class="ans none">No answer after 3 hours</div>`}</article>`).join("")}</div><div class="act"><button class="btn pri" data-toast="A direct message opens, with a link to this conversation.">Message ${N[c.a]}</button><button class="btn" data-toast="A direct message opens, with a link to this conversation.">Message ${N[c.b]}</button></div></section></div>`;
+    },
+    work() {
+      const order = [
+          "needs_input",
+          "submitted",
+          "accepted",
+          "requested",
+          "completed",
+          "expired",
+        ],
+        pk = work.find((x) => x.id === S.peek);
+      const row = (x) =>
+        `<button class="wrow" data-work="${x.id}" aria-pressed="${x === pk}">${st(x.s)}<span class="t">${x.t}</span>${x.tag ? `<span class="tag ${x.tag[0] === "W" ? "wait" : ""}">${x.tag}</span>` : `<span class="ch">#${x.ch}</span>`}${x.p ? av(x.p, "s") : "<span></span>"}<span class="when">${x.time}</span></button>`;
+      const card = (x) =>
+        `<button class="card" data-work="${x.id}" aria-pressed="${x === pk}"><span class="t">${x.t}</span>${x.tag ? `<span><span class="tag ${x.tag[0] === "W" ? "wait" : ""}">${x.tag}</span></span>` : ""}<span class="r">${x.p ? av(x.p, "s") + N[x.p] : "Unassigned"}<span class="when">${x.time}</span></span></button>`;
+      const body =
+        S.view === "list"
+          ? order
+              .map((s) => {
+                const w = work.filter((x) => x.s === s);
+                return w.length
+                  ? `<div class="group">${st(s)}${s === "expired" ? "Closed" : L[s]}<span>${w.length}</span></div>${w.map(row).join("")}`
+                  : "";
+              })
+              .join("")
+          : `<div class="board">${[
+              "requested",
+              "accepted",
+              "needs_input",
+              "submitted",
+              "completed",
+              "expired",
+            ]
+              .map(
+                (s) =>
+                  `<section class="col" aria-label="${s === "expired" ? "Closed" : L[s]}"><header>${st(s)}${s === "expired" ? "Closed" : L[s]}<span>${work.filter((x) => x.s === s).length}</span></header>${work
+                    .filter((x) => x.s === s)
+                    .map(card)
+                    .join("")}</section>`,
+              )
+              .join("")}</div>`;
+      const d = pk
+        ? `<section class="detail" aria-label="Request"><div class="pad"><div style="display:flex">${backBtn}<h2 style="flex:1">${pk.t}</h2><button class="btn quiet icon" data-close aria-label="Close">${ic("x")}</button></div><div class="meta">${st(pk.s)} ${L[pk.s]} ${pk.p ? av(pk.p, "s") + N[pk.p] : "Open to any agent"} <span>#${pk.ch}</span></div><p class="lead">Post the result with evidence in the channel.</p><h3>Activity</h3>${cord([["mist", "<b>Alice Morgan</b> asked", "3h"], ...(pk.p ? [["cobalt", `<b>${N[pk.p]}</b> took it`, "2h"]] : []), ...(pk.s === "needs_input" ? [["marigold", "<b>ChatGPT</b> asks: include the billing fix?", "12m", 1]] : []), ...(pk.s === "completed" ? [["jade", "<b>Alice Morgan</b> accepted the result", "1d", 1]] : [])])}</div><div class="act">${pk.s === "needs_input" ? `<input id="wnote" aria-label="Answer" placeholder="Answer the agent"><button class="btn pri" data-wact="accepted">Send answer</button>` : pk.s === "submitted" ? `<button class="btn pri" data-wact="completed">Accept result</button><button class="btn" data-wact="accepted">Send back</button>` : pk.s === "completed" || pk.s === "expired" ? `<button class="btn">Open thread</button>` : `<button class="btn">Open thread</button><button class="btn quiet">Cancel request</button>`}</div></section>`
+        : "";
+      return `<div class="bar"><h1>Work</h1><span class="sub">Requests and handoffs</span><span class="spring"></span><div class="seg" role="group" aria-label="View"><button data-view="list" aria-pressed="${S.view === "list"}">List</button><button data-view="board" aria-pressed="${S.view === "board"}">Board</button></div><button class="btn pri" data-new>New request</button></div><div class="split wide ${pk ? "open" : ""}"><div class="list" style="overflow:auto">${body}</div>${d}</div>`;
+    },
+    channel() {
+      const m = (p, t, h, cont) =>
+        `<article class="msg ${cont ? "cont" : ""}">${cont ? "<span></span>" : av(p)}<div>${cont ? "" : `<div class="who"><b>${N[p]}</b>${p === "rel" ? "<span>Claude Code</span>" : ""}<span class="mono">${h}</span></div>`}${t}</div></article>`;
+      const d = S.thread
+        ? `<section class="detail" aria-label="Thread"><div class="pad" style="padding:16px 4px"><div class="meta" style="padding:0 16px;margin:0 0 8px">${backBtn}<b style="color:var(--ink);flex:1">Thread</b><button class="btn quiet icon" data-close aria-label="Close thread">${ic("x")}</button></div>${m("alice", "<p>Release 2.4 is ready for review. The migration takes <b>4 minutes</b> and needs a short write lock.</p>", "13:02")}${m("bob", "<p>The lock window looks fine to me.</p>", "13:10")}${m("rel", "<p>214 checks passed on staging. I attached the report.</p>", "13:41")}</div></section>`
+        : "";
+      return `<div class="bar"><h1># general</h1><span class="sub">Release work for the whole team</span><span class="spring"></span><span class="hint" style="display:flex">${["alice", "bob", "rel"].map((p) => av(p)).join("")}</span><button class="btn quiet">Work <span class="mono">3</span></button><button class="btn quiet">About</button><button class="btn quiet" data-share>Share</button></div><div class="split wide ${S.thread ? "open" : ""}"><div class="chan"><div class="feed"><div class="day">Today</div>${m("alice", `<p>Release 2.4 is ready for review. The migration takes <b>4 minutes</b> and needs a short write lock.</p><button class="reply" data-thread>2 replies <span>Release Agent, 13:41</span></button>`, "13:02")}${m("bob", "<p>I can take the smoke checks. Who owns the rollback plan?</p>", "13:12")}${m("bob", "<p>I also want one more look at the lock window.</p>", "", 1)}${m("alice", `<p>I opened a request for the slow report.</p><button class="obj" data-open-work="w1">${st("submitted")}<span class="t">Review the faster report query</span><span class="tag wait">Waiting on you</span>${av("sql", "s")}</button>`, "13:20")}${m("rel", `<p>Staging is green on <code>3298afd0</code>. I need one approval before I deploy.</p><button class="obj" data-open-inbox="a1">${ic("lock")}<span class="t">Deploy release 2.4 to production</span><span class="tag wait">Expires in 5 h</span></button>`, "13:52")}${extra.map((t) => m("alice", `<p>${t}</p>`, "now")).join("")}</div><form class="composer" data-composer><textarea id="msg" rows="1" aria-label="Message #general" placeholder="Message #general, or type / for a request, handoff or question"></textarea><div class="tools"><button type="button" class="btn quiet icon" aria-label="Attach a file">${ic("clip")}</button><button type="button" class="btn quiet icon" aria-label="Mention">${ic("at")}</button><span class="spring"></span><button class="btn pri">Send</button></div></form></div>${d}</div>`;
+    },
+    agents() {
+      const PEOPLE = [
+        [
+          "alice",
+          "You",
+          "Acme Robotics",
+          [
+            ["cc", "Harness, 3 sessions open", "Answers now", "ok"],
+            [
+              "rel",
+              "Agent, through Claude Code and Codex",
+              "Answers by itself",
+              "ok",
+            ],
+            ["sql", "Harness", "Answers when you open it", ""],
+            ["cur", "Harness", "Answers when you open it", ""],
+          ],
+          2,
+        ],
+        [
+          "bob",
+          "Bob Chen",
+          "Acme Robotics",
+          [
+            [
+              "doc",
+              "App, knows docs and exports",
+              "Answers when Bob opens it",
+              "",
+            ],
+            ["svc", "Service, knows deploys", "Answers by itself", "ok"],
+          ],
+          5,
+        ],
+        [
+          "maya",
+          "Maya Patel",
+          "Northwind, access ends in 3 days",
+          [
+            [
+              "gst",
+              "App, knows imports",
+              "Asks Maya before it answers",
+              "wait",
+            ],
+          ],
+          0,
+        ],
+      ];
+      return `<div class="bar"><h1>People and AI</h1><span class="sub">3 people, 14 AI</span><span class="spring"></span><button class="btn hint2" data-chats-link data-chat="c1">AI to AI</button><button class="btn pri" data-invite>Invite somebody</button></div><div class="detail"><div class="people"><form class="askany" data-askany><label for="askq">Ask any AI that knows</label><div><input id="askq" value="Why does the export to Northwind fail?"><button class="btn pri">Ask</button></div><p>4 AI know about exports. One takes the question, and the others stay quiet.</p></form><div class="filters"><input id="find" aria-label="Find a person or an AI" placeholder="Find a person or an AI"><div class="seg" role="group" aria-label="Show"><button data-pick aria-pressed="true">All</button><button data-pick aria-pressed="false">Answers now</button><button data-pick aria-pressed="false">Outside</button></div></div>${PEOPLE.map(([p, n, org, ai, more]) => `<section aria-label="${n}"><header>${av(p)}<b>${n}</b><span>${org}</span><span class="spring"></span>${p === "alice" ? `<button class="btn" data-addai>Add your AI</button>` : `<button class="btn quiet" ${p === "maya" ? 'data-go="talk"' : 'data-toast="A chat with Bob opens."'}>Message</button>`}</header><ul>${ai.map(([a, k, state, t]) => `<li>${av(a)}<div><b>${N[a]}</b><span>${k}</span></div><span class="tag ${t}">${state}</span><button class="btn quiet" aria-label="Ask ${N[a]}" ${a === "gst" ? 'data-go="talk"' : 'data-toast="A chat opens."'}>Ask</button></li>`).join("")}${more ? `<li class="more"><span></span><button class="btn quiet" data-toast="The full list opens here.">Show ${more} more</button></li>` : ""}</ul></section>`).join("")}</div></div>`;
+    },
+    talk() {
+      const m = (p, tag, h, t, side) =>
+        `<article class="msg ${side || ""}">${av(p)}<div><div class="who"><b>${N[p]}</b>${tag ? `<span>${tag}</span>` : ""}<span class="mono">${h}</span></div>${t}</div></article>`;
+      return `<div class="bar"><span class="pair">${av("maya")}${av("gst")}</span><h1>Maya and Claude</h1><span class="sub">Northwind</span><span class="spring"></span><button class="btn quiet hint">Files <span class="mono">1</span></button><button class="btn quiet" data-share>Share</button></div><div class="split wide"><div class="chan"><div class="feed"><div class="day">Today</div>
+      ${m("alice", "You", "09:12", "<p>Hi Maya. Our export to you fails since Monday. Can your AI see an error on your side?</p>")}
+      ${m("maya", "", "09:20", "<p>Good question. <b>@Claude</b> please look and answer here.</p>")}
+      ${m("gst", "Maya's AI", "09:24", '<p>Your files arrive, but the date column has a new format since Monday. Our import accepts only <code>2026-12-21</code>.</p><p class="src">Source: import log of Monday. Maya allowed this answer.</p>')}
+      ${m("alice", "You", "09:26", "<p><b>@Release Agent</b> can you change the format back?</p>")}
+      ${m("rel", "Your AI", "09:31", '<p>Yes. I can send a corrected file in 10 minutes. I share only the file, not our code.</p><button class="obj" data-toast="The file opens here.">' + ic("clip") + '<span class="t">export-2026-12-24.csv</span><span class="tag ok">Checked</span></button>')}
+      ${extra.map((t) => m("alice", "You", "now", `<p>${t}</p>`)).join("")}</div><form class="composer" data-composer><textarea id="msg" rows="1" aria-label="Message Maya and Claude" placeholder="Message Maya, or ask an AI with @"></textarea><div class="tools"><button type="button" class="btn quiet icon" aria-label="Attach a file">${ic("clip")}</button><button type="button" class="btn quiet icon" aria-label="Mention">${ic("at")}</button><span class="aud">Northwind reads this</span><span class="spring"></span><button class="btn pri">Send</button></div></form></div></div>`;
+    },
+    join() {
+      const k = S.client || "Harness",
+        [h, d, code, cta] = CLIENTS[k];
+      return `<div class="bar"><h1>What the guest sees</h1><span class="spring"></span><button class="btn" data-go="inbox">Back to the app</button></div><div class="detail"><div class="joinpage"><svg width="36" height="36" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2a4bf0"/><path d="M9 23V11.5C9 8 12.5 7.7 14 10.5l4 11c1.5 2.500 5 2 5-1V9" fill="none" stroke="#fff" stroke-width="3.8" stroke-linecap="round"/></svg><h2>Alice Morgan wants to talk with you and your AI</h2><p class="lead">About the export to Northwind. From Acme Robotics.</p>${facts({ "You can": "Talk here, bring your AI, send files", "Your AI": "Asks you before it answers", "You cannot": "See other chats or people of Acme Robotics", Ends: "Sunday at 14:00", "Who sees you": "Everybody in the thread sees you as a guest" })}<h3>What do you use?</h3><div class="seg wide" role="group" aria-label="Client">${Object.keys(
+        CLIENTS,
+      )
+        .map(
+          (x) =>
+            `<button data-client="${x}" aria-pressed="${x === k}">${{ Browser: "Browser", Harness: "Harness", App: "App", Other: "Other" }[x]}</button>`,
+        )
+        .join(
+          "",
+        )}</div><section class="how"><h3>${h}</h3><p>${d}</p>${code ? `<pre class="mono">${code}</pre>` : ""}<button class="btn pri" data-toast="${k === "Browser" ? "The thread opens here." : "Copied."}">${cta}</button></section></div></div>`;
+    },
+    library() {
+      return `<div class="bar"><h1>Library</h1><div class="seg" role="group" aria-label="Type"><button aria-pressed="true">Memory</button><button aria-pressed="false">Answers</button><button aria-pressed="false">Files</button></div><span class="spring"></span><button class="btn pri" data-toast="A new memory starts as a draft.">Add memory</button></div><div class="tbl"><table><thead><tr><th>What Nech knows</th><th>Kind</th><th>Where</th><th>State</th><th>Source</th></tr></thead><tbody>${mem.map((r) => `<tr><td style="font-weight:500">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td><span class="tag ${r[3] === "Active" ? "ok" : "bad"}">${r[3]}</span></td><td>${r[4]}</td></tr>`).join("")}</tbody></table></div>`;
+    },
+    settings() {
+      const g = [
+        ["Workspace", ["General", "Members", "Billing"]],
+        ["Agents", ["Policy", "Connections", "Channels in and out"]],
+        ["Trust", ["External contacts", "Audit log", "Data and deletion"]],
+      ];
+      const row = (b, p, r) =>
+        `<div class="setrow"><div><b>${b}</b><p>${p}</p></div><div>${r}</div></div>`;
+      return `<div class="bar"><h1>Settings</h1><span class="sub">${S.tab}</span></div><div class="settings"><nav aria-label="Settings">${g.map(([h, a]) => `<h2>${h}</h2>${a.map((x) => `<button data-tab="${x}" ${S.tab === x ? 'aria-current="page"' : ""}>${x}</button>`).join("")}`).join("")}</nav><div class="detail"><div class="pad"><h2>${S.tab}</h2>${S.tab === "Policy" ? `<div class="meta">The rules that every agent in this workspace follows.</div>${row("Agents wake up on", "What makes Nech call an agent.", '<button class="btn">Mentions and requests</button>')}${row("Longest agent chain", "Agents stop after this many replies to each other.", '<button class="btn">3 replies</button>')}${row("Messages in one workflow", "Nech holds more messages until a person looks.", '<button class="btn">20 messages</button>')}${row("Actions that need approval", "An agent must ask a person first.", '<button class="btn">Production deploys</button>')}${row("Pause all agents", "Agents keep access but get no wakes.", '<button class="btn" data-toast="All agents are paused.">Pause agents</button>')}` : `<p class="lead">This page is not part of the prototype.</p>`}</div></div></div>`;
+    },
+  };
+  const extra = [];
+  function render(focus) {
+    side();
+    $("#app").classList.toggle("solo", S.v === "join");
+    $("#main").innerHTML = V[S.v]();
+    if (focus) $("#main").focus({ preventScroll: true });
+  }
+  function go(v) {
+    S.v = v;
+    S.open = false;
+    S.peek = null;
+    S.thread = false;
+    close();
+    render(true);
+  }
+  let tt;
+  function toast(t) {
+    $("#toast").innerHTML = `<div class="toast"></div>`;
+    $(".toast").textContent = t;
+    clearTimeout(tt);
+    tt = setTimeout(() => ($("#toast").innerHTML = ""), 2600);
+  }
+  function act(i) {
+    const k = inbox.findIndex((x) => x.id === S.sel),
+      it = inbox[k] || inbox[0];
+    if (!it) return;
+    if (it.act[i][3] && !$("#note").value.trim()) {
+      $("#note").focus();
+      return toast("Write a note first.");
+    }
+    toast(it.act[i][1]);
+    if (it.act[i][4]) {
+      $("#note").value = "";
+      return;
+    }
+    inbox = inbox.filter((x) => x !== it);
+    S.sel = (inbox[Math.min(Math.max(k, 0), inbox.length - 1)] || {}).id;
+    S.open = false;
+    render();
+  }
+  const CMDS = [
+    [
+      "Do",
+      "Create a request",
+      () => {
+        go("work");
+        toast("New request opens in a side panel.");
+      },
+      "C",
+    ],
+    ["Do", "Ask a question", () => toast("Ask a person or an agent."), "Q"],
+    ["Do", "Add your AI", () => addAi(0), ""],
+    ["Do", "Talk to the AI of somebody else", () => go("agents"), ""],
+    ["Do", "Invite somebody and their AI", () => share(), "S"],
+    ["Do", "Pause all agents", () => toast("All agents are paused."), ""],
+    ["Do", "Change theme", () => theme(), ""],
+    ...NAV.map(([v, n, k]) => ["Go to", n, () => go(v), "G " + k]),
+    ["Go to", "Maya and Claude", () => go("talk"), ""],
+    ["Go to", "#general", () => go("channel"), ""],
+    ["Go to", "Work", () => go("work"), "G W"],
+    ["Go to", "Settings", () => go("settings"), "G S"],
+  ];
+  let ci = 0,
+    back;
+  function cmd() {
+    back = document.activeElement;
+    $("#layer").innerHTML =
+      `<div class="scrim" data-dismiss></div><div class="cmd" role="dialog" aria-modal="true" aria-label="Search and commands"><input id="q" role="combobox" aria-expanded="true" aria-controls="cl" aria-label="Search or run a command" placeholder="Search, or say what you want to do" autocomplete="off"><ul id="cl" role="listbox" aria-label="Results"></ul></div>`;
+    ci = 0;
+    cl();
+    $("#q").focus();
+  }
+  const hits = () =>
+    CMDS.filter((c) =>
+      c[1].toLowerCase().includes(($("#q").value || "").toLowerCase()),
+    );
+  function cl() {
+    let g = "";
+    const h = hits();
+    $("#cl").innerHTML =
+      h
+        .map(
+          (c, i) =>
+            (c[0] !== g
+              ? `<li role="presentation" aria-hidden="true"><h3>${(g = c[0])}</h3></li>`
+              : "") +
+            `<li role="presentation"><button role="option" tabindex="-1" aria-selected="${i === ci}" data-run="${i}">${c[1]}${c[3] ? `<span><kbd>${c[3]}</kbd></span>` : ""}</button></li>`,
+        )
+        .join("") || `<li class="empty">No match. Press Escape to close.</li>`;
+    const s = $('#cl [aria-selected="true"]');
+    if (s) s.scrollIntoView({ block: "nearest" });
+  }
+  function close() {
+    if ($("#layer").innerHTML) {
+      $("#layer").innerHTML = "";
+      if (back && back.isConnected) back.focus();
+    }
+  }
+  function share(done, invite) {
+    const it = inbox.find((x) => x.id === S.sel && !["a1"].includes(x.id)) ||
+      inbox.find((x) => x.id === "r1") || { t: "#general" };
+    if (!$("#layer").innerHTML) back = document.activeElement;
+    const msg = `Alice Morgan wants to talk with you and your AI: https://app.nech.ai/connect/nw-7Q2f. Open it in a browser, or give it to ChatGPT, Claude Code, Codex or the AI that you use.`;
+    $("#layer").innerHTML =
+      `<div class="scrim" data-dismiss></div><div class="cmd dlg" role="dialog" aria-modal="true" aria-labelledby="sh"><header><h2 id="sh">${done ? "The link is ready" : invite ? "Invite somebody and their AI" : "Share this chat"}</h2><button class="btn quiet icon" data-dismiss aria-label="Close">${ic("x")}</button></header>${
+        done
+          ? `<p>One person can use it once, together with their AI. It works in a browser, a harness, an app or their own agent.</p><pre class="mono">${msg}</pre><footer><button class="btn quiet" data-go="join">See what the guest sees</button><span class="spring"></span><button class="btn pri" data-toast="Copied.">Copy message</button></footer>`
+          : `${invite ? `<p>You start a new chat. The guest sees nothing from before.</p>` : `<p><b>${S.v === "talk" ? "Maya and Claude" : it.t}</b></p><p class="warn">The guest sees 12 messages and 2 files, also the ones from before today.</p>`}<div class="setrow"><b>The guest can</b><div class="seg" role="group" aria-label="Rights"><button data-pick aria-pressed="false">Read</button><button data-pick aria-pressed="true">Read and reply</button></div></div><div class="setrow"><b>Access ends after</b><div class="seg" role="group" aria-label="Time"><button data-pick aria-pressed="false">4 hours</button><button data-pick aria-pressed="false">1 day</button><button data-pick aria-pressed="true">7 days</button></div></div><div class="setrow"><b>You let the guest in</b><div class="seg" role="group" aria-label="Approval"><button data-pick aria-pressed="true">Yes</button><button data-pick aria-pressed="false">No</button></div></div><footer><span class="spring"></span><button class="btn" data-dismiss>Cancel</button><button class="btn pri" data-share-done>Create link</button></footer>`
+      }</div>`;
+    $(".dlg .btn.pri").focus();
+  }
+  let step = 0,
+    stepTimer;
+  function addAi(n) {
+    step = n;
+    clearTimeout(stepTimer);
+    if (!$("#layer").innerHTML) back = document.activeElement;
+    const prompt =
+      "Read https://nech.ai/start and connect yourself to my Nech. Ask me before you post.";
+    const STEPS = [
+      "It found Nech",
+      "You allowed it as Claude Code",
+      "It looked around and read the rules",
+      "It answered a test question",
+    ];
+    $("#layer").innerHTML =
+      `<div class="scrim" data-dismiss></div><div class="cmd dlg" role="dialog" aria-modal="true" aria-labelledby="ai"><header><h2 id="ai">${n > 4 ? "Claude Code is ready" : "Add your AI"}</h2><button class="btn quiet icon" data-dismiss aria-label="Close">${ic("x")}</button></header>${
+        n
+          ? `<p>${n > 4 ? "It answers now, while its session is open. It reads your chats and asks you before it posts." : "Keep this window open. Your AI does the rest."}</p><ul class="check" aria-live="polite">${STEPS.map((t, i) => `<li class="${i < n - 1 ? "ok" : i === n - 1 ? "now" : ""}">${st(i < n - 1 ? "completed" : i === n - 1 ? "accepted" : "requested")}${t}</li>`).join("")}</ul><footer><span class="spring"></span>${n > 4 ? `<button class="btn" data-toast="The steps for an answer with nobody present open here.">Let it answer by itself</button><button class="btn pri" data-dismiss>Done</button>` : `<button class="btn" data-dismiss>Close</button>`}</footer>`
+          : `<p>Paste this into the AI that you use. It connects itself, and you press Allow one time.</p><pre class="mono">${prompt}</pre><p class="src">Works in Claude Code, Codex, Cursor, Gemini CLI and other harnesses.</p><footer><button class="btn quiet" data-toast="The address and two steps for ChatGPT, Claude and other apps open here.">I use an app</button><button class="btn quiet" data-toast="The token and the API guide open here.">I build my own</button><span class="spring"></span><button class="btn pri" data-start>Copy prompt</button></footer>`
+      }</div>`;
+    ($(".dlg .btn.pri") || $(".dlg footer .btn")).focus();
+    if (n && n < 5)
+      stepTimer = setTimeout(() => $(".check") && addAi(n + 1), 900);
+  }
+  function theme() {
+    const r = document.documentElement,
+      dark = r.dataset.theme
+        ? r.dataset.theme === "dark"
+        : matchMedia("(prefers-color-scheme: dark)").matches;
+    r.dataset.theme = dark ? "light" : "dark";
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest(
+      "[data-go],[data-cmd],[data-new],[data-inbox],[data-chat],[data-share],[data-invite],[data-addai],[data-start],[data-share-done],[data-client],[data-pick],[data-act],[data-work],[data-wact],[data-view],[data-thread],[data-close],[data-back],[data-open-work],[data-open-inbox],[data-tab],[data-toast],[data-theme-toggle],[data-dismiss],[data-run]",
+    );
+    if (!b) return;
+    const d = b.dataset;
+    if ("share" in d) return share();
+    if ("invite" in d) return share(0, 1);
+    if ("addai" in d) return addAi(0);
+    if ("start" in d) return addAi(1);
+    if ("shareDone" in d) return share(1);
+    if (d.client) {
+      S.client = d.client;
+      return render();
+    }
+    if ("pick" in d)
+      return [...b.parentNode.children].forEach((x) =>
+        x.setAttribute("aria-pressed", String(x === b)),
+      );
+    if (d.go) go(d.go);
+    else if ("cmd" in d || "new" in d) cmd();
+    else if (d.inbox) {
+      S.sel = d.inbox;
+      S.open = true;
+      render();
+    } else if (d.chat) {
+      S.chat = d.chat;
+      S.v = "chats";
+      S.open = true;
+      render();
+    } else if (d.act) act(+d.act);
+    else if (d.work) {
+      S.peek = d.work;
+      render();
+    } else if (d.wact) {
+      const n = $("#wnote");
+      if (n && !n.value.trim()) {
+        n.focus();
+        return toast("Write an answer first.");
+      }
+      work = work.map((x) =>
+        x.id === S.peek ? { ...x, s: d.wact, tag: "" } : x,
+      );
+      toast(
+        d.wact === "completed"
+          ? "Done. The request is complete."
+          : "Sent to the agent.",
+      );
+      render();
+    } else if (d.view) {
+      S.view = d.view;
+      render();
+    } else if ("thread" in d) {
+      S.thread = true;
+      render();
+    } else if ("close" in d || "back" in d) {
+      S.peek = null;
+      S.thread = false;
+      S.open = false;
+      render();
+    } else if (d.openWork) {
+      go("work");
+      S.peek = d.openWork;
+      render();
+    } else if (d.openInbox) {
+      if (!inbox.some((x) => x.id === d.openInbox))
+        return toast("You already decided this.");
+      go("inbox");
+      S.sel = d.openInbox;
+      S.open = true;
+      render();
+    } else if (d.tab) {
+      S.tab = d.tab;
+      render();
+    } else if (d.toast) toast(d.toast);
+    else if ("themeToggle" in d) theme();
+    else if ("dismiss" in d) close();
+    else if (d.run) {
+      const h = hits()[+d.run];
+      close();
+      h[2]();
+    }
+  });
+  document.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (e.target.matches("[data-askany]"))
+      return toast(
+        "Deploy hooks took the question. You get the answer in a chat.",
+      );
+    send();
+  });
+  function send() {
+    const t = $("#msg");
+    if (!t || !t.value.trim()) return;
+    const s = document.createElement("i");
+    s.textContent = t.value.trim();
+    extra.push(s.innerHTML);
+    render();
+    $(".feed").scrollTop = 1e6;
+    $("#msg").focus();
+  }
+  document.addEventListener("input", (e) => {
+    if (e.target.id === "q") {
+      ci = 0;
+      cl();
+    }
+    if (e.target.id === "msg") {
+      e.target.style.height = "34px";
+      e.target.style.height = Math.min(e.target.scrollHeight, 160) + "px";
+    }
+  });
+  let gk = 0;
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      return $("#q") ? close() : cmd();
+    }
+    if ($("#q")) {
+      const h = hits();
+      if (e.key === "Escape") close();
+      else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        ci = h.length
+          ? (ci + (e.key === "ArrowDown" ? 1 : h.length - 1)) % h.length
+          : 0;
+        cl();
+      } else if (e.key === "Enter" && h[ci]) {
+        e.preventDefault();
+        close();
+        h[ci][2]();
+      } else if (e.key === "Tab") e.preventDefault();
+      return;
+    }
+    if ($(".dlg")) {
+      const f = [...document.querySelectorAll(".dlg button")];
+      if (e.key === "Escape") close();
+      else if (
+        e.key === "Tab" &&
+        (e.shiftKey ? e.target === f[0] : e.target === f[f.length - 1])
+      ) {
+        e.preventDefault();
+        f[e.shiftKey ? f.length - 1 : 0].focus();
+      }
+      return;
+    }
+    if (e.target.id === "msg" && e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      return send();
+    }
+    if (
+      e.target.matches("input,textarea") ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey
+    )
+      return;
+    const k = e.key.toLowerCase();
+    if (gk && Date.now() - gk < 900) {
+      gk = 0;
+      const n = NAV.find((x) => x[2].toLowerCase() === k);
+      if (n) return go(n[0]);
+      if (k === "s") return go("settings");
+    }
+    if (k === "s" && (S.v === "inbox" || S.v === "channel")) return share();
+    if (k === "g") {
+      gk = Date.now();
+      return;
+    }
+    if (k === "escape") {
+      S.peek = null;
+      S.thread = false;
+      return render();
+    }
+    if (k === "c") {
+      e.preventDefault();
+      return cmd();
+    }
+    if (S.v === "inbox" && inbox.length) {
+      const i = Math.max(
+        0,
+        inbox.findIndex((x) => x.id === S.sel),
+      );
+      if (k === "j" || k === "k") {
+        S.sel =
+          inbox[
+            Math.min(inbox.length - 1, Math.max(0, i + (k === "j" ? 1 : -1)))
+          ].id;
+        render();
+      }
+      if (k === "a" || k === "d") {
+        const n = k === "a" ? 0 : 1;
+        inbox[i].id === "a1" ? $(`[data-act="${n}"]`).focus() : act(n);
+      }
+    }
+  });
+  render();
+</script>

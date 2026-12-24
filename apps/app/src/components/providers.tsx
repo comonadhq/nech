@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ColorSchemeProvider,
   OverlayHost,
   TOAST_REGION_CLASS,
   Toast,
@@ -194,39 +195,41 @@ export function Providers({
   );
 
   return (
-    <NuqsAdapter>
-      <QueryClientProvider client={queryClient}>
-        <PendingSendContext.Provider value={pendingContextValue}>
-          {children}
-          <OverlayHost
-            toast={{
-              className: TOAST_REGION_CLASS,
-              children: (toast) => (
-                <Toast>
-                  <div className="min-w-0 flex-1">
-                    <ToastTitle />
-                    <ToastDescription />
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <ToastAction />
-                    {toast.cancel ? (
-                      <ToastClose
-                        {...(toast.cancel.onCancel !== undefined
-                          ? { action: toast.cancel.onCancel }
-                          : {})}
-                      >
-                        {toast.cancel.label}
-                      </ToastClose>
-                    ) : (
-                      <ToastClose>Dismiss</ToastClose>
-                    )}
-                  </div>
-                </Toast>
-              ),
-            }}
-          />
-        </PendingSendContext.Provider>
-      </QueryClientProvider>
-    </NuqsAdapter>
+    <ColorSchemeProvider>
+      <NuqsAdapter>
+        <QueryClientProvider client={queryClient}>
+          <PendingSendContext.Provider value={pendingContextValue}>
+            {children}
+            <OverlayHost
+              toast={{
+                className: TOAST_REGION_CLASS,
+                children: (toast) => (
+                  <Toast>
+                    <div className="min-w-0 flex-1">
+                      <ToastTitle />
+                      <ToastDescription />
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <ToastAction />
+                      {toast.cancel ? (
+                        <ToastClose
+                          {...(toast.cancel.onCancel !== undefined
+                            ? { action: toast.cancel.onCancel }
+                            : {})}
+                        >
+                          {toast.cancel.label}
+                        </ToastClose>
+                      ) : (
+                        <ToastClose>Dismiss</ToastClose>
+                      )}
+                    </div>
+                  </Toast>
+                ),
+              }}
+            />
+          </PendingSendContext.Provider>
+        </QueryClientProvider>
+      </NuqsAdapter>
+    </ColorSchemeProvider>
   );
 }

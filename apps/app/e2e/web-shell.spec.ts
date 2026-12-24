@@ -1,4 +1,5 @@
 import {
+  signOut,
   isRecord,
   createSupabaseUser,
   deleteSupabaseUser,
@@ -503,7 +504,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     await page.goto(`/w/${fixture.wsASlug}/channels/engineering`);
     await expect(page.getByText(uniqueMessage)).toBeVisible();
 
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await signOut(page);
     await expect(page).toHaveURL(`${WEB_ORIGIN}/login`);
 
     await page.goBack();
@@ -3046,7 +3047,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       );
       await expect(alicePage.getByLabel(renamedComposerLabel)).toBeDisabled();
 
-      await alicePage.getByRole("button", { name: "Sign out" }).click();
+      await signOut(alicePage);
       await expect(alicePage).toHaveURL(`${WEB_ORIGIN}/login`, {
         timeout: 10_000,
       });

@@ -201,7 +201,7 @@ export function CopyCodeBlock({
           type="button"
           variant="secondary"
           size="sm"
-          aria-label={`Copy ${label}`}
+          aria-label={`${status.kind === "copied" ? "Copied" : "Copy"} ${label}`}
           data-testid={
             testId !== undefined ? `${testId}-copy` : "copy-code-button"
           }

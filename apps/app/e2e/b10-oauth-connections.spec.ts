@@ -1,4 +1,5 @@
 import {
+  openWorkspacePage,
   isRecord,
   createSupabaseUser,
   deleteSupabaseUser,
@@ -515,9 +516,8 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       await memberPage.goto(`${WEB_ORIGIN}/login`);
       await signInForm(memberPage, memberEmail, memberPassword);
       await memberPage.waitForURL(`**/w/${wsSlug}/**`);
-      await expect(
-        memberPage.getByRole("link", { name: "Connections" }),
-      ).toBeVisible();
+      await openWorkspacePage(memberPage, "People and AI", "Connections");
+      await memberPage.waitForURL(`**/w/${wsSlug}/connections`);
 
       const memberConnResp = await memberPage.goto(
         `${WEB_ORIGIN}/w/${wsSlug}/connections`,
@@ -620,7 +620,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       await signInForm(ownerPage, ownerEmail, ownerPassword);
       await ownerPage.waitForURL(`**/w/${wsSlug}/**`);
 
-      await ownerPage.getByRole("link", { name: "Connections" }).click();
+      await openWorkspacePage(ownerPage, "People and AI", "Connections");
       await ownerPage.waitForURL(`**/w/${wsSlug}/connections`);
       await expect(
         ownerPage.getByRole("heading", { name: "Connections and Deliveries" }),
