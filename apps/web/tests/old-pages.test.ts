@@ -3,7 +3,6 @@ import { AGENT_PRESET_SLUGS } from "@nech/contracts";
 import type { Metadata } from "next";
 import * as home from "../src/app/(marketing)/page";
 import * as about from "../src/app/about/page";
-import * as changelog from "../src/app/changelog/page";
 import { generateMetadata as guideMetadata } from "../src/app/docs/agents/[slug]/page";
 import * as communication from "../src/app/docs/agents/communication/page";
 import * as agentsHub from "../src/app/docs/agents/page";
@@ -22,7 +21,6 @@ const OLD_PAGES: readonly (readonly [
 ])[] = [
   ["/", home],
   ["/about", about],
-  ["/changelog", changelog],
   ["/docs", docs],
   ["/docs/agents", agentsHub],
   ["/docs/agents/communication", communication],

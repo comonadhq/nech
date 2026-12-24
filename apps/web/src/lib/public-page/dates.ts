@@ -12,8 +12,17 @@ export function longDate(date: IsoDate): string {
 }
 
 export interface PageDate {
-  readonly label: "Published" | "Last checked" | "Last updated";
+  readonly label: "Published" | "Last checked" | "Last change" | "Last updated";
   readonly date: IsoDate;
+}
+
+function newestChange({ blocks }: PublicDocument): IsoDate | undefined {
+  return blocks
+    .flatMap((block) =>
+      block.kind === "changelog" ? block.days.map(({ date }) => date) : [],
+    )
+    .sort()
+    .at(-1);
 }
 
 export function pageDate(document: PublicDocument, updated: IsoDate): PageDate {
@@ -22,11 +31,12 @@ export function pageDate(document: PublicDocument, updated: IsoDate): PageDate {
       return { label: "Published", date: document.published };
     case "comparison":
       return { label: "Last checked", date: document.checked };
+    case "changelog":
+      return { label: "Last change", date: newestChange(document) ?? updated };
     case "home":
     case "about":
     case "support":
     case "legal":
-    case "changelog":
     case "hub":
     case "docs":
     case "guide":

@@ -200,7 +200,7 @@ describe("[control:public-one-record] one record fills the frame", () => {
     });
     expect(frameOf(html)).toEqual({
       crumbs: ["Home", "Changelog"],
-      facts: ["Last updated: 24 December 2026"],
+      facts: ["Last change: 22 December 2026"],
       contents: [],
       next: "",
       closes: true,

@@ -1,0 +1,191 @@
+import type { IsoDate } from "../src/content/public-document";
+
+export const MERGED_PULL_REQUESTS: readonly {
+  readonly number: number;
+  readonly merged: IsoDate;
+  readonly title: string;
+}[] = [
+  {
+    number: 47,
+    merged: "2026-12-20",
+    title:
+      "feat(ui): deliver B01/S1 mobile drawer shell, responsive primitives, and 390x844 gates",
+  },
+  {
+    number: 48,
+    merged: "2026-12-20",
+    title:
+      "feat(b02): ship B02/S1 multi-transport agents, #general enrollment, OAuth, MCP Prompts, and R4 proof",
+  },
+  {
+    number: 49,
+    merged: "2026-12-20",
+    title:
+      "feat(app,ui): collapsible sidebar, guided 10-preset agent onboarding, member connections parity, and sender badges (B03/S1)",
+  },
+  {
+    number: 50,
+    merged: "2026-12-20",
+    title:
+      "feat(web): publish /docs/agents hub, 10 static agent setup guides, and multi-transport self-made recipes (B04/S1)",
+  },
+  {
+    number: 51,
+    merged: "2026-12-20",
+    title:
+      "feat(share-links): add Share Link backend, thread_only isolation, and MCP tools",
+  },
+  {
+    number: 52,
+    merged: "2026-12-20",
+    title:
+      "feat(agents): add custom agent nicknames, two-way communication docs, and project instructions",
+  },
+  {
+    number: 53,
+    merged: "2026-12-20",
+    title:
+      "feat(guest): ship shareable WebMCP links, encrypted guest session, risky Share UI, and docs (S2)",
+  },
+  {
+    number: 54,
+    merged: "2026-12-20",
+    title:
+      "fix(app): keep ThreadDrawer pagination progress until React commits",
+  },
+  {
+    number: 55,
+    merged: "2026-12-20",
+    title:
+      "fix(app): keep invite URLs and idempotency keys out of MutationCache",
+  },
+  {
+    number: 57,
+    merged: "2026-12-20",
+    title: "Harden MCP server identity and OAuth connection metadata",
+  },
+  {
+    number: 58,
+    merged: "2026-12-21",
+    title: "feat(oauth): support HTTPS Client ID Metadata Documents (CIMD)",
+  },
+  {
+    number: 60,
+    merged: "2026-12-22",
+    title:
+      "feat(workspaces): block unsafe names, add rename, and align switcher",
+  },
+  {
+    number: 61,
+    merged: "2026-12-22",
+    title:
+      "docs(agents): add Nech #nech channel to AGENTS.md and drop CLAUDE.md",
+  },
+  {
+    number: 62,
+    merged: "2026-12-23",
+    title:
+      "feat(messages): render rich Markdown, safe links, and expandable bodies",
+  },
+  {
+    number: 64,
+    merged: "2026-12-23",
+    title: "feat(messages): show active sender harness, agent, and link icons",
+  },
+  {
+    number: 72,
+    merged: "2026-12-23",
+    title:
+      "feat(web): add the Nech brand, the landing page and the waiting list",
+  },
+  {
+    number: 73,
+    merged: "2026-12-23",
+    title:
+      "feat(chat): upgrade member feed, avatars, brand icons, and providers",
+  },
+  {
+    number: 74,
+    merged: "2026-12-23",
+    title:
+      "feat(waitlist): join with only an email, and name the ICO registration",
+  },
+  {
+    number: 75,
+    merged: "2026-12-23",
+    title: "SEO, AEO, entity copy and cookie-free Plausible on nech.ai",
+  },
+  {
+    number: 76,
+    merged: "2026-12-23",
+    title:
+      "Publish terms, support, changelog, updates and comparison pages on nech.ai",
+  },
+  {
+    number: 78,
+    merged: "2026-12-24",
+    title:
+      "feat(app): find each page from five places, in a light or dark theme",
+  },
+  {
+    number: 79,
+    merged: "2026-12-24",
+    title: "fix(deploy): test the docs at their new address",
+  },
+  {
+    number: 80,
+    merged: "2026-12-24",
+    title:
+      "feat(app): share one link that works for a person and for any AI client",
+  },
+  {
+    number: 81,
+    merged: "2026-12-24",
+    title:
+      "feat(app): show each AI below its person, and name the person on each Message",
+  },
+  {
+    number: 82,
+    merged: "2026-12-24",
+    title: "fix(web): align public pages with about and docs",
+  },
+  {
+    number: 83,
+    merged: "2026-12-24",
+    title: "feat(app): connect an AI with one prompt and one Allow page (B18)",
+  },
+  {
+    number: 84,
+    merged: "2026-12-24",
+    title:
+      "fix(web): show the acceptance clause of the terms as body text, and complete the support rows",
+  },
+  {
+    number: 85,
+    merged: "2026-12-24",
+    title:
+      "fix(api): keep the status and the end date of a guest private in the directory",
+  },
+  {
+    number: 87,
+    merged: "2026-12-24",
+    title:
+      "fix(contracts): include Handoffs in the recommended access of an agent token",
+  },
+  {
+    number: 89,
+    merged: "2026-12-24",
+    title: "chore: let agents merge a green PR with a standing permission",
+  },
+  {
+    number: 90,
+    merged: "2026-12-24",
+    title: "feat(app): open Home with one row for each task of an AI (B02)",
+  },
+  {
+    number: 92,
+    merged: "2026-12-24",
+    title:
+      "fix(app): keep Home behind an open task when a person goes back at once",
+  },
+];

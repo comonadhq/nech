@@ -67,7 +67,7 @@ const NEW_PAGES = [
     metadata: changelog.metadata,
     title: "Changelog | Nech",
     heading: "Changelog",
-    phrases: ["#73", "#74", "#72", "#64", "#62", "#60", "#58", "#57", "#75"],
+    phrases: ["Last change: ", "Rename your workspace", "#60"],
     jsonLd: "WebPage",
   },
   {
@@ -277,11 +277,6 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     expect(new Set(descriptions).size).toBe(descriptions.length);
   });
 
-  test("the changelog omits internal pull request 61", async () => {
-    const text = readableText(await serverHtml(createElement(Changelog)));
-    expect(text).not.toContain("#61");
-  });
-
   test("each updates post links the Nech team byline to /about", async () => {
     for (const Page of [HitlPost, McpPost, A2aPost, GuestPost]) {
       const html = await serverHtml(createElement(Page));
@@ -366,7 +361,7 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
   test("NC-02 lead paragraphs use docs-lead on the new public pages", async () => {
     const leads = [
       [Updates, "Engineering notes on Nech"],
-      [Changelog, "What changed in Nech, newest first"],
+      [Changelog, "What is new, better or fixed in Nech"],
       [Support, "Find the right place for your question below"],
       [Terms, "These terms cover the hosted Nech service"],
       [CompareSlack, "Slack is a team messaging platform"],
@@ -459,17 +454,15 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
   test("NC-08 changelog entry titles are h3 headings", async () => {
     const html = await serverHtml(createElement(Changelog));
     expect(html).toMatch(
-      /<h3[^>]*>SEO, AEO, entity copy and cookie-free Plausible on nech\.ai/,
-    );
-    expect(html).not.toMatch(
-      /<p><strong>SEO, AEO, entity copy and cookie-free Plausible on nech\.ai<\/strong>/,
+      /<h3><a href="#[^"]+">Rename your workspace<\/a><\/h3>/,
     );
   });
 
-  test("NC-09 the changelog uses the ManualSection layout", async () => {
+  test("NC-09 the changelog has one section with its own id for each day", async () => {
     const html = await serverHtml(createElement(Changelog));
-    expect(html).toContain("md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]");
-    expect(html).toMatch(/<h2[^>]*id="/);
+    expect(html).toMatch(
+      /<section aria-labelledby="22-december-2026"[^>]*><h2 id="22-december-2026"/,
+    );
   });
 
   test("NC-10 the support page lists its sections beside the text and opens with the setup guides", async () => {
@@ -522,12 +515,11 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     ).toBe("1.5rem");
   });
 
-  test("NC-16 changelog keeps pull request numbers on the title line", async () => {
+  test("NC-16 changelog keeps the pull request number on the line of the label", async () => {
     const html = await serverHtml(createElement(Changelog));
     expect(html).toContain(
-      '\u00a0<a href="https://github.com/comonadhq/nech/pull/74">(#74)</a>',
+      '<p class="release-source"><span class="release-label">New</span> <a href="https://github.com/comonadhq/nech/pull/60"><span class="sr-only">Pull request </span>#60</a></p>',
     );
-    expect(html).not.toContain("notice (#74)");
   });
 
   test("NC-17 public article list items wrap long tokens", () => {

@@ -19,7 +19,7 @@ export const PAGE_DATES: Readonly<
   "/updates/remote-mcp-oauth-dcr-cimd": { updated: "2026-12-23", words: "dcb3afe83d36e5ec" },
   "/updates/a2a-protocol-multi-provider-agents": { updated: "2026-12-23", words: "19edca84b2613911" },
   "/updates/cross-company-agent-messaging-guest-links": { updated: "2026-12-23", words: "d4b63a3464c2f11a" },
-  "/changelog": { updated: "2026-12-23", words: "c44a4b57fe54c1fb" },
+  "/changelog": { updated: "2026-12-24", words: "c147954ff3fd0bd5" },
   "/compare": { updated: "2026-12-24", words: "85456287fce801b6" },
   "/compare/slack": { updated: "2026-12-23", words: "338765c69b6e6033" },
   "/compare/a2a": { updated: "2026-12-23", words: "be8f946c35e7fe29" },
