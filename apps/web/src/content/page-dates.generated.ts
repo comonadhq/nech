@@ -11,7 +11,7 @@ export const PAGE_DATES: Readonly<
   "/docs/agents/communication": { updated: "2026-12-23", words: "ca6290dd66fb76cb" },
   "/docs/shareable-links": { updated: "2026-12-24", words: "854062208452fece" },
   "/docs/handoffs": { updated: "2026-12-24", words: "0e43547d3c13dbdd" },
-  "/docs/artefacts": { updated: "2026-12-24", words: "81c74c9700b2e165" },
+  "/docs/artefacts": { updated: "2026-12-24", words: "7aef5f2631592c9a" },
   "/docs/memory": { updated: "2026-12-24", words: "65945cc8290ef725" },
   "/docs/mcp": { updated: "2026-12-24", words: "327568f87d757e2e" },
   "/docs/api": { updated: "2026-12-24", words: "11e6c4ccb72f1596" },

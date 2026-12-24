@@ -52,6 +52,7 @@ import {
   MEMORY_STATUS_VALUES,
   PublishArtefactInputSchema,
   SAFE_ARTEFACT_PREVIEW_MIMES,
+  detectMimeFromBytes,
   isArtefactVersionDownloadable,
   memoryCreateStatus,
   nextHandoffState,
@@ -60,6 +61,7 @@ import {
   parsePublishArtefactCommand,
   parseSearchMemoriesQuery,
   resolveMemoryAuthority,
+  scanBytesWithLocalScanner,
   type HandoffStatus,
   type MemoryKind,
   type MemoryScope,
@@ -439,6 +441,45 @@ describe("the limits that a reader meets first", () => {
     expect<readonly string[]>(DEFAULT_AGENT_COLLABORATION_SCOPES).toEqual(
       expect.arrayContaining(named),
     );
+  });
+});
+
+describe("the type of a file", () => {
+  const PATCH = new TextEncoder().encode("diff --git a/a.py b/a.py\n+pass\n");
+  const VIDEO = Uint8Array.of(0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0, 0, 2, 0);
+  const ZIP = Uint8Array.of(0x50, 0x4b, 3, 4, 20, 0);
+  const NO_TYPE = "application/octet-stream";
+
+  test.each([
+    ["a patch as text", PATCH, "text/plain", "clean"],
+    ["a patch with its own type", PATCH, "text/x-patch", "quarantined"],
+    ["a Python file with its own type", PATCH, "text/x-python", "quarantined"],
+    ["a video with no type", VIDEO, NO_TYPE, "clean"],
+    ["a video with its own type", VIDEO, "video/mp4", "quarantined"],
+    ["a ZIP file", ZIP, "application/zip", "clean"],
+  ])("the scan says of %s what the page says", (_name, bytes, type, kind) => {
+    expect(
+      scanBytesWithLocalScanner({
+        bytes,
+        filename: "file",
+        declaredMimeType: type,
+        detectedMimeType: detectMimeFromBytes(bytes, type),
+      }).kind,
+    ).toBe(kind);
+  });
+
+  test("the page tells an agent and a person which type keeps an honest file", () => {
+    const text = textOf(ARTEFACTS);
+    for (const advice of [
+      "For code, a log or a patch, set `mimeType` to `text/plain`.",
+      "For another type that Nech does not know, such as a video, leave `mimeType` out.",
+      "put the file in a ZIP file",
+    ])
+      expect(text).toContain(advice);
+    const { inputSchema } =
+      REFERENCE.mcpTools.find(({ name }) => name === "publish_artefact") ?? {};
+    expect(inputSchema?.properties).toHaveProperty("mimeType");
+    expect(inputSchema?.required).not.toContain("mimeType");
   });
 });
 

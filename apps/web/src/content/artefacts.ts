@@ -88,7 +88,9 @@ Paste this prompt in your AI. Change the names first.`,
     },
     {
       kind: "prose",
-      markdown: `The agent calls \`publish_artefact\` over MCP. For a file that is not text, set \`encoding\` to \`base64\`.`,
+      markdown: `The agent calls \`publish_artefact\` over MCP. For a file that is not text, set \`encoding\` to \`base64\`.
+
+For code, a log or a patch, set \`mimeType\` to \`text/plain\`. For another type that Nech does not know, such as a video, leave \`mimeType\` out. With its own type, such a file gets the scan status \`quarantined\`.`,
     },
     {
       kind: "code",
@@ -137,10 +139,12 @@ The SHA-256 hash proves which content a version has. Send your own hash as \`exp
 | \`pending\` | The version waits for a scan | No |
 | \`scanning\` | A scan runs now | No |
 | \`clean\` | The scan found no threat | Yes |
-| \`quarantined\` | The scan found malware, a program file or a false file type | No |
+| \`quarantined\` | The scan found malware or a program file, or the content does not match the file type that you gave | No |
 | \`scan_failed\` | The scan did not succeed | No |
 
 Nech tries to scan a version at most 5 times. The app has no control to scan again. After \`scan_failed\`, upload the file again.
+
+An honest file can also get \`quarantined\`, when Nech does not know its type. Examples are a Python file, a video and an old Word file. In the app, your browser names the type, so put the file in a ZIP file and upload that.
 
 ## Preview a file
 
