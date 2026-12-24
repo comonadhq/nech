@@ -390,19 +390,9 @@ The schema of the \`200\` response is long. Read it in the [OpenAPI file](https:
       "topic-mcp-and-auth",
     ],
     [
-      "a section with the id of the page text",
-      [{ kind: "prose", markdown: "## Text" }],
-      "text",
-    ],
-    [
       "a heading in a quote with the id of a heading in a list",
       [{ kind: "prose", markdown: "> ### Limits\n\n- One\n\n  ### Limits" }],
       "limits",
-    ],
-    [
-      "a change with the id of a group in the footer",
-      [changeWith({ id: "footer-docs" })],
-      "footer-docs",
     ],
     [
       "a step with the id of a section",
@@ -419,6 +409,23 @@ The schema of the \`200\` response is long. Read it in the [OpenAPI file](https:
   ])("a record refuses %s", (_name, blocks, id) => {
     expect(() => readDocument(recordOf(blocks))).toThrow(
       `Two parts have the id ${id}`,
+    );
+  });
+
+  test.each<[string, Block, string]>([
+    [
+      "a section with the id of the page text",
+      { kind: "prose", markdown: "## Text" },
+      "text",
+    ],
+    [
+      "a change with the id of a group in the footer",
+      changeWith({ id: "footer-docs" }),
+      "footer-docs",
+    ],
+  ])("a record refuses %s and says who has the id", (_name, block, id) => {
+    expect(() => readDocument(recordOf([block]))).toThrow(
+      `The page frame uses the id ${id}. Give this part another title or id`,
     );
   });
 

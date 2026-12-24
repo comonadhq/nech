@@ -451,8 +451,11 @@ function checkAnchors(
         : section.parts.flatMap(anchorsOf)),
     ]),
   ]) {
-    if (anchors.has(id) || USED_BY_THE_FRAME.has(id))
-      throw new Error(`Two parts have the id ${id}`);
+    if (USED_BY_THE_FRAME.has(id))
+      throw new Error(
+        `The page frame uses the id ${id}. Give this part another title or id`,
+      );
+    if (anchors.has(id)) throw new Error(`Two parts have the id ${id}`);
     anchors.add(id);
   }
   for (const [title, id] of Object.entries(headingIds))

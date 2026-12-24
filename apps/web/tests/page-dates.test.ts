@@ -11,6 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import { gitEnvironment } from "../../../tooling/git-environment";
 import {
   DATES_FILE,
+  pageWords,
   readRows,
   wordsDigest,
   writePageDates,
@@ -301,6 +302,16 @@ describe("[control:public-page-dates] the date of a page", () => {
       expect(digestOf(blockWith("New"))).not.toBe(digestOf(blockWith("Old")));
     },
   );
+
+  test("a record with a fault stops the run with the address of its page", () => {
+    const document = { ...SAMPLE_RECORD, blocks: [prose("Fact [N2]")] };
+    expect(() => pageWords("/docs/security", document)).toThrow(
+      "/docs/security: No source has the mark N2",
+    );
+    expect(pageWords("/docs/security", SAMPLE_RECORD)).toBe(
+      wordsDigest(SAMPLE_RECORD),
+    );
+  });
 
   test("a run repairs a file with a merge conflict and moves no other date", () => {
     const published = readFileSync(

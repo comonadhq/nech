@@ -151,9 +151,18 @@ export function wordsDigest(document: PublicDocument): string {
     .slice(0, 16);
 }
 
+export function pageWords(path: string, document: PublicDocument): string {
+  try {
+    return wordsDigest(document);
+  } catch (cause) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
+    throw new Error(`${path}: ${reason}`, { cause });
+  }
+}
+
 export function currentWords(): ReadonlyMap<string, string> {
   return new Map(
-    PUBLIC_PATHS.map((path) => [path, wordsDigest(publicDocument(path))]),
+    PUBLIC_PATHS.map((path) => [path, pageWords(path, publicDocument(path))]),
   );
 }
 
