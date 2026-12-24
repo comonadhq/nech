@@ -182,7 +182,10 @@ export function MessageComposer({
           },
         ]}
         onQueryChange={setQuery}
-        onOpenChange={setIsMenuOpen}
+        onOpenChange={(isOpen) => {
+          setIsMenuOpen(isOpen);
+          if (!isOpen) setQuery("");
+        }}
         autoHighlight
       >
         <TriggerMenuInput

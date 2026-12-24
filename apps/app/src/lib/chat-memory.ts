@@ -41,6 +41,7 @@ export interface ChatMemoryEffects {
   ) => Promise<SendOutcome>;
   readonly refreshFeed: (scope: ChatScope) => void;
   readonly tellFailedElsewhere: (scope: ChatScope) => void;
+  readonly forgetFailedElsewhere: (scope: ChatScope) => void;
   readonly leave: () => void;
 }
 
@@ -76,6 +77,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   let drafts: ReadonlyMap<string, Draft> = new Map();
   let outboxes: ReadonlyMap<string, Outbox> = new Map();
   const openChats = new Set<string>();
+  const told = new Map<string, ChatScope>();
   const viewers = new Map<string, string>();
   let person = 0;
 
@@ -95,9 +97,17 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     announce();
   }
 
+  function forgetTold(key: string): void {
+    const scope = told.get(key);
+    if (scope === undefined) return;
+    told.delete(key);
+    effects.forgetFailedElsewhere(scope);
+  }
+
   function clear(): void {
     person += 1;
     viewers.clear();
+    for (const key of told.keys()) forgetTold(key);
     drafts = new Map();
     outboxes = new Map();
     announce();
@@ -132,7 +142,10 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             reason: outcome.reason,
             mayHaveArrived: outcome.mayHaveArrived,
           });
-          if (!openChats.has(keyOf(scope))) effects.tellFailedElsewhere(scope);
+          if (!openChats.has(keyOf(scope))) {
+            told.set(keyOf(scope), scope);
+            effects.tellFailedElsewhere(scope);
+          }
           break;
         case "signed-out":
           clear();
@@ -174,6 +187,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     },
     openChat: (scope) => {
       openChats.add(keyOf(scope));
+      forgetTold(keyOf(scope));
       return () => openChats.delete(keyOf(scope));
     },
     enterWorkspace: ({ workspaceId, participantId }) => {

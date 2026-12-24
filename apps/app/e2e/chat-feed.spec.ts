@@ -505,6 +505,72 @@ test("[control:b04-e2e-return] a quick return shows the New line above what arri
   );
 });
 
+test("[control:b04-e2e-return-early] a person who leaves before the position is saved returns to the newest Message, with no old New line", async ({
+  board,
+  page,
+}) => {
+  const { alice, bob, sql, general, id } = board;
+  await sql`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+    values (${id}, ${board.vault}, ${bob.id}, 'member')`;
+  await seedMessages(board, alice, bob, notes(1, 30));
+  await sql`update public.inbox_items set read_at = now() where recipient_participant_id = ${bob.id}`;
+  await sql`update public.conversation_members set last_read_sequence = 30 where participant_id = ${bob.id} and conversation_id = ${general}`;
+  await alice.message("Read at once", general);
+  const gate = Promise.withResolvers<void>();
+  const isSaving = Promise.withResolvers<void>();
+  await page.route("**/conversations/read", async (route) => {
+    isSaving.resolve();
+    await gate.promise;
+    await route.continue();
+  });
+  await bob.login(page);
+  await expect(page.getByTestId("feed-new-line")).toHaveCount(1);
+  await isSaving.promise;
+  await page.getByRole("link", { name: /^vault/i }).click();
+  await expect(composerOf(page, "Message #vault")).toBeVisible();
+  gate.resolve();
+  await expect.poll(() => readPosition(board, bob)).toBe(31);
+  await page.getByRole("link", { name: /^general/i }).click();
+  await waitForPlace(page);
+  await expect(inFeed(page, "Read at once")).toBeInViewport();
+  await expect(page.getByTestId("feed-new-line")).toHaveCount(0);
+
+  await page.getByRole("tab", { name: "Knowledge" }).click();
+  await expect(feedOf(page)).toHaveCount(0);
+  await alice.message("Behind the tab", general);
+  await expect(page.getByTestId("unread-badge")).toHaveText("1");
+  await page.getByRole("tab", { name: "Threads" }).click();
+  await expect(inFeed(page, "Behind the tab")).toBeInViewport();
+  await expect(page.getByTestId("feed-new-line")).toHaveCount(1);
+});
+
+test("[control:b04-e2e-release] at the end of a long unread chat, the loaded pages go away and an edit loads no page again", async ({
+  board,
+  page,
+}) => {
+  const { alice, bob } = board;
+  const [first = ""] = await seedMessages(board, alice, bob, notes(1, 140));
+  await bob.login(page);
+  await waitForPlace(page);
+  await expect(inFeed(page, "Board note 1")).toBeInViewport();
+  await page.getByTestId("jump-to-newest").click();
+  await expect(page.getByTestId("message-item")).toHaveCount(50);
+  await expect(inFeed(page, "Board note 140")).toBeInViewport();
+  const pages: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("beforeSequence=")) pages.push(request.url());
+  });
+  await alice.message("A reply", board.general, first);
+  await expect(page.getByTestId("unread-notice")).toBeVisible();
+  await page.waitForTimeout(1_500);
+  expect(pages).toEqual([]);
+  await page
+    .getByTestId("unread-notice")
+    .getByRole("button", { name: "Go to the first" })
+    .click();
+  await expect(inFeed(page, "Board note 140")).not.toBeInViewport();
+});
+
 test("[control:b04-e2e-seek-again] after a page that did not load, the bar still goes to the first unread Message", async ({
   board,
   page,

@@ -43,6 +43,9 @@ export function ChatMemoryProvider({
           },
         });
       },
+      forgetFailedElsewhere: ({ href }) => {
+        toast.dismiss(`unsent:${href}`);
+      },
       leave: () => {
         queryClient.clear();
         window.location.assign("/login");

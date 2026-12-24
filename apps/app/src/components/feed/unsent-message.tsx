@@ -51,7 +51,7 @@ export function UnsentMessage({
           </Alert>
         ) : (
           <p aria-live="polite" className="mt-1 text-xs text-ink-muted">
-            Sending...
+            {status.kind === "sent" ? "Sent" : "Sending..."}
           </p>
         )}
         {isFailed ? (

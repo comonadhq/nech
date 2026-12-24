@@ -78,6 +78,21 @@ function focusFeed(): void {
     ?.focus({ preventScroll: true });
 }
 
+function newerView(
+  cached: WorkspaceShellView | undefined,
+  fromServer: WorkspaceShellView,
+): WorkspaceShellView {
+  if (cached === undefined) return fromServer;
+  const age = (view: WorkspaceShellView): bigint => {
+    const chat = view.activeConversation;
+    if (chat === null) return 0n;
+    const { lastSequence, lastReadSequence } =
+      chat.kind === "channel" ? chat.channel : chat.directMessage;
+    return BigInt(lastSequence) + BigInt(lastReadSequence);
+  };
+  return age(cached) > age(fromServer) ? cached : fromServer;
+}
+
 function useIsMobileViewport(): boolean {
   const [isMobile, setIsMobile] = React.useState(false);
 
@@ -169,7 +184,9 @@ export function WorkspaceShellClient({
     initialData: initialView,
   });
 
-  const view = shellQuery.data ?? initialView;
+  const view = shellQuery.isFetchedAfterMount
+    ? (shellQuery.data ?? initialView)
+    : newerView(shellQuery.data, initialView);
   const activeConversation = view.activeConversation;
   const activeChannel =
     activeConversation?.kind === "channel"
@@ -302,12 +319,11 @@ export function WorkspaceShellClient({
         },
         signal,
       });
-      if (!response.ok) return [];
-      const data = await readJsonSafe(response);
-      const parsed = parseListArtefactsResponse(data);
-      return parsed === undefined
-        ? []
-        : filterAttachableCleanArtefacts(parsed.artefacts);
+      const parsed = parseListArtefactsResponse(await readJsonSafe(response));
+      if (!response.ok || parsed === undefined) {
+        throw new Error("Unable to load files.");
+      }
+      return filterAttachableCleanArtefacts(parsed.artefacts);
     },
   });
   const attachableArtefacts = attachableArtefactsQuery.data ?? null;
@@ -368,6 +384,7 @@ export function WorkspaceShellClient({
     snapshotSequence: activeLastSequence,
     unread: view.unread,
     isFresh: shellQuery.isFetchedAfterMount,
+    isFeedShown,
     onSignedOut: () => {
       memory.clear();
       queryClient.clear();

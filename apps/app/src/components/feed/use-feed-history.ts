@@ -115,11 +115,11 @@ export function useFeedHistory({
   );
 
   const mountedConversationRef = React.useRef(conversation);
-  const hasPersonLoadedRef = React.useRef(false);
+  const hasLoadedAtEndRef = React.useRef(false);
   React.useEffect(() => {
     if (mountedConversationRef.current !== conversation) {
       mountedConversationRef.current = conversation;
-      hasPersonLoadedRef.current = false;
+      hasLoadedAtEndRef.current = false;
       controller.reset(conversation);
     }
     return () => controller.cancel();
@@ -150,22 +150,46 @@ export function useFeedHistory({
   const isSeekingRef = React.useRef(isSeeking);
   isSeekingRef.current = isSeeking;
   const isSyncDueRef = React.useRef(false);
-  const syncHistory = React.useCallback(async (): Promise<void> => {
-    if (isSeekingRef.current) {
-      isSyncDueRef.current = true;
-      return;
+  const isOlderDueRef = React.useRef(false);
+  const isRunningRef = React.useRef(false);
+  const [isOlderQueued, setIsOlderQueued] = React.useState(false);
+  const runDue = React.useCallback(async (): Promise<void> => {
+    if (isRunningRef.current) return;
+    isRunningRef.current = true;
+    try {
+      while (
+        isOlderDueRef.current ||
+        (isSyncDueRef.current && !isSeekingRef.current)
+      ) {
+        if (isOlderDueRef.current) {
+          isOlderDueRef.current = false;
+          await controller.loadOlder(conversation, headCursorRef.current);
+          setIsOlderQueued(false);
+          continue;
+        }
+        isSyncDueRef.current = false;
+        await controller.sync(
+          conversation,
+          headCursorRef.current,
+          oldestLeftIdRef.current,
+        );
+        if (controller.getState().error !== "") {
+          isSyncDueRef.current = true;
+          return;
+        }
+      }
+    } finally {
+      isRunningRef.current = false;
     }
-    isSyncDueRef.current = false;
-    await controller.sync(
-      conversation,
-      headCursorRef.current,
-      oldestLeftIdRef.current,
-    );
   }, [controller, conversation]);
+  const syncHistory = React.useCallback(async (): Promise<void> => {
+    isSyncDueRef.current = true;
+    await runDue();
+  }, [runDue]);
 
   React.useEffect(() => {
-    if (!isSeeking && isSyncDueRef.current) void syncHistory();
-  }, [isSeeking, syncHistory]);
+    if (!isSeeking && isSyncDueRef.current) void runDue();
+  }, [isSeeking, runDue, view.messages]);
 
   const syncedForRef = React.useRef({ refreshTick, gapCount });
   React.useEffect(() => {
@@ -178,8 +202,10 @@ export function useFeedHistory({
 
   const hasKeptOlder = leftHead.length > 0 || history.pagesLoaded > 0;
   React.useEffect(() => {
-    if (!isAtEnd || isSeeking || !hasKeptOlder || hasPersonLoadedRef.current)
+    if (!isAtEnd) hasLoadedAtEndRef.current = false;
+    if (!isAtEnd || isSeeking || !hasKeptOlder || hasLoadedAtEndRef.current)
       return;
+    isSyncDueRef.current = false;
     setLeftHead([]);
     controller.reset(conversation);
   }, [controller, conversation, hasKeptOlder, isAtEnd, isSeeking]);
@@ -201,15 +227,17 @@ export function useFeedHistory({
     ),
   );
   const loadOlder = React.useCallback((): void => {
-    hasPersonLoadedRef.current = true;
-    void controller.loadOlder(conversation, headCursorRef.current);
-  }, [controller, conversation]);
+    hasLoadedAtEndRef.current = isAtEnd;
+    isOlderDueRef.current = true;
+    setIsOlderQueued(true);
+    void runDue();
+  }, [isAtEnd, runDue]);
 
   return {
     messages: orderedMessages,
     hasOlder: cursor !== null,
     pagesLoaded: history.pagesLoaded,
-    loading,
+    loading: loading || isOlderQueued,
     error,
     loadOlder,
     refresh: syncHistory,

@@ -66,6 +66,9 @@ function createHarness(outcomes: readonly SendOutcome[]) {
     tellFailedElsewhere: ({ href }) => {
       told.push(href);
     },
+    forgetFailedElsewhere: ({ href }) => {
+      told.splice(told.indexOf(href), 1);
+    },
     leave: () => {
       left += 1;
     },
@@ -156,6 +159,15 @@ describe("Chat memory", () => {
     memory.retry(general, "a");
     await settle();
     expect(told).toEqual([general.href]);
+    memory.openChat(general);
+    expect(told).toEqual([]);
+
+    const left = createHarness([offline]);
+    left.memory.write(general, submission("b"), "7");
+    await settle();
+    expect(left.told).toEqual([general.href]);
+    left.memory.clear();
+    expect(left.told).toEqual([]);
   });
 
   test("[control:b04-send-signed-out] an ended session clears each draft and unsent text, and a late answer brings nothing back", async () => {

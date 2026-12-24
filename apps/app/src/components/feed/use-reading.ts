@@ -7,6 +7,7 @@ import {
   EMPTY_UNREAD,
   groupUnreadThreads,
   isBehindListEnd,
+  isInFeed,
   resolveNewLine,
   resolveReadPosition,
   resolveUnreadNotice,
@@ -29,7 +30,7 @@ export interface Reading {
   readonly unreadThreads: ReadonlyMap<string, UnreadThread>;
   readonly notice: UnreadNotice;
   readonly view: MessageView;
-  readonly seek: { readonly target: UnreadMessage } | null;
+  readonly seek: { readonly target: UnreadMessage | null } | null;
   readonly isMarking: boolean;
   readonly markError: string | null;
   readonly isUnseen: (messageId: string, sequence: string) => boolean;
@@ -109,6 +110,7 @@ export function useReading({
   snapshotSequence,
   unread = EMPTY_UNREAD,
   isFresh,
+  isFeedShown,
   onSignedOut,
 }: {
   readonly workspaceId: string;
@@ -118,6 +120,7 @@ export function useReading({
   readonly snapshotSequence: string;
   readonly unread?: UnreadMessages | undefined;
   readonly isFresh: boolean;
+  readonly isFeedShown: boolean;
   readonly onSignedOut: () => void;
 }): Reading {
   const queryClient = useQueryClient();
@@ -131,10 +134,13 @@ export function useReading({
     resolveNewLine({ current: null, unseen, reader: "opens" }),
   );
   const [seek, setSeek] = React.useState<Reading["seek"]>(null);
+  const newLineRef = React.useRef(newLine);
+  newLineRef.current = newLine;
   const [isMarking, setIsMarking] = React.useState(false);
   const [markError, setMarkError] = React.useState<string | null>(null);
   const savedRef = React.useRef(BigInt(lastReadSequence));
   const hasOpenedRef = React.useRef(false);
+  const isClosedRef = React.useRef(false);
   const signedOutRef = React.useRef(onSignedOut);
   signedOutRef.current = onSignedOut;
 
@@ -146,15 +152,29 @@ export function useReading({
   const wanted = position.kind === "advance" ? position.sequence : null;
 
   React.useEffect(() => {
-    const reader =
-      document.visibilityState === "hidden"
-        ? "away"
-        : view.isAtEnd && hasOpenedRef.current
-          ? "follows"
-          : "reads";
-    setNewLine((current) => resolveNewLine({ current, unseen, reader }));
+    const isAway = document.visibilityState === "hidden" || !isFeedShown;
+    const reader = isAway
+      ? "away"
+      : view.isAtEnd && hasOpenedRef.current
+        ? "follows"
+        : "reads";
+    const isFirstFresh = isFresh && !hasOpenedRef.current;
     if (isFresh) hasOpenedRef.current = true;
-  }, [isFresh, unseen, view.isAtEnd]);
+    const line = newLineRef.current;
+    const wasReadBefore =
+      isFirstFresh &&
+      line !== null &&
+      !seen.has(line.messageId) &&
+      BigInt(line.sequence) <= BigInt(lastReadSequence);
+    if (wasReadBefore) setSeek({ target: unseen.find(isInFeed) ?? null });
+    setNewLine((current) =>
+      resolveNewLine({
+        current: wasReadBefore ? null : current,
+        unseen,
+        reader,
+      }),
+    );
+  }, [isFeedShown, isFresh, lastReadSequence, seen, unseen, view.isAtEnd]);
 
   const reportSeen = React.useCallback((messageIds: readonly string[]) => {
     setSeen((known) => new Set([...known, ...messageIds]));
@@ -204,7 +224,7 @@ export function useReading({
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveSoon = React.useCallback(
     (delay: number): void => {
-      if (timerRef.current !== null) return;
+      if (timerRef.current !== null || isClosedRef.current) return;
       timerRef.current = setTimeout(() => {
         timerRef.current = null;
         const latest = wantedRef.current;
@@ -231,8 +251,10 @@ export function useReading({
     const handleVisibility = (): void => {
       if (document.visibilityState === "hidden") saveNow();
     };
+    isClosedRef.current = false;
     document.addEventListener("visibilitychange", handleVisibility);
     return () => {
+      isClosedRef.current = true;
       document.removeEventListener("visibilitychange", handleVisibility);
       if (timerRef.current !== null) clearTimeout(timerRef.current);
       timerRef.current = null;
