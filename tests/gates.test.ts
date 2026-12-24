@@ -206,10 +206,10 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] chat-experience-and-avatars spec-links matrix, ChangeProof, and formal/ChatExperienceAndAvatars reference existing files, all 7 criteria, 6 invariants, 11 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/chat-experience-and-avatars.md";
-    const linksPath = ".astack/chat-experience-and-avatars-links.json";
-    const proofPath = ".astack/proof/chat-experience-and-avatars.json";
+  test("[control:spec-trace-valid] app-redesign-b01 spec-links matrix, ChangeProof, and formal/AppThemeAndNavigation reference existing files, all 7 criteria, 3 invariants, 2 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/app-redesign/B01.md";
+    const linksPath = ".astack/app-redesign-b01-links.json";
+    const proofPath = ".astack/proof/app-redesign-b01.json";
     for (const path of [
       planPath,
       linksPath,
@@ -227,6 +227,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/message-sender-harness.json",
       ".astack/archive/marketing-landing.json",
       ".astack/archive/waiting-list-open.json",
+      ".astack/archive/chat-experience-and-avatars.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
@@ -301,16 +302,11 @@ describe("PR CI workflow security and pin invariants", () => {
     const props = [...plan.matchAll(/check:\s*prop\s+([\w.-]+)/g)].map(
       (match) => textValue(match[1]),
     );
-    expect(props).toEqual([
-      "chat-ux-avatar-links-previews",
-      "connection-provider-update-auth",
-      "mcp-clientinfo-harness-fallback",
-      "connection-provider-update-tx",
-    ]);
+    expect(props).toEqual(["b01-navigation-complete", "b01-theme-contrast"]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
-    expect(exemptions).toHaveLength(77);
+    expect(exemptions).toHaveLength(4);
     const exempt = exemptions.map((entry) => {
       const id = textValue(entry.control);
       expect(entry.kind).toBe("regression");
@@ -326,38 +322,35 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("chat-experience-and-avatars");
-    expect(proof.base).toBe("18f7d414d6d070d8dcbd3a09601f8bf20906ef37");
+    expect(proof.change).toBe("app-redesign-b01");
+    expect(proof.base).toBe("3298afd0164130d14e8dc2326d26980de4b01666");
     const domain = record(proof.domain);
-    expect(domain.context).toBe("Communication");
+    expect(domain.context).toBe("Surface");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "packages/contracts/src/participant-avatar.ts",
-      symbol: "ParticipantAvatarSpec",
+      path: "apps/app/src/lib/navigation-model.ts",
+      symbol: "NavigationGroup",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/ChatExperienceAndAvatars.tla");
-    expect(model.config).toBe("formal/ChatExperienceAndAvatars.cfg");
+    expect(model.module).toBe("formal/AppThemeAndNavigation.tla");
+    expect(model.config).toBe("formal/AppThemeAndNavigation.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(6);
+    expect(invariants).toHaveLength(3);
     expect(invariants[0]).toBe("TypeOK");
-    expect(invariants.at(-1)).toBe("ChatExperienceSafety");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
       (match) => textValue(match[1]),
     );
     expect(invariants).toEqual(cfgInvariants);
-    const safety = invariants.filter(
-      (id) => id !== "TypeOK" && id !== "ChatExperienceSafety",
-    );
-    expect(safety).toHaveLength(4);
+    const safety = invariants.filter((id) => id !== "TypeOK");
+    expect(safety).toHaveLength(2);
     expect(
       rows(domain.invariants)
         .map((inv) => textValue(inv.modelRef))
@@ -370,13 +363,13 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(11);
+    expect(negatives).toHaveLength(2);
     for (const requiredAction of [
-      "OpenMcpSession",
-      "SendMcpMessage",
-      "UpdateConnectionProvider",
-      "ReadSurface",
-      "FormatLinkAndPreview",
+      "ChooseTheme",
+      "ChangeDevice",
+      "Reload",
+      "OpenPage",
+      "ShowDefaultItem",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -441,59 +434,29 @@ describe("PR CI workflow security and pin invariants", () => {
       }),
     ).toEqual([
       {
-        modelAction: "OpenMcpSession",
-        path: "packages/contracts/src/harness-catalog.ts",
-        symbol: "resolveMcpClientInfoHarness",
+        modelAction: "ShowDefaultItem",
+        path: "apps/app/src/lib/use-list-selection.ts",
+        symbol: "useListSelection",
       },
       {
-        modelAction: "SendMcpMessage",
-        path: "apps/api/src/mcp.ts",
-        symbol: "applyMcpToolDefaultArguments",
+        modelAction: "ChooseTheme",
+        path: "packages/ui/src/components/color-scheme.tsx",
+        symbol: "useColorScheme",
       },
       {
-        modelAction: "SendMcpMessage",
-        path: "packages/db/src/messaging.ts",
-        symbol: "appendMessageInTx",
+        modelAction: "Reload",
+        path: "packages/ui/src/components/color-scheme.tsx",
+        symbol: "ColorSchemeProvider",
       },
       {
-        modelAction: "UpdateConnectionProvider",
-        path: "packages/domain/src/connections.ts",
-        symbol: "parseUpdateConnectionCommand",
+        modelAction: "ChangeDevice",
+        path: "packages/design-tokens/src/css.ts",
+        symbol: "renderDesignTokensCss",
       },
       {
-        modelAction: "UpdateConnectionProvider",
-        path: "packages/db/src/connections.ts",
-        symbol: "updateConnectionProviderInTx",
-      },
-      {
-        modelAction: "ReadSurface",
-        path: "packages/contracts/src/participant-avatar.ts",
-        symbol: "resolveParticipantAvatarSpec",
-      },
-      {
-        modelAction: "ReadSurface",
-        path: "packages/ui/src/components/participant-avatar.tsx",
-        symbol: "ParticipantAvatar",
-      },
-      {
-        modelAction: "ReadSurface",
-        path: "packages/ui/src/components/harness-icons/brand-colors.ts",
-        symbol: "getBrandIconTheme",
-      },
-      {
-        modelAction: "ReadSurface",
-        path: "packages/db/src/messaging.ts",
-        symbol: "hydrateConversationMessagesInTx",
-      },
-      {
-        modelAction: "FormatLinkAndPreview",
-        path: "packages/contracts/src/rich-text-links.ts",
-        symbol: "formatSmartLinkLabel",
-      },
-      {
-        modelAction: "FormatLinkAndPreview",
-        path: "packages/contracts/src/rich-text-preview.ts",
-        symbol: "toPlainMessagePreview",
+        modelAction: "OpenPage",
+        path: "apps/app/src/lib/navigation-model.ts",
+        symbol: "workspaceNavigation",
       },
     ]);
 

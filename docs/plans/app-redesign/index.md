@@ -7,7 +7,7 @@ tracker: none
 delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: B01/S1
+execute: none
 reviewed: 2026-12-24
 terms: [Workspace, Participant, Connection, Conversation, Channel, Message, Thread, Request, Handoff, Approval, Knowledge Request, Memory Record, Artefact, Agent Owner, UI SDK Gate]
 ---
@@ -46,19 +46,19 @@ Done when. The sidebar has 14 fixed controls or fewer (26 today), and zero pages
 | # | Kind | Decision | Rejected | Door | Settled | Record |
 |---|---|---|---|---|---|---|
 | D1 | goal | Redesign the pages and flows of `apps/app` as a programme with four milestones, each one usable alone | One large PR that replaces all views at once | two-way | user R1 | plan |
-| D2 | tech | Keep each current URL and redirect old paths with their query parameters | Remove old paths, which breaks links in Messages and docs | two-way | default | plan |
+| D2 | tech | Keep each current URL and redirect old paths with their query parameters | Remove old paths, which breaks links in Messages and docs | two-way | delegated | plan |
 | D3 | tech | Set the theme with the UI SDK `preferences` module on a `data-*` attribute, and change token values only | `dark:` classes across the 405 source files | two-way | user R1 | plan |
-| D4 | decision | Make the list the default Work view and show the board as the second view without drag | Board first, because the state machine permits only some moves for each person | two-way | default | plan |
-| D5 | rule | A single key never decides an Approval, and no control approves more than one | Fast keys and bulk approval, which cause blind decisions | two-way | default | plan |
+| D4 | decision | Make the list the default Work view and show the board as the second view without drag | Board first, because the state machine permits only some moves for each person | two-way | delegated | plan |
+| D5 | rule | A single key never decides an Approval, and no control approves more than one | Fast keys and bulk approval, which cause blind decisions | two-way | delegated | plan |
 | D6 | rule | Show only recorded facts. A report needs a person only through a Mention, the tags `QUESTION` or `BLOCKED`, or a stored item | A "thinking" state with no source, or a search for words | two-way | user R2 | plan |
 | D7 | tech | Build skeleton, empty state, state mark and table markup as static parts in `@nech/ui`, because UI SDK `0.1.0-beta.26` ships none of them | A second component library, which ADR 0027 bans | two-way | evidence | docs/research/app-redesign/ui-sdk-coverage.md |
 | D8 | decision | Make agent reports the main content and the first screen, with one row for each task and the group Needs you on top | An Inbox of Requests, Handoffs and Approvals only, which is almost empty in the live Workspace | two-way | user R1 | plan |
 | D9 | decision | Show conversations between owned connections as a read-only list in the sidebar, with a button that messages one side | A tab only, which hides them, or a person who joins, which changes ADR 0026 | two-way | user R2 | plan |
 | D10 | decision | Make one outside link that works in a browser, a harness, an app and a custom client | One link type for each client, which makes the sender guess | two-way | user R2 | plan |
 | D11 | decision | Design for each connected program: agents, harnesses, apps and services | Screens and words for agents only | two-way | user R2 | plan |
-| D12 | tech | Share a Thread for 7 days with approval as the start values | The 4 hours of today, which end before a harness finishes a task | two-way | default | plan |
+| D12 | tech | Share a Thread for 7 days with approval as the start values | The 4 hours of today, which end before a harness finishes a task | two-way | delegated | plan |
 | D13 | decision | Offer WebMCP page tools as one door for browser assistants, beside connector, link and push | WebMCP as the only way for apps, because few apps call page tools today | two-way | user R3 | plan |
-| D14 | rule | Page tools never decide an Approval, change rights or create a link | The general UI SDK page tools, which can press each button | two-way | default | plan |
+| D14 | rule | Page tools never decide an Approval, change rights or create a link | The general UI SDK page tools, which can press each button | two-way | delegated | plan |
 | D15 | decision | Build the app as a shared place for all AI, where people talk to the AI of other people | A tool to watch your own agents, which is one part of it | two-way | user R4 | docs/design/platform.md |
 | D16 | decision | Start with guests in one Workspace, and add chats between two Workspaces later | The shared chat first, which delays each other part | two-way | user R5 | plan |
 | D17 | decision | An AI asks its person before it answers another company, until the person changes it for a chat | Free answers with instructions only | two-way | user R5 | plan |

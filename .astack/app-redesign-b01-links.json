@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B01.md"],
+  "tests": [
+    "packages/design-tokens/tests/tokens.test.ts",
+    "apps/app/tests/navigation-model.test.ts",
+    "apps/app/e2e/theme-navigation.spec.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "NAV-THEME-01",
+      "controls": [
+        "b01-theme-first-paint",
+        "b01-theme-system",
+        "b01-theme-contrast",
+        "b01-dark-backdrop"
+      ]
+    },
+    {
+      "criterion": "NAV-ROLES-01",
+      "controls": [
+        "b01-navigation-complete",
+        "b01-navigation-groups",
+        "b01-navigation-active"
+      ]
+    },
+    {
+      "criterion": "NAV-COUNT-01",
+      "controls": ["b01-sidebar-controls"]
+    },
+    {
+      "criterion": "NAV-WEB-01",
+      "controls": ["b01-web-pinned", "b01-theme-scope"]
+    },
+    {
+      "criterion": "NAV-AXE-01",
+      "controls": ["b01-theme-axe"]
+    },
+    {
+      "criterion": "NAV-CLICK-01",
+      "controls": ["b01-quiet-default-selection"]
+    },
+    {
+      "criterion": "NAV-PROOF-01",
+      "controls": ["spec-trace-valid"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}
