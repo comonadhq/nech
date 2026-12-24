@@ -1486,6 +1486,18 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         );
         await clickNode(findButtonByText(mounted.container, client));
         await flushDom();
+        const command = walkNodes(mounted.container).find(
+          (node) => node.getAttribute("data-testid") === "connect-cli-command",
+        );
+        if (client === "Other") {
+          const printed = findFirstByTag(
+            command ?? mounted.container,
+            "CODE",
+          )?.textContent.split(" | nech connect redeem --url-stdin ")[0];
+          expect(
+            Bun.spawnSync(["sh", "-c", printed ?? ""]).stdout.toString(),
+          ).toBe(`${window.location.origin}/connect/${segment}\n`);
+        }
         await setInputValue(
           findFirstByTag(mounted.container, "INPUT"),
           "Maya Lopez",
