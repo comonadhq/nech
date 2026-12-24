@@ -2315,7 +2315,7 @@ describe("shareable-webmcp-links S2", () => {
       }),
     );
     expect(shareTriggerHtml).toContain("<span>Share</span>");
-    expect(shareTriggerHtml).toContain("2 external");
+    expect(shareTriggerHtml).toContain("2 guests");
 
     const oauthHtml = renderToStaticMarkup(
       React.createElement(OAuthScopesFieldset, {

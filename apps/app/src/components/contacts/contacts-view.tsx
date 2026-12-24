@@ -74,7 +74,9 @@ export function ContactsClient({
           <h1 className="text-2xl font-semibold tracking-tight">Contacts</h1>
           {externalCounts.activeContacts > 0 ? (
             <Badge tone="warning" data-testid="contacts-active-external-count">
-              {externalCounts.activeContacts} external active
+              {externalCounts.activeContacts === 1
+                ? "1 guest"
+                : `${externalCounts.activeContacts} guests`}
             </Badge>
           ) : null}
           {externalCounts.liveLinks > 0 ? (

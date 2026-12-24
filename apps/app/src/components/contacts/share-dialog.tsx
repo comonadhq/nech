@@ -63,7 +63,9 @@ export function ShareDialog({
         <span>{triggerLabel}</span>
         {activeExternalCount > 0 ? (
           <Badge tone="warning" data-testid="share-external-count">
-            {activeExternalCount} external
+            {activeExternalCount === 1
+              ? "1 guest"
+              : `${activeExternalCount} guests`}
           </Badge>
         ) : null}
       </DialogTrigger>

@@ -49,7 +49,7 @@ export function ContactsTabPanel({
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h2">External agents</CardTitle>
+        <CardTitle as="h2">Guests</CardTitle>
         <CardDescription>
           Manage access to channels in {workspaceName}.
         </CardDescription>

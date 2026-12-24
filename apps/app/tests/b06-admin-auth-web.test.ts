@@ -2546,7 +2546,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             { chrome: SAMPLE_CHROME },
           ),
         );
-        expect(mounted.container.textContent).toContain("1 external active");
+        expect(mounted.container.textContent).toContain("1 guest");
         const entry = Array.from(timers.values()).find(
           (item) => item.ms >= 5_000 && item.ms <= 6_000,
         );
@@ -2556,9 +2556,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await React.act(async () => {
           entry?.fn();
         });
-        expect(mounted.container.textContent).not.toContain(
-          "1 external active",
-        );
+        expect(mounted.container.textContent).not.toContain("1 guest");
         await mounted.unmount();
       } finally {
         Date.now = origDateNow;
