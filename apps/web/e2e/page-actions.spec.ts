@@ -133,6 +133,18 @@ test.describe("the control of a page", () => {
   });
 });
 
+test("the chosen item of the menu has a line around it when the browser removes backgrounds", async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.goto(PATH, { waitUntil: "networkidle" });
+  await menuButton(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(items(page).first()).toBeFocused();
+  await expect(items(page).first()).toHaveCSS("outline-style", "solid");
+  await expect(items(page).nth(1)).toHaveCSS("outline-style", "none");
+});
+
 test.describe("the place of the control", () => {
   const PLACES = [
     { name: "a phone", width: 390, height: 44, isBesideDate: false },
