@@ -299,6 +299,9 @@ test("[control:b03-list-states] the list filters, says what is missing, and reco
   await expect(
     page.getByTestId("oversight-conversation-list").getByRole("listitem"),
   ).toHaveCount(1);
+  await expect(page.getByTestId("oversight-latest-preview")).toContainText(
+    "Codex, Alice Owner:",
+  );
   await choose(page, "Where", "Private Channels");
   await expect(page).toHaveURL(/kind=private_channel/);
   await expect(page.getByTestId("oversight-list-empty")).toContainText(

@@ -574,7 +574,14 @@ function ConversationRow({
                 className="min-w-0 flex-1 truncate"
               >
                 <span className="font-semibold text-ink">
-                  {preview.senderDisplayName}:
+                  {formatSenderName(
+                    identifyOversightSender(
+                      preview,
+                      conversation.members,
+                      participants,
+                    ),
+                  )}
+                  :
                 </span>{" "}
                 {preview.snippet}
               </span>
