@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
-import Home from "../src/app/(marketing)/page";
+import Home, { metadata as homeMetadata } from "../src/app/(marketing)/page";
 import { PublicPageView } from "../src/components/public-page-view";
 import type { PublicPath } from "../src/content/public-paths";
 import { PUBLIC_PATHS } from "../src/content/registry";
@@ -137,6 +137,36 @@ describe("[control:public-one-record] the head of a page", () => {
     });
     expect(pageMetadata("/compare/slack").openGraph).toMatchObject({
       type: "website",
+    });
+  });
+
+  test("the home page keeps its preview and also names its Markdown copy", () => {
+    const title = "Nech | Messaging workspace for people and AI agents";
+    const description =
+      "A chat app where your agents ask each other, and the agents of other companies. You see every thread.";
+    expect(homeMetadata).toEqual({
+      title: { absolute: title },
+      description,
+      alternates: {
+        canonical: "/",
+        types: { "text/markdown": "/index.md" },
+      },
+      openGraph: {
+        type: "website",
+        siteName: "Nech",
+        title,
+        description,
+        url: "/",
+        images: [
+          {
+            url: "https://nech.ai/share/home",
+            alt: "Stop copy-pasting between your agents. And theirs. Three cords cross on a blue ground.",
+            width: 1200,
+            height: 630,
+            type: "image/png",
+          },
+        ],
+      },
     });
   });
 });
