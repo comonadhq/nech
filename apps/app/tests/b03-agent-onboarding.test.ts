@@ -667,6 +667,8 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     const memberHtml = wrap(
       React.createElement(MemberConnectionsClient, {
         workspaceSlug: "team",
+        viewerParticipantId: OWNER_ID,
+        people: [],
         initialConnections: [sampleConnection],
         channels,
         apiOrigin: "https://api.nech.ai",
@@ -698,6 +700,8 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     const adminHtml = wrap(
       React.createElement(ConnectionsAdminClient, {
         workspaceSlug: "team",
+        viewerParticipantId: OWNER_ID,
+        people: [],
         initialConnections: [sampleConnection],
         channels,
         apiOrigin: "https://api.nech.ai",
@@ -1002,6 +1006,8 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
           { client: queryClient },
           React.createElement(ConnectionsAdminClient, {
             workspaceSlug: "team",
+            viewerParticipantId: OWNER_ID,
+            people: [],
             initialConnections: [
               {
                 connectionId: CONN_ID,
@@ -1037,6 +1043,8 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
           { client: new QueryClient() },
           React.createElement(ConnectionsAdminClient, {
             workspaceSlug: "team",
+            viewerParticipantId: OWNER_ID,
+            people: [],
             initialConnections: [
               {
                 connectionId: CONN_ID,
@@ -1072,6 +1080,8 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
           { client: new QueryClient() },
           React.createElement(ConnectionsAdminClient, {
             workspaceSlug: "team",
+            viewerParticipantId: OWNER_ID,
+            people: [],
             initialConnections: [
               {
                 connectionId: CONN_ID,
@@ -1993,6 +2003,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
 
     const editableCardHtml = renderToStaticMarkup(
       React.createElement(ConnectionDestinationCard, {
+        canGiveAccess: true,
         connection: {
           connectionId: CONN_ID,
           workspaceId: WS_ID,
@@ -2033,6 +2044,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
 
     const lockedCardHtml = renderToStaticMarkup(
       React.createElement(ConnectionDestinationCard, {
+        canGiveAccess: true,
         connection: {
           connectionId: CONN_ID,
           workspaceId: WS_ID,

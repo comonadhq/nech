@@ -329,6 +329,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     const adminHtml = renderWithProviders(
       React.createElement(ConnectionsAdminClient, {
         workspaceSlug: "team",
+        viewerParticipantId: PART_ID,
+        people: [],
         initialConnections: [SAMPLE_CONN],
       }),
       { queryClient: erroredClient },
@@ -341,6 +343,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     const memberHtml = renderWithProviders(
       React.createElement(MemberConnectionsClient, {
         workspaceSlug: "team",
+        viewerParticipantId: PART_ID,
+        people: [],
         initialConnections: [
           { ...SAMPLE_CONN, transport: "mcp", participantDisplayName: "Scout" },
         ],

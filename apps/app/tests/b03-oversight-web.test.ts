@@ -1414,6 +1414,8 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
           { client: queryClient },
           React.createElement(MemberConnectionsClient, {
             workspaceSlug: "team",
+            viewerParticipantId: OWNER_ID,
+            people: [],
             initialConnections: [sampleConnection],
           }),
         ),

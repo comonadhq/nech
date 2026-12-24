@@ -47,6 +47,9 @@ export default async function WorkspaceConnectionsPage({
 
   const apiOrigin = resolvePublicSnippetApiOrigin();
   const docsOrigin = resolveDocsOrigin();
+  const people = outcome.view.participants.map(
+    ({ participantId, displayName }) => ({ participantId, displayName }),
+  );
   const resolvedTab =
     tab === "held" || tab === "deliveries" ? tab : "connections";
 
@@ -54,6 +57,8 @@ export default async function WorkspaceConnectionsPage({
     return (
       <MemberConnectionsClient
         workspaceSlug={workspaceSlug}
+        viewerParticipantId={outcome.view.viewer.participantId}
+        people={people}
         initialTab={resolvedTab}
         initialConnections={listed.data.connections}
         channels={outcome.view.channels}
@@ -66,6 +71,8 @@ export default async function WorkspaceConnectionsPage({
   return (
     <ConnectionsAdminClient
       workspaceSlug={workspaceSlug}
+      viewerParticipantId={outcome.view.viewer.participantId}
+      people={people}
       initialTab={resolvedTab}
       initialConnections={listed.data.connections}
       channels={outcome.view.channels}

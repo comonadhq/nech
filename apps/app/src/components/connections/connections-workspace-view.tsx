@@ -1,11 +1,10 @@
 "use client";
 
-import {
-  isAgentPresetSlug,
-  type AgentPresetSlug,
-  type AgentPresetTransport,
-  type ConnectionSummaryDto,
-  type WorkspaceShellChannelDto,
+import type {
+  AgentPresetSlug,
+  AgentPresetTransport,
+  ConnectionSummaryDto,
+  WorkspaceShellChannelDto,
 } from "@nech/contracts";
 import {
   Alert,
@@ -24,22 +23,17 @@ import {
   shouldDismissCreatedGuide,
   type WorkspaceMemberRole,
 } from "../../lib/agent-onboarding-model";
+import type { ConnectionPerson } from "../../lib/connection-access-model";
 import { DEFAULT_API_BASE_URL, DEFAULT_DOCS_ORIGIN } from "../../lib/env";
 import { AgentSetupGuideCard } from "./agent-setup-guide-card";
-import { ConnectionIdentity } from "./connection-identity";
-import { ConnectionCredentialsCard } from "./connection-credentials-card";
-import { ConnectionDestinationCard } from "./connection-destination-card";
-import { ConnectionSecretsCard } from "./connection-secrets-card";
 import { ConnectionsHeaderBar } from "./connections-header-bar";
 import { ConnectionsListSidebar } from "./connections-list-sidebar";
-import {
-  shouldSelectRefreshedConnection,
-  type AdminConnectionsTab,
-} from "./connections-view-model";
+import type { AdminConnectionsTab } from "./connections-view-model";
 import { CreateConnectionCard } from "./create-connection-card";
 import { DeliveriesTabPanel } from "./deliveries-tab-panel";
 import { HeldWakesPanel } from "./held-wakes-panel";
 import { RevokeConnectionDialog } from "./revoke-connection-dialog";
+import { SelectedConnectionPanel } from "./selected-connection-panel";
 import { useAgentOnboarding } from "./use-agent-onboarding";
 import { useConnectionsAdmin } from "./use-connections-admin";
 import { useDeliveriesAdmin } from "./use-deliveries-admin";
@@ -47,6 +41,8 @@ import { useDeliveriesAdmin } from "./use-deliveries-admin";
 export interface ConnectionsWorkspaceViewProps {
   readonly workspaceSlug: string;
   readonly viewerRole: WorkspaceMemberRole;
+  readonly viewerParticipantId: string;
+  readonly people: readonly ConnectionPerson[];
   readonly heading: string;
   readonly subtitle?: string | undefined;
   readonly listHeading?: string | undefined;
@@ -62,6 +58,8 @@ export interface ConnectionsWorkspaceViewProps {
 export function ConnectionsWorkspaceView({
   workspaceSlug,
   viewerRole,
+  viewerParticipantId,
+  people,
   heading,
   subtitle,
   listHeading,
@@ -104,14 +102,7 @@ export function ConnectionsWorkspaceView({
     admin.connections,
   );
 
-  const selectedPresetSlug =
-    admin.selectedConnection !== null &&
-    admin.selectedConnection.participantKind === "agent" &&
-    admin.selectedConnection.status === "active"
-      ? isAgentPresetSlug(admin.selectedConnection.provider)
-        ? admin.selectedConnection.provider
-        : "custom"
-      : null;
+  const viewer = { participantId: viewerParticipantId, role: viewerRole };
 
   const { createdGuide, dismissCreatedGuide, clearMintPatError } = onboarding;
   const createdGuideDisplay =
@@ -248,111 +239,18 @@ export function ConnectionsWorkspaceView({
                     </CardContent>
                   </Card>
                 ) : (
-                  <>
-                    {onboarding.createdGuide === null &&
-                    selectedPresetSlug !== null ? (
-                      <AgentSetupGuideCard
-                        key={admin.selectedConnection.connectionId}
-                        workspaceId={admin.selectedConnection.workspaceId}
-                        channels={channels}
-                        connectionId={admin.selectedConnection.connectionId}
-                        agentName={
-                          admin.selectedConnection.participantDisplayName
-                        }
-                        presetSlug={selectedPresetSlug}
-                        provider={admin.selectedConnection.provider}
-                        transport={admin.selectedConnection.transport}
-                        workspaceSlug={workspaceSlug}
-                        apiOrigin={apiOrigin}
-                        docsOrigin={docsOrigin}
-                        mintingPat={
-                          onboarding.mintingPat || admin.isSecretMintBusy
-                        }
-                        mintPatError={onboarding.getMintPatError(
-                          admin.selectedConnection.connectionId,
-                        )}
-                        onMintRecommendedPat={
-                          onboarding.handleMintRecommendedPat
-                        }
-                      />
-                    ) : null}
-
-                    {admin.selectedConnection.status === "active" &&
-                    (admin.selectedConnection.participantKind === "agent" ||
-                      (admin.selectedConnection.participantKind === "service" &&
-                        viewerRole !== "member")) ? (
-                      <ConnectionIdentity
-                        key={`identity-${admin.selectedConnection.connectionId}`}
-                        workspaceSlug={workspaceSlug}
-                        connection={admin.selectedConnection}
-                        onCreated={async (id, originId) => {
-                          const refreshed = await admin.refreshConnections();
-                          if (
-                            shouldSelectRefreshedConnection({
-                              refreshed,
-                              createdConnectionId: id,
-                              originConnectionId: originId,
-                              currentSelectedConnectionId:
-                                admin.selectedConnectionIdRef.current,
-                            })
-                          ) {
-                            handleSelectConnection(id);
-                          }
-                        }}
-                      />
-                    ) : null}
-                    <ConnectionDestinationCard
-                      connection={admin.selectedConnection}
-                      editDestinationUrl={admin.editDestinationUrl}
-                      setEditDestinationUrl={admin.setEditDestinationUrl}
-                      updatingDestination={admin.updatingDestination}
-                      destinationError={admin.destinationError}
-                      onUpdateDestination={admin.handleUpdateDestination}
-                      editProvider={admin.editProvider}
-                      setEditProvider={admin.setEditProvider}
-                      updatingProvider={admin.updatingProvider}
-                      providerError={admin.providerError}
-                      onUpdateProvider={admin.handleUpdateProvider}
-                      onOpenRevoke={() => admin.setRevokeConnDialogOpen(true)}
-                    />
-
-                    <ConnectionCredentialsCard
-                      connection={admin.selectedConnection}
-                      credentials={admin.credentials}
-                      loading={admin.loadingCredentials}
-                      error={admin.credentialsError}
-                      issueScopes={admin.issueScopes}
-                      setIssueScopes={admin.setIssueScopes}
-                      issuingConnectionId={admin.issuingConnectionId}
-                      busyCredentialId={admin.busyCredentialId}
-                      isSecretMintBusy={admin.isSecretMintBusy}
-                      onIssue={admin.handleIssueCredential}
-                      onRotate={admin.handleRotateCredential}
-                      onRevoke={admin.handleRevokeCredential}
-                    />
-
-                    <ConnectionSecretsCard
-                      connection={admin.selectedConnection}
-                      secrets={admin.secrets}
-                      loading={admin.loadingSecrets}
-                      error={admin.secretsError}
-                      setError={admin.setSecretsActionError}
-                      outboundMode={admin.outboundSecretMode}
-                      setOutboundMode={admin.setOutboundSecretMode}
-                      outboundInput={admin.outboundSecretInput}
-                      setOutboundInput={admin.setOutboundSecretInput}
-                      outboundStatus={admin.outboundSecretStatus}
-                      setOutboundStatus={admin.setOutboundSecretStatus}
-                      inboundInput={admin.inboundSecretInput}
-                      setInboundInput={admin.setInboundSecretInput}
-                      submittingTarget={admin.submittingSecretTarget}
-                      busySecretId={admin.busySecretId}
-                      isSecretMintBusy={admin.isSecretMintBusy}
-                      onSubmitOutbound={admin.handleSubmitOutboundSecret}
-                      onSetInbound={admin.handleSetInboundSecret}
-                      onRevokeSecret={admin.handleRevokeSecret}
-                    />
-                  </>
+                  <SelectedConnectionPanel
+                    connection={admin.selectedConnection}
+                    viewer={viewer}
+                    people={people}
+                    workspaceSlug={workspaceSlug}
+                    channels={channels}
+                    apiOrigin={apiOrigin}
+                    docsOrigin={docsOrigin}
+                    admin={admin}
+                    onboarding={onboarding}
+                    onSelectConnection={handleSelectConnection}
+                  />
                 )}
               </div>
             </div>
@@ -360,6 +258,7 @@ export function ConnectionsWorkspaceView({
 
           <TabsPanel value="deliveries" className="mt-6 space-y-6">
             <DeliveriesTabPanel
+              viewer={viewer}
               connections={admin.connections}
               connectionById={deliveries.connectionById}
               filteredBatchConnection={deliveries.filteredBatchConnection}

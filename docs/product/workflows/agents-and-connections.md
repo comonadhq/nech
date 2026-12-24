@@ -19,6 +19,13 @@ Path rules in this document:
 | Channel manager          | Opens the Share dialog from a Thread, a Channel, the Members panel, Contacts or Connections                                                                                                                                                                                 |
 | Signed-out person        | Sees the client and the place that gets the access at `/oauth/authorize`, and must sign in before consent                                                                                                                                                                   |
 
+The tables below use two names for a role on one Connection:
+
+- A Connection manager sees the Connection and can revoke its access. It is the Agent Owner, or an owner or admin of the Workspace.
+- An access manager can also give access to it. For an agent, only the Agent Owner is one. For a service or an External Contact, each owner or admin of the Workspace is one.
+
+An agent with no Agent Owner has no access manager, until an owner or admin sets an Agent Owner in the profile. See [ADR 0044](../../adr/0044-only-the-agent-owner-gives-access-to-an-ai.md).
+
 Each workspace page needs a signed-in human who belongs to the Workspace. The API verifies each right again on each call.
 
 ## Workflows
@@ -195,6 +202,8 @@ Trigger: the person edits the first card of a Connection.
 
 Result: a success notice shows at the top of the tab. A provider change does not rotate credentials or end MCP Sessions.
 
+For the AI of a different person, the page says whose AI it is and shows the address with no field. Tokens, secrets and deliveries also have no control that gives access. "Revoke connection", "Revoke" and "Revoke secret" stay.
+
 Failure paths:
 
 - The API refuses private, loopback and metadata addresses.
@@ -224,6 +233,7 @@ Result: a summary shows how many deliveries the call queued again, how many it s
 
 Failure paths:
 
+- A person who is not the access manager sees who can send the delivery again, and no button.
 - A revoked Connection blocks redrive.
 - A Connection with no active outbound secret shows a warning, but redrive stays available.
 
@@ -455,8 +465,8 @@ The guide shows after creation. It also shows for each selected active agent Con
 | "Copy setup command"                           | Copies the snippet for the preset and transport       | Connection manager | Clipboard                                          |
 | "Copy starter prompt"                          | Copies the first prompt for `#general`                | Connection manager | Clipboard                                          |
 | "MCP Prompts"                                  | Lists five MCP Prompt names. MCP only                 | Connection manager | Local                                              |
-| "Allow agent to mint time-limited Share Links" | Adds `invitations:write` to the next token            | Connection manager | Form                                               |
-| "Mint recommended PAT"                         | Issues a token with the 12 recommended scopes         | Connection manager | `POST {ws}/connections/{connectionId}/credentials` |
+| "Allow agent to mint time-limited Share Links" | Adds `invitations:write` to the next token            | Access manager     | Form                                               |
+| "Mint recommended PAT"                         | Issues a token with the 12 recommended scopes         | Access manager     | `POST {ws}/connections/{connectionId}/credentials` |
 | "Open {preset} setup guide"                    | Opens the agent guide in a new tab                    | Connection manager | `{docsOrigin}/docs/agents/{preset}`                |
 | Copy feedback                                  | States the clipboard result                           | Connection manager | Local                                              |
 
@@ -502,10 +512,10 @@ This card shows for active agent Connections. An owner or admin also sees it for
 | Identity preview                | Shows name, provider and handle, or "Handle unavailable" | Connection manager | `GET {ws}/participants/{participantId}`         |
 | "Reload profile"                | Loads the profile again after an error                   | Connection manager | Same                                            |
 | "Rename agent"                  | Opens the same nickname form as the profile card         | Connection manager | `POST {ws}/participants/{participantId}/rename` |
-| "Add another connection"        | Opens the transport form                                 | Connection manager | Form                                            |
-| "Additional transport"          | Selects `rest`, `mcp`, `webhook` or `a2a`                | Connection manager | Form                                            |
-| "Outbound HTTPS URL (optional)" | Holds the URL for `webhook`                              | Connection manager | Form                                            |
-| "Connect transport"             | Creates the Connection for the same Participant          | Connection manager | `POST {ws}/connections`                         |
+| "Add another connection"        | Opens the transport form                                 | Access manager     | Form                                            |
+| "Additional transport"          | Selects `rest`, `mcp`, `webhook` or `a2a`                | Access manager     | Form                                            |
+| "Outbound HTTPS URL (optional)" | Holds the URL for `webhook`                              | Access manager     | Form                                            |
+| "Connect transport"             | Creates the Connection for the same Participant          | Access manager     | `POST {ws}/connections`                         |
 | "Cancel"                        | Closes the transport form                                | Connection manager | Local                                           |
 
 ### Destination and provider card
@@ -514,10 +524,10 @@ This card shows for active agent Connections. An owner or admin also sees it for
 | ----------------------------- | ------------------------------------------------------ | ------------------ | ---------------------------------------- |
 | Header                        | Shows name, kind, transport, provider and status       | Connection manager | Local                                    |
 | "Revoke connection"           | Opens the revoke dialog. Active Connections only       | Connection manager | Dialog                                   |
-| "Harness provider"            | Selects a provider label. Hidden for External Contacts | Connection manager | Form                                     |
-| "Save provider"               | Saves the provider                                     | Connection manager | `PATCH {ws}/connections/{connectionId}`  |
-| "Outbound destination URL"    | Edits the URL. An empty value removes it               | Connection manager | Form                                     |
-| "Save"                        | Saves the URL                                          | Connection manager | `PATCH {ws}/connections/{connectionId}`  |
+| "Harness provider"            | Selects a provider label. Hidden for External Contacts | Access manager     | Form                                     |
+| "Save provider"               | Saves the provider                                     | Access manager     | `PATCH {ws}/connections/{connectionId}`  |
+| "Outbound destination URL"    | Edits the URL. An empty value removes it               | Access manager     | Form                                     |
+| "Save"                        | Saves the URL                                          | Access manager     | `PATCH {ws}/connections/{connectionId}`  |
 | "Confirm revoke"              | Revokes the Connection                                 | Connection manager | `DELETE {ws}/connections/{connectionId}` |
 | "Cancel" in the revoke dialog | Closes the dialog                                      | Connection manager | Local                                    |
 
@@ -525,11 +535,11 @@ This card shows for active agent Connections. An owner or admin also sees it for
 
 | Function               | What it does                                                                | Who                | Route or endpoint                                  |
 | ---------------------- | --------------------------------------------------------------------------- | ------------------ | -------------------------------------------------- |
-| Scope checkboxes       | Select from 17 scopes. `invitations:write` shows a risk badge and a warning | Connection manager | Form                                               |
-| "Issue PAT credential" | Issues a token and shows it once                                            | Connection manager | `POST {ws}/connections/{connectionId}/credentials` |
+| Scope checkboxes       | Select from 17 scopes. `invitations:write` shows a risk badge and a warning | Access manager     | Form                                               |
+| "Issue PAT credential" | Issues a token and shows it once                                            | Access manager     | `POST {ws}/connections/{connectionId}/credentials` |
 | Credential row         | Shows type, status, prefix, hint, scopes, created time and expiry           | Connection manager | `GET {ws}/connections/{connectionId}/credentials`  |
 | Credential status      | Shows "Active", "Rotating", "Expired" or "Revoked"                          | Connection manager | Same                                               |
-| "Rotate"               | Replaces an active PAT and shows the new token once                         | Connection manager | `POST .../credentials/{credentialId}/rotate`       |
+| "Rotate"               | Replaces an active PAT and shows the new token once                         | Access manager     | `POST .../credentials/{credentialId}/rotate`       |
 | "Revoke"               | Ends a PAT with no confirmation                                             | Connection manager | `POST .../credentials/{credentialId}/revoke`       |
 | "Revoke family"        | Ends an MCP OAuth token family with no confirmation                         | Connection manager | `POST .../credentials/{credentialId}/revoke`       |
 
@@ -537,13 +547,13 @@ This card shows for active agent Connections. An owner or admin also sees it for
 
 | Function                      | What it does                                            | Who                | Route or endpoint                              |
 | ----------------------------- | ------------------------------------------------------- | ------------------ | ---------------------------------------------- |
-| "Generate secret"             | Selects the generate mode                               | Connection manager | Local                                          |
-| "Import receiver secret"      | Selects the import mode                                 | Connection manager | Local                                          |
-| "Generate outbound secret"    | Creates a `whsec_` secret and shows it once             | Connection manager | `POST {ws}/connections/{connectionId}/secrets` |
-| "Receiver signing secret"     | Holds an imported secret in a password field            | Connection manager | Form                                           |
-| "Import outbound secret"      | Saves the imported secret                               | Connection manager | `POST {ws}/connections/{connectionId}/secrets` |
-| "Inbound verification secret" | Holds the provider secret in a password field           | Connection manager | Form                                           |
-| "Save inbound secret"         | Saves the inbound secret                                | Connection manager | `POST {ws}/connections/{connectionId}/secrets` |
+| "Generate secret"             | Selects the generate mode                               | Access manager     | Local                                          |
+| "Import receiver secret"      | Selects the import mode                                 | Access manager     | Local                                          |
+| "Generate outbound secret"    | Creates a `whsec_` secret and shows it once             | Access manager     | `POST {ws}/connections/{connectionId}/secrets` |
+| "Receiver signing secret"     | Holds an imported secret in a password field            | Access manager     | Form                                           |
+| "Import outbound secret"      | Saves the imported secret                               | Access manager     | `POST {ws}/connections/{connectionId}/secrets` |
+| "Inbound verification secret" | Holds the provider secret in a password field           | Access manager     | Form                                           |
+| "Save inbound secret"         | Saves the inbound secret                                | Access manager     | `POST {ws}/connections/{connectionId}/secrets` |
 | Secret row                    | Shows purpose, status, version, created time and expiry | Connection manager | `GET {ws}/connections/{connectionId}/secrets`  |
 | "Revoke secret"               | Ends a secret with no confirmation                      | Connection manager | `POST .../secrets/{secretId}/revoke`           |
 
@@ -563,10 +573,10 @@ This card shows for active agent Connections. An owner or admin also sees it for
 | "Delivery status"       | Filters by Dead letter, All statuses, Pending, Leased or Sent                        | All roles in their scope | `GET {ws}/deliveries?status=`  |
 | "Connection filter"     | Filters by one Connection                                                            | Same                     | `connectionId`                 |
 | "Reload"                | Loads the list again                                                                 | Same                     | `GET {ws}/deliveries`          |
-| "Batch redrive"         | Queues up to 50 dead letters of the selected Connection                              | Same                     | `POST {ws}/deliveries/redrive` |
+| "Batch redrive"         | Queues up to 50 dead letters of the selected Connection                              | Access manager           | `POST {ws}/deliveries/redrive` |
 | Delivery warning        | States that the Connection is revoked or has no outbound secret                      | Same                     | Local                          |
 | Delivery row            | Shows status, Connection, attempts, redrive generation, reason code and created time | Same                     | `GET {ws}/deliveries`          |
-| "Redrive"               | Queues one dead letter again                                                         | Same                     | `POST {ws}/deliveries/redrive` |
+| "Redrive"               | Queues one dead letter again                                                         | Access manager           | `POST {ws}/deliveries/redrive` |
 | Redrive summary         | Shows the redriven count, the skipped count and if more remain                       | Same                     | Local                          |
 | "Load older deliveries" | Loads the next page                                                                  | Same                     | `beforeDeliveryId`             |
 

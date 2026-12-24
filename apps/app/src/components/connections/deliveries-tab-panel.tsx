@@ -1,6 +1,11 @@
 "use client";
 
-import type { ConnectionSummaryDto, DeliverySummaryDto } from "@nech/contracts";
+import {
+  canActAsParticipant,
+  type AccessCaller,
+  type ConnectionSummaryDto,
+  type DeliverySummaryDto,
+} from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -28,6 +33,7 @@ import { formatUtcDateTime } from "../../lib/shared";
 import { deliveryBadgeTone } from "./connections-view-model";
 
 export interface DeliveriesTabPanelProps {
+  readonly viewer: AccessCaller;
   readonly connections: readonly ConnectionSummaryDto[];
   readonly connectionById: ReadonlyMap<string, ConnectionSummaryDto>;
   readonly filteredBatchConnection: ConnectionSummaryDto | null;
@@ -126,7 +132,8 @@ export function DeliveriesTabPanel(
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               <span>Reload</span>
             </Button>
-            {props.filteredBatchConnection !== null ? (
+            {props.filteredBatchConnection !== null &&
+            canActAsParticipant(props.viewer, props.filteredBatchConnection) ? (
               <Button
                 type="button"
                 variant="primary"
@@ -190,6 +197,9 @@ export function DeliveriesTabPanel(
               const warnNoSecret =
                 targetConn !== undefined &&
                 targetConn.activeOutboundSecretCount === 0;
+              const canSendAgain =
+                targetConn === undefined ||
+                canActAsParticipant(props.viewer, targetConn);
               const connRevoked =
                 targetConn !== undefined && targetConn.status !== "active";
               return (
@@ -234,7 +244,7 @@ export function DeliveriesTabPanel(
                       </p>
                     ) : null}
                   </div>
-                  {delivery.status === "dead_letter" ? (
+                  {delivery.status !== "dead_letter" ? null : canSendAgain ? (
                     <Button
                       type="button"
                       variant="secondary"
@@ -245,7 +255,11 @@ export function DeliveriesTabPanel(
                       <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Redrive</span>
                     </Button>
-                  ) : null}
+                  ) : (
+                    <p className="text-xs text-ink-muted">
+                      Only the owner of this AI can send it again.
+                    </p>
+                  )}
                 </li>
               );
             })}

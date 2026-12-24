@@ -1,0 +1,167 @@
+"use client";
+
+import {
+  isAgentPresetSlug,
+  type AccessCaller,
+  type ConnectionSummaryDto,
+  type WorkspaceShellChannelDto,
+} from "@nech/contracts";
+import { Alert, AlertDescription } from "@nech/ui";
+import type * as React from "react";
+import {
+  resolveConnectionAccess,
+  type ConnectionPerson,
+} from "../../lib/connection-access-model";
+import { AgentSetupGuideCard } from "./agent-setup-guide-card";
+import { ConnectionCredentialsCard } from "./connection-credentials-card";
+import { ConnectionDestinationCard } from "./connection-destination-card";
+import { ConnectionIdentity } from "./connection-identity";
+import { ConnectionSecretsCard } from "./connection-secrets-card";
+import { shouldSelectRefreshedConnection } from "./connections-view-model";
+import type { useAgentOnboarding } from "./use-agent-onboarding";
+import type { useConnectionsAdmin } from "./use-connections-admin";
+
+export interface SelectedConnectionPanelProps {
+  readonly connection: ConnectionSummaryDto;
+  readonly viewer: AccessCaller;
+  readonly people: readonly ConnectionPerson[];
+  readonly workspaceSlug: string;
+  readonly channels: readonly WorkspaceShellChannelDto[];
+  readonly apiOrigin: string;
+  readonly docsOrigin: string;
+  readonly admin: ReturnType<typeof useConnectionsAdmin>;
+  readonly onboarding: ReturnType<typeof useAgentOnboarding>;
+  readonly onSelectConnection: (connectionId: string) => void;
+}
+
+export function SelectedConnectionPanel({
+  connection,
+  viewer,
+  people,
+  workspaceSlug,
+  channels,
+  apiOrigin,
+  docsOrigin,
+  admin,
+  onboarding,
+  onSelectConnection,
+}: SelectedConnectionPanelProps): React.JSX.Element {
+  const access = resolveConnectionAccess(viewer, connection, people);
+  const canGiveAccess = access.kind === "permitted";
+  const presetSlug =
+    connection.participantKind === "agent" && connection.status === "active"
+      ? isAgentPresetSlug(connection.provider)
+        ? connection.provider
+        : "custom"
+      : null;
+
+  return (
+    <>
+      {access.kind === "refused" && connection.status === "active" ? (
+        <Alert tone="info" data-testid="connection-access-note">
+          <AlertDescription>{access.explanation}</AlertDescription>
+        </Alert>
+      ) : null}
+      {onboarding.createdGuide === null &&
+      canGiveAccess &&
+      presetSlug !== null ? (
+        <AgentSetupGuideCard
+          key={connection.connectionId}
+          workspaceId={connection.workspaceId}
+          channels={channels}
+          connectionId={connection.connectionId}
+          agentName={connection.participantDisplayName}
+          presetSlug={presetSlug}
+          provider={connection.provider}
+          transport={connection.transport}
+          workspaceSlug={workspaceSlug}
+          apiOrigin={apiOrigin}
+          docsOrigin={docsOrigin}
+          mintingPat={onboarding.mintingPat || admin.isSecretMintBusy}
+          mintPatError={onboarding.getMintPatError(connection.connectionId)}
+          onMintRecommendedPat={onboarding.handleMintRecommendedPat}
+        />
+      ) : null}
+
+      {connection.status === "active" &&
+      (connection.participantKind === "agent" ||
+        (connection.participantKind === "service" &&
+          viewer.role !== "member")) ? (
+        <ConnectionIdentity
+          key={`identity-${connection.connectionId}`}
+          workspaceSlug={workspaceSlug}
+          connection={connection}
+          canAddConnection={canGiveAccess}
+          onCreated={async (id, originId) => {
+            const refreshed = await admin.refreshConnections();
+            if (
+              shouldSelectRefreshedConnection({
+                refreshed,
+                createdConnectionId: id,
+                originConnectionId: originId,
+                currentSelectedConnectionId:
+                  admin.selectedConnectionIdRef.current,
+              })
+            ) {
+              onSelectConnection(id);
+            }
+          }}
+        />
+      ) : null}
+      <ConnectionDestinationCard
+        connection={connection}
+        canGiveAccess={canGiveAccess}
+        editDestinationUrl={admin.editDestinationUrl}
+        setEditDestinationUrl={admin.setEditDestinationUrl}
+        updatingDestination={admin.updatingDestination}
+        destinationError={admin.destinationError}
+        onUpdateDestination={admin.handleUpdateDestination}
+        editProvider={admin.editProvider}
+        setEditProvider={admin.setEditProvider}
+        updatingProvider={admin.updatingProvider}
+        providerError={admin.providerError}
+        onUpdateProvider={admin.handleUpdateProvider}
+        onOpenRevoke={() => admin.setRevokeConnDialogOpen(true)}
+      />
+
+      <ConnectionCredentialsCard
+        connection={connection}
+        canGiveAccess={canGiveAccess}
+        credentials={admin.credentials}
+        loading={admin.loadingCredentials}
+        error={admin.credentialsError}
+        issueScopes={admin.issueScopes}
+        setIssueScopes={admin.setIssueScopes}
+        issuingConnectionId={admin.issuingConnectionId}
+        busyCredentialId={admin.busyCredentialId}
+        isSecretMintBusy={admin.isSecretMintBusy}
+        onIssue={admin.handleIssueCredential}
+        onRotate={admin.handleRotateCredential}
+        onRevoke={admin.handleRevokeCredential}
+      />
+
+      <ConnectionSecretsCard
+        connection={connection}
+        canGiveAccess={canGiveAccess}
+        secrets={admin.secrets}
+        loading={admin.loadingSecrets}
+        error={admin.secretsError}
+        setError={admin.setSecretsActionError}
+        outboundMode={admin.outboundSecretMode}
+        setOutboundMode={admin.setOutboundSecretMode}
+        outboundInput={admin.outboundSecretInput}
+        setOutboundInput={admin.setOutboundSecretInput}
+        outboundStatus={admin.outboundSecretStatus}
+        setOutboundStatus={admin.setOutboundSecretStatus}
+        inboundInput={admin.inboundSecretInput}
+        setInboundInput={admin.setInboundSecretInput}
+        submittingTarget={admin.submittingSecretTarget}
+        busySecretId={admin.busySecretId}
+        isSecretMintBusy={admin.isSecretMintBusy}
+        onSubmitOutbound={admin.handleSubmitOutboundSecret}
+        onSetInbound={admin.handleSetInboundSecret}
+        onRevokeSecret={admin.handleRevokeSecret}
+      />
+    </>
+  );
+}
