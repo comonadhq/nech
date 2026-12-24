@@ -41,7 +41,7 @@ Done when. 34 of 34 sitemap addresses answer with Markdown, and 33 of 34 use the
 - In. The updates, changelog, terms, privacy, support, about, compare, docs and 404 pages of `apps/web`, and the shared footer.
 - In. New docs pages for Handoffs, Artefacts and Memory, from facts that the code proves, and a `/compare` page.
 - In. Copy as Markdown, copy as prompt, `.md` addresses, `Accept: text/markdown`, `llms.txt`, `llms-full.txt`, one feed, JSON-LD, dates and share images.
-- In. One API reference page for each resource group (39 today). `/docs/api` stays as the index.
+- In. One API reference page for each resource group (41 today). `/docs/api` stays as the index.
 - Out. The home page and its animation, except the footer (D19), and the default access of new agents (D22), which has its own PR.
 - Out. The words of the terms and the privacy notice.
 - Out. The portal in `apps/app`, also copy buttons on Artefacts and Handoffs, and the setup prompt and `/start` of B18.
@@ -148,7 +148,7 @@ Contracts from the spec review. Each row is one named test.
 
 | Criterion | Property | Step |
 |---|---|---|
-| PP-DATE-01 | The first run takes each date from the page on `main`. A legal date moves only with legal words | 1 |
+| PP-DATE-01 | A page keeps its date of `main` while its words stay equal. New words get the date of the day. A legal date moves only with legal words | 1 |
 | PP-DATE-02 | The date tool compares the record with `main`. An edit that somebody undoes, a layout change or a merge conflict moves no date | 1 |
 | PP-HOME-01 | Each sentence of the home page Markdown is in the home page | 1 |
 | PP-ANCHOR-01 | Each heading id of `main` still leads to the same section, such as `/updates#topic-oversight` and `/changelog#23-december-2026` | 1, 3 to 6 |

@@ -42,6 +42,7 @@ import {
   markdownPath,
   pageMarkdown,
 } from "../src/lib/public-page/page-markdown";
+import { REFERENCE } from "../src/lib/reference.generated";
 import { currentWords } from "../../../tooling/page-dates";
 import { HEADINGS_ON_MAIN } from "./headings-on-main";
 import { mainText, pageText } from "./page-text";
@@ -193,9 +194,12 @@ describe("[control:public-one-record] one record for each address", () => {
     expect(added.filter((path) => !path.startsWith("/docs/api/"))).toEqual([
       "/compare",
     ]);
-    expect(added.filter((path) => path.startsWith("/docs/api/"))).toHaveLength(
-      40,
+    const groups = Object.keys(REFERENCE.openapi.paths).map((path) =>
+      path.replace(/^\/(v1\/)?([^/]+).*$/, "/docs/api/$2"),
     );
+    expect(
+      new Set(added.filter((path) => path.startsWith("/docs/api/"))),
+    ).toEqual(new Set(groups));
     expect(known).not.toContain("/start");
   });
 
