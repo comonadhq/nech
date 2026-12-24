@@ -16,7 +16,7 @@ import {
 import { scrollToShow } from "../src/components/page-frame/scroll-to-show";
 import type { DaySection } from "../src/lib/public-page/read";
 import { serverHtml } from "./server-html";
-import { selectorList, siteRules } from "./site-styles";
+import { selectorList, siteRules, styleOf } from "./site-styles";
 
 const HOME = { name: "Home", href: "/" };
 
@@ -359,85 +359,7 @@ describe("reading aids", () => {
       ".docs-code-window > .docs-code > :first-child",
     ]);
   });
-
-  test.each([
-    [".page-body :is(h2, h3)", "break-after"],
-    [".docs-table tr", "break-inside"],
-    [".page-rows > div", "break-inside"],
-    [".site-footer", "break-inside"],
-  ])("on paper, %s stays together", (part, property) => {
-    const rule = siteRules.find(
-      (known) =>
-        known.context.includes("@media print") &&
-        [known.selector, ...selectorList(known)].includes(part),
-    );
-    expect(rule?.declarations.get(property)).toBe("avoid");
-  });
-
-  test.each([
-    [".site-shell > header .bg-ink", "border"],
-    [".site-page .bg-accent", "border"],
-    [".docs-note", "border"],
-    [".docs-method", "border"],
-    [".release-label", "border"],
-    [".page-frame-docs .page-facts > li + li", "border"],
-    [".docs-code", "outline"],
-  ])(
-    "%s keeps its shape when the browser removes its background",
-    (part, line) => {
-      const rule = siteRules.find(
-        (known) =>
-          known.context.includes("@media (forced-colors: active)") &&
-          selectorList(known).includes(part),
-      );
-      expect(rule?.declarations.get(line)).toBe("1px solid CanvasText");
-    },
-  );
-
-  test("on paper an agent tile keeps its colour, and each grey box has a line around it", () => {
-    const onPaper = (property: string, value: string) =>
-      siteRules
-        .filter(
-          ({ context, declarations }) =>
-            context.includes("@media print") &&
-            declarations.get(property) === value,
-        )
-        .flatMap(selectorList);
-    expect(onPaper("print-color-adjust", "exact")).toEqual([".docs-tile"]);
-    expect(onPaper("border", "1px solid CanvasText")).toEqual([
-      ".docs-note",
-      ".docs-method",
-      ".release-label",
-      ".page-frame-docs .page-facts > li + li",
-    ]);
-  });
-
-  test("a day number stays readable when the browser removes the brass picture behind it", () => {
-    for (const medium of ["@media (forced-colors: active)", "@media print"]) {
-      const socket = siteRules.find(
-        ({ context, selector }) =>
-          context.includes(medium) && selector === ".docs-socket",
-      )?.declarations;
-      expect([
-        medium,
-        socket?.get("background"),
-        socket?.get("color"),
-        socket?.get("border"),
-      ]).toEqual([medium, "Canvas", "CanvasText", "2px solid CanvasText"]);
-    }
-  });
 });
-
-function styleOf(selector: string, property: string, from?: string): string {
-  const rule = siteRules.findLast(
-    ({ context, selector: known, declarations }) =>
-      known === selector &&
-      declarations.has(property) &&
-      context.find((part) => part.startsWith("@media")) ===
-        (from === undefined ? undefined : `@media (min-width: ${from})`),
-  );
-  return rule?.declarations.get(property) ?? "no rule";
-}
 
 describe("look of the frame", () => {
   test("the hidden skip link stands above the page by its own height, also when its text wraps", () => {
@@ -504,29 +426,6 @@ describe("look of the frame", () => {
         )?.[1],
       );
     expect(formWidth("80rem")).toBeLessThan(formWidth("90rem"));
-  });
-
-  test("a docs page with more facts than its date gives the date its own row and each other fact its own box", () => {
-    expect(
-      styleOf(".page-frame-docs .page-facts > :first-child", "flex-basis"),
-    ).toBe("100%");
-    expect(
-      styleOf(".page-frame-docs .page-facts > li + li", "background"),
-    ).toBe("var(--nech-color-surface-subtle)");
-  });
-
-  test.each([
-    ["font-size", ["0.875rem"]],
-    ["gap", ["0.25rem 1rem"]],
-    ["column-gap", []],
-  ])("the facts of each list of pages have the same %s", (property, values) => {
-    const rules = siteRules.filter(
-      ({ selector, declarations }) =>
-        selector.endsWith(".docs-facts") && declarations.has(property),
-    );
-    expect(rules.map((rule) => rule.declarations.get(property))).toEqual(
-      values,
-    );
   });
 
   test("the closed contents row has the same space above and below", () => {

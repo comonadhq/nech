@@ -16,7 +16,7 @@ import { readDocument } from "../src/lib/public-page/read";
 import { mainText, pageText } from "./page-text";
 import { SAMPLE_RECORD } from "./sample-record";
 import { serverHtml } from "./server-html";
-import { siteRules } from "./site-styles";
+import { styleOf } from "./site-styles";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../..");
 const REPO_FILE =
@@ -221,17 +221,10 @@ describe("pages that list other pages", () => {
   });
 
   test("a long title of a note or a comparison has the full width of its row", () => {
-    const columnsOf = (selector: string) =>
-      siteRules
-        .filter((rule) => rule.selector === selector)
-        .map(({ declarations }) => declarations.get("grid-template-columns"))
-        .at(-1);
-    expect(columnsOf(".docs-directory-plain > .docs-row")).toBe(
-      "minmax(0, 16rem) minmax(0, 1fr)",
-    );
     expect(
-      columnsOf(
+      styleOf(
         ".page-body .docs-directory-plain:has(.docs-facts) > .docs-row",
+        "grid-template-columns",
       ),
     ).toBe("minmax(0, 1fr)");
   });

@@ -1,8 +1,127 @@
 import { createServer } from "node:http";
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const leftOf = async (part: Locator) =>
   Math.round((await part.first().boundingBox())?.x ?? NaN);
+
+type Style = readonly [
+  path: string,
+  part: string,
+  property: string,
+  value: string,
+];
+
+const LINE_AROUND_A_GREY_BOX = [
+  ["/docs/agents/claude", ".page-facts > li + li", "border-top-width", "1px"],
+  [
+    "/updates/remote-mcp-oauth-dcr-cimd",
+    ".docs-note",
+    "border-top-width",
+    "1px",
+  ],
+  ["/docs/api/messages", ".docs-method", "border-top-width", "1px"],
+  ["/changelog", ".release-label", "border-top-width", "1px"],
+] as const satisfies readonly Style[];
+
+const READABLE_DAY_NUMBER = [
+  ["/changelog", ".docs-socket", "border-top-width", "2px"],
+  ["/changelog", ".docs-socket", "background-image", "none"],
+  ["/changelog", ".docs-socket", "background-color", "rgb(255, 255, 255)"],
+  ["/changelog", ".docs-socket", "color", "rgb(0, 0, 0)"],
+] as const satisfies readonly Style[];
+
+async function expectStyles(page: Page, styles: readonly Style[]) {
+  const found: Style[] = [];
+  for (const [path, part, property] of styles) {
+    if (new URL(page.url()).pathname !== path) await page.goto(path);
+    const value = await page
+      .locator(part)
+      .first()
+      .evaluate(
+        (element, name) => getComputedStyle(element).getPropertyValue(name),
+        property,
+      );
+    found.push([path, part, property, value]);
+  }
+  expect(found).toEqual(styles);
+}
+
+test("the date of a docs page has its own row, and each other fact has its own grey box", async ({
+  page,
+}) => {
+  await page.goto("/docs/agents/claude");
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [date, ...facts] = await page
+      .locator(".page-facts > li")
+      .evaluateAll((items) =>
+        items.map((item) => {
+          const { top, bottom } = item.getBoundingClientRect();
+          return {
+            top,
+            bottom,
+            ground: getComputedStyle(item).backgroundColor,
+          };
+        }),
+      );
+    expect(date?.ground).toBe("rgba(0, 0, 0, 0)");
+    expect(facts.map(({ ground }) => ground)).toEqual(
+      Array.from({ length: 4 }, () => "rgb(237, 240, 239)"),
+    );
+    expect(facts.every(({ top }) => top >= (date?.bottom ?? NaN))).toBe(true);
+  }
+});
+
+test("the label of a change stands as near to its points as to its text", async ({
+  page,
+}) => {
+  await page.goto("/changelog");
+  const spaces = await page.locator(".release-entry").evaluateAll((entries) =>
+    entries.map((entry) => {
+      const text = entry.querySelector(".release-text");
+      const label = entry.querySelector(".release-source");
+      const last = text?.lastElementChild;
+      return {
+        after: last?.tagName,
+        space:
+          (label?.getBoundingClientRect().top ?? NaN) -
+          (last?.getBoundingClientRect().bottom ?? NaN),
+      };
+    }),
+  );
+  expect(new Set(spaces.map(({ after }) => after))).toEqual(
+    new Set(["P", "UL"]),
+  );
+  expect(new Set(spaces.map(({ space }) => Math.round(space))).size).toBe(1);
+});
+
+test("in forced colours each box keeps its shape, and a day number stays readable", async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await expectStyles(page, [
+    ["/terms", ".site-shell > header .bg-ink", "border-top-width", "1px"],
+    ["/no-such-page", ".site-page .bg-accent", "border-top-width", "1px"],
+    ["/docs/agents/claude", ".docs-code", "outline-style", "solid"],
+    ...LINE_AROUND_A_GREY_BOX,
+    ...READABLE_DAY_NUMBER,
+  ]);
+});
+
+test("on paper each box, each row and each day number stays readable", async ({
+  page,
+}) => {
+  await page.emulateMedia({ media: "print" });
+  await expectStyles(page, [
+    ["/terms", ".page-body h2", "break-after", "avoid"],
+    ["/terms", ".site-footer", "break-inside", "avoid"],
+    ["/compare/slack", ".docs-table tr", "break-inside", "avoid"],
+    ["/support", ".page-rows > div", "break-inside", "avoid"],
+    ["/docs/agents/claude", ".docs-tile", "print-color-adjust", "exact"],
+    ...LINE_AROUND_A_GREY_BOX,
+    ...READABLE_DAY_NUMBER,
+  ]);
+});
 
 test("the text of an agent row starts as far left as the text of a prompt row", async ({
   page,

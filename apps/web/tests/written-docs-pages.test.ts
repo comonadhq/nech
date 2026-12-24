@@ -16,7 +16,7 @@ import { pageEntries } from "../src/lib/public-page/page-entry";
 import { pageMarkdown } from "../src/lib/public-page/page-markdown";
 import { mainText, pageText } from "./page-text";
 import { serverHtml } from "./server-html";
-import { siteRules } from "./site-styles";
+import { styleOf } from "./site-styles";
 
 test("the company data for search engines has the support address", async () => {
   expect(await serverHtml(createElement(Home))).toContain(
@@ -120,25 +120,21 @@ test("the agents page lists each agent one time, below the title of its group", 
   );
 });
 
-const widestStyleOf = (selector: string, property: string) =>
-  siteRules
-    .filter((rule) => rule.selector === selector)
-    .map(({ context, declarations }) => ({
-      from: context.find((part) => part.startsWith("@media")),
-      value: declarations.get(property),
-    }))
-    .findLast(({ value }) => value !== undefined);
-
 test.each([
-  ["line", "border-bottom", ".docs-row"],
-  ["space", "padding-block", ".docs-row"],
-  ["columns", "grid-template-columns", ".docs-directory-plain > .docs-row"],
+  ["line", "border-bottom", ".docs-row", undefined],
+  ["space", "padding-block", ".docs-row", undefined],
+  [
+    "columns",
+    "grid-template-columns",
+    ".docs-directory-plain > .docs-row",
+    "48rem",
+  ],
 ])(
   "a list of names has the same %s as a list of pages",
-  (_name, property, pageRow) => {
-    const style = widestStyleOf(pageRow, property);
-    expect(style).toBeDefined();
-    expect(widestStyleOf(".page-rows > div", property)).toEqual(style);
+  (_name, property, pageRow, from) => {
+    expect(styleOf(".page-rows > div", property, from)).toBe(
+      styleOf(pageRow, property, from),
+    );
   },
 );
 

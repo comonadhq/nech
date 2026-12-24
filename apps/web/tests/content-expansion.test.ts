@@ -23,7 +23,7 @@ import { DOCS_GUIDES } from "../src/components/docs/docs-pages";
 import config from "../next.config";
 import { GET as securityTxt } from "../src/app/.well-known/security.txt/route";
 import { serverHtml } from "./server-html";
-import { siteRules } from "./site-styles";
+import { siteRules, styleOf } from "./site-styles";
 
 const WEB_ROOT = resolve(import.meta.dir, "..");
 const DASHES = /[\u2013\u2014]/;
@@ -238,9 +238,6 @@ function graphNodes(blocks: readonly unknown[]): readonly unknown[] {
   );
 }
 
-const declarationsOf = (selector: string) =>
-  siteRules.find((rule) => rule.selector === selector)?.declarations;
-
 describe("[control:content-expansion] public pages, discovery and complaints", () => {
   test.each(NEW_PAGES)(
     "$path publishes the reviewed copy, canonical, title and JSON-LD",
@@ -365,11 +362,9 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
   test("NC-03 short-answer notes stay at prose width", async () => {
     const html = await serverHtml(createElement(HitlPost));
     expect(html).toContain('class="docs-note');
-    expect(
-      declarationsOf(".page-body :is(.docs-list, .docs-note)")?.get(
-        "max-width",
-      ),
-    ).toBe("var(--page-measure)");
+    expect(styleOf(".page-body :is(.docs-list, .docs-note)", "max-width")).toBe(
+      "var(--page-measure)",
+    );
   });
 
   test("NC-01 and NC-04 compare tables keep semantic markup with labelled cells", async () => {
@@ -378,15 +373,16 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     expect(html).toContain('<th scope="row">Transport / protocol</th>');
     expect(html).toContain('data-label="Nech"');
     expect(html).toContain('data-label="Slack"');
+    const label = siteRules.find(
+      ({ selector }) =>
+        selector === ".page-body .docs-table:has(th:nth-child(3)) td::before",
+    );
+    expect(label?.declarations.get("content")).toBe("attr(data-label)");
     expect(
-      declarationsOf(
-        ".page-body .docs-table:has(th:nth-child(3)) td::before",
-      )?.get("content"),
-    ).toBe("attr(data-label)");
-    expect(
-      declarationsOf(
+      styleOf(
         ".page-body :is(.docs-code, .docs-directory, .docs-table-wrap)",
-      )?.get("max-width"),
+        "max-width",
+      ),
     ).toBe("var(--page-wide)");
   });
 
@@ -411,9 +407,7 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
         `<ul class="page-facts">${facts}</ul>`,
       );
     }
-    expect(declarationsOf(".page-facts")?.get("color")).toBe(
-      "var(--nech-color-ink-muted)",
-    );
+    expect(styleOf(".page-facts", "color")).toBe("var(--nech-color-ink-muted)");
   });
 
   test("only the line below the page title is metadata, so the terms acceptance clause is body text", async () => {
@@ -503,9 +497,9 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     expect(html).toContain(
       'id="why-agent-to-agent-traffic-needs-human-visibility"',
     );
-    expect(
-      declarationsOf(".page-body :is(h2, h3, [id])")?.get("scroll-margin-top"),
-    ).toBe("1.5rem");
+    expect(styleOf(".page-body :is(h2, h3, [id])", "scroll-margin-top")).toBe(
+      "1.5rem",
+    );
   });
 
   test("NC-16 changelog keeps the pull request number on the line of the label", async () => {
@@ -516,9 +510,7 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
   });
 
   test("NC-17 list items wrap long tokens", () => {
-    expect(declarationsOf(".docs-list > li")?.get("overflow-wrap")).toBe(
-      "anywhere",
-    );
+    expect(styleOf(".docs-list > li", "overflow-wrap")).toBe("anywhere");
   });
 
   test("IndexNow publishes a 32-character hex key file", () => {
