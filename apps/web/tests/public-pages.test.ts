@@ -127,24 +127,31 @@ const wordsOf = (text: string) => text.match(/[\p{L}\p{N}]+/gu) ?? [];
 const bodyHtml = (document: PublicDocument) =>
   serverHtml(createElement(PublicPageBody, { document }));
 
-async function bodyWords(document: PublicDocument) {
-  const html = await bodyHtml(document);
-  return wordsOf(pageText(html.replace(CONTROL_OR_SPAN_TAG, " ")));
+const htmlWords = (html: string) =>
+  wordsOf(pageText(html.replace(CONTROL_OR_SPAN_TAG, " ")));
+
+async function pageWords(page: PublicPage) {
+  const html = await serverHtml(createElement(PublicPageView, page));
+  const [, lead = ""] = /<p class="docs-lead">(.*?)<\/p>/s.exec(html) ?? [];
+  const [, line = ""] = /<ul class="page-facts">(.*?)<\/ul>/s.exec(html) ?? [];
+  const facts = [...line.matchAll(/<li>(.*?)<\/li>/gs)].map(
+    ([, fact = ""]) => fact,
+  );
+  const shown = page.document.facts?.length ?? 0;
+  return [
+    ...htmlWords([lead, ...facts.slice(facts.length - shown)].join(" ")),
+    ...htmlWords(await bodyHtml(page.document)),
+  ];
 }
 
-function markdownWords(document: PublicDocument) {
-  const { lead: _lead, facts: _facts, ...body } = document;
-  return wordsOf(
-    documentMarkdown(
-      { path: "/docs/security", document: body },
-      "full",
-    ).replace(
+const markdownWords = (page: PublicPage) =>
+  wordsOf(
+    documentMarkdown(page, "full").replace(
       FENCE_OR_MARKUP,
       (_text, language = "", label = "", code = "") =>
         ` ${label} ${language} ${code} `,
     ),
   );
-}
 
 const siteAddresses = () => sitemap().map(({ url }) => new URL(url).pathname);
 
@@ -215,12 +222,15 @@ describe("[control:public-one-record] one record for each address", () => {
   });
 
   test.each([
-    ["a sample with each kind of block", SAMPLE_RECORD],
-    ...PUBLIC_PATHS.map((path) => [path, publicDocument(path)] as const),
+    [
+      "a sample with each kind of block",
+      { ...publicPage("/docs/security"), document: SAMPLE_RECORD },
+    ],
+    ...PUBLIC_PATHS.map((path) => [path, publicPage(path)] as const),
   ])(
-    "[control:public-one-text] %s has the same words in the same order as HTML and as Markdown",
-    async (_name, document) => {
-      expect(await bodyWords(document)).toEqual(markdownWords(document));
+    "[control:public-one-text] %s has the same lead, facts and text in the same order as HTML and as Markdown",
+    async (_name, page) => {
+      expect(await pageWords(page)).toEqual(markdownWords(page));
     },
   );
 
