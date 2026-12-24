@@ -1,7 +1,11 @@
 {
   "version": 1,
   "specs": ["docs/plans/cicd-auto-deploy.md"],
-  "tests": ["tests/deploy.test.ts", "tests/gates.test.ts"],
+  "tests": [
+    "tests/b24-release-smoke.test.ts",
+    "tests/deploy.test.ts",
+    "tests/gates.test.ts"
+  ],
   "links": [
     {
       "criterion": "CD-PLAN-01",
@@ -13,7 +17,7 @@
     },
     {
       "criterion": "CD-VERIFY-01",
-      "controls": ["cd-live-verify"]
+      "controls": ["cd-live-verify", "b24-release-smoke"]
     },
     {
       "criterion": "CD-RUNBOOK-01",
