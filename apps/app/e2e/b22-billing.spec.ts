@@ -8,6 +8,7 @@ import {
   webOrigin,
   type Board,
 } from "./support/harness";
+import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 
 function subscription(board: Board) {
   const suffix = board.id.replaceAll("-", "");
@@ -122,7 +123,12 @@ test("[control:b22-e2e-billing-lock] cancellation preserves history, revocation 
   await composer(page, "workspace is read-only until billing is restored");
   const revoke = await page.request.delete(
     webOrigin + board.base + "invitations?invitationId=" + invite.invitation.id,
-    { headers: { origin: webOrigin } },
+    {
+      headers: {
+        origin: webOrigin,
+        [EXPECTED_PERSON_ID_HEADER]: board.alice.user,
+      },
+    },
   );
   expect(revoke.status()).toBe(200);
   await page.goto(board.url + "billing");

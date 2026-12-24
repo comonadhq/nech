@@ -120,6 +120,18 @@ async function callAsBob(
   return { reachesRoute, status: response.status, body };
 }
 
+const LIVE_TICKET = "POST /api/workspaces/[workspaceSlug]/realtime/ticket";
+const UNNAMED = {
+  reachesRoute: false,
+  status: 428,
+  body: {
+    error: {
+      code: "INVALID_INPUT",
+      message:
+        "Nech changed after you opened this page, so it saved nothing. Copy each text that you did not send, load the page again, and then repeat the step.",
+    },
+  },
+};
 const REPLACED = {
   reachesRoute: false,
   status: 409,
@@ -153,6 +165,16 @@ describe("the person of a tab", () => {
         REPLACED,
       ]);
     }
+  });
+
+  test("[control:person-unnamed-write] a write that names no person does not reach its route, except the ticket for live data", async () => {
+    for (const write of CHECKED_WRITES)
+      expect([write.name, await callAsBob(write, null)]).toEqual([
+        write.name,
+        write.name === LIVE_TICKET
+          ? { reachesRoute: true, status: 200, body: null }
+          : UNNAMED,
+      ]);
   });
 
   test("a read that names no person reaches its route, because a download link cannot name one", async () => {

@@ -12,6 +12,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { hashBearerToken, PARTICIPANT_SCOPES } from "@nech/auth";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
+import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
@@ -38,6 +39,7 @@ test.describe("B16 open-pool claims, knowledge_ref feed fallback, and 14-scope C
   const botToken = `nech_pat_b14_e2e_${randomBytes(16).toString("hex")}`;
 
   let claimedPoolId = "";
+  let signedInPersonId = "";
   const claimKey = randomUUID();
   const extraPools = new Map<string, string>();
 
@@ -47,6 +49,7 @@ test.describe("B16 open-pool claims, knowledge_ref feed fallback, and 14-scope C
       createSupabaseUser(bobEmail, bobPassword),
     ]);
     createdUserIds.push(aliceUserId, bobUserId);
+    signedInPersonId = bobUserId;
 
     await admin`insert into public.workspaces (id, slug, name) values
       (${wsId}::uuid, ${wsSlug}, 'B14 Pool E2E Workspace')`;
@@ -329,7 +332,13 @@ test.describe("B16 open-pool claims, knowledge_ref feed fallback, and 14-scope C
     const post = async (data: object) =>
       page.request.post(
         WEB_ORIGIN + "/api/workspaces/" + wsSlug + "/requests/" + claimedPoolId,
-        { headers: { origin: WEB_ORIGIN }, data },
+        {
+          headers: {
+            origin: WEB_ORIGIN,
+            [EXPECTED_PERSON_ID_HEADER]: signedInPersonId,
+          },
+          data,
+        },
       );
     const missing = await post({
       action: "respond",

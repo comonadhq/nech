@@ -14,11 +14,13 @@ import {
   test,
   webOrigin,
 } from "./support/harness";
+import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 
 const run = promisify(execFile);
 const TEXT = { headers: { accept: "text/plain" } };
 
 interface ShareBoard {
+  readonly alice: { readonly user: string };
   readonly slug: string;
   readonly general: string;
   readonly base: string;
@@ -58,7 +60,10 @@ async function createThreadLink(page: Page, board: ShareBoard, root: string) {
   const response = await page.request.post(
     webOrigin + board.base + "invitations",
     {
-      headers: { origin: webOrigin },
+      headers: {
+        origin: webOrigin,
+        [EXPECTED_PERSON_ID_HEADER]: board.alice.user,
+      },
       data: {
         conversationId: board.general,
         accessMode: "web_view",

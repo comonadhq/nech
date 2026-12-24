@@ -11,6 +11,7 @@ import * as http from "node:http";
 import { AI_SETUP_FAILURES } from "@nech/contracts";
 import { expect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
+import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
@@ -549,7 +550,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       const probeId = randomUUID();
       const probeSecretId = randomUUID();
       const memberStatuses = await memberPage.evaluate(
-        async ({ slug, targetId, secretId }) => {
+        async ({ slug, targetId, secretId, headers }) => {
           const listRes = await fetch(`/api/workspaces/${slug}/connections`);
           const listBody: unknown = await listRes.json();
           const deliveriesRes = await fetch(
@@ -560,7 +561,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
             `/api/workspaces/${slug}/connections/${targetId}`,
             {
               method: "PATCH",
-              headers: { "content-type": "application/json" },
+              headers,
               body: JSON.stringify({
                 destinationUrl: "https://hooks.example.com/blocked",
               }),
@@ -570,7 +571,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
             `/api/workspaces/${slug}/connections/${targetId}/secrets`,
             {
               method: "POST",
-              headers: { "content-type": "application/json" },
+              headers,
               body: JSON.stringify({ purpose: "outbound_sign" }),
             },
           );
@@ -578,7 +579,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
             `/api/workspaces/${slug}/connections/${targetId}/secrets/${secretId}/revoke`,
             {
               method: "POST",
-              headers: { "content-type": "application/json" },
+              headers,
               body: JSON.stringify({}),
             },
           );
@@ -592,7 +593,15 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
             revokeSecret: revokeSecretRes.status,
           };
         },
-        { slug: wsSlug, targetId: probeId, secretId: probeSecretId },
+        {
+          slug: wsSlug,
+          targetId: probeId,
+          secretId: probeSecretId,
+          headers: {
+            "content-type": "application/json",
+            [EXPECTED_PERSON_ID_HEADER]: memberUserId,
+          },
+        },
       );
       expect(memberStatuses.list).toBe(200);
       expect(memberStatuses.listBody).toEqual({ connections: [] });

@@ -8,6 +8,7 @@ import {
   test,
   webOrigin,
 } from "./support/harness";
+import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 
 const apiOrigin = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 
@@ -828,6 +829,7 @@ test.describe("Rich message presentation E2E", () => {
         headers: {
           origin: webOrigin,
           "x-nech-expected-workspace-id": board.id,
+          [EXPECTED_PERSON_ID_HEADER]: board.alice.user,
         },
         data: {
           conversationId: board.general,
@@ -1008,6 +1010,7 @@ test.describe("Rich message presentation E2E", () => {
         headers: {
           origin: webOrigin,
           "x-nech-expected-workspace-id": board.id,
+          [EXPECTED_PERSON_ID_HEADER]: board.alice.user,
         },
         data: {
           conversationId: board.general,
@@ -1469,6 +1472,7 @@ test.describe("Rich message presentation E2E", () => {
           headers: {
             origin: webOrigin,
             "x-nech-expected-workspace-id": board.id,
+            [EXPECTED_PERSON_ID_HEADER]: board.alice.user,
           },
           data: {
             conversationId: board.general,

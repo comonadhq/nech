@@ -3,6 +3,7 @@ import {
   parseCreatedInvitation,
   parseRedemption,
 } from "../../src/lib/contacts-model";
+import { EXPECTED_PERSON_ID_HEADER } from "../../src/lib/tab-person";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
 const SUPABASE_URL =
@@ -239,7 +240,7 @@ async function createWorkspace(
     accessMode?: "web_view",
   ) {
     const response = await page.request.post(webOrigin + base + "invitations", {
-      headers: { origin: webOrigin },
+      headers: { origin: webOrigin, [EXPECTED_PERSON_ID_HEADER]: alice.user },
       data: {
         conversationId: general,
         requireApproval,

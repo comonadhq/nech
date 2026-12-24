@@ -79,6 +79,16 @@ function isOAuthPath(pathname: string): boolean {
   );
 }
 
+const LIVE_TICKET_PATH = /^\/api\/workspaces\/[^/]+\/realtime\/ticket$/;
+
+function mayOmitPerson({ method, nextUrl }: NextRequest): boolean {
+  return (
+    method === "GET" ||
+    method === "HEAD" ||
+    LIVE_TICKET_PATH.test(nextUrl.pathname)
+  );
+}
+
 function refuseOtherPerson(
   request: NextRequest,
   signedInPersonId: string,
@@ -89,8 +99,20 @@ function refuseOtherPerson(
   });
   switch (check) {
     case "same":
-    case "missing":
       return null;
+    case "missing":
+      return mayOmitPerson(request)
+        ? null
+        : NextResponse.json(
+            {
+              error: {
+                code: "INVALID_INPUT",
+                message:
+                  "Nech changed after you opened this page, so it saved nothing. Copy each text that you did not send, load the page again, and then repeat the step.",
+              },
+            },
+            { status: 428 },
+          );
     case "different":
       return NextResponse.json(
         {

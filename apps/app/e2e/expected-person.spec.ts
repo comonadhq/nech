@@ -225,6 +225,29 @@ test("[control:person-sign-out] a person can sign out from an old tab", async ({
   await expect(oldTab).toHaveURL(/\/login\?next=/);
 });
 
+test("[control:person-old-client] a tab from before this change keeps its text and says what to do", async ({
+  page: oldClient,
+  board,
+}) => {
+  const text = `Text of Alice ${randomUUID()}`;
+  await board.alice.login(oldClient);
+  await oldClient.route("**/api/**", async (route) => {
+    const { "x-nech-expected-person-id": _person, ...headers } = route
+      .request()
+      .headers();
+    await route.continue({ headers });
+  });
+  await composerOf(oldClient).fill(text);
+  await oldClient.getByRole("button", { name: "Send message" }).click();
+
+  const unsent = oldClient.getByTestId("unsent-message");
+  await expect(unsent).toContainText(
+    "Nech changed after you opened this page, so it saved nothing. Copy each text that you did not send, load the page again, and then repeat the step.",
+  );
+  await expect(unsent).toContainText(text);
+  expect(await storedTexts(board, text)).toEqual([]);
+});
+
 test("[control:person-not-a-member] a new person who cannot open the old page gets the notice there", async ({
   page: oldTab,
   board,

@@ -6,6 +6,7 @@ import {
   requestApproval,
   webOrigin,
 } from "./support/harness";
+import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 
 test.describe("[control:b23-e2e-compliance]", () => {
   test("an owner filters, pages and inspects audit events while members cannot open channel audit", async ({
@@ -18,7 +19,10 @@ test.describe("[control:b23-e2e-compliance]", () => {
       const response = await page.request.patch(
         webOrigin + board.base + "compliance/retention",
         {
-          headers: { origin: webOrigin },
+          headers: {
+            origin: webOrigin,
+            [EXPECTED_PERSON_ID_HEADER]: board.alice.user,
+          },
           data: { deletedMessageRetentionDays: 30 + (i % 2) },
         },
       );

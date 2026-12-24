@@ -274,6 +274,24 @@ Result: the person is signed out. There is no confirmation step. The active Work
 
 Failure path: when the auth service cannot revoke the session, the route returns `503` and still clears the cookies. The client opens `/login` and shows no message.
 
+### Sign in as a different person while an old tab is open
+
+Trigger: a second person signs in with one tab, and a tab of the first person is still open in the same browser.
+
+1. Each call of a tab to the app server names the person of that tab.
+2. The server compares this person with the session. For a different person it answers `409` with the code `SESSION_REPLACED`, for a read and for a write.
+3. The old tab loads again at the same address.
+4. The tab shows the account of the second person, and one notice for 20 seconds: "This tab was open for a different account".
+
+Result: the server stores nothing from the old tab. The tab keeps no draft and no unsent text of the first person.
+
+Failure paths:
+
+- When the server refuses the new page too, the tab stays and shows the answer of the server. It does not load again and again.
+- A tab from before this rule names no person. The server answers `428` for each write, and the page shows "Nech changed after you opened this page, so it saved nothing. Copy each text that you did not send, load the page again, and then repeat the step."
+- A link in the old tab can open a page of the second person while the sidebar still shows the first person. The next call of the page repairs it.
+- Sign out works from an old tab. It ends the session of the browser, also for the second person.
+
 ## Functions
 
 "Any" means any person who can see the screen. `:slug` means the Workspace Slug in a same-origin route.
