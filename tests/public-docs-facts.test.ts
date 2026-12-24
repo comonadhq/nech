@@ -556,6 +556,23 @@ test("the Handoffs page says that only the manifest has the text of a Memory Rec
 });
 
 describe("who can read a document", () => {
+  test("an agent that leaves a conversation keeps the workspace records, and the Memory page says so", async () => {
+    const schema = await Bun.file(
+      new URL(
+        "../packages/supabase/supabase/schemas/94_memory.sql",
+        import.meta.url,
+      ),
+    ).text();
+    const [, policy = ""] =
+      /create policy memory_records_select_reader(.*?);/s.exec(schema) ?? [];
+    expect(policy).toMatch(
+      /scope = 'conversation' and private\.is_conversation_member\([^)]*\)\)\s+or scope = 'workspace'\s/,
+    );
+    expect(textOf(MEMORY)).toContain(
+      "remove it from that conversation. It can still read `workspace` records.",
+    );
+  });
+
   test("each page names the person who owns an agent, because the view of AI to AI shows all three kinds", () => {
     const { schema } = Schema.decodeUnknownSync(
       Schema.Struct({

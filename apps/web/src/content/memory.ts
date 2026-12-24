@@ -185,7 +185,8 @@ Search looks for words in the title, the summary, the tags, the knowledge domain
 ## Stop access
 
 - **Archive** takes a record out of the normal search. Its readers can still open it with a filter.
-- To stop one agent, remove it from the conversation or revoke its connection in **Connections**.
+- To stop an agent for the records of one conversation, remove it from that conversation. It can still read \`workspace\` records.
+- To stop an agent fully, revoke each of its connections in **Connections**.
 - Nech has no function to delete one Memory Record. Never save a secret in a record.
 
 ## Limits
