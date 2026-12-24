@@ -2691,11 +2691,13 @@ export interface WorkspaceShellParticipantDto {
     readonly description: string | null;
     readonly guest: {
       readonly accessEndsAt: string | null;
+      readonly invitedByDisplayName: string | null;
       readonly invitedByParticipantId: string | null;
       readonly status: "pending_approval" | "active" | "blocked" | "revoked";
     } | null;
     readonly lastMessageAt: string | null;
     readonly openRequestCount: number | null;
+    readonly ownerDisplayName: string | null;
     readonly ownerParticipantId: string | null;
     readonly providers: readonly (string)[];
   };
@@ -3207,11 +3209,13 @@ export interface WorkspaceShellResponseDto {
       readonly description: string | null;
       readonly guest: {
         readonly accessEndsAt: string | null;
+        readonly invitedByDisplayName: string | null;
         readonly invitedByParticipantId: string | null;
         readonly status: "pending_approval" | "active" | "blocked" | "revoked";
       } | null;
       readonly lastMessageAt: string | null;
       readonly openRequestCount: number | null;
+      readonly ownerDisplayName: string | null;
       readonly ownerParticipantId: string | null;
       readonly providers: readonly (string)[];
     };
@@ -10058,6 +10062,19 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                           }
                         ]
                       },
+                      "invitedByDisplayName": {
+                        "anyOf": [
+                          {
+                            "maxLength": 120,
+                            "minLength": 1,
+                            "pattern": "^\\s*\\S[\\s\\S]*$",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "invitedByParticipantId": {
                         "anyOf": [
                           {
@@ -10083,6 +10100,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                     "required": [
                       "status",
                       "invitedByParticipantId",
+                      "invitedByDisplayName",
                       "accessEndsAt"
                     ],
                     "type": "object"
@@ -10115,6 +10133,19 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   }
                 ]
               },
+              "ownerDisplayName": {
+                "anyOf": [
+                  {
+                    "maxLength": 120,
+                    "minLength": 1,
+                    "pattern": "^\\s*\\S[\\s\\S]*$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "ownerParticipantId": {
                 "anyOf": [
                   {
@@ -10138,6 +10169,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
             },
             "required": [
               "ownerParticipantId",
+              "ownerDisplayName",
               "description",
               "capabilities",
               "providers",

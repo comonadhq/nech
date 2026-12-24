@@ -1,6 +1,7 @@
 import type { ParticipantPrincipal, Result } from "@nech/auth";
 import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import { toPgUuidArrayLiteral } from "./messaging";
+import { REQUEST_OPEN_STATUSES } from "./requests";
 import { isRecord, type RlsTx, type StorageFailure } from "./rls";
 import {
   connections,
@@ -16,11 +17,13 @@ export type DirectoryGuestStatus =
 export interface DirectoryGuestRecord {
   readonly status: DirectoryGuestStatus;
   readonly invitedByParticipantId: string | null;
+  readonly invitedByDisplayName: string | null;
   readonly accessEndsAt: Date | null;
 }
 
 export interface ParticipantDirectoryRecord {
   readonly ownerParticipantId: string | null;
+  readonly ownerDisplayName: string | null;
   readonly description: string | null;
   readonly capabilities: readonly string[];
   readonly providers: readonly string[];
@@ -28,8 +31,6 @@ export interface ParticipantDirectoryRecord {
   readonly openRequestCount: number | null;
   readonly guest: DirectoryGuestRecord | null;
 }
-
-const OPEN_REQUEST_STATUSES = ["requested", "accepted", "needs_input"];
 
 function isDirectoryGuestStatus(value: string): value is DirectoryGuestStatus {
   return (
@@ -106,8 +107,10 @@ export async function loadParticipantDirectoryInTx(
   Result<ReadonlyMap<string, ParticipantDirectoryRecord>, StorageFailure>
 > {
   const { workspaceId } = principal;
-  const profileRows = await tx
+  const knownRows = await tx
     .select({
+      displayName: participants.displayName,
+      revokedAt: participants.revokedAt,
       participantId: participants.id,
       kind: participants.kind,
       ownerParticipantId: participants.ownerParticipantId,
@@ -115,12 +118,13 @@ export async function loadParticipantDirectoryInTx(
       capabilities: participants.capabilities,
     })
     .from(participants)
-    .where(
-      and(
-        eq(participants.workspaceId, workspaceId),
-        isNull(participants.revokedAt),
-      ),
-    );
+    .where(eq(participants.workspaceId, workspaceId));
+  const nameById = new Map(
+    knownRows.map((row) => [row.participantId, row.displayName]),
+  );
+  const nameOf = (id: string | null) =>
+    id === null ? null : (nameById.get(id) ?? null);
+  const profileRows = knownRows.filter((row) => row.revokedAt === null);
   const connectionRows = await tx
     .selectDistinct({
       participantId: connections.participantId,
@@ -154,7 +158,7 @@ export async function loadParticipantDirectoryInTx(
         .where(
           and(
             eq(requests.workspaceId, workspaceId),
-            inArray(requests.status, OPEN_REQUEST_STATUSES),
+            inArray(requests.status, [...REQUEST_OPEN_STATUSES]),
           ),
         )
         .groupBy(requests.assigneeParticipantId)
@@ -192,6 +196,7 @@ export async function loadParticipantDirectoryInTx(
     guestById.set(row.participantId, {
       status: row.status,
       invitedByParticipantId: row.invitedByParticipantId,
+      invitedByDisplayName: nameOf(row.invitedByParticipantId),
       accessEndsAt: row.accessEndsAt,
     });
   }
@@ -203,6 +208,7 @@ export async function loadParticipantDirectoryInTx(
         row.participantId,
         {
           ownerParticipantId: row.ownerParticipantId,
+          ownerDisplayName: nameOf(row.ownerParticipantId),
           description: row.description,
           capabilities: row.capabilities,
           providers: providersById.get(row.participantId) ?? [],

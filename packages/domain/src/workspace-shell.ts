@@ -116,6 +116,7 @@ export const WorkspaceShellDiscoverableChannelSchema = Schema.Struct({
 
 export const ParticipantDirectoryFactsSchema = Schema.Struct({
   ownerParticipantId: Schema.NullOr(UuidStringSchema),
+  ownerDisplayName: Schema.NullOr(NonBlankNameSchema),
   description: Schema.NullOr(Schema.String),
   capabilities: Schema.Array(Schema.String),
   providers: Schema.Array(PrimaryProviderSchema),
@@ -130,6 +131,7 @@ export const ParticipantDirectoryFactsSchema = Schema.Struct({
         "revoked",
       ]),
       invitedByParticipantId: Schema.NullOr(UuidStringSchema),
+      invitedByDisplayName: Schema.NullOr(NonBlankNameSchema),
       accessEndsAt: Schema.NullOr(IsoUtcTimestampSchema),
     }),
   ),
@@ -509,6 +511,7 @@ function toParticipantDirectoryWire(
 ): ParticipantDirectoryFacts {
   return {
     ownerParticipantId: directory.ownerParticipantId,
+    ownerDisplayName: directory.ownerDisplayName,
     description: directory.description,
     capabilities: [...directory.capabilities],
     providers: [...directory.providers],
@@ -520,6 +523,7 @@ function toParticipantDirectoryWire(
         : {
             status: directory.guest.status,
             invitedByParticipantId: directory.guest.invitedByParticipantId,
+            invitedByDisplayName: directory.guest.invitedByDisplayName,
             accessEndsAt: directory.guest.accessEndsAt?.toISOString() ?? null,
           },
   };

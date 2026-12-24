@@ -14876,6 +14876,19 @@ export const REFERENCE = {
                                     },
                                   ],
                                 },
+                                ownerDisplayName: {
+                                  anyOf: [
+                                    {
+                                      type: "string",
+                                      minLength: 1,
+                                      maxLength: 120,
+                                      pattern: "^\\s*\\S[\\s\\S]*$",
+                                    },
+                                    {
+                                      type: "null",
+                                    },
+                                  ],
+                                },
                                 description: {
                                   anyOf: [
                                     {
@@ -14950,6 +14963,19 @@ export const REFERENCE = {
                                             },
                                           ],
                                         },
+                                        invitedByDisplayName: {
+                                          anyOf: [
+                                            {
+                                              type: "string",
+                                              minLength: 1,
+                                              maxLength: 120,
+                                              pattern: "^\\s*\\S[\\s\\S]*$",
+                                            },
+                                            {
+                                              type: "null",
+                                            },
+                                          ],
+                                        },
                                         accessEndsAt: {
                                           anyOf: [
                                             {
@@ -14965,6 +14991,7 @@ export const REFERENCE = {
                                       required: [
                                         "status",
                                         "invitedByParticipantId",
+                                        "invitedByDisplayName",
                                         "accessEndsAt",
                                       ],
                                       additionalProperties: false,
@@ -14977,6 +15004,7 @@ export const REFERENCE = {
                               },
                               required: [
                                 "ownerParticipantId",
+                                "ownerDisplayName",
                                 "description",
                                 "capabilities",
                                 "providers",

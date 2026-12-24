@@ -50,8 +50,11 @@ describe("People directory facts and the person of a sender", () => {
   const orphanId = must(parseParticipantId(randomUUID()));
   const removedId = must(parseParticipantId(randomUUID()));
   const guestId = must(parseParticipantId(randomUUID()));
+  const goneId = must(parseParticipantId(randomUUID()));
+  const leftBehindId = must(parseParticipantId(randomUUID()));
   const contactId = randomUUID();
   const ownedToken = `nech_pat_${randomUUID().replaceAll("-", "")}b17a`;
+  const profileToken = `nech_pat_${randomUUID().replaceAll("-", "")}b17p`;
   const guestToken = `nech_pat_${randomUUID().replaceAll("-", "")}b17g`;
   const visibleAt = new Date("2026-12-20T10:00:00.000Z");
   const hiddenAt = new Date("2026-12-21T10:00:00.000Z");
@@ -61,6 +64,7 @@ describe("People directory facts and the person of a sender", () => {
   let bob: ParticipantPrincipal;
   let owned: ParticipantPrincipal;
   let guest: ParticipantPrincipal;
+  let profileReader: ParticipantPrincipal;
 
   async function seedMessage(
     conversationId: string,
@@ -92,6 +96,11 @@ describe("People directory facts and the person of a sender", () => {
       (${ownedId}::uuid, ${wsId}::uuid, 'agent', 'member', 'Claude Code', 'b17-owned', 'Ships releases', array['deploy']::text[], ${aliceId}::uuid, null),
       (${orphanId}::uuid, ${wsId}::uuid, 'service', 'member', 'Nightly Job', 'b17-orphan', null, '{}', null, null),
       (${removedId}::uuid, ${wsId}::uuid, 'agent', 'member', 'Old Codex', 'b17-removed', null, '{}', ${aliceId}::uuid, now())`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name, handle)
+      values (${goneId}::uuid, ${wsId}::uuid, 'human', 'member', ${randomUUID()}::uuid, 'Gone Member', 'b17-gone')`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, display_name, handle, owner_participant_id)
+      values (${leftBehindId}::uuid, ${wsId}::uuid, 'agent', 'member', 'Left Behind', 'b17-left', ${goneId}::uuid)`;
+    await admin`update public.participants set revoked_at = now() where id = ${goneId}::uuid`;
     const ownedConnection = randomUUID();
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider, status, revoked_at) values
       (${ownedConnection}::uuid, ${wsId}::uuid, ${ownedId}::uuid, 'mcp', 'claude-code', 'active', null),
@@ -103,6 +112,7 @@ describe("People directory facts and the person of a sender", () => {
       (${contactId}::uuid, ${wsId}::uuid, ${guestId}::uuid, 'private-identifier@partner.test', array['messages:read', 'knowledge:read']::text[], 'active', ${aliceId}::uuid, ${accessEndsAt})`;
     await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes) values
       (${randomUUID()}::uuid, ${wsId}::uuid, ${ownedId}::uuid, ${ownedConnection}::uuid, null, 'machine', ${hashBearerToken(ownedToken)}, array['messages:read']::text[]),
+      (${randomUUID()}::uuid, ${wsId}::uuid, ${ownedId}::uuid, ${ownedConnection}::uuid, null, 'machine', ${hashBearerToken(profileToken)}, array['messages:read', 'knowledge:read']::text[]),
       (${randomUUID()}::uuid, ${wsId}::uuid, ${guestId}::uuid, null, ${contactId}::uuid, 'external-contact', ${hashBearerToken(guestToken)}, array['messages:read', 'knowledge:read']::text[])`;
     await admin`insert into public.conversations (id, workspace_id, kind) values
       (${general}::uuid, ${wsId}::uuid, 'public_channel'), (${vault}::uuid, ${wsId}::uuid, 'private_channel')`;
@@ -115,6 +125,12 @@ describe("People directory facts and the person of a sender", () => {
       (${wsId}::uuid, ${general}::uuid, ${guestId}::uuid, 'guest', 'authorised', 0),
       (${wsId}::uuid, ${vault}::uuid, ${aliceId}::uuid, 'owner', 'authorised', 0),
       (${wsId}::uuid, ${vault}::uuid, ${ownedId}::uuid, 'member', 'authorised', 0)`;
+    for (const status of ["requested", "submitted", "completed"]) {
+      const requestId = randomUUID();
+      await admin`insert into public.requests
+        (id, workspace_id, conversation_id, requester_participant_id, assignee_participant_id, title, body, requires_review, status, correlation_id, expires_at, create_idempotency_key, create_payload_hash, terminal_at)
+        values (${requestId}::uuid, ${wsId}::uuid, ${general}::uuid, ${bobId}::uuid, ${ownedId}::uuid, ${status}, 'Work', true, ${status}, ${requestId}::uuid, now() + interval '1 day', ${requestId}, ${"0".repeat(64)}, ${status === "completed" ? new Date() : null})`;
+    }
     const root = await seedMessage(
       general,
       ownedId,
@@ -136,6 +152,9 @@ describe("People directory facts and the person of a sender", () => {
       ),
     );
     owned = must(await authenticateBearerToken(lookup, ownedToken, wsId));
+    profileReader = must(
+      await authenticateBearerToken(lookup, profileToken, wsId),
+    );
     guest = must(await authenticateBearerToken(lookup, guestToken, wsId));
   }, 60_000);
 
@@ -155,26 +174,42 @@ describe("People directory facts and the person of a sender", () => {
       shell.participants.map((item) => [item.participantId, item.directory]),
     );
     expect([...facts.keys()].sort()).toEqual(
-      [aliceId, bobId, guestId, orphanId, ownedId].sort(),
+      [aliceId, bobId, guestId, leftBehindId, orphanId, ownedId].sort(),
     );
     expect(facts.get(ownedId)).toEqual({
       ownerParticipantId: aliceId,
+      ownerDisplayName: "Alice Owner",
       description: "Ships releases",
       capabilities: ["deploy"],
       providers: ["antigravity", "claude-code"],
       lastMessageAt: visibleAt,
-      openRequestCount: 0,
+      openRequestCount: 2,
       guest: null,
     });
     expect(facts.get(orphanId)?.ownerParticipantId).toBeNull();
+    expect(facts.get(orphanId)?.ownerDisplayName).toBeNull();
+    expect(facts.get(leftBehindId)?.ownerDisplayName).toBe("Gone Member");
     expect(facts.get(guestId)?.guest).toEqual({
       status: "active",
       invitedByParticipantId: aliceId,
+      invitedByDisplayName: "Alice Owner",
       accessEndsAt,
     });
     expect(JSON.stringify(shell.participants)).not.toContain(
       "private-identifier",
     );
+  });
+
+  test("[control:b17-directory-requests] a caller without requests:read gets null and not zero for the open Requests", async () => {
+    const shell = must(
+      await loadWorkspaceShell(rlsDb, profileReader, {
+        messageLimit: 1,
+        includeDirectory: true,
+      }),
+    );
+    expect(
+      shell.participants.map((item) => item.directory?.openRequestCount),
+    ).toEqual(shell.participants.map(() => null));
   });
 
   test("[control:b17-directory-access] the default shell has no directory, and a guest or a token without knowledge:read cannot ask for it", async () => {
