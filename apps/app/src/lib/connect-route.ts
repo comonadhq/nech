@@ -1,16 +1,18 @@
+import { connectFormatOf, type ConnectFormat } from "@nech/contracts";
+
 export const CONNECT_TOKEN_HEADER = "x-nech-connect-token";
 export const CONNECT_PLACEHOLDER = "_";
 export const CONNECT_TOKEN_PATTERN = /^nech_inv_[A-Za-z0-9_-]{43}$/;
+export const GUIDE_CONTENT_TYPE = "text/plain; charset=utf-8";
 export interface ConnectRequestShape {
   readonly method: string;
   readonly pathname: string;
   readonly accept: string | null;
 }
 export type ConnectRoute =
-  | { readonly kind: "page"; readonly token: string }
-  | { readonly kind: "manifest"; readonly token: string }
+  | { readonly kind: ConnectFormat; readonly token: string }
   | { readonly kind: "passthrough" }
-  | { readonly kind: "not_found" }
+  | { readonly kind: "not_found"; readonly format: ConnectFormat }
   | { readonly kind: "method_not_allowed" };
 export type ConnectHeaderSet = Readonly<Record<string, string>>;
 export const CONNECT_RESPONSE_HEADERS: ConnectHeaderSet = {
@@ -25,15 +27,6 @@ export const INVITATION_UNAVAILABLE = {
   error: { code: "INVITE_UNAVAILABLE", message: "invitation is unavailable" },
 } as const;
 
-export function acceptsJson(accept: string | null): boolean {
-  return (accept ?? "")
-    .split(",")
-    .some(
-      (range) =>
-        range.split(";", 1)[0]?.trim().toLowerCase() === "application/json",
-    );
-}
-
 export function classifyConnectRequest({
   method,
   pathname,
@@ -42,19 +35,18 @@ export function classifyConnectRequest({
   const prefix = "/connect/";
   if (pathname === prefix + CONNECT_PLACEHOLDER) return { kind: "passthrough" };
   const token = pathname.slice(prefix.length);
+  const reads = method === "GET" || method === "HEAD";
+  const format = connectFormatOf(accept);
   if (!pathname.startsWith(prefix) || !CONNECT_TOKEN_PATTERN.test(token))
-    return { kind: "not_found" };
-  if (method !== "GET" && method !== "HEAD")
-    return { kind: "method_not_allowed" };
-  return acceptsJson(accept)
-    ? { kind: "manifest", token }
-    : { kind: "page", token };
+    return { kind: "not_found", format: reads ? format : "manifest" };
+  return reads ? { kind: format, token } : { kind: "method_not_allowed" };
 }
 
 export function connectHeadersFor(route: ConnectRoute): ConnectHeaderSet {
+  const headers = { ...CONNECT_RESPONSE_HEADERS, Vary: "Accept" };
   return route.kind === "method_not_allowed"
-    ? { ...CONNECT_RESPONSE_HEADERS, Allow: "GET, HEAD" }
-    : CONNECT_RESPONSE_HEADERS;
+    ? { ...headers, Allow: "GET, HEAD" }
+    : headers;
 }
 
 export function clientKeyOf(headers: Headers): string {

@@ -170,6 +170,7 @@ export function buildOpenApiDocument(
   const redeemed = {
     "application/json": { schema: redeemContract.outputJsonSchema },
   };
+  const guide = { "text/plain": { schema: { type: "string" } } };
   const paths: Record<string, Record<string, unknown>> = {
     "/connect/{token}": {
       get: {
@@ -178,10 +179,18 @@ export function buildOpenApiDocument(
         security: [],
         responses: {
           ...connectErrors,
+          "404": {
+            description: "Invitation unavailable",
+            content: {
+              "application/json": { schema: API_ERROR_ENVELOPE_SCHEMA },
+              ...guide,
+            },
+          },
           "200": {
-            description: "Invitation instructions or JSON manifest",
+            description: "Invitation page, text guide or JSON manifest",
             content: {
               ...manifest,
+              ...guide,
               "text/html": { schema: { type: "string" } },
             },
           },
@@ -220,11 +229,12 @@ export function buildOpenApiDocument(
             description: "Replay with contact status only",
             content: {
               "application/json": { schema: replayContract.outputJsonSchema },
+              ...guide,
             },
           },
           "201": {
             description: "Contact created with one-time credential",
-            content: redeemed,
+            content: { ...redeemed, ...guide },
           },
         },
       },

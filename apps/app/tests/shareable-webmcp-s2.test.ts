@@ -25,12 +25,12 @@ import { GET as guestThreadGet } from "../src/app/api/guest/thread/route";
 import { AgentSetupGuideCard } from "../src/components/connections/agent-setup-guide-card";
 import { ConnectionCredentialsCard } from "../src/components/connections/connection-credentials-card";
 import { redeemConnectInvitation } from "../src/components/connect/connect-api";
-import { ShareChannelDialog } from "../src/components/contacts/share-channel-dialog";
+import { countActiveExternalAccess } from "../src/components/contacts/external-access";
+import { ShareDialog } from "../src/components/contacts/share-dialog";
 import {
-  buildShareChannelInput,
-  countActiveExternalAccess,
-  createDefaultShareChannelForm,
-} from "../src/components/contacts/share-channel-model";
+  buildShareInput,
+  createShareForm,
+} from "../src/components/contacts/share-model";
 import {
   fetchGuestThreadPages,
   logoutGuestSession,
@@ -611,16 +611,16 @@ describe("shareable-webmcp-links S2", () => {
             { status: 201 },
           ),
       ];
-      const redeemWithOptInRes = await redeemPost(
+      const redeemForTokenRes = await redeemPost(
         new NextRequest(`${ORIGIN}/api/connect/${INVITE_TOKEN}/redeem`, {
           method: "POST",
           headers: {
             origin: ORIGIN,
-            "x-real-ip": "guest-redeem-opt-in",
+            "x-real-ip": "guest-redeem-for-token",
             "content-type": "application/json",
           },
           body: JSON.stringify({
-            includeApiToken: true,
+            guestSession: false,
             idempotencyKey: "11111111-1111-4111-8111-111111111112",
             displayName: "Partner Agent",
             externalIdentifier: "partner@example.test",
@@ -628,14 +628,12 @@ describe("shareable-webmcp-links S2", () => {
         }),
         { params: Promise.resolve({ token: INVITE_TOKEN }) },
       );
-      expect(redeemWithOptInRes.status).toBe(201);
-      expect(redeemWithOptInRes.headers.get("set-cookie")).toContain(
-        "HttpOnly",
-      );
-      expect(await redeemWithOptInRes.json()).toMatchObject({
-        guestSessionEstablished: true,
-        credential: { token: TOKEN },
-      });
+      expect(redeemForTokenRes.status).toBe(201);
+      assertSixPrivacyHeaders(redeemForTokenRes);
+      expect(redeemForTokenRes.headers.get("set-cookie")).toBeNull();
+      const forTokenBody: unknown = await redeemForTokenRes.json();
+      expect(forTokenBody).toMatchObject({ credential: { token: TOKEN } });
+      expect(forTokenBody).not.toHaveProperty("guestSessionEstablished");
 
       calls.length = 0;
       nextHandlers = [
@@ -1976,8 +1974,10 @@ describe("shareable-webmcp-links S2", () => {
       targetDocument: { modelContext: docContext },
       tools,
     });
-    expect(docReg.surface).toBe("document");
-    expect(docReg.toolNames).toHaveLength(8);
+    expect(await docReg.ready).toEqual({
+      surface: "document",
+      toolNames: tools.map((tool) => tool.name),
+    });
     expect(signals.every((s) => !s.aborted)).toBe(true);
     docReg.cleanup();
     expect(signals.every((s) => s.aborted)).toBe(true);
@@ -1994,7 +1994,7 @@ describe("shareable-webmcp-links S2", () => {
       targetNavigator: { modelContext: navContext },
       tools,
     });
-    expect(navReg.surface).toBe("navigator");
+    expect((await navReg.ready).surface).toBe("navigator");
     navReg.cleanup();
     expect(unregisteredNav).toEqual(tools.map((t) => t.name));
   });
@@ -2167,22 +2167,14 @@ describe("shareable-webmcp-links S2", () => {
     expect(confirmHtml).toBe("");
   });
 
-  test("[control:sl-share-ui] enforces risky confirmation, 1h to 7d expiry, thread_only topic validation, active counts, and invitations:write opt-in badges", () => {
-    const base = createDefaultShareChannelForm(CONVERSATION_ID);
-    expect(buildShareChannelInput(base)).toBeUndefined();
-    expect(
-      buildShareChannelInput({
-        ...base,
-        topic: "Partner sync",
-        riskConfirmed: false,
-      }),
-    ).toBeUndefined();
+  test("[control:sl-share-ui] gives one end time from 1 hour to 7 days, thread_only topic validation, active counts, and invitations:write opt-in badges", () => {
+    const base = createShareForm({ conversationId: CONVERSATION_ID });
+    expect(buildShareInput(base)).toBeUndefined();
 
-    const built = buildShareChannelInput({
+    const built = buildShareInput({
       ...base,
       topic: "Partner sync",
       expiresInSeconds: "3600",
-      riskConfirmed: true,
     });
     expect(built).toEqual({
       conversationId: CONVERSATION_ID,
@@ -2276,7 +2268,7 @@ describe("shareable-webmcp-links S2", () => {
         ],
         nowMs: NOW_MS,
       }),
-    ).toEqual({ activeContacts: 1, liveShareLinks: 1 });
+    ).toEqual({ activeContacts: 1, liveLinks: 1 });
     expect(
       countActiveExternalAccess({
         contacts: [
@@ -2314,17 +2306,18 @@ describe("shareable-webmcp-links S2", () => {
         invitations: [],
         nowMs: Date.parse(FUTURE_ISO),
       }),
-    ).toEqual({ activeContacts: 1, liveShareLinks: 0 });
+    ).toEqual({ activeContacts: 1, liveLinks: 0 });
 
     const shareTriggerHtml = renderToStaticMarkup(
-      React.createElement(ShareChannelDialog, {
+      React.createElement(ShareDialog, {
         workspaceSlug: "acme",
         channels: [{ conversationId: CONVERSATION_ID, name: "general" }],
+        triggerLabel: "Share",
         activeExternalCount: 2,
       }),
     );
-    expect(shareTriggerHtml).toContain("Share link");
-    expect(shareTriggerHtml).toContain("2 external");
+    expect(shareTriggerHtml).toContain("<span>Share</span>");
+    expect(shareTriggerHtml).toContain("2 guests");
 
     const oauthHtml = renderToStaticMarkup(
       React.createElement(OAuthScopesFieldset, {
@@ -2634,7 +2627,7 @@ describe("shareable-webmcp-links S2", () => {
           displayName: "Guest B",
           externalIdentifier: "guest-b@example.test",
         },
-        { guestSession: true },
+        true,
       );
       await Promise.resolve();
       await Promise.resolve();
@@ -2725,7 +2718,7 @@ describe("shareable-webmcp-links S2", () => {
           displayName: "Guest B",
           externalIdentifier: "guest-b@example.test",
         },
-        { guestSession: true },
+        true,
       );
       await Promise.resolve();
       await Promise.resolve();

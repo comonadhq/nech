@@ -5,7 +5,7 @@ import { Button } from "@nech/ui";
 import { RefreshCw } from "lucide-react";
 import type * as React from "react";
 import type { WorkspaceMemberRole } from "../../lib/agent-onboarding-model";
-import { ShareChannelDialog } from "../contacts/share-channel-dialog";
+import { ShareDialog } from "../contacts/share-dialog";
 
 export interface ConnectionsHeaderBarProps {
   readonly workspaceSlug: string;
@@ -46,10 +46,10 @@ export function ConnectionsHeaderBar({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {manageableChannels.length > 0 ? (
-          <ShareChannelDialog
+          <ShareDialog
             workspaceSlug={workspaceSlug}
             channels={manageableChannels}
-            triggerLabel="Share channel link"
+            triggerLabel="Invite somebody"
           />
         ) : null}
         <Button type="button" variant="secondary" size="sm" onClick={onRefresh}>

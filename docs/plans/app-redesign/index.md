@@ -78,7 +78,7 @@ Blocks.
 - B02 Ship Reports from the existing tags, with stage, next action, folded trace and steer field. Lane. d. Depends on. B01. Brief. stub.
 - B03 Ship Between connections with questions and answers as one unit and their live state. Lane. d. Depends on. B01. Brief. stub.
 - B04 Open feeds at the first unread Message, with a read position that never passes an unseen Mention, and a small composer. Lane. d. Depends on. B01. Brief. stub.
-- B13 Ship one share flow, the guest page with a client choice, the text guide, the WebMCP update and the page for a cut link. Lane. d. Depends on. B01. Brief. stub.
+- B13 Ship one share flow, the guest page with a client choice, the text guide, the WebMCP update and the page for a cut link. Lane. d. Depends on. B01. Brief. B13.md.
 - B17 Ship People and AI, with each AI below its person, and the name of the person on each Message of an AI. Lane. d. Depends on. B01. Brief. B17.md.
 - B18 Connect an AI with one prompt: the text guide, the Allow page that creates or reuses the identity, live steps and a test question. Lane. d. Depends on. B01. Brief. B18.md.
 

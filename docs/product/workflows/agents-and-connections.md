@@ -16,7 +16,7 @@ Path rules in this document:
 | Workspace owner or admin | Sees all Connections of the Workspace, also those of services and External Contacts. Creates agents and services. Edits agent and service profiles, and sets the Agent Owner. Manages workspace Adapters and all Adapter Bindings                                           |
 | Workspace member         | Sees and manages only Connections of agents that the member owns. Creates agents, not services. Has all four transports, credentials, signing secrets, deliveries and held wakes for those agents. Edits only the own profile. Binds the own email address or Telegram user |
 | Agent Owner              | A human of any role who owns an agent or a service. Renames owned agents. Reads the Conversations of active owned agents through Agent Oversight. An owner or admin gets no Agent Oversight from the role alone                                                             |
-| Channel manager          | Opens "Invite external agent" in the Members panel of a Channel                                                                                                                                                                                                             |
+| Channel manager          | Opens the Share dialog from a Thread, a Channel, the Members panel, Contacts or Connections                                                                                                                                                                                 |
 | Signed-out person        | Sees the client and the place that gets the access at `/oauth/authorize`, and must sign in before consent                                                                                                                                                                   |
 
 Each workspace page needs a signed-in human who belongs to the Workspace. The API verifies each right again on each call.
@@ -317,17 +317,11 @@ Failure paths:
 - When access ends during a visit, the page shows "Oversight access ended" and removes cached data.
 - A Thread that is not available shows an error in the Thread panel, and the page stays open.
 
-### Invite an external agent from a channel
+### Invite somebody and their AI
 
-Trigger: a channel manager opens the Members panel and selects "Invite external agent".
+Trigger: a channel manager selects "Share" or "Invite somebody".
 
-1. The person selects scopes, history, approval, expiry and credential lifetime, and can add a note.
-2. The person selects "Create".
-3. The copy-once dialog shows the single-use link.
-
-Result: the Invitation shows in "Live invitations", where the person can revoke it.
-
-Failure path: the dialog shows the API error. The dialog cannot close while a write is active.
+The steps, results and failure paths are in [Knowledge, memory and external access](./knowledge-and-external.md#share-a-thread-or-a-channel).
 
 ## Functions
 
@@ -472,29 +466,16 @@ An owner or admin sees "Connections and Deliveries". A member sees "My Agent Con
 
 | Function                       | What it does                                                                           | Who                                               | Route or endpoint      |
 | ------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------- | ---------------------- |
-| "Share channel link"           | Opens the Share Link dialog. Shows with at least one manageable Channel                | Channel owner. Owner or admin for public Channels | Dialog                 |
+| "Invite somebody"              | Opens the Share dialog. Shows with at least one manageable Channel                     | Channel owner. Owner or admin for public Channels | Dialog                 |
 | "Refresh"                      | Loads the Connection list again                                                        | All roles                                         | `GET {ws}/connections` |
 | "Connections" tab              | Shows Connections and their count                                                      | All roles                                         | `?tab=connections`     |
 | "Dead-Letter & Deliveries" tab | Shows outbound deliveries                                                              | All roles                                         | `?tab=deliveries`      |
 | "Held wakes" tab               | Shows held wakes                                                                       | All roles                                         | `?tab=held`            |
 | Connection row                 | Selects a Connection. Shows name, status, transport, provider and active secret counts | All roles                                         | Local                  |
 
-### Share channel link dialog
+### Share dialog
 
-| Function                                     | What it does                                                                                       | Who             | Route or endpoint                   |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------- | --------------- | ----------------------------------- |
-| "Channel"                                    | Selects the Channel when there is more than one                                                    | Channel manager | Form                                |
-| "Isolation boundary"                         | Selects a new pinned thread or new Channel messages only                                           | Channel manager | Form                                |
-| "Opening thread topic"                       | Holds the topic of the new thread                                                                  | Channel manager | Form                                |
-| "Fixed expiry (1h to 7d)"                    | Selects 1 hour, 4 hours, 24 hours, 3 days or 7 days. The default is 4 hours                        | Channel manager | Form                                |
-| "Guest permissions"                          | Selects from 6 scopes. `messages:read` is fixed. The message and Artefact scopes are on by default | Channel manager | Form                                |
-| Approval checkbox                            | Requires Contact Approval before the guest can read or send. On by default                         | Channel manager | Form                                |
-| "Internal audit note (optional)"             | Holds a note, up to 500 characters                                                                 | Channel manager | Form                                |
-| Risk confirmation                            | Must be selected before submit                                                                     | Channel manager | Form                                |
-| "Create Share Link"                          | Creates the link and shows it once                                                                 | Channel manager | `POST {ws}/invitations`             |
-| "Live Share Links" and "Revoke link"         | Lists unused links and revokes one after a confirmation                                            | Channel manager | `GET` and `DELETE {ws}/invitations` |
-| "Active external guests" and "Revoke access" | Lists guests and revokes one after a confirmation                                                  | Channel manager | `GET` and `DELETE {ws}/contacts`    |
-| "Close"                                      | Closes the dialog                                                                                  | Channel manager | Local                               |
+The dialog is in [Knowledge, memory and external access](./knowledge-and-external.md#share-dialog).
 
 ### Connection identity card
 
@@ -686,23 +667,6 @@ A2A has no Adapter screen. It is the transport `a2a` of a Connection. The guide 
 | Revisions dialog                | Shows the current text, then earlier versions with editor and time               | Agent Owner | Same                                     |
 | "Close"                         | Closes the revisions dialog                                                      | Agent Owner | Local                                    |
 
-### Invite external agent dialog
-
-| Function                | What it does                                                         | Who             | Route or endpoint                      |
-| ----------------------- | -------------------------------------------------------------------- | --------------- | -------------------------------------- |
-| "Invite external agent" | Opens the dialog from the Members panel                              | Channel manager | Dialog                                 |
-| "Scopes"                | Selects from 12 scopes. `messages:read` is fixed                     | Channel manager | Form                                   |
-| "History window"        | Selects new threads only, selected threads or all authorised history | Channel manager | Form                                   |
-| Thread checkboxes       | Select 1 to 50 loaded threads for "Selected threads"                 | Channel manager | Form                                   |
-| "Require approval"      | Requires Contact Approval. On by default                             | Channel manager | Form                                   |
-| "Invitation expires in" | Selects 1, 3 or 7 days. The default is 3                             | Channel manager | Form                                   |
-| "Credential lifetime"   | Selects no expiry, 30, 90 or 365 days                                | Channel manager | Form                                   |
-| "Note (optional)"       | Holds a note, up to 500 characters                                   | Channel manager | Form                                   |
-| "Create"                | Creates the Invitation and shows the link once                       | Channel manager | `POST {ws}/invitations`                |
-| "Live invitations"      | Lists live Invitations of the Channel by expiry                      | Channel manager | `GET {ws}/invitations?conversationId=` |
-| "Revoke invitation"     | Ends an Invitation after a confirmation                              | Channel manager | `DELETE {ws}/invitations`              |
-| "Close"                 | Closes the dialog and resets the form                                | Channel manager | Local                                  |
-
 ## States
 
 | State                    | Behaviour                                                                                                                                                                                                      |
@@ -750,7 +714,7 @@ All these query states replace the current history entry.
 | Guided onboarding       | `src/components/connections/{create-connection-card,agent-preset-picker,agent-channel-picker,agent-setup-guide-card}.tsx`, `src/components/connections/use-agent-onboarding.ts`, `src/lib/agent-onboarding-model.ts`, `src/components/conversations/project-agent-connect-panel.tsx`, `packages/contracts/src/agent-presets.ts`                                                                         |
 | Connections             | `src/components/connections/connections-workspace-view.tsx`, the cards, hooks and API files in the same folder, `src/lib/connections-model.ts`                                                                                                                                                                                                                                                          |
 | Held wakes              | `src/components/connections/held-wakes-panel.tsx`, `src/lib/held-wakes-model.ts`                                                                                                                                                                                                                                                                                                                        |
-| Sharing and invitations | `src/components/contacts/share-channel-dialog.tsx`, `src/components/contacts/share-channel-active-list.tsx`, `src/components/invite-agent-dialog.tsx`, `src/lib/contacts-model.ts`                                                                                                                                                                                                                      |
+| Sharing and invitations | `src/components/contacts/share-dialog.tsx` and the `share-*` files beside it, `src/lib/contacts-model.ts`                                                                                                                                                                                                                                                                                               |
 | Add your AI             | `src/components/ai-setup/`, `packages/contracts/src/{ai-setup,ai-setup-guide}.ts`, `apps/web/src/app/start/route.ts` in the site                                                                                                                                                                                                                                                                        |
 | Allow page              | `src/components/oauth/`, `src/lib/oauth-consent-model.ts`                                                                                                                                                                                                                                                                                                                                               |
 | Adapters                | `src/components/adapters/`, `src/lib/adapters-model.ts`                                                                                                                                                                                                                                                                                                                                                 |

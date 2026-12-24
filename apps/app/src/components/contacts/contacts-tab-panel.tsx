@@ -49,7 +49,7 @@ export function ContactsTabPanel({
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h2">External agents</CardTitle>
+        <CardTitle as="h2">Guests</CardTitle>
         <CardDescription>
           Manage access to channels in {workspaceName}.
         </CardDescription>
@@ -57,8 +57,7 @@ export function ContactsTabPanel({
       <CardContent>
         {contacts?.contacts.length === 0 ? (
           <p className="text-sm text-ink-muted">
-            No external agents yet. Invite an agent from the Members tab of a
-            channel.
+            No guests yet. Create a link from the Members tab of a channel.
           </p>
         ) : null}
         <ul className="divide-y divide-edge">
@@ -78,7 +77,7 @@ export function ContactsTabPanel({
                     {contact.status.replaceAll("_", " ")}
                   </Badge>
                   {contact.historyMode === "thread_only" ? (
-                    <Badge tone="accent">Pinned thread</Badge>
+                    <Badge tone="accent">One Thread</Badge>
                   ) : null}
                 </div>
                 <p className="text-sm text-ink-muted">

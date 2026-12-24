@@ -9,7 +9,7 @@ import { readConnectManifestForPage } from "../../../lib/api-client";
 import { clientKeyOf, CONNECT_TOKEN_HEADER } from "../../../lib/connect-route";
 import { parseConnectPageManifest } from "../../../lib/contacts-model";
 import { getCanonicalWebOrigin } from "../../../lib/origin";
-import { readApiError } from "../../../lib/shared";
+import { describeConnectLimit, readApiError } from "../../../lib/shared";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -37,13 +37,12 @@ export default async function ConnectPage() {
         <Alert tone="danger">
           <AlertTitle>Cannot open this invitation</AlertTitle>
           <AlertDescription>
-            {readApiError(
-              result.body,
-              "The invitation service is unavailable.",
-            )}
-            {result.status === 429 && result.retryAfter
-              ? " Try again in " + result.retryAfter + " seconds."
-              : ""}
+            {result.status === 429
+              ? describeConnectLimit(result.retryAfter)
+              : readApiError(
+                  result.body,
+                  "The invitation service is unavailable.",
+                )}
           </AlertDescription>
         </Alert>
       </main>

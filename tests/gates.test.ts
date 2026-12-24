@@ -231,6 +231,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/app-redesign-b01.json",
       ".astack/archive/deploy-smoke-docs-address.json",
       ".astack/archive/app-redesign-b17.json",
+      ".astack/archive/app-redesign-b13.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }

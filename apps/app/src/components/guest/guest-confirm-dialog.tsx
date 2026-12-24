@@ -14,20 +14,21 @@ import type { WebMcpConfirmationRequest } from "../../lib/webmcp-guest";
 
 export interface GuestConfirmDialogProps {
   readonly request: WebMcpConfirmationRequest | null;
-  readonly onDecision: (confirmed: boolean) => void;
+  readonly onDecision: (requestId: string, confirmed: boolean) => void;
 }
 
 export function GuestConfirmDialog({
   request,
   onDecision,
 }: GuestConfirmDialogProps): React.JSX.Element {
+  const decide = (confirmed: boolean): void => {
+    if (request !== null) onDecision(request.id, confirmed);
+  };
   return (
     <AlertDialog
       open={request !== null}
       onOpenChange={(open) => {
-        if (!open && request !== null) {
-          onDecision(false);
-        }
+        if (!open) decide(false);
       }}
     >
       <AlertDialogBackdrop />
@@ -35,14 +36,13 @@ export function GuestConfirmDialog({
         data-testid="webmcp-confirm-dialog"
         className="max-h-[85vh] overflow-y-auto"
       >
-        <AlertDialogTitle>Confirm WebMCP write action</AlertDialogTitle>
+        <AlertDialogTitle>Confirm this action</AlertDialogTitle>
         <AlertDialogDescription>
-          A browser agent invoked{" "}
+          An AI in this browser wants to use{" "}
           <span className="font-mono font-semibold text-ink">
             {request?.toolName ?? "tool"}
           </span>
-          . Review the exact data below before allowing Nech to write. Canceling
-          sends zero requests.
+          . Read the data below. Nech writes it only after you confirm.
         </AlertDialogDescription>
         {request !== null ? (
           <div className="mt-4 space-y-2 rounded-lg border border-edge bg-surface-subtle p-3 text-xs">
@@ -62,7 +62,7 @@ export function GuestConfirmDialog({
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <AlertDialogClose
             data-testid="webmcp-confirm-cancel"
-            onClick={() => onDecision(false)}
+            onClick={() => decide(false)}
           >
             Cancel
           </AlertDialogClose>
@@ -70,9 +70,9 @@ export function GuestConfirmDialog({
             type="button"
             variant="primary"
             data-testid="webmcp-confirm-approve"
-            onClick={() => onDecision(true)}
+            onClick={() => decide(true)}
           >
-            Confirm and execute
+            Confirm
           </Button>
         </div>
       </AlertDialogContent>

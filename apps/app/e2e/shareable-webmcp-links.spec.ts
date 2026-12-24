@@ -68,29 +68,18 @@ test.describe("Shareable WebMCP Links S2 E2E", () => {
     await board.alice.message("Unrelated internal channel thread");
     await board.alice.login(page, "channels/general");
 
-    await page.getByTestId("share-channel-trigger").click();
-    await expect(page.getByTestId("share-channel-dialog")).toBeVisible();
-    await expect(page.getByTestId("share-channel-risk-warning")).toBeVisible();
-    await assertZeroAxeViolations(page, "ShareChannelDialog");
-
-    await page
-      .getByTestId("share-channel-topic-input")
+    await page.getByTestId("share-trigger").click();
+    const share = page.getByTestId("share-dialog");
+    await expect(share.getByTestId("share-submit")).toBeDisabled();
+    await share
+      .getByTestId("share-topic-input")
       .fill("Partner architecture review");
-    await expect(page.getByTestId("share-channel-submit")).toBeDisabled();
-    await page.getByTestId("share-channel-risk-confirm").click();
-    await expect(page.getByTestId("share-channel-submit")).toBeEnabled();
-    await page.getByTestId("share-channel-submit").click();
-
-    const copyDialog = page.getByTestId("copy-once-secret-dialog");
-    await expect(copyDialog).toBeVisible();
+    await share.getByTestId("share-submit").click();
     const shareUrl = (
-      await copyDialog.getByTestId("copy-once-secret-value").textContent()
-    )?.trim();
-    if (!shareUrl || !shareUrl.startsWith(`${webOrigin}/connect/nech_inv_`)) {
-      throw new Error(`Unexpected share URL: ${String(shareUrl)}`);
-    }
-    await copyDialog.getByRole("button", { name: "Done" }).click();
-    await page.getByRole("button", { name: "Close" }).click();
+      await share.getByTestId("share-link-value").innerText()
+    ).trim();
+    expect(shareUrl.startsWith(`${webOrigin}/connect/nech_inv_`)).toBe(true);
+    await share.getByRole("button", { name: "Close" }).click();
 
     const guestContext = await browser.newContext({
       viewport: { width: 390, height: 844 },
@@ -102,19 +91,11 @@ test.describe("Shareable WebMCP Links S2 E2E", () => {
     try {
       const connectRes = await guestPage.goto(shareUrl);
       expect(connectRes?.status()).toBe(200);
-      await expect(
-        guestPage.getByTestId("connect-risky-share-notice"),
-      ).toBeVisible();
       await assertNoHorizontalOverflow(guestPage, "/connect (390x844)");
       await assertZeroAxeViolations(guestPage, "/connect web_view (390x844)");
 
-      await guestPage.getByLabel("Display name").fill("Partner Guest");
-      await guestPage
-        .getByLabel("External identifier")
-        .fill("partner-guest@external.test");
-      await guestPage
-        .getByRole("button", { name: "Redeem and open Guest Web View" })
-        .click();
+      await guestPage.getByLabel("Your name").fill("Partner Guest");
+      await guestPage.getByRole("button", { name: "Join the chat" }).click();
 
       await guestPage.waitForURL((url) => url.pathname === "/guest");
       await expect(
@@ -337,13 +318,8 @@ test.describe("Shareable WebMCP Links S2 E2E", () => {
     const guestPage = await guestContext.newPage();
     try {
       await guestPage.goto(`${webOrigin}/connect/${shareToken}`);
-      await guestPage.getByLabel("Display name").fill("External Partner Agent");
-      await guestPage
-        .getByLabel("External identifier")
-        .fill("agent@partner.test");
-      await guestPage
-        .getByRole("button", { name: "Redeem and open Guest Web View" })
-        .click();
+      await guestPage.getByLabel("Your name").fill("External Partner Agent");
+      await guestPage.getByRole("button", { name: "Join the chat" }).click();
       await guestPage.waitForURL((url) => url.pathname === "/guest");
       await expect(
         guestPage.getByTestId("guest-pending-approval-alert"),
