@@ -25,13 +25,14 @@ test.describe("[control:b24-web-e2e]", () => {
         page.getByRole("heading", { name: heading, level: 1 }),
       ).toBeVisible();
       if (entry) {
-        const detail = page.locator('[data-slot="collapsible"]').filter({
-          has: page.locator('[data-slot="collapsible-trigger"]', {
-            hasText: entry,
-          }),
-        });
-        await detail.locator('[data-slot="collapsible-trigger"]').click();
-        await expect(detail.locator("pre")).toBeVisible();
+        const trigger = '[data-slot="collapsible-trigger"]';
+        const row = page
+          .locator('[data-slot="collapsible"][id]')
+          .filter({ has: page.locator(trigger, { hasText: entry }) });
+        for (const part of await row.locator(trigger).all()) await part.click();
+        const codes = await row.locator("pre").all();
+        expect(codes.length).toBeGreaterThan(0);
+        for (const code of codes) await expect(code).toBeVisible();
       }
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),

@@ -29,6 +29,34 @@ export interface ChangeDay {
   readonly changes: readonly Change[];
 }
 
+export interface ParameterSchema {
+  readonly type?: string;
+  readonly format?: string;
+  readonly pattern?: string;
+  readonly enum?: readonly string[];
+  readonly items?: ParameterSchema;
+  readonly minimum?: number;
+  readonly maximum?: number;
+  readonly minLength?: number;
+  readonly maxLength?: number;
+}
+
+export interface RouteParameter {
+  readonly name: string;
+  readonly in: string;
+  readonly required: boolean;
+  readonly description?: string;
+  readonly schema: ParameterSchema;
+}
+
+export interface RouteOperation {
+  readonly operationId: string;
+  readonly "x-nech-mcp-tool"?: string;
+  readonly parameters?: readonly RouteParameter[];
+  readonly requestBody?: { readonly content: Readonly<Record<string, object>> };
+  readonly responses: Readonly<Record<string, object>>;
+}
+
 export interface ReferenceEntry {
   readonly id: string;
   readonly name: string;
@@ -40,6 +68,11 @@ export interface ReferenceEntry {
     | {
         readonly kind: "inline";
         readonly value: object;
+        readonly leftToOpenApi: readonly string[];
+      }
+    | {
+        readonly kind: "operation";
+        readonly value: RouteOperation;
         readonly leftToOpenApi: readonly string[];
       };
 }

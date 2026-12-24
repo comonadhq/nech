@@ -401,26 +401,54 @@ describe("[control:docs-brand-reference] the API index and its group pages", () 
     expect(wrong).toEqual([]);
   });
 
-  test("a group page shows the parameters, the body and the responses of a route", async () => {
-    const row = rowOf(await viewHtml("/docs/api/messages"), "post-v1-messages");
-    const operation: unknown = JSON.parse(
-      pageText(partOf(row, /<pre.*?<\/pre>/s)),
+  const codesOf = (row: string): readonly unknown[] =>
+    [...row.matchAll(/<pre.*?<\/pre>/gs)].map(([code]) =>
+      JSON.parse(pageText(code)),
     );
-    expect(operation).toEqual(REFERENCE.openapi.paths["/v1/messages"].post);
+
+  test("an open route names each parameter with its place, whether the route needs it, and its type", async () => {
+    const row = rowOf(await viewHtml("/docs/api/messages"), "get-v1-messages");
+    const parameters = [
+      ...partOf(row, /<dl.*?<\/dl>/s).matchAll(/<dt.*?<\/dt>.*?(?=<dt|$)/gs),
+    ].map(([parameter]) => pageText(parameter));
+    expect(parameters).toEqual([
+      "x-nech-workspace-id Header, required, UUID Target Workspace UUID for tenant authorization",
+      "conversationId Query, required, UUID",
+      "beforeSequence Query, optional, whole number as a string",
+      "limit Query, optional, integer from 1 to 100",
+    ]);
+  });
+
+  test("the body and the responses of a route are two closed parts of its row", async () => {
+    const row = rowOf(await viewHtml("/docs/api/messages"), "post-v1-messages");
+    const { requestBody, responses } =
+      REFERENCE.openapi.paths["/v1/messages"].post;
+    expect(codesOf(row)).toEqual([requestBody, responses]);
+    expect(
+      [
+        ...row.matchAll(
+          /<button[^>]*aria-expanded="false"[^>]*>(.*?)<\/button>/gs,
+        ),
+      ]
+        .slice(1)
+        .map(([, name = ""]) => pageText(name)),
+    ).toEqual([
+      "Body application/json",
+      `Responses ${Object.keys(responses).join(", ")}`,
+    ]);
+    expect(pageText(row)).toContain(
+      "Operation messages.send, MCP tool messages_send.",
+    );
+    expect(row).toContain('href="/docs/mcp#messages_send"');
     expect(row).not.toContain("https://api.nech.ai/openapi.json");
   });
 
   test("a long response schema is left to the OpenAPI file, and the status stays", async () => {
     const row = rowOf(await viewHtml("/docs/api/messages"), "get-v1-messages");
-    const { parameters, responses } =
-      REFERENCE.openapi.paths["/v1/messages"].get;
-    expect(JSON.parse(pageText(partOf(row, /<pre.*?<\/pre>/s)))).toMatchObject({
-      parameters,
-      responses: {
-        ...responses,
-        "200": { description: responses["200"].description },
-      },
-    });
+    const { responses } = REFERENCE.openapi.paths["/v1/messages"].get;
+    expect(codesOf(row)).toEqual([
+      { ...responses, "200": { description: responses["200"].description } },
+    ]);
     expect(row).toContain(
       '<p>The schema of the <code>200</code> response is long. Read it in the <a href="https://api.nech.ai/openapi.json">OpenAPI file</a>.</p>',
     );

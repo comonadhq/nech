@@ -275,6 +275,18 @@
     border-bottom: 1px solid var(--nech-color-edge);
   }
 
+  .docs-directory .page-rows {
+    margin-bottom: 0;
+  }
+
+  .docs-directory .page-rows > div {
+    padding-block: 0.625rem;
+  }
+
+  .docs-directory .page-rows > :last-child {
+    border-bottom: 0;
+  }
+
   .page-rows dt code {
     font-size: 0.9375rem;
     font-weight: 500;
@@ -1010,8 +1022,13 @@
     break-inside: avoid;
   }
 
-  .release-date {
+  .release-date,
+  .docs-code-window > .docs-code > :first-child {
     position: static;
+  }
+
+  .docs-code-window {
+    max-height: none;
   }
 
   .docs-socket {

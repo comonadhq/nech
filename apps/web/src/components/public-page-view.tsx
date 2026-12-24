@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type {
   PublicDocument,
   ReferenceEntry,
+  RouteOperation,
 } from "../content/public-document";
 import { NOTES_AUTHOR } from "../content/updates";
 import { recipeSamples, SELF_MADE_RECIPE_GROUPS } from "../lib/agent-guides";
@@ -24,7 +25,12 @@ import {
   type ReadRow,
   type ReadSource,
 } from "../lib/public-page/read";
-import { schemaNote } from "../lib/public-page/reference";
+import {
+  operationLine,
+  parameterRows,
+  routeParts,
+  schemaNote,
+} from "../lib/public-page/reference";
 import { AGENT_CORDS, AgentTile } from "./docs/agent-tile";
 import { DocsCode, StillCode } from "./docs/docs-code";
 import { RecipeIntro } from "./docs/recipe-intro";
@@ -35,6 +41,7 @@ import {
   ReferenceAccess,
   ReferenceName,
   ReferenceSummary,
+  type ReferenceItem,
 } from "./docs/reference-row";
 import { StepCord } from "./docs/step-cord";
 import { JsonLd } from "./json-ld";
@@ -190,6 +197,53 @@ function ReferenceLinks({
   );
 }
 
+function RouteIntro({ operation }: { readonly operation: RouteOperation }) {
+  const parameters = parameterRows(operation);
+  return (
+    <>
+      <p>
+        <InlineText nodes={operationLine(operation)} />
+      </p>
+      {parameters.length === 0 ? null : (
+        <>
+          <p className="mb-2 font-medium">Parameters</p>
+          <Rows rows={parameters} />
+        </>
+      )}
+    </>
+  );
+}
+
+function referenceItem({
+  schema,
+  ...entry
+}: ReferenceEntry): readonly ReferenceItem[] {
+  if (schema.kind === "page") return [];
+  const isRoute = schema.kind === "operation";
+  const note = schemaNote(schema.leftToOpenApi);
+  return [
+    {
+      ...entry,
+      intro: (
+        <>
+          {isRoute ? <RouteIntro operation={schema.value} /> : null}
+          {note === null ? null : (
+            <p>
+              <InlineText nodes={readLine(note)} />
+            </p>
+          )}
+        </>
+      ),
+      parts: isRoute
+        ? routeParts(schema.value).map(({ title, detail }) => ({
+            title,
+            detail,
+          }))
+        : [],
+    },
+  ];
+}
+
 function Reference({
   entries,
 }: {
@@ -200,21 +254,7 @@ function Reference({
       ? [{ ...entry, href: `${schema.path}#${entry.id}` }]
       : [],
   );
-  const inline = entries.flatMap(({ schema, ...entry }) => {
-    if (schema.kind === "page") return [];
-    const note = schemaNote(schema.leftToOpenApi);
-    return [
-      {
-        ...entry,
-        note:
-          note === null ? null : (
-            <p>
-              <InlineText nodes={readLine(note)} />
-            </p>
-          ),
-      },
-    ];
-  });
+  const inline = entries.flatMap(referenceItem);
   return (
     <>
       {linked.length === 0 ? null : <ReferenceLinks entries={linked} />}

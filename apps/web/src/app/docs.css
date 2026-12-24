@@ -64,6 +64,24 @@
     font-size: inherit;
   }
 
+  .docs-code-window {
+    max-width: var(--page-wide);
+    max-height: 60dvh;
+    margin-block: 0.25rem 0.75rem;
+    border-radius: 1rem;
+    overflow-y: auto;
+  }
+
+  .docs-code-window > .docs-code {
+    margin-block: 0;
+    overflow: clip;
+  }
+
+  .docs-code-window > .docs-code > :first-child {
+    position: sticky;
+    top: 0;
+  }
+
   .docs-note {
     padding: 1.25rem 1.5rem;
     border-radius: 1rem;

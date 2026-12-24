@@ -78,7 +78,7 @@ test.describe("[control:docs-scripts]", () => {
       expect(html.split(textOfSchema)).toHaveLength(2);
     });
 
-  test("the copy of a reference row is the schema that the row shows", async ({
+  test("the copy of a part of a route is the schema that the part shows", async ({
     page,
   }) => {
     await page.addInitScript(() => {
@@ -100,12 +100,14 @@ test.describe("[control:docs-scripts]", () => {
     await expect(
       page.locator('.docs-directory [aria-expanded="true"]'),
     ).toHaveCount(1);
+    await expect(row.getByRole("button", { name: /^Copy / })).toHaveCount(0);
+    await row.getByRole("button", { name: /^Body / }).click();
     await row.getByRole("button", { name: /^Copy / }).click();
     const copied = await page.evaluate(() =>
       String(Reflect.get(window, "__nechCopiedText")),
     );
-    expect(JSON.parse(copied)).toMatchObject({ operationId: "messages.send" });
-    expect(copied).toBe(await row.locator("pre").textContent());
+    expect(JSON.parse(copied)).toMatchObject({ required: true });
+    expect(copied).toBe(await row.locator("pre").first().textContent());
   });
 
   test("the first press on a reference row opens it, with a mouse and with a keyboard", async ({
@@ -125,6 +127,18 @@ test.describe("[control:docs-scripts]", () => {
     await expect(
       page.getByRole("button", { name: "Copy audit.list" }),
     ).toBeVisible();
+  });
+
+  test("an open route with its longest part open stays shorter than two windows", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 720 });
+    await page.goto("/docs/api/handoffs#post-v1-handoffs");
+    const row = page.locator("#post-v1-handoffs");
+    await row.getByRole("button", { name: /^Responses / }).click();
+    await expect(row.locator("pre").last()).toBeVisible();
+    const { height } = (await row.boundingBox()) ?? { height: Infinity };
+    expect(height).toBeLessThan(2 * 720);
   });
 
   test("one press opens a row once, also when it comes while the page gets ready", async ({

@@ -1,9 +1,11 @@
 import { ChevronDown } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import type { ReferenceEntry } from "../../content/public-document";
+import type { RoutePart } from "../../lib/public-page/reference";
 
 export type ReferenceItem = Omit<ReferenceEntry, "schema"> & {
-  readonly note: ReactNode;
+  readonly intro: ReactNode;
+  readonly parts: readonly RoutePart[];
 };
 
 export const REFERENCE_ITEM_CLASS = "border-b border-edge pb-3.5";
@@ -50,6 +52,15 @@ export function ReferenceAccess({ access }: Pick<ReferenceEntry, "access">) {
   );
 }
 
+export function RowArrow({ className = "" }: { readonly className?: string }) {
+  return (
+    <ChevronDown
+      aria-hidden="true"
+      className={`size-4 flex-none text-ink-muted transition-transform group-aria-expanded:rotate-180 forced-colors:text-inherit ${className}`}
+    />
+  );
+}
+
 export function ReferenceRow({
   access,
   ...name
@@ -57,10 +68,7 @@ export function ReferenceRow({
   return (
     <>
       <ReferenceName {...name} /> <ReferenceAccess access={access} />
-      <ChevronDown
-        aria-hidden="true"
-        className="col-start-2 row-start-1 size-4 text-ink-muted transition-transform group-aria-expanded:rotate-180 sm:col-start-3 forced-colors:text-inherit"
-      />
+      <RowArrow className="col-start-2 row-start-1 sm:col-start-3" />
     </>
   );
 }

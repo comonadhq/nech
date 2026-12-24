@@ -66,7 +66,7 @@ function shownSchema({ operation }: ApiOperation): ReferenceEntry["schema"] {
       : response,
   ]);
   return {
-    kind: "inline",
+    kind: "operation",
     value: { ...operation, responses: Object.fromEntries(shown) },
     leftToOpenApi,
   };

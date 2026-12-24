@@ -115,7 +115,7 @@ function partTexts(part: Part): readonly string[] {
         name,
         access,
         summary,
-        ...(schema.kind === "inline" ? [JSON.stringify(schema.value)] : []),
+        ...(schema.kind === "page" ? [] : [JSON.stringify(schema.value)]),
       ]);
     default:
       return part satisfies never;

@@ -8,13 +8,14 @@ import {
   ReferenceSummary,
   type ReferenceItem,
 } from "./reference-row";
+import type { CodeOf } from "./reference-entries";
 
 interface ReferenceDirectoryProps {
   readonly entries: readonly ReferenceItem[];
 }
 
 function StillEntries({ entries }: ReferenceDirectoryProps) {
-  return entries.map(({ id, summary, note: _note, ...row }) => (
+  return entries.map(({ id, summary, ...row }) => (
     <div key={id} id={id} className={REFERENCE_ITEM_CLASS}>
       <div
         className={`w-full items-center text-left text-sm font-medium ${REFERENCE_ROW_CLASS}`}
@@ -26,11 +27,12 @@ function StillEntries({ entries }: ReferenceDirectoryProps) {
   ));
 }
 
-function shownCode(id: string): string {
-  return document.getElementById(id)?.querySelector("pre")?.textContent ?? "";
+function shownCode(id: string, part: number): string {
+  const codes = document.getElementById(id)?.querySelectorAll("pre") ?? [];
+  return codes[part]?.textContent ?? "";
 }
 
-async function loadCodeOf(): Promise<(id: string) => string> {
+async function loadCodeOf(): Promise<CodeOf> {
   if (typeof window !== "undefined") return shownCode;
   return (await import("../../lib/public-page/reference-code")).writtenCode;
 }

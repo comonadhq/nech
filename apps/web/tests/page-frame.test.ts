@@ -341,6 +341,7 @@ describe("reading aids", () => {
       ({ declarations }) => declarations.get("position") === "sticky",
     );
     expect(stickyParts.map(({ selector }) => selector).toSorted()).toEqual([
+      ".docs-code-window > .docs-code > :first-child",
       ".docs-nav",
       ".mk-relay[data-pinned] .mk-relay-stage",
       ".page-contents",
@@ -349,12 +350,16 @@ describe("reading aids", () => {
     ]);
     expect(
       siteRules
-        .find(
-          ({ context, selector }) =>
-            context.includes("@media print") && selector === ".release-date",
+        .filter(
+          ({ context, declarations }) =>
+            context.includes("@media print") &&
+            declarations.get("position") === "static",
         )
-        ?.declarations.get("position"),
-    ).toBe("static");
+        .flatMap(selectorList),
+    ).toEqual([
+      ".release-date",
+      ".docs-code-window > .docs-code > :first-child",
+    ]);
   });
 
   test.each([

@@ -3,6 +3,7 @@ import type {
   IsoDate,
   PublicDocument,
   ReferenceEntry,
+  RouteOperation,
 } from "../../content/public-document";
 import type { PublicPath } from "../../content/public-paths";
 import { PUBLIC_PATHS } from "../../content/registry";
@@ -13,7 +14,14 @@ import { longDate, pageDate } from "./dates";
 import type { PublicPage } from "./page";
 import type { PageEntry } from "./page-entry";
 import { codeFence, writeInline, writeProse } from "./prose-markdown";
-import { schemaCode, schemaNote } from "./reference";
+import {
+  operationLine,
+  parameterRows,
+  partLabel,
+  routeParts,
+  schemaCode,
+  schemaNote,
+} from "./reference";
 import {
   readDocument,
   readLine,
@@ -96,6 +104,19 @@ function pageWriter(path: PublicPath, detail: ReferenceDetail | null) {
   };
   const line = (nodes: Line) => writeInline(nodes, addressOf);
 
+  const writeRow = ({ term, detail: text, facts }: ReadRow) =>
+    [`- **${line(term)}**`, line(text), ...facts.map(line)].join("\n  ");
+
+  const writeRoute = (operation: RouteOperation): readonly string[] => {
+    const parameters = parameterRows(operation);
+    return [
+      line(operationLine(operation)),
+      ...(parameters.length === 0
+        ? []
+        : ["Parameters:", parameters.map(writeRow).join("\n")]),
+    ];
+  };
+
   const fullEntry = (entry: ReferenceEntry): string => {
     const { name, access, summary, schema } = entry;
     if (schema.kind === "page") return indexLine(entry);
@@ -104,13 +125,16 @@ function pageWriter(path: PublicPath, detail: ReferenceDetail | null) {
       `### ${name}`,
       `Required access: ${access}`,
       ...(summary === "" ? [] : [summary]),
+      ...(schema.kind === "operation" ? writeRoute(schema.value) : []),
       ...(note === null ? [] : [line(readLine(note))]),
-      codeFence(schemaCode(schema.value), "json", name),
+      ...(schema.kind === "operation"
+        ? routeParts(schema.value).flatMap(({ title, detail: text, value }) => [
+            `**${title}** ${text}`,
+            codeFence(schemaCode(value), "json", partLabel(title, name)),
+          ])
+        : [codeFence(schemaCode(schema.value), "json", name)]),
     ].join("\n\n");
   };
-
-  const writeRow = ({ term, detail: text, facts }: ReadRow) =>
-    [`- **${line(term)}**`, line(text), ...facts.map(line)].join("\n  ");
 
   const writeChange = ({
     title,
