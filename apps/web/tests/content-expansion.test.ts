@@ -523,10 +523,9 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     );
   });
 
-  test("NC-17 public article list items wrap long tokens", () => {
-    const css = readFileSync(resolve(WEB_ROOT, "src/app/docs.css"), "utf8");
-    expect(css).toMatch(
-      /\.public-article \.docs-list > li\s*\{[^}]*overflow-wrap:\s*break-word/,
+  test("NC-17 list items wrap long tokens", () => {
+    expect(declarationsOf(".docs-list > li")?.get("overflow-wrap")).toBe(
+      "anywhere",
     );
   });
 
