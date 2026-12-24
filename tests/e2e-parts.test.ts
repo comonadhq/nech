@@ -131,4 +131,19 @@ describe("the parts of the browser suite", () => {
       ).toEqual([]);
     }
   });
+
+  test("[control:e2e-routes-end] each app spec takes the shared test and closes its own pages with the shared helper", () => {
+    const root = join(REPO_ROOT, "apps", "app", "e2e");
+    const offenders = [...new Bun.Glob("**/*.spec.ts").scanSync(root)].filter(
+      (file) => {
+        const source = readFileSync(join(root, file), "utf8");
+        const playwright =
+          /import \{([^}]*)\} from "@playwright\/test"/.exec(source)?.[1] ?? "";
+        return (
+          /(^|,)\s*test\b/.test(playwright) || /ontext\.close\(\)/.test(source)
+        );
+      },
+    );
+    expect(offenders).toEqual([]);
+  });
 });

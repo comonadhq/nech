@@ -1,16 +1,17 @@
 import {
+  assertZeroAxeViolations,
   choose,
-  field,
-  isRecord,
   createSupabaseUser,
   deleteSupabaseUser,
+  field,
+  isRecord,
   signInPasswordToken,
-  assertZeroAxeViolations,
+  test,
 } from "./support/harness";
 import { randomBytes, randomUUID } from "node:crypto";
 
 import { hashBearerToken, PARTICIPANT_SCOPES } from "@nech/auth";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import postgres from "postgres";
 import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 

@@ -1,15 +1,17 @@
 import {
-  signOut,
-  isRecord,
+  assertZeroAxeViolations,
+  closeContext,
   createSupabaseUser,
   deleteSupabaseUser,
-  assertZeroAxeViolations,
+  isRecord,
+  signOut,
+  test,
 } from "./support/harness";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type ConsoleMessage, type Page } from "@playwright/test";
+import { expect, type ConsoleMessage, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 
@@ -1087,8 +1089,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         ownerPage.getByLabel("Message #ops-readiness"),
       ).toBeDisabled();
     } finally {
-      await ownerContext.close();
-      await memberContext.close();
+      await closeContext(ownerContext);
+      await closeContext(memberContext);
     }
   });
 
@@ -1777,8 +1779,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
-      await bobContext.close();
+      await closeContext(aliceContext);
+      await closeContext(bobContext);
     }
   });
 
@@ -2204,8 +2206,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
-      await bobContext.close();
+      await closeContext(aliceContext);
+      await closeContext(bobContext);
     }
   });
 
@@ -2492,7 +2494,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
+      await closeContext(aliceContext);
     }
   });
 
@@ -2780,8 +2782,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
-      await bobContext.close();
+      await closeContext(aliceContext);
+      await closeContext(bobContext);
     }
   });
 
@@ -3338,8 +3340,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
-      await eveContext.close();
+      await closeContext(aliceContext);
+      await closeContext(eveContext);
       await deleteSupabaseUser(eveUserId);
     }
   });
@@ -3713,7 +3715,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
+      await closeContext(aliceContext);
     }
   });
 
@@ -3928,8 +3930,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
-      await bobContext.close();
+      await closeContext(aliceContext);
+      await closeContext(bobContext);
     }
   });
 
@@ -4112,8 +4114,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         0,
       );
     } finally {
-      await ownerContext.close();
-      await memberContext.close();
+      await closeContext(ownerContext);
+      await closeContext(memberContext);
     }
   });
 
@@ -4189,7 +4191,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         expect(ws2Messages).toHaveLength(0);
       }
     } finally {
-      await context.close();
+      await closeContext(context);
     }
   });
 });

@@ -24,11 +24,47 @@
       "obligation": "PERSON-REFUSE-01"
     },
     {
+      "path": "apps/app/e2e/ai-to-ai.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/b03-oversight.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
       "path": "apps/app/e2e/b10-oauth-connections.spec.ts",
       "obligation": "PERSON-REFUSE-01"
     },
     {
+      "path": "apps/app/e2e/b11-requests-feed.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/b15-handoff-memories.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/b16-agents-knowledge.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
       "path": "apps/app/e2e/b16-pool-claims.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/b18-allow-page.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/b18-contacts.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/b21-approvals.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/b21-governance.spec.ts",
       "obligation": "PERSON-SAME-01"
     },
     {
@@ -44,6 +80,10 @@
       "obligation": "PERSON-REFUSE-01"
     },
     {
+      "path": "apps/app/e2e/m4-workflows.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
       "path": "apps/app/e2e/rich-messages.spec.ts",
       "obligation": "PERSON-SAME-01"
     },
@@ -52,7 +92,15 @@
       "obligation": "PERSON-SAME-01"
     },
     {
+      "path": "apps/app/e2e/shareable-webmcp-links.spec.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
       "path": "apps/app/e2e/support/harness.ts",
+      "obligation": "PERSON-SAME-01"
+    },
+    {
+      "path": "apps/app/e2e/theme-navigation.spec.ts",
       "obligation": "PERSON-SAME-01"
     },
     {

@@ -1,15 +1,17 @@
 import {
-  openWorkspacePage,
-  isRecord,
+  assertZeroAxeViolations,
+  closeContext,
   createSupabaseUser,
   deleteSupabaseUser,
-  assertZeroAxeViolations,
+  isRecord,
+  openWorkspacePage,
+  test,
 } from "./support/harness";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import * as http from "node:http";
 
 import { AI_SETUP_FAILURES } from "@nech/contracts";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 
@@ -190,7 +192,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       ).toBeVisible();
       await assertZeroAxeViolations(badPage, "oauth-authorize-invalid");
     } finally {
-      await badContext.close();
+      await closeContext(badContext);
     }
 
     const outsiderOAuthContext = await browser.newContext();
@@ -345,7 +347,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       );
       expect(deniedParams.get("state")).toBe(outsiderState);
     } finally {
-      await outsiderOAuthContext.close();
+      await closeContext(outsiderOAuthContext);
     }
 
     const logoutContext = await browser.newContext();
@@ -383,7 +385,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         }),
       ).toBeVisible();
     } finally {
-      await logoutContext.close();
+      await closeContext(logoutContext);
     }
 
     const ownerContext = await browser.newContext();
@@ -514,7 +516,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       });
       expect(revokedMcp.status).toBe(401);
     } finally {
-      await ownerContext.close();
+      await closeContext(ownerContext);
     }
   });
 
@@ -615,7 +617,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       expect([403, 404]).toContain(memberStatuses.secrets);
       expect([403, 404]).toContain(memberStatuses.revokeSecret);
     } finally {
-      await memberContext.close();
+      await closeContext(memberContext);
     }
 
     const outsiderContext = await browser.newContext();
@@ -629,7 +631,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       );
       expect(notFoundResp?.status()).toBe(404);
     } finally {
-      await outsiderContext.close();
+      await closeContext(outsiderContext);
     }
 
     const ownerContext = await browser.newContext();
@@ -898,7 +900,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         );
       }
     } finally {
-      await ownerContext.close();
+      await closeContext(ownerContext);
     }
   });
 

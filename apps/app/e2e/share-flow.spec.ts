@@ -8,6 +8,7 @@ import { expect, type Browser, type Page } from "@playwright/test";
 import { parseCreatedInvitation } from "../src/lib/contacts-model";
 import {
   assertZeroAxeViolations,
+  closeContext,
   field,
   isRecord,
   randomClientAddress,
@@ -212,7 +213,7 @@ test("[control:b13-e2e-share-thread] a manager shares one thread, lets the guest
       timeout: 20_000,
     });
   } finally {
-    await guestContext.close();
+    await closeContext(guestContext);
   }
 });
 
@@ -295,7 +296,7 @@ test("[control:b13-e2e-share-hidden] a member and an archived channel have no Sh
     );
     await expect(owner.getByTestId("share-thread-trigger")).toHaveCount(0);
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });
 
@@ -454,7 +455,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(tab.getByTestId("connect-lost-page")).toBeVisible();
       await expectCleanPage(tab, "lost page " + colorScheme);
     } finally {
-      await context.close();
+      await closeContext(context);
     }
   });
 }

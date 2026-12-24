@@ -1,10 +1,11 @@
 import { expect, type Page } from "@playwright/test";
 import {
-  test,
   assertZeroAxeViolations as scan,
+  closeContext,
+  postStripeEvent,
   seedBilling,
   seedUsage,
-  postStripeEvent,
+  test,
   webOrigin,
   type Board,
 } from "./support/harness";
@@ -74,7 +75,7 @@ test("[control:b22-e2e-billing-beta] owner and member compare beta usage and pla
     await beta(member);
     await scan(member, "Member billing");
   } finally {
-    await context.close();
+    await closeContext(context);
   }
 });
 test("[control:b22-e2e-billing-lock] cancellation preserves history, revocation and portal access", async ({

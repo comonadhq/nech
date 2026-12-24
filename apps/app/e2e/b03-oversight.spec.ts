@@ -2,11 +2,12 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import * as http from "node:http";
 import { expect, type Page, type Request } from "@playwright/test";
 import {
-  openWorkspacePage,
   assertZeroAxeViolations,
   choose,
+  closeContext,
   field,
   isRecord,
+  openWorkspacePage,
   test,
   webOrigin,
 } from "./support/harness";
@@ -514,8 +515,8 @@ test.describe("[control:b03-oversight-e2e]", () => {
       );
       expect(postTransferBff.status()).toBe(404);
     } finally {
-      await bobContext.close();
-      await aliceContext.close();
+      await closeContext(bobContext);
+      await closeContext(aliceContext);
       await new Promise<void>((resolve) =>
         callbackServer.close(() => resolve()),
       );

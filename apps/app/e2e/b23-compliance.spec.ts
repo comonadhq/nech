@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { expect } from "@playwright/test";
 import {
-  test,
   assertZeroAxeViolations,
+  closeContext,
   requestApproval,
+  test,
   webOrigin,
 } from "./support/harness";
 import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
@@ -52,7 +53,7 @@ test.describe("[control:b23-e2e-compliance]", () => {
         member.getByRole("tab", { name: "Channel Audit" }),
       ).toHaveCount(0);
     } finally {
-      await context.close();
+      await closeContext(context);
     }
   });
   test("channel redaction removes content and records the event in both audit views", async ({
