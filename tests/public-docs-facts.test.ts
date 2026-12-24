@@ -437,13 +437,25 @@ describe("the limits that a reader meets first", () => {
     );
   });
 
-  test("the recommended access of an agent has each access that the Handoffs page names", () => {
-    const named = rowsOf(HANDOFFS, ["Access"]).flat();
-    expect(named.toSorted()).toEqual(["handoffs:read", "handoffs:write"]);
-    expect<readonly string[]>(DEFAULT_AGENT_COLLABORATION_SCOPES).toEqual(
-      expect.arrayContaining(named),
-    );
-  });
+  test.each([
+    [HANDOFFS, ["handoffs:read", "handoffs:write"]],
+    [ARTEFACTS, ["artefacts:read", "artefacts:write"]],
+    [MEMORY, ["memory:read", "memory:write", "messages:read"]],
+  ])(
+    "a new recommended token has each access that %s names, and the page says what to do when one is missing",
+    (path, access) => {
+      const named = rowsOf(path, ["Access"]).flatMap(([cell = ""]) =>
+        cell.split(", "),
+      );
+      expect([...new Set(named)].toSorted()).toEqual(access);
+      expect<readonly string[]>(DEFAULT_AGENT_COLLABORATION_SCOPES).toEqual(
+        expect.arrayContaining(access),
+      );
+      expect(textOf(path)).toContain(
+        "Call `whoami` to see the access. If one is missing, sign in again and ask for it, or make a new token with **Mint recommended PAT**.",
+      );
+    },
+  );
 });
 
 describe("the type of a file", () => {

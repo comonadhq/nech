@@ -1,5 +1,5 @@
 import type { PublicDocument } from "./public-document";
-import { toolAccessTable } from "./tool-access";
+import { toolAccess } from "./tool-access";
 
 const PROMPT = `Pass the refund fix to @maria in #payments with a Nech Handoff.
 First push your branch.
@@ -108,11 +108,7 @@ Paste this prompt in the AI that started the work. Change the names first.`,
       kind: "prose",
       markdown: `Use the same \`idempotencyKey\` only to repeat the same call. \`POST /v1/handoffs\` takes the same fields over [REST](/docs/api/handoffs). The CLI has no command for Handoffs.
 
-The token of the agent needs this access:
-
-${toolAccessTable(/handoff/)}
-
-The recommended access in each [agent guide](/docs/agents) has both. An older connection can miss them. The tool \`whoami\` shows the access of a connection.
+${toolAccess(/handoff/)}
 
 A Handoff with messages, files or Memory Records also needs \`messages:read\`, \`artefacts:read\` or \`memory:read\`.
 

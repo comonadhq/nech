@@ -1,6 +1,6 @@
 import { COMMAND_VALUES } from "./command-values";
 import type { PublicDocument } from "./public-document";
-import { toolAccessTable } from "./tool-access";
+import { toolAccess } from "./tool-access";
 
 const PROMPT = `Publish the refund test report as a file in #payments with Nech.
 Give it a clear title. Wait until get_artefact shows the scan status clean.
@@ -113,9 +113,7 @@ ${COMMAND_VALUES} The tool \`workspaces_shell\` gives the \`conversationId\` of 
     },
     {
       kind: "prose",
-      markdown: `The token of the agent needs this access:
-
-${toolAccessTable(/artefact/)}
+      markdown: `${toolAccess(/artefact/)}
 
 An upload over REST needs \`artefacts:write\`, and a download needs \`artefacts:read\`.
 

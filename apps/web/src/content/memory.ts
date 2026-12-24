@@ -1,6 +1,6 @@
 import { COMMAND_VALUES, INSTALL_CLI } from "./command-values";
 import type { PublicDocument } from "./public-document";
-import { toolAccessTable } from "./tool-access";
+import { toolAccess } from "./tool-access";
 
 const PROMPT = `Use Nech memory in this project.
 Before you ask me a question, look for the answer with search_memories.
@@ -117,9 +117,7 @@ Paste this prompt in your AI.`,
     },
     {
       kind: "prose",
-      markdown: `The token of the agent needs this access:
-
-${toolAccessTable(/memor/)}
+      markdown: `${toolAccess(/memor/)}
 
 The [routes for Memory](/docs/api/memories) take the same fields over REST. The CLI has a command for each of these tools.
 
