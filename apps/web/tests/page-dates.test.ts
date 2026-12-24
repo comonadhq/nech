@@ -1,5 +1,11 @@
-import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { afterAll, describe, expect, test } from "bun:test";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { gitEnvironment } from "../../../tooling/git-environment";
@@ -35,7 +41,18 @@ const TEST_COMMITTER = [
   "commit.gpgsign=false",
 ];
 
-const temporaryFolder = () => mkdtempSync(join(tmpdir(), "page-dates-"));
+const folders: string[] = [];
+
+afterAll(() => {
+  for (const folder of folders)
+    rmSync(folder, { recursive: true, force: true });
+});
+
+function temporaryFolder(): string {
+  const folder = mkdtempSync(join(tmpdir(), "page-dates-"));
+  folders.push(folder);
+  return folder;
+}
 
 function repositoryWith(
   dates: string,
