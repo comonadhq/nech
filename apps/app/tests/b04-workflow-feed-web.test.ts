@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { STILL_READING } from "./still-reading";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type {
@@ -823,6 +824,7 @@ describe("B04 Requests, Handoffs, Artefacts, and Message Feed refactor", () => {
           React.Fragment,
           null,
           React.createElement(MessageFeed, {
+            reading: STILL_READING,
             workspaceSlug: "team",
             view: shellView,
             activeLabel: "#general",

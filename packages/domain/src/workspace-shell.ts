@@ -1,6 +1,7 @@
 import {
   parseConversationId,
   type ConversationId,
+  type MessageId,
   type ParticipantId,
   type WorkspaceId,
 } from "@nech/auth";
@@ -88,6 +89,7 @@ export const WorkspaceShellInputSchema = Schema.Struct({
     ),
   ),
   includeDirectory: Schema.optionalKey(Schema.Boolean),
+  includeUnread: Schema.optionalKey(Schema.Boolean),
 });
 
 export const WorkspaceShellChannelSchema = Schema.Struct({
@@ -216,6 +218,20 @@ export const WorkspaceShellWorkspaceSchema = Schema.Struct({
   name: NonBlankNameSchema,
 });
 
+export const WorkspaceShellUnreadMessageSchema = Schema.Struct({
+  messageId: UuidStringSchema,
+  sequence: SequenceStringSchema,
+  threadRootMessageId: Schema.NullOr(UuidStringSchema),
+  broadcastToChannel: Schema.Boolean,
+  mentionsViewer: Schema.Boolean,
+});
+
+export const WorkspaceShellUnreadSchema = Schema.Struct({
+  messages: Schema.Array(WorkspaceShellUnreadMessageSchema),
+  firstInFeed: Schema.NullOr(WorkspaceShellUnreadMessageSchema),
+  hasMore: Schema.Boolean,
+});
+
 export const WorkspaceShellResponseSchema = Schema.Struct({
   workspace: WorkspaceShellWorkspaceSchema,
   viewer: WorkspaceShellViewerSchema,
@@ -227,6 +243,7 @@ export const WorkspaceShellResponseSchema = Schema.Struct({
   activeConversation: Schema.NullOr(WorkspaceShellActiveConversationSchema),
   messages: Schema.Array(WorkspaceShellMessageSchema),
   nextBeforeSequence: Schema.NullOr(SequenceStringSchema),
+  unread: Schema.optionalKey(WorkspaceShellUnreadSchema),
 });
 
 export type HumanWorkspaceMembershipDto = Schema.Schema.Type<
@@ -263,6 +280,9 @@ export type WorkspaceShellMessage = ConversationMessage;
 export type WorkspaceShellViewer = Schema.Schema.Type<
   typeof WorkspaceShellViewerSchema
 >;
+export type WorkspaceShellUnread = Schema.Schema.Type<
+  typeof WorkspaceShellUnreadSchema
+>;
 export type WorkspaceShellResponse = Schema.Schema.Type<
   typeof WorkspaceShellResponseSchema
 >;
@@ -282,6 +302,7 @@ export interface LoadWorkspaceShellQuery {
   readonly conversationId?: ConversationId | undefined;
   readonly messageLimit: number;
   readonly includeDirectory: boolean;
+  readonly includeUnread: boolean;
 }
 
 export interface WorkspaceShellChannelSnapshot {
@@ -370,6 +391,20 @@ export type WorkspaceShellActiveConversationSnapshot =
 
 export type WorkspaceShellMessageSnapshot = ConversationMessageSnapshot;
 
+export interface WorkspaceShellUnreadMessageSnapshot {
+  readonly messageId: MessageId;
+  readonly sequence: bigint;
+  readonly threadRootMessageId: MessageId | null;
+  readonly broadcastToChannel: boolean;
+  readonly mentionsViewer: boolean;
+}
+
+export interface WorkspaceShellUnreadSnapshot {
+  readonly messages: readonly WorkspaceShellUnreadMessageSnapshot[];
+  readonly firstInFeed: WorkspaceShellUnreadMessageSnapshot | null;
+  readonly hasMore: boolean;
+}
+
 export interface WorkspaceShellSnapshot {
   readonly workspace: {
     readonly id: WorkspaceId;
@@ -399,6 +434,7 @@ export interface WorkspaceShellSnapshot {
   readonly activeConversation: WorkspaceShellActiveConversationSnapshot | null;
   readonly messages: readonly WorkspaceShellMessageSnapshot[];
   readonly nextBeforeSequence: bigint | null;
+  readonly unread?: WorkspaceShellUnreadSnapshot | undefined;
 }
 
 export function parseWorkspaceShellQuery(
@@ -448,6 +484,7 @@ export function parseWorkspaceShellQuery(
     ...(parsedConvId !== undefined ? { conversationId: parsedConvId } : {}),
     messageLimit: limit,
     includeDirectory: input.includeDirectory === true,
+    includeUnread: input.includeUnread === true,
   });
 }
 
@@ -553,6 +590,16 @@ function toActiveConversationWire(
   }
 }
 
+function toUnreadMessageWire(message: WorkspaceShellUnreadMessageSnapshot) {
+  return {
+    messageId: message.messageId,
+    sequence: message.sequence.toString(),
+    threadRootMessageId: message.threadRootMessageId,
+    broadcastToChannel: message.broadcastToChannel,
+    mentionsViewer: message.mentionsViewer,
+  };
+}
+
 export function toWorkspaceShellWireRecord(
   snapshot: WorkspaceShellSnapshot,
 ): WorkspaceShellResponse {
@@ -613,5 +660,17 @@ export function toWorkspaceShellWireRecord(
       snapshot.nextBeforeSequence === null
         ? null
         : snapshot.nextBeforeSequence.toString(),
+    ...(snapshot.unread !== undefined
+      ? {
+          unread: {
+            messages: snapshot.unread.messages.map(toUnreadMessageWire),
+            firstInFeed:
+              snapshot.unread.firstInFeed === null
+                ? null
+                : toUnreadMessageWire(snapshot.unread.firstInFeed),
+            hasMore: snapshot.unread.hasMore,
+          },
+        }
+      : {}),
   };
 }

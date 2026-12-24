@@ -34,7 +34,12 @@ import {
 } from "../lib/workspace-shell-model";
 import { WorkspaceChromeShell } from "./chrome/mobile-shell-bar";
 import { fetchOversightSidebarData } from "./chrome/workspace-data-hooks";
-import { usePendingSend, WorkspaceIdentityProvider } from "./providers";
+import { useChatMemory } from "./chat-memory-provider";
+import {
+  useClearPendingReplies,
+  useClearUnsent,
+  WorkspaceIdentityProvider,
+} from "./providers";
 
 export {
   Check,
@@ -172,9 +177,9 @@ function LiveWorkspace({
   const [realtimeStatus, setStatus] =
     React.useState<RealtimeConnectionStatus>("connecting");
   const loop = React.useRef<RealtimeStreamLoopHandle | null>(null);
-  const { clearAllPending } = usePendingSend(workspaceId);
-  const clearPending = React.useRef(clearAllPending);
-  clearPending.current = clearAllPending;
+  const clearUnsent = useClearUnsent();
+  const clearPending = React.useRef(clearUnsent);
+  clearPending.current = clearUnsent;
 
   React.useEffect(() => {
     writeBrowserActiveWorkspaceCookie({ workspaceId });
@@ -202,6 +207,17 @@ function LiveWorkspace({
   });
 
   const viewerParticipantId = view.viewer.participantId;
+  const memory = useChatMemory();
+  const clearPendingReplies = useClearPendingReplies();
+  const clearReplies = React.useRef(clearPendingReplies);
+  clearReplies.current = clearPendingReplies;
+  React.useEffect(() => {
+    const entered = memory.enterWorkspace({
+      workspaceId,
+      participantId: viewerParticipantId,
+    });
+    if (entered === "new-person") clearReplies.current();
+  }, [memory, workspaceId, viewerParticipantId]);
   const oversightSidebarQuery = useQuery<InitialOversightSidebarData>({
     queryKey: ["oversight", workspaceId, "sidebar"],
     ...(initial.initialOversight !== undefined
@@ -336,7 +352,7 @@ function LiveWorkspace({
       await queryClient.cancelQueries();
       await fetch("/api/auth/logout", { method: "POST" });
     } finally {
-      clearAllPending();
+      clearUnsent();
       queryClient.removeQueries();
       window.location.assign("/login");
     }

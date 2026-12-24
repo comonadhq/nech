@@ -18,10 +18,15 @@ import {
   TriggerMenuList,
   TriggerMenuItem,
   TriggerMenuEmpty,
+  useSendKey,
 } from "@nech/ui";
 import * as React from "react";
+import { useIsTouchScreen } from "./feed/use-touch-screen";
+import { isLinePress, isSendPress, type SendKeyPress } from "../lib/send-key";
 import { useWorkspaceOrigins } from "./rich-message/use-workspace-origins";
 
+export const COMPOSER_INPUT_ID = "channel-message-input";
+const MAX_PREVIEWED_MEMBERS = 8;
 const EMPTY_CHANNEL_SLUGS: ReadonlySet<string> = new Set();
 const EMPTY_MENTION_ATOMS: readonly RichMentionAtom[] = [];
 
@@ -122,6 +127,18 @@ function collectComposerLinks(
   return results;
 }
 
+function pressOf(event: React.KeyboardEvent): SendKeyPress {
+  return {
+    key: event.key,
+    shiftKey: event.shiftKey,
+    altKey: event.altKey,
+    metaKey: event.metaKey,
+    ctrlKey: event.ctrlKey,
+    isComposing: event.nativeEvent.isComposing,
+    keyCode: event.keyCode,
+  };
+}
+
 export function MessageComposer({
   members,
   value,
@@ -131,6 +148,17 @@ export function MessageComposer({
   placeholder,
 }: ComposerProps) {
   const [query, setQuery] = React.useState("");
+  const [isMenuOpen, setIsMenuOpen] = React.useState(false);
+  const [sendKey] = useSendKey();
+  const isTouch = useIsTouchScreen();
+  const inputRef = React.useRef<HTMLTextAreaElement>(null);
+  const mounted = React.useRef({ value, onChange });
+  React.useLayoutEffect(() => {
+    const writtenBeforeHydration = inputRef.current?.value ?? "";
+    if (mounted.current.value === "" && writtenBeforeHydration !== "") {
+      mounted.current.onChange(writtenBeforeHydration);
+    }
+  }, []);
   const matches = members.filter((member) =>
     [member.handle, member.displayName].some((label) =>
       label.toLowerCase().includes(query.toLowerCase()),
@@ -158,25 +186,47 @@ export function MessageComposer({
   return (
     <>
       <TriggerMenu
-        triggers={[{ char: "@", insert: (item) => "@" + item.value + " " }]}
+        triggers={[
+          {
+            char: "@",
+            filter: false,
+            insert: (item) => "@" + item.value + " ",
+          },
+        ]}
         onQueryChange={setQuery}
+        onOpenChange={(isOpen) => {
+          setIsMenuOpen(isOpen);
+          if (!isOpen) setQuery("");
+        }}
         autoHighlight
       >
         <TriggerMenuInput
+          ref={inputRef}
           id={id}
-          rows={2}
+          rows={1}
+          autoResize
+          className="block max-h-[min(12rem,30dvh)] min-h-10 resize-none"
           placeholder={placeholder}
           disabled={disabled}
           value={value}
           onChange={(event) => onChange(event.currentTarget.value)}
+          onKeyDownCapture={(event) => {
+            const isLeftToField =
+              isMenuOpen &&
+              matches.length === 0 &&
+              isLinePress(pressOf(event), { sendKey, isTouch });
+            if (isLeftToField) event.stopPropagation();
+          }}
           onKeyDown={(event) => {
-            if (
-              event.key === "Enter" &&
-              (event.metaKey || event.ctrlKey) &&
-              !event.nativeEvent.isComposing
-            ) {
+            const isChoosing =
+              isMenuOpen &&
+              matches.length > 0 &&
+              !event.metaKey &&
+              !event.ctrlKey;
+            const isSend = isSendPress(pressOf(event), { sendKey, isTouch });
+            if (isSend && !isChoosing) {
               event.preventDefault();
-              event.currentTarget.form?.requestSubmit();
+              if (!event.repeat) event.currentTarget.form?.requestSubmit();
             }
           }}
         />
@@ -205,7 +255,7 @@ export function MessageComposer({
       </TriggerMenu>
       {preview.size > 0 ? (
         <div aria-label="Mention preview" className="flex flex-wrap gap-1">
-          {[...preview].map((member) => (
+          {[...preview].slice(0, MAX_PREVIEWED_MEMBERS).map((member) => (
             <Badge key={member.participantId} tone="accent">
               {member.kind === "agent" || member.kind === "service" ? (
                 <HarnessIcon
@@ -217,6 +267,11 @@ export function MessageComposer({
               @{member.handle}
             </Badge>
           ))}
+          {preview.size > MAX_PREVIEWED_MEMBERS ? (
+            <Badge tone="neutral">
+              {preview.size - MAX_PREVIEWED_MEMBERS} more
+            </Badge>
+          ) : null}
         </div>
       ) : null}
       {linkPreviews.length > 0 ? (

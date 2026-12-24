@@ -16,7 +16,9 @@ import {
   MenuSeparator,
   MenuTrigger,
   useColorScheme,
+  useSendKey,
   type ColorSchemeValue,
+  type SendKey,
 } from "@nech/ui";
 import { Check, LogOut } from "lucide-react";
 import type * as React from "react";
@@ -32,6 +34,14 @@ const COLOR_SCHEMES: readonly {
   { value: "dark", label: "Dark" },
 ];
 
+const SEND_KEYS: readonly {
+  readonly value: SendKey;
+  readonly label: string;
+}[] = [
+  { value: "enter", label: "Enter" },
+  { value: "mod-enter", label: "Cmd or Ctrl + Enter" },
+];
+
 export function AccountMenu({
   viewer,
   signingOut,
@@ -44,6 +54,7 @@ export function AccountMenu({
   readonly variant: "sidebar" | "rail";
 }): React.JSX.Element {
   const [scheme, setScheme] = useColorScheme();
+  const [sendKey, setSendKey] = useSendKey();
   return (
     <Menu>
       <MenuTrigger
@@ -82,6 +93,26 @@ export function AccountMenu({
             }}
           >
             {COLOR_SCHEMES.map(({ value, label }) => (
+              <MenuRadioItem key={value} value={value}>
+                {label}
+                <MenuItemIndicator>
+                  <Check className="h-4 w-4" aria-hidden="true" />
+                </MenuItemIndicator>
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
+        </MenuGroup>
+        <MenuSeparator />
+        <MenuGroup>
+          <MenuGroupLabel>Send a Message with</MenuGroupLabel>
+          <MenuRadioGroup
+            value={sendKey}
+            onValueChange={(next) => {
+              const chosen = SEND_KEYS.find(({ value }) => value === next);
+              if (chosen !== undefined) setSendKey(chosen.value);
+            }}
+          >
+            {SEND_KEYS.map(({ value, label }) => (
               <MenuRadioItem key={value} value={value}>
                 {label}
                 <MenuItemIndicator>

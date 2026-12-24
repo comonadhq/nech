@@ -44,6 +44,7 @@ export interface MessageCardProps {
   readonly inThreadView?: boolean | undefined;
   readonly grouped?: boolean | undefined;
   readonly timeContext?: ClientTimeContext | undefined;
+  readonly unreadReplyCount?: number | undefined;
   readonly onOpenThread?: ((rootMessageId: string) => void) | undefined;
   readonly onOpenRevisions: (messageId: string) => void;
   readonly onMutated: () => Promise<void>;
@@ -58,6 +59,7 @@ export function MessageCard({
   inThreadView = false,
   grouped = false,
   timeContext = DEFAULT_CLIENT_TIME_CONTEXT,
+  unreadReplyCount = 0,
   onOpenThread,
   onOpenRevisions,
   onMutated,
@@ -343,6 +345,7 @@ export function MessageCard({
             replyCount={message.replyCount}
             threadRootMessageId={message.threadRootMessageId}
             threadTargetId={threadTargetId}
+            unreadCount={unreadReplyCount}
             onOpenThread={onOpenThread}
           />
 

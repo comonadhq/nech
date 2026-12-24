@@ -329,7 +329,16 @@ describe("WorkspaceMenu, QuickSwitcher Workspaces, forms, and rename BFF route",
     expect(providersSource).not.toContain(
       "getPending: (workspaceSlug: string)",
     );
-    expect(providersSource).toContain("usePendingSend(workspaceId: string)");
+    expect(providersSource).toContain(
+      "const key = `thread:${workspaceId}:${conversationId}:${threadRootMessageId}`;",
+    );
+    const memorySource = readFileSync(
+      join(root, "..", "lib", "chat-memory.ts"),
+      "utf8",
+    );
+    expect(memorySource).toContain(
+      "return `${scope.workspaceId}:${scope.participantId}:${scope.conversationId}`;",
+    );
   });
 
   test("F2 regression: /shell route and workspace BFF clients enforce x-nech-expected-workspace-id", async () => {
