@@ -15,7 +15,7 @@ export function ClosedContents({
         On this page
         <ChevronDown
           aria-hidden="true"
-          className="size-5 text-ink-muted group-aria-expanded:rotate-180"
+          className="size-5 text-ink-muted group-aria-expanded:rotate-180 forced-colors:text-inherit"
         />
       </CollapsibleTrigger>
       <CollapsiblePanel className="mt-0 pb-3">
