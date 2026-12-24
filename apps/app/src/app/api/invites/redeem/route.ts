@@ -103,12 +103,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         { status: redeemed.status, headers: INVITE_RESPONSE_HEADERS },
       );
 
-  if (
+  const isInviteFinished =
     redeemed.ok ||
     redeemed.status === 404 ||
     redeemed.status === 409 ||
-    redeemed.status === 403
-  ) {
+    redeemed.status === 403;
+  if (isInviteFinished && cookieToken === rawToken) {
     response.cookies.set(
       PENDING_INVITE_COOKIE_NAME,
       "",

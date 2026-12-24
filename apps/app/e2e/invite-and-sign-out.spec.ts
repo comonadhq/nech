@@ -114,6 +114,10 @@ test("[control:invite-shown] Join joins the Workspace that the page shows, also 
     await expect(
       boardTab.getByRole("heading", { name: "Join Other" }),
     ).toBeVisible();
+    const linkTab = await context.newPage();
+    await linkTab.goto(boardInvite);
+    await linkTab.getByRole("button", { name: "Join workspace" }).click();
+    await expect(linkTab).toHaveURL(`${webOrigin}/w/${board.slug}`);
     await boardTab.getByRole("button", { name: "Join workspace" }).click();
     await expect(boardTab).toHaveURL(`${webOrigin}/w/${otherSlug}`);
   } finally {
