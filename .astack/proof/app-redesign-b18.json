@@ -12,6 +12,10 @@
       "obligation": "SETUP-SPOOF-01"
     },
     {
+      "path": ".astack/proof/app-redesign-b18.json",
+      "obligation": "SETUP-SPOOF-01"
+    },
+    {
       "path": ".astack/proof/deploy-smoke-docs-address.json",
       "obligation": "SETUP-SPOOF-01"
     },
@@ -607,9 +611,9 @@
     },
     {
       "file": "formal/AiSetup.tla",
-      "action": "Recorded",
-      "original": "[] code = \"issued\" -> \"allowed\"",
-      "replacement": "[] code = \"issued\" -> \"signed_in\"",
+      "action": "Poll",
+      "original": "  /\\ shown' = Recorded",
+      "replacement": "  /\\ shown' = IF code = \"issued\" THEN \"signed_in\" ELSE Recorded",
       "defect": "N03: A step that shows before its stored row",
       "expect": {
         "kind": "invariant",
