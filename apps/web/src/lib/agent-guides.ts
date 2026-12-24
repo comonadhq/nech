@@ -34,10 +34,9 @@ export interface AgentGuideTroubleshootingItem {
   readonly resolution: string;
 }
 
-export interface AgentGuideSummary {
+export interface AgentGuide {
   readonly slug: AgentPresetSlug;
   readonly displayName: string;
-  readonly shortLabel: string;
   readonly category: AgentPresetCategory;
   readonly categoryLabel: string;
   readonly summary: string;
@@ -45,9 +44,6 @@ export interface AgentGuideSummary {
   readonly supportedTransports: readonly AgentPresetTransport[];
   readonly defaultAuthKind: AgentPresetAuthKind;
   readonly href: string;
-}
-
-export interface AgentGuide extends AgentGuideSummary {
   readonly recommendedScopes: readonly ParticipantScopeDto[];
   readonly signInLabel: string;
   readonly authOverview: string;
@@ -62,7 +58,6 @@ export interface AgentGuide extends AgentGuideSummary {
 }
 
 export type AgentGuideCatalog = readonly AgentGuide[];
-export type AgentGuideSummaries = readonly AgentGuideSummary[];
 
 export type SelfMadeRecipeTransport =
   "rest" | "mcp" | "webhook" | "a2a" | "cli";
@@ -1247,7 +1242,6 @@ function buildAgentGuide(slug: AgentPresetSlug): AgentGuide {
   return {
     slug: preset.slug,
     displayName: preset.displayName,
-    shortLabel: preset.shortLabel,
     category: preset.category,
     categoryLabel: formatCategoryLabel(preset.category),
     summary: preset.summary,
@@ -1291,21 +1285,8 @@ export const AGENT_GUIDE_CATALOG: AgentGuideCatalog = AGENT_PRESET_SLUGS.map(
 
 export function listAgentGuides(
   category: AgentGuideFilterInput,
-): AgentGuideSummaries {
-  const filtered =
-    category === "all"
-      ? AGENT_GUIDE_CATALOG
-      : AGENT_GUIDE_CATALOG.filter((guide) => guide.category === category);
-  return filtered.map((guide) => ({
-    slug: guide.slug,
-    displayName: guide.displayName,
-    shortLabel: guide.shortLabel,
-    category: guide.category,
-    categoryLabel: guide.categoryLabel,
-    summary: guide.summary,
-    defaultTransport: guide.defaultTransport,
-    supportedTransports: guide.supportedTransports,
-    defaultAuthKind: guide.defaultAuthKind,
-    href: guide.href,
-  }));
+): AgentGuideCatalog {
+  return category === "all"
+    ? AGENT_GUIDE_CATALOG
+    : AGENT_GUIDE_CATALOG.filter((guide) => guide.category === category);
 }
