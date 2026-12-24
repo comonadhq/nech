@@ -175,6 +175,8 @@ export function buildOpenApiDocument(
     "/connect/{token}": {
       get: {
         operationId: "connect.instructions",
+        description:
+          "Read an Invitation as a web page, a text guide or a JSON manifest, as the Accept header asks",
         parameters: tokenParameters,
         security: [],
         responses: {
@@ -200,6 +202,8 @@ export function buildOpenApiDocument(
     "/v1/connect/{token}/manifest": {
       get: {
         operationId: manifestContract.name,
+        description:
+          "Read the JSON manifest of an Invitation, with its scopes, end date and endpoints",
         parameters: tokenParameters,
         security: [],
         responses: {
@@ -211,6 +215,8 @@ export function buildOpenApiDocument(
     "/v1/connect/{token}/redeem": {
       post: {
         operationId: redeemContract.name,
+        description:
+          "Redeem an Invitation and get the access token of the new contact one time",
         parameters: tokenParameters,
         security: [],
         requestBody: {

@@ -81,10 +81,6 @@ export function routeAccess(route: ApiRoute): string {
   );
 }
 
-const INTERNAL_NAME = /^\w+$/;
-
 export function routeDescription(route: ApiRoute): string {
-  return textsAt(operationAt(route), "description")
-    .filter((text) => !INTERNAL_NAME.test(text))
-    .join(" ");
+  return textsAt(operationAt(route), "description").join(" ");
 }

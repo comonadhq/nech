@@ -372,19 +372,17 @@ describe("[control:docs-brand-reference] a reference page before any script runs
     );
   });
 
-  test("no tool, route or command has an internal name as its description", () => {
-    const summaries = PUBLIC_PATHS.flatMap((path) =>
+  test("each tool, route and command says what it does in more than one word", () => {
+    const entries = PUBLIC_PATHS.flatMap((path) =>
       publicDocument(path).blocks.flatMap((block) =>
-        block.kind === "reference"
-          ? block.entries.map(({ name, summary }) => `${name}: ${summary}`)
-          : [],
+        block.kind === "reference" ? block.entries : [],
       ),
     );
-    expect(summaries).toContain(
-      "audit.list: List workspace audit events in reverse time order",
-    );
+    expect(entries.length).toBeGreaterThan(400);
     expect(
-      summaries.filter((summary) => /[:.] [A-Z][A-Za-z]+$/.test(summary)),
+      entries
+        .filter(({ summary }) => !/^[A-Z]\S* \S/.test(summary))
+        .map(({ name, summary }) => `${name}: ${summary}`),
     ).toEqual([]);
   });
 
