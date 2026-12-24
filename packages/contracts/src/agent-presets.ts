@@ -87,6 +87,8 @@ export const DEFAULT_AGENT_COLLABORATION_SCOPES: readonly [
   "messages:send",
   "artefacts:read",
   "artefacts:write",
+  "handoffs:read",
+  "handoffs:write",
   "knowledge:read",
   "knowledge:write",
   "memory:read",
