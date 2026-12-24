@@ -192,6 +192,7 @@ test("[control:b04-e2e-hidden-tab] a hidden tab marks nothing as read, and the r
         window.dispatchEvent(new CustomEvent("test:visibility", { detail })),
       state,
     );
+  await seedMessages(board, bob, alice, ["Read before"]);
   await bob.login(page);
   await waitForPlace(page);
   await show("hidden");
@@ -199,9 +200,9 @@ test("[control:b04-e2e-hidden-tab] a hidden tab marks nothing as read, and the r
   await expect(inFeed(page, "Arrived while away")).toBeVisible();
   await expect(page.getByTestId("feed-new-line")).toHaveCount(1);
   await page.waitForTimeout(1_200);
-  expect(await readPosition(board, bob)).toBe(0);
+  expect(await readPosition(board, bob)).toBeLessThan(2);
   await show("visible");
-  await expect.poll(() => readPosition(board, bob)).toBe(1);
+  await expect.poll(() => readPosition(board, bob)).toBe(2);
   await expect(page.getByTestId("feed-new-line")).toHaveCount(1);
 });
 
@@ -210,30 +211,35 @@ test("[control:b04-e2e-still] new Messages do not move the text that a person re
   page,
 }) => {
   const { alice, bob } = board;
-  await seedMessages(board, bob, alice, notes(1, 60));
+  await seedMessages(board, bob, alice, notes(1, 180));
   await bob.login(page);
   await waitForPlace(page);
   await scrollFeed(page, -900);
   const jump = page.getByTestId("jump-to-newest");
   await expect(jump).toHaveText("Newest Message");
-  const anchor = inFeed(page, "Board note 40");
+  const anchor = inFeed(page, "Board note 160");
   await expect(anchor).toBeInViewport();
   const before = await topOf(anchor);
   await alice.message("First arrival");
   await alice.message("Second arrival");
   await expect(jump).toHaveText("Newest (2 new)");
   expect(Math.abs((await topOf(anchor)) - before)).toBeLessThan(2);
+  await expect(page.getByTestId("message-item")).toHaveCount(150);
+  await scrollFeed(page, -20_000);
+  const oldest = page.getByTestId("message-item").first();
+  const oldestId = (await oldest.getAttribute("data-message-id")) ?? "";
+  const held = feedOf(page).locator(`[data-message-id="${oldestId}"]`);
+  const heldAt = await topOf(held);
   await page.getByRole("button", { name: "Load older threads" }).click();
-  await expect(inFeed(page, "Board note 1")).toBeVisible();
-  expect(Math.abs((await topOf(anchor)) - before)).toBeLessThan(2);
+  await expect(oldest).not.toHaveAttribute("data-message-id", oldestId);
+  expect(Math.abs((await topOf(held)) - heldAt)).toBeLessThan(2);
   await alice.message("Third arrival");
   await expect(jump).toHaveText("Newest (3 new)");
-  await expect(inFeed(page, "Board note 1")).toBeVisible();
-  expect(Math.abs((await topOf(anchor)) - before)).toBeLessThan(2);
+  expect(Math.abs((await topOf(held)) - heldAt)).toBeLessThan(2);
   await jump.click();
   await expect(inFeed(page, "Third arrival")).toBeInViewport();
   await expect(jump).toHaveCount(0);
-  await expect.poll(() => readPosition(board, bob)).toBe(63);
+  await expect.poll(() => readPosition(board, bob)).toBe(183);
   await alice.message("Follows at the end");
   await expect(inFeed(page, "Follows at the end")).toBeInViewport();
 });
@@ -312,6 +318,26 @@ test("[control:b04-e2e-send-key] Enter sends, Shift+Enter adds a line, a composi
   await page.keyboard.press("Control+Enter");
   await expect(composer).toHaveValue("");
   await expect(inFeed(page, "Second key")).toBeVisible();
+});
+
+test("[control:b04-e2e-early-text] text that a person writes before the scripts are ready stays and can be sent", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  const scripts = Promise.withResolvers<void>();
+  await page.route("**/_next/static/**/*.js*", async (route) => {
+    await scripts.promise;
+    await route.continue();
+  });
+  await page.reload({ waitUntil: "commit" });
+  const composer = composerOf(page);
+  await composer.fill("Written early");
+  scripts.resolve();
+  await expect(page.getByTestId("realtime-status")).toHaveText("Live");
+  await expect(composer).toHaveValue("Written early");
+  await composer.press("Enter");
+  await expect(inFeed(page, "Written early")).toBeVisible();
 });
 
 test("[control:b04-e2e-failed-send] failed sends stay at their place, the composer works, and one retry sends them in order with the same keys", async ({

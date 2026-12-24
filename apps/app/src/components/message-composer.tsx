@@ -137,6 +137,14 @@ export function MessageComposer({
   const [isMenuOpen, setIsMenuOpen] = React.useState(false);
   const [sendKey] = useSendKey();
   const isTouch = useIsTouchScreen();
+  const inputRef = React.useRef<HTMLTextAreaElement>(null);
+  const mounted = React.useRef({ value, onChange });
+  React.useLayoutEffect(() => {
+    const writtenBeforeHydration = inputRef.current?.value ?? "";
+    if (mounted.current.value === "" && writtenBeforeHydration !== "") {
+      mounted.current.onChange(writtenBeforeHydration);
+    }
+  }, []);
   const matches = members.filter((member) =>
     [member.handle, member.displayName].some((label) =>
       label.toLowerCase().includes(query.toLowerCase()),
@@ -170,6 +178,7 @@ export function MessageComposer({
         autoHighlight
       >
         <TriggerMenuInput
+          ref={inputRef}
           id={id}
           rows={1}
           autoResize
