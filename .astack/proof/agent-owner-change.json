@@ -1,7 +1,7 @@
 {
   "version": 1,
   "change": "agent-owner-change",
-  "base": "e9d00856e16b8ffb18f4e3b696b2757cd823dde2",
+  "base": "046b83ccfa700cf93540025ef1f7ceb0a723bf1d",
   "scope": [
     {
       "path": ".astack/agent-owner-change-links.json",
