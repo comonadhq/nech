@@ -39,7 +39,7 @@ describe("agent report reader", () => {
       });
     }
     expect(summarize("**[DONE]** shipped").tag).toBe("DONE");
-    expect(summarize("> [CI] green").tag).toBe("CI");
+    expect(summarize("> [DONE] old text\n\nNot done").tag).toBeNull();
     expect(summarize("- [CI] green").tag).toBe("CI");
     expect(summarize("| [CI] green | b |\n|---|---|\n| 1 | 2 |").tag).toBe(
       "CI",

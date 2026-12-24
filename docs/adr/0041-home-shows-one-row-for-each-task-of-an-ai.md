@@ -16,7 +16,7 @@ The access rule of `public.messages` runs for each row. On a busy computer it co
 ### D1. An Agent Report is a Thread that an AI started with a report tag
 
 Nech stores no new record. The parser in `packages/contracts` finds the tag, on the server and in the app.
-SQL only removes text that cannot have a tag. The tag must be the first text of the Message, also in bold text or in a list.
+SQL only removes text that cannot have a tag. The tag must be the first text of the Message, also in bold text or in a list. A tag inside a quote does not count, because a person quotes a report to answer it.
 An AI is an agent, a service or an External Contact. An External Contact has the mark Guest.
 
 ### D2. One door gives rows, counts and pages to people

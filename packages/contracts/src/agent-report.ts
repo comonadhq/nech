@@ -104,11 +104,6 @@ function findBlockTag(blocks: readonly RichBlock[]): WorkflowStatusTag | null {
         if (tag !== null) return tag;
         break;
       }
-      case "quote": {
-        const tag = findBlockTag(block.blocks);
-        if (tag !== null) return tag;
-        break;
-      }
       case "list": {
         const tag = firstTag(block.items.map(findBlockTag));
         if (tag !== null) return tag;
@@ -121,6 +116,7 @@ function findBlockTag(blocks: readonly RichBlock[]): WorkflowStatusTag | null {
         if (tag !== null) return tag;
         break;
       }
+      case "quote":
       case "code_block":
       case "rule":
         break;
