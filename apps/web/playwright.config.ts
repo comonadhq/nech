@@ -5,6 +5,8 @@ const ONLY_THIS_MACHINE = {
   bypass: "127.0.0.1,localhost",
 };
 
+const PAGE_WALK = /page-walk\.spec\.ts/;
+
 export default defineConfig({
   testDir: "./e2e",
   retries: 0,
@@ -17,10 +19,12 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
+      testIgnore: PAGE_WALK,
       use: { ...devices["Desktop Chrome"] },
     },
     {
       name: "mobile-390",
+      testIgnore: PAGE_WALK,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 390, height: 844 },
@@ -29,8 +33,13 @@ export default defineConfig({
       },
     },
     {
+      name: "walk",
+      testMatch: PAGE_WALK,
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
       name: "webkit",
-      testMatch: /page-(actions|formats|frame)\.spec\.ts/,
+      testMatch: /page-(actions|formats|frame|walk)\.spec\.ts/,
       use: { ...devices["Desktop Safari"] },
     },
   ],

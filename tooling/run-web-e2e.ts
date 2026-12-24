@@ -313,7 +313,7 @@ export function planE2eRun(args: readonly string[]): E2ePlan {
         websiteTestArgs: [
           ...(part === "website-1"
             ? ["--project=chromium", "--project=mobile-390"]
-            : ["--project=webkit"]),
+            : ["--project=walk", "--project=webkit"]),
           ...testArgs,
         ],
       };
