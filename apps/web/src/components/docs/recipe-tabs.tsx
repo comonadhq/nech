@@ -8,7 +8,7 @@ import {
   type SelfMadeRecipeGroup,
 } from "../../lib/agent-guides";
 import { CopyCode } from "./copy-code";
-import { GuideText } from "./guide-text";
+import { RecipeIntro } from "./recipe-intro";
 
 function RecipePanel({
   group,
@@ -21,18 +21,7 @@ function RecipePanel({
 }) {
   return (
     <TabsPanel value={group.id} keepMounted className="mt-6">
-      <h3>{group.title}</h3>
-      <p className="mt-1">
-        <GuideText text={group.summary} />
-      </p>
-      <ul className="docs-handle mb-3 space-y-1">
-        {group.endpointSummary.split(" · ").map((endpoint) => (
-          <li key={endpoint}>{endpoint}</li>
-        ))}
-      </ul>
-      <p className="text-ink-muted">
-        <GuideText text={group.authNote} />
-      </p>
+      <RecipeIntro {...group} />
       <Tabs
         defaultValue="typescript"
         onValueChange={onTabChange}

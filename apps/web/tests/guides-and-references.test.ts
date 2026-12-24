@@ -27,7 +27,11 @@ import { publicDocument } from "../src/content/registry";
 import { publicPage } from "../src/lib/public-page/page";
 import { pageEntries } from "../src/lib/public-page/page-entry";
 import { documentMarkdown } from "../src/lib/public-page/page-markdown";
-import { AGENT_GUIDES_BY_SLUG } from "../src/lib/agent-guides";
+import {
+  AGENT_GUIDES_BY_SLUG,
+  recipeSamples,
+  SELF_MADE_RECIPE_GROUPS,
+} from "../src/lib/agent-guides";
 import { REFERENCE } from "../src/lib/reference.generated";
 import { pageText } from "./page-text";
 import { serverHtml } from "./server-html";
@@ -268,6 +272,22 @@ describe("[control:docs-brand-reference] a reference page before any script runs
       inputSchema,
     );
   });
+});
+
+test("the guide for an own agent shows its first group of recipes before any script runs", async () => {
+  const [group] = SELF_MADE_RECIPE_GROUPS;
+  if (group === undefined) throw new Error("Add a group of recipes");
+  const shown = plainWords(
+    pageText(await htmlWithoutScripts("/docs/agents/custom")),
+  );
+  const texts = [
+    group.title,
+    group.summary,
+    ...group.endpointSummary.split(" · "),
+    group.authNote,
+    ...recipeSamples(group).map(({ code }) => code),
+  ].map(plainWords);
+  expect(texts.filter((text) => !shown.includes(text))).toEqual([]);
 });
 
 describe("[control:docs-brand-reference] the API index and its group pages", () => {

@@ -3,7 +3,7 @@
 import type { CopyCodeProps } from "./copy-code";
 import { onFirstUse } from "./first-use";
 
-function StillCode({ label, language, code }: CopyCodeProps) {
+export function StillCode({ label, language, code }: CopyCodeProps) {
   return (
     <div className="marketing-bakelite docs-code my-4 overflow-hidden rounded-2xl">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-edge bg-surface-subtle px-4 py-2">

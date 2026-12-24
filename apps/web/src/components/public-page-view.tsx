@@ -4,6 +4,7 @@ import type {
   ReferenceEntry,
 } from "../content/public-document";
 import { NOTES_AUTHOR } from "../content/updates";
+import { recipeSamples, SELF_MADE_RECIPE_GROUPS } from "../lib/agent-guides";
 import { longDate, pageDate } from "../lib/public-page/dates";
 import { sourceId } from "../lib/public-page/ids";
 import {
@@ -25,7 +26,8 @@ import {
 } from "../lib/public-page/read";
 import { schemaNote } from "../lib/public-page/reference";
 import { AGENT_CORDS, AgentTile } from "./docs/agent-tile";
-import { DocsCode } from "./docs/docs-code";
+import { DocsCode, StillCode } from "./docs/docs-code";
+import { RecipeIntro } from "./docs/recipe-intro";
 import { ReferenceDirectory } from "./docs/reference-directory";
 import {
   REFERENCE_ITEM_CLASS,
@@ -225,6 +227,18 @@ function Reference({
   );
 }
 
+function FirstRecipes() {
+  const [group] = SELF_MADE_RECIPE_GROUPS;
+  return group === undefined ? null : (
+    <>
+      <RecipeIntro {...group} />
+      {recipeSamples(group).map(({ tab, ...sample }) => (
+        <StillCode key={tab} {...sample} />
+      ))}
+    </>
+  );
+}
+
 function PartView({ part }: { readonly part: Part }): ReactNode {
   switch (part.kind) {
     case "prose":
@@ -264,7 +278,11 @@ function PartView({ part }: { readonly part: Part }): ReactNode {
     case "steps":
       return <Steps {...part} />;
     case "recipes":
-      return <RecipePanels />;
+      return (
+        <RecipePanels>
+          <FirstRecipes />
+        </RecipePanels>
+      );
     case "sources":
       return <Sources sources={part.sources} />;
     case "reference":
