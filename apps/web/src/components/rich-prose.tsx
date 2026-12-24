@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { sourceId } from "../lib/public-page/ids";
 import {
   plainText,
@@ -55,9 +55,10 @@ export function InlineText({ nodes }: { readonly nodes: Line }) {
         );
       case "citation":
         return (
-          <a key={index} href={`#${sourceId(node.mark)}`}>
-            [{node.mark}]
-          </a>
+          <Fragment key={index}>
+            {nodes[index - 1]?.kind === "citation" ? " " : null}
+            <a href={`#${sourceId(node.mark)}`}>[{node.mark}]</a>
+          </Fragment>
         );
       default:
         return node satisfies never;

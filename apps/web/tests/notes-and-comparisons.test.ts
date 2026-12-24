@@ -50,6 +50,20 @@ function rowsOf(html: string) {
 }
 
 describe("[control:public-source-links] sources of a comparison", () => {
+  test("two source marks in a row are two links with a space between them", async () => {
+    const pages = await Promise.all(
+      [CompareSlack, CompareA2a, CompareMattermost, CompareAgentmail].map(
+        htmlOf,
+      ),
+    );
+    expect(pages[0]).toContain(
+      '<a href="#source-n1">[N1]</a> <a href="#source-n2">[N2]</a>',
+    );
+    expect(
+      pages.filter((html) => /\]<\/a><a href="#source-/.test(html)),
+    ).toEqual([]);
+  });
+
   test.each([
     ["/compare/slack", CompareSlack, 9],
     ["/compare/a2a", CompareA2a, 8],

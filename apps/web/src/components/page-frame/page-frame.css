@@ -248,6 +248,10 @@
     padding-left: 0;
   }
 
+  .page-body a[href^="#source-"] {
+    padding-block: 0.25rem;
+  }
+
   .page-body [id^="source-"]:target {
     background: var(--nech-color-surface-subtle);
   }
