@@ -28657,7 +28657,7 @@ export const REFERENCE = {
       "/v1/oauth/approve": {
         "post": {
           "operationId": "oauth.approve",
-          "description": "Approve an MCP OAuth 2.1 authorization request as an active human participant for an owned agent MCP Connection or as a Workspace admin",
+          "description": "Approve an MCP OAuth 2.1 authorization request as the Agent Owner of the agent, or as a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []

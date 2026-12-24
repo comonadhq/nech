@@ -1,6 +1,6 @@
 begin;
 
-select plan(1106);
+select plan(1108);
 
 select is(
   (
@@ -2870,6 +2870,50 @@ select is(
   'issue_oauth_authorization_code_in_tx rejects non-mcp webhook connection'
 );
 
+reset role;
+update public.participants
+   set owner_participant_id = null
+ where workspace_id = '10000000-0000-4000-8000-000000000001'
+   and id = '20000000-0000-4000-8000-000000000002';
+set local role nech_tenant;
+select is(
+  (select outcome from private.issue_oauth_authorization_code_in_tx(
+    repeat('c', 64),
+    current_setting('pgtap.b10_client_id')::uuid,
+    '40000000-0000-4000-8000-000000000001'::uuid,
+    'http://127.0.0.1:8787/callback',
+    'http://127.0.0.1:3701/mcp',
+    repeat('A', 43),
+    array['messages:read']
+  )),
+  'forbidden',
+  '[control:consent-no-owner-sql] issue_oauth_authorization_code_in_tx rejects an admin on an agent with no Agent Owner'
+);
+reset role;
+update public.participants
+   set owner_participant_id = '20000000-0000-4000-8000-000000000006'
+ where workspace_id = '10000000-0000-4000-8000-000000000001'
+   and id = '20000000-0000-4000-8000-000000000002';
+set local role nech_tenant;
+select is(
+  (select outcome from private.issue_oauth_authorization_code_in_tx(
+    repeat('c', 64),
+    current_setting('pgtap.b10_client_id')::uuid,
+    '40000000-0000-4000-8000-000000000001'::uuid,
+    'http://127.0.0.1:8787/callback',
+    'http://127.0.0.1:3701/mcp',
+    repeat('A', 43),
+    array['messages:read']
+  )),
+  'forbidden',
+  '[control:consent-foreign-owner-sql] issue_oauth_authorization_code_in_tx rejects an admin on an agent with a different Agent Owner'
+);
+reset role;
+update public.participants
+   set owner_participant_id = '20000000-0000-4000-8000-000000000001'
+ where workspace_id = '10000000-0000-4000-8000-000000000001'
+   and id = '20000000-0000-4000-8000-000000000002';
+set local role nech_tenant;
 select is(
   (select outcome from private.issue_oauth_authorization_code_in_tx(
     repeat('c', 64),
@@ -2881,7 +2925,7 @@ select is(
     array['messages:read']
   )),
   'ok',
-  'issue_oauth_authorization_code_in_tx succeeds for admin on active mcp connection'
+  '[control:consent-own-agent-sql] issue_oauth_authorization_code_in_tx succeeds for an admin who is the Agent Owner'
 );
 
 select is(

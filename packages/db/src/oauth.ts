@@ -1097,7 +1097,7 @@ export async function issueOAuthAuthorizationCodeInTx(
         error: {
           _tag: "Forbidden",
           reason:
-            "workspace admin or agent owner authority required for MCP OAuth",
+            "Only the owner of an AI can allow a client on it. If this AI has no owner, an owner or admin of the Workspace can set one. Only an owner or admin of the Workspace can allow a client on a service.",
         },
       };
     case "invalid_input":

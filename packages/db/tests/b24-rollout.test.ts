@@ -28,16 +28,17 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(33);
-    const addMetadata = files.at(-9);
-    const validateMetadata = files.at(-8);
-    const addCimd = files.at(-7);
-    const validateCimd = files.at(-6);
-    const addWorkspaceIdentity = files.at(-5);
-    const addSenderHarness = files.at(-4);
-    const validateSenderHarness = files.at(-3);
-    const addChatExperience = files.at(-2);
-    const addClientApprovals = files.at(-1);
+    expect(files).toHaveLength(34);
+    const addMetadata = files.at(-10);
+    const validateMetadata = files.at(-9);
+    const addCimd = files.at(-8);
+    const validateCimd = files.at(-7);
+    const addWorkspaceIdentity = files.at(-6);
+    const addSenderHarness = files.at(-5);
+    const validateSenderHarness = files.at(-4);
+    const addChatExperience = files.at(-3);
+    const addClientApprovals = files.at(-2);
+    const restrictConsent = files.at(-1);
     if (
       addMetadata !== "20261226000100_mcp_connection_metadata.sql" ||
       validateMetadata !==
@@ -50,12 +51,13 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
         "20261229000200_message_sender_harness_validate.sql" ||
       addChatExperience !==
         "20261230000100_chat_experience_and_connection_provider.sql" ||
-      addClientApprovals !== "20261231000100_client_approvals.sql"
+      addClientApprovals !== "20261231000100_client_approvals.sql" ||
+      restrictConsent !== "20270101000100_agent_owner_consent.sql"
     )
       throw new Error(
-        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), and client approvals (33) migrations",
+        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), and Agent Owner consent (34) migrations",
       );
-    for (const file of files.slice(0, -9)) await apply(file);
+    for (const file of files.slice(0, -10)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();
     const creatorUserId = crypto.randomUUID();
@@ -144,6 +146,7 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
     );
     await apply(addChatExperience);
     await apply(addClientApprovals);
+    await apply(restrictConsent);
     expect([
       ...(await db`select id,created_slug,created_name from public.workspaces where id=${workspaceId}`),
     ]).toEqual([

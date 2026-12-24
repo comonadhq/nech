@@ -2420,7 +2420,7 @@ export function createAppRouter() {
           access: "human",
           rest: { method: "POST", path: "/v1/oauth/approve", status: 201 },
           description:
-            "Approve an MCP OAuth 2.1 authorization request as an active human participant for an owned agent MCP Connection or as a Workspace admin",
+            "Approve an MCP OAuth 2.1 authorization request as the Agent Owner of the agent, or as a Workspace owner or admin for a service",
           secretResponse: true,
           contract: {
             inputJsonSchema: approveOAuthContract.inputJsonSchema,
