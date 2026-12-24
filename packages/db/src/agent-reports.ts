@@ -39,7 +39,8 @@ import {
 
 export const MAX_CHECKED_ROOTS = 1_500;
 const MAX_CHECKED_MENTIONS = 200;
-const MAX_CHECKED_REPLIES = 100;
+const MAX_CHECKED_REPLIES_PER_ROOT = 100;
+export const MAX_CHECKED_REPLIES = 3_000;
 const TAG_TEXT_PATTERN = `\\[(${WORKFLOW_STATUS_TAGS.join("|")})\\]`;
 const RAW_MENTION_TEXT = "nech:p:";
 
@@ -429,6 +430,7 @@ async function loadRepliesWithTagTextInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   newestReplies: readonly StoredMessage[],
+  repliesPerRoot: number,
   matchesPerRoot: number,
 ): Promise<StorageResult<readonly StoredMessage[]>> {
   if (newestReplies.length === 0) return { ok: true, value: [] };
@@ -451,7 +453,7 @@ async function loadRepliesWithTagTextInTx(
             and m.sequence < newest.sequence
             and m.deleted_at is null
           order by m.sequence desc
-          limit ${MAX_CHECKED_REPLIES}
+          limit ${repliesPerRoot}
         ) recent
         where recent.blocks::text ~ ${TAG_TEXT_PATTERN}
         limit ${matchesPerRoot}
@@ -591,11 +593,16 @@ export async function listAgentReportFactsInTx(
   let unresolved = newestReplies.value.filter(
     (reply) => !hasTag(replySummaries.value.get(reply.messageId)),
   );
-  for (const matchesPerRoot of [1, MAX_CHECKED_REPLIES]) {
+  const repliesPerRoot = Math.min(
+    MAX_CHECKED_REPLIES_PER_ROOT,
+    Math.ceil(MAX_CHECKED_REPLIES / Math.max(1, unresolved.length)),
+  );
+  for (const matchesPerRoot of [1, repliesPerRoot]) {
     const tagged = await loadRepliesWithTagTextInTx(
       tx,
       principal,
       unresolved,
+      repliesPerRoot,
       matchesPerRoot,
     );
     if (!tagged.ok) return tagged;

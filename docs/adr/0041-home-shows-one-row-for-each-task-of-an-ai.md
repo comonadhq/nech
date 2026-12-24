@@ -27,7 +27,8 @@ The cursor keeps the clock of the first page, so time alone does not change the 
 
 ### D3. The read touches few Messages, and says when it stopped
 
-It reads the first Message of each Thread and the newest reply. It looks for an older tag only when the newest reply has none, in the newest 100 replies.
+It reads the first Message of each Thread and the newest reply. It looks for an older tag only when the newest reply has none.
+That search checks at most 100 replies for each Thread and about 3,000 in all. Without a tag there, the stage is the tag of the first Message.
 One read checks at most 1,500 first Messages. A busy Conversation gets the part of this budget that quiet ones do not use.
 When older Messages stay unread, the response says so and Home shows it.
 

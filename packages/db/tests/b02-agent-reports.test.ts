@@ -258,4 +258,28 @@ describe("agent report facts", () => {
     expect(full.hasOlderReports).toBe(true);
     expect(full.byTitle.has("Bob task")).toBe(true);
   }, 30_000);
+
+  test("[control:b02-report-reply-budget] many Threads with long talk and no later tag still give their first tag in time", async () => {
+    const talk = randomUUID();
+    await admin`insert into public.conversations (id, workspace_id, kind) values (${talk}, ${ws}, 'private_channel')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence)
+      values (${ws}, ${talk}, ${alice}, 'member', 'authorised', 0), (${ws}, ${talk}, ${aliceAi}, 'member', 'authorised', 0)`;
+    await admin.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
+      select gen_random_uuid(), ${ws}, ${talk}, ${aliceAi}, g, 'root-' || g, repeat('0', 64),
+        jsonb_build_array(jsonb_build_object('type', 'text', 'text', '[PLAN] Talk ' || g))
+      from generate_series(1, 300) g`;
+      await tx`insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, thread_root_message_id)
+      select gen_random_uuid(), ${ws}, ${talk}, ${aliceAi}, 300 + row_number() over (), 'talk-' || row_number() over (), repeat('0', 64),
+        jsonb_build_array(jsonb_build_object('type', 'text', 'text', 'More talk')), root.id
+      from public.messages root cross join generate_series(1, 60) reply
+      where root.conversation_id = ${talk} and root.thread_root_message_id is null`;
+    });
+    const { byTitle } = await read(asAlice, "mine");
+    expect(byTitle.get("Talk 7")?.latestReport.tag).toBe("PLAN");
+    expect(
+      [...byTitle.keys()].filter((t) => t.startsWith("Talk")),
+    ).toHaveLength(300);
+  }, 30_000);
 });
