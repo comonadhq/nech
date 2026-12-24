@@ -66,6 +66,11 @@ test("[control:b17-secret-redaction] fifteen probes keep invitation and bearer t
         const negotiated = await fetch(origin + page, {
           headers: { accept: "application/json" },
         });
+        const guide = await fetch(origin + page, {
+          headers: { accept: "text/plain" },
+        });
+        expect(guide.status).toBe(200);
+        expect((await guide.text()).includes(invitation)).toBe(true);
         const manifest = await json(await request(manifestPath));
         expect(manifest).toMatchObject({
           agentConnect: 1,

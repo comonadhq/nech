@@ -141,7 +141,7 @@ export const REFERENCE = {
           "security": [],
           "responses": {
             "200": {
-              "description": "Invitation instructions or JSON manifest",
+              "description": "Invitation page, text guide or JSON manifest",
               "content": {
                 "application/json": {
                   "schema": {
@@ -409,6 +409,11 @@ export const REFERENCE = {
                     "additionalProperties": false
                   }
                 },
+                "text/plain": {
+                  "schema": {
+                    "type": "string"
+                  }
+                },
                 "text/html": {
                   "schema": {
                     "type": "string"
@@ -488,6 +493,11 @@ export const REFERENCE = {
                         "$ref": "#/components/schemas/ApiError"
                       }
                     }
+                  }
+                },
+                "text/plain": {
+                  "schema": {
+                    "type": "string"
                   }
                 }
               }
@@ -1127,6 +1137,11 @@ export const REFERENCE = {
                     ],
                     "additionalProperties": false
                   }
+                },
+                "text/plain": {
+                  "schema": {
+                    "type": "string"
+                  }
                 }
               }
             },
@@ -1323,6 +1338,11 @@ export const REFERENCE = {
                       "domainVerification"
                     ],
                     "additionalProperties": false
+                  }
+                },
+                "text/plain": {
+                  "schema": {
+                    "type": "string"
                   }
                 }
               }
