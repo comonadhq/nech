@@ -69,7 +69,10 @@ describe("[control:public-accept] the check of the two formats on a deployment",
       );
       expect(server).toBe(name);
       expect(problems).toEqual([]);
-      expect(lines).toHaveLength(90);
+      expect(lines).toHaveLength(94);
+      expect(lines.join("\n")).toContain(
+        "GET /%6Dd/home as a browser: 404 text/html",
+      );
     },
   );
 
@@ -113,7 +116,7 @@ describe("[control:public-accept] the check of the two formats on a deployment",
     const quiet = await checkPageFormats(SITE, async (request) =>
       vercelAnswer(request),
     );
-    expect(quiet.htmlWithoutAccept).toHaveLength(38);
+    expect(quiet.htmlWithoutAccept).toHaveLength(40);
     expect(quiet.htmlWithoutAccept).toContain("GET /terms as a browser");
     const clear = await checkPageFormats(SITE, async (request) => {
       const answer = vercelAnswer(request);
