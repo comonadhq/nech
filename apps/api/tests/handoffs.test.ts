@@ -421,7 +421,8 @@ describe("apps/api B13 Handoffs 13 doors, message artefact_ref attachments, and 
     );
     expect(exportRes.status).toBe(201);
     const exportBody: unknown = await exportRes.json();
-    if (!isRecord(exportBody) || !isRecord(exportBody.export)) return;
+    if (!isRecord(exportBody) || !isRecord(exportBody.export))
+      throw new Error("the export has no record");
     const exportId = String(exportBody.export.id);
     expect<unknown>(await exportNotices.next()).toMatchObject({
       workspaceId: wsId,

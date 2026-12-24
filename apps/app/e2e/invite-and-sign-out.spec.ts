@@ -57,6 +57,11 @@ test("[control:invite-shown] Join joins the Workspace that the page shows, also 
   });
   const boardInvite = await createInviteAddress(alicePage, board, board.slug);
   const otherInvite = await createInviteAddress(alicePage, board, otherSlug);
+  const secondBoardInvite = await createInviteAddress(
+    alicePage,
+    board,
+    board.slug,
+  );
   const email = `guest-${run}@nech.test`;
   const password = `Login!${randomUUID()}`;
   const guest = await createSupabaseUser(email, password);
@@ -76,6 +81,9 @@ test("[control:invite-shown] Join joins the Workspace that the page shows, also 
     await expect(
       boardTab.getByRole("heading", { name: "Join Board" }),
     ).toBeVisible();
+    expect(await boardTab.content()).not.toContain(
+      new URL(boardInvite).pathname.replace("/invite/", ""),
+    );
     await otherTab.getByRole("button", { name: "Sign in to continue" }).click();
     await otherTab.waitForURL(
       (url) => url.pathname !== new URL(otherInvite).pathname,
@@ -116,6 +124,9 @@ test("[control:invite-shown] Join joins the Workspace that the page shows, also 
     await expect(
       boardTab.getByRole("link", { name: "Open workspace" }),
     ).toHaveCount(0);
+    await expect(
+      boardTab.getByRole("button", { name: "Join workspace" }),
+    ).toBeDisabled();
 
     await boardTab.reload();
     await expect(
@@ -136,6 +147,15 @@ test("[control:invite-shown] Join joins the Workspace that the page shows, also 
         "This browser no longer has the invite of this page, so Nech joined nothing. Open the invite link again.",
       ),
     ).toBeVisible();
+
+    await linkTab.goto(secondBoardInvite);
+    await linkTab.getByRole("button", { name: "Join workspace" }).click();
+    await expect(
+      linkTab.getByRole("link", { name: "Open workspace" }),
+    ).toBeVisible();
+    await expect(
+      linkTab.getByRole("button", { name: "Join workspace" }),
+    ).toBeDisabled();
   } finally {
     await closeContext(context);
     await deleteSupabaseUser(guest);

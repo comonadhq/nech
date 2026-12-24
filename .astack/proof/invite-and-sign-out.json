@@ -72,6 +72,14 @@
       "obligation": "INVITE-SHOWN-01"
     },
     {
+      "path": "apps/app/tests/invite-redeem-route.test.ts",
+      "obligation": "INVITE-SHOWN-01"
+    },
+    {
+      "path": "apps/app/tests/tab-person.test.ts",
+      "obligation": "INVITE-SHOWN-01"
+    },
+    {
       "path": "apps/worker/tests/delivery.test.ts",
       "obligation": "NOTICE-WAIT-01"
     },
@@ -90,6 +98,10 @@
     {
       "path": "formal/InviteAndSignOut.tla",
       "obligation": "INVITE-SHOWN-01"
+    },
+    {
+      "path": "packages/runtime/tests/notices.test.ts",
+      "obligation": "NOTICE-WAIT-01"
     },
     {
       "path": "packages/runtime/tests/notices.ts",
@@ -158,7 +170,7 @@
     "hides": "The stored invite, its hash and the comparison behind one call of the page and one route.",
     "callersKnow": [
       "computePendingInviteFingerprint gives the page a name for its stored invite that is not the secret token.",
-      "The redeem route joins only the invite that the page names, and each refusal says the next step.",
+      "The redeem route joins only the invite that the page names, and each refusal of this comparison says the next step. A refusal of the API keeps its own text.",
       "The logout route ends the session of this browser and no other session."
     ],
     "deletionTest": "Without computePendingInviteFingerprint, the page must hold the token of the invite or the server joins an invite that the person did not see.",
@@ -306,7 +318,8 @@
     }
   ],
   "limits": [
-    "A page of the invite from before the deploy joins nothing and says to load the page again.",
+    "A page of /invite/continue from before the deploy joins nothing and says to load the page again. A page that opened by a link joins as before.",
+    "A tab can store a new invite while a join of a different tab runs. The answer of that join then deletes the new invite. The model has a join as one step and does not show this.",
     "A person cannot end the session of a lost device with \"Sign out\". Issue 104 has that action.",
     "The handoff test sends one export, so it cannot find a double notice."
   ]

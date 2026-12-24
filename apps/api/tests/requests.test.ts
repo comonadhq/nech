@@ -271,8 +271,8 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
     );
     expect(createRes.status).toBe(201);
     const createdBody = parseJson(await createRes.text());
-    expect(isRecord(createdBody)).toBe(true);
-    if (!isRecord(createdBody) || !isRecord(createdBody.request)) return;
+    if (!isRecord(createdBody) || !isRecord(createdBody.request))
+      throw new Error("the answer has no request");
     const requestId = String(createdBody.request.id);
     const originMessageId = String(createdBody.messageId);
     expect(createdBody.replayed).toBe(false);

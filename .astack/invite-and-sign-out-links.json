@@ -3,12 +3,17 @@
   "specs": ["docs/plans/invite-and-sign-out.md"],
   "tests": [
     "apps/app/e2e/invite-and-sign-out.spec.ts",
+    "apps/app/tests/invite-redeem-route.test.ts",
     "apps/api/tests/b21-m7-exit-acceptance.test.ts"
   ],
   "links": [
     {
       "criterion": "INVITE-SHOWN-01",
-      "controls": ["invite-shown"]
+      "controls": [
+        "invite-shown",
+        "invite-kept-for-retry",
+        "invite-token-stays-secret"
+      ]
     },
     {
       "criterion": "SIGN-OUT-ONE-01",

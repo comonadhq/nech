@@ -588,6 +588,7 @@ describe("apps/worker Trigger.dev Node 22 worker, fenced delivery drain, sweeper
     }
 
     const notifierFailErrors = noticeQueue<string>();
+    let failedNotices = 0;
     const failingNotifierRuntime = createProcessRuntime(
       createRlsProcessLayer(apiDb, {
         secretCipher: cipher,
@@ -596,26 +597,29 @@ describe("apps/worker Trigger.dev Node 22 worker, fenced delivery drain, sweeper
       {
         destinationPolicy: { allowLoopback: true },
         deliveryNotifier: async () => {
+          failedNotices += 1;
           throw new Error(
-            "trigger unavailable whsec_should_be_redacted_123456",
+            `trigger unavailable ${failedNotices} whsec_should_be_redacted_123456`,
           );
         },
         onDeliveryNotifyError: (reason) => notifierFailErrors.push(reason),
       },
     );
     try {
-      const okDespiteNotifyFail = await failingNotifierRuntime.runPostMessage(
-        owner,
-        {
-          conversationId: liveConvId,
-          idempotencyKey: `notify-fail-${randomUUID()}`,
-          blocks: [{ type: "text", text: "commits even if notifier fails" }],
-        },
-      );
-      expect(okDespiteNotifyFail.ok).toBe(true);
-      expect(await notifierFailErrors.next()).not.toContain(
-        "whsec_should_be_redacted_123456",
-      );
+      for (const attempt of [1, 2]) {
+        const okDespiteNotifyFail = await failingNotifierRuntime.runPostMessage(
+          owner,
+          {
+            conversationId: liveConvId,
+            idempotencyKey: `notify-fail-${randomUUID()}`,
+            blocks: [{ type: "text", text: "commits even if notifier fails" }],
+          },
+        );
+        expect(okDespiteNotifyFail.ok).toBe(true);
+        const notifyError = await notifierFailErrors.next();
+        expect(notifyError).toContain(`trigger unavailable ${attempt}`);
+        expect(notifyError).not.toContain("whsec_should_be_redacted_123456");
+      }
     } finally {
       await failingNotifierRuntime.dispose();
     }

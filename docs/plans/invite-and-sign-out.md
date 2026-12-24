@@ -47,7 +47,7 @@ Done when. Zero joins to a different Workspace and zero ended sessions on a seco
 | D1 | rule | "Sign out" ends only the session of this browser | The end of each session of the person, which nobody asked for with that button | two-way | user R1 | product document |
 | D2 | tech | The page sends a hash of its stored invite, and the server compares it with the cookie | The token in the page, which gives a script the secret of the invite | two-way | delegated | plan |
 | D3 | rule | A join by a link keeps the stored invite of a different tab | A cookie that each join deletes, which stops the join of the other tab | two-way | delegated | plan |
-| D4 | rule | Each refusal has its own text with the next step | One text for all cases, which gave a false reason | two-way | delegated | plan |
+| D4 | rule | Each refusal of the comparison has its own text with the next step, and a final answer turns the button off | One text for all cases, which gave a false reason | two-way | delegated | plan |
 | D5 | tech | A test waits for a notice through a promise and compares it with the outbox row | A sleep or a longer limit, which fails again on a slower runner | two-way | delegated | plan |
 
 ## Domain and effects
@@ -56,7 +56,7 @@ Done when. Zero joins to a different Workspace and zero ended sessions on a seco
 context Surface
 agg  InviteJoin @ apps/app/src/components/auth/auth-api.ts: RedeemInviteOutcome
 inv  INV1 InviteJoin: a join adds the person only to the Workspace that the page shows
-inv  INV2 InviteJoin: a join never deletes the stored invite of a different tab
+inv  INV2 InviteJoin: a join by a link keeps the stored invite of a different tab
 inv  INV3 InviteJoin: a sign-out ends only the session of its own browser
 law  L1 INV1 a join gives 409 for a different stored invite, 428 for no hash and 404 for no stored invite   check: prop invite-shown
 law  L2 INV2 a tab joins its own Workspace after a second tab joined by a link   check: prop invite-shown
@@ -81,7 +81,7 @@ Baseline. `main` after `#101` joins the wrong Workspace and ends the session of 
 |---|---|---|---|---|---|---|---|---|
 | 1 | Compare the invite of the page with the stored one, and keep the invite of a different tab | W1 | integrator | apps/app/src/app/api/invites/, apps/app/src/app/invite/, apps/app/src/components/auth/, apps/app/src/lib/invite-cookie.ts, apps/app/e2e/ | D2, D3, D4 | `[control:invite-shown]` fails before the fix | `bun run test:e2e:ui` | report |
 | 2 | End only the session of this browser | W1 | integrator | apps/app/src/app/api/auth/logout/, docs/product/ | D1 | `[control:sign-out-one-device]` fails before the fix | `bun run test:e2e:ui` | report |
-| 3 | Wait for each notice in the API, worker and runtime tests | W1 | integrator | apps/api/tests/, apps/worker/tests/, packages/runtime/tests/ | D5 | The tests pass with a late notice and fail with a double notice | `bun run test:rls` | report |
+| 3 | Wait for each notice in the API, worker and runtime tests | W1 | integrator | apps/api/tests/, apps/worker/tests/, packages/runtime/tests/ | D5 | The tests pass with a late notice and fail with a double notice. The handoff test sends one export, so it cannot find a double one | `bun run test:rls` | report |
 | 4 | Record the model and the proof | W2 | integrator | docs/plans/, formal/, .astack/, tests/gates.test.ts | D1, D2, D3 | All gates pass | `bun run check:all` | report |
 
 ## How each step runs
@@ -101,6 +101,7 @@ Baseline. `main` after `#101` joins the wrong Workspace and ends the session of 
 ## Risks
 
 - A page of `/invite/continue` from before the deploy gets 428. Its text says to load the page again.
+- A tab can store a new invite while a join of a different tab runs. The answer of that join then deletes the new invite, and the person must open its link again. `main` has the same limit.
 - A person who used "Sign out" to end a session on a lost device cannot do that now. `comonadhq/nech#104` gives them an own action.
 
 ## Gates

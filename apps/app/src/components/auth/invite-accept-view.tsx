@@ -46,6 +46,7 @@ export function InviteAcceptView({
   const [alreadyMemberSlug, setAlreadyMemberSlug] = React.useState<
     string | null
   >(null);
+  const [isAnswerFinal, setIsAnswerFinal] = React.useState(false);
 
   const pendingInviteRef = React.useRef<{
     readonly rawToken: string;
@@ -120,9 +121,8 @@ export function InviteAcceptView({
     event: React.FormEvent<HTMLFormElement>,
   ): Promise<void> {
     event.preventDefault();
-    if (state.kind !== "ready" || submitting) return;
+    if (state.kind !== "ready" || submitting || isAnswerFinal) return;
     setErrorMessage(null);
-    setAlreadyMemberSlug(null);
 
     pendingRedeemRef.current = {
       ...(state.rawToken !== undefined ? { rawToken: state.rawToken } : {}),
@@ -141,13 +141,19 @@ export function InviteAcceptView({
           window.location.assign("/login?next=%2Finvite%2Fcontinue");
           return;
         case "already-member":
+          setIsAnswerFinal(true);
           setAlreadyMemberSlug(state.preview.workspaceSlug);
+          setErrorMessage(outcome.message);
+          return;
+        case "refused":
+          setIsAnswerFinal(true);
           setErrorMessage(outcome.message);
           return;
         case "error":
           setErrorMessage(outcome.message);
           return;
         case "joined":
+          setIsAnswerFinal(true);
           window.location.assign(`/w/${encodeURIComponent(outcome.slug)}`);
           return;
         default: {
@@ -283,7 +289,7 @@ export function InviteAcceptView({
                     placeholder="Workspace Member"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    disabled={submitting}
+                    disabled={submitting || isAnswerFinal}
                   />
                 </Field>
 
@@ -292,7 +298,7 @@ export function InviteAcceptView({
                   variant="primary"
                   size="lg"
                   className="w-full"
-                  disabled={submitting}
+                  disabled={submitting || isAnswerFinal}
                 >
                   <span>{submitting ? "Joining..." : "Join workspace"}</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />

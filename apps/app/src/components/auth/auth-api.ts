@@ -189,7 +189,10 @@ export type RedeemInviteOutcome =
   | { readonly kind: "joined"; readonly slug: string }
   | { readonly kind: "unauthenticated" }
   | { readonly kind: "already-member"; readonly message: string }
+  | { readonly kind: "refused"; readonly message: string }
   | { readonly kind: "error"; readonly message: string };
+
+const FINAL_REFUSAL_STATUSES: readonly number[] = [403, 404, 409, 428];
 
 export async function redeemWorkspaceInvite(input: {
   readonly rawToken?: string;
@@ -227,7 +230,8 @@ export async function redeemWorkspaceInvite(input: {
       if (isApiConflict) {
         return { kind: "already-member", message };
       }
-      return { kind: "error", message };
+      const isFinal = FINAL_REFUSAL_STATUSES.includes(response.status);
+      return { kind: isFinal ? "refused" : "error", message };
     }
     const slug =
       isRecord(payload) && typeof payload.workspaceSlug === "string"

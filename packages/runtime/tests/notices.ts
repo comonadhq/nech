@@ -1,19 +1,30 @@
 import type postgres from "postgres";
 
-export function noticeQueue<Notice extends object | string>() {
+export function noticeQueue<Notice extends object | string>(limitMs = 2_000) {
   const arrived: Notice[] = [];
   const waiting: ((notice: Notice) => void)[] = [];
   const next = () =>
-    new Promise<Notice>((resolve) => {
+    new Promise<Notice>((resolve, reject) => {
       const notice = arrived.shift();
-      if (notice === undefined) waiting.push(resolve);
-      else resolve(notice);
+      if (notice !== undefined) {
+        resolve(notice);
+        return;
+      }
+      const take = (late: Notice) => {
+        clearTimeout(timer);
+        resolve(late);
+      };
+      const timer = setTimeout(() => {
+        waiting.splice(waiting.indexOf(take), 1);
+        reject(new Error(`no notice came in ${limitMs} ms`));
+      }, limitMs);
+      waiting.push(take);
     });
   return {
     push(notice: Notice) {
-      const resolve = waiting.shift();
-      if (resolve === undefined) arrived.push(notice);
-      else resolve(notice);
+      const take = waiting.shift();
+      if (take === undefined) arrived.push(notice);
+      else take(notice);
     },
     next,
     async take(count: number) {
