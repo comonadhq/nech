@@ -1041,6 +1041,20 @@
     .release-date {
       background: Canvas;
     }
+
+    .site-shell > header .bg-ink,
+    .site-page .bg-accent,
+    .docs-note,
+    .docs-method,
+    .release-label,
+    .page-frame-docs .page-facts > li + li {
+      border: 1px solid CanvasText;
+    }
+
+    .docs-code {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
   }
 }
 

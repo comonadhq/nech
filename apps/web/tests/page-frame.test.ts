@@ -376,6 +376,26 @@ describe("reading aids", () => {
     expect(rule?.declarations.get(property)).toBe("avoid");
   });
 
+  test.each([
+    [".site-shell > header .bg-ink", "border"],
+    [".site-page .bg-accent", "border"],
+    [".docs-note", "border"],
+    [".docs-method", "border"],
+    [".release-label", "border"],
+    [".page-frame-docs .page-facts > li + li", "border"],
+    [".docs-code", "outline"],
+  ])(
+    "%s keeps its shape when the browser removes its background",
+    (part, line) => {
+      const rule = siteRules.find(
+        (known) =>
+          known.context.includes("@media (forced-colors: active)") &&
+          selectorList(known).includes(part),
+      );
+      expect(rule?.declarations.get(line)).toBe("1px solid CanvasText");
+    },
+  );
+
   test("a day number stays readable when the browser removes the brass picture behind it", () => {
     for (const medium of ["@media (forced-colors: active)", "@media print"]) {
       const socket = siteRules.find(
