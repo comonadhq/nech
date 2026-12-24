@@ -42,7 +42,7 @@ A missing page answers 404 in the format of the request.
 Vercel keeps the two formats of one address apart in its cache. One preview with 79 pages got 474 requests in mixed order. Each answer had the correct format, also from the cache.
 
 Vercel removes `Accept` from `Vary` on a static HTML page. A different shared cache in front of the site can therefore mix the formats.
-The fallback is the `.md` address alone. To use it, remove `src/proxy.ts`. The runbook [Release rollout and rollback](../runbooks/rollout-rollback.md) gives the steps.
+The fallback is the `.md` address alone. To use it, remove the part of `src/proxy.ts` that answers with a copy. The part that hides the internal addresses stays. The runbook [Release rollout and rollback](../runbooks/rollout-rollback.md) gives the steps.
 
 ### D3. The API reference is an index and one page for each group of routes
 
