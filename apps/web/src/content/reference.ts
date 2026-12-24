@@ -101,7 +101,12 @@ export const CLI_REFERENCE: PublicDocument = {
         id: operation.id,
         name: operation.id,
         access: routeAccess(operation),
-        summary: `${operation.method} ${operation.path}. ${routeDescription(operation)}`,
+        summary: [
+          `${operation.method} ${operation.path}`,
+          routeDescription(operation),
+        ]
+          .filter(Boolean)
+          .join(". "),
         schema: { kind: "inline", value: operation, leftToOpenApi: [] },
       })),
     },

@@ -23,7 +23,7 @@ import {
 import { API_RESOURCES } from "../src/content/api-resources";
 import type { PublicDocument } from "../src/content/public-document";
 import type { PublicPath } from "../src/content/public-paths";
-import { publicDocument } from "../src/content/registry";
+import { PUBLIC_PATHS, publicDocument } from "../src/content/registry";
 import { publicPage } from "../src/lib/public-page/page";
 import { pageEntries } from "../src/lib/public-page/page-entry";
 import { documentMarkdown } from "../src/lib/public-page/page-markdown";
@@ -261,6 +261,20 @@ describe("[control:docs-brand-reference] a reference page before any script runs
     expect(pageText(rowOf(html, "audit.list"))).toContain(
       "GET /v1/audit. List workspace audit events in reverse time order",
     );
+  });
+
+  test("no tool, route or command has an internal name as its description", () => {
+    const summaries = PUBLIC_PATHS.flatMap((path) =>
+      publicDocument(path).blocks.flatMap((block) =>
+        block.kind === "reference"
+          ? block.entries.map(({ name, summary }) => `${name}: ${summary}`)
+          : [],
+      ),
+    );
+    expect(summaries).toContain("adapters.list: GET /v1/adapters");
+    expect(
+      summaries.filter((summary) => /[:.] [A-Z][A-Za-z]+$/.test(summary)),
+    ).toEqual([]);
   });
 
   test("the closed part of a tool holds its input schema", async () => {
