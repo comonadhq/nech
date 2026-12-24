@@ -6,6 +6,7 @@
     "apps/app/tests/b04-read-position.test.ts",
     "apps/app/tests/b04-outbox.test.ts",
     "apps/app/tests/b04-chat-memory.test.ts",
+    "apps/app/tests/b04-queues.test.ts",
     "apps/app/e2e/chat-feed.spec.ts"
   ],
   "links": [
@@ -22,7 +23,11 @@
         "b04-e2e-open-newest",
         "b04-e2e-return",
         "b04-e2e-seek-again",
-        "b04-e2e-return-early"
+        "b04-e2e-return-early",
+        "b04-e2e-next-thread",
+        "b04-e2e-same-reply",
+        "b04-e2e-failed-refresh",
+        "b04-e2e-return-before-read"
       ]
     },
     {
@@ -36,7 +41,10 @@
         "b04-e2e-unseen-reply",
         "b04-e2e-mark-all",
         "b04-e2e-hidden-tab",
-        "b04-e2e-covered"
+        "b04-e2e-covered",
+        "b04-saver-overlap",
+        "b04-saver-hidden",
+        "b04-e2e-save-retry"
       ]
     },
     {
@@ -45,12 +53,20 @@
         "b04-history-floor",
         "b04-e2e-still",
         "b04-history-events",
-        "b04-e2e-release"
+        "b04-e2e-release",
+        "b04-queue-press",
+        "b04-queue-stops",
+        "b04-e2e-gap"
       ]
     },
     {
       "criterion": "COMPOSER-KEY-01",
-      "controls": ["b04-send-key", "b04-e2e-send-key", "b04-e2e-phone"]
+      "controls": [
+        "b04-send-key",
+        "b04-e2e-send-key",
+        "b04-e2e-phone",
+        "b04-e2e-menu-line"
+      ]
     },
     {
       "criterion": "COMPOSER-SEND-01",
@@ -64,7 +80,8 @@
         "b04-e2e-lost-answer",
         "b04-outbox-retry-ahead",
         "b04-failed-elsewhere",
-        "b04-e2e-failed-elsewhere"
+        "b04-e2e-failed-elsewhere",
+        "b04-outbox-after-sent"
       ]
     },
     {
@@ -79,7 +96,13 @@
     },
     {
       "criterion": "FEED-AXE-01",
-      "controls": ["b04-e2e-composer-size", "b04-e2e-axe", "b04-e2e-many-files"]
+      "controls": [
+        "b04-e2e-composer-size",
+        "b04-e2e-axe",
+        "b04-e2e-many-files",
+        "b04-e2e-audit-scroll",
+        "b04-e2e-bar-focus"
+      ]
     }
   ],
   "exemptions": []

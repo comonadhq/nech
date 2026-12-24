@@ -30,6 +30,7 @@ A reply in a closed Thread, with or without a Mention, therefore holds the posit
 The app looks at the view each 250 ms, only in a visible tab and with no layer above the feed.
 A Message counts when one look had its end in the view, and the next look finds it there or above the view.
 A normal scroll counts each Message. A jump does not count the Messages between.
+A long Message that the feed shortens to 320 px counts when its card with "Show more" was in the view.
 
 ### D4. A bar shows what holds the position
 
@@ -43,6 +44,7 @@ It loads 5 pages of 100 at most. Then it opens at the oldest loaded Message, and
 ### D6. New Messages do not move the text
 
 The feed holds the first visible Message at its place after each change. It follows the end only while the person is at the end.
+A Message that came while the feed was not in the view gets the "New" line, also when its read ends after the return.
 Messages that leave the newest page stay in memory until the person is at the end again. Older pages load again only after a gap, a refresh or an event that changes them in this Conversation.
 
 ### D7. Enter sends, and a setting changes it

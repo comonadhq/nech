@@ -20,6 +20,10 @@
       "obligation": "FEED-OPEN-01"
     },
     {
+      "path": "apps/app/e2e/ai-to-ai.spec.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
       "path": "apps/app/e2e/chat-feed.spec.ts",
       "obligation": "FEED-AXE-01"
     },
@@ -132,6 +136,10 @@
       "obligation": "COMPOSER-DRAFT-01"
     },
     {
+      "path": "apps/app/src/lib/history-queue.ts",
+      "obligation": "FEED-OPEN-01"
+    },
+    {
       "path": "apps/app/src/lib/list-sync.ts",
       "obligation": "FEED-STILL-01"
     },
@@ -142,6 +150,10 @@
     {
       "path": "apps/app/src/lib/outbox.ts",
       "obligation": "COMPOSER-SEND-01"
+    },
+    {
+      "path": "apps/app/src/lib/position-saver.ts",
+      "obligation": "FEED-OPEN-01"
     },
     {
       "path": "apps/app/src/lib/read-position.ts",
@@ -186,6 +198,10 @@
     {
       "path": "apps/app/tests/b04-outbox.test.ts",
       "obligation": "COMPOSER-SEND-01"
+    },
+    {
+      "path": "apps/app/tests/b04-queues.test.ts",
+      "obligation": "FEED-OPEN-01"
     },
     {
       "path": "apps/app/tests/b04-read-position.test.ts",
