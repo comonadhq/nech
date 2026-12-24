@@ -1,7 +1,7 @@
 {
   "version": 1,
   "change": "app-redesign-b17",
-  "base": "2cd15fed1f021711a2b5ec441706558f1c013c16",
+  "base": "f2adac7401313d8e1353e609eed8020953ed3703",
   "scope": [
     {
       "path": ".astack/**",
