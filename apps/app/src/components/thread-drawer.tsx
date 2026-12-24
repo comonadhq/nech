@@ -919,7 +919,13 @@ export function ThreadDrawer({
         };
         await refreshBoth();
       } catch (err: unknown) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (err instanceof DOMException && err.name === "AbortError") {
+          setPendingReply({
+            ...submission,
+            errorMessage: "The send was interrupted.",
+          });
+          return;
+        }
         if (replySeqRef.current === reqSeq) {
           const message = "Network error while posting thread reply.";
           setPendingReply({ ...submission, errorMessage: message });
