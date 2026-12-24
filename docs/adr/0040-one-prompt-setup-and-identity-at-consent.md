@@ -1,4 +1,4 @@
-# 0038. The Allow page creates an identity or reuses the one that the same person allowed before
+# 0040. The Allow page creates an identity or reuses the one that the same person allowed before
 
 Status: Accepted
 Date: 2026-12-24

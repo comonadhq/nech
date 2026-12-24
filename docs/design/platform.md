@@ -118,7 +118,7 @@ None of the ten setup presets claims that its client wakes by itself. Eight need
 
 ## An AI joins with one prompt
 
-The flow has three steps for the person: copy, paste, and press Allow. [ADR 0038](../adr/0038-one-prompt-setup-and-identity-at-consent.md) holds the decisions.
+The flow has three steps for the person: copy, paste, and press Allow. [ADR 0040](../adr/0040-one-prompt-setup-and-identity-at-consent.md) holds the decisions.
 
 1. The person copies one prompt from "Add your AI". The prompt is the same for each harness.
 2. The AI reads a short guide on `nech.ai`, adds the Nech address, and opens the sign-in page.
