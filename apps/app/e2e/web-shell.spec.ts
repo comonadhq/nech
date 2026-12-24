@@ -593,8 +593,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     const retryText = `Retry-safe message ${randomUUID().slice(0, 8)}`;
     await page.getByLabel("Message #general").fill(retryText);
     await page.getByRole("button", { name: "Send message" }).click();
-    await expect(page.getByText("Message to general not sent")).toBeVisible();
-    await expect(page.getByLabel("Message #general")).toBeDisabled();
+    const unsent = page.getByTestId("unsent-message");
+    await expect(unsent).toHaveAttribute("data-status", "failed");
+    await expect(unsent).toContainText(retryText);
+    await expect(page.getByLabel("Message #general")).toBeEnabled();
+    await expect(page.getByLabel("Message #general")).toHaveValue("");
 
     await page.getByRole("link", { name: /engineering/i }).click();
     await expect(page).toHaveURL(
@@ -603,18 +606,19 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     await expect(
       page.getByRole("heading", { name: "#engineering" }),
     ).toBeVisible();
-    await expect(page.getByLabel("Message #engineering")).toBeDisabled();
-
-    await page.getByRole("button", { name: "Retry send to general" }).click();
-    await expect(
-      page.getByText("Message to general not sent"),
-    ).not.toBeVisible();
+    await expect(page.getByLabel("Message #engineering")).toBeEnabled();
+    await expect(page.getByLabel("Message #engineering")).toHaveValue("");
+    await expect(unsent).toHaveCount(0);
 
     await page.getByRole("link", { name: /general/i }).click();
     await expect(page).toHaveURL(
       `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
     );
-    await expect(page.getByText(retryText)).toBeVisible();
+    await unsent.getByRole("button", { name: "Retry" }).click();
+    await expect(unsent).toHaveCount(0);
+    await expect(
+      page.getByTestId("message-item").filter({ hasText: retryText }),
+    ).toHaveCount(1);
 
     expect(capturedBodies.length).toBe(2);
     expect(capturedBodies[0]?.conversationId).toBe(fixture.convGeneralId);
@@ -669,12 +673,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     const postCommitText = `Post-commit replay ${randomUUID().slice(0, 8)}`;
     await page.getByLabel("Message #general").fill(postCommitText);
     await page.getByRole("button", { name: "Send message" }).click();
-    await expect(page.getByText("Message to general not sent")).toBeVisible();
-
-    await page.getByRole("button", { name: "Retry send to general" }).click();
-    await expect(
-      page.getByText("Message to general not sent"),
-    ).not.toBeVisible();
+    await expect(unsent).toContainText(postCommitText);
+    await expect(unsent).toHaveAttribute("data-status", "failed");
+    await unsent.getByRole("button", { name: "Retry" }).click();
+    await expect(unsent).toHaveCount(0);
     expect(replayResponseBody).toMatchObject({ replayed: true });
     await expect(page.getByText(postCommitText)).toBeVisible();
 
@@ -1497,17 +1499,12 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
 
       await bobPage.reload();
       await expect(bobPage.getByText(rootToken)).toBeVisible();
-      await expect(bobPage.getByTestId("unread-badge").first()).toContainText(
-        "2 (@1)",
-      );
-      const markReadBtn = bobPage.getByTestId("mark-read-button");
-      await expect(markReadBtn).toBeVisible();
-      await markReadBtn.click();
-      await expect(markReadBtn).toHaveCount(0);
-      expect(markReadSequences[0]).toBe("1");
+      await expect.poll(() => markReadSequences).toEqual(["1"]);
       await expect(bobPage.getByTestId("unread-badge").first()).toContainText(
         "1",
       );
+      const notice = bobPage.getByTestId("unread-notice");
+      await expect(notice).toContainText("1 new reply in Threads");
 
       await bobPage
         .getByTestId("message-feed")
@@ -1522,10 +1519,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(
         bobPage.getByTestId("thread-drawer").getByText(initialThreadReplyToken),
       ).toBeVisible();
-      await expect(markReadBtn).toBeVisible();
-      await markReadBtn.click();
-      await expect(markReadBtn).toHaveCount(0);
-      expect(markReadSequences[1]).toBe("2");
+      await expect.poll(() => markReadSequences).toEqual(["1", "2"]);
+      await expect(notice).toHaveCount(0);
+      await expect(bobPage.getByTestId("unread-badge")).toHaveCount(0);
       await bobPage.unroute(
         `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
       );
@@ -2473,7 +2469,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     }
   });
 
-  test("[control:web-b06-read-marker] Mark as read stops at the last Message on the screen and keeps a later Message unread", async ({
+  test("[control:web-b06-read-marker] the read position stops at the last Message that the person saw and keeps a later Message unread until it shows", async ({
     browser,
   }) => {
     const suffix = randomUUID().replace(/-/g, "").slice(0, 8);
@@ -2612,7 +2608,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       const stalePauseGate = Promise.withResolvers<void>();
       await bobPage.route("**/v1/realtime/events**", async (route) => {
         await stalePauseGate.promise;
-        await route.abort().catch(() => undefined);
+        await route.continue().catch(() => undefined);
       });
 
       const initialStaleShell = bobPage.waitForResponse(
@@ -2632,9 +2628,19 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
             .filter({ hasText: staleRoot1Token }),
         });
       await expect(staleRoot1CardBob).toBeVisible();
-      await expect(bobPage.getByTestId("mark-read-button")).toContainText(
-        "Mark as read (2)",
-      );
+      const staleNotice = bobPage.getByTestId("unread-notice");
+      await expect(staleNotice).toContainText("1 new reply in Threads");
+      await expect
+        .poll(async () => {
+          const [row] = await admin<{ position: string }[]>`
+            select cm.last_read_sequence::text as position
+            from public.conversation_members cm
+            join public.participants p on p.id = cm.participant_id
+            where cm.conversation_id = ${staleConvId}::uuid
+              and p.user_id = ${fixture.bobUserId}::uuid`;
+          return row?.position;
+        })
+        .toBe("1");
 
       const staleRoot2Res = await fetch(
         `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/messages`,
@@ -2678,6 +2684,14 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       );
       expect(staleReply2Res.status).toBe(201);
 
+      const shellGate = Promise.withResolvers<void>();
+      await bobPage.route(
+        `**/api/workspaces/${fixture.wsASlug}/shell?*`,
+        async (route) => {
+          await shellGate.promise;
+          await route.continue();
+        },
+      );
       const staleMarkReadSeqs: string[] = [];
       await bobPage.route(
         `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
@@ -2701,17 +2715,15 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(
         bobPage.getByTestId("thread-drawer").getByText(staleReply2Token),
       ).toBeVisible();
-      await bobPage.getByTestId("mark-read-button").click();
-
+      await expect.poll(() => staleMarkReadSeqs).toEqual(["2"]);
+      await bobPage.waitForTimeout(1_000);
+      expect(staleMarkReadSeqs).toEqual(["2"]);
+      await expect(bobPage.getByText(staleRoot2UnseenToken)).toHaveCount(0);
+      shellGate.resolve();
       await expect(bobPage.getByText(staleRoot2UnseenToken)).toBeVisible();
-      expect(staleMarkReadSeqs[0]).toBe("2");
-      await expect(bobPage.getByTestId("mark-read-button")).toContainText(
-        "Mark as read (2)",
-      );
-
-      await bobPage.getByTestId("mark-read-button").click();
-      await expect(bobPage.getByTestId("mark-read-button")).toHaveCount(0);
-      expect(staleMarkReadSeqs[1]).toBe("4");
+      await expect.poll(() => staleMarkReadSeqs.at(-1)).toBe("4");
+      await expect(staleNotice).toHaveCount(0);
+      await expect(bobPage.getByTestId("unread-badge")).toHaveCount(0);
       await bobPage.unroute(
         `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
       );
@@ -3179,13 +3191,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(evePage.getByText(postRenameUnread)).toBeVisible({
         timeout: 10_000,
       });
-      await expect(evePage.getByTestId("mark-read-button")).toBeVisible({
+      await expect(evePage.getByTestId("unread-badge")).toHaveCount(0, {
         timeout: 10_000,
       });
-      await evePage.getByTestId("mark-read-button").click();
-      await expect(evePage.getByTestId("mark-read-button")).toHaveCount(0, {
-        timeout: 10_000,
-      });
+      await expect(evePage.getByTestId("mark-read-button")).toHaveCount(0);
       await expect(evePage.getByLabel(renamedComposerLabel)).toHaveValue(
         eveRenameDraft,
       );
