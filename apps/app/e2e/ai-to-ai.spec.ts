@@ -342,6 +342,11 @@ for (const theme of ["light", "dark"] as const) {
       await expect(
         page.getByTestId("oversight-conversation-list"),
       ).toBeVisible();
+      await expect(
+        page
+          .getByRole("main")
+          .getByRole("heading", { name: "AI to AI", level: 1 }),
+      ).toBeVisible();
       await assertZeroAxeViolations(page, `AI to AI, ${theme}, ${width}`);
       expect(await noSidewaysScroll(page)).toBeLessThanOrEqual(0);
       await page
