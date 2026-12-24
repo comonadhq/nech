@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type {
   IsoDate,
@@ -20,23 +21,18 @@ import {
 } from "../apps/web/src/lib/public-page/read";
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
-const DATES_FILE = "apps/web/src/content/page-dates.generated.ts";
+export const DATES_FILE = "apps/web/src/content/page-dates.generated.ts";
 const MAIN = "origin/main";
 
 const WORD = /[\p{L}\p{N}]+/gu;
 const ROW =
   /^ {2}"([^"]+)": \{ updated: "(\d{4}-\d{2}-\d{2})", words: "([0-9a-f]{16})" \},$/gm;
 
-export interface PageDateRow {
+interface PageDateRow {
   readonly path: string;
   readonly updated: IsoDate;
   readonly words: string;
 }
-
-export type MainRows =
-  | { readonly kind: "rows"; readonly rows: readonly PageDateRow[] }
-  | { readonly kind: "first run" }
-  | { readonly kind: "no ref" };
 
 function isIsoDate(text: string): text is IsoDate {
   return /^\d{4}-\d{2}-\d{2}$/.test(text);
@@ -162,45 +158,29 @@ export function currentWords(): ReadonlyMap<string, string> {
   );
 }
 
-export function nextDates({
-  words,
-  main,
-  file,
-  today,
-}: {
-  readonly words: ReadonlyMap<string, string>;
-  readonly main: MainRows;
-  readonly file: readonly PageDateRow[];
-  readonly today: IsoDate;
-}): ReadonlyMap<string, Pick<PageDateRow, "updated" | "words">> {
-  const rows = main.kind === "rows" ? [...main.rows, ...file] : file;
-  return new Map(
-    [...words].map(([path, digest]) => {
-      const known = rows.filter((row) => row.path === path);
-      const row =
-        known.find((candidate) => candidate.words === digest) ??
-        (main.kind === "first run" ? known[0] : undefined);
-      return [path, { updated: row?.updated ?? today, words: digest }];
-    }),
-  );
-}
-
-function git(...args: readonly string[]): string | null {
+function gitOutput(root: string, ...args: readonly string[]): string | null {
   const { success, stdout } = Bun.spawnSync(["git", ...args], {
-    cwd: REPO_ROOT,
+    cwd: root,
     stderr: "ignore",
   });
   return success ? stdout.toString() : null;
 }
 
-function rowsOnMain(): MainRows {
-  if (git("rev-parse", "--verify", "--quiet", MAIN) === null)
-    return { kind: "no ref" };
-  const source = git("show", `${MAIN}:${DATES_FILE}`);
-  if (source === null) return { kind: "first run" };
+function rowsAt(root: string, commit: string): readonly PageDateRow[] | null {
+  const source = gitOutput(root, "show", `${commit}:${DATES_FILE}`);
+  if (source === null) return null;
   const rows = readRows(source);
-  if (rows.length === 0) throw new Error(`${MAIN} has no row in ${DATES_FILE}`);
-  return { kind: "rows", rows };
+  if (rows.length === 0)
+    throw new Error(`${commit} has no row in ${DATES_FILE}`);
+  return rows;
+}
+
+function publishedRows(root: string): readonly PageDateRow[] {
+  if (gitOutput(root, "rev-parse", "--verify", "--quiet", MAIN) === null)
+    throw new Error(
+      `${MAIN} is missing, so no page has a date to compare with. Run git fetch origin main:refs/remotes/${MAIN}`,
+    );
+  return rowsAt(root, MAIN) ?? rowsAt(root, "HEAD") ?? [];
 }
 
 function currentDate(): IsoDate {
@@ -210,24 +190,25 @@ function currentDate(): IsoDate {
 }
 
 export function writePageDates({
-  path = `${REPO_ROOT}${DATES_FILE}`,
-  main = rowsOnMain(),
+  root = REPO_ROOT,
+  words = currentWords(),
   today = currentDate(),
 }: {
-  readonly path?: string;
-  readonly main?: MainRows;
+  readonly root?: string;
+  readonly words?: ReadonlyMap<string, string>;
   readonly today?: IsoDate;
 } = {}): void {
-  const dates = nextDates({
-    words: currentWords(),
-    main,
-    file: readRows(readFileSync(path, "utf8")),
-    today,
+  const path = join(root, DATES_FILE);
+  const known = [
+    ...publishedRows(root),
+    ...readRows(readFileSync(path, "utf8")),
+  ];
+  const rows = [...words].map(([page, digest]) => {
+    const updated =
+      known.find((row) => row.path === page && row.words === digest)?.updated ??
+      today;
+    return `  ${JSON.stringify(page)}: { updated: "${updated}", words: "${digest}" },`;
   });
-  const rows = [...dates].map(
-    ([page, { updated, words }]) =>
-      `  ${JSON.stringify(page)}: { updated: "${updated}", words: "${words}" },`,
-  );
   writeFileSync(
     path,
     `import type { IsoDate } from "./public-document";

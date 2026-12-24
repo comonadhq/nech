@@ -1,16 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
-  nextDates,
+  DATES_FILE,
   readRows,
   wordsDigest,
   writePageDates,
-  type MainRows,
 } from "../../../tooling/page-dates";
-
-import type { Block, ReferenceEntry } from "../src/content/public-document";
+import type {
+  Block,
+  IsoDate,
+  ReferenceEntry,
+} from "../src/content/public-document";
 import { SAMPLE_RECORD } from "./sample-record";
 
 const TODAY = "2027-01-05";
@@ -20,22 +22,59 @@ const A = "aaaaaaaaaaaaaaaa";
 const B = "bbbbbbbbbbbbbbbb";
 const C = "cccccccccccccccc";
 
-const main: MainRows = {
-  kind: "rows",
-  rows: readRows(row("/terms", "2026-12-23", A)),
-};
+const PUBLISHED = row("/terms", "2026-12-23", A);
 
-const dateOf = (
-  words: string,
-  file: readonly string[],
-  published: MainRows = main,
-) =>
-  nextDates({
-    words: new Map([["/terms", words]]),
-    main: published,
-    file: readRows(file.join("\n")),
-    today: TODAY,
-  }).get("/terms");
+const TEST_COMMITTER = [
+  "-c",
+  "user.name=Test",
+  "-c",
+  "user.email=test@example.com",
+  "-c",
+  "commit.gpgsign=false",
+];
+
+function repositoryWith(
+  dates: string,
+  main: "holds the file" | "has no file yet" | "is missing",
+) {
+  const root = mkdtempSync(join(tmpdir(), "page-dates-"));
+  const file = join(root, DATES_FILE);
+  const git = (...args: readonly string[]) => {
+    const { success, stderr } = Bun.spawnSync([
+      "git",
+      "-C",
+      root,
+      ...TEST_COMMITTER,
+      ...args,
+    ]);
+    if (!success) throw new Error(stderr.toString());
+  };
+  const commit = () => {
+    git("add", ".");
+    git("commit", "--quiet", "--no-verify", "--allow-empty", "-m", "Save");
+  };
+  mkdirSync(dirname(file), { recursive: true });
+  git("init", "--quiet");
+  commit();
+  writeFileSync(file, dates);
+  commit();
+  if (main !== "is missing")
+    git(
+      "update-ref",
+      "refs/remotes/origin/main",
+      main === "holds the file" ? "HEAD" : "HEAD~1",
+    );
+  return {
+    root,
+    commit,
+    read: () => readFileSync(file, "utf8"),
+    write: (lines: readonly string[]) => writeFileSync(file, lines.join("\n")),
+    run: (words: string, today: IsoDate = TODAY) => {
+      writePageDates({ root, words: new Map([["/terms", words]]), today });
+      return readRows(readFileSync(file, "utf8"));
+    },
+  };
+}
 
 const entryWith = (summary: string): ReferenceEntry => ({
   id: "ask_agent",
@@ -97,30 +136,14 @@ const BLOCK_WITH = {
 } satisfies Record<Exclude<Block["kind"], "recipes">, (word: string) => Block>;
 
 describe("[control:public-page-dates] the date of a page", () => {
-  test.each([
-    [
-      "the words of main keep the date of main",
-      A,
-      [row("/terms", "2026-12-23", A)],
-      "2026-12-23",
-    ],
-    [
-      "new words get the date of today",
-      B,
-      [row("/terms", "2026-12-23", A)],
-      TODAY,
-    ],
+  test.each<[string, string, readonly string[], IsoDate]>([
+    ["the words of main keep the date of main", A, [PUBLISHED], "2026-12-23"],
+    ["new words get the date of today", B, [PUBLISHED], TODAY],
     [
       "a second run on another day keeps the date of the new words",
       B,
       [row("/terms", "2027-01-02", B)],
       "2027-01-02",
-    ],
-    [
-      "an edit that somebody undoes gets the date of main back",
-      A,
-      [row("/terms", "2027-01-02", B)],
-      "2026-12-23",
     ],
     [
       "a merge conflict in the file keeps the date of the words",
@@ -136,22 +159,39 @@ describe("[control:public-page-dates] the date of a page", () => {
     ],
     ["a lost row of the file keeps the date of main", A, [], "2026-12-23"],
   ])("%s", (_name, words, file, updated) => {
-    const found = dateOf(words, file);
-    expect([found?.updated, found?.words]).toEqual([updated, words]);
+    const { write, run } = repositoryWith(PUBLISHED, "holds the file");
+    write(file);
+    expect(run(words)).toEqual([{ path: "/terms", updated, words }]);
   });
 
-  test("with no main to compare, the rows of the file decide", () => {
-    const file = [row("/terms", "2026-12-23", A)];
-    const noMain = { kind: "no ref" } as const;
-    expect(dateOf(A, file, noMain)?.updated).toBe("2026-12-23");
-    expect(dateOf(B, file, noMain)?.updated).toBe(TODAY);
+  test.each(["holds the file", "has no file yet"] as const)(
+    "when main %s, new words get the date of the day, and an undo gives the first date back",
+    (main) => {
+      const { run } = repositoryWith(PUBLISHED, main);
+      expect(run(B, "2027-01-05")).toEqual([
+        { path: "/terms", updated: "2027-01-05", words: B },
+      ]);
+      expect(run(A, "2027-01-06")).toEqual([
+        { path: "/terms", updated: "2026-12-23", words: A },
+      ]);
+    },
+  );
+
+  test("an undo of a committed edit gives the date of main back", () => {
+    const { run, commit } = repositoryWith(PUBLISHED, "holds the file");
+    run(B, "2027-01-05");
+    commit();
+    expect(run(A, "2027-01-06")).toEqual([
+      { path: "/terms", updated: "2026-12-23", words: A },
+    ]);
   });
 
-  test("the first run keeps the date that each page has on main", () => {
-    const file = [row("/terms", "2026-12-23", A)];
-    const firstRun = { kind: "first run" } as const;
-    expect(dateOf(B, file, firstRun)?.updated).toBe("2026-12-23");
-    expect(dateOf(B, [], firstRun)?.updated).toBe(TODAY);
+  test("with no main to compare, the run stops, names the fetch and leaves the file", () => {
+    const { run, read } = repositoryWith(PUBLISHED, "is missing");
+    expect(() => run(B)).toThrow(
+      "git fetch origin main:refs/remotes/origin/main",
+    );
+    expect(read()).toBe(PUBLISHED);
   });
 
   const digestOf = (...blocks: readonly Block[]) =>
@@ -203,18 +243,16 @@ describe("[control:public-page-dates] the date of a page", () => {
   );
 
   test("a run repairs a file with a merge conflict and moves no other date", () => {
-    const path = join(mkdtempSync(join(tmpdir(), "page-dates-")), "dates.ts");
     const published = readFileSync(
       new URL("../src/content/page-dates.generated.ts", import.meta.url),
       "utf8",
     );
-    const terms = `"/terms": `;
-    writeFileSync(
-      path,
+    const { root, write, read } = repositoryWith(published, "holds the file");
+    write(
       published
         .split("\n")
         .flatMap((line) =>
-          line.includes(terms)
+          line.includes(`"/terms": `)
             ? [
                 "<<<<<<< HEAD",
                 row("/terms", "2027-01-02", B),
@@ -223,10 +261,9 @@ describe("[control:public-page-dates] the date of a page", () => {
                 ">>>>>>> main",
               ]
             : [line],
-        )
-        .join("\n"),
+        ),
     );
-    writePageDates({ path, main: { kind: "no ref" }, today: TODAY });
-    expect(readFileSync(path, "utf8")).toBe(published);
+    writePageDates({ root, today: TODAY });
+    expect(read()).toBe(published);
   });
 });
