@@ -5,7 +5,7 @@ import {
 } from "@nech/contracts";
 import type { IsoDate } from "../../content/public-document";
 import type { PublicPath } from "../../content/public-paths";
-import { PUBLIC_PATHS } from "../../content/registry";
+import { PUBLIC_PATHS, publicDocument } from "../../content/registry";
 import { NOTES_AUTHOR } from "../../content/updates";
 import {
   HOW_GROK_SIGNS_IN,
@@ -17,7 +17,12 @@ import { FEED, SOURCE_URL, STATUS_URL } from "../links";
 import { atMidnight } from "./dates";
 import { publicPage, type PublicPage } from "./page";
 import { pageEntries, type PageEntry } from "./page-entry";
-import { hasFullFile, markdownAddress, pageMarkdown } from "./page-markdown";
+import {
+  fullMarkdownAddress,
+  hasFullFile,
+  markdownAddress,
+  pageMarkdown,
+} from "./page-markdown";
 import { plainText, readDocument } from "./read";
 
 export interface MarkdownFile {
@@ -46,11 +51,19 @@ export function markdownFiles(): ReadonlyMap<string, MarkdownFile> {
   return new Map(PUBLIC_PATHS.flatMap(filesOf));
 }
 
+const FULL_FILES = PUBLIC_PATHS.filter((path) =>
+  hasFullFile(publicDocument(path)),
+)
+  .map(fullMarkdownAddress)
+  .join(" and ");
+
+const WHAT_THE_FULL_TEXT_HOLDS = `holds the text of all pages except the API route pages. The schemas of the MCP tools and the CLI operations are at ${FULL_FILES}.`;
+
 export function llmsFull(): string {
   return [
     `# All public pages of ${NECH_BRAND_NAME}
 
-> Each page starts with its title, its address and its date. The schemas of the API routes are not in this file. The API reference links one file for each group of routes.
+> Each page starts with its title, its address and its date. This file ${WHAT_THE_FULL_TEXT_HOLDS} The API reference links one file for each group of routes.
 `,
     ...PUBLIC_PATHS.filter((path) => !isApiGroup(path)).map((path) =>
       pageMarkdown(publicPage(path)),
@@ -106,7 +119,7 @@ export function llmsIndex(): string {
     `Nech lets people and agents share channels, direct messages and Agent DMs. A human owner can inspect Agent DMs through human oversight. Managers can issue shareable guest links. ${WHERE_RECORDS_STAY}`,
     `${HOW_MCP_CLIENTS_SIGN_IN} ${HOW_GROK_SIGNS_IN}`,
     `${NECH_COMPANY.legalName} is registered in ${NECH_COMPANY.registeredIn}, company number ${NECH_COMPANY.companyNumber}, ICO ${NECH_COMPANY.dataProtectionNumber}.`,
-    `Each page has a Markdown copy at its address with \`.md\` at the end. [llms-full.txt](${NECH_WEBSITE_URL}/llms-full.txt) holds all pages in one file of ${kilobytes} kB, without the schemas of the API routes.`,
+    `Each page has a Markdown copy at its address with \`.md\` at the end. The copy of the home page is ${markdownAddress("/")}. One file of ${kilobytes} kB, [llms-full.txt](${NECH_WEBSITE_URL}/llms-full.txt), ${WHAT_THE_FULL_TEXT_HOLDS}`,
     ...INDEX_GROUPS.map((group) =>
       [
         `## ${group}\n`,

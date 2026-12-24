@@ -70,11 +70,22 @@ describe("[control:public-llms-index] llms-full.txt", () => {
     expect(LLMS_FULL_TXT).not.toContain("\n# API reference: ");
   });
 
-  test("llms.txt names the size of the file", () => {
+  test("llms.txt names the size of the file and the address of each other copy", () => {
     const kilobytes = Math.round(Buffer.byteLength(LLMS_FULL_TXT) / 1000);
     expect(LLMS_TXT).toContain(
-      `[llms-full.txt](https://nech.ai/llms-full.txt) holds all pages in one file of ${kilobytes} kB`,
+      `The copy of the home page is https://nech.ai/index.md. One file of ${kilobytes} kB, [llms-full.txt](https://nech.ai/llms-full.txt), holds the text of all pages except the API route pages.`,
     );
+  });
+
+  test("both files say where the schemas are, and only the full files have them", () => {
+    const schemas =
+      "The schemas of the MCP tools and the CLI operations are at https://nech.ai/docs/mcp/full.md and https://nech.ai/docs/cli/full.md.";
+    expect(LLMS_TXT).toContain(schemas);
+    expect(LLMS_FULL_TXT).toContain(schemas);
+    for (const path of ["/docs/mcp", "/docs/cli"] as const)
+      expect(LLMS_FULL_TXT).not.toContain(
+        pageMarkdown(publicPage(path), "full"),
+      );
   });
 
   test("search engines leave the copy of all pages out", () => {
