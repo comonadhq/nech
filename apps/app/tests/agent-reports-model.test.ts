@@ -131,7 +131,7 @@ describe("agent reports on Home", () => {
     expect(places(next.sections)).toEqual(places(held));
     expect(next.sections[0]?.rows[0]?.stage).toBe("DONE");
     expect(next.sections[1]?.rows[0]?.nextAction).toBe("Merge");
-    expect(next.waitingChanges).toBe(3);
+    expect(next.hasNewOrder).toBe(true);
     expect(
       holdReportOrder(
         held,
@@ -139,13 +139,35 @@ describe("agent reports on Home", () => {
       ),
     ).toEqual({
       sections: held,
-      waitingChanges: 0,
+      hasNewOrder: false,
     });
   });
 
-  test("[control:b02-hold-gone] a held row that left the list keeps its last text", () => {
-    const held = groupReports([report(1, "needs_you")]);
-    expect(holdReportOrder(held, []).sections).toEqual(held);
+  test("[control:b02-hold-gone] a held row that left the list no longer needs the person, and the new order is offered", () => {
+    const held = groupReports([
+      report(1, "needs_you", { need: "mention" }),
+      report(2, "needs_you", { need: "question" }),
+    ]);
+    const next = holdReportOrder(held, [
+      report(2, "needs_you", { need: "question" }),
+    ]);
+    expect(
+      next.sections[0]?.rows.map(({ rootMessageId, need }) => [
+        rootMessageId,
+        need,
+      ]),
+    ).toEqual([
+      [uuid(1), null],
+      [uuid(2), "question"],
+    ]);
+    expect(next.hasNewOrder).toBe(true);
+  });
+
+  test("[control:b02-hold-same-group] a new order inside one group is offered", () => {
+    const [a, b] = [report(1, "in_progress"), report(2, "in_progress")];
+    expect(holdReportOrder(groupReports([a, b]), [b, a]).hasNewOrder).toBe(
+      true,
+    );
   });
 
   test("[control:b02-trace] repeated stages and replies of one person each fold into one line", () => {

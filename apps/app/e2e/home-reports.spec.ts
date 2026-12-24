@@ -264,7 +264,7 @@ test("[control:b02-home-live] live data changes an open row in its place, and a 
     row(page, "Make search fast").getByTestId("report-next"),
   ).toHaveText("Can I merge?", { timeout: 25_000 });
   expect(await titles()).toEqual(before);
-  await page.getByRole("button", { name: "Show 1 change" }).click();
+  await page.getByRole("button", { name: "Show new order" }).click();
   await expect(group(page, "needs_you")).toContainText("Make search fast");
   await expect(page.getByTestId("report-title")).toHaveText("Make search fast");
 });

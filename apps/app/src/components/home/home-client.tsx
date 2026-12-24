@@ -83,7 +83,7 @@ export function HomeClient({
   if (openId === null && held !== null) setHeld(null);
   const shown =
     held === null
-      ? { sections: groupReports(reports ?? []), waitingChanges: 0 }
+      ? { sections: groupReports(reports ?? []), hasNewOrder: false }
       : holdReportOrder(held, reports ?? []);
   const rows = shown.sections.flatMap((section) => section.rows);
 
@@ -159,13 +159,12 @@ export function HomeClient({
                   : `${firstPage.counts.needs_you} tasks need you`}
             </p>
           </div>
-          {shown.waitingChanges > 0 ? (
+          {shown.hasNewOrder ? (
             <Button
               variant="secondary"
               onClick={() => setHeld(groupReports(reports ?? []))}
             >
-              Show {shown.waitingChanges}{" "}
-              {shown.waitingChanges === 1 ? "change" : "changes"}
+              Show new order
             </Button>
           ) : null}
         </div>

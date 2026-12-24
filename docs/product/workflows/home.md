@@ -79,7 +79,7 @@ Edge: with no match, the page offers "Clear filters".
 
 1. With no open task, the list shows the new order by itself.
 2. While a task is open, each row keeps its place and only its text changes.
-3. "Show 2 changes" shows the new order. The open task stays open.
+3. "Show new order" appears when a task is new, moved or gone. It shows the new order. The open task stays open.
 
 ## Functions
 

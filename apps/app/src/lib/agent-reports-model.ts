@@ -49,7 +49,16 @@ export function groupReports(
 
 export interface HeldReports {
   readonly sections: readonly ReportSection[];
-  readonly waitingChanges: number;
+  readonly hasNewOrder: boolean;
+}
+
+function orderKey(sections: readonly ReportSection[]): string {
+  return sections
+    .map(
+      ({ group, rows }) =>
+        `${group}:${rows.map((row) => row.rootMessageId).join(",")}`,
+    )
+    .join(";");
 }
 
 export function holdReportOrder(
@@ -57,19 +66,14 @@ export function holdReportOrder(
   latest: readonly AgentReportDto[],
 ): HeldReports {
   const latestById = new Map(latest.map((row) => [row.rootMessageId, row]));
-  const heldGroupById = new Map(
-    held.flatMap(({ group, rows }) =>
-      rows.map((row) => [row.rootMessageId, group] as const),
-    ),
-  );
   return {
     sections: held.map(({ group, rows }) => ({
       group,
-      rows: rows.map((row) => latestById.get(row.rootMessageId) ?? row),
+      rows: rows.map(
+        (row) => latestById.get(row.rootMessageId) ?? { ...row, need: null },
+      ),
     })),
-    waitingChanges: latest.filter(
-      (row) => heldGroupById.get(row.rootMessageId) !== row.group,
-    ).length,
+    hasNewOrder: orderKey(held) !== orderKey(groupReports(latest)),
   };
 }
 
