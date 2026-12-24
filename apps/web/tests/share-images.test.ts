@@ -8,6 +8,7 @@ import {
   type SharePreview,
 } from "../../../tests/resolved-metadata";
 import config from "../next.config";
+import { API_RESOURCES } from "../src/content/api-resources";
 
 const APP_ROOT = resolve(import.meta.dir, "../src/app");
 
@@ -15,6 +16,7 @@ interface PageCase {
   readonly file: string;
   readonly pathname: string;
   readonly slug: string | undefined;
+  readonly group?: string;
 }
 
 const PAGE_CASES: readonly PageCase[] = [
@@ -23,13 +25,20 @@ const PAGE_CASES: readonly PageCase[] = [
   .sort()
   .flatMap((file): readonly PageCase[] => {
     const pathname = join("/", dirname(file).replace(/\([^/]+\)\/?/g, ""));
-    return pathname.includes("[slug]")
-      ? AGENT_PRESET_SLUGS.map((slug) => ({
-          file,
-          pathname: pathname.replace("[slug]", slug),
-          slug,
-        }))
-      : [{ file, pathname, slug: undefined }];
+    if (pathname.includes("[slug]"))
+      return AGENT_PRESET_SLUGS.map((slug) => ({
+        file,
+        pathname: pathname.replace("[slug]", slug),
+        slug,
+      }));
+    if (pathname.includes("[group]"))
+      return API_RESOURCES.map((group) => ({
+        file,
+        pathname: pathname.replace("[group]", group),
+        slug: undefined,
+        group,
+      }));
+    return [{ file, pathname, slug: undefined }];
   });
 
 function expectedImage({ pathname, slug }: PageCase): string {
@@ -39,15 +48,15 @@ function expectedImage({ pathname, slug }: PageCase): string {
 
 async function metadataOf(
   file: string,
-  slug: string | undefined,
+  params: Pick<PageCase, "slug" | "group"> = { slug: undefined },
 ): Promise<Metadata> {
   const page = await import(join(APP_ROOT, file));
-  return slug === undefined
+  return page.generateMetadata === undefined
     ? (page.metadata ?? {})
-    : page.generateMetadata({ params: Promise.resolve({ slug }) });
+    : page.generateMetadata({ params: Promise.resolve(params) });
 }
 
-async function previewOf({ file, pathname, slug }: PageCase) {
+async function previewOf({ file, pathname, ...params }: PageCase) {
   const folders = dirname(file).split("/");
   const layouts = [
     "layout.tsx",
@@ -58,12 +67,10 @@ async function previewOf({ file, pathname, slug }: PageCase) {
   const segments: Metadata[] = [];
   for (const layout of new Set(layouts))
     segments.push(
-      existsSync(join(APP_ROOT, layout))
-        ? await metadataOf(layout, undefined)
-        : {},
+      existsSync(join(APP_ROOT, layout)) ? await metadataOf(layout) : {},
     );
   if (file === "not-found.tsx") segments.push({});
-  segments.push(await metadataOf(file, slug));
+  segments.push(await metadataOf(file, params));
   return resolveSharePreview(segments, pathname);
 }
 
@@ -83,6 +90,7 @@ describe("[control:share-images-website] the preview of each website page", () =
         "/docs",
         "/docs/mcp",
         "/docs/agents/claude-code",
+        "/docs/api/memories",
         "/privacy",
         "/status",
         "/waitlist/confirm",

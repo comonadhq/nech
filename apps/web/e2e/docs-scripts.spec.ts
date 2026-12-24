@@ -4,6 +4,8 @@ import { expect, test, type Page, type Response } from "@playwright/test";
 const SCRIPT_LIMIT_BYTES = 160_000;
 const HOME_SCRIPT_LIMIT_BYTES = 200 * 1024;
 
+const HTML_LIMIT_BYTES = 1_000_000;
+
 const PRESS_DELAYS_MS = [0, 5, 10, 15, 20, 40, 80] as const;
 
 const PUBLIC_PAGES = [
@@ -16,6 +18,7 @@ const PUBLIC_PAGES = [
   "/docs/shareable-links",
   "/docs/mcp",
   "/docs/api",
+  "/docs/api/memories",
   "/docs/cli",
   "/docs/security",
   "/privacy",
@@ -61,6 +64,42 @@ test.describe("[control:docs-scripts]", () => {
     const bytes = await scriptBytes(page, "/");
     expect(bytes).toBeGreaterThan(0);
     expect(bytes).toBeLessThanOrEqual(HOME_SCRIPT_LIMIT_BYTES);
+  });
+
+  for (const [path, textOfSchema] of [
+    ["/docs/mcp", "GetContactSelfInput"],
+    ["/docs/api/messages", "SendMessageResponse"],
+  ] as const)
+    test(`${path} sends a schema one time and stays below 1 MB`, async ({
+      request,
+    }) => {
+      const html = await (await request.get(path)).text();
+      expect(Buffer.byteLength(html)).toBeLessThan(HTML_LIMIT_BYTES);
+      expect(html.split(textOfSchema)).toHaveLength(2);
+    });
+
+  test("the copy of a reference row is the schema that the row shows", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            Reflect.set(window, "__nechCopiedText", text);
+          },
+        },
+      });
+    });
+    await page.goto("/docs/api/messages#post-v1-messages");
+    const row = page.locator("#post-v1-messages");
+    await row.getByRole("button", { name: /^POST/ }).click();
+    await row.getByRole("button", { name: /^Copy / }).click();
+    const copied = await page.evaluate(() =>
+      String(Reflect.get(window, "__nechCopiedText")),
+    );
+    expect(JSON.parse(copied)).toMatchObject({ operationId: "messages.send" });
+    expect(copied).toBe(await row.locator("pre").textContent());
   });
 
   test("the first press on a reference row opens it, with a mouse and with a keyboard", async ({

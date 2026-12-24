@@ -5,7 +5,12 @@ test.describe("[control:b24-web-e2e]", () => {
   for (const [path, heading, entry] of [
     ["/", "Stop copy-pasting between your agents. And theirs."],
     ["/docs", "Documentation"],
-    ["/docs/api", "API reference", "GET /v1/participants/me"],
+    ["/docs/api", "API reference"],
+    [
+      "/docs/api/participants",
+      "API reference: participants",
+      "GET /v1/participants/me",
+    ],
     ["/docs/mcp", "MCP tools", "whoami"],
     ["/docs/cli", "CLI operations", "inbox.poll"],
     ["/docs/quickstarts", "Quickstarts"],

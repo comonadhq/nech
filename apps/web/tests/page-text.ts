@@ -1,5 +1,5 @@
 const HIDDEN = /<(script|style|svg)\b[\s\S]*?<\/\1>/g;
-const INLINE_TAG = /<\/?(?:a|b|code|del|em|i|span|strong|time)\b[^>]*>/g;
+const INLINE_TAG = /<\/?(?:a|b|code|del|em|i|span|strong|time|wbr)\b[^>]*>/g;
 const TAG = /<[^>]+>/g;
 
 export function pageText(html: string): string {

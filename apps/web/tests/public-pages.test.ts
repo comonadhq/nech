@@ -112,9 +112,8 @@ function legalTextOf(text: string) {
 
 const CONTROL_OR_SPAN_TAG =
   /<button\b(?![^>]*aria-expanded)[\s\S]*?<\/button>|<\/?span\b[^>]*>/g;
-const FENCE_INFO = /^```(\S+) (.+)$/gm;
-const ACCESS_LABEL = /^Required access: /gm;
-const FENCE_OR_LIST_NUMBER = /^```[\s\S]*?^```$|^\s*\d+\. /gm;
+const FENCE_OR_MARKUP =
+  /^```(\S+) (.+)$([\s\S]*?)^```$|^Required access: |^\s*\d+\. |\]\([^)]*\)/gm;
 const LINK_TARGET = /\]\([^)]*\)/g;
 const SECTION_LINK = /href="(?:https:\/\/nech\.ai)?(\/[^"#]*)#([^"]+)"/g;
 
@@ -131,13 +130,14 @@ async function bodyWords(document: PublicDocument) {
 function markdownWords(document: PublicDocument) {
   const { lead: _lead, facts: _facts, ...body } = document;
   return wordsOf(
-    documentMarkdown({ path: "/docs/security", document: body }, "full")
-      .replace(FENCE_OR_LIST_NUMBER, (text) =>
-        text.startsWith("```") ? text : "",
-      )
-      .replace(FENCE_INFO, "$2 $1")
-      .replace(ACCESS_LABEL, "")
-      .replace(LINK_TARGET, "]"),
+    documentMarkdown(
+      { path: "/docs/security", document: body },
+      "full",
+    ).replace(
+      FENCE_OR_MARKUP,
+      (_text, language = "", label = "", code = "") =>
+        ` ${label} ${language} ${code} `,
+    ),
   );
 }
 
@@ -192,13 +192,12 @@ describe("[control:public-one-record] one record for each address", () => {
     const known: readonly string[] = PUBLIC_PATHS;
     const site = siteAddresses();
     expect(site.filter((path) => !known.includes(path))).toEqual([]);
-    const added = known.filter((path) => !site.includes(path));
-    expect(added.filter((path) => !path.startsWith("/docs/api/"))).toEqual([]);
+    expect(known.filter((path) => !site.includes(path))).toEqual([]);
     const groups = Object.keys(REFERENCE.openapi.paths).map((path) =>
       path.replace(/^\/(v1\/)?([^/]+).*$/, "/docs/api/$2"),
     );
     expect(
-      new Set(added.filter((path) => path.startsWith("/docs/api/"))),
+      new Set(known.filter((path) => path.startsWith("/docs/api/"))),
     ).toEqual(new Set(groups));
     expect(known).not.toContain("/start");
   });
@@ -402,7 +401,7 @@ describe("[control:public-one-record] outputs of one record", () => {
         ["Home", "/"],
         ["Docs", "/docs"],
         ["API reference", "/docs/api"],
-        ["memories", "/docs/api/memories"],
+        ["Memories", "/docs/api/memories"],
       ],
     ],
   ])("%s has a breadcrumb from the home page", (path, crumbs) => {

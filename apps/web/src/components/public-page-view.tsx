@@ -16,15 +16,24 @@ import type { PageEntry } from "../lib/public-page/page-entry";
 import { readingMinutes } from "../lib/public-page/page-markdown";
 import {
   readDocument,
+  readLine,
   SHORT_ANSWER,
   type Part,
   type ReadDocument,
   type ReadRow,
   type ReadSource,
 } from "../lib/public-page/read";
+import { schemaNote } from "../lib/public-page/reference";
 import { AGENT_CORDS, AgentTile } from "./docs/agent-tile";
 import { DocsCode } from "./docs/docs-code";
 import { ReferenceDirectory } from "./docs/reference-directory";
+import {
+  REFERENCE_ITEM_CLASS,
+  REFERENCE_LINK_CLASS,
+  ReferenceAccess,
+  ReferenceName,
+  ReferenceSummary,
+} from "./docs/reference-row";
 import { StepCord } from "./docs/step-cord";
 import { JsonLd } from "./json-ld";
 import type { ContentsEntry } from "./page-frame/contents-links";
@@ -155,24 +164,24 @@ function Sources({ sources }: { readonly sources: readonly ReadSource[] }) {
   );
 }
 
-function ReferenceIndex({
+function ReferenceLinks({
   entries,
 }: {
-  readonly entries: readonly (readonly [ReferenceEntry, string])[];
+  readonly entries: readonly (Omit<ReferenceEntry, "schema"> & {
+    readonly href: string;
+  })[];
 }) {
   return (
-    <ul className="docs-directory docs-directory-plain">
-      {entries.map(([{ id, name, access, summary }, href]) => (
-        <li key={id} id={id} className="docs-row">
-          <a className="docs-row-link" href={href}>
-            <code>{name}</code>
-          </a>
-          <div className="docs-row-detail">
-            <p>
-              <code>{access}</code>
-            </p>
-            {summary === "" ? null : <p className="mb-0">{summary}</p>}
+    <ul className="docs-directory">
+      {entries.map(({ id, href, access, summary, ...name }) => (
+        <li key={id} id={id} className={`relative ${REFERENCE_ITEM_CLASS}`}>
+          <div className={REFERENCE_LINK_CLASS}>
+            <a href={href} className="docs-row-link">
+              <ReferenceName {...name} />
+            </a>{" "}
+            <ReferenceAccess access={access} />
           </div>
+          <ReferenceSummary summary={summary} />
         </li>
       ))}
     </ul>
@@ -184,28 +193,29 @@ function Reference({
 }: {
   readonly entries: readonly ReferenceEntry[];
 }) {
-  const linked = entries.flatMap((entry) =>
-    entry.schema.kind === "page"
-      ? [[entry, `${entry.schema.path}#${entry.id}`] as const]
+  const linked = entries.flatMap(({ schema, ...entry }) =>
+    schema.kind === "page"
+      ? [{ ...entry, href: `${schema.path}#${entry.id}` }]
       : [],
   );
-  const inline = entries.flatMap(({ id, name, access, summary, schema }) =>
-    schema.kind === "inline"
-      ? [
-          {
-            id,
-            label: name,
-            name: <span className="min-w-0 wrap-anywhere">{name}</span>,
-            access,
-            detail: summary === "" ? null : <p>{summary}</p>,
-            code: JSON.stringify(schema.value, null, 2),
-          },
-        ]
-      : [],
-  );
+  const inline = entries.flatMap(({ schema, ...entry }) => {
+    if (schema.kind === "page") return [];
+    const note = schemaNote(schema.leftToOpenApi);
+    return [
+      {
+        ...entry,
+        note:
+          note === null ? null : (
+            <p>
+              <InlineText nodes={readLine(note)} />
+            </p>
+          ),
+      },
+    ];
+  });
   return (
     <>
-      {linked.length === 0 ? null : <ReferenceIndex entries={linked} />}
+      {linked.length === 0 ? null : <ReferenceLinks entries={linked} />}
       {inline.length === 0 ? null : (
         <div className="docs-directory">
           <ReferenceDirectory entries={inline} />

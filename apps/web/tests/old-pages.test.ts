@@ -1,23 +1,7 @@
-import { describe, expect, test } from "bun:test";
-import { AGENT_PRESET_SLUGS } from "@nech/contracts";
+import { expect, test } from "bun:test";
 import type { Metadata } from "next";
-import * as home from "../src/app/(marketing)/page";
-import { generateMetadata as guideMetadata } from "../src/app/docs/agents/[slug]/page";
-import * as api from "../src/app/docs/api/page";
-import * as cli from "../src/app/docs/cli/page";
-import * as mcp from "../src/app/docs/mcp/page";
-import type { PublicPath } from "../src/content/public-paths";
+import { metadata } from "../src/app/(marketing)/page";
 import { pageMetadata } from "../src/lib/public-page/page";
-
-const OLD_PAGES: readonly (readonly [
-  PublicPath,
-  { readonly metadata: Metadata },
-])[] = [
-  ["/", home],
-  ["/docs/api", api],
-  ["/docs/cli", cli],
-  ["/docs/mcp", mcp],
-];
 
 function shownTitle({ title }: Metadata): string | undefined {
   if (typeof title === "string") return `${title} | Nech`;
@@ -32,23 +16,6 @@ const searchResult = (metadata: Metadata) => ({
   canonical: metadata.alternates?.canonical,
 });
 
-describe("[control:public-one-record] a page that still has its own text", () => {
-  test.each(OLD_PAGES)(
-    "%s has the title, the description and the address of its record",
-    (path, { metadata }) => {
-      expect(searchResult(metadata)).toEqual(searchResult(pageMetadata(path)));
-    },
-  );
-
-  test.each(AGENT_PRESET_SLUGS)(
-    "the %s guide has the title, the description and the address of its record",
-    async (slug) => {
-      const metadata = await guideMetadata({
-        params: Promise.resolve({ slug }),
-      });
-      expect(searchResult(metadata)).toEqual(
-        searchResult(pageMetadata(`/docs/agents/${slug}`)),
-      );
-    },
-  );
+test("[control:public-one-record] the home page has the title, the description and the address of its record", () => {
+  expect(searchResult(metadata)).toEqual(searchResult(pageMetadata("/")));
 });

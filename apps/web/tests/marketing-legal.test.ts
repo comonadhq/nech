@@ -10,6 +10,7 @@ import DocsLayout from "../src/app/docs/layout";
 import NotFound from "../src/app/not-found";
 import PrivacyNotice, * as privacy from "../src/app/privacy/page";
 import robots from "../src/app/robots";
+import { API_RESOURCES } from "../src/content/api-resources";
 import sitemap from "../src/app/sitemap";
 import StatusLayout from "../src/app/status/layout";
 import { SiteFooter } from "../src/components/site-footer";
@@ -173,11 +174,13 @@ function publicPagePaths(): readonly string[] {
           .replace(/\/\([^/]+\)/g, "") || "/",
     )
     .filter((path) => !path.startsWith("/waitlist") && path !== "/status")
-    .flatMap((path) =>
-      path.includes("[slug]")
-        ? AGENT_PRESET_SLUGS.map((slug) => path.replace("[slug]", slug))
-        : [path],
-    );
+    .flatMap((path) => {
+      if (path.includes("[slug]"))
+        return AGENT_PRESET_SLUGS.map((slug) => path.replace("[slug]", slug));
+      if (path.includes("[group]"))
+        return API_RESOURCES.map((group) => path.replace("[group]", group));
+      return [path];
+    });
 }
 
 describe("[control:marketing-legal] company details and privacy notice", () => {

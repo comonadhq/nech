@@ -32,6 +32,7 @@ export interface ChangeDay {
 export interface ReferenceEntry {
   readonly id: string;
   readonly name: string;
+  readonly method?: "DELETE" | "GET" | "PATCH" | "POST";
   readonly access: string;
   readonly summary: string;
   readonly schema:

@@ -5,14 +5,38 @@ interface ApiRoute {
   readonly path: string;
 }
 
+const METHODS = {
+  delete: "DELETE",
+  get: "GET",
+  patch: "PATCH",
+  post: "POST",
+} as const;
+
+function methodOf(key: string) {
+  if (key === "delete" || key === "get" || key === "patch" || key === "post")
+    return METHODS[key];
+  throw new Error(`The reference has no name for the method ${key}`);
+}
+
 export const API_OPERATIONS = Object.entries(REFERENCE.openapi.paths).flatMap(
   ([path, methods]) =>
-    Object.entries(methods).map(([method, operation]) => ({
-      method: method.toUpperCase(),
+    Object.entries(methods).map(([key, operation]) => ({
+      method: methodOf(key),
       path,
       operation,
     })),
 );
+
+export type ApiOperation = (typeof API_OPERATIONS)[number];
+
+function operationAt(route: ApiRoute) {
+  const operation = API_OPERATIONS.find(
+    ({ method, path }) => method === route.method && path === route.path,
+  )?.operation;
+  if (operation === undefined)
+    throw new Error(`The API has no ${route.method} ${route.path}`);
+  return operation;
+}
 
 function textsAt(source: object, key: string): readonly string[] {
   const value: unknown = Reflect.get(source, key);
@@ -34,22 +58,21 @@ function operationAccess(operation: object): string {
 }
 
 export function routeAccess(route: ApiRoute): string {
-  const isRoute = ({ method, path }: ApiRoute) =>
-    method === route.method && path === route.path;
-  const operation = API_OPERATIONS.find(isRoute)?.operation;
-  if (operation === undefined)
-    throw new Error(`The API has no ${route.method} ${route.path}`);
+  const operation = operationAt(route);
   const scopes = [
     ...textsAt(operation, "x-nech-scope"),
     ...textsAt(operation, "x-nech-also-requires"),
   ];
-  const commandScopes = REFERENCE.cliOperations.find(isRoute)?.scopes ?? [];
+  const commandScopes =
+    REFERENCE.cliOperations.find(
+      ({ method, path }) => method === route.method && path === route.path,
+    )?.scopes ?? [];
   return (
     (scopes.length > 0 ? scopes : commandScopes).join(", ") ||
     operationAccess(operation)
   );
 }
 
-export function operationDescription(operation: object): string {
-  return textsAt(operation, "description").join(" ");
+export function routeDescription(route: ApiRoute): string {
+  return textsAt(operationAt(route), "description").join(" ");
 }

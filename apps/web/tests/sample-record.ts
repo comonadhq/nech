@@ -1,4 +1,5 @@
 import type { Block, PublicDocument } from "../src/content/public-document";
+import { REFERENCE } from "../src/lib/reference.generated";
 
 export const BLOCK_KINDS = {
   prose: true,
@@ -11,6 +12,10 @@ export const BLOCK_KINDS = {
   changelog: true,
   reference: true,
 } satisfies Record<Block["kind"], true>;
+
+const ASK_AGENT_SCHEMA =
+  REFERENCE.mcpTools.find(({ name }) => name === "ask_agent")?.inputSchema ??
+  {};
 
 export const SAMPLE_RECORD: PublicDocument = {
   family: "post",
@@ -118,7 +123,7 @@ export const SAMPLE_RECORD: PublicDocument = {
           summary: "Ask one question.",
           schema: {
             kind: "inline",
-            value: { type: "object", required: ["question"] },
+            value: ASK_AGENT_SCHEMA,
             leftToOpenApi: [],
           },
         },

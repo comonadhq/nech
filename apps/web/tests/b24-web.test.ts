@@ -14,6 +14,7 @@ import Quickstarts from "../src/app/docs/quickstarts/page";
 import Security from "../src/app/docs/security/page";
 import ShareableLinks from "../src/app/docs/shareable-links/page";
 import { REFERENCE } from "../src/lib/reference.generated";
+import { pageText } from "./page-text";
 import { serverHtml } from "./server-html";
 
 test("[control:b24-web-health] liveness and reference readiness return uncached flags", async () => {
@@ -127,16 +128,17 @@ test("[control:b24-web-site] readers can reach every guide and inspect the compl
     "shareable-links",
   ])
     expect(hub).toContain('href="/docs/' + section + '"');
-  const api = await serverHtml(Api());
+  const api = pageText(await serverHtml(Api()));
   expect(api).toContain("3.1.0");
   for (const path of Object.keys(REFERENCE.openapi.paths))
     expect(api).toContain(path);
-  const mcp = await serverHtml(Mcp());
+  const directoryOf = (html: string) =>
+    html.slice(html.indexOf('class="docs-directory"'));
+  const mcp = directoryOf(await serverHtml(Mcp()));
   expect(mcp.match(/data-slot="collapsible-trigger"/g)).toHaveLength(92);
   for (const tool of REFERENCE.mcpTools) expect(mcp).toContain(tool.name);
-  expect(mcp).toContain("Input schema");
   expect(mcp).toContain("messages:read");
-  const cli = await serverHtml(Cli());
+  const cli = directoryOf(await serverHtml(Cli()));
   expect(cli.match(/data-slot="collapsible-trigger"/g)).toHaveLength(89);
   for (const operation of REFERENCE.cliOperations)
     expect(cli).toContain(operation.id);

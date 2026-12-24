@@ -1,34 +1,72 @@
 import { ChevronDown } from "lucide-react";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import type { ReferenceEntry } from "../../content/public-document";
 
-export interface ReferenceEntry {
-  readonly id?: string;
-  readonly label: string;
-  readonly name: ReactNode;
-  readonly access: string;
-  readonly detail: ReactNode;
-  readonly code: string;
-}
+export type ReferenceItem = Omit<ReferenceEntry, "schema"> & {
+  readonly note: ReactNode;
+};
+
+export const REFERENCE_ITEM_CLASS = "border-b border-edge pb-3.5";
 
 export const REFERENCE_ROW_CLASS =
-  "group grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 rounded-none py-3.5 sm:grid-cols-[minmax(0,1fr)_auto_auto]";
+  "group grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 rounded-none pt-3.5 sm:grid-cols-[minmax(0,1fr)_auto_auto]";
+
+export const REFERENCE_LINK_CLASS =
+  "grid gap-x-4 gap-y-1 pt-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center";
+
+const BEFORE_SLASH = /(?=\/)/;
+
+export function ReferenceName({
+  name,
+  method,
+}: Pick<ReferenceEntry, "name" | "method">) {
+  const path = method === undefined ? name : name.slice(method.length + 1);
+  return (
+    <span className="flex min-w-0 items-baseline gap-3 font-mono text-sm sm:text-[0.9375rem]">
+      {method === undefined ? null : (
+        <>
+          <span className={`docs-method docs-method-${method.toLowerCase()}`}>
+            {method}
+          </span>{" "}
+        </>
+      )}
+      <span className="min-w-0 wrap-anywhere">
+        {path.split(BEFORE_SLASH).map((part, index) => (
+          <Fragment key={index}>
+            {index === 0 ? null : <wbr />}
+            {part}
+          </Fragment>
+        ))}
+      </span>
+    </span>
+  );
+}
+
+export function ReferenceAccess({ access }: Pick<ReferenceEntry, "access">) {
+  return (
+    <span className="col-start-1 font-mono text-[0.8125rem] font-normal text-ink-muted sm:col-start-auto">
+      {access}
+    </span>
+  );
+}
 
 export function ReferenceRow({
-  name,
   access,
-}: Pick<ReferenceEntry, "name" | "access">) {
+  ...name
+}: Pick<ReferenceEntry, "name" | "method" | "access">) {
   return (
     <>
-      <span className="flex min-w-0 items-baseline gap-3 font-mono text-sm sm:text-[0.9375rem]">
-        {name}
-      </span>{" "}
-      <span className="col-start-1 font-mono text-[0.8125rem] font-normal text-ink-muted group-has-[.docs-method]:pl-19 sm:col-start-auto sm:group-has-[.docs-method]:pl-0">
-        {access}
-      </span>
+      <ReferenceName {...name} /> <ReferenceAccess access={access} />
       <ChevronDown
         aria-hidden="true"
         className="col-start-2 row-start-1 size-4 text-ink-muted transition-transform group-aria-expanded:rotate-180 sm:col-start-3 forced-colors:text-inherit"
       />
     </>
+  );
+}
+
+export function ReferenceSummary({ summary }: Pick<ReferenceEntry, "summary">) {
+  return summary === "" ? null : (
+    <p className="mt-1 mb-0 max-w-144 text-base text-ink-muted">{summary}</p>
   );
 }

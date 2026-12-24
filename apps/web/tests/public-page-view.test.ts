@@ -121,7 +121,10 @@ describe("[control:public-one-record] one record fills the frame", () => {
         createElement(
           DocsLayout,
           null,
-          createElement(PublicPageView, publicPage("/docs/mcp")),
+          createElement(PublicPageView, {
+            ...publicPage("/docs/mcp"),
+            document: { ...publicDocument("/docs/mcp"), blocks: [] },
+          }),
         ),
       ),
     ]);

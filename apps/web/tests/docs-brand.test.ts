@@ -25,6 +25,7 @@ import { RecipeTabs } from "../src/components/docs/recipe-tabs";
 import { REFERENCE } from "../src/lib/reference.generated";
 import { AGENT_GUIDE_CATALOG } from "../src/lib/agent-guides";
 import { publicPage } from "../src/lib/public-page/page";
+import { pageText } from "./page-text";
 import { serverHtml } from "./server-html";
 import { cascadedDeclarations, selectorList, siteRules } from "./site-styles";
 
@@ -229,13 +230,19 @@ describe("[control:docs-brand-code] code blocks", () => {
 
 function referenceRows(html: string): readonly string[] {
   return [
-    ...html.matchAll(
-      /<button[^>]*data-slot="collapsible-trigger"[^>]*>(.*?)<\/button>/gs,
-    ),
+    ...html
+      .slice(html.indexOf('class="docs-directory"'))
+      .matchAll(
+        /<button[^>]*data-slot="collapsible-trigger"[^>]*>(.*?)<\/button>/gs,
+      ),
   ].map(([, row]) => row ?? "");
 }
 
-const apiHtml = await serverHtml(createElement(ApiReference));
+const apiRows = [
+  ...(await serverHtml(createElement(ApiReference))).matchAll(
+    /<li id="[^"]+" class="relative .*?<\/li>/gs,
+  ),
+].map(([row]) => row);
 
 describe("[control:docs-brand-reference] reference pages", () => {
   test.each([
@@ -247,23 +254,27 @@ describe("[control:docs-brand-reference] reference pages", () => {
     ["GET /v1/realtime/events", "messages:read"],
     ["POST /v1/realtime/tickets", "bearer token"],
     ["GET /connect/{token}", "no bearer token"],
-  ])("the closed row of %s names the access %s", (operation, access) => {
-    expect(referenceRows(apiHtml).map(textOf)).toContain(
-      `${operation} ${access}`,
-    );
+  ])("the row of %s names the access %s", (operation, access) => {
+    const [row = "", ...others] = apiRows
+      .map(pageText)
+      .filter((text) => text.startsWith(`${operation} `));
+    expect(others).toEqual([]);
+    expect(`${row} `).toStartWith(`${operation} ${access} `);
   });
 
   test("each API operation has one coloured method label", () => {
     const methods = Object.values(REFERENCE.openapi.paths).flatMap((path) =>
       Object.keys(path),
     );
-    const labels = [
-      ...apiHtml.matchAll(
-        /class="docs-method docs-method-([a-z]+)">([A-Z]+)</g,
-      ),
-    ];
-    expect(labels.map(([, colour]) => colour)).toEqual(methods);
-    expect(labels.map(([, , label]) => label?.toLowerCase())).toEqual(methods);
+    const labels = apiRows.flatMap((row) => [
+      ...row.matchAll(/class="docs-method docs-method-([a-z]+)">([A-Z]+)</g),
+    ]);
+    expect(labels.map(([, colour]) => colour).toSorted()).toEqual(
+      methods.toSorted(),
+    );
+    expect(labels.map(([, , label]) => label?.toLowerCase())).toEqual(
+      labels.map(([, colour]) => colour),
+    );
   });
 
   test("each closed MCP row shows the scopes that its tool needs", async () => {
