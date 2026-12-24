@@ -219,12 +219,9 @@ test("the text of a page keeps its place when the end of the HTML arrives late",
     const place = slowSite.address();
     if (place === null || typeof place === "string")
       throw new Error("The slow site has no port");
-    const topOfText = () =>
-      page.locator(".page-body").evaluate((text) => {
-        return document.fonts.ready.then(
-          () => text.getBoundingClientRect().top,
-        );
-      });
+    const topOfText = async () =>
+      (await page.locator(".page-body").boundingBox())?.y;
+    await page.route(/\.woff2?$/, (route) => route.abort());
     for (const width of [390, 820]) {
       await page.setViewportSize({ width, height: 900 });
       for (const path of ["/docs/mcp", "/terms"]) {
