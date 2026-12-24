@@ -102,6 +102,7 @@ describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
       (${partHumanAId}::uuid, ${wsAId}::uuid, 'human', 'owner', ${ownerUserId}::uuid, 'Alice'),
       (${partChatGptId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'ChatGPT Bot'),
       (${partGrokId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Grok Bot')`;
+    await admin`update public.participants set owner_participant_id = ${partHumanAId}::uuid where workspace_id = ${wsAId}::uuid and id in (${partChatGptId}::uuid, ${partGrokId}::uuid)`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connChatGptId}::uuid, ${wsAId}::uuid, ${partChatGptId}::uuid, 'mcp', 'chatgpt'),
       (${connChatGpt2Id}::uuid, ${wsAId}::uuid, ${partChatGptId}::uuid, 'mcp', 'chatgpt'),

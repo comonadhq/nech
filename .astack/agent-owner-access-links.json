@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/agent-owner-access.md"],
+  "tests": [
+    "apps/api/tests/agent-owner-consent.test.ts",
+    "apps/api/tests/agent-access.test.ts",
+    "packages/contracts/tests/participant-access.test.ts",
+    "packages/db/tests/participant-access.test.ts",
+    "apps/app/tests/connection-access.test.ts",
+    "apps/app/tests/b18-allow-page.test.ts",
+    "apps/app/e2e/b18-allow-page.spec.ts",
+    "apps/app/e2e/connection-access.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "ACCESS-REFUSED-01",
+      "controls": [
+        "consent-foreign-ai-refused",
+        "access-foreign-ai-refused",
+        "access-functions-call-the-rule",
+        "agent-owner-rule",
+        "access-rule-sql-equals-contract"
+      ]
+    },
+    {
+      "criterion": "ACCESS-OWNER-01",
+      "controls": ["consent-own-ai-allowed", "access-own-ai-allowed"]
+    },
+    {
+      "criterion": "ACCESS-SERVICE-01",
+      "controls": [
+        "consent-service-managed",
+        "access-service-managed",
+        "access-service-member-refused"
+      ]
+    },
+    {
+      "criterion": "ACCESS-NO-OWNER-01",
+      "controls": ["consent-no-owner-refused", "access-no-owner-refused"]
+    },
+    {
+      "criterion": "ACCESS-REVOKE-01",
+      "controls": ["access-admin-revokes"]
+    },
+    {
+      "criterion": "ACCESS-AUDIT-01",
+      "controls": ["access-token-audit"]
+    },
+    {
+      "criterion": "ACCESS-PAGES-01",
+      "controls": [
+        "allow-page-permitted-only",
+        "allow-page-permitted-journey",
+        "access-connections-page",
+        "access-page-no-owner",
+        "access-page-revoked",
+        "access-page-permitted",
+        "access-page-member",
+        "access-page-deliveries",
+        "access-page-deliveries-states",
+        "access-page-deliveries-unknown",
+        "access-page-deliveries-warning",
+        "access-page-created-guide",
+        "access-connections-journey",
+        "access-connections-late-owner",
+        "access-connections-axe"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b18-allow-earlier-read",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-allow-page.test.ts."
+    },
+    {
+      "control": "b18-allow-spoofed-name",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-allow-page.test.ts."
+    },
+    {
+      "control": "b18-allow-cimd-client",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-allow-page.test.ts."
+    },
+    {
+      "control": "b18-allow-workspace-order",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-allow-page.test.ts."
+    },
+    {
+      "control": "b18-allow-name",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-allow-page.test.ts."
+    },
+    {
+      "control": "b18-allow-destination",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-allow-page.test.ts."
+    },
+    {
+      "control": "b18-allow-rights",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-allow-page.test.ts."
+    },
+    {
+      "control": "b18-allow-visible",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-allow-page.test.ts."
+    },
+    {
+      "control": "b18-allow-reuse-visible",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-allow-page.test.ts."
+    },
+    {
+      "control": "b18-allow-unknown-visible",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-allow-page.test.ts."
+    },
+    {
+      "control": "b18-allow-warnings-visible",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-allow-page.test.ts."
+    },
+    {
+      "control": "b18-allow-workspace-select",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-allow-page.test.ts."
+    },
+    {
+      "control": "b18-allow-no-workspace",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-allow-page.test.ts."
+    },
+    {
+      "control": "b18-allow-stop-steps",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-allow-page.test.ts."
+    },
+    {
+      "control": "b18-allow-deny-words",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-allow-page.test.ts."
+    },
+    {
+      "control": "b18-allow-page-reuse",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/b18-allow-page.spec.ts."
+    },
+    {
+      "control": "b18-allow-page-axe",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/b18-allow-page.spec.ts."
+    }
+  ]
+}

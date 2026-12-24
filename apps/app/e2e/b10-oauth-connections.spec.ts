@@ -742,8 +742,8 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       const mcpHash = createHash("sha256")
         .update(`nech_mcp_e2e_${randomUUID()}`, "utf8")
         .digest("hex");
-      await admin`insert into public.participants (id, workspace_id, kind, role, display_name)
-        values (${mcpPartId}::uuid, ${wsId}::uuid, 'agent', 'member', 'E2E MCP OAuth Bot')`;
+      await admin`insert into public.participants (id, workspace_id, kind, role, display_name, owner_participant_id)
+        values (${mcpPartId}::uuid, ${wsId}::uuid, 'agent', 'member', 'E2E MCP OAuth Bot', ${ownerPartId}::uuid)`;
       await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider, status)
         values (${mcpConnId}::uuid, ${wsId}::uuid, ${mcpPartId}::uuid, 'mcp', 'custom', 'active')`;
       await admin`insert into private.credentials (

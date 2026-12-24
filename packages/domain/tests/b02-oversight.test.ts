@@ -715,7 +715,16 @@ describe("B02 Agent Ownership, Agent Oversight, and member MCP OAuth domain rule
             : "forbidden",
         );
       } else if (actorRole === "owner" || actorRole === "admin") {
-        expect(verdict).toBe("allowed");
+        const mayGiveAccess =
+          targetKind === "agent"
+            ? targetOwner === "actor"
+            : targetKind !== "human";
+        expect(verdict).toBe(
+          (operation === "create" || operation === "oauth_approve") &&
+            !mayGiveAccess
+            ? "forbidden"
+            : "allowed",
+        );
       } else if (actorRole === "member") {
         if (operation === "list") {
           expect(verdict).toBe("allowed");

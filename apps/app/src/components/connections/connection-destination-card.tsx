@@ -32,6 +32,7 @@ import type * as React from "react";
 
 export interface ConnectionDestinationCardProps {
   readonly connection: ConnectionSummaryDto;
+  readonly canGiveAccess: boolean;
   readonly editDestinationUrl: string;
   readonly setEditDestinationUrl: (value: string) => void;
   readonly updatingDestination: boolean;
@@ -50,6 +51,7 @@ export interface ConnectionDestinationCardProps {
 
 export function ConnectionDestinationCard({
   connection,
+  canGiveAccess,
   editDestinationUrl,
   setEditDestinationUrl,
   updatingDestination,
@@ -76,6 +78,7 @@ export function ConnectionDestinationCard({
     (entry) => entry.slug === activeProviderValue,
   );
   const showProviderEditor =
+    canGiveAccess &&
     setEditProvider !== undefined &&
     onUpdateProvider !== undefined &&
     !isContactConnection;
@@ -226,38 +229,48 @@ export function ConnectionDestinationCard({
           </form>
         ) : null}
 
-        <form
-          onSubmit={(e) => void onUpdateDestination(e)}
-          className="space-y-3"
-        >
-          {destinationError !== null ? (
-            <Alert tone="danger" data-testid="update-destination-error">
-              <AlertDescription>{destinationError}</AlertDescription>
-            </Alert>
-          ) : null}
-          <Field name="edit-destination-url">
-            <FieldLabel htmlFor="edit-destination-url">
-              Outbound destination URL
-            </FieldLabel>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Input
-                id="edit-destination-url"
-                value={editDestinationUrl}
-                onChange={(e) => setEditDestinationUrl(e.target.value)}
-                placeholder="https://hooks.example.com/nech"
-                disabled={connection.status !== "active" || updatingDestination}
-              />
-              <Button
-                type="submit"
-                variant="secondary"
-                disabled={connection.status !== "active" || updatingDestination}
-              >
-                <Link2 className="h-4 w-4" aria-hidden="true" />
-                <span>{updatingDestination ? "Saving..." : "Save"}</span>
-              </Button>
-            </div>
-          </Field>
-        </form>
+        {canGiveAccess ? (
+          <form
+            onSubmit={(e) => void onUpdateDestination(e)}
+            className="space-y-3"
+          >
+            {destinationError !== null ? (
+              <Alert tone="danger" data-testid="update-destination-error">
+                <AlertDescription>{destinationError}</AlertDescription>
+              </Alert>
+            ) : null}
+            <Field name="edit-destination-url">
+              <FieldLabel htmlFor="edit-destination-url">
+                Outbound destination URL
+              </FieldLabel>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  id="edit-destination-url"
+                  value={editDestinationUrl}
+                  onChange={(e) => setEditDestinationUrl(e.target.value)}
+                  placeholder="https://hooks.example.com/nech"
+                  disabled={
+                    connection.status !== "active" || updatingDestination
+                  }
+                />
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  disabled={
+                    connection.status !== "active" || updatingDestination
+                  }
+                >
+                  <Link2 className="h-4 w-4" aria-hidden="true" />
+                  <span>{updatingDestination ? "Saving..." : "Save"}</span>
+                </Button>
+              </div>
+            </Field>
+          </form>
+        ) : (
+          <p className="break-all text-sm text-ink-muted">
+            Webhook address: {connection.destinationUrl ?? "None"}
+          </p>
+        )}
       </CardContent>
     </Card>
   );

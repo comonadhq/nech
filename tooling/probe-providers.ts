@@ -116,6 +116,7 @@ export async function runProviderProbes(options?: {
       (${partHumanId}::uuid, ${wsId}::uuid, 'human', 'owner', ${ownerUserId}::uuid, 'Probe Owner'),
       (${partChatGptId}::uuid, ${wsId}::uuid, 'agent', 'member', null, 'ChatGPT Probe'),
       (${partGrokId}::uuid, ${wsId}::uuid, 'agent', 'member', null, 'Grok Probe')`;
+    await admin`update public.participants set owner_participant_id = ${partHumanId}::uuid where workspace_id = ${wsId}::uuid and id in (${partChatGptId}::uuid, ${partGrokId}::uuid)`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connChatGptId}::uuid, ${wsId}::uuid, ${partChatGptId}::uuid, 'mcp', 'chatgpt'),
       (${connGrokId}::uuid, ${wsId}::uuid, ${partGrokId}::uuid, 'webhook', 'grok')`;

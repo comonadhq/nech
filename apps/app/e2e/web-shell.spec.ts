@@ -1433,20 +1433,26 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/${collabSlug}`,
       );
 
-      const markReadSequences: string[] = [];
       const readGate = Promise.withResolvers<void>();
       await bobPage.route(
         `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
         async (route) => {
-          const body: unknown = route.request().postDataJSON();
           await readGate.promise;
-          if (isRecord(body) && typeof body.lastReadSequence === "string") {
-            markReadSequences.push(body.lastReadSequence);
-          }
-          await route.continue().catch(() => undefined);
+          await route.continue();
         },
       );
-      const savedPositions = () => [...new Set(markReadSequences)];
+      const bobPosition = async () => {
+        const [row] = await admin<{ position: string }[]>`
+          select cm.last_read_sequence::text as position
+          from public.conversation_members cm
+          join public.participants p on p.id = cm.participant_id
+          join public.channels c on c.conversation_id = cm.conversation_id
+          where c.slug = ${collabSlug}
+            and c.workspace_id = ${fixture.wsAId}::uuid
+            and p.user_id = ${fixture.bobUserId}::uuid`;
+        return row?.position;
+      };
+      await bobPage.goto("about:blank");
 
       await alicePage.goto(`/w/${fixture.wsASlug}/channels/${collabSlug}`);
       await expect(
@@ -1495,18 +1501,21 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .getByRole("button", { name: "Close thread" })
         .click();
 
-      await bobPage.reload();
+      await bobPage.goto(`/w/${fixture.wsASlug}/channels/${collabSlug}`);
       await expect(bobPage.getByText(rootToken)).toBeVisible();
       await expect(bobPage.getByTestId("unread-badge").first()).toContainText(
         "2 (@1)",
       );
+      expect(await bobPosition()).toBe("0");
       readGate.resolve();
-      await expect.poll(savedPositions).toEqual(["1"]);
+      await expect.poll(bobPosition).toBe("1");
       await expect(bobPage.getByTestId("unread-badge").first()).toContainText(
         "1",
       );
       const notice = bobPage.getByTestId("unread-notice");
       await expect(notice).toContainText("1 new reply in Threads");
+      await bobPage.waitForTimeout(1_000);
+      expect(await bobPosition()).toBe("1");
 
       await bobPage
         .getByTestId("message-feed")
@@ -1521,7 +1530,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(
         bobPage.getByTestId("thread-drawer").getByText(initialThreadReplyToken),
       ).toBeVisible();
-      await expect.poll(savedPositions).toEqual(["1", "2"]);
+      await expect.poll(bobPosition).toBe("2");
       await expect(notice).toHaveCount(0);
       await expect(
         bobPage

@@ -31,6 +31,7 @@ import {
 
 export interface ConnectionCredentialsCardProps {
   readonly connection: ConnectionSummaryDto;
+  readonly canGiveAccess: boolean;
   readonly credentials: readonly CredentialSummaryDto[];
   readonly loading: boolean;
   readonly error: string | null;
@@ -48,6 +49,7 @@ export interface ConnectionCredentialsCardProps {
 
 export function ConnectionCredentialsCard({
   connection,
+  canGiveAccess,
   credentials,
   loading,
   error,
@@ -77,7 +79,7 @@ export function ConnectionCredentialsCard({
           </Alert>
         ) : null}
 
-        {connection.status === "active" ? (
+        {canGiveAccess && connection.status === "active" ? (
           <form
             onSubmit={(e) => void onIssue(e)}
             className="space-y-3 rounded-lg border border-edge bg-surface-subtle p-3"
@@ -160,7 +162,8 @@ export function ConnectionCredentialsCard({
               const nowMs = Date.now();
               const isMcp = cred.tokenPrefix === "nech_mcp_";
               const status = credentialStatusLabel(cred, nowMs);
-              const rotatable = canRotateCredential(connection, cred, nowMs);
+              const rotatable =
+                canGiveAccess && canRotateCredential(connection, cred, nowMs);
               return (
                 <li
                   key={cred.credentialId}
