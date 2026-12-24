@@ -5,6 +5,8 @@ import type { HarnessSvgDefinition } from "./types";
 
 export {
   BRAND_ICON_THEMES,
+  brandInk,
+  brandTileStyle,
   getBrandIconTheme,
   type BrandIconTheme,
 } from "./brand-colors";

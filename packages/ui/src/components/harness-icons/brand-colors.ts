@@ -1,5 +1,21 @@
 import type { LinkIconId } from "@nech/contracts";
 
+export function brandInk(color: string): string {
+  return `light-dark(${color}, color-mix(in oklab, ${color} 40%, white))`;
+}
+
+export function brandTileStyle(theme: BrandIconTheme): {
+  readonly color: string;
+  readonly backgroundColor: string;
+  readonly borderColor: string;
+} {
+  return {
+    color: brandInk(theme.tileFg),
+    backgroundColor: `light-dark(${theme.tileBg}, color-mix(in oklab, ${theme.tileFg} 30%, black))`,
+    borderColor: `light-dark(${theme.tileBorder}, color-mix(in oklab, ${theme.tileFg} 60%, black))`,
+  };
+}
+
 export interface BrandIconTheme {
   readonly inlineFg: string;
   readonly tileFg: string;

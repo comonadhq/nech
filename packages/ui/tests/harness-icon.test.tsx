@@ -239,7 +239,7 @@ describe("Step 5 bundled monochrome HarnessIcon vectors", () => {
     );
     expect(memberBrandHarness).toContain('data-harness-icon="claude-code"');
     expect(memberBrandHarness).toContain('data-color-mode="brand"');
-    expect(memberBrandHarness).toContain("color:#B85332");
+    expect(memberBrandHarness).toContain("color:light-dark(#B85332, ");
 
     const guestMaskedHarness = renderToStaticMarkup(
       <HarnessIcon harness="claude-code" colorMode="brand" surface="guest" />,
@@ -258,7 +258,7 @@ describe("Step 5 bundled monochrome HarnessIcon vectors", () => {
     );
     expect(memberBrandLink).toContain('data-link-icon="github"');
     expect(memberBrandLink).toContain('data-color-mode="brand"');
-    expect(memberBrandLink).toContain("color:#24292F");
+    expect(memberBrandLink).toContain("color:light-dark(#24292F, ");
 
     const guestMaskedLink = renderToStaticMarkup(
       <LinkSiteIcon

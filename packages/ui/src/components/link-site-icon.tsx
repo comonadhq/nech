@@ -7,6 +7,7 @@ import {
 import { cn } from "../lib/cn";
 import { renderHarnessSvgElement } from "./harness-icon";
 import {
+  brandInk,
   getBrandIconTheme,
   HARNESS_ICONS,
   SITE_ICONS,
@@ -48,7 +49,7 @@ export function LinkSiteIcon({
   const definition = resolveDefinition(resolvedId);
   const inlineStyle =
     effectiveColorMode === "brand"
-      ? { color: getBrandIconTheme(resolvedId).inlineFg }
+      ? { color: brandInk(getBrandIconTheme(resolvedId).inlineFg) }
       : undefined;
   return (
     <svg

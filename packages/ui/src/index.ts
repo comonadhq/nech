@@ -117,6 +117,11 @@ export {
   type TabsTabProps,
 } from "./components/tabs";
 export { Textarea, type TextareaProps } from "./components/textarea";
+export {
+  ColorSchemeProvider,
+  useColorScheme,
+  type ColorSchemeValue,
+} from "./components/color-scheme";
 export { cn } from "./lib/cn";
 export { isElementVisibleInScrollAncestors } from "./lib/scroll-visibility";
 export {
