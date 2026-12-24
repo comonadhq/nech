@@ -852,12 +852,20 @@
     .page-band {
       grid-template-columns:
         var(--page-rail) minmax(0, 1fr)
-        minmax(0, 34rem);
+        minmax(0, 28rem);
       align-items: baseline;
     }
 
     .page-band-form {
       grid-column: 3;
+    }
+  }
+
+  @media (min-width: 90rem) {
+    .page-band {
+      grid-template-columns:
+        var(--page-rail) minmax(0, 1fr)
+        minmax(0, 34rem);
     }
   }
 
