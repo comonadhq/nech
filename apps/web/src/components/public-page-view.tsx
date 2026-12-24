@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import type {
-  PublicDocument,
   ReferenceEntry,
   RouteOperation,
 } from "../content/public-document";
@@ -338,11 +337,9 @@ const Parts = ({ parts }: { readonly parts: readonly Part[] }) =>
   parts.map((part, index) => <PartView key={index} part={part} />);
 
 export function PublicPageBody({
-  document,
-}: {
-  readonly document: PublicDocument;
-}) {
-  const { opening, sections } = readDocument(document);
+  opening,
+  sections,
+}: Pick<ReadDocument, "opening" | "sections">) {
   return (
     <>
       {sections.some(({ kind }) => kind === "day") ? <DateCord /> : null}
@@ -432,7 +429,7 @@ export function PublicPageView(page: PublicPage) {
       closing={family !== "legal"}
     >
       <PageCord family={family} />
-      <PublicPageBody document={document} />
+      <PublicPageBody {...read} />
       <JsonLd data={pageJsonLd(page)} />
     </PageFrame>
   );

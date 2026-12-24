@@ -33,6 +33,7 @@ import {
   SELF_MADE_RECIPE_GROUPS,
 } from "../src/lib/agent-guides";
 import { REFERENCE } from "../src/lib/reference.generated";
+import { readDocument } from "../src/lib/public-page/read";
 import { pageText } from "./page-text";
 import { serverHtml } from "./server-html";
 
@@ -109,7 +110,7 @@ describe("[control:public-one-record] the name of a guide", () => {
   test("a list of guides names each agent, as a page and as Markdown", async () => {
     const names = AGENT_PRESET_SLUGS.map((slug) => GUIDE_NAMES[slug][0]);
     const html = await serverHtml(
-      createElement(PublicPageBody, { document: LIST_OF_GUIDES }),
+      createElement(PublicPageBody, readDocument(LIST_OF_GUIDES)),
     );
     const markdown = documentMarkdown({
       path: "/docs/agents",
@@ -153,9 +154,10 @@ describe("[control:public-one-record] the text of a guide", () => {
       const guide = AGENT_GUIDES_BY_SLUG[slug];
       const preset = AGENT_PRESETS_BY_SLUG[slug];
       const html = await serverHtml(
-        createElement(PublicPageBody, {
-          document: publicDocument(`/docs/agents/${slug}`),
-        }),
+        createElement(
+          PublicPageBody,
+          readDocument(publicDocument(`/docs/agents/${slug}`)),
+        ),
       );
       const shown = pageText(html);
       const texts = [
@@ -252,7 +254,7 @@ describe("[control:public-one-record] the text of a guide", () => {
     const outside = await Promise.all(
       GUIDE_PATHS.map(async (path) => {
         const html = await serverHtml(
-          createElement(PublicPageBody, { document: publicDocument(path) }),
+          createElement(PublicPageBody, readDocument(publicDocument(path))),
         );
         return [...html.matchAll(/href="(http[^"]+)"/g)].map(
           ([, href]) => href,

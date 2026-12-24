@@ -20,8 +20,8 @@ Google ignores `llms.txt` and Markdown copies. They serve agents and people, and
 ### D1. Each public address has one typed record
 
 `apps/web/src/content/` holds one `PublicDocument` for each address, and `PUBLIC_PATHS` lists the addresses.
-Each record is a list of typed blocks. Long text is a prose block that `parseRichText` reads one time.
-The React view and the Markdown writer read the same parsed tree. Each of them ends with a `never` check, so a new kind of block does not compile until both can show it.
+Each record is a list of typed blocks. Long text is a prose block, and `parseRichText` reads it. The page reads its record one time. A note reads it again for its reading time, which counts the words of the copy.
+The React view and the Markdown writer use the same parsed tree. Each of them ends with a `never` check, so a new kind of block does not compile until both can show it.
 
 The metadata, JSON-LD, breadcrumb, sitemap, `llms.txt`, `llms-full.txt`, feed, copy control and prompt read the record too.
 The home page keeps its own layout. Its record holds the words for the copy, and a test compares them with the page.

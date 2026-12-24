@@ -45,6 +45,7 @@ import {
 import { REFERENCE } from "../src/lib/reference.generated";
 import { currentWords } from "../../../tooling/page-dates";
 import { HEADINGS_ON_MAIN } from "./headings-on-main";
+import { readDocument } from "../src/lib/public-page/read";
 import { mainText, pageText } from "./page-text";
 import { BLOCK_KINDS, SAMPLE_RECORD } from "./sample-record";
 import { serverHtml } from "./server-html";
@@ -125,7 +126,7 @@ const SECTION_LINK = /href="(?:https:\/\/nech\.ai)?(\/[^"#]*)#([^"]+)"/g;
 const wordsOf = (text: string) => text.match(/[\p{L}\p{N}]+/gu) ?? [];
 
 const bodyHtml = (document: PublicDocument) =>
-  serverHtml(createElement(PublicPageBody, { document }));
+  serverHtml(createElement(PublicPageBody, readDocument(document)));
 
 const htmlWords = (html: string) =>
   wordsOf(pageText(html.replace(CONTROL_OR_SPAN_TAG, " ")));

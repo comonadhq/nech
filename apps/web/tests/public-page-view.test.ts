@@ -14,6 +14,7 @@ import { PUBLIC_PATHS, publicDocument } from "../src/content/registry";
 import { FRAME_IDS } from "../src/lib/public-page/ids";
 import { publicPage, type PublicPage } from "../src/lib/public-page/page";
 import { HEADINGS_ON_MAIN } from "./headings-on-main";
+import { readDocument } from "../src/lib/public-page/read";
 import { pageText } from "./page-text";
 import { SAMPLE_RECORD } from "./sample-record";
 import { serverHtml } from "./server-html";
@@ -268,12 +269,13 @@ describe("[control:public-one-record] one record fills the frame", () => {
 
   test("a note in the text has the space of a paragraph below it", async () => {
     const html = await serverHtml(
-      createElement(PublicPageBody, {
-        document: {
+      createElement(
+        PublicPageBody,
+        readDocument({
           ...SAMPLE_RECORD,
           blocks: [{ kind: "prose", markdown: "> Keep the token private." }],
-        },
-      }),
+        }),
+      ),
     );
     expect(html).toContain(
       '<blockquote class="docs-note"><p>Keep the token private.</p></blockquote>',
@@ -307,9 +309,13 @@ describe("[control:public-one-record] one record fills the frame", () => {
     ],
   ])("a list item with %s", async (_name, markdown, item) => {
     const html = await serverHtml(
-      createElement(PublicPageBody, {
-        document: { ...SAMPLE_RECORD, blocks: [{ kind: "prose", markdown }] },
-      }),
+      createElement(
+        PublicPageBody,
+        readDocument({
+          ...SAMPLE_RECORD,
+          blocks: [{ kind: "prose", markdown }],
+        }),
+      ),
     );
     expect(html).toContain(`<ul class="docs-list list-disc">${item}</ul>`);
   });
@@ -321,12 +327,13 @@ describe("[control:public-one-record] one record fills the frame", () => {
     "a list of %s gives each row the same columns",
     async (_name, paths, tiles, isPlain) => {
       const html = await serverHtml(
-        createElement(PublicPageBody, {
-          document: {
+        createElement(
+          PublicPageBody,
+          readDocument({
             ...SAMPLE_RECORD,
             blocks: [{ kind: "pages", look: "rows", paths }],
-          },
-        }),
+          }),
+        ),
       );
       const list = partOf(html, /<ul class="docs-directory.*?<\/ul>/s);
       expect([
@@ -338,8 +345,9 @@ describe("[control:public-one-record] one record fills the frame", () => {
 
   test("a tool with its schema on the page has the id that a link to it uses", async () => {
     const html = await serverHtml(
-      createElement(PublicPageBody, {
-        document: {
+      createElement(
+        PublicPageBody,
+        readDocument({
           ...SAMPLE_RECORD,
           blocks: [
             {
@@ -356,8 +364,8 @@ describe("[control:public-one-record] one record fills the frame", () => {
               ],
             },
           ],
-        },
-      }),
+        }),
+      ),
     );
     expect(html.match(/ id="ask_agent"/g)).toHaveLength(1);
   });

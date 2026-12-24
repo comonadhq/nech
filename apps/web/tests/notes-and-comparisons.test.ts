@@ -12,6 +12,7 @@ import Updates from "../src/app/updates/page";
 import { PublicPageBody } from "../src/components/public-page-view";
 import { PUBLIC_PATHS, publicDocument } from "../src/content/registry";
 import { documentMarkdown } from "../src/lib/public-page/page-markdown";
+import { readDocument } from "../src/lib/public-page/read";
 import { mainText, pageText } from "./page-text";
 import { SAMPLE_RECORD } from "./sample-record";
 import { serverHtml } from "./server-html";
@@ -139,9 +140,13 @@ describe("tables of a record", () => {
     "$name names each column and each row for a screen reader, and each cell on a phone",
     async ({ markdown, columns, rows, labels }) => {
       const html = await serverHtml(
-        createElement(PublicPageBody, {
-          document: { ...SAMPLE_RECORD, blocks: [{ kind: "prose", markdown }] },
-        }),
+        createElement(
+          PublicPageBody,
+          readDocument({
+            ...SAMPLE_RECORD,
+            blocks: [{ kind: "prose", markdown }],
+          }),
+        ),
       );
       expect(textsOf(html, /<th scope="col">(.*?)<\/th>/gs)).toEqual([
         ...columns,
