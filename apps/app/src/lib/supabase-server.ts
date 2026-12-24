@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import type { NextRequest, NextResponse } from "next/server";
+import { cache } from "react";
 import { getSupabaseAnonKey, getSupabaseUrl } from "./env";
 import { getCanonicalWebOrigin } from "./origin";
 import {
@@ -97,7 +98,7 @@ export function applyCookiesToResponse(
   }
 }
 
-export async function getAccessToken(): Promise<AuthSessionResult> {
+async function readSession(): Promise<AuthSessionResult> {
   try {
     const supabase = await createSupabaseServerClient();
     const { data: userData, error: userError } = await supabase.auth.getUser();
@@ -129,3 +130,5 @@ export async function getAccessToken(): Promise<AuthSessionResult> {
     return { authenticated: false, reason: "auth_unavailable" };
   }
 }
+
+export const getAccessToken = cache(readSession);

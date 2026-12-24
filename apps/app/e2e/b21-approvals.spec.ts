@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
 import {
-  test,
   assertZeroAxeViolations as scan,
-  requestApproval,
-  field,
   choose,
+  closeContext,
+  field,
+  requestApproval,
+  test,
 } from "./support/harness";
 const input = {
   action: "publish",
@@ -66,7 +67,7 @@ test.describe("[control:b21-e2e-approvals] Approvals", () => {
         await scan(p, "approved");
       }
     } finally {
-      await context.close();
+      await closeContext(context);
     }
   });
   test("queue filters, requester cancellation and stale decision after expiry", async ({

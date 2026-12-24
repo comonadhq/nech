@@ -59,10 +59,6 @@ export interface ChatMemory {
   readonly remove: (scope: ChatScope, key: string) => void;
   readonly showSentUpTo: (scope: ChatScope, sequence: string) => void;
   readonly openChat: (scope: ChatScope) => () => void;
-  readonly enterWorkspace: (viewer: {
-    readonly workspaceId: string;
-    readonly participantId: string;
-  }) => "same-person" | "new-person";
   readonly clear: () => void;
 }
 
@@ -78,7 +74,6 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   let outboxes: ReadonlyMap<string, Outbox> = new Map();
   const openChats = new Set<string>();
   const told = new Map<string, ChatScope>();
-  const viewers = new Map<string, string>();
   let person = 0;
 
   function announce(): void {
@@ -106,7 +101,6 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
 
   function clear(): void {
     person += 1;
-    viewers.clear();
     for (const key of told.keys()) forgetTold(key);
     drafts = new Map();
     outboxes = new Map();
@@ -189,13 +183,6 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       openChats.add(keyOf(scope));
       forgetTold(keyOf(scope));
       return () => openChats.delete(keyOf(scope));
-    },
-    enterWorkspace: ({ workspaceId, participantId }) => {
-      const known = viewers.get(workspaceId);
-      const isNewPerson = known !== undefined && known !== participantId;
-      if (isNewPerson) clear();
-      viewers.set(workspaceId, participantId);
-      return isNewPerson ? "new-person" : "same-person";
     },
     clear,
   };

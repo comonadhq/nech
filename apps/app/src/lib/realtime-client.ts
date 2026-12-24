@@ -1,4 +1,5 @@
 import { EXPECTED_WORKSPACE_ID_HEADER } from "./active-workspace";
+import { fetchWorkspaceApi } from "./workspace-fetch";
 import { isRecord } from "./shared";
 
 export const MAX_SSE_BUFFER_CHARS = 65_536;
@@ -650,7 +651,8 @@ export interface RealtimeStreamLoopHandle {
 export function startRealtimeStreamLoop(
   options: RealtimeStreamLoopOptions,
 ): RealtimeStreamLoopHandle {
-  const fetchFn = options.fetchImpl ?? fetch;
+  const fetchTicket = options.fetchImpl ?? fetchWorkspaceApi;
+  const fetchStream = options.fetchImpl ?? fetch;
   const delayFn =
     options.computeDelayMs ??
     ((attempt, retryAfterHeader, serverRetryMs) =>
@@ -701,7 +703,7 @@ export function startRealtimeStreamLoop(
 
     let ticketRes: Response;
     try {
-      ticketRes = await fetchFn(options.ticketUrl, {
+      ticketRes = await fetchTicket(options.ticketUrl, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -771,7 +773,7 @@ export function startRealtimeStreamLoop(
 
     let sseRes: Response;
     try {
-      sseRes = await fetchFn(ticketPayload.streamUrl, {
+      sseRes = await fetchStream(ticketPayload.streamUrl, {
         method: "GET",
         mode: "cors",
         credentials: "omit",

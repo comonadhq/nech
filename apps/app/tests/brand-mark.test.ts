@@ -2,11 +2,11 @@ import { describe, expect, spyOn, test } from "bun:test";
 import * as nextHeaders from "next/headers";
 import { createElement } from "react";
 import ConnectPage from "../src/app/connect/[token]/page";
-import ForbiddenPage from "../src/app/forbidden";
 import GuestPage from "../src/app/guest/page";
 import NotFoundPage from "../src/app/not-found";
 import WorkspaceNotFound from "../src/app/w/[workspaceSlug]/not-found";
 import { ConnectRedeemClient } from "../src/components/connect-redeem-client";
+import { ForbiddenView } from "../src/components/forbidden-view";
 import { InviteAcceptView } from "../src/components/invite-accept-view";
 import { LoginForm } from "../src/components/login-form";
 import { OAuthConsentClient } from "../src/components/oauth-consent-client";
@@ -72,7 +72,7 @@ describe("[control:brand-mark-portal] a person who is new or signed out sees the
       createElement(ConnectRedeemClient, { manifest: MANIFEST }),
     ],
     ["guest view", createElement(GuestPage)],
-    ["forbidden page", createElement(ForbiddenPage)],
+    ["forbidden page", createElement(ForbiddenView)],
     ["not found page", createElement(NotFoundPage)],
     ["workspace not found page", createElement(WorkspaceNotFound)],
     [

@@ -5,6 +5,7 @@ import {
   readApiErrorDto,
   readJsonSafe,
 } from "../../lib/shared";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import type { OAuthDecisionPayload } from "./oauth-consent-types";
 
 export type OAuthSubmitOutcome =
@@ -61,7 +62,7 @@ export async function submitOAuthDecision(
   payload: OAuthDecisionPayload,
 ): Promise<OAuthDecisionOutcome> {
   try {
-    const response = await fetch("/api/oauth/decision", {
+    const response = await fetchWorkspaceApi("/api/oauth/decision", {
       method: "POST",
       headers: {
         "content-type": "application/json",

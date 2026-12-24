@@ -2,6 +2,7 @@
 
 import type { TextBlockDto } from "@nech/contracts";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import { complianceRequest, parseRedaction } from "../../lib/compliance-model";
 import { readApiError } from "../../lib/shared";
 import {
@@ -64,7 +65,7 @@ export async function submitMessageEdit(params: {
   readonly explicitMentionIds: readonly string[];
 }): Promise<MessageMutationResult> {
   try {
-    const response = await fetch(
+    const response = await fetchWorkspaceApi(
       `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/messages`,
       {
         method: "PATCH",
@@ -133,7 +134,7 @@ export async function submitMessageDelete(params: {
     );
     url.searchParams.set("conversationId", params.conversationId);
     url.searchParams.set("messageId", params.messageId);
-    const response = await fetch(url.toString(), {
+    const response = await fetchWorkspaceApi(url.toString(), {
       method: "DELETE",
       headers: {
         accept: "application/json",

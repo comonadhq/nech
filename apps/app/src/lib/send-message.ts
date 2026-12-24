@@ -1,4 +1,5 @@
 import { EXPECTED_WORKSPACE_ID_HEADER } from "./active-workspace";
+import { fetchWorkspaceApi } from "./workspace-fetch";
 import type { ChatScope, SendOutcome } from "./chat-memory";
 import { toRetrySendInput, type PendingSubmission } from "./pending-send";
 import { readApiError, readJsonSafe } from "./shared";
@@ -17,7 +18,7 @@ export async function sendChatMessage(
   submission: PendingSubmission,
 ): Promise<SendOutcome> {
   try {
-    const response = await fetch(
+    const response = await fetchWorkspaceApi(
       `/api/workspaces/${encodeURIComponent(scope.workspaceSlug)}/messages`,
       {
         method: "POST",

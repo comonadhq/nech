@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import { expect } from "@playwright/test";
 import {
-  test,
   assertZeroAxeViolations,
+  closeContext,
   requestApproval,
+  test,
   webOrigin,
 } from "./support/harness";
+import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 
 test.describe("[control:b23-e2e-compliance]", () => {
   test("an owner filters, pages and inspects audit events while members cannot open channel audit", async ({
@@ -18,7 +20,10 @@ test.describe("[control:b23-e2e-compliance]", () => {
       const response = await page.request.patch(
         webOrigin + board.base + "compliance/retention",
         {
-          headers: { origin: webOrigin },
+          headers: {
+            origin: webOrigin,
+            [EXPECTED_PERSON_ID_HEADER]: board.alice.user,
+          },
           data: { deletedMessageRetentionDays: 30 + (i % 2) },
         },
       );
@@ -48,7 +53,7 @@ test.describe("[control:b23-e2e-compliance]", () => {
         member.getByRole("tab", { name: "Channel Audit" }),
       ).toHaveCount(0);
     } finally {
-      await context.close();
+      await closeContext(context);
     }
   });
   test("channel redaction removes content and records the event in both audit views", async ({

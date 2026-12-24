@@ -58,6 +58,7 @@ import type { Reading } from "./feed/use-reading";
 import { MessageCard } from "./message-feed";
 import { fetchThreadPage } from "./thread-page";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
+import { fetchWorkspaceApi } from "../lib/workspace-fetch";
 import { useOptionalWorkspaceId, usePendingThreadReply } from "./providers";
 
 function preferNewerThreadRoot(
@@ -862,7 +863,7 @@ export function ThreadDrawer({
       const reqSeq = ++replySeqRef.current;
 
       try {
-        const response = await fetch(
+        const response = await fetchWorkspaceApi(
           `/api/workspaces/${encodeURIComponent(workspaceSlug)}/messages`,
           {
             method: "POST",

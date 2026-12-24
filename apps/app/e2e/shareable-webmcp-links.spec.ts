@@ -1,7 +1,12 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { hashBearerToken } from "@nech/auth";
 import { expect, type Page } from "@playwright/test";
-import { assertZeroAxeViolations, test, webOrigin } from "./support/harness";
+import {
+  assertZeroAxeViolations,
+  closeContext,
+  test,
+  webOrigin,
+} from "./support/harness";
 
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 
@@ -216,7 +221,7 @@ test.describe("Shareable WebMCP Links S2 E2E", () => {
         guestPage.getByTestId("guest-terminal-state"),
       ).toHaveAttribute("data-terminal-reason", "revoked");
     } finally {
-      await guestContext.close();
+      await closeContext(guestContext);
     }
   });
 
@@ -348,7 +353,7 @@ test.describe("Shareable WebMCP Links S2 E2E", () => {
         timeout: 20_000,
       });
     } finally {
-      await guestContext.close();
+      await closeContext(guestContext);
     }
   });
 });

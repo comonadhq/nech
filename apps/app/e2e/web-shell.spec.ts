@@ -1,16 +1,19 @@
 import {
-  signOut,
-  isRecord,
+  assertZeroAxeViolations,
+  closeContext,
   createSupabaseUser,
   deleteSupabaseUser,
-  assertZeroAxeViolations,
+  isRecord,
+  signOut,
+  test,
 } from "./support/harness";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type ConsoleMessage, type Page } from "@playwright/test";
+import { expect, type ConsoleMessage, type Page } from "@playwright/test";
 import postgres from "postgres";
+import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
@@ -760,6 +763,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: check.method,
           headers: {
             cookie: cookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             ...(badOrigin !== undefined ? { origin: badOrigin } : {}),
             ...(check.body !== undefined
               ? { "content-type": "application/json" }
@@ -777,6 +781,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         method: "POST",
         headers: {
           cookie: cookieHeader,
+          [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
           origin: WEB_ORIGIN,
           authorization: "Bearer forged-header-token",
           "x-nech-workspace-id": fixture.wsBId,
@@ -797,6 +802,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         method: "POST",
         headers: {
           cookie: cookieHeader,
+          [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
           origin: WEB_ORIGIN,
           "content-type": "application/json",
         },
@@ -815,6 +821,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         method: "POST",
         headers: {
           cookie: cookieHeader,
+          [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
           origin: WEB_ORIGIN,
           "content-type": "application/json",
         },
@@ -1082,8 +1089,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         ownerPage.getByLabel("Message #ops-readiness"),
       ).toBeDisabled();
     } finally {
-      await ownerContext.close();
-      await memberContext.close();
+      await closeContext(ownerContext);
+      await closeContext(memberContext);
     }
   });
 
@@ -1353,6 +1360,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
             method: check.method,
             headers: {
               cookie: aliceCookieHeader,
+              [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
               ...(badOrigin !== undefined ? { origin: badOrigin } : {}),
               ...(check.body !== undefined
                 ? { "content-type": "application/json" }
@@ -1370,6 +1378,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "DELETE",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -1770,8 +1779,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
-      await bobContext.close();
+      await closeContext(aliceContext);
+      await closeContext(bobContext);
     }
   });
 
@@ -1836,6 +1845,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
             method: "POST",
             headers: {
               cookie,
+              [EXPECTED_PERSON_ID_HEADER]:
+                cookie === bobCookieHeader
+                  ? fixture.bobUserId
+                  : fixture.aliceUserId,
               origin: WEB_ORIGIN,
               "content-type": "application/json",
             },
@@ -1956,6 +1969,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           headers: {
             origin: WEB_ORIGIN,
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             "content-type": "application/json",
             accept: "application/json",
           },
@@ -2192,8 +2206,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
-      await bobContext.close();
+      await closeContext(aliceContext);
+      await closeContext(bobContext);
     }
   });
 
@@ -2480,7 +2494,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
+      await closeContext(aliceContext);
     }
   });
 
@@ -2530,6 +2544,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2561,6 +2576,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: bobCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.bobUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2580,6 +2596,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2607,6 +2624,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2677,6 +2695,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2700,6 +2719,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2762,8 +2782,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
-      await bobContext.close();
+      await closeContext(aliceContext);
+      await closeContext(bobContext);
     }
   });
 
@@ -3145,6 +3165,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -3189,6 +3210,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "PATCH",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -3297,6 +3319,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "DELETE",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
           },
         },
@@ -3317,8 +3340,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
-      await eveContext.close();
+      await closeContext(aliceContext);
+      await closeContext(eveContext);
       await deleteSupabaseUser(eveUserId);
     }
   });
@@ -3692,7 +3715,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
+      await closeContext(aliceContext);
     }
   });
 
@@ -3874,6 +3897,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: bobCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.bobUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -3906,8 +3930,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
-      await bobContext.close();
+      await closeContext(aliceContext);
+      await closeContext(bobContext);
     }
   });
 
@@ -4090,8 +4114,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         0,
       );
     } finally {
-      await ownerContext.close();
-      await memberContext.close();
+      await closeContext(ownerContext);
+      await closeContext(memberContext);
     }
   });
 
@@ -4167,7 +4191,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         expect(ws2Messages).toHaveLength(0);
       }
     } finally {
-      await context.close();
+      await closeContext(context);
     }
   });
 });

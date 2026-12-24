@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import {
   EMPTY_UNREAD,
   groupUnreadThreads,
@@ -53,7 +54,7 @@ async function savePosition(
   lastReadSequence: string,
 ): Promise<SaveOutcome> {
   try {
-    const response = await fetch(
+    const response = await fetchWorkspaceApi(
       `/api/workspaces/${encodeURIComponent(scope.workspaceSlug)}/conversations/read`,
       {
         method: "POST",

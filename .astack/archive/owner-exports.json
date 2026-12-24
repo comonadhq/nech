@@ -4,7 +4,7 @@
   "base": "3d7f30b5c826211f3442ddc47d3911c472d27050",
   "scope": [
     {
-      "path": ".astack/archive/agent-owner-access.json",
+      "path": ".astack/archive/expected-person.json",
       "obligation": "EXPORT-OWNER-01"
     },
     {
@@ -12,7 +12,7 @@
       "obligation": "EXPORT-OWNER-01"
     },
     {
-      "path": ".astack/proof/agent-owner-access.json",
+      "path": ".astack/proof/expected-person.json",
       "obligation": "EXPORT-OWNER-01"
     },
     {
