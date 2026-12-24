@@ -198,6 +198,23 @@ describe("[control:public-accept] one address in two formats", () => {
   });
 });
 
+describe("[control:public-accept] a page address with an escaped letter", () => {
+  test.each([
+    ["/%74erms", "/terms"],
+    ["/docs/%6Dcp", "/docs/mcp"],
+    ["/docs/agents/claude%2Dcode", "/docs/agents/claude-code"],
+  ] as const)(
+    "[control:public-accept] %s gives an agent the copy of %s, because Vercel gives a browser that page. The local server gives a browser 404",
+    async (address, path) => {
+      expect(await answerOf(address, "text/markdown")).toEqual(copyOf(path));
+      expect(await answerOf(address, BROWSER)).toEqual({
+        format: "page",
+        target: address,
+      });
+    },
+  );
+});
+
 describe("[control:public-accept] an address that does not exist", () => {
   const NOT_PAGES = [
     "/no-such-page",
@@ -236,8 +253,18 @@ describe("[control:public-accept] an address that does not exist", () => {
     },
   );
 
-  test.each(["/%74erms", "/docs/%6Dcp", "/%E0%A4%A", "/docs/%zz", "/100%"])(
-    "[control:public-accept] %s with an escape is no page for an agent, as for a browser",
+  test.each([
+    "/%6Eo-such-page",
+    "/docs%2Fmcp",
+    "/%5Cterms",
+    "/%2574erms",
+    "/terms%20",
+    "/%6Dd/home",
+    "/%E0%A4%A",
+    "/docs/%zz",
+    "/100%",
+  ])(
+    "[control:public-accept] %s has an escape and is no page for an agent",
     async (address) => {
       expect(await answerOf(address, "text/markdown")).toMatchObject(
         MISSING_COPY,
@@ -252,6 +279,9 @@ describe("[control:public-accept] an address that does not exist", () => {
       "/md-404",
       "/MD/home",
       "/Md/page/terms",
+      "/%6Dd/home",
+      "/m%64/page/terms",
+      "/%4D%44",
     ])
       expect(await answerOf(address, BROWSER), address).toEqual({
         format: "page",
@@ -275,7 +305,9 @@ describe("the proxy", () => {
     "/api/health",
     "/.well-known/security.txt",
     "/_next/static/chunks/a.js",
+    "/_next/static/chunks/%5Bslug%5D.js",
     "/terms.md",
+    "/%74erms.md",
   ])("does not run for %s", (address) => {
     expect(isSeenByProxy(address, "text/markdown")).toBe(false);
   });
@@ -284,6 +316,7 @@ describe("the proxy", () => {
     "does not run on a page view with Accept %p",
     (accept) => {
       expect(isSeenByProxy("/terms", accept)).toBe(false);
+      expect(isSeenByProxy("/%74erms", accept)).toBe(false);
     },
   );
 });
