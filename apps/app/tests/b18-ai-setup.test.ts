@@ -235,6 +235,25 @@ function makeSnapshot(
   };
 }
 
+function installStoredWindow(): () => void {
+  const stored = new Map<string, string>();
+  const before = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      localStorage: {
+        getItem: (key: string) => stored.get(key) ?? null,
+        setItem: (key: string, value: string) => stored.set(key, value),
+        removeItem: (key: string) => stored.delete(key),
+      },
+    },
+  });
+  return () => {
+    if (before === undefined) Reflect.deleteProperty(globalThis, "window");
+    else Object.defineProperty(globalThis, "window", before);
+  };
+}
+
 const SENT = {
   kind: "sent",
   conversationId: CHAT_ID,
@@ -504,14 +523,7 @@ describe("B18 Add your AI dialog", () => {
   });
 
   test("[control:b18-resumed-setup] a dialog that opens again continues an unfinished setup for one hour and forgets a finished one", async () => {
-    const stored = new Map<string, string>();
-    Reflect.set(globalThis, "window", {
-      localStorage: {
-        getItem: (key: string) => stored.get(key) ?? null,
-        setItem: (key: string, value: string) => stored.set(key, value),
-        removeItem: (key: string) => stored.delete(key),
-      },
-    });
+    const restoreWindow = installStoredWindow();
     try {
       const first = openDialog();
       await settle();
@@ -548,19 +560,12 @@ describe("B18 Add your AI dialog", () => {
       expect(late.data()).toMatchObject({ startedAt: at(3_710) });
       late.close();
     } finally {
-      Reflect.deleteProperty(globalThis, "window");
+      restoreWindow();
     }
   });
 
   test("[control:b18-answered-while-closed] an answer that came while the dialog was closed starts a new setup for the next AI", async () => {
-    const stored = new Map<string, string>();
-    Reflect.set(globalThis, "window", {
-      localStorage: {
-        getItem: (key: string) => stored.get(key) ?? null,
-        setItem: (key: string, value: string) => stored.set(key, value),
-        removeItem: (key: string) => stored.delete(key),
-      },
-    });
+    const restoreWindow = installStoredWindow();
     try {
       const first = openDialog();
       await settle();
@@ -598,7 +603,7 @@ describe("B18 Add your AI dialog", () => {
       });
       second.close();
     } finally {
-      Reflect.deleteProperty(globalThis, "window");
+      restoreWindow();
     }
   });
 
