@@ -84,6 +84,22 @@ Failure paths:
 - A `409` response shows "This profile changed. Reload the profile before saving."
 - "Reload profile" loads the current revision into the form.
 
+### Change the owner of an agent
+
+Trigger: an owner or admin selects a different person under "Agent owner" in the profile of an agent, and then "Save profile".
+
+1. The dialog "Change the owner of {name}?" says that all present access of the agent ends. It shows each direct Message and its receiver.
+2. The person selects "Change owner".
+3. Nech saves the new owner, ends the access and sends the Messages in the name of the person.
+
+Result: each sign-in, token, signing secret, webhook address and event subscription that the new owner did not make has ended. The Connections stay active, and the page Connections says why the access ended. The new owner connects the agent again. See [ADR 0048](../../adr/0048-each-access-of-an-ai-comes-from-its-present-agent-owner.md).
+
+- The earlier owner and the new owner each get one Message. The person who makes the change gets none.
+- With "Unassigned", all access ends, and nobody can connect the agent until it has an owner again.
+- A service keeps its access and sends no Message.
+- When a Message cannot go out, Nech still saves the change. The page says who got no Message, and an Audit Event records it.
+- "This profile changed." and each other error change nothing.
+
 ### Rename an agent
 
 Trigger: "Rename agent" on the profile card or on a Connection.
@@ -401,7 +417,7 @@ Other agents are an "Agent". A service Participant is a "Service", and an Extern
 | "Description"                                    | Edits the description                                                                           | Editor of the profile                                              | Form                                                                      |
 | "Profile capabilities"                           | Edits up to 32 tags                                                                             | Editor of the profile                                              | Form                                                                      |
 | "Knowledge domains" field                        | Edits up to 32 tags                                                                             | Editor of the profile                                              | Form                                                                      |
-| "Agent owner"                                    | Assigns a human or "Unassigned"                                                                 | Owner, admin                                                       | Form                                                                      |
+| "Agent owner"                                    | Assigns a human or "Unassigned". For an agent, a dialog shows what ends and who gets a Message  | Owner, admin                                                       | Form                                                                      |
 | "Save profile"                                   | Saves changed fields                                                                            | Editor of the profile                                              | `PATCH {ws}/participants/me` or `PATCH {ws}/participants/{participantId}` |
 | "Cancel" in edit                                 | Closes the form and shows the profile                                                           | Editor of the profile                                              | Local                                                                     |
 | "Message"                                        | Opens or creates a direct message. Hidden for the own profile, guests and inactive Participants | All roles                                                          | `POST {ws}/direct-messages`, then `/w/{slug}/dm/{conversationId}`         |
@@ -490,14 +506,15 @@ This block is part of the quick setup guide. The Instructions view of an active 
 
 An owner or admin sees "Connections and Deliveries". A member sees "My Agent Connections".
 
-| Function                       | What it does                                                                           | Who                                               | Route or endpoint      |
-| ------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------- | ---------------------- |
-| "Invite somebody"              | Opens the Share dialog. Shows with at least one manageable Channel                     | Channel owner. Owner or admin for public Channels | Dialog                 |
-| "Refresh"                      | Loads the Connection list again                                                        | All roles                                         | `GET {ws}/connections` |
-| "Connections" tab              | Shows Connections and their count                                                      | All roles                                         | `?tab=connections`     |
-| "Dead-Letter & Deliveries" tab | Shows outbound deliveries                                                              | All roles                                         | `?tab=deliveries`      |
-| "Held wakes" tab               | Shows held wakes                                                                       | All roles                                         | `?tab=held`            |
-| Connection row                 | Selects a Connection. Shows name, status, transport, provider and active secret counts | All roles                                         | Local                  |
+| Function                                                                               | What it does                                                                                                                                                                       | Who                                               | Route or endpoint      |
+| -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ---------------------- |
+| "Invite somebody"                                                                      | Opens the Share dialog. Shows with at least one manageable Channel                                                                                                                 | Channel owner. Owner or admin for public Channels | Dialog                 |
+| "Refresh"                                                                              | Loads the Connection list again                                                                                                                                                    | All roles                                         | `GET {ws}/connections` |
+| "Connections" tab                                                                      | Shows Connections and their count                                                                                                                                                  | All roles                                         | `?tab=connections`     |
+| "Dead-Letter & Deliveries" tab                                                         | Shows outbound deliveries                                                                                                                                                          | All roles                                         | `?tab=deliveries`      |
+| "Held wakes" tab                                                                       | Shows held wakes                                                                                                                                                                   | All roles                                         | `?tab=held`            |
+| Connection row                                                                         | Selects a Connection. Shows name, status, transport, provider and active secret counts                                                                                             | All roles                                         | Local                  |
+| "All access of this AI ended when its owner changed. The owner must connect it again." | Shows above the selected Connection, until a new sign-in or token exists. A webhook also needs its address and its secret. A second text names access that a different person made | All roles                                         | None                   |
 
 ### Share dialog
 

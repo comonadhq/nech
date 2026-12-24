@@ -405,9 +405,49 @@ export function parseAdminUpdateParticipantProfileInput(
 }
 export {
   parseProfilePatch as parseUpdateParticipantProfileInput,
-  parseGetParticipantResponse as parseAdminUpdateParticipantProfileResponse,
   parseGetParticipantResponse as parseUpdateParticipantProfileResponse,
 };
+
+export const parseAdminUpdateParticipantProfileResponse = parser(
+  exact<Dto.AdminUpdateParticipantProfileResponseDto>({
+    participant,
+    ownerChange: optional(
+      exact<
+        NonNullable<Dto.AdminUpdateParticipantProfileResponseDto["ownerChange"]>
+      >({
+        accessEnded: oneOf(true),
+        messages: array(
+          exact<
+            NonNullable<
+              Dto.AdminUpdateParticipantProfileResponseDto["ownerChange"]
+            >["messages"][number]
+          >({ recipientParticipantId: id, text: string, sent: bool }),
+        ),
+      }),
+    ),
+  }),
+);
+
+export interface SavedProfileResponse extends Dto.GetParticipantResponseDto {
+  readonly unsentOwnerMessages?: readonly string[];
+}
+export const parseSavedProfileResponse = parser(
+  exact<SavedProfileResponse>({
+    participant,
+    unsentOwnerMessages: optional(array(id)),
+  }),
+);
+export function toSavedProfileResponse({
+  participant,
+  ownerChange,
+}: Dto.AdminUpdateParticipantProfileResponseDto): SavedProfileResponse {
+  const unsentOwnerMessages = (ownerChange?.messages ?? [])
+    .filter(({ sent }) => !sent)
+    .map(({ recipientParticipantId }) => recipientParticipantId);
+  return unsentOwnerMessages.length === 0
+    ? { participant }
+    : { participant, unsentOwnerMessages };
+}
 
 export const parseListMessagesInput = queryParser(
   exact<Dto.ListMessagesInputDto>({

@@ -59,6 +59,9 @@ export function useAgentsData({
   const [self, setSelf] = React.useState(false);
   const [asking, setAsking] = React.useState(false);
   const [writeError, setWriteError] = React.useState("");
+  const [unsentOwnerMessages, setUnsentOwnerMessages] = React.useState<
+    readonly string[]
+  >([]);
   const originalRef = React.useRef<ParticipantProfileDto | null>(null);
   const prevSelectedIdRef = React.useRef<string | null>(selectedId);
   const pendingInternalIdRef = React.useRef<string | null | undefined>(
@@ -77,6 +80,7 @@ export function useAgentsData({
     setSelf(false);
     setAsking(false);
     setWriteError("");
+    setUnsentOwnerMessages([]);
   }, [selectedId]);
 
   const queryEnabled = isSourcesQueryEnabled({ tab, kinds, domains });
@@ -184,6 +188,7 @@ export function useAgentsData({
       setEditing(null);
       setAsking(false);
       setWriteError("");
+      setUnsentOwnerMessages([]);
     },
     [selectRow, queryClient, workspaceScope],
   );
@@ -233,7 +238,10 @@ export function useAgentsData({
         if (result.message && isStillOpen) setWriteError(result.message);
         return;
       }
-      if (isStillOpen) open(result.data.participant.participantId, false);
+      if (isStillOpen) {
+        open(result.data.participant.participantId, false);
+        setUnsentOwnerMessages(result.data.unsentOwnerMessages ?? []);
+      }
       refresh();
       void onDirectoryChange();
       if (chrome.status === "ready") void chrome.refreshSidebar();
@@ -283,6 +291,7 @@ export function useAgentsData({
         ? detailQuery.error.message
         : "",
     writeError,
+    unsentOwnerMessages,
     writeBusy: saveMutation.isPending || dmMutation.isPending,
     hasMore: queryEnabled && Boolean(sourcesQuery.hasNextPage),
     loadingMore: sourcesQuery.isFetchingNextPage,

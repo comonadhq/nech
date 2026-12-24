@@ -490,6 +490,7 @@ test.describe("[control:b03-oversight-e2e]", () => {
       await alicePage.getByRole("button", { name: "Edit participant" }).click();
       await choose(alicePage, "Agent owner", "Alice Owner (@alice)");
       await alicePage.getByRole("button", { name: "Save profile" }).click();
+      await alicePage.getByRole("button", { name: "Change owner" }).click();
       await expect(
         alicePage.getByText("Owner · Alice Owner (@alice)"),
       ).toBeVisible({

@@ -1779,6 +1779,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
         asking: false,
         profileError: "",
         writeError: "",
+        writeNotice: "",
         writeBusy: false,
         onStartEdit: () => {},
         onChangeEditing: () => {},

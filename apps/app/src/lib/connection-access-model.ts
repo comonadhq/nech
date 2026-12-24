@@ -2,6 +2,7 @@ import {
   canActAsParticipant,
   type AccessCaller,
   type ConnectionSummaryDto,
+  type CredentialSummaryDto,
   type WorkspaceShellParticipantDto,
 } from "@nech/contracts";
 
@@ -63,4 +64,29 @@ export function resolveRedriveAccess(
         ? "Nobody can send it again until this AI has an owner."
         : "Only the owner of this AI can send it again.",
   };
+}
+
+const ENDED_ACCESS: Readonly<Record<string, string>> = {
+  agent_owner_changed:
+    "All access of this AI ended when its owner changed. The owner must connect it again.",
+  made_by_different_person:
+    "An access of this AI ended, because a different person made it. Only the owner of an AI can give it access. If the AI stopped, the owner must connect it again.",
+};
+
+export function describeEndedAccess(
+  connection: ConnectionSummaryDto,
+  credentials: readonly CredentialSummaryDto[],
+): string | null {
+  const explanation = ENDED_ACCESS[connection.revokeReason ?? ""];
+  if (explanation === undefined || connection.status !== "active") return null;
+  const newest = credentials.toSorted((a, b) =>
+    b.createdAt.localeCompare(a.createdAt),
+  )[0];
+  const webhookStopped =
+    connection.transport === "webhook" &&
+    (connection.destinationUrl === null ||
+      connection.activeOutboundSecretCount === 0);
+  return webhookStopped || ENDED_ACCESS[newest?.revokeReason ?? ""]
+    ? explanation
+    : null;
 }

@@ -14,7 +14,9 @@ import {
   canAdminEditProfile,
   canMessageOrAskProfile,
   formatAgentOwnerLabel,
+  previewOwnerChange,
 } from "./agents-model";
+import { OwnerChangeDialog } from "./owner-change-dialog";
 
 export function AgentProfileCard({
   view,
@@ -24,6 +26,7 @@ export function AgentProfileCard({
   asking,
   profileError,
   writeError,
+  writeNotice,
   writeBusy,
   onStartEdit,
   onChangeEditing,
@@ -42,6 +45,7 @@ export function AgentProfileCard({
   readonly asking: boolean;
   readonly profileError: string;
   readonly writeError: string;
+  readonly writeNotice: string;
   readonly writeBusy: boolean;
   readonly onStartEdit: (profile: ParticipantProfileDto) => void;
   readonly onChangeEditing: (next: ParticipantProfileDto) => void;
@@ -60,6 +64,16 @@ export function AgentProfileCard({
   const humanOwners = view.participants.filter(
     (participant) => participant.kind === "human",
   );
+  const [confirming, setConfirming] = React.useState(false);
+  const ownerChange =
+    profile !== undefined && editing !== null
+      ? previewOwnerChange({
+          viewer: view.viewer,
+          profile,
+          nextOwnerId: editing.ownerParticipantId,
+          people: view.participants,
+        })
+      : null;
 
   return (
     <section className="space-y-4 rounded-xl border border-edge bg-surface p-5">
@@ -165,9 +179,24 @@ export function AgentProfileCard({
                   }
                 />
               ) : null}
-              <Button disabled={writeBusy} onClick={() => void onSave()}>
+              <Button
+                disabled={writeBusy}
+                onClick={() => {
+                  if (ownerChange === null) void onSave();
+                  else setConfirming(true);
+                }}
+              >
                 Save profile
               </Button>{" "}
+              <OwnerChangeDialog
+                preview={confirming ? ownerChange : null}
+                busy={writeBusy}
+                onCancel={() => setConfirming(false)}
+                onConfirm={() => {
+                  setConfirming(false);
+                  void onSave();
+                }}
+              />
               <Button
                 variant="secondary"
                 onClick={() => onCancelEdit(profile.participantId)}
@@ -229,6 +258,11 @@ export function AgentProfileCard({
       ) : (
         <p>{profileError || "Select a participant to see their profile."}</p>
       )}
+      {writeNotice ? (
+        <Alert tone="warning" data-testid="owner-message-notice">
+          {writeNotice}
+        </Alert>
+      ) : null}
       {writeError ? (
         <Alert tone="danger">
           {writeError}{" "}
