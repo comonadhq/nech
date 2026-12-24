@@ -32,7 +32,7 @@ The address of a copy is the address of the page with `.md` at the end. The copy
 Rewrites in `next.config.ts` lead these addresses to one static handler. The answer names the page as its canonical address.
 
 `src/proxy.ts` gives the same copy at the page address when `connectFormatOf` returns `guide`.
-The header must name `text/markdown` or `text/plain` before `text/html`, and it must not ask for JSON. The invitation links use the same function (`ADR 0039 D2`).
+The header must prefer `text/markdown` or `text/plain` to `text/html`, and it must not ask for JSON. When the quality values are equal, the first type wins. The invitation links use the same function (`ADR 0039 D2`).
 
 The matcher starts the proxy only for a header that names one of these two types, and for the internal addresses `/md` and `/md-404`. These answer 404 in both formats, also with an escaped letter.
 
