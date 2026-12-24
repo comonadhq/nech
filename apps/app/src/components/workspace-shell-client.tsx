@@ -141,8 +141,9 @@ export function WorkspaceShellClient({
 
   const chrome = useWorkspaceChrome();
 
+  const shellQueryKey = ["workspace-shell", workspaceId, queryTargetKey];
   const shellQuery = useQuery<WorkspaceShellView>({
-    queryKey: ["workspace-shell", workspaceId, queryTargetKey],
+    queryKey: shellQueryKey,
     enabled: chrome.status === "ready" && chrome.realtimeStatus !== "revoked",
     queryFn: async ({ signal }) => {
       const url = new URL(
@@ -187,7 +188,16 @@ export function WorkspaceShellClient({
     initialData: initialView,
   });
 
-  const view = shellQuery.isFetchedAfterMount
+  const loadedCount =
+    queryClient.getQueryState(shellQueryKey)?.dataUpdateCount ?? 0;
+  const [opened, setOpened] = React.useState({ queryTargetKey, loadedCount });
+  if (opened.queryTargetKey !== queryTargetKey)
+    setOpened({ queryTargetKey, loadedCount });
+  const isLoadedSinceOpen =
+    shellQuery.dataUpdatedAt > 0 &&
+    opened.queryTargetKey === queryTargetKey &&
+    loadedCount > opened.loadedCount;
+  const view = isLoadedSinceOpen
     ? (shellQuery.data ?? initialView)
     : newerView(shellQuery.data, initialView);
   const activeConversation = view.activeConversation;
@@ -335,7 +345,7 @@ export function WorkspaceShellClient({
   React.useEffect(() => {
     if (
       routeKind !== "channel" ||
-      !shellQuery.isFetchedAfterMount ||
+      !isLoadedSinceOpen ||
       activeChannelSlug === null ||
       targetChannelSlug === null ||
       activeChannelSlug === targetChannelSlug
@@ -353,7 +363,7 @@ export function WorkspaceShellClient({
     }
   }, [
     routeKind,
-    shellQuery.isFetchedAfterMount,
+    isLoadedSinceOpen,
     workspaceSlug,
     targetChannelSlug,
     activeChannelSlug,
@@ -387,7 +397,7 @@ export function WorkspaceShellClient({
     lastReadSequence: activeLastReadSequence,
     snapshotSequence: activeLastSequence,
     unread: view.unread,
-    isFresh: shellQuery.isFetchedAfterMount,
+    isFresh: isLoadedSinceOpen,
     isFeedShown,
     isLive: chrome.status === "ready" && chrome.realtimeStatus === "connected",
     onSignedOut: () => {

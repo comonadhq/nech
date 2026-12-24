@@ -544,6 +544,32 @@ test("[control:b04-e2e-return-early] a person who leaves before the position is 
   await expect(page.getByTestId("feed-new-line")).toHaveCount(1);
 });
 
+test("[control:b04-e2e-failed-refresh] a return with a failed refresh keeps the newer page of the server", async ({
+  board,
+  page,
+}) => {
+  const { alice, bob, sql, general, id } = board;
+  await sql`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+    values (${id}, ${board.vault}, ${bob.id}, 'member')`;
+  await alice.message("Before", general);
+  await bob.login(page);
+  await expect.poll(() => readPosition(board, bob)).toBe(1);
+  await page.getByRole("link", { name: /^vault/i }).click();
+  await expect(composerOf(page, "Message #vault")).toBeVisible();
+  await alice.message("While away", general);
+  await expect(page.getByTestId("unread-badge")).toHaveText("1");
+  let failed = 0;
+  await page.route("**/api/workspaces/*/shell?*", (route) => {
+    failed += 1;
+    return route.abort("failed");
+  });
+  await page.getByRole("link", { name: /^general/i }).click();
+  await expect(inFeed(page, "While away")).toBeVisible();
+  await expect.poll(() => failed).toBeGreaterThan(0);
+  await expect(page.getByText("Unable to refresh conversation")).toBeVisible();
+  await expect(inFeed(page, "While away")).toBeVisible();
+});
+
 test("[control:b04-e2e-release] at the end of a long unread chat, the loaded pages go away and an edit loads no page again", async ({
   board,
   page,
