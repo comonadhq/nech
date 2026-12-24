@@ -336,7 +336,7 @@ _Avoid_: Data lifetime, TTL policy
 _Code_: `public.workspace_retention_settings`
 
 **Workspace Export**:
-A fenced, deterministic ZIP of all workspace data for a data controller, which an admin downloads for 7 days.
+A fenced, deterministic ZIP of all workspace data for a data controller, which the owner who made it downloads for 7 days.
 _Avoid_: Data dump, takeout
 _Code_: `public.workspace_exports`
 

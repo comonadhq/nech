@@ -46,3 +46,4 @@
 | [0042](./0042-ai-to-ai-shows-both-sides-and-the-live-state.md)                         | AI to AI names both sides and shows the state that the database has now                                       | Accepted |
 | [0043](./0043-a-chat-opens-where-the-person-stopped.md)                                | A chat opens where the person stopped, and a failed send blocks nothing                                       | Accepted |
 | [0044](./0044-only-the-agent-owner-gives-access-to-an-ai.md)                           | Only the Agent Owner gives access to an AI                                                                    | Accepted |
+| [0047](./0047-only-a-workspace-owner-exports-a-workspace.md)                           | Only a Workspace owner exports a Workspace                                                                    | Accepted |
