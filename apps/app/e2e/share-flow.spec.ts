@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { parseCreatedInvitation } from "../src/lib/contacts-model";
@@ -78,6 +79,21 @@ async function expectNoSidewaysScroll(page: Page, label: string) {
   ).toBeLessThanOrEqual(0);
 }
 
+async function openGuestPage(
+  browser: Browser,
+  options: {
+    readonly colorScheme?: "light" | "dark";
+    readonly width?: number;
+  } = {},
+) {
+  const context = await browser.newContext({
+    colorScheme: options.colorScheme ?? "light",
+    viewport: { width: options.width ?? 1440, height: 900 },
+    extraHTTPHeaders: { "x-real-ip": randomUUID() },
+  });
+  return { context, tab: await context.newPage() };
+}
+
 async function installToolManager(page: Page) {
   await page.addInitScript(() => {
     const names: string[] = [];
@@ -137,9 +153,8 @@ test("[control:b13-e2e-share-thread] a manager shares one thread, lets the guest
     credential_ttl_seconds: 604_800,
   });
 
-  const guestContext = await browser.newContext();
+  const { context: guestContext, tab: guest } = await openGuestPage(browser);
   try {
-    const guest = await guestContext.newPage();
     await installToolManager(guest);
     await guest.goto(url);
     await guest.getByLabel("Your name").fill("Maya Lopez");
@@ -335,17 +350,6 @@ test("[control:b13-e2e-formats] one link gives a page, JSON and a guide, and eac
     select redeemed_at from public.invitations where workspace_id = ${board.id}`;
   expect(stored).toEqual({ redeemed_at: null });
 });
-
-async function openGuestPage(
-  browser: Browser,
-  options: { readonly colorScheme: "light" | "dark"; readonly width: number },
-) {
-  const context = await browser.newContext({
-    colorScheme: options.colorScheme,
-    viewport: { width: options.width, height: 900 },
-  });
-  return { context, tab: await context.newPage() };
-}
 
 for (const colorScheme of ["light", "dark"] as const) {
   for (const width of [1440, 390]) {
