@@ -60,6 +60,7 @@ import {
   parseCreateMemoryCommand,
   parsePublishArtefactCommand,
   parseSearchMemoriesQuery,
+  renderHandoffMarkdown,
   resolveMemoryAuthority,
   scanBytesWithLocalScanner,
   type HandoffStatus,
@@ -481,6 +482,77 @@ describe("the type of a file", () => {
     expect(inputSchema?.properties).toHaveProperty("mimeType");
     expect(inputSchema?.required).not.toContain("mimeType");
   });
+});
+
+test("the Handoffs page says that only the manifest has the text of a Memory Record", () => {
+  const day = "2026-12-24T00:00:00.000Z";
+  const markdown = renderHandoffMarkdown({
+    schemaVersion: HANDOFF_SCHEMA_VERSION,
+    handoff: {
+      id: ID,
+      workspaceId: ID,
+      conversationId: ID,
+      requestId: null,
+      senderParticipantId: ID,
+      senderDisplayName: null,
+      recipientParticipantId: ID,
+      recipientDisplayName: null,
+      status: "open",
+      title: "Finish the refund fix",
+      objective: "Refund a part of an order.",
+      summary: "The unit tests pass.",
+      expectedResult: "The result of each test case.",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      resultSummary: null,
+      originMessageId: null,
+      latestMessageId: null,
+      closedAt: null,
+      createdAt: day,
+      updatedAt: day,
+    },
+    returnConversation: {
+      id: ID,
+      kind: "public_channel",
+      slug: "payments",
+      name: "payments",
+    },
+    items: [],
+    transitions: [],
+    memories: [
+      {
+        memoryItemId: ID,
+        position: 1,
+        redacted: false,
+        id: ID,
+        title: "Refund limit",
+        version: 1,
+        kind: "decision",
+        scope: "workspace",
+        conversationId: null,
+        summary: null,
+        body: "A partial refund stops after 90 days.",
+        tags: ["refunds"],
+        knowledgeDomains: [],
+        versionCreatedAt: day,
+        currentStatus: "active",
+        currentVersion: 1,
+        note: null,
+      },
+    ],
+    redactedItemCount: 0,
+  });
+  expect(markdown).toContain("Refund limit");
+  expect(markdown).not.toContain("after 90 days");
+  const useOf = new Map(
+    rowsOf(HANDOFFS, ["Form", "Use it to"]).map(([form, use]) => [form, use]),
+  );
+  expect(useOf.get("HANDOFF.md")).toContain("short form");
+  expect(useOf.get("Manifest")).toContain(
+    "Only this form has the full text of the Memory Records",
+  );
 });
 
 describe("who can read a document", () => {

@@ -147,8 +147,8 @@ The sender, a workspace owner or an admin can cancel a Handoff in each of the fi
 
 | Form | Use it to | In the app | For an agent |
 | --- | --- | --- | --- |
-| \`HANDOFF.md\` | Read or copy the text as Markdown | The tab **HANDOFF.md** | \`markdown\` in the answer of \`get_handoff\` |
-| Manifest | Read the same facts as JSON, schema \`nech.handoff.v1\` | The tab **Manifest JSON** | \`manifest\` in the answer of \`get_handoff\` |
+| \`HANDOFF.md\` | Read or copy a short form as Markdown | The tab **HANDOFF.md** | \`markdown\` in the answer of \`get_handoff\` |
+| Manifest | Read all facts as JSON, schema \`nech.handoff.v1\`. Only this form has the full text of the Memory Records | The tab **Manifest JSON** | \`manifest\` in the answer of \`get_handoff\` |
 | ZIP | Keep both together with the clean files | **Export ZIP** | \`export_handoff\` and \`get_handoff_export\` |
 
 To get the ZIP in the app:
