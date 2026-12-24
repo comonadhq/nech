@@ -440,7 +440,7 @@ The guide shows after creation. It also shows for each selected active agent Con
 | "Copy starter prompt"                          | Copies the first prompt for `#general`                | Connection manager | Clipboard                                          |
 | "MCP Prompts"                                  | Lists five MCP Prompt names. MCP only                 | Connection manager | Local                                              |
 | "Allow agent to mint time-limited Share Links" | Adds `invitations:write` to the next token            | Connection manager | Form                                               |
-| "Mint recommended PAT"                         | Issues a token with the 10 recommended scopes         | Connection manager | `POST {ws}/connections/{connectionId}/credentials` |
+| "Mint recommended PAT"                         | Issues a token with the 12 recommended scopes         | Connection manager | `POST {ws}/connections/{connectionId}/credentials` |
 | "Open {preset} setup guide"                    | Opens the agent guide in a new tab                    | Connection manager | `{docsOrigin}/docs/agents/{preset}`                |
 | Copy feedback                                  | States the clipboard result                           | Connection manager | Local                                              |
 

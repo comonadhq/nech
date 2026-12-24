@@ -8,12 +8,13 @@
     "packages/db/tests/b02-member-onboarding.test.ts",
     "packages/application/tests/b02-pre-dns-guards.test.ts",
     "apps/api/tests/b02-member-onboarding.test.ts",
+    "tests/agent-default-access.test.ts",
     "tests/gates.test.ts"
   ],
   "links": [
     {
       "criterion": "B02-PRESETS-01",
-      "controls": ["b02-agent-presets"]
+      "controls": ["b02-agent-presets", "agent-default-access"]
     },
     {
       "criterion": "B02-DOMAIN-01",
@@ -111,6 +112,51 @@
       "control": "web-e2e-lifecycle",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "sh-db-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "sh-db-mask",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "sender-harness-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "sender-harness-idempotency",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "ce-db-provider-and-previews",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "connection-provider-update-tx",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "sh-api-doors",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "ce-mcp-clientinfo-fallback",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b02-member-onboarding.test.ts."
+    },
+    {
+      "control": "mcp-clientinfo-harness-fallback",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b02-member-onboarding.test.ts."
     }
   ]
 }
