@@ -80,11 +80,8 @@ describe("[control:public-one-record] the name of a guide", () => {
     },
   );
 
-  test("each guide and each API group has its title in the same size", async () => {
-    const paths = [
-      ...GUIDE_PATHS,
-      ...API_RESOURCES.map((group) => `/docs/api/${group}` as const),
-    ];
+  test("each page of the docs has its title in the same size", async () => {
+    const paths = PUBLIC_PATHS.filter((path) => path.startsWith("/docs"));
     const steps = await Promise.all(
       paths.map(async (path) => [
         path,

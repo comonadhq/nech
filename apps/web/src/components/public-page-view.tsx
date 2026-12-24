@@ -53,7 +53,7 @@ import { PageFrame, type PageFrameProps } from "./page-frame/page-frame";
 import { RecipePanels } from "./recipe-panels";
 import { InlineText, RichProse } from "./rich-prose";
 
-const DISPLAY_TITLE_CHARACTERS = { docs: 20, site: 40 } as const;
+const DISPLAY_TITLE_CHARACTERS = 40;
 
 function Rows({ rows }: { readonly rows: readonly ReadRow[] }) {
   return (
@@ -366,10 +366,8 @@ function titleStepOf({
   path,
   document,
 }: PublicPage): PageFrameProps["titleStep"] {
-  const most =
-    DISPLAY_TITLE_CHARACTERS[path.startsWith("/docs") ? "docs" : "site"];
-  const isBelowDocsPage = path.split("/").length > 3;
-  return isBelowDocsPage || document.title.length > most ? "long" : "display";
+  const isLong = document.title.length > DISPLAY_TITLE_CHARACTERS;
+  return isLong || path.startsWith("/docs") ? "long" : "display";
 }
 
 function factsOf(
