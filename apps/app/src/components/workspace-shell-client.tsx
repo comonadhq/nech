@@ -385,6 +385,7 @@ export function WorkspaceShellClient({
     unread: view.unread,
     isFresh: shellQuery.isFetchedAfterMount,
     isFeedShown,
+    isLive: chrome.status === "ready" && chrome.realtimeStatus === "connected",
     onSignedOut: () => {
       memory.clear();
       queryClient.clear();

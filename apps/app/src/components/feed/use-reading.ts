@@ -111,6 +111,7 @@ export function useReading({
   unread = EMPTY_UNREAD,
   isFresh,
   isFeedShown,
+  isLive,
   onSignedOut,
 }: {
   readonly workspaceId: string;
@@ -121,6 +122,7 @@ export function useReading({
   readonly unread?: UnreadMessages | undefined;
   readonly isFresh: boolean;
   readonly isFeedShown: boolean;
+  readonly isLive: boolean;
   readonly onSignedOut: () => void;
 }): Reading {
   const queryClient = useQueryClient();
@@ -141,6 +143,8 @@ export function useReading({
   const savedRef = React.useRef(BigInt(lastReadSequence));
   const hasOpenedRef = React.useRef(false);
   const isClosedRef = React.useRef(false);
+  const isLiveRef = React.useRef(isLive);
+  isLiveRef.current = isLive;
   const signedOutRef = React.useRef(onSignedOut);
   signedOutRef.current = onSignedOut;
 
@@ -199,9 +203,10 @@ export function useReading({
               .filter((message) => BigInt(message.sequence) <= BigInt(sequence))
               .map((message) => message.messageId),
           );
-          await queryClient.invalidateQueries({
-            queryKey: ["workspace-shell", workspaceId],
-          });
+          if (!isLiveRef.current)
+            await queryClient.invalidateQueries({
+              queryKey: ["workspace-shell", workspaceId],
+            });
           break;
         case "failed":
           if (savedRef.current === BigInt(sequence)) savedRef.current = before;
