@@ -115,9 +115,9 @@
   .docs-unplugged {
     --docs-cord-width: 24px;
     display: block;
-    width: calc(100% + 2 * var(--mk-gutter));
-    height: clamp(15rem, 24vw, 24rem);
-    margin: 3rem calc(var(--mk-gutter) * -1) 0;
+    width: calc(100% + var(--page-start) + var(--mk-gutter));
+    height: max(15rem, 24vw);
+    margin: 3rem 0 0 calc(var(--page-start) * -1);
   }
 
   .docs-plug-edge {

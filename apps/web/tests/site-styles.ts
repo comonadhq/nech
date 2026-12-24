@@ -11,7 +11,7 @@ function readAppStylesheet(file: string): string {
   return readFileSync(
     resolve(import.meta.dir, "..", "src", "app", file),
     "utf8",
-  ).replace(/@import "\.\/([^"]+)";/g, (_statement, imported: string) =>
+  ).replace(/@import "(\.{1,2}\/[^"]+)";/g, (_statement, imported: string) =>
     readAppStylesheet(imported),
   );
 }

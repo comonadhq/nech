@@ -1,0 +1,352 @@
+import { describe, expect, test } from "bun:test";
+import { createElement, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import DocsLayout from "../src/app/docs/layout";
+import { DocsCode } from "../src/components/docs/docs-code";
+import { currentSection } from "../src/components/page-frame/current-section";
+import { DateRail } from "../src/components/page-frame/date-rail";
+import {
+  PageFrame,
+  type PageFrameProps,
+} from "../src/components/page-frame/page-frame";
+import { serverHtml } from "./server-html";
+import { selectorList, siteRules } from "./site-styles";
+
+const HOME = { name: "Home", href: "/" };
+
+const TERMS: PageFrameProps = {
+  crumbs: [HOME, { name: "Terms of service", href: "/terms" }],
+  title: "Terms of service",
+  titleStep: "display",
+  lead: "These terms cover the hosted service.",
+  facts: ["Last updated: 23 December 2026"],
+  actions: createElement("button", null, "Copy as Markdown"),
+  contents: [
+    { id: "who-we-are", title: "Who we are", number: "1" },
+    { id: "contact", title: "Contact", number: "2" },
+  ],
+  closing: false,
+  children: createElement("p", null, "The full text of the terms."),
+};
+
+const CLOSING_NOTE: PageFrameProps = {
+  ...TERMS,
+  next: {
+    href: "/updates/next",
+    title: "The next note",
+    detail: "What it says.",
+  },
+  closing: true,
+};
+
+const DOCS_PAGE: PageFrameProps = {
+  ...TERMS,
+  crumbs: [
+    HOME,
+    { name: "Docs", href: "/docs" },
+    { name: "Security", href: "/docs/security" },
+  ],
+  title: "Security",
+};
+
+const CHANGE_DAYS = [
+  {
+    date: "2026-12-04",
+    changes: [
+      {
+        id: "dark-theme",
+        title: "Choose a light or a dark theme",
+        label: "New",
+        source: { name: "#78", href: "https://example.com/pull/78" },
+        text: "The app follows your device.",
+      },
+    ],
+  },
+] as const;
+
+function markup(props: PageFrameProps): string {
+  return renderToStaticMarkup(createElement(PageFrame, props));
+}
+
+async function openWaitlistHtml(page: ReactElement): Promise<string> {
+  const before = process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN;
+  process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN = "true";
+  try {
+    return await serverHtml(page);
+  } finally {
+    if (before === undefined) delete process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN;
+    else process.env.NEXT_PUBLIC_NECH_WAITLIST_OPEN = before;
+  }
+}
+
+function readableText(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, " ")
+    .replaceAll("&#x27;", "'")
+    .replaceAll("&amp;", "&")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function count(html: string, part: RegExp): number {
+  return html.match(part)?.length ?? 0;
+}
+
+function printed(html: string): string {
+  const winsOverUtilities = (context: readonly string[]) =>
+    !context.some((rule) => rule.startsWith("@layer"));
+  const hidden = siteRules
+    .filter(
+      ({ context, declarations }) =>
+        context.includes("@media print") &&
+        winsOverUtilities(context) &&
+        declarations.get("display") === "none",
+    )
+    .flatMap(selectorList);
+  return hidden.reduce(
+    (page, selector) =>
+      new HTMLRewriter()
+        .on(selector, { element: (element) => void element.remove() })
+        .transform(page),
+    html,
+  );
+}
+
+describe("page frame", () => {
+  test("the page names its place, title, lead, date and control once, in this order, before the text", () => {
+    const [main = ""] =
+      /<main.*<\/main>/s.exec(markup({ ...TERMS, contents: [] })) ?? [];
+    expect(readableText(main)).toBe(
+      "Home Terms of service Terms of service These terms cover the hosted service. Last updated: 23 December 2026 Copy as Markdown The full text of the terms.",
+    );
+    expect(count(main, /<h1/g)).toBe(1);
+    expect(main).toContain('<a href="/">Home</a>');
+    expect(main).toContain('<span aria-current="page">Terms of service</span>');
+    expect(main).not.toContain('href="/terms"');
+  });
+
+  test("a page with no breadcrumb, date, control or section shows no empty part for them", () => {
+    const { lead: _lead, actions: _actions, ...rest } = TERMS;
+    const html = markup({ ...rest, crumbs: [], facts: [], contents: [] });
+    const [main = ""] = /<main.*<\/main>/s.exec(html) ?? [];
+    expect(main).not.toContain("<nav");
+    expect(main).not.toContain("<ul");
+    expect(readableText(main)).toBe(
+      "Terms of service The full text of the terms.",
+    );
+  });
+
+  test("the server marks the first entry of the contents list and gives each entry its section", () => {
+    const [list = ""] =
+      /<nav aria-label="On this page" class="page-contents">.*?<\/nav>/s.exec(
+        markup(TERMS),
+      ) ?? [];
+    const links = [...list.matchAll(/<a href="([^"]+)"([^>]*)>(.*?)<\/a>/g)];
+    expect(
+      links.map(([, href, rest, label]) => [
+        href,
+        rest?.includes('aria-current="location"'),
+        readableText(label ?? ""),
+      ]),
+    ).toEqual([
+      ["#who-we-are", true, "1. Who we are"],
+      ["#contact", false, "2. Contact"],
+    ]);
+  });
+
+  test("the next page and the waiting list form stand at the end only when the page asks for them", async () => {
+    const plain = await openWaitlistHtml(createElement(PageFrame, TERMS));
+    expect(plain).not.toContain("Every agent. One line.");
+    expect(plain).not.toContain("<form");
+    expect(plain).not.toContain("page-next");
+
+    const html = await openWaitlistHtml(createElement(PageFrame, CLOSING_NOTE));
+    const [main = ""] = /<main.*<\/main>/s.exec(html) ?? [];
+    const order = [
+      "The full text of the terms.",
+      '<a href="/updates/next">The next note</a>',
+      "What it says.",
+      "Every agent. One line.",
+      'type="email"',
+    ].map((part) => main.indexOf(part));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+  });
+
+  test.each([
+    ["a public page", createElement(PageFrame, CLOSING_NOTE), 0],
+    [
+      "a docs page",
+      createElement(
+        DocsLayout,
+        null,
+        createElement(PageFrame, { ...DOCS_PAGE, closing: true }),
+      ),
+      1,
+    ],
+    [
+      "a docs page with no frame",
+      createElement(DocsLayout, null, "Page body"),
+      1,
+    ],
+  ] satisfies readonly (readonly [string, ReactElement, number])[])(
+    "%s has one header, one footer and one skip link that goes past the docs navigation",
+    (_name, page, docsNavigations) => {
+      const html = renderToStaticMarkup(page);
+      expect(count(html, /<main/g)).toBe(1);
+      expect(count(html, /<footer/g)).toBe(1);
+      expect(count(html, /aria-label="Main navigation"/g)).toBe(1);
+      expect(count(html, /data-testid="docs-subnav"/g)).toBe(docsNavigations);
+      expect(count(html, / id="text"/g)).toBe(1);
+      expect(html.indexOf('href="#text"')).toBeLessThan(
+        html.indexOf("<header"),
+      );
+      expect(html.indexOf(' id="text"')).toBeGreaterThan(
+        html.indexOf('data-testid="docs-subnav"'),
+      );
+    },
+  );
+});
+
+describe("current entry of the contents list", () => {
+  const at = (...tops: readonly number[]) =>
+    tops.map((top, index) => ({ id: `s${index + 1}`, top }));
+
+  test.each([
+    ["the page is at its start", at(300, 900, 1500), "start", "", "s1"],
+    ["a short page shows all sections", at(300, 400, 500), "start", "", "s1"],
+    [
+      "the second section is at the top",
+      at(-500, 100, 700),
+      "middle",
+      "",
+      "s2",
+    ],
+    ["the page is at its end", at(-900, 200, 500), "end", "", "s3"],
+    [
+      "the reader chose a section that the end of the page keeps low",
+      at(-900, 200, 500),
+      "end",
+      "#s2",
+      "s2",
+    ],
+    [
+      "the reader scrolled past the section that they chose",
+      at(-900, -200, 500),
+      "end",
+      "#s2",
+      "s3",
+    ],
+  ] as const)("%s", (_name, sections, place, hash, expected) => {
+    expect(currentSection(sections, { place, hash })).toBe(expected);
+  });
+
+  test("a page with no section has no current entry", () => {
+    expect(currentSection([], { place: "end", hash: "" })).toBeUndefined();
+  });
+});
+
+describe("date rail", () => {
+  const html = renderToStaticMarkup(
+    createElement(DateRail, {
+      days: CHANGE_DAYS.map(({ date, changes }) => ({
+        date,
+        changes: changes.map(({ text, ...change }) => ({
+          ...change,
+          children: createElement("p", null, text),
+        })),
+      })),
+    }),
+  );
+
+  test("each date keeps the address that older links use and puts its day number in a socket", () => {
+    expect(html).toContain('<h2 id="4-december-2026"');
+    expect(html).toContain(
+      '<time dateTime="2026-12-04"><span class="docs-socket">4</span> December 2026</time>',
+    );
+  });
+
+  test("a change reads as title, text, label and pull request, and its title links to itself", () => {
+    const [change = ""] = /<article.*?<\/article>/s.exec(html) ?? [];
+    expect(readableText(change)).toBe(
+      "Choose a light or a dark theme The app follows your device. New Pull request #78",
+    );
+    expect(change).toContain('<article id="dark-theme"');
+    expect(change).toContain(
+      '<h3><a href="#dark-theme">Choose a light or a dark theme</a></h3>',
+    );
+    expect(change).toContain('href="https://example.com/pull/78"');
+  });
+});
+
+describe("reading aids", () => {
+  test("print keeps the text, the date and the company, and drops each control, sticky part and closing band", async () => {
+    const screen = await openWaitlistHtml(
+      createElement(
+        DocsLayout,
+        null,
+        createElement(PageFrame, {
+          ...CLOSING_NOTE,
+          crumbs: DOCS_PAGE.crumbs,
+          children: createElement(DocsCode, {
+            label: "Connect",
+            code: "nech connect",
+          }),
+        }),
+      ),
+    );
+    expect(count(screen, /<(button|input|form)\b/g)).toBeGreaterThan(3);
+    const paper = printed(screen);
+    const text = readableText(paper);
+    for (const kept of [
+      "Terms of service",
+      "Last updated: 23 December 2026",
+      "Connect nech connect",
+      "company number 15713725",
+    ])
+      expect(text).toContain(kept);
+    expect(paper).not.toMatch(/<(button|input|form)\b/);
+    for (const dropped of [
+      "Copy as Markdown",
+      "On this page",
+      "Every agent. One line.",
+      "Skip to",
+      "Agent guides",
+      "Sign in",
+    ])
+      expect(text).not.toContain(dropped);
+
+    const stickyParts = siteRules.filter(
+      ({ declarations }) => declarations.get("position") === "sticky",
+    );
+    expect(stickyParts.map(({ selector }) => selector).toSorted()).toEqual([
+      ".docs-nav",
+      ".mk-relay[data-pinned] .mk-relay-stage",
+      ".page-contents",
+      ".release-date",
+    ]);
+    expect(
+      siteRules
+        .find(
+          ({ context, selector }) =>
+            context.includes("@media print") && selector === ".release-date",
+        )
+        ?.declarations.get("position"),
+    ).toBe("static");
+  });
+
+  test("a day number stays readable when the browser removes the brass picture behind it", () => {
+    for (const medium of ["@media (forced-colors: active)", "@media print"]) {
+      const socket = siteRules.find(
+        ({ context, selector }) =>
+          context.includes(medium) && selector === ".docs-socket",
+      )?.declarations;
+      expect([
+        medium,
+        socket?.get("background"),
+        socket?.get("color"),
+        socket?.get("border"),
+      ]).toEqual([medium, "Canvas", "CanvasText", "2px solid CanvasText"]);
+    }
+  });
+});

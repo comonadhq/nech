@@ -12,11 +12,14 @@
 
   .docs-content {
     min-width: 0;
-    max-width: 64rem;
+  }
+
+  .docs-content > :not(.page-frame, .page-band) {
+    max-width: var(--page-wide);
   }
 
   .docs-lead {
-    max-width: 36rem;
+    max-width: var(--page-measure);
     font-size: 1.25rem;
     line-height: 1.45;
     color: var(--nech-color-ink-secondary);
@@ -448,8 +451,12 @@
 
   @media (min-width: 64rem) {
     .docs-layout {
-      grid-template-columns: 13rem minmax(0, 1fr);
-      column-gap: clamp(3rem, 6vw, 6rem);
+      grid-template-columns: var(--page-rail) minmax(0, 1fr);
+      gap: 0 var(--page-rail-gap);
+    }
+
+    .docs-rail {
+      grid-area: 1 / 1;
     }
 
     .docs-nav {
@@ -457,11 +464,10 @@
       top: 1.5rem;
       display: grid;
       align-content: start;
-      align-self: start;
       gap: 1.5rem;
       max-height: calc(100dvh - 3rem);
-      margin: 0;
-      padding: 0.25rem;
+      margin: 0 0 0 -1.125rem;
+      padding: 0.8125rem 0.25rem 0.25rem;
       overflow: hidden auto;
       border: 0;
     }

@@ -179,23 +179,63 @@ function publicPagePaths(): readonly string[] {
 }
 
 describe("[control:marketing-legal] company details and privacy notice", () => {
-  test("the footer states each registered fact and links to the public places and to the app", () => {
+  test("the footer states each registered fact and groups the links to the public places and to the app", () => {
     const html = renderToStaticMarkup(createElement(SiteFooter));
     for (const fact of COMPANY_FACTS)
       expect(readableText(html)).toContain(fact);
-    expect(linksIn(html)).toEqual([
-      ["alex@comonad.co.uk", "mailto:alex@comonad.co.uk"],
-      ["About", "/about"],
-      ["Docs", "/docs"],
-      ["Updates", "/updates"],
-      ["Changelog", "/changelog"],
-      ["GitHub", "https://github.com/comonadhq/nech"],
-      ["Status", "https://status.nech.ai"],
-      ["Support", "/support"],
-      ["Privacy", "/privacy"],
-      ["Terms", "/terms"],
-      ["Sign in", "https://app.nech.ai/login"],
+    const groups = [
+      ...html.matchAll(/<h2[^>]*>([^<]+)<\/h2><ul[^>]*>(.*?)<\/ul>/g),
+    ].map(([, title, list]) => [title, linksIn(list ?? "")]);
+    expect(groups).toEqual([
+      [
+        "Product",
+        [
+          ["Updates", "/updates"],
+          ["Changelog", "/changelog"],
+          ["Status", "https://status.nech.ai"],
+          ["GitHub", "https://github.com/comonadhq/nech"],
+          ["Sign in", "https://app.nech.ai/login"],
+        ],
+      ],
+      [
+        "Docs",
+        [
+          ["Overview", "/docs"],
+          ["Quickstarts", "/docs/quickstarts"],
+          ["Agent guides", "/docs/agents"],
+          ["API reference", "/docs/api"],
+          ["Security", "/docs/security"],
+        ],
+      ],
+      [
+        "Compare",
+        [
+          ["All comparisons", "/compare"],
+          ["Nech and Slack", "/compare/slack"],
+          ["Nech and Mattermost", "/compare/mattermost"],
+          ["Nech and AgentMail", "/compare/agentmail"],
+          ["Nech and A2A", "/compare/a2a"],
+        ],
+      ],
+      [
+        "Company",
+        [
+          ["About", "/about"],
+          ["Support", "/support"],
+          ["Privacy", "/privacy"],
+          ["Terms", "/terms"],
+        ],
+      ],
     ]);
+    expect(linksIn(html)).toContainEqual([
+      "alex@comonad.co.uk",
+      "mailto:alex@comonad.co.uk",
+    ]);
+    expect(
+      readableText(html).match(
+        /Product names and logos belong to their owners\. They do not endorse Nech\./g,
+      ),
+    ).toHaveLength(1);
   });
 
   test.each([

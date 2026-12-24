@@ -3,12 +3,30 @@ import type { ReactNode } from "react";
 import { MarketingHeader } from "./marketing/marketing-header";
 import { SiteFooter } from "./site-footer";
 
-export function SiteShell({ children }: { readonly children: ReactNode }) {
+export function SiteShell({
+  rail,
+  children,
+}: {
+  readonly rail?: ReactNode;
+  readonly children: ReactNode;
+}) {
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="site-shell flex min-h-dvh flex-col">
+      <a href="#text" className="site-skip">
+        Skip to the content
+      </a>
       <MarketingHeader website={NECH_WEBSITE_URL} />
-      <main className="site-page mk-gutter w-full flex-1 wrap-break-word pt-6 pb-20 lg:pt-10 lg:pb-32">
-        {children}
+      <main className="site-page site-main mk-gutter w-full flex-1 wrap-break-word">
+        {rail === undefined ? (
+          <div id="text">{children}</div>
+        ) : (
+          <div className="docs-layout">
+            <div className="docs-rail">{rail}</div>
+            <div id="text" className="docs-content">
+              {children}
+            </div>
+          </div>
+        )}
       </main>
       <SiteFooter />
     </div>
