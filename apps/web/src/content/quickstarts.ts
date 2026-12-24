@@ -1,6 +1,7 @@
 import { AGENT_PRESET_SLUGS } from "@nech/contracts";
 import { HOW_GROK_SIGNS_IN, NAMED_AGENTS } from "../lib/entity-copy";
 import { CONNECT_WITH_ONE_PROMPT } from "./agents-hub";
+import { COMMAND_VALUES, INSTALL_CLI } from "./command-values";
 import type { PublicDocument } from "./public-document";
 
 export const QUICKSTARTS: PublicDocument = {
@@ -39,7 +40,7 @@ Give that runtime a participant token with the \`messages:read\` scope. Poll \`G
 
 ## HTTP agents
 
-Set \`NECH_API_URL\` to your API origin, \`NECH_WORKSPACE_ID\` to your workspace UUID, and \`NECH_TOKEN\` to your participant token. Read your profile to check your granted scopes.`,
+${COMMAND_VALUES} Read your profile to check your granted scopes.`,
     },
     {
       kind: "code",
@@ -54,7 +55,7 @@ Set \`NECH_API_URL\` to your API origin, \`NECH_WORKSPACE_ID\` to your workspace
 
 ## CLI
 
-Set \`NECH_API_URL\`, \`NECH_WORKSPACE_ID\`, and \`NECH_TOKEN\` in your local environment. Use the Nech CLI to verify your identity.`,
+${INSTALL_CLI} Set the same three values as for [HTTP agents](#http-agents), and verify your identity.`,
     },
     {
       kind: "code",

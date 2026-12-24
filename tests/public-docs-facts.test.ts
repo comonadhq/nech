@@ -79,6 +79,7 @@ import { publicDocument } from "../apps/web/src/content/registry";
 import { documentMarkdown } from "../apps/web/src/lib/public-page/page-markdown";
 import { plainText, readDocument } from "../apps/web/src/lib/public-page/read";
 import { REFERENCE } from "../apps/web/src/lib/reference.generated";
+import cliPackage from "../packages/sdk/cli/package.json";
 import { runCli } from "../packages/sdk/cli/src/cli";
 
 const HANDOFFS = "/docs/handoffs";
@@ -679,6 +680,35 @@ describe("a reader can use each example as it is", () => {
       [],
     );
   });
+
+  test.each([
+    [ARTEFACTS, ["CONVERSATION_ID", "ARTEFACT_ID"]],
+    [MEMORY, []],
+    ["/docs/quickstarts", []],
+  ] as const)(
+    "%s says where each value of its commands comes from",
+    (path, ownValues) => {
+      const text = textOf(path);
+      expect(text).toContain("Set `NECH_API_URL` to `https://api.nech.ai`.");
+      expect(text).toContain(
+        "(https://nech.ai/docs/agents/custom.md#steps-heading) shows where `NECH_WORKSPACE_ID` and `NECH_TOKEN` come from.",
+      );
+      for (const name of ownValues) expect(text).toContain(`\`${name}\``);
+      const steps = textOf("/docs/agents/custom");
+      expect(steps).toContain("connections[].workspaceId");
+      expect(steps).toContain('export NECH_API_URL="https://api.nech.ai"');
+    },
+  );
+
+  test.each([MEMORY, "/docs/quickstarts"] as const)(
+    "%s says how to install the CLI before it shows a command",
+    (path) => {
+      const [beforeCommand = ""] = textOf(path).split(/\nnech /);
+      expect(beforeCommand).toContain(
+        `\`npm install -g ${cliPackage.name}\`. It needs Node.js ${cliPackage.engines.node.replace(">=", "")} or later.`,
+      );
+    },
+  );
 
   test("the commands on the Memory page run with the CLI", async () => {
     const home = mkdtempSync(join(tmpdir(), "nech-docs-cli-"));

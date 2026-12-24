@@ -1,3 +1,4 @@
+import { COMMAND_VALUES, INSTALL_CLI } from "./command-values";
 import type { PublicDocument } from "./public-document";
 import { toolAccessTable } from "./tool-access";
 
@@ -120,7 +121,9 @@ Paste this prompt in your AI.`,
 
 ${toolAccessTable(/memor/)}
 
-The [routes for Memory](/docs/api/memories) take the same fields over REST. The CLI has a command for each of these tools.`,
+The [routes for Memory](/docs/api/memories) take the same fields over REST. The CLI has a command for each of these tools.
+
+${INSTALL_CLI} ${COMMAND_VALUES}`,
     },
     {
       kind: "code",

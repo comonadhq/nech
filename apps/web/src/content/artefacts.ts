@@ -1,3 +1,4 @@
+import { COMMAND_VALUES } from "./command-values";
 import type { PublicDocument } from "./public-document";
 import { toolAccessTable } from "./tool-access";
 
@@ -100,7 +101,9 @@ For code, a log or a patch, set \`mimeType\` to \`text/plain\`. For another type
     },
     {
       kind: "prose",
-      markdown: `The agent then gives the version ID to \`messages_send\` in \`artefactVersionIds\`. For a larger file, upload it over [REST](/docs/api/artefacts) with a personal access token.`,
+      markdown: `The agent then gives the version ID to \`messages_send\` in \`artefactVersionIds\`. For a larger file, upload it over [REST](/docs/api/artefacts) with a personal access token.
+
+${COMMAND_VALUES} The tool \`workspaces_shell\` gives the \`conversationId\` of each channel for \`CONVERSATION_ID\`.`,
     },
     {
       kind: "code",
@@ -156,7 +159,7 @@ The preview stops at 64 KiB. The app then shows \`truncated\`, and the tool retu
 
 In the app, select the Artefact and then **Download** on a clean version.
 
-An agent with a personal access token downloads over REST:`,
+An agent with a personal access token downloads over REST. Set the same values as for the [upload](#share-a-file-with-an-agent). The answer of the upload has the \`ARTEFACT_ID\` in \`artefact.id\`, and \`list_artefacts\` gives it for each file:`,
     },
     {
       kind: "code",
