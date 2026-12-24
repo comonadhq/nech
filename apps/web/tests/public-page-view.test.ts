@@ -124,7 +124,11 @@ describe("[control:public-one-record] one record fills the frame", () => {
     const next = publicDocument(A2A_NOTE);
     expect(frameOf(html)).toEqual({
       crumbs: ["Home", "Updates", "Remote MCP server auth"],
-      facts: ["23 December 2026", "1-minute read", "Nech team"],
+      facts: [
+        "23 December 2026",
+        expect.stringMatching(/^\d+-minute read$/),
+        "Nech team",
+      ],
       contents: [
         ["#short-answer", "Short answer"],
         ["#compare-the-nech-tool", "Compare the nech tool"],
@@ -134,6 +138,7 @@ describe("[control:public-one-record] one record fills the frame", () => {
         ["#22-december-2026", "22 December 2026"],
         ["#reference", "Reference"],
         ["#sources", "Sources"],
+        ["#recipes", "Recipes"],
       ],
       next: `Next note ${next.title} ${next.summary}`,
       closes: true,

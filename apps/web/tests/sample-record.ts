@@ -1,4 +1,16 @@
-import type { PublicDocument } from "../src/content/public-document";
+import type { Block, PublicDocument } from "../src/content/public-document";
+
+export const BLOCK_KINDS = {
+  prose: true,
+  code: true,
+  rows: true,
+  pages: true,
+  steps: true,
+  recipes: true,
+  sources: true,
+  changelog: true,
+  reference: true,
+} satisfies Record<Block["kind"], true>;
 
 export const SAMPLE_RECORD: PublicDocument = {
   family: "post",
@@ -99,6 +111,17 @@ export const SAMPLE_RECORD: PublicDocument = {
           summary: "Read the inbox.",
           schema: { kind: "page", path: "/docs/api/inbox" },
         },
+        {
+          id: "ask_agent",
+          name: "ask_agent",
+          access: "knowledge:write",
+          summary: "Ask one question.",
+          schema: {
+            kind: "inline",
+            value: { type: "object", required: ["question"] },
+            leftToOpenApi: [],
+          },
+        },
       ],
     },
     { kind: "prose", markdown: "## Sources" },
@@ -111,6 +134,8 @@ export const SAMPLE_RECORD: PublicDocument = {
         },
       ],
     },
+    { kind: "prose", markdown: "## Recipes" },
+    { kind: "recipes" },
   ],
 };
 
@@ -181,6 +206,7 @@ New. [Pull request #60](https://github.com/comonadhq/nech/pull/60)
 ## Reference
 
 - [\`GET /v1/inbox\`](https://nech.ai/docs/api/inbox.md) (messages:read): Read the inbox.
+- \`ask_agent\` (knowledge:write): Ask one question.
 
 ## Sources
 

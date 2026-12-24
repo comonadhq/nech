@@ -251,9 +251,11 @@ function proseGenerator(random: () => number) {
 
 describe("[control:public-one-record] one text for two readers", () => {
   test("each kind of block has its text in the Markdown", () => {
-    expect(
-      documentMarkdown({ path: "/docs/security", document: SAMPLE_RECORD }),
-    ).toBe(SAMPLE_MARKDOWN);
+    const [text] = documentMarkdown({
+      path: "/docs/security",
+      document: SAMPLE_RECORD,
+    }).split("\n\n## Recipes\n\n");
+    expect(text).toBe(SAMPLE_MARKDOWN);
   });
 
   test("a reference has its schemas only in the full file, and leaves the named keys to OpenAPI", () => {

@@ -41,7 +41,7 @@ import {
 import { currentWords } from "../../../tooling/page-dates";
 import { HEADINGS_ON_MAIN } from "./headings-on-main";
 import { mainText, pageText } from "./page-text";
-import { SAMPLE_RECORD } from "./sample-record";
+import { BLOCK_KINDS, SAMPLE_RECORD } from "./sample-record";
 import { serverHtml } from "./server-html";
 
 type WebPage = () => ReactElement | Promise<ReactElement>;
@@ -105,8 +105,10 @@ function legalTextOf(text: string) {
   };
 }
 
-const BUTTON_OR_SPAN_TAG = /<button\b[\s\S]*?<\/button>|<\/?span\b[^>]*>/g;
+const CONTROL_OR_SPAN_TAG =
+  /<button\b(?![^>]*aria-expanded)[\s\S]*?<\/button>|<\/?span\b[^>]*>/g;
 const FENCE_INFO = /^```(\S+) (.+)$/gm;
+const ACCESS_LABEL = /^Required access: /gm;
 const LIST_NUMBER = /^\s*\d+\. /gm;
 const LINK_TARGET = /\]\([^)]*\)/g;
 
@@ -117,14 +119,15 @@ const bodyHtml = (document: PublicDocument) =>
 
 async function bodyWords(document: PublicDocument) {
   const html = await bodyHtml(document);
-  return wordsOf(pageText(html.replace(BUTTON_OR_SPAN_TAG, " ")));
+  return wordsOf(pageText(html.replace(CONTROL_OR_SPAN_TAG, " ")));
 }
 
 function markdownWords(document: PublicDocument) {
   const { lead: _lead, facts: _facts, ...body } = document;
   return wordsOf(
-    documentMarkdown({ path: "/docs/security", document: body })
+    documentMarkdown({ path: "/docs/security", document: body }, "full")
       .replace(FENCE_INFO, "$2 $1")
+      .replace(ACCESS_LABEL, "")
       .replace(LIST_NUMBER, "")
       .replace(LINK_TARGET, "]"),
   );
@@ -191,6 +194,13 @@ describe("[control:public-one-record] one record for each address", () => {
     expect(known).not.toContain("/start");
   });
 
+  test("the sample record has each kind of block", () => {
+    const kinds: ReadonlySet<string> = new Set(
+      SAMPLE_RECORD.blocks.map(({ kind }) => kind),
+    );
+    expect(kinds).toEqual(new Set(Object.keys(BLOCK_KINDS)));
+  });
+
   test.each([
     ["a sample with each kind of block", SAMPLE_RECORD],
     ...PUBLIC_PATHS.map((path) => [path, publicDocument(path)] as const),
@@ -240,6 +250,7 @@ describe("[control:public-one-record] one record for each address", () => {
         "rename-a-workspace",
         "reference",
         "sources",
+        "recipes",
       ].map((target) => ({ target, places: 1 })),
     );
     const links = await Promise.all(

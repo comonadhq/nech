@@ -7,7 +7,7 @@ import type {
 import type { PublicPath } from "../../content/public-paths";
 import { PUBLIC_PATHS } from "../../content/registry";
 import { NOTES_AUTHOR } from "../../content/updates";
-import { SELF_MADE_RECIPE_GROUPS } from "../agent-guides";
+import { recipeSamples, SELF_MADE_RECIPE_GROUPS } from "../agent-guides";
 import { SOURCE_URL } from "../links";
 import { longDate, pageDate } from "./dates";
 import type { PublicPage } from "./page";
@@ -143,8 +143,8 @@ function pageWriter(path: PublicPath, detail: ReferenceDetail | null) {
           .map((endpoint) => `- \`${endpoint}\``)
           .join("\n"),
         line(readLine(group.authNote)),
-        ...group.tabs.map(({ label, language, code }) =>
-          codeFence(code, language === "curl" ? "bash" : language, label),
+        ...recipeSamples(group).map(({ label, language, code }) =>
+          codeFence(code, language, label),
         ),
       ].join("\n\n"),
     ).join("\n\n");
