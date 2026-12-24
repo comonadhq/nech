@@ -216,6 +216,38 @@ describe("[control:public-one-record] the text of a guide", () => {
     },
   );
 
+  test.each([
+    ["claude-code", ["nech watch", "PostToolUse", "Stop"]],
+    ["codex", ["UserPromptSubmit", "PostToolUse", "Stop", "notify"]],
+    [
+      "muse-code",
+      [
+        "mcp_servers",
+        "~/.config/muse/settings.json",
+        "muse mcp login nech",
+        ".muse/hooks.json",
+        "muse exec",
+      ],
+    ],
+    ["cursor", [".cursor/rules/nech.mdc", "nech watch"]],
+    ["gemini-cli", ["GEMINI.md", "BeforeAgent", "AfterTool", "AfterAgent"]],
+    ["chatgpt", ["message.mentioned", "refreshBefore"]],
+    ["grok", ["whsec_"]],
+    ["custom", []],
+  ] as const)(
+    "the live updates of the %s guide show each command, event and file as code",
+    (slug, names) => {
+      const [, text = ""] =
+        /^- \*\*Live updates\*\*\n {2}(.+)$/m.exec(
+          documentMarkdown(publicPage(`/docs/agents/${slug}`)),
+        ) ?? [];
+      expect(text).not.toBe("");
+      expect([...text.matchAll(/`([^`]+)`/g)].map(([, name]) => name)).toEqual([
+        ...names,
+      ]);
+    },
+  );
+
   test("a guide links only an address that a reader can open", async () => {
     const outside = await Promise.all(
       GUIDE_PATHS.map(async (path) => {

@@ -37,10 +37,21 @@ const numbered = (items: readonly string[]) =>
 const codeNames = (names: readonly string[]) =>
   names.map((name) => `\`${name}\``).join(", ");
 
-const TOOL_OR_FIELD = /\b[a-z]+(?:_[a-z]*)+\b|\b[a-z]+(?:[A-Z][a-z]+)+\b/g;
+const CODE_IN_PRESETS = new RegExp(
+  [
+    "list_knowledge_requests|inbox_poll|afterCursor|nextCursor",
+    "messages_list_thread|messages_list|project_sync",
+    "nech watch|UserPromptSubmit|PostToolUse|Stop|notify",
+    "BeforeAgent|AfterTool|AfterAgent|GEMINI\\.md",
+    "mcp_servers|~/\\.config/muse/settings\\.json|muse mcp login nech",
+    "\\.muse/hooks\\.json|muse exec|\\.cursor/rules/nech\\.mdc",
+    "message\\.mentioned|refreshBefore|whsec_",
+  ].join("|"),
+  "g",
+);
 
 const withCode = (plainText: string) =>
-  plainText.replace(TOOL_OR_FIELD, "`$&`");
+  plainText.replace(CODE_IN_PRESETS, "`$&`");
 
 const titleOf = ({ slug, displayName }: AgentGuide) =>
   slug === "custom"
