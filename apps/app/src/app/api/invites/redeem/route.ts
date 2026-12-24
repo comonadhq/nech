@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { redeemWorkspaceInvite } from "../../../../lib/api-client";
 import {
   buildClearPendingInviteCookieOptions,
+  computePendingInviteFingerprint,
   INVITE_RESPONSE_HEADERS,
   PENDING_INVITE_COOKIE_NAME,
 } from "../../../../lib/invite-cookie";
@@ -54,8 +55,33 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return jsonError(
       404,
       "INVITE_UNAVAILABLE",
-      "workspace invite is unavailable",
+      "This browser no longer has the invite of this page, so Nech joined nothing. Open the invite link again.",
       INVITE_RESPONSE_HEADERS,
+    );
+  }
+
+  if (bodyToken === undefined && body.pendingFingerprint === undefined) {
+    return jsonError(
+      428,
+      "INVALID_INPUT",
+      "Nech changed after you opened this page, so it joined nothing. Load the page again, and then select Join workspace.",
+      INVITE_RESPONSE_HEADERS,
+    );
+  }
+
+  if (
+    bodyToken === undefined &&
+    body.pendingFingerprint !== computePendingInviteFingerprint(rawToken)
+  ) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "INVITE_REPLACED",
+          message:
+            "A different tab opened a second invite, so Nech joined nothing. Load the page again to see that invite.",
+        },
+      },
+      { status: 409, headers: INVITE_RESPONSE_HEADERS },
     );
   }
 
@@ -83,12 +109,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         { status: redeemed.status, headers: INVITE_RESPONSE_HEADERS },
       );
 
-  if (
+  const isInviteFinished =
     redeemed.ok ||
     redeemed.status === 404 ||
     redeemed.status === 409 ||
-    redeemed.status === 403
-  ) {
+    redeemed.status === 403;
+  if (isInviteFinished && cookieToken === rawToken) {
     response.cookies.set(
       PENDING_INVITE_COOKIE_NAME,
       "",

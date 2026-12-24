@@ -41,8 +41,10 @@ import {
   currentPrincipal,
   makeDomainVerificationFake,
   makeUnitOfWorkLayer,
+  type DeliveryEnqueueNotification,
   type NechProcessRuntime,
 } from "../src";
+import { noticeQueue } from "./notices";
 
 const ADMIN_URL =
   process.env.NECH_TEST_ADMIN_DB_URL ??
@@ -568,15 +570,17 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
     let maxInFlight = 0;
     let started = 0;
     let mode: "hang" | "resolve" = "hang";
-    const errors: string[] = [];
+    const starts = noticeQueue<DeliveryEnqueueNotification>();
+    const errors = noticeQueue<string>();
 
     const boundedRuntime = createProcessRuntime(
       createProcessLayer(makeUnitOfWorkLayer(runtimeDb)),
       {
         deliveryNotifyTimeoutMs: 60,
         maxInFlightDeliveryNotifications: 2,
-        deliveryNotifier: async (_notification, signal) => {
+        deliveryNotifier: async (notification, signal) => {
           started += 1;
+          starts.push(notification);
           inFlight += 1;
           if (inFlight > maxInFlight) maxInFlight = inFlight;
           try {
@@ -613,11 +617,16 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
       );
       expect(burst.every((res) => res.ok)).toBe(true);
 
-      await Bun.sleep(150);
-      expect(maxInFlight).toBeLessThanOrEqual(2);
+      await starts.take(2);
+      const burstErrors = await errors.take(4);
+      expect(maxInFlight).toBe(2);
       expect(started).toBe(2);
-      expect(errors.some((msg) => /timed out/i.test(msg))).toBe(true);
-      expect(errors.some((msg) => /concurrency limit/i.test(msg))).toBe(true);
+      expect(burstErrors.filter((msg) => /timed out/i.test(msg))).toHaveLength(
+        2,
+      );
+      expect(
+        burstErrors.filter((msg) => /concurrency limit/i.test(msg)),
+      ).toHaveLength(2);
 
       mode = "resolve";
       const afterRecovery = await boundedRuntime.runPostMessage(humanA, {
@@ -626,7 +635,7 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
         blocks: [{ type: "text", text: "after slot release" }],
       });
       expect(afterRecovery.ok).toBe(true);
-      await Bun.sleep(50);
+      await starts.next();
       expect(started).toBe(3);
     } finally {
       await boundedRuntime.dispose();
@@ -638,15 +647,17 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
     let liveRequests = 0;
     let maxLiveRequests = 0;
     const resolvers: Array<() => void> = [];
-    const errors: string[] = [];
+    const starts = noticeQueue<DeliveryEnqueueNotification>();
+    const errors = noticeQueue<string>();
 
     const nonCooperativeRuntime = createProcessRuntime(
       createProcessLayer(makeUnitOfWorkLayer(runtimeDb)),
       {
         deliveryNotifyTimeoutMs: 40,
         maxInFlightDeliveryNotifications: 2,
-        deliveryNotifier: async () => {
+        deliveryNotifier: async (notification) => {
           started += 1;
+          starts.push(notification);
           liveRequests += 1;
           if (liveRequests > maxLiveRequests) maxLiveRequests = liveRequests;
           try {
@@ -675,8 +686,11 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
       );
       expect(initialBurst.every((res) => res.ok)).toBe(true);
 
-      await Bun.sleep(90);
-      expect(errors.some((msg) => /timed out/i.test(msg))).toBe(true);
+      await starts.take(2);
+      const burstErrors = await errors.take(3);
+      expect(burstErrors.filter((msg) => /timed out/i.test(msg))).toHaveLength(
+        2,
+      );
       expect(started).toBe(2);
 
       const whileStillPending = await nonCooperativeRuntime.runPostMessage(
@@ -688,24 +702,22 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
         },
       );
       expect(whileStillPending.ok).toBe(true);
-      await Bun.sleep(30);
+      expect(await errors.next()).toMatch(/concurrency limit/i);
       expect(started).toBe(2);
       expect(maxLiveRequests).toBe(2);
 
       for (const resolve of resolvers.splice(0)) {
         resolve();
       }
-      await Bun.sleep(30);
-      expect(liveRequests).toBe(0);
-
       const afterSettle = await nonCooperativeRuntime.runPostMessage(humanA, {
         conversationId: convAId,
         idempotencyKey: `noncoop-after-${randomUUID()}`,
         blocks: [{ type: "text", text: "slot freed after settle" }],
       });
       expect(afterSettle.ok).toBe(true);
-      await Bun.sleep(30);
+      await starts.next();
       expect(started).toBe(3);
+      expect(liveRequests).toBe(1);
       for (const resolve of resolvers.splice(0)) {
         resolve();
       }

@@ -346,6 +346,7 @@ export function GuestMessagesPanel({
             </Alert>
           ) : (
             <form
+              method="post"
               toolname="nech_post_message_form"
               tooldescription="Draft a reply or message in the shared Nech channel or pinned thread. Human confirmation via Submit is required."
               onSubmit={(event) => void handleSubmit(event)}

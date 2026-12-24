@@ -838,7 +838,11 @@ export function WorkspaceShellClient({
           </ScrollArea>
 
           <footer className="border-t border-edge bg-surface px-4 py-3 sm:px-6 sm:py-4">
-            <form onSubmit={(e) => e.preventDefault()} className="space-y-3">
+            <form
+              method="post"
+              onSubmit={(e) => e.preventDefault()}
+              className="space-y-3"
+            >
               <Label htmlFor="channel-message-input">Message</Label>
               <Textarea
                 id="channel-message-input"

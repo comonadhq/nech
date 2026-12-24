@@ -1,14 +1,14 @@
 {
   "version": 1,
   "change": "agent-owner-change",
-  "base": "046b83ccfa700cf93540025ef1f7ceb0a723bf1d",
+  "base": "ae744219966f2e43d301ce5ac7dee80dfa3d4a73",
   "scope": [
     {
       "path": ".astack/agent-owner-change-links.json",
       "obligation": "OWNER-ENDS-01"
     },
     {
-      "path": ".astack/archive/owner-exports.json",
+      "path": ".astack/archive/invite-and-sign-out.json",
       "obligation": "OWNER-ENDS-01"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "OWNER-ENDS-01"
     },
     {
-      "path": ".astack/proof/owner-exports.json",
+      "path": ".astack/proof/invite-and-sign-out.json",
       "obligation": "OWNER-ENDS-01"
     },
     {
@@ -237,6 +237,10 @@
     },
     {
       "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "OWNER-ENDS-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
       "obligation": "OWNER-ENDS-01"
     },
     {

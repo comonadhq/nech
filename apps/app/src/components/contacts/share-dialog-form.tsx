@@ -100,7 +100,11 @@ export function ShareDialogForm({
   const change = (next: Partial<ShareForm>) => onChange({ ...form, ...next });
 
   return (
-    <form className="mt-4 space-y-4" onSubmit={(event) => void onSubmit(event)}>
+    <form
+      method="post"
+      className="mt-4 space-y-4"
+      onSubmit={(event) => void onSubmit(event)}
+    >
       {channels.length > 1 ? (
         <Choice
           label="Channel"

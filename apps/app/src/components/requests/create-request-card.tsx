@@ -110,6 +110,7 @@ export function CreateRequestCard({
           </div>
         ) : null}
         <form
+          method="post"
           onSubmit={(e) => void handleSubmit(e)}
           className="grid gap-4 md:grid-cols-2"
         >

@@ -81,6 +81,7 @@ export function ConnectionCredentialsCard({
 
         {canGiveAccess && connection.status === "active" ? (
           <form
+            method="post"
             onSubmit={(e) => void onIssue(e)}
             className="space-y-3 rounded-lg border border-edge bg-surface-subtle p-3"
           >

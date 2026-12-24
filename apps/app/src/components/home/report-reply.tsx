@@ -113,6 +113,7 @@ export function ReportReply({
 
   return (
     <form
+      method="post"
       className="space-y-2 border-t border-edge pt-4"
       onSubmit={(event) => {
         event.preventDefault();
