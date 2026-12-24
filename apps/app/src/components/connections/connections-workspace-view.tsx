@@ -259,6 +259,7 @@ export function ConnectionsWorkspaceView({
           <TabsPanel value="deliveries" className="mt-6 space-y-6">
             <DeliveriesTabPanel
               viewer={viewer}
+              people={people}
               connections={admin.connections}
               connectionById={deliveries.connectionById}
               filteredBatchConnection={deliveries.filteredBatchConnection}
@@ -272,7 +273,10 @@ export function ConnectionsWorkspaceView({
               deliveriesError={deliveries.deliveriesError}
               redriveSummary={deliveries.redriveSummary}
               redrivingKey={deliveries.redrivingKey}
-              onReload={deliveries.reloadDeliveries}
+              onReload={() => {
+                void admin.refreshConnections();
+                deliveries.reloadDeliveries();
+              }}
               onLoadMore={deliveries.loadMoreDeliveries}
               onRedriveSingle={deliveries.handleRedriveSingle}
               onRedriveBatch={deliveries.handleRedriveBatch}

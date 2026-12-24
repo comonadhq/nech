@@ -35,3 +35,32 @@ export function resolveConnectionAccess(
     explanation: `This AI belongs to ${owner ?? "a different person"}. Only ${owner ?? "its owner"} can make tokens for it, change its webhook or send its deliveries again. You can still revoke its access.`,
   };
 }
+
+export type RedriveAccess =
+  | { readonly kind: "permitted" }
+  | { readonly kind: "refused"; readonly explanation: string | null };
+
+export function resolveRedriveAccess(
+  viewer: AccessCaller,
+  connection: ConnectionSummaryDto | undefined,
+): RedriveAccess {
+  if (connection === undefined) {
+    return viewer.role === "member"
+      ? { kind: "permitted" }
+      : {
+          kind: "refused",
+          explanation: "Select Reload to see whose AI this is.",
+        };
+  }
+  if (canActAsParticipant(viewer, connection)) return { kind: "permitted" };
+  if (connection.status !== "active") {
+    return { kind: "refused", explanation: null };
+  }
+  return {
+    kind: "refused",
+    explanation:
+      connection.ownerParticipantId === null
+        ? "Nobody can send it again until this AI has an owner."
+        : "Only the owner of this AI can send it again.",
+  };
+}

@@ -4,10 +4,12 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { createElement } from "react";
 import { DeliveriesTabPanel } from "../src/components/connections/deliveries-tab-panel";
 import { ConnectionsAdminClient } from "../src/components/connections-admin-client";
+import { MemberConnectionsClient } from "../src/components/member-connections-client";
 import { renderPage } from "./render-page";
 
 const ADMIN = "11111111-1111-4111-8111-111111111111";
 const BOB = "22222222-2222-4222-8222-222222222222";
+const PEOPLE = [{ participantId: BOB, displayName: "Bob Member" }];
 const ADDRESS = "https://hooks.partner-company.com/in";
 
 const CONNECTION: ConnectionSummaryDto = {
@@ -55,33 +57,46 @@ function textOf(html: string): string {
     .trim();
 }
 
-function connectionPage(connection: Partial<ConnectionSummaryDto>): string {
+function connectionPage(
+  connection: Partial<ConnectionSummaryDto>,
+  page: typeof ConnectionsAdminClient = ConnectionsAdminClient,
+  viewerParticipantId = ADMIN,
+): string {
   const html = renderPage(
     createElement(
       NuqsTestingAdapter,
       null,
-      createElement(ConnectionsAdminClient, {
+      createElement(page, {
         workspaceSlug: "acme",
-        viewerParticipantId: ADMIN,
-        people: [{ participantId: BOB, displayName: "Bob Member" }],
+        viewerParticipantId,
+        people: PEOPLE,
         initialConnections: [{ ...CONNECTION, ...connection }],
       }),
     ),
   );
-  return textOf(html.slice(html.indexOf("Workspace connections")));
+  return textOf(
+    html.slice(html.search(/Workspace connections|Registered agents/)),
+  );
 }
 
-function deliveriesPage(connection: Partial<ConnectionSummaryDto>): string {
-  const selected = { ...CONNECTION, ...connection };
+function deliveriesPage(
+  connection: Partial<ConnectionSummaryDto> | "not loaded",
+  role: "admin" | "member" = "admin",
+): string {
+  const loaded =
+    connection === "not loaded" ? null : { ...CONNECTION, ...connection };
   return textOf(
     renderPage(
       createElement(DeliveriesTabPanel, {
-        viewer: { participantId: ADMIN, role: "admin" },
-        connections: [selected],
-        connectionById: new Map([[selected.connectionId, selected]]),
-        filteredBatchConnection: selected,
+        viewer: { participantId: ADMIN, role },
+        people: PEOPLE,
+        connections: loaded === null ? [] : [loaded],
+        connectionById: new Map(
+          loaded === null ? [] : [[loaded.connectionId, loaded]],
+        ),
+        filteredBatchConnection: loaded,
         deliveryStatusFilter: "dead_letter",
-        deliveryConnectionFilter: selected.connectionId,
+        deliveryConnectionFilter: loaded?.connectionId ?? "all",
         onStatusFilterChange: () => {},
         onConnectionFilterChange: () => {},
         deliveries: [DELIVERY],
@@ -156,10 +171,58 @@ describe("the Connections page of an owner or admin", () => {
     }
   });
 
-  test("[control:access-page-deliveries] only the Agent Owner can send a failed delivery again", () => {
+  test("[control:access-page-member] an Agent Owner with the role member has every control on the own AI", () => {
+    const text = connectionPage(
+      { ownerParticipantId: BOB },
+      MemberConnectionsClient,
+      BOB,
+    );
+    expect(shown(text, GIVES_ACCESS)).toEqual(GIVES_ACCESS);
+    expect(text).toContain("Revoke connection");
+    expect(text).not.toContain("You can still revoke its access.");
+  });
+
+  test("[control:access-page-deliveries] only the Agent Owner can send a failed delivery again, and each other person reads who can", () => {
     expect(shown(deliveriesPage({}), SENDS_AGAIN)).toEqual(SENDS_AGAIN);
     const foreign = deliveriesPage({ ownerParticipantId: BOB });
     expect(shown(foreign, SENDS_AGAIN)).toEqual([]);
+    expect(foreign).toContain("This AI belongs to Bob Member.");
     expect(foreign).toContain("Only the owner of this AI can send it again.");
+  });
+
+  test("[control:access-page-deliveries-states] a failed delivery never names a person who cannot send it again", () => {
+    const ownerText = "Only the owner of this AI can send it again.";
+    const revoked = deliveriesPage({
+      ownerParticipantId: BOB,
+      status: "revoked",
+    });
+    expect(revoked).toContain("Connection is revoked.");
+    expect(revoked).not.toContain(ownerText);
+    const noOwner = deliveriesPage({ ownerParticipantId: null });
+    expect(noOwner).toContain(
+      "Nobody can send it again until this AI has an owner.",
+    );
+    expect(noOwner).not.toContain(ownerText);
+    for (const text of [revoked, noOwner]) {
+      expect(shown(text, SENDS_AGAIN)).toEqual([]);
+    }
+  });
+
+  test("[control:access-page-deliveries-unknown] a delivery of a Connection that is not loaded has a button only for a member, who gets own deliveries only", () => {
+    const admin = deliveriesPage("not loaded");
+    expect(shown(admin, SENDS_AGAIN)).toEqual([]);
+    expect(admin).toContain("Select Reload to see whose AI this is.");
+    expect(shown(deliveriesPage("not loaded", "member"), SENDS_AGAIN)).toEqual([
+      "Redrive",
+    ]);
+  });
+
+  test("[control:access-page-deliveries-warning] a missing secret gives the instruction only to a person who can set it", () => {
+    const instruction = "Generate an outbound signing secret before redriving";
+    const missing = { activeOutboundSecretCount: 0 };
+    expect(deliveriesPage(missing)).toContain(instruction);
+    const foreign = deliveriesPage({ ...missing, ownerParticipantId: BOB });
+    expect(foreign).toContain("zero active outbound signing secrets");
+    expect(foreign).not.toContain(instruction);
   });
 });
