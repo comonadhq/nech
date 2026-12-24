@@ -1,21 +1,27 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pagePrompt } from "../src/lib/public-page/page-prompt";
 
 const PATH = "/docs/security";
-const MARKDOWN = `---
-title: "Security"
-url: https://nech.ai/docs/security
-last_updated: 2026-12-24
----
-
-# Security, "quotes" & <marks>
-`;
+const ONE_PAGE_OF_EACH_TYPE = [
+  "/about",
+  "/support",
+  "/updates",
+  "/updates/remote-mcp-oauth-dcr-cimd",
+  "/changelog",
+  "/compare/slack",
+  "/terms",
+  "/docs/handoffs",
+  "/docs/agents/grok",
+  "/docs/mcp",
+  "/docs/api/memories",
+] as const;
 
 const copyButton = (page: Page) =>
   page.getByRole("button", { name: "Copy as Markdown" });
 const menuButton = (page: Page) =>
   page.getByRole("button", { name: "More ways to use this page" });
 const items = (page: Page) => page.getByRole("menuitem");
-const answer = (page: Page) => page.locator('[aria-live="polite"]');
+const answer = (page: Page) => page.locator(".page-copy-answer");
 const failure = (page: Page) => page.getByText("That did not work.");
 
 async function seeCopied(page: Page): Promise<void> {
@@ -23,10 +29,13 @@ async function seeCopied(page: Page): Promise<void> {
   await expect(answer(page)).toHaveText("Copied");
 }
 
-async function openPage(page: Page, path = PATH): Promise<void> {
-  await page.route("**/*.md", (route) =>
-    route.fulfill({ contentType: "text/markdown", body: MARKDOWN }),
-  );
+async function readMarkdown(page: Page, path = PATH): Promise<string> {
+  const markdown = await (await page.request.get(`${path}.md`)).text();
+  expect(markdown).toContain(`\nurl: https://nech.ai${path}\n`);
+  return markdown;
+}
+
+async function openPage(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const { clipboard } = navigator;
     const events: string[] = [];
@@ -39,7 +48,7 @@ async function openPage(page: Page, path = PATH): Promise<void> {
       return write(data);
     };
   });
-  await page.goto(path, { waitUntil: "networkidle" });
+  await page.goto(PATH, { waitUntil: "networkidle" });
 }
 
 const writeEvents = (page: Page) =>
@@ -62,10 +71,24 @@ test.describe("the control of a page", () => {
     await openPage(page);
     await copyButton(page).click();
     await seeCopied(page);
-    expect(await clipboardText(page)).toBe(MARKDOWN);
+    expect(await clipboardText(page)).toBe(await readMarkdown(page));
     expect(await writeEvents(page)).toEqual(["click, by a person: true"]);
     await expect(copyButton(page)).toBeVisible();
   });
+
+  for (const path of ONE_PAGE_OF_EACH_TYPE)
+    test(`[control:public-copy-text] ${path} copies the text of its Markdown address, also as a prompt`, async ({
+      page,
+    }) => {
+      const markdown = await readMarkdown(page, path);
+      await page.goto(path, { waitUntil: "networkidle" });
+      await copyButton(page).click();
+      await seeCopied(page);
+      expect(await clipboardText(page)).toBe(markdown);
+      await menuButton(page).click();
+      await page.getByRole("menuitem", { name: /^Copy as prompt/ }).click();
+      await expect.poll(() => clipboardText(page)).toBe(pagePrompt(markdown));
+    });
 
   test("[control:public-copy-text] a person with a keyboard copies the prompt and keeps their place", async ({
     page,
@@ -76,8 +99,8 @@ test.describe("the control of a page", () => {
     await expect(items(page).first()).toBeFocused();
     await page.keyboard.press("Enter");
     await seeCopied(page);
-    expect(await clipboardText(page)).toContain(
-      `===== page text starts =====\n${MARKDOWN}===== page text ends =====`,
+    expect(await clipboardText(page)).toBe(
+      pagePrompt(await readMarkdown(page)),
     );
     expect(await writeEvents(page)).toHaveLength(1);
     await expect(menuButton(page)).toBeFocused();
@@ -86,6 +109,7 @@ test.describe("the control of a page", () => {
   test("a failed read leaves the clipboard as it was and links to the Markdown", async ({
     page,
   }) => {
+    const markdown = await readMarkdown(page);
     await openPage(page);
     await copyButton(page).click();
     await seeCopied(page);
@@ -96,7 +120,7 @@ test.describe("the control of a page", () => {
       "href",
       `${PATH}.md`,
     );
-    expect(await clipboardText(page)).toBe(MARKDOWN);
+    expect(await clipboardText(page)).toBe(markdown);
   });
 
   test("after a deploy that removed the files of the menu, the copy works and the menu button answers", async ({
@@ -108,7 +132,7 @@ test.describe("the control of a page", () => {
     );
     await copyButton(page).click();
     await seeCopied(page);
-    expect(await clipboardText(page)).toBe(MARKDOWN);
+    expect(await clipboardText(page)).toBe(await readMarkdown(page));
     await menuButton(page).click();
     await expect(failure(page)).toBeVisible();
   });
@@ -199,13 +223,14 @@ test.describe("the place of the control", () => {
 test.describe("the control of a page with no script", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("it is one plain link to the Markdown", async ({ page }) => {
+  test("it is one plain link that opens the Markdown", async ({ page }) => {
     await page.goto(PATH);
     const control = page.locator(".page-control");
-    await expect(control.getByRole("link")).toHaveAttribute(
-      "href",
-      `${PATH}.md`,
-    );
     await expect(control).toHaveText("View as Markdown");
+    const [opened] = await Promise.all([
+      page.waitForResponse(`**${PATH}.md`),
+      control.getByRole("link").click(),
+    ]);
+    expect(await opened.text()).toBe(await readMarkdown(page));
   });
 });
