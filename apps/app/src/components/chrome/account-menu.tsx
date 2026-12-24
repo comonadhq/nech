@@ -47,14 +47,16 @@ export function AccountMenu({
   return (
     <Menu>
       <MenuTrigger
-        aria-label="Account"
         className={cn(
           buttonVariants({ variant: "sidebar", size: "sm" }),
           "h-auto min-w-0 gap-2.5 px-2 py-1.5",
           variant === "rail" ? "w-auto justify-center" : "flex-1",
         )}
       >
-        <Avatar className="h-8 w-8 border-sidebar-border bg-accent text-accent-ink">
+        <Avatar
+          aria-hidden="true"
+          className="h-8 w-8 border-sidebar-border bg-accent text-accent-ink"
+        >
           <AvatarFallback>{initialsFor(viewer.displayName)}</AvatarFallback>
         </Avatar>
         {variant === "sidebar" ? (
@@ -67,6 +69,7 @@ export function AccountMenu({
             </span>
           </span>
         ) : null}
+        <span className="sr-only">Account menu</span>
       </MenuTrigger>
       <MenuContent>
         <MenuGroup>

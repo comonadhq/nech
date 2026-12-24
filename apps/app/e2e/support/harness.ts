@@ -85,7 +85,7 @@ export async function assertZeroAxeViolations(
 ): Promise<void> {
   await expect(page).toHaveTitle(/\S/);
   const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa"])
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
   expect(
     results.violations,
@@ -118,9 +118,17 @@ export async function openWorkspacePage(
     .getByRole("navigation", { name: destination + " pages" })
     .getByRole("link", { name, exact: true })
     .click();
+  await expect(
+    page
+      .getByRole("navigation", { name: destination + " pages" })
+      .getByRole("link", { name, exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+}
+export async function openAccountMenu(page: Page) {
+  await page.getByRole("button", { name: "Account menu" }).click();
 }
 export async function signOut(page: Page) {
-  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await openAccountMenu(page);
   await page.getByRole("menuitem", { name: "Sign out" }).click();
 }
 export async function redeemInvitation(url: string, displayName: string) {

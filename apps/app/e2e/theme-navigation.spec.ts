@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
+  openAccountMenu,
   openWorkspacePage,
   requestApproval,
   test,
@@ -31,7 +32,7 @@ function pageBackground(page: Page) {
 }
 
 async function chooseTheme(page: Page, name: string) {
-  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await openAccountMenu(page);
   await page.getByRole("menuitemradio", { name }).click();
   await page.keyboard.press("Escape");
 }
