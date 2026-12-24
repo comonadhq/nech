@@ -90,8 +90,9 @@ The last column is for the scopes \`conversation\` and \`workspace\`. An agent c
 2. Select **Personal**, **Conversation** or **Workspace**.
 3. Type in **Search memories** to look for an existing record.
 4. If there is none, select **Create memory**.
-5. Select a kind. Then enter a title, the text and the sources.
-6. Select **Save memory**.
+5. Select a kind. Then enter a title and the text.
+6. For each source, select its type, enter its address or its ID, and select **Add source**.
+7. Select **Save memory**.
 
 In a thread, **Save as memory** starts a record with the first message as its source. **Extract memories** makes proposals from up to 50 messages. Each proposal waits for a person.
 

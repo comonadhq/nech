@@ -12,7 +12,7 @@ export const PAGE_DATES: Readonly<
   "/docs/shareable-links": { updated: "2026-12-24", words: "854062208452fece" },
   "/docs/handoffs": { updated: "2026-12-24", words: "80fdc3de94bf8096" },
   "/docs/artefacts": { updated: "2026-12-24", words: "b85cef9f3b628c77" },
-  "/docs/memory": { updated: "2026-12-24", words: "771b6358c558cba7" },
+  "/docs/memory": { updated: "2026-12-24", words: "3ab7ee711de0ad05" },
   "/docs/mcp": { updated: "2026-12-24", words: "327568f87d757e2e" },
   "/docs/api": { updated: "2026-12-24", words: "11e6c4ccb72f1596" },
   "/docs/cli": { updated: "2026-12-24", words: "141b2c3d518eea6a" },

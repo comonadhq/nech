@@ -73,7 +73,10 @@ import {
   type MemoryScope,
 } from "@nech/domain";
 import { Effect, Schema } from "effect";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { submitArtefactUpload } from "../apps/app/src/components/artefacts/artefacts-api";
+import { SourceEditor } from "../apps/app/src/components/knowledge/source-controls";
 import {
   API_OPERATIONS,
   routeOfTool,
@@ -582,6 +585,21 @@ test("the Handoffs page says that only the manifest has the text of a Memory Rec
   expect(useOf.get("HANDOFF.md")).toContain("short form");
   expect(useOf.get("Manifest")).toContain(
     "Only this form has the full text of the Memory Records",
+  );
+});
+
+test("the Memory page names each control that adds a source in the app", () => {
+  const form = renderToStaticMarkup(
+    createElement(SourceEditor, {
+      value: [],
+      onChange: () => undefined,
+      memory: true,
+    }),
+  );
+  expect(form).toContain(">Add source</button>");
+  expect(form).toContain("Source type");
+  expect(textOf(MEMORY)).toMatch(
+    /For each source, select its type, enter its address or its ID, and select \*\*Add source\*\*\./,
   );
 });
 
