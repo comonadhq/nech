@@ -163,9 +163,9 @@ export interface AiSetupFailure {
 
 export const AI_SETUP_FAILURES = {
   nothing_yet: {
-    title: "No AI has signed in yet",
+    title: "No new sign-in yet",
     nextStep:
-      "Look at the AI. It can wait for your permission to run a command or to open the sign-in page.",
+      "Look at the AI. It can wait for your permission to run a command or to open the sign-in page. An AI that you connected before needs no new sign-in. If you allowed it for a different Workspace, open that Workspace.",
   },
   denied: {
     title: "The person pressed Deny",
@@ -185,7 +185,7 @@ export const AI_SETUP_FAILURES = {
   rights_missing: {
     title: "The AI cannot answer questions",
     nextStep:
-      "Its access has no right to read and answer questions. Start the sign-in again and keep both knowledge rights on.",
+      "It is connected and works without the test. If you turned its knowledge rights off, start the sign-in again and keep them on. If the page did not show them, the client does not ask for them.",
   },
   agent_limit: {
     title: "This Workspace has no free place for a new AI",

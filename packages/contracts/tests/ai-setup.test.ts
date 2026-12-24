@@ -189,3 +189,20 @@ test("[control:b18-guide-text] the guide has each command, the question and the 
   expect(guide).toContain(AI_SETUP_FAILURES.denied.nextStep);
   expect(guide).not.toMatch(/[–—]/);
 });
+
+test("[control:b18-guide-other-address] the guide stops at a server with the same name and another address, and names the sender of the question", () => {
+  const guide = buildAiSetupGuide(NECH_MCP_URL);
+  expect(guide).toContain("With a different address, do not sign in.");
+  expect(guide).toContain("`requesterParticipantId`");
+  expect(guide).toContain("`ownerParticipantId`");
+});
+
+test("[control:b18-honest-next-steps] the next step also fits an AI that is connected already and a client that asks for no knowledge rights", () => {
+  expect(AI_SETUP_FAILURES.nothing_yet.title).toBe("No new sign-in yet");
+  expect(AI_SETUP_FAILURES.nothing_yet.nextStep).toContain(
+    "An AI that you connected before needs no new sign-in.",
+  );
+  expect(AI_SETUP_FAILURES.rights_missing.nextStep).toContain(
+    "the client does not ask for them",
+  );
+});
