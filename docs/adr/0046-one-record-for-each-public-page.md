@@ -70,6 +70,7 @@ When none of the last 30 successful deploys announced its pages, it sends all ad
 
 The image at `/share/pages/<address>` shows the title of its page and one cord drawing for its kind (amends `0034 D7`).
 The home page and the portal keep the images of `0034 D7`. The preview of an invitation stays the same for each token.
+No page names `/share/docs` and `/share/<agent>` now. These addresses stay, because people already shared links with them, and a chat can load an image again.
 
 ## Domain and effects
 
