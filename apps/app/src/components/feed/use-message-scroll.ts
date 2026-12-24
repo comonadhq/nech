@@ -60,6 +60,17 @@ function visibleBottomOf(viewport: HTMLElement): number {
     : Math.min(bottom, screen.offsetTop + screen.height);
 }
 
+function isBehindLayer(viewport: HTMLElement): boolean {
+  const { left, top, width } = viewport.getBoundingClientRect();
+  const middle = (top + visibleBottomOf(viewport)) / 2;
+  return [0.1, 0.5, 0.9].every(
+    (share) =>
+      !viewport.contains(
+        document.elementFromPoint(left + width * share, middle),
+      ),
+  );
+}
+
 function endsInView(viewport: HTMLElement, message: HTMLElement): boolean {
   const { bottom } = message.getBoundingClientRect();
   return (
@@ -142,8 +153,7 @@ export function useMessageScroll({
         candidatesRef.current = new Set();
         return;
       }
-      const isCovered =
-        viewport.closest("[inert], [aria-hidden='true']") !== null;
+      const isCovered = isBehindLayer(viewport);
       const top = viewport.getBoundingClientRect().top;
       const unseen = messagesIn(content).filter((message) =>
         current.current.isUnseen(message.dataset.messageId ?? ""),

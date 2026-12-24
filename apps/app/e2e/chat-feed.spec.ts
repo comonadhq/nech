@@ -206,6 +206,25 @@ test("[control:b04-e2e-hidden-tab] a hidden tab marks nothing as read, and the r
   await expect(page.getByTestId("feed-new-line")).toHaveCount(1);
 });
 
+test("[control:b04-e2e-covered] a Message behind an open dialog stays unread until the dialog closes", async ({
+  board,
+  page,
+}) => {
+  const { alice, bob } = board;
+  await seedMessages(board, bob, alice, ["Read before"]);
+  await bob.login(page);
+  await waitForPlace(page);
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await alice.message("Behind the dialog");
+  await expect(inFeed(page, "Behind the dialog")).toHaveCount(1);
+  await page.waitForTimeout(1_500);
+  expect(await readPosition(board, bob)).toBeLessThan(2);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => readPosition(board, bob)).toBe(2);
+});
+
 test("[control:b04-e2e-still] new Messages do not move the text that a person reads, and a button goes to the newest one", async ({
   board,
   page,

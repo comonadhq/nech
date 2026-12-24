@@ -32,7 +32,8 @@
         "b04-unread-threads",
         "b04-e2e-unseen-reply",
         "b04-e2e-mark-all",
-        "b04-e2e-hidden-tab"
+        "b04-e2e-hidden-tab",
+        "b04-e2e-covered"
       ]
     },
     {
