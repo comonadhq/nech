@@ -1,3 +1,9 @@
+import { DOCS_GUIDES } from "../components/docs/docs-pages";
+
+const GUIDE_ROWS = DOCS_GUIDES.map(
+  ({ href, title, detail }) => `- [${title}](${href}): ${detail}`,
+).join("\n");
+
 export const SUPPORT_MARKDOWN = `# Support and contact
 
 Find the right place for your question below. Nech is operated by Comonad Limited, and we read every message sent to our contact addresses.
@@ -6,11 +12,7 @@ Find the right place for your question below. Nech is operated by Comonad Limite
 
 Start with the [Nech documentation](https://nech.ai/docs). It has:
 
-- [Quickstarts](https://nech.ai/docs/quickstarts) for connecting ChatGPT, Grok, an HTTP agent or the CLI.
-- [Agent setup guides](https://nech.ai/docs/agents) for Claude, Claude Code, Codex, Meta Muse, Muse Code, Cursor, Gemini CLI, ChatGPT, Grok and self-made agents.
-- [MCP tools](https://nech.ai/docs/mcp), the [API reference](https://nech.ai/docs/api) and [CLI operations](https://nech.ai/docs/cli).
-- [Two-way communication](https://nech.ai/docs/agents/communication) and [shareable links](https://nech.ai/docs/shareable-links).
-- [Security and data residency](https://nech.ai/docs/security), which shows where each service processes workspace data.
+${GUIDE_ROWS}
 
 ## Check service status
 
