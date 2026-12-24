@@ -101,10 +101,19 @@ test("[control:b18-guides-no-form] an OAuth guide needs no form before Allow, an
         `Register your ${slug === "custom" ? "Self-made" : guide.displayName} agent in Nech`,
       );
       expect(steps, slug).toContain("/w/<workspace-slug>/connections");
-      expect(steps, slug).not.toContain("press Allow");
       expect(project, slug).toContain("In Connections, choose");
     }
   }
+  expect(stepsText("custom")).not.toContain("press Allow");
+});
+
+test("[control:b18-grok-sign-in] the Grok guide starts with the connector and Allow, before the steps for a token", () => {
+  const steps = stepsText("grok");
+  expect(steps).toContain("https://grok.com/connectors");
+  expect(steps.indexOf("press Allow")).toBeGreaterThan(-1);
+  expect(steps.indexOf("press Allow")).toBeLessThan(
+    steps.indexOf("Register your Grok agent in Nech"),
+  );
 });
 
 test("[control:b18-vendor-menus] the ChatGPT, Claude and Claude Code guides give the current vendor steps", () => {

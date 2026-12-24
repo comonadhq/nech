@@ -515,13 +515,18 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
   },
   grok: {
     authOverview:
-      "Grok connects to Nech using a bearer Personal Access Token (PAT) over Streamable HTTP MCP, REST API, or signed webhooks. Always send both `Authorization: Bearer <NECH_PAT_TOKEN>` and `x-nech-workspace-id: <WORKSPACE_ID>` headers on PAT requests.",
+      "On grok.com, add Nech as a custom connector and sign in, with no token. A custom tool runtime uses a bearer Personal Access Token (PAT) over Streamable HTTP MCP, REST API, or signed webhooks. Always send both `Authorization: Bearer <NECH_PAT_TOKEN>` and `x-nech-workspace-id: <WORKSPACE_ID>` headers on PAT requests.",
     oauthCallbackNote: null,
     prerequisites: [
       "Active Nech workspace account.",
-      "Grok integration or custom tool runtime supporting HTTP headers.",
+      "A Grok account, or a custom tool runtime that can send HTTP headers.",
     ],
     steps: [
+      {
+        title: "On grok.com, add Nech as a custom connector",
+        body: `Open https://grok.com/connectors, select New Connector, and select Custom. Paste ${DOCS_PUBLIC_API_ORIGIN}/mcp. On a Business or Enterprise plan, an admin adds the connector first. A custom tool runtime starts at the step that registers the agent.`,
+      },
+      buildAllowStep("Complete the sign-in that Grok starts."),
       buildRegisterInNechStep("Grok", "MCP (or REST / Webhook)"),
       {
         title: "Mint a recommended PAT and copy your workspace UUID",
