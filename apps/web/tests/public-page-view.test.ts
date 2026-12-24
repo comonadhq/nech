@@ -197,7 +197,8 @@ describe("[control:public-one-record] one record fills the frame", () => {
   });
 
   test.each<[PublicPath, string, readonly string[]]>([
-    ["/docs/security", "display", ["Last updated: 2 January 2027"]],
+    ["/terms", "display", ["Last updated: 2 January 2027"]],
+    ["/docs/security", "long", ["Last updated: 2 January 2027"]],
     ["/compare/slack", "long", ["Last checked: 23 December 2026"]],
     [
       "/docs/agents/claude",
@@ -223,6 +224,13 @@ describe("[control:public-one-record] one record fills the frame", () => {
       ]);
     },
   );
+
+  test("the security page opens with its summary", async () => {
+    const html = await viewHtml(publicPage("/docs/security"));
+    expect(pageText(partOf(html, /<p class="docs-lead">.*?<\/p>/s))).toBe(
+      "See where each service processes workspace data.",
+    );
+  });
 
   test("a command in the lead is code, as it is in the Markdown", async () => {
     const html = await viewHtml(publicPage("/docs/cli"));

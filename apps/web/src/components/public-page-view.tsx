@@ -34,7 +34,7 @@ import { PageFrame, type PageFrameProps } from "./page-frame/page-frame";
 import { RecipePanels } from "./recipe-panels";
 import { InlineText, RichProse } from "./rich-prose";
 
-const LONG_TITLE_CHARACTERS = 40;
+const DISPLAY_TITLE_CHARACTERS = { docs: 20, site: 40 } as const;
 
 function Rows({ rows }: { readonly rows: readonly ReadRow[] }) {
   return (
@@ -293,8 +293,13 @@ export function PublicPageBody({
   );
 }
 
-function titleStepOf(title: string): PageFrameProps["titleStep"] {
-  return title.length > LONG_TITLE_CHARACTERS ? "long" : "display";
+function titleStepOf({
+  path,
+  document,
+}: PublicPage): PageFrameProps["titleStep"] {
+  const most =
+    DISPLAY_TITLE_CHARACTERS[path.startsWith("/docs") ? "docs" : "site"];
+  return document.title.length > most ? "long" : "display";
 }
 
 function factsOf(
@@ -341,7 +346,7 @@ export function PublicPageView(page: PublicPage) {
     <PageFrame
       crumbs={crumbsOf(path)}
       title={title}
-      titleStep={titleStepOf(title)}
+      titleStep={titleStepOf(page)}
       lead={read.lead === null ? undefined : <InlineText nodes={read.lead} />}
       facts={factsOf(page, read)}
       contents={family === "changelog" ? [] : contentsOf(read)}

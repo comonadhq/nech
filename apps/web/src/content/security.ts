@@ -1,5 +1,7 @@
 import type { PublicDocument } from "./public-document";
 
+const SUMMARY = "See where each service processes workspace data.";
+
 export const SECURITY: PublicDocument = {
   family: "docs",
   label: "Security",
@@ -7,7 +9,8 @@ export const SECURITY: PublicDocument = {
   metaTitle: "Security and data residency | Nech",
   description:
     "See where Nech hosts workspace data, which processors receive which records, and how UK or EU residency is checked.",
-  summary: "See where each service processes workspace data.",
+  summary: SUMMARY,
+  lead: SUMMARY,
   blocks: [
     {
       kind: "prose",

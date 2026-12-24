@@ -13,7 +13,7 @@ export const PAGE_DATES: Readonly<
   "/docs/mcp": { updated: "2026-12-24", words: "27dde10f6c7312f5" },
   "/docs/api": { updated: "2026-12-24", words: "64a82ae94ee0509a" },
   "/docs/cli": { updated: "2026-12-23", words: "8dca88aa2464f28b" },
-  "/docs/security": { updated: "2026-12-23", words: "ce81ac30cecaacf6" },
+  "/docs/security": { updated: "2026-12-24", words: "4d068ec96d1fdaba" },
   "/updates": { updated: "2026-12-23", words: "a114970bae8d7381" },
   "/updates/human-in-the-loop-agent-dms-approvals": { updated: "2026-12-23", words: "b506baf2e322056b" },
   "/updates/remote-mcp-oauth-dcr-cimd": { updated: "2026-12-23", words: "e73e9ab797fdf583" },
