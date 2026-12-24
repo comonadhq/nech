@@ -91,22 +91,30 @@ describe("@nech/design-tokens platform-neutral tokens and CSS sheet", () => {
       resolve(PACKAGE_ROOT, "../../apps/web/src/app/marketing.css"),
       "utf8",
     );
-    const [scope = ""] = marketing.split(".marketing-bakelite {");
-    const pinned = [
-      ...scope.matchAll(/--nech-((?:color-sidebar|shadow)[a-z-]*):/g),
-    ]
-      .map(([, name]) => name)
-      .toSorted();
-    expect(pinned).toEqual([
+    const pinnedIn = (selector: string) => {
+      const [, rest = ""] = marketing.split(`  ${selector} {`);
+      const [body = ""] = rest.split("\n  }");
+      return [...body.matchAll(/--nech-((?:color-sidebar|shadow)[a-z-]*):/g)]
+        .map(([, name]) => name)
+        .toSorted();
+    };
+    expect(pinnedIn(".mk-app-window")).toEqual([
       "color-sidebar",
       "color-sidebar-border",
       "color-sidebar-hover",
       "color-sidebar-ink",
       "color-sidebar-muted",
       "color-sidebar-surface",
-      "shadow-card",
-      "shadow-dialog",
     ]);
+    expect(pinnedIn(".marketing")).toEqual(["shadow-card", "shadow-dialog"]);
+    const preview = readFileSync(
+      resolve(
+        PACKAGE_ROOT,
+        "../../apps/web/src/components/marketing/app-preview.tsx",
+      ),
+      "utf8",
+    );
+    expect(preview).toContain('className="mk-app-window ');
   });
 
   test("designTokens stays decoupled from React, DOM, and Effect", () => {
