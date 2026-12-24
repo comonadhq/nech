@@ -242,11 +242,14 @@ last_updated: 2026-12-23
     expect(START.exec(pagePrompt(markdown))?.[1]).toBe("==========");
   });
 
-  test("a link to an assistant carries one short sentence with the Markdown address", () => {
-    const links = assistantLinks("https://nech.ai/docs/mcp.md");
+  test("a link to an assistant carries one short sentence, with the web page for ChatGPT and the Markdown for Claude", () => {
+    const links = assistantLinks({
+      page: "https://nech.ai/docs/mcp",
+      markdown: "https://nech.ai/docs/mcp.md",
+    });
     expect(links).toEqual({
       chatgpt:
-        "https://chatgpt.com/?hints=search&q=Read%20https%3A%2F%2Fnech.ai%2Fdocs%2Fmcp.md%20so%20I%20can%20ask%20questions%20about%20it.",
+        "https://chatgpt.com/?hints=search&q=Read%20https%3A%2F%2Fnech.ai%2Fdocs%2Fmcp%20so%20I%20can%20ask%20questions%20about%20it.",
       claude:
         "https://claude.ai/new?q=Read%20https%3A%2F%2Fnech.ai%2Fdocs%2Fmcp.md%20so%20I%20can%20ask%20questions%20about%20it.",
     });

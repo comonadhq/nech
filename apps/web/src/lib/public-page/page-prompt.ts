@@ -29,12 +29,18 @@ export interface AssistantLinks {
   readonly claude: string;
 }
 
-export function assistantLinks(address: string): AssistantLinks {
-  const text = encodeURIComponent(
-    `Read ${address} so I can ask questions about it.`,
-  );
+const requestToRead = (address: string) =>
+  encodeURIComponent(`Read ${address} so I can ask questions about it.`);
+
+export function assistantLinks({
+  page,
+  markdown,
+}: {
+  readonly page: string;
+  readonly markdown: string;
+}): AssistantLinks {
   return {
-    chatgpt: `https://chatgpt.com/?hints=search&q=${text}`,
-    claude: `https://claude.ai/new?q=${text}`,
+    chatgpt: `https://chatgpt.com/?hints=search&q=${requestToRead(page)}`,
+    claude: `https://claude.ai/new?q=${requestToRead(markdown)}`,
   };
 }

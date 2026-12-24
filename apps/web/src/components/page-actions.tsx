@@ -1,3 +1,4 @@
+import { NECH_WEBSITE_URL } from "@nech/contracts";
 import type { PublicPage } from "../lib/public-page/page";
 import {
   markdownAddress,
@@ -16,7 +17,10 @@ export function PageActions({
       assistants={
         document.family === "legal"
           ? null
-          : assistantLinks(markdownAddress(path))
+          : assistantLinks({
+              page: `${NECH_WEBSITE_URL}${path}`,
+              markdown: markdownAddress(path),
+            })
       }
     />
   );
