@@ -858,12 +858,17 @@
       max-width: var(--page-wide);
     }
 
+    .page-facts,
     .page-frame-docs .page-facts {
       row-gap: 0.75rem;
     }
 
     .page-facts {
       grid-area: 1 / 1 / 2 / -1;
+    }
+
+    .page-facts a {
+      padding-block: 0.375rem;
     }
 
     .page-facts > :first-child {

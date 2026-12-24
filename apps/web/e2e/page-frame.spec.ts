@@ -44,6 +44,37 @@ test("the date line of the changelog leaves the whole focus ring in view when a 
   expect(cut).toEqual([]);
 });
 
+test("the second row of the date line and its focus rings stay clear of the copy button", async ({
+  page,
+}) => {
+  for (const width of [768, 820, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/updates/remote-mcp-oauth-dcr-cimd");
+    const links = page.locator(".page-facts a");
+    await expect(links).toHaveText(["Alex Vakhitov", "MCP and auth"]);
+    for (const link of await links.all()) {
+      await link.focus();
+      const space = await link.evaluate((focused) => {
+        const button = document.querySelector("[data-copy]");
+        const row = focused.closest("li");
+        if (!button || !row) return null;
+        const { outlineOffset, outlineWidth } = getComputedStyle(focused);
+        const { bottom } = button.getBoundingClientRect();
+        return {
+          row: Math.round(row.getBoundingClientRect().top - bottom),
+          ring:
+            focused.getBoundingClientRect().top -
+            parseFloat(outlineOffset) -
+            parseFloat(outlineWidth) -
+            bottom,
+        };
+      });
+      expect(space?.row, `the row at ${width}`).toBe(12);
+      expect(space?.ring, `the ring at ${width}`).toBeGreaterThanOrEqual(0);
+    }
+  }
+});
+
 test.describe("the frame while a reader scrolls", () => {
   test("the contents list keeps the current entry in view, down and up again", async ({
     page,
