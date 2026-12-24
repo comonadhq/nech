@@ -181,6 +181,15 @@ function publicPagePaths(): readonly string[] {
 }
 
 describe("[control:marketing-legal] company details and privacy notice", () => {
+  test("each company line of the footer fits the 83 characters of a page line", () => {
+    const html = renderToStaticMarkup(createElement(SiteFooter));
+    const lines = [...html.matchAll(/<p(?: [^>]*)?>(.*?)<\/p>/g)].map(
+      ([, line = ""]) => readableText(line),
+    );
+    expect(lines).toContain("VAT number GB 519 2326 95.");
+    expect(lines.filter((line) => line.length > 83)).toEqual([]);
+  });
+
   test("the footer states each registered fact and groups the links to the public places and to the app", () => {
     const html = renderToStaticMarkup(createElement(SiteFooter));
     for (const fact of COMPANY_FACTS)

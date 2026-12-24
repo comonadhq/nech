@@ -68,9 +68,8 @@ function CompanyDetails() {
       <p className="text-ink">
         {`${NECH_BRAND_NAME} is operated by ${legalName}.`}
       </p>
-      <p>
-        {`Registered in ${registeredIn}, company number ${companyNumber}. VAT number ${vatNumber}.`}
-      </p>
+      <p>{`Registered in ${registeredIn}, company number ${companyNumber}.`}</p>
+      <p>{`VAT number ${vatNumber}.`}</p>
       <p>{`Registered office: ${registeredOffice}.`}</p>
       <a href={`mailto:${contactEmail}`}>{contactEmail}</a>
     </address>
