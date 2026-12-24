@@ -86,10 +86,7 @@ const PARTICIPANTS = [
     ownerDisplayName: "Removed person",
   }),
   guest("Partner"),
-  guest("Pending", { status: "pending_approval" }),
-  guest("Blocked", { status: "blocked" }),
-  guest("Revoked", { status: "revoked" }),
-  guest("Expired", { accessEndsAt: minutesAgo(1) }),
+  participant("Closed guest", "external_contact"),
 ];
 
 function group(input: Partial<DirectoryInput> = {}) {
@@ -111,13 +108,13 @@ function outline(input: Partial<DirectoryInput> = {}) {
 }
 
 describe("People and AI directory", () => {
-  test("[control:b17-directory-complete] each AI and each guest with access has one row in the correct group", () => {
+  test("[control:b17-directory-complete] each AI and each active guest has one row in the correct group", () => {
     expect(outline()).toEqual([
       ["Zoe", []],
       ["Bob", ["Coder", "Chat"]],
       ["Alice", []],
       ["no_active_person", ["Nightly", "Lost"]],
-      ["guests", ["Partner", "Pending"]],
+      ["guests", ["Partner"]],
     ]);
   });
 
@@ -156,7 +153,6 @@ describe("People and AI directory", () => {
       personName: null,
       invitedByName: "Alice",
     });
-    expect(rows.get("Pending")?.state).toBe("waits_for_approval");
   });
 
   test("[control:b17-search-filter] search finds an AI by its person, client and capability, and Outside shows guests only", () => {
@@ -164,9 +160,7 @@ describe("People and AI directory", () => {
     expect(outline({ query: "chatgpt" })).toEqual([["Bob", ["Chat"]]]);
     expect(outline({ query: "deploy" })).toEqual([["Bob", ["Coder"]]]);
     expect(outline({ query: "nobody" })).toEqual([]);
-    expect(outline({ filter: "outside" })).toEqual([
-      ["guests", ["Partner", "Pending"]],
-    ]);
+    expect(outline({ filter: "outside" })).toEqual([["guests", ["Partner"]]]);
   });
 
   test("a search response keeps the kind and the person of the sender", () => {

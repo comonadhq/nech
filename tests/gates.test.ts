@@ -206,10 +206,10 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] app-redesign-b13 spec-links matrix, ChangeProof, and formal/OneInvitationLink reference existing files, all 7 criteria, 4 invariants, 3 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/app-redesign/B13.md";
-    const linksPath = ".astack/app-redesign-b13-links.json";
-    const proofPath = ".astack/proof/app-redesign-b13.json";
+  test("[control:spec-trace-valid] app-redesign-b17-guest-privacy spec-links matrix, ChangeProof, and formal/PeopleAndAi reference existing files, all 7 criteria, 4 invariants, 3 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/app-redesign/B17.md";
+    const linksPath = ".astack/app-redesign-b17-links.json";
+    const proofPath = ".astack/proof/app-redesign-b17-guest-privacy.json";
     for (const path of [
       planPath,
       linksPath,
@@ -229,8 +229,9 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/waiting-list-open.json",
       ".astack/archive/chat-experience-and-avatars.json",
       ".astack/archive/app-redesign-b01.json",
-      ".astack/archive/deploy-smoke-docs-address.json",
       ".astack/archive/app-redesign-b17.json",
+      ".astack/archive/app-redesign-b13.json",
+      ".astack/archive/deploy-smoke-docs-address.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
@@ -305,11 +306,7 @@ describe("PR CI workflow security and pin invariants", () => {
     const props = [...plan.matchAll(/check:\s*prop\s+([\w.-]+)/g)].map(
       (match) => textValue(match[1]),
     );
-    expect(props).toEqual([
-      "b13-connect-format",
-      "b13-guide-injection",
-      "b13-share-start-values",
-    ]);
+    expect(props).toEqual(["b17-directory-complete", "b17-answers-now"]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
@@ -329,23 +326,23 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("app-redesign-b13");
-    expect(proof.base).toBe("e19cd5306f7a84eec8e282f74581180a872a7939");
+    expect(proof.change).toBe("app-redesign-b17-guest-privacy");
+    expect(proof.base).toBe("f4518ed44dcaa61efc27da629d7095e6b309b82b");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Surface");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "apps/app/src/lib/connect-route.ts",
-      symbol: "ConnectRoute",
+      path: "apps/app/src/lib/people-directory-model.ts",
+      symbol: "DirectoryGroup",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/OneInvitationLink.tla");
-    expect(model.config).toBe("formal/OneInvitationLink.cfg");
+    expect(model.module).toBe("formal/PeopleAndAi.tla");
+    expect(model.config).toBe("formal/PeopleAndAi.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
@@ -372,12 +369,11 @@ describe("PR CI workflow security and pin invariants", () => {
     const negatives = rows(proof.negative);
     expect(negatives).toHaveLength(3);
     for (const requiredAction of [
-      "Read",
-      "Join",
-      "LetIn",
-      "StopLink",
-      "StopGuest",
-      "Register",
+      "PostMessage",
+      "PassTime",
+      "LoadDirectory",
+      "ReadMessage",
+      "ChangeAccess",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -442,39 +438,29 @@ describe("PR CI workflow security and pin invariants", () => {
       }),
     ).toEqual([
       {
-        modelAction: "Read",
-        path: "packages/contracts/src/connect-guide.ts",
-        symbol: "connectFormatOf",
+        modelAction: "PostMessage",
+        path: "packages/db/src/messaging.ts",
+        symbol: "appendMessageInTx",
       },
       {
-        modelAction: "Read",
-        path: "packages/contracts/src/connect-guide.ts",
-        symbol: "renderConnectGuide",
+        modelAction: "PassTime",
+        path: "apps/app/src/lib/people-directory-model.ts",
+        symbol: "formatLastContact",
       },
       {
-        modelAction: "Join",
-        path: "packages/contracts/src/connect-guide.ts",
-        symbol: "renderJoinedGuide",
+        modelAction: "LoadDirectory",
+        path: "packages/db/src/participant-directory.ts",
+        symbol: "loadParticipantDirectoryInTx",
       },
       {
-        modelAction: "Join",
-        path: "apps/app/src/components/connect/use-connect-join.ts",
-        symbol: "useConnectJoin",
+        modelAction: "ReadMessage",
+        path: "packages/db/src/messaging.ts",
+        symbol: "listConversationMessagesInTx",
       },
       {
-        modelAction: "LetIn",
-        path: "apps/app/src/components/contacts/use-share-dialog.ts",
-        symbol: "useShareDialog",
-      },
-      {
-        modelAction: "StopGuest",
-        path: "apps/app/src/components/contacts/share-dialog-access-list.tsx",
-        symbol: "ShareDialogAccessList",
-      },
-      {
-        modelAction: "Register",
-        path: "apps/app/src/lib/webmcp-guest.ts",
-        symbol: "registerGuestWebMcpBridge",
+        modelAction: "ChangeAccess",
+        path: "packages/db/src/agent-connect.ts",
+        symbol: "blockContactInTx",
       },
     ]);
 

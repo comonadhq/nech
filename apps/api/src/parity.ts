@@ -1572,12 +1572,33 @@ async function approvalParity(
   return cases;
 }
 
+export interface DoorParitySection {
+  readonly name: string;
+  readonly cases: readonly DoorCaseResult[];
+}
+
 export async function runDoorParitySuite(
   app: Hono,
   fixture: DoorParityFixture,
 ): Promise<DoorParityReport> {
+  const sections = runDoorParitySections(app, fixture);
+  let step = await sections.next();
+  while (step.done !== true) step = await sections.next();
+  return step.value;
+}
+
+export async function* runDoorParitySections(
+  app: Hono,
+  fixture: DoorParityFixture,
+): AsyncGenerator<DoorParitySection, DoorParityReport, void> {
   const rawTexts: string[] = [];
   const cases: DoorCaseResult[] = [];
+  let sectionStart = 0;
+  const endSection = (name: string): DoorParitySection => {
+    const section = { name, cases: cases.slice(sectionStart) };
+    sectionStart = cases.length;
+    return section;
+  };
 
   const openApiRes = await app.fetch(
     new Request("http://localhost/openapi.json"),
@@ -3589,6 +3610,7 @@ export async function runDoorParitySuite(
       invalidShell,
     ),
   );
+  yield endSection("messages and workspace shell");
 
   const readOnlyToolNames = await listMcpToolNames(
     app,
@@ -4316,6 +4338,7 @@ export async function runDoorParitySuite(
       ),
     );
   }
+  yield endSection("channels and threads");
 
   const ownerListConnectionsOutcomes = {
     trpc: await callGenericTrpcDoor(
@@ -4670,6 +4693,7 @@ export async function runDoorParitySuite(
         : "human member deliveries.list did not match scoped self-service contract",
     });
   }
+  yield endSection("connections and deliveries");
 
   const missingRequestId = fixture.otherWorkspaceRequestId ?? randomUUID();
   const missingRequestStatusOutcomes = {
@@ -5248,6 +5272,7 @@ export async function runDoorParitySuite(
         : "mismatch on artefacts.adminRevoke or MCP exclusion",
     });
   }
+  yield endSection("requests and artefacts");
 
   const missingHandoffId = fixture.otherWorkspaceHandoffId ?? randomUUID();
   const missingHandoffOutcomes = {
@@ -5659,6 +5684,7 @@ export async function runDoorParitySuite(
       });
     }
   }
+  yield endSection("handoffs");
 
   const missingParticipantId = randomUUID();
   const missingParticipantOutcomes = {
@@ -6302,6 +6328,7 @@ export async function runDoorParitySuite(
       );
     }
   }
+  yield endSection("participants and knowledge");
 
   {
     const unknownMemoryId = randomUUID();
@@ -7618,6 +7645,7 @@ export async function runDoorParitySuite(
       }
     }
   }
+  yield endSection("memory");
 
   const selfMeOp =
     openApiPaths !== undefined &&
@@ -8018,6 +8046,7 @@ export async function runDoorParitySuite(
       )
       .join(" | "),
   });
+  yield endSection("policy, identity and message pages");
 
   for (const door of listProjectedDoors(createAppRouter()).filter((item) =>
     item.procedurePath.startsWith("adapters."),
@@ -8091,9 +8120,12 @@ export async function runDoorParitySuite(
       detail: matched ? "Adapter access agrees" : "Adapter projections differ",
     });
   }
+  yield endSection("adapters");
   const openApiHasB17Paths = hasConnectPaths(openApiPaths);
   cases.push(...(await approvalParity(app, fixture, rawTexts)));
+  yield endSection("approvals");
   cases.push(...(await connectParity(app, fixture, rawTexts, allSentinels)));
+  yield endSection("contacts");
   const mcpExcludesBillingTools =
     mcpListRes.ok &&
     isRecord(mcpListDoc) &&
@@ -8423,6 +8455,7 @@ export async function runDoorParitySuite(
       ? "member and agent callers receive 403 FORBIDDEN on REST and tRPC"
       : "mismatch on workspaces.rename non-owner denial",
   });
+  yield endSection("compliance, billing and workspace names");
 
   const leakedSentinels = collectSentinelLeaks(rawTexts, allSentinels);
   const ok =

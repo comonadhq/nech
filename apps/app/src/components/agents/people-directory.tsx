@@ -41,8 +41,6 @@ function StateBadge({ row }: { readonly row: DirectoryRow }) {
   switch (row.state) {
     case "answers_now":
       return <Badge tone="success">Answers now</Badge>;
-    case "waits_for_approval":
-      return <Badge tone="warning">Waits for approval</Badge>;
     case "quiet":
       return null;
     default: {

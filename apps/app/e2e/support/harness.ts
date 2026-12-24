@@ -93,7 +93,7 @@ export async function assertZeroAxeViolations(
   ).toEqual([]);
 }
 
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { hashBearerToken } from "@nech/auth";
 import postgres from "postgres";
 import { test as base } from "@playwright/test";
@@ -131,6 +131,9 @@ export async function signOut(page: Page) {
   await openAccountMenu(page);
   await page.getByRole("menuitem", { name: "Sign out" }).click();
 }
+export function randomClientAddress(): string {
+  return `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
+}
 export async function redeemInvitation(url: string, displayName: string) {
   const token = new URL(url).pathname.split("/")[2];
   if (token === undefined || CONNECT_TOKEN_PATTERN.test(token) === false)
@@ -138,7 +141,10 @@ export async function redeemInvitation(url: string, displayName: string) {
   expect(url === webOrigin + "/connect/" + token).toBe(true);
   const response = await fetch(apiOrigin + "/v1/connect/" + token + "/redeem", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      "x-forwarded-for": randomClientAddress(),
+    },
     body: JSON.stringify({
       displayName,
       externalIdentifier: randomUUID(),
