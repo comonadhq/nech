@@ -46,7 +46,7 @@ describe("[control:public-changelog] the changelog for people who use Nech", () 
     ).toEqual([]);
   });
 
-  test("each merged pull request that a user can notice has an entry", () => {
+  test("each pull request of the typed list has an entry or stands on the list of changes that a user does not notice", () => {
     const named = new Set(CHANGES.map(({ pullRequest }) => pullRequest));
     expect(
       MERGED_PULL_REQUESTS.map(({ number }) => number).filter(
