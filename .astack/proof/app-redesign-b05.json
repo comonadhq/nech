@@ -1,14 +1,14 @@
 {
   "version": 1,
   "change": "app-redesign-b05",
-  "base": "41a6297268d08781ff3c03ed68dcee9e35066342",
+  "base": "cd43027792fce390b67c3df232c8b3266b1d1f44",
   "scope": [
     {
       "path": ".astack/app-redesign-b05-links.json",
       "obligation": "WAIT-SAFE-01"
     },
     {
-      "path": ".astack/archive/repository-skills.json",
+      "path": ".astack/archive/mcp-tool-hints.json",
       "obligation": "WAIT-SAFE-01"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "WAIT-SAFE-01"
     },
     {
-      "path": ".astack/proof/repository-skills.json",
+      "path": ".astack/proof/mcp-tool-hints.json",
       "obligation": "WAIT-SAFE-01"
     },
     {
