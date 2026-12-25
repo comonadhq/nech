@@ -155,6 +155,24 @@ test("[control:public-print-look] on paper each box, each row and each day numbe
   ]);
 });
 
+test("[control:public-print-legal] on paper each legal page keeps all its words and shows no control", async ({
+  page,
+}) => {
+  for (const path of ["/terms", "/privacy"]) {
+    await page.emulateMedia({ media: "screen" });
+    await page.goto(path);
+    const words = async () =>
+      (await page.locator(".page-body").innerText()).split(/\s+/);
+    const onScreen = await words();
+    expect(onScreen.length).toBeGreaterThan(900);
+    await page.emulateMedia({ media: "print" });
+    expect(await words()).toEqual(onScreen);
+    await expect(
+      page.locator("button, input, form").filter({ visible: true }),
+    ).toHaveCount(0);
+  }
+});
+
 test("the text of an agent row starts as far left as the text of a prompt row", async ({
   page,
 }) => {
