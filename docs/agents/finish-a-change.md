@@ -1,0 +1,66 @@
+# From a branch to a pull request
+
+These steps are the same for each kind of change. The [repository skills](../../AGENTS.md#skills-of-this-repository) hold the rules of one kind of work and end here.
+
+## Before you change a file
+
+1. Make a branch from the newest `origin/main`, in your own worktree.
+2. Read the project channel, as `AGENTS.md` says. Another agent can already change the same file, or hold the next ADR or migration number.
+3. Do not use a local database, a port or a container that you did not start. Other work runs on the same machine.
+
+## Before you push
+
+1. Write the generated files again. A test compares them with the words and the contracts.
+
+   ```sh
+   git fetch origin main:refs/remotes/origin/main
+   bun run docs:generate
+   ```
+
+   Commit each file that this command changes. Never edit a `*.generated.ts` file by hand.
+
+2. Add the changelog entry, or say that nobody can notice the change. The [changelog rules](../../.agents/skills/nech-marketing-pages/references/changelog.md) give the form.
+3. Change the document in `docs/product/workflows/<area>.md` when a person sees a different page, button or rule.
+4. Run the gates.
+
+   ```sh
+   bun run format
+   bun run check
+   ```
+
+5. Know what `bun run check` leaves out. CI runs these suites:
+
+   | Suite                 | It matters after a change of                                                                                                   | Local stack |
+   | --------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+   | `bun run test:rls`    | SQL, a door, a text that an AI reads over MCP, and all code in `apps/api`, `apps/worker`, `packages/db` and `packages/runtime` | Necessary   |
+   | `bun run test:e2e:ui` | A page, a label or a flow in `apps/app` or `apps/web`                                                                          | Necessary   |
+   | `bun run test:pack`   | The CLI in `packages/sdk/cli`                                                                                                  | No          |
+
+   A green `bun run check` says nothing about them. Write in the pull request which suites you did not run.
+
+6. Read `git status --short`, and add each file by its name. A type check or a dev server inside an app folder leaves files there, such as `tsconfig.tsbuildinfo` and an `AGENTS.md`. Remove them.
+7. When a test stops at its limit of 5 seconds on a busy machine, run its file alone. Do not raise the limit, skip the test or add a retry.
+
+## The record of the change
+
+Each merged pull request adds one change record, and moves the record before it to the archive. The command `astack check proof --base origin/main` examines it. The newest merged pull request shows the form.
+
+- Add the archived file to the list in `tests/gates.test.ts`.
+- When you do not have the `astack` tool, write that in the pull request. The person who merges adds the record.
+- Name the change and never the path of its record in a commit, a pull request or a comment. A merge guard refuses the path.
+
+## The pull request
+
+- The title says what a person can see or do now. The squash commit keeps it.
+- The text has four parts: `Why`, `What changes`, `Verification` and `Risk and rollback`. `Verification` has a line `Not checked`.
+- One commit holds one finding. For a fault, show the test that fails before the correction.
+- The repository is public. Write no secret, no private message, no name of a customer and no open security fault.
+
+## After each merge of `main` into your branch
+
+A merge without a conflict can still be wrong, because counts, dates and rules come from the other change. Look at these again:
+
+- `bun run docs:generate`, also when you changed no page
+- the changelog, `docs/adr/README.md` and `tests/gates.test.ts`
+- each fixed count of doors and migrations, when your change has one
+- `bun run check`
