@@ -79,7 +79,8 @@ describe("[control:files-ai-words] What an AI reads about a file", () => {
 
   test.each([
     ["OtherType", "Nech cannot show this type to an AI yet."],
-    ["DamagedPicture", "Nech cannot read this picture"],
+    ["UnreadablePicture", "It may be damaged, animated or too large."],
+    ["NotNow", "Try again in one minute."],
     ["UnreadableText", "it is not in UTF-8"],
   ] as const)("%s gives one honest text and no picture", (_tag, words) => {
     const content = view({ _tag });

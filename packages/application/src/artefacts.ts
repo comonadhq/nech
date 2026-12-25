@@ -27,15 +27,12 @@ import {
   computeArtefactScanRetryDelaySeconds,
   Conflict,
   ConversationUnavailable,
-  extractBoundedUtf8Preview,
   Forbidden,
   IdempotencyConflict,
   InvalidInput,
   isSafePreviewMimeType,
   LOCAL_MALWARE_SCANNER_ENGINE,
-  MAX_ARTEFACT_PREVIEW_BYTES,
   MAX_ARTEFACT_STORAGE_BYTES,
-  MAX_ARTEFACT_UPLOAD_BYTES,
   MessageUnavailable,
   PayloadTooLarge,
   PICTURE_FORMS,
@@ -81,6 +78,7 @@ import {
   readStoredArtefact,
   type ShownPicture,
 } from "./pictures";
+import { createTextPreviews } from "./text-preview";
 
 export type ArtefactMutationTxFailure =
   | InvalidInput
@@ -428,6 +426,7 @@ export const ArtefactServiceLive: Layer.Layer<
     const objectStore = yield* ArtefactObjectStore;
     const pictures = createPictureViews(objectStore, yield* PictureMaker);
     const limitViews = createCallLimit(VIEWS_OF_ONE_CALLER);
+    const readText = createTextPreviews(objectStore);
     let bucketEnsured = false;
 
     const ensureBucketReady = (): Effect.Effect<void, StorageUnavailable> =>
@@ -690,42 +689,29 @@ export const ArtefactServiceLive: Layer.Layer<
           }
 
           const resolved = resolvedResult.success;
-          const fetched = yield* Effect.result(
-            objectStore.getObject(
-              resolved.storageBucket,
-              resolved.storageObjectKey,
-              MAX_ARTEFACT_UPLOAD_BYTES,
-            ),
-          );
-          if (fetched._tag === "Failure") {
-            return unavailablePreview("storage_unavailable");
+          const preview = yield* readText(resolved);
+          switch (preview._tag) {
+            case "StorageDoesNotAnswer":
+              return unavailablePreview("storage_unavailable");
+            case "ChangedInStorage":
+              return unavailablePreview("integrity_mismatch");
+            case "NotUtf8":
+              return unavailablePreview("invalid_utf8");
+            case "Text":
+              return {
+                artefact: meta.artefact,
+                versions: meta.versions,
+                content: preview.text,
+                contentEncoding: "utf8",
+                contentTruncated: preview.truncated,
+                contentVersionNumber: resolved.versionNumber,
+                previewUnavailableReason: null,
+              };
+            default: {
+              const unhandled: never = preview;
+              return unhandled;
+            }
           }
-
-          const bytes = fetched.success.bytes;
-          if (
-            bytes.length !== resolved.sizeBytes ||
-            computeSha256Hex(bytes) !== resolved.sha256
-          ) {
-            return unavailablePreview("integrity_mismatch");
-          }
-
-          const preview = extractBoundedUtf8Preview(
-            bytes,
-            MAX_ARTEFACT_PREVIEW_BYTES,
-          );
-          if (!preview.ok) {
-            return unavailablePreview("invalid_utf8");
-          }
-
-          return {
-            artefact: meta.artefact,
-            versions: meta.versions,
-            content: preview.value.content,
-            contentEncoding: "utf8",
-            contentTruncated: preview.value.truncated,
-            contentVersionNumber: resolved.versionNumber,
-            previewUnavailableReason: null,
-          };
         }),
 
       download: (input) =>
@@ -807,10 +793,7 @@ export const ArtefactServiceLive: Layer.Layer<
               }),
             )
             .pipe(Effect.mapError(inWordsForAnAi));
-          const readContent = (): Effect.Effect<
-            ArtefactContent,
-            StorageUnavailable
-          > => {
+          const readContent = (): Effect.Effect<ArtefactContent> => {
             if (canShowAsPicture(resolved.detectedMimeType)) {
               return pictures
                 .copy({
@@ -826,33 +809,35 @@ export const ArtefactServiceLive: Layer.Layer<
                     bytes,
                     detail: query.detail,
                   })),
-                  Effect.catchTag("ArtefactNotAPicture", () =>
-                    Effect.succeed<ArtefactContent>({ _tag: "DamagedPicture" }),
-                  ),
+                  Effect.catchTags({
+                    ArtefactNotAPicture: () =>
+                      Effect.succeed<ArtefactContent>({
+                        _tag: "UnreadablePicture",
+                      }),
+                    StorageUnavailable: () =>
+                      Effect.succeed<ArtefactContent>({ _tag: "NotNow" }),
+                  }),
                 );
             }
-            if (!isSafePreviewMimeType(resolved.detectedMimeType)) {
-              return Effect.succeed({ _tag: "OtherType" });
-            }
-            return readStoredArtefact(
-              objectStore,
-              resolved,
-              MAX_ARTEFACT_UPLOAD_BYTES,
-            ).pipe(
-              Effect.map((bytes): ArtefactContent => {
-                const preview = extractBoundedUtf8Preview(
-                  bytes,
-                  MAX_ARTEFACT_PREVIEW_BYTES,
-                );
-                return preview.ok
-                  ? {
-                      _tag: "Text",
-                      text: preview.value.content,
-                      truncated: preview.value.truncated,
+            return isSafePreviewMimeType(resolved.detectedMimeType)
+              ? readText(resolved).pipe(
+                  Effect.map((preview): ArtefactContent => {
+                    switch (preview._tag) {
+                      case "Text":
+                        return preview;
+                      case "NotUtf8":
+                        return { _tag: "UnreadableText" };
+                      case "ChangedInStorage":
+                      case "StorageDoesNotAnswer":
+                        return { _tag: "NotNow" };
+                      default: {
+                        const unhandled: never = preview;
+                        return unhandled;
+                      }
                     }
-                  : { _tag: "UnreadableText" };
-              }),
-            );
+                  }),
+                )
+              : Effect.succeed({ _tag: "OtherType" });
           };
           return {
             filename: resolved.filename,

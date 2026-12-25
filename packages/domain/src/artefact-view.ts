@@ -61,7 +61,8 @@ export type ArtefactContent =
       readonly text: string;
       readonly truncated: boolean;
     }
-  | { readonly _tag: "DamagedPicture" }
+  | { readonly _tag: "UnreadablePicture" }
+  | { readonly _tag: "NotNow" }
   | { readonly _tag: "UnreadableText" }
   | { readonly _tag: "OtherType" };
 
@@ -126,8 +127,10 @@ function describeContent(file: ViewedArtefact): string {
       return content.truncated
         ? ` Only the first ${MAX_ARTEFACT_PREVIEW_BYTES} of ${file.sizeBytes} bytes follow.`
         : " The full text follows.";
-    case "DamagedPicture":
-      return " Nech cannot read this picture, so it may be damaged or too large.";
+    case "UnreadablePicture":
+      return " Nech cannot open this picture. It may be damaged, animated or too large.";
+    case "NotNow":
+      return " Nech could not open the file now. Try again in one minute.";
     case "UnreadableText":
       return ` Nech cannot read this text, because it is not in UTF-8. ${DOWNLOAD_HINT}`;
     case "OtherType":
@@ -163,7 +166,8 @@ export function toViewArtefactWireRecord(
           { type: "text", text: content.text },
         ],
       };
-    case "DamagedPicture":
+    case "UnreadablePicture":
+    case "NotNow":
     case "UnreadableText":
     case "OtherType":
       return { content: [{ type: "text", text: head }] };
