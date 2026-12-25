@@ -55,7 +55,7 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       tables: 71,
       roles: 25,
       owners: 21,
-      migrations: 40,
+      migrations: 41,
     });
     expect(Object.keys(publicSchema)).toHaveLength(44);
     const actions = Object.fromEntries(
@@ -82,7 +82,14 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       readdirSync(join(root, "migrations")).filter((name) =>
         name.endsWith(".sql"),
       ),
-    ).toHaveLength(40);
+    ).toHaveLength(41);
+    expect(
+      readFileSync(join(root, "schemas/99v_message_read_rule.sql")),
+    ).toEqual(
+      readFileSync(
+        join(root, "migrations/20270108000100_message_read_rule.sql"),
+      ),
+    );
     expect(readFileSync(join(root, "schemas/99u_adapter_account.sql"))).toEqual(
       readFileSync(join(root, "migrations/20270107000100_adapter_account.sql")),
     );
