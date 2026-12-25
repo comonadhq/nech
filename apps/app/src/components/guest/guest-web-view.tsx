@@ -40,7 +40,7 @@ const TERMINAL_COPY: Readonly<
     body: "To come back, ask the person who sent your link for a new one.",
   },
   replaced: {
-    title: "You opened a newer link in this browser",
+    title: "You opened a newer link",
     body: "A browser holds one guest chat at a time. Open the newer chat here, or close this tab.",
   },
   logged_out: {
