@@ -16,7 +16,7 @@ import {
 import {
   adminUpdateParticipantProfile,
   answerKnowledgeRequest,
-  appendMessage,
+  appendOrHoldMessageInTx,
   askKnowledge,
   cancelKnowledgeRequest,
   createDirectMessageInTx,
@@ -300,16 +300,24 @@ const say = (
     readonly text?: string;
   } = {},
 ) =>
-  appendMessage(f.db, by.principal, {
-    conversationId,
-    idempotencyKey: key(),
-    blocks: [{ type: "text", text: place.text ?? SECRET }],
-    ...(place.thread === undefined
-      ? {}
-      : { threadRootMessageId: place.thread }),
-    ...(place.cause === undefined ? {} : { causationId: place.cause }),
-    mentionParticipantIds: [...(place.mentions ?? [])],
-  });
+  withRlsTransaction(f.db, by.principal, (tx) =>
+    appendOrHoldMessageInTx(tx, by.principal, {
+      conversationId,
+      idempotencyKey: key(),
+      blocks: [{ type: "text", text: place.text ?? SECRET }],
+      ...(place.thread === undefined
+        ? {}
+        : { threadRootMessageId: place.thread }),
+      ...(place.cause === undefined ? {} : { causationId: place.cause }),
+      mentionParticipantIds: [...(place.mentions ?? [])],
+    }),
+  );
+
+function posted(result: Awaited<ReturnType<typeof say>>) {
+  const message = must(result);
+  if (message.waitsForPerson === true) throw new Error("the message waits");
+  return message;
+}
 
 const OPEN: SeenAnswer = { status: "open", outcome: null, answer: null };
 
@@ -615,9 +623,11 @@ test("[control:pending-answer-around] a message or an edit cannot take the place
         }),
       ),
     ).conversationId;
-    const early = must(await say(f, claude, direct, { text: "Hello" }));
-    const talk = must(await say(f, bob, direct, { text: "A different talk" }));
-    const greeting = must(
+    const early = posted(await say(f, claude, direct, { text: "Hello" }));
+    const talk = posted(
+      await say(f, bob, direct, { text: "A different talk" }),
+    );
+    const greeting = posted(
       await say(f, claude, room, { text: "Hello", mentions: [bob.id] }),
     );
     const edit = (conversationId: ConversationId, messageId: MessageId) =>
@@ -686,10 +696,8 @@ test("[control:pending-answer-around] a message or an edit cannot take the place
     if (first === undefined || second === undefined)
       throw new Error("expected two waiting answers");
     expect(tagOf(await decide(f, alice, first))).toBe("sent");
-    const ended = await say(f, claude, room, { thread: question.origin });
-    expect(ended.ok ? "sent" : ended.error.reason).toBe(
-      `Question ${question.id} has ended, so write nothing more in its place. Ask your person, or let the asker send a new question.`,
-    );
+    const ended = must(await say(f, claude, room, { thread: question.origin }));
+    expect(ended.waitsForPerson).toBe(true);
     expect(tagOf(await decide(f, alice, second, { always: "workspace" }))).toBe(
       "sent",
     );
@@ -823,7 +831,7 @@ test("[control:pending-answer-many] fifty waiting answers in a chat with twenty-
     const bob = await person();
     const claude = await ai(alice);
     const room = await chat(alice, bob, claude);
-    const source = must(await say(f, alice, room, { text: "See the plan" }));
+    const source = posted(await say(f, alice, room, { text: "See the plan" }));
     for (let n = 0; n < 25; n += 1) {
       const id = randomUUID();
       await f.admin`insert into public.participants (id, workspace_id, kind, role, display_name) values (${id}, ${f.ws}, 'external_contact', 'contact', 'Guest')`;
@@ -860,10 +868,12 @@ test("[control:pending-answer-sources] the person sees the quote of each source 
     const claude = await ai(alice);
     const secretRoom = await chat(alice, claude);
     const room = await chat(alice, bob, claude);
-    const hidden = must(
+    const hidden = posted(
       await say(f, alice, secretRoom, { text: "Holiday from 4 January" }),
     );
-    const open = must(await say(f, alice, room, { text: "See the calendar" }));
+    const open = posted(
+      await say(f, alice, room, { text: "See the calendar" }),
+    );
     const question = await ask(f, bob, claude, room);
     await answer(f, claude, question.id, {
       sources: [
@@ -894,10 +904,10 @@ test("[control:pending-answer-guest-sources] a source that a guest cannot open i
     const codex = await ai(alice);
     const inside = await chat(alice, bob, claude, codex);
     const room = await chat(alice, bob, claude, codex);
-    const secret = must(await say(f, alice, inside, { text: "Inside" }));
-    const early = must(await say(f, alice, room, { text: "Early" }));
+    const secret = posted(await say(f, alice, inside, { text: "Inside" }));
+    const early = posted(await say(f, alice, room, { text: "Early" }));
     await guest(room);
-    const late = must(await say(f, alice, room, { text: "Late" }));
+    const late = posted(await say(f, alice, room, { text: "Late" }));
     for (const asker of [bob, codex]) {
       const question = await ask(f, asker, claude, room);
       await answer(f, claude, question.id, {
@@ -1088,7 +1098,8 @@ test("[control:pending-answer-after-end] a held text does not go out as a messag
     };
     const reasonOf = async (sent: ReturnType<typeof say>) => {
       const result = await sent;
-      return result.ok ? "sent" : result.error.reason;
+      if (!result.ok) return result.error.reason;
+      return result.value.waitsForPerson === true ? "waits" : "sent";
     };
     const places = [
       ["direct", direct, () => say(f, claude, direct)],
@@ -1102,14 +1113,15 @@ test("[control:pending-answer-after-end] a held text does not go out as a messag
         expect([place, name, await reasonOf(send())]).toEqual([
           place,
           name,
-          `Question ${question.id} has ended, so write nothing more in its place. Ask your person, or let the asker send a new question.`,
+          "waits",
         ]);
-        must(await say(f, bob, conversationId, { text: "Any news?" }));
+        posted(await say(f, bob, conversationId, { text: "Any news?" }));
         expect([place, name, await reasonOf(send())]).toEqual([
           place,
           name,
-          "sent",
+          "waits",
         ]);
+        await f.admin`update private.pending_answers set status = 'ended', answer = null, decided_at = now() where workspace_id = ${f.ws} and status = 'waiting'`;
         if (name === "expired")
           await cancelKnowledgeRequest(f.db, bob.principal, question.id);
       }

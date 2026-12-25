@@ -358,27 +358,112 @@ export async function listPendingAnswersInTx(
     : { ok: true, value: items };
 }
 
-function refuse(
-  _tag: Exclude<
-    PendingAnswerDbFailure["_tag"],
-    "StorageUnavailable" | "PolicyBudgetExceeded" | "QuotaExceeded"
-  >,
-  reason: string,
-): { ok: false; error: PendingAnswerDbFailure } {
-  return { ok: false, error: { _tag, reason } };
+export interface PendingMessageRecord {
+  readonly id: string;
+  readonly chat: AnswerChatRecord;
+  readonly agentParticipantId: ParticipantId;
+  readonly askerParticipantId: ParticipantId;
+  readonly askerSide: ParticipantSideRecord;
+  readonly askerText: string | null;
+  readonly askerTextAt: Date | null;
+  readonly answer: string;
+  readonly filenames: readonly string[];
+  readonly expiresAt: Date;
+  readonly newerTextAt: Date | null;
+  readonly readerParticipantIds: readonly ParticipantId[];
+  readonly mayPermitWorkspace: boolean;
+  readonly blockedBy: AnswerBlockerRecord | null;
+  readonly seenKey: string;
+  readonly waitsSince: Date;
 }
 
-export async function decidePendingAnswerInTx(
+function readPendingMessage(row: unknown): PendingMessageRecord | undefined {
+  if (!isRecord(row)) return undefined;
+  const chat = readChat(row);
+  const agentParticipantId = readId(
+    row.agent_participant_id,
+    parseParticipantId,
+  );
+  const askerParticipantId = readId(
+    row.asker_participant_id,
+    parseParticipantId,
+  );
+  const expiresAt = readDate(row.expires_at);
+  const waitsSince = readDate(row.waits_since);
+  const readerParticipantIds = readAll(row.reader_participant_ids, (id) =>
+    readId(id, parseParticipantId),
+  );
+  const { asker_side: askerSide } = row;
+  if (
+    typeof row.pending_answer_id !== "string" ||
+    chat === undefined ||
+    agentParticipantId === undefined ||
+    askerParticipantId === undefined ||
+    !(
+      askerSide === "mine" ||
+      askerSide === "member" ||
+      askerSide === "outside"
+    ) ||
+    !isTextOrNull(row.asker_text) ||
+    typeof row.answer !== "string" ||
+    !isTextList(row.filenames) ||
+    expiresAt === undefined ||
+    readerParticipantIds === undefined ||
+    typeof row.may_permit_workspace !== "boolean" ||
+    !isBlockerOrNull(row.blocked_by) ||
+    typeof row.seen_key !== "string" ||
+    waitsSince === undefined
+  )
+    return undefined;
+  return {
+    id: row.pending_answer_id,
+    chat,
+    agentParticipantId,
+    askerParticipantId,
+    askerSide,
+    askerText: row.asker_text,
+    askerTextAt: readDate(row.asker_text_at) ?? null,
+    answer: row.answer,
+    filenames: row.filenames,
+    expiresAt,
+    newerTextAt: readDate(row.newer_text_at) ?? null,
+    readerParticipantIds,
+    mayPermitWorkspace: row.may_permit_workspace,
+    blockedBy: row.blocked_by,
+    seenKey: row.seen_key,
+    waitsSince,
+  };
+}
+
+export async function listPendingMessagesInTx(
   tx: RlsTx,
-  input: DecidePendingAnswerRecord,
-): Promise<DbResult<DecidedPendingAnswerRecord>> {
+  limit: number,
+): Promise<DbResult<readonly PendingMessageRecord[]>> {
   let rows: Iterable<unknown>;
   try {
     await setTimeouts(tx);
     rows = await tx.execute(
-      sql`select outcome, knowledge_request_id, status, message_id,
-          outbox_id, decided_at, replayed
-        from private.decide_pending_answer_in_tx(
+      sql`select * from private.list_pending_messages_in_tx(${limit}::integer)`,
+    );
+  } catch (error) {
+    return toFailure(error);
+  }
+  const items = readAll(Array.from(rows), readPendingMessage);
+  return items === undefined
+    ? corrupt("pending message")
+    : { ok: true, value: items };
+}
+
+export async function decidePendingMessageInTx(
+  tx: RlsTx,
+  input: DecidePendingAnswerRecord,
+): Promise<DbResult<Omit<DecidedPendingAnswerRecord, "knowledgeRequestId">>> {
+  let rows: Iterable<unknown>;
+  try {
+    await setTimeouts(tx);
+    rows = await tx.execute(
+      sql`select outcome, status, message_id, outbox_id, decided_at, replayed
+        from private.decide_pending_message_in_tx(
           ${input.pendingAnswerId}::uuid,
           ${input.decision}::text,
           ${input.answer}::text,
@@ -391,10 +476,45 @@ export async function decidePendingAnswerInTx(
     return toFailure(error);
   }
   const [row] = Array.from(rows);
-  if (!isRecord(row)) return corrupt("decided answer");
-  switch (row.outcome) {
-    case "ok":
-      break;
+  if (!isRecord(row)) return corrupt("decided message");
+  if (row.outcome !== "ok") return refuseDecision(row.outcome);
+  const decidedAt = readDate(row.decided_at);
+  const messageId = readId(row.message_id, parseMessageId) ?? null;
+  const { status } = row;
+  if (
+    decidedAt === undefined ||
+    !isDecidedAnswerStatus(status) ||
+    (messageId === null) !== (status === "refused") ||
+    typeof row.replayed !== "boolean"
+  )
+    return corrupt("decided message");
+  return {
+    ok: true,
+    value: {
+      status,
+      messageId,
+      outboxId: readId(row.outbox_id, parseOutboxId) ?? null,
+      decidedAt,
+      replayed: row.replayed,
+    },
+  };
+}
+
+function refuse(
+  _tag: Exclude<
+    PendingAnswerDbFailure["_tag"],
+    "StorageUnavailable" | "PolicyBudgetExceeded" | "QuotaExceeded"
+  >,
+  reason: string,
+): { ok: false; error: PendingAnswerDbFailure } {
+  return { ok: false, error: { _tag, reason } };
+}
+
+function refuseDecision(outcome: unknown): {
+  ok: false;
+  error: PendingAnswerDbFailure;
+} {
+  switch (outcome) {
     case "forbidden":
       return refuse("Forbidden", "only a signed-in person can decide this");
     case "pending_answer_unavailable":
@@ -430,6 +550,33 @@ export async function decidePendingAnswerInTx(
     default:
       return corrupt("decided answer");
   }
+}
+
+export async function decidePendingAnswerInTx(
+  tx: RlsTx,
+  input: DecidePendingAnswerRecord,
+): Promise<DbResult<DecidedPendingAnswerRecord>> {
+  let rows: Iterable<unknown>;
+  try {
+    await setTimeouts(tx);
+    rows = await tx.execute(
+      sql`select outcome, knowledge_request_id, status, message_id,
+          outbox_id, decided_at, replayed
+        from private.decide_pending_answer_in_tx(
+          ${input.pendingAnswerId}::uuid,
+          ${input.decision}::text,
+          ${input.answer}::text,
+          ${input.always}::text,
+          ${input.seenKey}::text,
+          ${input.idempotencyKey}::text
+        )`,
+    );
+  } catch (error) {
+    return toFailure(error);
+  }
+  const [row] = Array.from(rows);
+  if (!isRecord(row)) return corrupt("decided answer");
+  if (row.outcome !== "ok") return refuseDecision(row.outcome);
   const knowledgeRequestId = readId(
     row.knowledge_request_id,
     parseKnowledgeRequestId,

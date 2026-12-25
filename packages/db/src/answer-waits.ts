@@ -29,6 +29,12 @@ export function mapAnswerWaitsError(
     return undefined;
   const pg = error.code === ANSWER_WAITS_SQLSTATE ? error : error.cause;
   if (!isRecord(pg) || typeof pg.message !== "string") return undefined;
+  if (pg.message.startsWith("message_waits_for_person:"))
+    return {
+      _tag: "Forbidden",
+      reason:
+        "Somebody outside reads this message, so an edit cannot wait for your person. Send a new message with the correction.",
+    };
   const [, id, state] =
     /^answer_waits_for_person:([0-9a-f-]{36}):(\w+)$/.exec(pg.message) ?? [];
   if (id === undefined || !isWaitingState(state)) return undefined;

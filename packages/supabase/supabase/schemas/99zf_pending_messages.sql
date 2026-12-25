@@ -15,6 +15,7 @@ alter table private.pending_answers
   add column if not exists artefact_version_ids uuid[] not null default '{}'::uuid[],
   add column if not exists sender_harness text,
   add column if not exists message_id uuid,
+  add column if not exists newer_text_at timestamptz,
   add column if not exists expires_at timestamptz;
 
 alter table private.pending_answers
@@ -183,39 +184,38 @@ volatile
 security definer
 set search_path = ''
 as $$
-  select kr.requester_participant_id, kr.origin_message_id
-    from public.knowledge_requests kr
-   where kr.workspace_id = private.current_workspace_id()
-     and kr.conversation_id = p_conversation_id
-     and kr.recipient_participant_id = p_agent_participant_id
-     and kr.requester_participant_id = any(p_asker_participant_ids)
-     and private.participant_side(p_agent_participant_id, kr.requester_participant_id) <> 'mine'
-     and least(kr.terminal_at, kr.expires_at) <= pg_catalog.clock_timestamp()
-     and least(kr.terminal_at, kr.expires_at) > pg_catalog.clock_timestamp() - interval '7 days'
+  with newest as materialized (
+    select distinct on (kr.requester_participant_id)
+        kr.id, kr.requester_participant_id, kr.origin_message_id,
+        least(kr.terminal_at, kr.expires_at) as ended_at
+      from public.knowledge_requests kr
+     where kr.workspace_id = private.current_workspace_id()
+       and kr.conversation_id = p_conversation_id
+       and kr.recipient_participant_id = p_agent_participant_id
+       and kr.requester_participant_id = any(p_asker_participant_ids)
+       and least(kr.terminal_at, kr.expires_at) <= pg_catalog.clock_timestamp()
+       and least(kr.terminal_at, kr.expires_at) > pg_catalog.clock_timestamp() - interval '7 days'
+     order by kr.requester_participant_id, least(kr.terminal_at, kr.expires_at) desc
+  )
+  select n.requester_participant_id, n.origin_message_id
+    from newest n
+   where private.participant_side(p_agent_participant_id, n.requester_participant_id) <> 'mine'
      and not exists (
        select 1 from public.knowledge_responses r
-        where r.workspace_id = kr.workspace_id
-          and r.conversation_id = kr.conversation_id
-          and r.responder_participant_id = p_agent_participant_id
+        where r.workspace_id = private.current_workspace_id()
+          and r.knowledge_request_id = n.id
           and r.outcome in ('answered', 'partial')
-          and r.created_at >= least(kr.terminal_at, kr.expires_at)
-     )
-     and not exists (
-       select 1 from public.knowledge_responses own
-        where own.workspace_id = kr.workspace_id
-          and own.knowledge_request_id = kr.id
-          and own.outcome in ('answered', 'partial')
      )
      and not exists (
        select 1 from private.pending_answers yes
-        where yes.workspace_id = kr.workspace_id
-          and yes.conversation_id = kr.conversation_id
+        where yes.workspace_id = private.current_workspace_id()
+          and yes.conversation_id = p_conversation_id
           and yes.agent_participant_id = p_agent_participant_id
-          and yes.reply_to_participant_id = kr.requester_participant_id
+          and yes.reply_to_participant_id = n.requester_participant_id
           and yes.status in ('sent', 'changed')
-          and yes.decided_at >= least(kr.terminal_at, kr.expires_at)
+          and yes.decided_at >= n.ended_at
      )
-   order by least(kr.terminal_at, kr.expires_at) desc
+   order by n.ended_at desc
    limit 1
 $$;
 
@@ -449,6 +449,7 @@ declare
   v_text text;
   v_answer_hash text;
   v_earlier private.pending_answers%rowtype;
+  v_refusal text;
   v_now timestamptz;
 begin
   begin
@@ -548,7 +549,7 @@ begin
     return;
   end if;
 
-  outcome := (
+  v_refusal := (
     select case when pg_catalog.bool_or(pa.status = 'refused' and pa.answer_hash = v_answer_hash) then 'message_was_refused'
         when pg_catalog.bool_or(pa.status = 'waiting'
           and pa.thread_root_message_id is not distinct from p_thread_root_message_id) then 'message_already_waits' end
@@ -556,8 +557,20 @@ begin
      where pa.workspace_id = v_workspace_id
        and pa.conversation_id = p_conversation_id
        and pa.agent_participant_id = v_agent_id
+       and pa.knowledge_request_id is null
   );
-  if outcome is not null then
+  if v_refusal is not null then
+    update private.pending_answers pa
+       set newer_text_at = v_now
+     where v_refusal = 'message_already_waits'
+       and pa.workspace_id = v_workspace_id
+       and pa.conversation_id = p_conversation_id
+       and pa.agent_participant_id = v_agent_id
+       and pa.thread_root_message_id is not distinct from p_thread_root_message_id
+       and pa.knowledge_request_id is null
+       and pa.status = 'waiting'
+       and pa.answer_hash <> v_answer_hash;
+    outcome := v_refusal;
     return next;
     return;
   end if;
@@ -579,5 +592,458 @@ begin
   return next;
 end;
 $$;
+
+create or replace function private.end_pending_answers_of_agent()
+returns trigger
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_claim text := pg_catalog.current_setting('nech.workspace_id', true);
+  v_question_id uuid;
+begin
+  if (old.owner_participant_id is null or new.owner_participant_id is not distinct from old.owner_participant_id)
+     and (old.revoked_at is not null or new.revoked_at is null) then
+    return null;
+  end if;
+  perform pg_catalog.set_config('nech.workspace_id', new.workspace_id::text, true);
+  update private.pending_answers pa
+     set status = 'ended', answer = null, decided_at = pg_catalog.clock_timestamp()
+   where pa.workspace_id = new.workspace_id
+     and pa.agent_participant_id = new.id
+     and pa.knowledge_request_id is null
+     and pa.status = 'waiting';
+  for v_question_id in
+    select kr.id
+      from public.knowledge_requests kr
+     where kr.workspace_id = new.workspace_id
+       and kr.id in (
+         select pa.knowledge_request_id
+           from private.pending_answers pa
+          where pa.workspace_id = new.workspace_id
+            and pa.agent_participant_id = new.id
+            and pa.status = 'waiting'
+       )
+     order by kr.id
+     for no key update
+  loop
+    update private.pending_answers pa
+       set status = 'ended',
+           answer = null, note = null, sources = '[]'::jsonb, uncertainties = '{}'::text[],
+           decided_at = pg_catalog.clock_timestamp()
+     where pa.workspace_id = new.workspace_id
+       and pa.knowledge_request_id = v_question_id
+       and pa.status = 'waiting';
+    begin
+      update public.knowledge_requests kr
+         set waiting_for_person_since = null, updated_at = pg_catalog.clock_timestamp()
+       where kr.workspace_id = new.workspace_id
+         and kr.id = v_question_id;
+    exception when sqlstate 'NB402' then
+      null;
+    end;
+  end loop;
+  perform pg_catalog.set_config('nech.workspace_id', coalesce(v_workspace_claim, ''), true);
+  return null;
+end;
+$$;
+
+create or replace function private.record_pending_answer_audit()
+returns trigger
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if tg_op = 'UPDATE' and new.status = old.status then
+    return null;
+  end if;
+  insert into public.audit_events (
+    workspace_id, actor_kind, actor_participant_id, event_type, entity_type, entity_id, metadata
+  ) values (
+    new.workspace_id,
+    case when new.status = 'ended' then 'system_worker' else 'participant' end,
+    case new.status when 'waiting' then new.agent_participant_id when 'ended' then null
+      else new.decided_by_participant_id end,
+    'pending_answer.' || new.status,
+    case when new.knowledge_request_id is null then 'conversation' else 'knowledge_request' end,
+    coalesce(new.knowledge_request_id, new.conversation_id),
+    pg_catalog.jsonb_build_object(
+      'conversation_id', new.conversation_id,
+      'agent_participant_id', new.agent_participant_id
+    )
+  );
+  return null;
+end;
+$$;
+
+create or replace function private.find_inline_mentions(p_conversation_id uuid, p_blocks jsonb)
+returns uuid[]
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  select coalesce(pg_catalog.array_agg(distinct p.id), '{}'::uuid[])
+    from private.extract_inline_mention_tokens(p_blocks, 50) t
+    join public.participants p
+      on p.workspace_id = private.current_workspace_id()
+     and p.revoked_at is null
+     and (p.handle = t.handle or p.id = t.participant_id)
+    join public.conversation_members cm
+      on cm.workspace_id = p.workspace_id
+     and cm.participant_id = p.id
+     and cm.conversation_id = p_conversation_id
+     and cm.revoked_at is null
+   where p.kind <> 'external_contact' or exists (
+     select 1 from public.contacts ct
+      where ct.workspace_id = p.workspace_id and ct.participant_id = p.id and ct.status = 'active')
+$$;
+
+create or replace function private.list_pending_messages_in_tx(p_limit integer)
+returns table (
+  pending_answer_id uuid,
+  conversation_id uuid,
+  conversation_kind text,
+  channel_slug text,
+  channel_name text,
+  agent_participant_id uuid,
+  asker_participant_id uuid,
+  asker_side text,
+  asker_text text,
+  asker_text_at timestamptz,
+  answer text,
+  filenames text[],
+  expires_at timestamptz,
+  newer_text_at timestamptz,
+  reader_participant_ids uuid[],
+  may_permit_workspace boolean,
+  blocked_by text,
+  seen_key text,
+  waits_since timestamptz
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_pending private.pending_answers%rowtype;
+  v_is_member_reader boolean;
+  v_guest_ids uuid[];
+begin
+  if private.current_principal_kind() is distinct from 'human'
+     or private.current_auth_mode() is distinct from 'jwt'
+     or private.is_active_principal() is not true then
+    return;
+  end if;
+  for v_pending in
+    select pa.*
+      from public.participants viewer
+      join public.participants ai
+        on ai.workspace_id = viewer.workspace_id
+       and ai.kind in ('agent', 'service')
+       and ai.revoked_at is null
+       and private.may_act_as_participant(viewer.id, viewer.role, ai.kind, ai.owner_participant_id)
+      join private.pending_answers pa
+        on pa.workspace_id = ai.workspace_id
+       and pa.agent_participant_id = ai.id
+       and pa.status = 'waiting'
+       and pa.knowledge_request_id is null
+       and pa.expires_at > pg_catalog.clock_timestamp()
+     where viewer.workspace_id = private.current_workspace_id()
+       and viewer.id = private.current_participant_id()
+     order by pa.created_at asc, pa.id asc
+     limit least(greatest(coalesce(p_limit, 50), 1), 100)
+  loop
+    select coalesce(pg_catalog.bool_or(q.audience = 'members'), false),
+        coalesce(pg_catalog.array_agg(q.guest_participant_id) filter (where q.audience = 'guest'), '{}'::uuid[])
+      into v_is_member_reader, v_guest_ids
+      from private.message_audience(v_pending.agent_participant_id, v_pending.conversation_id,
+        v_pending.thread_root_message_id, v_pending.reply_to_participant_id) q;
+    return query
+      select v_pending.id, c.id, c.kind, ch.slug, ch.name,
+          v_pending.agent_participant_id, v_pending.reply_to_participant_id,
+          private.participant_side(v_pending.agent_participant_id, v_pending.reply_to_participant_id),
+          said.text, said.posted_at, v_pending.answer,
+          array(select f.filename from private.describe_artefact_versions(v_pending.artefact_version_ids) f),
+          v_pending.expires_at, v_pending.newer_text_at,
+          v_guest_ids || array(
+            select cm.participant_id
+              from public.conversation_members cm
+              join public.participants p
+                on p.workspace_id = cm.workspace_id
+               and p.id = cm.participant_id
+               and p.revoked_at is null
+               and p.kind <> 'external_contact'
+             where cm.workspace_id = v_pending.workspace_id
+               and cm.conversation_id = v_pending.conversation_id
+               and cm.revoked_at is null
+               and private.participant_side(v_pending.agent_participant_id, p.id) = 'member'
+             order by (p.id = v_pending.reply_to_participant_id) desc, p.display_name, p.id
+          ),
+          v_is_member_reader and v_guest_ids = '{}'::uuid[],
+          private.pending_answer_blocker(c.id, v_pending.agent_participant_id, v_pending.reply_to_participant_id),
+          private.pending_answer_seen_key(v_pending.id, v_pending.payload_hash, v_is_member_reader, v_guest_ids),
+          v_pending.created_at
+        from public.conversations c
+        left join public.channels ch
+          on ch.workspace_id = c.workspace_id
+         and ch.conversation_id = c.id
+        left join lateral (
+          select pg_catalog.left(pg_catalog.string_agg(b.value ->> 'text', E'\n'), 2000) as text, m.posted_at
+            from public.messages m
+            cross join lateral pg_catalog.jsonb_array_elements(m.blocks) b
+           where m.workspace_id = c.workspace_id
+             and m.id = v_pending.reply_to_message_id
+             and m.deleted_at is null
+             and b.value ->> 'type' = 'text'
+           group by m.id
+        ) said on true
+       where c.workspace_id = v_pending.workspace_id
+         and c.id = v_pending.conversation_id;
+  end loop;
+end;
+$$;
+
+create or replace function private.decide_pending_message_in_tx(
+  p_pending_answer_id uuid,
+  p_decision text,
+  p_answer text,
+  p_always text,
+  p_seen_key text,
+  p_idempotency_key text
+)
+returns table (
+  outcome text,
+  status text,
+  message_id uuid,
+  sequence bigint,
+  outbox_id uuid,
+  decided_at timestamptz,
+  replayed boolean
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_workspace_id uuid := private.current_workspace_id();
+  v_caller_id uuid := private.current_participant_id();
+  v_answer text := pg_catalog.btrim(p_answer, E' \t\r\n');
+  v_hash text;
+  v_now timestamptz;
+  v_peek record;
+  v_caller public.participants%rowtype;
+  v_agent public.participants%rowtype;
+  v_pending private.pending_answers%rowtype;
+  v_status text;
+  v_blocker text;
+  v_is_member_reader boolean;
+  v_guest_ids uuid[];
+  v_blocks jsonb;
+  v_core record;
+begin
+  replayed := false;
+  if private.current_principal_kind() is distinct from 'human'
+     or private.current_auth_mode() is distinct from 'jwt'
+     or private.is_active_principal() is not true then
+    outcome := 'forbidden';
+    return next;
+    return;
+  end if;
+  if p_pending_answer_id is null
+     or p_decision is null or p_decision not in ('send', 'refuse')
+     or (p_always is not null and p_always not in ('chat', 'workspace'))
+     or p_seen_key is null
+     or p_idempotency_key is null or pg_catalog.char_length(p_idempotency_key) not between 1 and 256
+     or (p_answer is not null and pg_catalog.char_length(v_answer) not between 1 and 12000)
+     or (p_decision = 'refuse' and (p_answer is not null or p_always is not null)) then
+    outcome := 'invalid_input';
+    return next;
+    return;
+  end if;
+  v_hash := pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(
+    pg_catalog.jsonb_build_object(
+      'v', 1, 'id', p_pending_answer_id, 'decision', p_decision,
+      'answer', v_answer, 'always', p_always, 'seenKey', p_seen_key
+    )::text, 'UTF8')), 'hex');
+
+  select pa.conversation_id, pa.agent_participant_id, pa.reply_to_participant_id into v_peek
+    from private.pending_answers pa
+   where pa.workspace_id = v_workspace_id
+     and pa.id = p_pending_answer_id
+     and pa.knowledge_request_id is null;
+  if not found then
+    outcome := 'pending_answer_unavailable';
+    return next;
+    return;
+  end if;
+
+  perform 1 from public.contacts ct
+   where ct.workspace_id = v_workspace_id and ct.participant_id = v_peek.reply_to_participant_id
+   order by ct.id::text asc for share;
+  perform 1 from public.participants p
+   where p.workspace_id = v_workspace_id
+     and p.id in (v_caller_id, v_peek.agent_participant_id, v_peek.reply_to_participant_id)
+   order by p.id::text asc for share;
+  select * into v_caller from public.participants p where p.workspace_id = v_workspace_id and p.id = v_caller_id;
+  select * into v_agent from public.participants p
+   where p.workspace_id = v_workspace_id and p.id = v_peek.agent_participant_id;
+  if v_caller.revoked_at is not null
+     or private.may_act_as_participant(v_caller.id, v_caller.role, v_agent.kind, v_agent.owner_participant_id) is not true then
+    outcome := 'pending_answer_unavailable';
+    return next;
+    return;
+  end if;
+  perform 1 from public.conversations c
+   where c.workspace_id = v_workspace_id and c.id = v_peek.conversation_id for no key update;
+  perform 1 from public.conversation_members cm
+   where cm.workspace_id = v_workspace_id
+     and cm.conversation_id = v_peek.conversation_id
+     and cm.participant_id in (v_peek.agent_participant_id, v_peek.reply_to_participant_id)
+   order by cm.participant_id::text asc for share;
+  select * into v_pending from private.pending_answers pa
+   where pa.workspace_id = v_workspace_id and pa.id = p_pending_answer_id for update;
+
+  status := v_pending.status;
+  decided_at := v_pending.decided_at;
+  if v_pending.decision_key = p_idempotency_key and v_pending.decided_by_participant_id = v_caller_id then
+    if v_pending.decision_hash <> v_hash then
+      outcome := 'idempotency_conflict';
+      return next;
+      return;
+    end if;
+    outcome := 'ok';
+    replayed := true;
+    message_id := v_pending.message_id;
+    return next;
+    return;
+  end if;
+
+  select coalesce(pg_catalog.bool_or(q.audience = 'members'), false),
+      coalesce(pg_catalog.array_agg(q.guest_participant_id) filter (where q.audience = 'guest'), '{}'::uuid[])
+    into v_is_member_reader, v_guest_ids
+    from private.message_audience(v_pending.agent_participant_id, v_pending.conversation_id,
+      v_pending.thread_root_message_id, v_pending.reply_to_participant_id) q;
+  v_blocker := private.pending_answer_blocker(
+    v_pending.conversation_id, v_agent.id, v_pending.reply_to_participant_id);
+  v_now := pg_catalog.clock_timestamp();
+  outcome := case
+    when v_pending.status in ('sent', 'changed', 'refused') then 'already_decided'
+    when v_pending.status = 'ended' or v_pending.expires_at <= v_now then 'question_ended'
+    when v_blocker is not null then v_blocker
+    when private.pending_answer_seen_key(v_pending.id, v_pending.payload_hash, v_is_member_reader, v_guest_ids)
+      <> p_seen_key then 'stale_view'
+    when p_always = 'workspace' and not (v_is_member_reader and v_guest_ids = '{}'::uuid[]) then 'invalid_input'
+    else 'ok'
+  end;
+  if outcome <> 'ok' and not (p_decision = 'refuse' and outcome is not distinct from v_blocker) then
+    return next;
+    return;
+  end if;
+
+  if p_always is not null then
+    insert into private.answer_permissions (
+      workspace_id, agent_participant_id, audience, conversation_id, guest_participant_id,
+      granted_by_participant_id, granted_at
+    )
+    select v_workspace_id, v_agent.id, q.audience,
+        case when p_always = 'chat' then v_pending.conversation_id end, q.guest_participant_id, v_caller_id, v_now
+      from (
+        select 'members'::text as audience, null::uuid as guest_participant_id where v_is_member_reader
+        union all
+        select 'guest'::text, g from pg_catalog.unnest(v_guest_ids) as g
+      ) q
+    on conflict do nothing;
+  end if;
+
+  v_status := case when p_decision = 'refuse' then 'refused' when v_answer is null then 'sent' else 'changed' end;
+  if v_status <> 'refused' then
+    message_id := pg_catalog.gen_random_uuid();
+  end if;
+  update private.pending_answers pa
+     set status = v_status, answer = null, message_id = decide_pending_message_in_tx.message_id,
+         decided_by_participant_id = v_caller_id, decided_at = v_now,
+         decision_key = p_idempotency_key, decision_hash = v_hash
+   where pa.workspace_id = v_workspace_id
+     and pa.id = v_pending.id;
+
+  if v_status <> 'refused' then
+    v_blocks := pg_catalog.jsonb_build_array(
+      pg_catalog.jsonb_build_object('type', 'text', 'text', coalesce(v_answer, v_pending.answer)))
+      || coalesce((
+        select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+            'type', 'artefact_ref', 'artefactId', v.artefact_id, 'versionId', v.version_id,
+            'versionNumber', v.version_number, 'filename', v.filename,
+            'detectedMimeType', v.detected_mime_type, 'sizeBytes', v.size_bytes, 'sha256', v.sha256)
+          order by pg_catalog.array_position(v_pending.artefact_version_ids, v.version_id))
+          from private.lock_and_verify_clean_artefact_versions_in_tx(
+            v_pending.artefact_version_ids, v_pending.conversation_id) v
+         where pg_catalog.cardinality(v_pending.artefact_version_ids) > 0
+      ), '[]'::jsonb);
+    select * into strict v_core
+      from private.append_message_core_with_refs_in_tx(
+        v_pending.conversation_id, v_pending.agent_participant_id, message_id,
+        'pending:' || v_pending.id::text, v_pending.payload_hash, v_blocks, 'message',
+        null, null, v_pending.correlation_id, v_pending.causation_id, v_pending.thread_root_message_id,
+        v_pending.broadcast_to_channel, v_pending.mention_participant_ids, null,
+        private.find_inline_mentions(v_pending.conversation_id, v_blocks), null, null, v_pending.sender_harness);
+    sequence := v_core.sequence;
+    outbox_id := v_core.outbox_id;
+  end if;
+  outcome := 'ok';
+  status := v_status;
+  decided_at := v_now;
+  return next;
+end;
+$$;
+
+grant create on schema private to nech_knowledge_writer, nech_audit_writer;
+alter function private.is_reader_permitted(uuid, uuid, text, uuid, boolean) owner to nech_knowledge_writer;
+alter function private.unpermitted_answer_audience(uuid) owner to nech_knowledge_writer;
+alter function private.message_audience(uuid, uuid, uuid, uuid) owner to nech_knowledge_writer;
+alter function private.unpermitted_message_audience(uuid, uuid, uuid, uuid) owner to nech_knowledge_writer;
+alter function private.find_asker_without_answer(uuid, uuid, uuid[]) owner to nech_knowledge_writer;
+alter function private.find_outsider_of_reply(public.messages, uuid) owner to nech_knowledge_writer;
+alter function private.refuse_message_in_place_of_answer() owner to nech_knowledge_writer;
+alter function private.append_or_hold_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text) owner to nech_knowledge_writer;
+alter function private.end_pending_answers_of_agent() owner to nech_knowledge_writer;
+alter function private.find_inline_mentions(uuid, jsonb) owner to nech_knowledge_writer;
+alter function private.list_pending_messages_in_tx(integer) owner to nech_knowledge_writer;
+alter function private.decide_pending_message_in_tx(uuid, text, text, text, text, text) owner to nech_knowledge_writer;
+alter function private.record_pending_answer_audit() owner to nech_audit_writer;
+revoke create on schema private from nech_knowledge_writer, nech_audit_writer;
+
+revoke all on function
+  private.is_reader_permitted(uuid, uuid, text, uuid, boolean),
+  private.unpermitted_answer_audience(uuid),
+  private.message_audience(uuid, uuid, uuid, uuid),
+  private.unpermitted_message_audience(uuid, uuid, uuid, uuid),
+  private.find_asker_without_answer(uuid, uuid, uuid[]),
+  private.find_outsider_of_reply(public.messages, uuid),
+  private.refuse_message_in_place_of_answer(),
+  private.append_or_hold_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text),
+  private.end_pending_answers_of_agent(),
+  private.find_inline_mentions(uuid, jsonb),
+  private.list_pending_messages_in_tx(integer),
+  private.decide_pending_message_in_tx(uuid, text, text, text, text, text),
+  private.record_pending_answer_audit()
+  from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime;
+
+grant execute on function private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text) to nech_knowledge_writer;
+grant execute on function private.extract_inline_mention_tokens(jsonb, integer) to nech_knowledge_writer;
+grant execute on function private.lock_and_verify_clean_artefact_versions_in_tx(uuid[], uuid) to nech_knowledge_writer;
+grant execute on function private.append_or_hold_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text) to nech_tenant;
+grant execute on function private.list_pending_messages_in_tx(integer) to nech_tenant;
+grant execute on function private.decide_pending_message_in_tx(uuid, text, text, text, text, text) to nech_tenant;
+
+drop function if exists private.questions_ended_without_yes(uuid, uuid);
 
 reset lock_timeout;

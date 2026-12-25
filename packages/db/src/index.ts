@@ -28,6 +28,7 @@ export {
 export {
   appendMessage,
   appendMessageInTx,
+  appendOrHoldMessageInTx,
   assembleConversationMessages,
   assertConversationReadableInTx,
   attachThreadPreviews,
@@ -97,6 +98,7 @@ export {
   type MessageRevisionsListRecord,
   type MessageToAppend,
   type PendingDeliveryRecord,
+  type HeldMessage,
   type PostedMessage,
   type RawHydrationRow,
   type RawMessageMentionInput,
@@ -718,14 +720,17 @@ export {
   type DecidedPendingAnswerRecord,
   type DecidePendingAnswerRecord,
   decidePendingAnswerInTx,
+  decidePendingMessageInTx,
   endAnswerPermissionInTx,
   listAnswerPermissionsInTx,
   listPendingAnswersInTx,
+  listPendingMessagesInTx,
   loadAnswerPartiesInTx,
   type ParticipantSideRecord,
   type PendingAnswerDbFailure,
   type PendingAnswerDecisionRecord,
   type PendingAnswerRecord,
+  type PendingMessageRecord,
   type PendingAnswerSourceRecord,
 } from "./pending-answers";
 export {
