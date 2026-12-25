@@ -1776,6 +1776,18 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
         guestSessionId,
       );
       const guestSent = await readStructuredId(guestSendRes);
+      const betweenRes = await statefulApp.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/v1/messages`, {
+          method: "POST",
+          headers: authHeaders(memberJwt),
+          body: JSON.stringify({
+            conversationId: generalConvId,
+            idempotencyKey: `ce-mcp-between-${randomUUID()}`,
+            blocks: [{ type: "text", text: "A person answers the guest" }],
+          }),
+        }),
+      );
+      expect(betweenRes.status).toBe(201);
 
       const providerPatchRes = await statefulApp.fetch(
         new Request(`${PUBLIC_API_ORIGIN}/v1/connections`, {
@@ -1804,8 +1816,6 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
             arguments: {
               conversationId: generalConvId,
               idempotencyKey: `ce-mcp-alive-${randomUUID()}`,
-              threadRootMessageId: fallbackSent.id,
-              broadcastToChannel: true,
               blocks: [
                 { type: "text", text: "Session survived provider edit" },
               ],

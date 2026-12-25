@@ -1,3 +1,4 @@
+import { REFUSED_TEXT_REFUSAL } from "./access-refusal";
 import { isRecord, readPgErrorCode } from "./rls";
 
 const ANSWER_WAITS_SQLSTATE = "NB403";
@@ -6,6 +7,9 @@ export interface AnswerWaitsDbFailure {
   readonly _tag: "Forbidden";
   readonly reason: string;
 }
+
+export const isRefusedText = ({ reason }: AnswerWaitsDbFailure): boolean =>
+  reason === REFUSED_TEXT_REFUSAL;
 
 const ANSWER_WAITS_REASONS = {
   open: (id: string) =>
@@ -29,6 +33,8 @@ export function mapAnswerWaitsError(
     return undefined;
   const pg = error.code === ANSWER_WAITS_SQLSTATE ? error : error.cause;
   if (!isRecord(pg) || typeof pg.message !== "string") return undefined;
+  if (pg.message === "message_was_refused")
+    return { _tag: "Forbidden", reason: REFUSED_TEXT_REFUSAL };
   if (pg.message.startsWith("message_waits_for_person:"))
     return {
       _tag: "Forbidden",

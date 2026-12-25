@@ -1,4 +1,5 @@
 import type { DbFailure } from "./billing";
+import { REFUSED_TEXT_REFUSAL } from "./access-refusal";
 import { mapAnswerWaitsError } from "./answer-waits";
 import { finishAdapterEvent, type AdapterEvent } from "./adapters";
 import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
@@ -2089,8 +2090,7 @@ async function runAppendInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason:
-            "your person did not send this text, so do not send it again. Ask your person what to say",
+          reason: REFUSED_TEXT_REFUSAL,
         },
       };
     case "message_too_long_to_wait":

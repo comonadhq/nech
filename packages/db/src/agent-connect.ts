@@ -1,6 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
-import { GUEST_TOKEN_REFUSAL, TOPIC_WAITS_REFUSAL } from "./access-refusal";
-import { mapAnswerWaitsError } from "./answer-waits";
+import {
+  GUEST_TOKEN_REFUSAL,
+  REFUSED_TEXT_REFUSAL,
+  TOPIC_WAITS_REFUSAL,
+} from "./access-refusal";
+import { isRefusedText, mapAnswerWaitsError } from "./answer-waits";
 import { mapQuotaError, type DbFailure } from "./billing";
 import { mapPolicyBudgetError } from "./governance";
 import {
@@ -55,7 +59,10 @@ export type AgentConnectFailure =
   | DbFailure
   | {
       readonly _tag: "Forbidden";
-      readonly reason: typeof GUEST_TOKEN_REFUSAL | typeof TOPIC_WAITS_REFUSAL;
+      readonly reason:
+        | typeof GUEST_TOKEN_REFUSAL
+        | typeof REFUSED_TEXT_REFUSAL
+        | typeof TOPIC_WAITS_REFUSAL;
     }
   | {
       readonly _tag:
@@ -362,10 +369,16 @@ export async function createInvitationInTx(
     if (mapPolicyBudgetError(error) !== undefined) {
       return { ok: false, error: failure("throttled") };
     }
-    if (mapAnswerWaitsError(error) !== undefined)
+    const waits = mapAnswerWaitsError(error);
+    if (waits !== undefined)
       return {
         ok: false,
-        error: { _tag: "Forbidden", reason: TOPIC_WAITS_REFUSAL },
+        error: {
+          _tag: "Forbidden",
+          reason: isRefusedText(waits)
+            ? REFUSED_TEXT_REFUSAL
+            : TOPIC_WAITS_REFUSAL,
+        },
       };
     const quota = mapQuotaError(error);
     if (quota) return { ok: false, error: quota };

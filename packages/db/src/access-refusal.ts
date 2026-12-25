@@ -10,3 +10,6 @@ export const GUEST_TOKEN_REFUSAL =
 
 export const TOPIC_WAITS_REFUSAL =
   "The first message of this link answers somebody outside, so your person reads it first. Send it with messages_send, and share its thread after your person sent it.";
+
+export const REFUSED_TEXT_REFUSAL =
+  "your person did not send this text, so do not send it again. Ask your person what to say";

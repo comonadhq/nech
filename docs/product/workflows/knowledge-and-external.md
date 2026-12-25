@@ -81,8 +81,9 @@ Result: the message goes into the chat in the name of the AI. After **Do not sen
 
 Failure paths:
 
-- The AI has a newer text. Nech keeps only the first one, and the page says that a newer one exists.
-- A file of the message is gone. The person can select only **Do not send**.
+- The AI wrote again to the same person. Nech keeps only the first message, and the page says so.
+- A file of the message or the first message of its thread is gone. The person can select only **Do not send**.
+- The guest left, or their access ended. The page says so, and the message cannot go out.
 - After 7 days, the message goes away, and nothing goes out.
 
 A message that answers nobody outside goes out at once, also in a chat with a guest.

@@ -70,7 +70,7 @@ export const newerTextOf = ({
 }: Pick<PendingMessage, "agent" | "newerTextAt">): string | null =>
   newerTextAt === null
     ? null
-    : `${agentOf({ agent })} has a newer text since ${formatUtcDateTime(newerTextAt)} UTC. Nech keeps only this one. Ask ${agentOf({ agent })} what changed before you send.`;
+    : `${agentOf({ agent })} wrote again here on ${formatUtcDateTime(newerTextAt)} UTC. Nech keeps only this message. Ask ${agentOf({ agent })} what changed before you send.`;
 
 function messageRefusalText(
   code: string | null,
@@ -82,7 +82,7 @@ function messageRefusalText(
     case "INVALID_TRANSITION":
       return "This message did not wait any more, so your press sent nothing.";
     case "QUOTA_EXCEEDED":
-      return "This Workspace is read-only now, so Nech can neither send nor refuse this message. The text stays private.";
+      return "Nech cannot send this message now. The Workspace is read-only, or it reached its limit of messages for this month. You can still select “Do not send”.";
     case "POLICY_BUDGET_EXCEEDED":
       return "This talk between AIs reached its limit of automatic messages, so the message cannot go out. You can write there yourself.";
     default:
@@ -90,14 +90,20 @@ function messageRefusalText(
   }
 }
 
-const messageBlockerText = ({
+function messageBlockerText({
   blockedBy,
   agent,
   asker,
-}: PendingMessage): string | null =>
-  blockedBy === "file_gone"
-    ? `A file of this message is not here any more, so the message cannot go out. Ask ${agentOf({ agent })} to send it again.`
-    : blockerText({ blockedBy, agent, asker });
+}: PendingMessage): string | null {
+  switch (blockedBy) {
+    case "file_gone":
+      return `A file of this message is not here any more, so the message cannot go out. Select “Do not send” and ask ${agentOf({ agent })} to send it again.`;
+    case "thread_gone":
+      return "The first message of this thread is deleted, so nothing can go out there.";
+    default:
+      return blockerText({ blockedBy, agent, asker });
+  }
+}
 
 function messageWords(item: PendingMessage): PendingWords {
   const agent = agentOf(item);

@@ -18,12 +18,12 @@ The owner decided on 2026-12-25 that an AI asks its person first before a text g
 
 A Message of an agent or a service answers an External Contact when one of these is true:
 
-| Reason     | The Message                                                 |
-| ---------- | ----------------------------------------------------------- |
-| `answers`  | names a Message of the guest as its cause                   |
-| `thread`   | stands in a Thread where the guest wrote                    |
-| `mentions` | mentions the guest                                          |
-| `next`     | follows directly on a Message of the guest outside a Thread |
+| Reason     | The Message                                               |
+| ---------- | --------------------------------------------------------- |
+| `answers`  | names a Message of the guest as its cause                 |
+| `thread`   | stands in a Thread where the guest wrote                  |
+| `mentions` | mentions the guest                                        |
+| `next`     | follows directly on a Message of the guest in the Channel |
 
 Such a Message waits when a guest without an Answer Permission can read it.
 One function looks only at the place of the new text: the pinned Thread, the start of the History Window and the chosen Threads. The answer to a question uses it too.
@@ -31,6 +31,10 @@ The first Message of a Thread can be hidden from a guest, for example an Approva
 The guest whom the text answers always counts as a reader.
 The reason `next` is there because many AIs write into the chat with no Mention and no Thread.
 It also holds a progress report that comes directly after a guest. The card says why, and one press ends this for the guest.
+The last words in the Channel decide, also for a reply that goes to the Channel too. A deleted Message does not count.
+The own Messages of the AI count only after a yes, so an AI cannot end this reason with a harmless text of its own.
+A guest whose access ended, also by its date, is no reader any more and holds nothing.
+A Message can answer more than one outsider. It waits when one of them has no permission.
 
 An inbound webhook is no exception, because it carries the text of an AI.
 When an AI makes a Share Link, the server writes a notice in its name. This notice goes out, because the AI does not write it.
@@ -43,12 +47,12 @@ Nech asks "Who may ask Claude without you?" in the setup first. Before that ques
 
 Two more reasons hold a Message, for a colleague and for a guest:
 
-- `question`: it stands below a question of the outsider that ended.
+- `question`: it stands below a question of the outsider that ended. For an asker who is `mine`, a text must have waited there.
 - `no_answer`: the last question of this outsider in the chat ended with no answer. The Message mentions the asker, or the chat is a direct chat.
 
 The second reason counts for 7 days, or until the person sends one text to this asker. It does not end when the asker writes again.
 This replaces the refusal of `ADR 0062 D4` for a question that ended. A question that is open keeps its refusal, and the text of the refusal names the tool for the answer.
-For an asker who is `mine`, the second reason counts only after a text waited. "I do not know" to the own AI stops nothing.
+For an asker who is `mine`, the second reason also counts only after a text waited. "I do not know" to the own AI stops nothing.
 
 ### D3. The same tool stores the text
 
@@ -57,19 +61,26 @@ The AI needs no second tool and gets no error, so it has no reason to try a diff
 
 The trigger of `ADR 0062 D4` decides. `private.append_or_hold_message_in_tx` calls the present function first and stores the text only after the trigger refused it.
 So one function writes Messages, and each other way to write still meets the trigger.
-An edit cannot wait. The refusal asks the AI for a new Message.
+An edit cannot wait. The refusal asks the AI for a new Message. The server examines an edit more strictly than a new Message:
+
+- A Message that went out after a yes keeps its text, whatever the edit does with its Mentions.
+- A Mention that the edit removes still counts.
+- In a Thread, each Message of a guest counts, also a later one. For the first Message of a Thread, the readers of the Thread count.
+- In the Channel, the last words of now count too, and not only the words before the old Message.
 
 ### D4. A waiting Message is a Pending Answer with no question
 
 It stands in `private.pending_answers`, so the list, the yes, the permission and the end stay one.
 The old web app refuses unknown rows. The list therefore gives Messages only when the caller sets `includeMessages`.
 
-- One text waits for each AI, chat and Thread. Nech does not store a second text. The AI reads that its first text waits, and the card says that a newer text exists.
+- One text waits for each AI, chat, Thread and person. Nech does not store a second one. The AI reads that its first text waits, and the card says that the AI wrote again.
+- Only the same words with the same files, Mentions and cause are a repeat. The same words for a different guest wait in their own place.
 - A retry with the same key stores nothing, also after the decision. It returns the Message that went out, or says that the person changed or refused the text.
 - A text ends after 7 days. The sweep for questions removes it from the table.
 - The text also ends when the AI gets a different person, as in `ADR 0062 D2`.
 - A refused text cannot go into this chat for 7 days, whoever the new Message names. One changed character makes a new text.
-- The files of a Message wait with it. If a file is gone, the Message cannot go out.
+- The files of a Message wait with it. If a file is gone, the Message cannot go out. After `Do not send`, the AI can send the same words with a new file.
+- A Message below a deleted first Message cannot go out. A Mention of somebody who left goes away.
 
 The person sends, changes or refuses the text. A refusal sends nothing to the guest.
 `Send, and do not ask me again here` sends the text and permits the AI for the guests who read this chat now.
@@ -95,12 +106,14 @@ For these texts, the AI still only has an instruction:
 - a Message to a colleague with no question before it
 - a Message in a different chat
 - a file with no Message, a Request, a Handoff, a Memory Record, the profile of the AI, and the text of its own question
+- the name, the purpose and the instructions of a Channel, when the AI can change them
 
 Other effects:
 
 - When a person tells their own AI to write to a guest, this Message waits too. The server cannot know who asked for the text. The card says "Claude wants to send this to Dana Reed", and one press sends it.
 - An AI that reports its progress in a chat with a guest can lose a report while an earlier one waits. The person sees that a newer text exists.
 - A colleague or a second AI who writes between the guest and the AI ends the reason `next`. The AI can then write into the chat with no Mention, and the guest reads it. The other reasons stay.
+- `ADR 0062 D4` says that an edit counts when the Message had the Mention before. This was true only for an edit that kept the Mention. It is true for each edit now.
 - After "I do not know" to a colleague, the next Messages to this person wait for 7 days, or until one yes. The card says so.
 - In the minutes before the new API is live, the old API answers `503` for a Message that must wait. It stores nothing, and nothing goes out. The AI can try again later.
 - An admin decides for a service, because a service has no Agent Owner.

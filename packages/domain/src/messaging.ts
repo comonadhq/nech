@@ -1797,7 +1797,7 @@ const NEXT_STEP_OF_A_SEND = {
   waits:
     "Your person reads this message before it goes out. Do not send it again. Continue with other work.",
   newerText:
-    "Your earlier message still waits here, so Nech did not keep this text. Your person sees that you have a newer text. Wait for the decision, or tell your person what changed.",
+    "Your earlier message to the same person still waits here, so Nech did not keep this one. Your person sees that you wrote again. Wait for the decision, or tell your person what changed.",
   changedByPerson:
     "Your person sent a different text in place of yours. Read it with messages_list, and do not send your text again.",
 } as const;

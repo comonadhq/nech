@@ -420,7 +420,7 @@ export interface ListPendingAnswersResponseDto {
     };
     readonly askerText: string | null;
     readonly askerTextAt: string | null;
-    readonly blockedBy: "chat_archived" | "agent_left" | "asker_left" | "file_gone" | null;
+    readonly blockedBy: "chat_archived" | "agent_left" | "asker_left" | "file_gone" | "thread_gone" | null;
     readonly chat: {
       readonly channelName: string | null;
       readonly channelSlug: string | null;

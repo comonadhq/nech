@@ -234,7 +234,7 @@ test("[control:pending-message-journey] a guest reads the reply of an AI only af
     "When do the 40 chairs arrive?",
   );
   await say(claude, board.general, "On 7 February.", [dana.id]);
-  await expect(waiting).toContainText("Claude has a newer text since");
+  await expect(waiting).toContainText("Claude wrote again here");
   expect(await readsText("February")).toBe(false);
 
   await waiting.getByRole("button", { name: "Change it" }).click();

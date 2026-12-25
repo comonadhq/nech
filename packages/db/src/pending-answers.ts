@@ -360,6 +360,12 @@ export async function listPendingAnswersInTx(
     : { ok: true, value: items };
 }
 
+export type MessageBlockerRecord = "file_gone" | "thread_gone";
+
+function isMessageBlocker(value: unknown): value is MessageBlockerRecord {
+  return value === "file_gone" || value === "thread_gone";
+}
+
 const HOLD_REASONS = [
   "answers",
   "thread",
@@ -389,7 +395,7 @@ export interface PendingMessageRecord {
   readonly newerTextAt: Date | null;
   readonly readerParticipantIds: readonly ParticipantId[];
   readonly mayPermitWorkspace: boolean;
-  readonly blockedBy: AnswerBlockerRecord | "file_gone" | null;
+  readonly blockedBy: AnswerBlockerRecord | MessageBlockerRecord | null;
   readonly seenKey: string;
   readonly waitsSince: Date;
 }
@@ -428,7 +434,7 @@ function readPendingMessage(row: unknown): PendingMessageRecord | undefined {
     expiresAt === undefined ||
     readerParticipantIds === undefined ||
     typeof row.may_permit_workspace !== "boolean" ||
-    !(isBlockerOrNull(row.blocked_by) || row.blocked_by === "file_gone") ||
+    !(isBlockerOrNull(row.blocked_by) || isMessageBlocker(row.blocked_by)) ||
     typeof row.seen_key !== "string" ||
     waitsSince === undefined
   )
@@ -537,6 +543,8 @@ function refuseDecision(outcome: unknown): {
       return refuse("Conflict", "the asker is no longer in this conversation");
     case "file_gone":
       return refuse("Conflict", "a file of this message is no longer here");
+    case "thread_gone":
+      return refuse("Conflict", "the first message of this thread is deleted");
     case "stale_view":
       return refuse(
         "Conflict",

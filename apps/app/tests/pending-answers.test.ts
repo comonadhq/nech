@@ -210,15 +210,18 @@ describe("answers that need a yes", () => {
     ].map((text) => html.indexOf(text));
     expect(places).not.toContain(-1);
     expect(places).toEqual([...places].sort((a, b) => a - b));
-    for (const absent of ["Always answer", "Source", "newer text"])
+    for (const absent of ["Always answer", "Source", "wrote again"])
       expect(html).not.toContain(absent);
     expect(
       showMessages([{ ...MESSAGE, newerTextAt: "2026-12-25T09:00:00.000Z" }]),
     ).toContain(
-      "Claude has a newer text since 25 Dec 2026, 09:00 UTC. Nech keeps only this one. Ask Claude what changed before you send.",
+      "Claude wrote again here on 25 Dec 2026, 09:00 UTC. Nech keeps only this message. Ask Claude what changed before you send.",
     );
     const gone = showMessages([{ ...MESSAGE, blockedBy: "file_gone" }]);
     expect(gone).toContain("A file of this message is not here any more");
+    expect(showMessages([{ ...MESSAGE, blockedBy: "thread_gone" }])).toContain(
+      "The first message of this thread is deleted",
+    );
     expect(gone).not.toContain("do not ask me again");
   });
 
@@ -261,6 +264,9 @@ describe("answers that need a yes", () => {
     expect(words({}).tryAgain("send")).toBe("Send message, try again");
     expect(words({}).refusal("INVALID_TRANSITION", 409)).toBe(
       "This message did not wait any more, so your press sent nothing.",
+    );
+    expect(words({}).refusal("QUOTA_EXCEEDED", 402)).toContain(
+      "You can still select “Do not send”.",
     );
   });
 
