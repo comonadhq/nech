@@ -202,6 +202,36 @@ describe("packages/domain messaging contracts and aggregate", () => {
     });
   });
 
+  test("[control:send-can-wait] the reply of a send can say that the message waits, and nothing sends that yet", async () => {
+    const sent = {
+      id: randomUUID(),
+      conversationId: randomUUID(),
+      sequence: "1",
+      postedAt: "2026-12-03T06:00:00.000Z",
+      inboxCount: 0,
+      replayed: false,
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      mentionParticipantIds: [],
+    };
+    const waits = {
+      ...sent,
+      id: null,
+      sequence: null,
+      postedAt: null,
+      waitsForPerson: true,
+      nextStep: "Your person reads this message before it goes out.",
+    };
+    for (const reply of [sent, waits]) {
+      const decoded: unknown = await Effect.runPromise(
+        Schema.decodeUnknownEffect(SendMessageResponseSchema)(reply, {
+          onExcessProperty: "error",
+        }),
+      );
+      expect(decoded).toEqual(reply);
+    }
+  });
+
   test("enforces 120-character Unicode code-point ceilings and workspace slug constraints matching SQL", async () => {
     const emoji61 = "🏡".repeat(61);
     const emoji121 = "🏡".repeat(121);

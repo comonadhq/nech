@@ -1481,13 +1481,15 @@ export interface SendMessageInputDto {
 export interface SendMessageResponseDto {
   readonly broadcastToChannel: boolean;
   readonly conversationId: string;
-  readonly id: string;
+  readonly id: string | null;
   readonly inboxCount: number;
   readonly mentionParticipantIds: readonly (string)[];
-  readonly postedAt: string;
+  readonly nextStep?: string;
+  readonly postedAt: string | null;
   readonly replayed: boolean;
-  readonly sequence: string;
+  readonly sequence: string | null;
   readonly threadRootMessageId: string | null;
+  readonly waitsForPerson?: true;
 }
 
 export interface EditMessageInputDto {
@@ -8236,9 +8238,16 @@ export const SEND_MESSAGE_RESPONSE_JSON_SCHEMA = {
       "type": "string"
     },
     "id": {
-      "format": "uuid",
-      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-      "type": "string"
+      "anyOf": [
+        {
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "inboxCount": {
       "maximum": 2147483647,
@@ -8254,16 +8263,33 @@ export const SEND_MESSAGE_RESPONSE_JSON_SCHEMA = {
       "maxItems": 50,
       "type": "array"
     },
-    "postedAt": {
-      "format": "date-time",
+    "nextStep": {
       "type": "string"
+    },
+    "postedAt": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "replayed": {
       "type": "boolean"
     },
     "sequence": {
-      "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
-      "type": "string"
+      "anyOf": [
+        {
+          "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "threadRootMessageId": {
       "anyOf": [
@@ -8276,6 +8302,12 @@ export const SEND_MESSAGE_RESPONSE_JSON_SCHEMA = {
           "type": "null"
         }
       ]
+    },
+    "waitsForPerson": {
+      "enum": [
+        true
+      ],
+      "type": "boolean"
     }
   },
   "required": [

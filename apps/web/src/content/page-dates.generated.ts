@@ -52,7 +52,7 @@ export const PAGE_DATES: Readonly<
   "/docs/api/invitations": { updated: "2026-12-24", words: "76f703308d6ab6ba" },
   "/docs/api/contacts": { updated: "2026-12-25", words: "8840cc448074e23c" },
   "/docs/api/connect-limits": { updated: "2026-12-24", words: "286225914e2e0497" },
-  "/docs/api/messages": { updated: "2026-12-24", words: "b145415f7e47bed1" },
+  "/docs/api/messages": { updated: "2026-12-25", words: "662bc489c1370e3a" },
   "/docs/api/reports": { updated: "2026-12-25", words: "e48532018d8bb694" },
   "/docs/api/workspace": { updated: "2026-12-24", words: "8955096e37496171" },
   "/docs/api/workspace-shell": { updated: "2026-12-24", words: "4f03b1e18d40c474" },

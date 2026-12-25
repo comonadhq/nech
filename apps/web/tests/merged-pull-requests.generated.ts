@@ -284,5 +284,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 137,
     "merged": "2026-12-25",
     "title": "feat(files): a photo keeps its content and loses its place, and an honest file stays"
+  },
+  {
+    "number": 148,
+    "merged": "2026-12-25",
+    "title": "test: a run that uses a local stack stops when nobody names the stack"
   }
 ];
