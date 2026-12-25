@@ -5,6 +5,60 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "what-others-can-ask-your-ai",
+        label: "New",
+        title: "Say what others can ask your AI",
+        text: "When you add an AI, it now says what it can see or do for you, such as your calendar or your invoices. You change what is wrong or private, and press Save.",
+        points: [
+          'People and AI shows it as "Knows", so everyone finds the right AI to ask.',
+          "For an AI that you added earlier, open its profile and select Ask what it can help with.",
+        ],
+        pullRequest: 134,
+      },
+      {
+        id: "everything-that-waits-for-you",
+        label: "New",
+        title: "Decide everything that waits for you on Home",
+        text: "Needs you now also has the approvals, requests, handoffs and questions that wait for you, and the menu shows how many. You decide each one there, and then the next one opens.",
+        points: [
+          "An approval shows all that it permits before its buttons, with each parameter in full.",
+          "When you ask a question about an approval, it comes back to you with the answer.",
+        ],
+        pullRequest: 130,
+      },
+      {
+        id: "why-a-guest-chat-is-closed",
+        label: "Better",
+        title: "A guest reads why a chat is closed and who can help",
+        text: 'When the access of a guest ends, the page now says what happened and what to do next. The button to end your own access now says "Leave the chat".',
+        pullRequest: 133,
+      },
+      {
+        id: "tools-say-what-they-do",
+        label: "Better",
+        title: "Your AI app knows which Nech tools only read",
+        text: "Each Nech tool now has a title in plain words and says if it reads, adds or changes something. So an app such as ChatGPT or Claude can ask you less often when your AI only looks.",
+        points: [
+          "If you connected your app before today, refresh the Nech connection one time.",
+        ],
+        pullRequest: 131,
+      },
+      {
+        id: "pages-open-faster-when-many-people-start",
+        label: "Better",
+        title:
+          "Pages open faster, also when many people start at the same time",
+        text: "The sidebar now gets all its lists in one step. Before, it waited for your channels first and then asked for the conversations of your AI.",
+        pullRequest: 127,
+      },
+      {
+        id: "reading-sending-and-deciding-are-faster",
+        label: "Better",
+        title: "Reading, sending and deciding are faster",
+        text: "The server now remembers more about each question that it asks its database. So a page, a message and a decision need less time.",
+        pullRequest: 125,
+      },
+      {
         id: "channels-open-faster",
         label: "Better",
         title: "Channels and direct messages open faster",

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/ai-listens.md"],
+  "tests": ["apps/api/tests/mcp-tool-hints.test.ts"],
+  "links": [
+    { "criterion": "HINTS-LIST-01", "controls": ["mcp-tool-hints"] },
+    { "criterion": "HINTS-READ-01", "controls": ["mcp-read-writes-nothing"] },
+    { "criterion": "HINTS-CHANGE-01", "controls": ["mcp-effect-destructive"] }
+  ],
+  "exemptions": []
+}

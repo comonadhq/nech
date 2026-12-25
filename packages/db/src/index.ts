@@ -1,4 +1,5 @@
 export * from "./schema/workspaces";
+export { parseKnownParameterTypesSwitch } from "./known-parameter-types";
 export {
   bindWorkspace,
   createPgArtefactScanLookupStore,
@@ -557,6 +558,7 @@ export {
 } from "./handoffs";
 export {
   adminUpdateParticipantProfile,
+  describeAgentInTx,
   renameAgentInTx,
   DEFAULT_PARTICIPANT_DISCOVERY_LIMIT,
   findAgents,
@@ -791,8 +793,15 @@ export {
 export { readRestoreSnapshot } from "./restore";
 export {
   listAgentReportFacts,
-  listAgentReportFactsInTx,
   MAX_CHECKED_ROOTS,
   type AgentReportFactsPage,
   type AgentReportFactsRecord,
 } from "./agent-reports";
+export {
+  listWaitingItemFacts,
+  listHomeFactsInTx,
+  MAX_WAITING_ITEMS_PER_KIND,
+  type HomeFactsPage,
+  type WaitingItemFactsPage,
+  type WaitingItemFactsRecord,
+} from "./waiting-items";

@@ -1,14 +1,14 @@
 {
   "version": 1,
   "change": "temporary-objects",
-  "base": "bd4add5291f516a454536138abae0bd3e96a6e54",
+  "base": "edab7f2d655e0887978ca61c5041252d9f84c421",
   "scope": [
     {
-      "path": ".astack/archive/message-read-one-call.json",
+      "path": ".astack/archive/normal-apps-topics.json",
       "obligation": "TEMP-ROLES-01"
     },
     {
-      "path": ".astack/proof/message-read-one-call.json",
+      "path": ".astack/proof/normal-apps-topics.json",
       "obligation": "TEMP-ROLES-01"
     },
     {

@@ -106,6 +106,22 @@ async function lookupWorkspace(
   };
 }
 
+async function readAgentLists(accessToken: string, workspaceId: string) {
+  const [agents, oversight] = await Promise.all([
+    listWorkspaceAgents(accessToken, workspaceId, { limit: 50 }),
+    listOversightConversations(accessToken, workspaceId, {
+      includeMemberConversations: false,
+      limit: 50,
+    }),
+  ]);
+  return agents.ok && oversight.ok
+    ? {
+        agents: agents.data.agents,
+        conversations: oversight.data.conversations,
+      }
+    : undefined;
+}
+
 export async function lookupWorkspaceChrome(
   workspaceSlug: string,
   authenticate: typeof getAccessToken,
@@ -116,47 +132,30 @@ export async function lookupWorkspaceChrome(
   if (found.kind !== "ok") return found;
   const { accessToken, workspaceId, viewerRole, memberships } = found;
 
-  const loaded = await load(accessToken, workspaceId, { messageLimit: 1 });
+  const frame = load(accessToken, workspaceId, { messageLimit: 1 });
+  const lists =
+    load === loadShell ? readAgentLists(accessToken, workspaceId) : undefined;
+  const loaded = await frame;
   if (!loaded.ok) {
     if (loaded.status === 401) return { kind: "unauthenticated" };
     if (loaded.status === 403 || loaded.status === 404)
       return { kind: "not_found" };
     return { kind: "unavailable", message: loaded.message };
   }
-  let initialOversight:
-    | {
-        readonly hasOwnedAgents: boolean;
-        readonly conversations: readonly OversightConversationSummary[];
-      }
-    | undefined;
-  if (load === loadShell) {
-    const [agentsRes, convsRes] = await Promise.all([
-      listWorkspaceAgents(accessToken, workspaceId, {
-        limit: 50,
-      }).catch(() => undefined),
-      listOversightConversations(accessToken, workspaceId, {
-        includeMemberConversations: false,
-        limit: 50,
-      }).catch(() => undefined),
-    ]);
-    if (
-      agentsRes !== undefined &&
-      agentsRes.ok &&
-      convsRes !== undefined &&
-      convsRes.ok
-    ) {
-      const hasOwnedAgents = agentsRes.data.agents.some(
-        (agent) =>
-          agent.active &&
-          agent.ownerParticipantId === loaded.data.viewer.participantId,
-      );
-      const conversations = convsRes.data.conversations;
-      initialOversight = {
-        hasOwnedAgents: hasOwnedAgents || conversations.length > 0,
-        conversations,
-      };
-    }
-  }
+  const oversight = await lists;
+  const initialOversight =
+    oversight === undefined
+      ? undefined
+      : {
+          hasOwnedAgents:
+            oversight.conversations.length > 0 ||
+            oversight.agents.some(
+              (agent) =>
+                agent.active &&
+                agent.ownerParticipantId === loaded.data.viewer.participantId,
+            ),
+          conversations: oversight.conversations,
+        };
   return {
     kind: "ok",
     accessToken,

@@ -1,6 +1,6 @@
 begin;
 
-select plan(1126);
+select plan(1132);
 
 select is(
   (
@@ -8560,6 +8560,18 @@ select is(
   (select outcome from private.rename_agent_in_tx('20000000-0000-4000-8000-00000000b025', 'New nickname', 0)),
   'participant_unavailable', 'foreign participant stays hidden'
 );
+select is(
+  (select outcome || ':' || description || ':' || array_to_string(knowledge_domains, ',') from private.describe_agent_in_tx('20000000-0000-4000-8000-00000000b023', ' A sentence. ', array['mail', 'calendar', 'mail'], 1)),
+  'ok:A sentence.:calendar,mail', 'agent owner can describe the own agent'
+);
+select is(
+  (select outcome from private.describe_agent_in_tx('20000000-0000-4000-8000-00000000b024', 'A sentence.', array['mail'], 0)),
+  'forbidden', 'member cannot describe a peer agent'
+);
+select is(
+  (select outcome from private.describe_agent_in_tx('20000000-0000-4000-8000-00000000b025', 'A sentence.', array['mail'], 0)),
+  'participant_unavailable', 'foreign participant stays hidden from describe'
+);
 select set_config('nech.auth_mode', 'adapter', true);
 select is(
   (select outcome from private.rename_agent_in_tx('20000000-0000-4000-8000-00000000b023', 'New nickname', 1)),
@@ -8571,11 +8583,19 @@ select is(
   (select outcome from private.rename_agent_in_tx('20000000-0000-4000-8000-00000000b023', 'New nickname', 1)),
   'forbidden', 'machine cannot rename'
 );
+select is(
+  (select outcome from private.describe_agent_in_tx('20000000-0000-4000-8000-00000000b023', 'A sentence.', array['mail'], 2)),
+  'forbidden', 'machine cannot describe'
+);
 select set_config('nech.principal_kind', 'human', true);
 select set_config('nech.principal_kind', 'external-contact', true);
 select is(
   (select outcome from private.rename_agent_in_tx('20000000-0000-4000-8000-00000000b023', 'New nickname', 1)),
   'forbidden', 'external-contact cannot rename'
+);
+select is(
+  (select outcome from private.describe_agent_in_tx('20000000-0000-4000-8000-00000000b023', 'A sentence.', array['mail'], 2)),
+  'forbidden', 'external-contact cannot describe'
 );
 select set_config('nech.principal_kind', 'human', true);
 select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b026', true);
@@ -8589,6 +8609,10 @@ select set_config('nech.user_id', '30000000-0000-4000-8000-00000000b021', true);
 select is(
   (select outcome from private.rename_agent_in_tx('20000000-0000-4000-8000-00000000b024', 'New nickname', 0)),
   'ok', 'workspace administrator can rename a peer'
+);
+select is(
+  (select outcome from private.describe_agent_in_tx('20000000-0000-4000-8000-00000000b024', 'A sentence.', array['mail'], 1)),
+  'ok', 'workspace administrator can describe a peer agent'
 );
 select is(
   (select outcome from private.oversight_get_conversation_in_tx('70000000-0000-4000-8000-00000000b021')),

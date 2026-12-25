@@ -380,7 +380,7 @@ describe("B18 Add your AI dialog", () => {
     expect(stepStates(dialog.data())).toEqual([
       "You press Allow: now",
       "It signs in: next",
-      "It answers the test question: next",
+      "It says what others can ask it about: next",
     ]);
 
     server.state.now = 6;
@@ -389,7 +389,7 @@ describe("B18 Add your AI dialog", () => {
     expect(stepStates(dialog.data())).toEqual([
       "You allowed it as Claude Code: done",
       "It signs in: now",
-      "It answers the test question: next",
+      "It says what others can ask it about: next",
     ]);
     expect(server.questions()).toHaveLength(0);
 
@@ -399,7 +399,7 @@ describe("B18 Add your AI dialog", () => {
     expect(stepStates(dialog.data())).toEqual([
       "You allowed it as Claude Code: done",
       "It signed in: done",
-      "It answers the test question: now",
+      "It says what others can ask it about: now",
     ]);
 
     server.state.now = 21;
@@ -408,7 +408,7 @@ describe("B18 Add your AI dialog", () => {
     expect(stepStates(dialog.data())).toEqual([
       "You allowed it as Claude Code: done",
       "It signed in: done",
-      "It answered the test question: done",
+      "It said what others can ask it about: done",
     ]);
 
     const polls = server.polls();
@@ -727,13 +727,13 @@ describe("B18 Add your AI dialog", () => {
       }),
     });
     expect(html).toContain(
-      "Nech did not send the test question. The service is busy.",
+      "Nech did not send its question to the AI. The service is busy.",
     );
     expect(html).toContain("Send again");
     expect(html).not.toContain(AI_SETUP_FAILURES.tools_missing.title);
   });
 
-  test("[control:b18-ready-view] the ready view quotes the answer as plain text and opens the chat", () => {
+  test("[control:b18-ready-view] the ready view asks for no prompt again and opens the chat", () => {
     const html = renderView({
       snapshot: makeSnapshot({
         approval: makeApproval({ signedInAt: at(7) }),
@@ -741,13 +741,12 @@ describe("B18 Add your AI dialog", () => {
           ...SENT,
           question: {
             status: "responded",
-            answer: "I am **Claude Code** <script>",
+            answer: "I can read the tests of this project.",
           },
         },
       }),
     });
     expect(html).toContain("Claude Code is ready");
-    expect(html).toContain("I am **Claude Code** &lt;script&gt;");
     expect(html).toContain(`href="/w/team/dm/${CHAT_ID}"`);
     expect(html).toContain("Done");
     expect(html).not.toContain("Copy prompt");

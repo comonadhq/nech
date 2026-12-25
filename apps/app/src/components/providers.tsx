@@ -19,8 +19,18 @@ import {
 } from "@tanstack/react-query";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import * as React from "react";
+import { createItemMemory } from "../lib/item-memory";
 import type { PendingSubmission } from "../lib/pending-send";
+import {
+  AiTopicsDraftsProvider,
+  useForgetAiTopicsDrafts,
+  type AiTopicsDraft,
+} from "./ai-topics/ai-topics-draft";
 import { ChatMemoryProvider, useChatMemory } from "./chat-memory-provider";
+import {
+  DecisionStoresProvider,
+  useDecisionStores,
+} from "./home/decision-store";
 
 interface PendingSendContextValue {
   readonly getPending: (workspaceId: string) => PendingSubmission | null;
@@ -50,10 +60,14 @@ export function useOptionalWorkspaceId(): string | undefined {
 export function useClearUnsent(): () => void {
   const { clearAll } = React.useContext(PendingSendContext);
   const memory = useChatMemory();
+  const decisions = useDecisionStores();
+  const forgetAiTopics = useForgetAiTopicsDrafts();
   return React.useCallback(() => {
     clearAll();
     memory.clear();
-  }, [clearAll, memory]);
+    decisions.clear();
+    forgetAiTopics();
+  }, [clearAll, memory, decisions, forgetAiTopics]);
 }
 
 export function usePendingThreadReply(
@@ -159,6 +173,9 @@ export function Providers({
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   const [queryClient] = React.useState(createAppQueryClient);
+  const [aiTopicsDrafts] = React.useState(
+    createItemMemory<AiTopicsDraft | null>,
+  );
 
   const [pendingByWorkspace, setPendingByWorkspace] = React.useState<
     Readonly<Record<string, PendingSubmission>>
@@ -191,7 +208,13 @@ export function Providers({
       <NuqsAdapter>
         <QueryClientProvider client={queryClient}>
           <PendingSendContext.Provider value={pendingContextValue}>
-            <ChatMemoryProvider>{children}</ChatMemoryProvider>
+            <ChatMemoryProvider>
+              <DecisionStoresProvider>
+                <AiTopicsDraftsProvider value={aiTopicsDrafts}>
+                  {children}
+                </AiTopicsDraftsProvider>
+              </DecisionStoresProvider>
+            </ChatMemoryProvider>
             <OverlayHost
               toast={{
                 className: TOAST_REGION_CLASS,

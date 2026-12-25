@@ -176,6 +176,7 @@ import {
   adminCancelHandoffInTx,
   adminCancelRequestInTx,
   adminRevokeArtefactInTx,
+  describeAgentInTx,
   renameAgentInTx,
   adminUpdateParticipantInTx,
   answerKnowledgeRequestInTx,
@@ -218,7 +219,7 @@ import {
   listChannelInstructionsInTx,
   listConnectionApprovalsInTx,
   listConnectionCredentialsInTx,
-  listAgentReportFactsInTx,
+  listHomeFactsInTx,
   listConversationMessagesInTx,
   listCorrelatedMessagesInTx,
   listConnectionSigningSecretsInTx,
@@ -378,7 +379,6 @@ import {
   type IssueWorkspaceInviteCommand,
   type LeftConversationSnapshot,
   type ListMessageRevisionsQuery,
-  type AgentReportFactsSnapshot,
   type AgentReportQuery,
   type ListMessagesQuery,
   type ListThreadMessagesQuery,
@@ -724,14 +724,9 @@ function createMessageReadScope(
         mapMessageQueryFailure,
       ),
 
-    listAgentReportFacts: (
-      query: AgentReportQuery,
-    ): Effect.Effect<
-      AgentReportFactsSnapshot,
-      MessageQueryFailure | StorageUnavailable
-    > =>
+    listHomeFacts: (query: AgentReportQuery) =>
       runDbCall(
-        () => listAgentReportFactsInTx(rlsTx, principal, query.audience),
+        () => listHomeFactsInTx(rlsTx, principal, query),
         mapMessageQueryFailure,
       ),
 
@@ -2772,6 +2767,11 @@ function createParticipantProfileRepositoryScope(
     renameAgent: (command) =>
       runDbCall(
         () => renameAgentInTx(rlsTx, principal, command),
+        mapParticipantMutationFailure,
+      ),
+    describeAgent: (command) =>
+      runDbCall(
+        () => describeAgentInTx(rlsTx, principal, command),
         mapParticipantMutationFailure,
       ),
     adminUpdateParticipantProfile: (command) =>

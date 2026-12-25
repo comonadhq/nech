@@ -1,0 +1,289 @@
+{
+  "version": 1,
+  "change": "mcp-tool-hints",
+  "base": "41a6297268d08781ff3c03ed68dcee9e35066342",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-api-and-database/references/door.md",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": ".astack/archive/repository-skills.json",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": ".astack/mcp-tool-hints-links.json",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": ".astack/proof/mcp-tool-hints.json",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": ".astack/proof/repository-skills.json",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": "apps/api/src/index.ts",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": "apps/api/src/mcp-tool-effect.ts",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": "apps/api/src/mcp.ts",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": "apps/api/tests/mcp-tool-hints.test.ts",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": "docs/adr/0003-effect-v4-domain-core-and-all-doors-hono-api.md",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": "docs/adr/0059-each-mcp-tool-says-what-it-does.md",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": "docs/plans/ai-listens.md",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": "formal/McpToolEffect.cfg",
+      "obligation": "HINTS-CHANGE-01"
+    },
+    {
+      "path": "formal/McpToolEffect.tla",
+      "obligation": "HINTS-CHANGE-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": "tests/mcp-tool-effect.test-d.ts",
+      "obligation": "HINTS-READ-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/ai-listens.md",
+    "aggregate": {
+      "path": "apps/api/src/mcp-tool-effect.ts",
+      "symbol": "McpWriteEffect"
+    },
+    "terms": [
+      "Message",
+      "Request",
+      "Handoff",
+      "Memory Record",
+      "Artefact",
+      "Participant",
+      "External Contact",
+      "Audit Event"
+    ],
+    "invariants": [
+      {
+        "name": "A tool that says that it reads changes no content, state or access",
+        "modelRef": "AReadingToolChangesNothing"
+      },
+      {
+        "name": "A tool that changes or opens something says that it is destructive",
+        "modelRef": "AHarmfulToolSaysSo"
+      },
+      {
+        "name": "A tool that opens Nech to somebody outside says so",
+        "modelRef": "AnOpeningToolSaysSo"
+      },
+      {
+        "name": "The three hints of a tool agree",
+        "modelRef": "HintsAgree"
+      },
+      {
+        "name": "A client that follows the hints asks before a harmful call",
+        "modelRef": "APersonIsAskedBeforeHarm"
+      },
+      {
+        "name": "The client of a guest asks before each write",
+        "modelRef": "AGuestIsAskedBeforeItSends"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/mcp-tool-hints-links.json",
+      "criteria": ["HINTS-LIST-01", "HINTS-READ-01", "HINTS-CHANGE-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0059-each-mcp-tool-says-what-it-does.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0059-each-mcp-tool-says-what-it-does.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0059-each-mcp-tool-says-what-it-does.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0059-each-mcp-tool-says-what-it-does.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which three hints of the MCP specification belong to one effect.",
+    "callersKnow": [
+      "A door that is not a GET names one effect.",
+      "A client reads a title and three hints with each tool."
+    ],
+    "deletionTest": "Without the field writes, each of the 92 doors states three hints by hand, and they can contradict each other.",
+    "alternatives": [
+      {
+        "name": "Free hints for each tool",
+        "rejectedBecause": "They can say read only and destructive at the same time."
+      },
+      {
+        "name": "The effect from the method alone",
+        "rejectedBecause": "POST sends a Message and also uses an Approval."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/api/src/router.ts",
+          "symbol": "isMcpDoorMeta"
+        },
+        "modelAction": "Compile"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/tests/mcp-tool-hints.test.ts",
+          "symbol": "REVIEWED_AS_ADDING"
+        },
+        "modelAction": "RunTests"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/mcp-tool-effect.ts",
+          "symbol": "toolHintsFor"
+        },
+        "modelAction": "ListTool"
+      }
+    ],
+    "omitted": [
+      "The scopes of a caller. They decide which tools the list has, as before.",
+      "The title. A test compares it."
+    ]
+  },
+  "model": {
+    "module": "formal/McpToolEffect.tla",
+    "config": "formal/McpToolEffect.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One tool with each combination of two methods, four real effects and four stated effects, for a guest and for a member."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "AReadingToolChangesNothing",
+      "AHarmfulToolSaysSo",
+      "AnOpeningToolSaysSo",
+      "HintsAgree",
+      "APersonIsAskedBeforeHarm",
+      "AGuestIsAskedBeforeItSends"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/McpToolEffect.tla",
+      "action": "RunTests",
+      "original": "\\/ stated = \"none\" /\\ does # \"reads\"\n                ",
+      "replacement": "",
+      "defect": "N01: A read that writes, with no test that finds it",
+      "expect": {
+        "kind": "invariant",
+        "name": "AReadingToolChangesNothing"
+      }
+    },
+    {
+      "file": "formal/McpToolEffect.tla",
+      "action": "RunTests",
+      "original": "\n                \\/ stated = \"adds\" /\\ does \\in Harmful",
+      "replacement": "",
+      "defect": "N02: A revoke that says that it only adds",
+      "expect": {
+        "kind": "invariant",
+        "name": "AHarmfulToolSaysSo"
+      }
+    },
+    {
+      "file": "formal/McpToolEffect.tla",
+      "action": "RunTests",
+      "original": "\n                \\/ does = \"opens\" /\\ stated # \"opens\"",
+      "replacement": "",
+      "defect": "N03: A link that does not say that it opens Nech",
+      "expect": {
+        "kind": "invariant",
+        "name": "AnOpeningToolSaysSo"
+      }
+    },
+    {
+      "file": "formal/McpToolEffect.tla",
+      "action": "ListTool",
+      "original": "[] stated = \"adds\" /\\ guest -> \"opens\"\n                        ",
+      "replacement": "",
+      "defect": "N04: A guest that sends to a different company with no question",
+      "expect": {
+        "kind": "invariant",
+        "name": "AGuestIsAskedBeforeItSends"
+      }
+    },
+    {
+      "file": "formal/McpToolEffect.tla",
+      "action": "ClientDecides",
+      "original": "asked' = hints.destructive",
+      "replacement": "asked' = FALSE",
+      "defect": "N05: A client that ignores the hints",
+      "expect": {
+        "kind": "invariant",
+        "name": "APersonIsAskedBeforeHarm"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves how the effect becomes three hints, and not which effect each tool has. A reviewer reads that list.",
+    "The read test uses one Workspace with one record of each kind, and the tables that name a Workspace. A write that needs a different state stays unseen.",
+    "For a member, no hint says that a Conversation has a guest. The server rule for an answer to a different company is a later step.",
+    "A client decides by itself if it follows the hints. Only a live test with ChatGPT and Claude shows it."
+  ]
+}

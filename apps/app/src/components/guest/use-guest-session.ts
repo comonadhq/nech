@@ -912,7 +912,7 @@ export function useGuestSession() {
         return;
       }
       setLogoutError(
-        `${res.message} Your browser cookie may still be active. Try ending the session again.`,
+        "Nech could not end your access, so this browser can still open the chat. Try again.",
       );
       return;
     }

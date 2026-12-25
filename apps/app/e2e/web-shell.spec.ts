@@ -2851,6 +2851,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       "shell",
       "participants",
       "oversight/conversations",
+      "reports",
     ];
     const eveWorkspaceRequests: string[] = [];
     let isEveRemoved = false;

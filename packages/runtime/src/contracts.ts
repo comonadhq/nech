@@ -66,6 +66,8 @@ import {
   AdminCancelRequestResponseSchema,
   AdminRevokeArtefactInputSchema,
   AdminRevokeArtefactResponseSchema,
+  DescribeAgentInputSchema,
+  DescribeAgentResponseSchema,
   RenameAgentInputSchema,
   AdminUpdateParticipantProfileInputSchema,
   RenameAgentResponseSchema,
@@ -239,6 +241,7 @@ import {
   parseAdminCancelHandoffCommand,
   parseAdminCancelRequestCommand,
   parseAdminRevokeArtefactCommand,
+  parseDescribeAgentCommand,
   parseRenameAgentCommand,
   parseAdminUpdateParticipantProfileCommand,
   parseAnswerKnowledgeCommand,
@@ -459,6 +462,9 @@ import {
   type AdminRevokeArtefactCommand,
   type AdminRevokeArtefactInput,
   type AdminRevokeArtefactResponse,
+  type DescribeAgentCommand,
+  type DescribeAgentInput,
+  type DescribeAgentResponse,
   type RenameAgentCommand,
   type AdminUpdateParticipantProfileCommand,
   type RenameAgentInput,
@@ -2606,6 +2612,19 @@ export const renameAgentContract: ContractBridge<
   },
 );
 
+export const describeAgentContract: ContractBridge<
+  DescribeAgentInput,
+  DescribeAgentResponse
+> = createContractBridge(
+  "participants.describeAgent",
+  DescribeAgentInputSchema,
+  DescribeAgentResponseSchema,
+  {
+    input: "DescribeAgentInput",
+    output: "DescribeAgentResponse",
+  },
+);
+
 export const adminUpdateParticipantProfileContract: ContractBridge<
   AdminUpdateParticipantProfileInput,
   AdminUpdateParticipantProfileResponse
@@ -3233,6 +3252,11 @@ export function encodeListAgentReports(
     !isValidDate(page.observedAt) ||
     !page.reports.every(
       (report) => isValidDate(report.startedAt) && isValidDate(report.newestAt),
+    ) ||
+    !page.waiting.every(
+      (item) =>
+        isValidDate(item.newestAt) &&
+        (item.closesAt === null || isValidDate(item.closesAt)),
     )
   ) {
     return Effect.fail(
@@ -4707,6 +4731,22 @@ export function encodeRenameAgent(
   });
 }
 
+export function decodeDescribeAgentInput(
+  raw: unknown,
+): Effect.Effect<DescribeAgentCommand, InvalidInput> {
+  return describeAgentContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseDescribeAgentCommand));
+}
+
+export function encodeDescribeAgent(
+  snapshot: ParticipantProfileSnapshot,
+): Effect.Effect<DescribeAgentResponse, OutputEncodingFailure> {
+  return describeAgentContract.encodeOutput({
+    participant: toParticipantProfileWireRecord(snapshot),
+  });
+}
+
 export function decodeAdminUpdateParticipantProfileInput(
   raw: unknown,
 ): Effect.Effect<AdminUpdateParticipantProfileCommand, InvalidInput> {
@@ -5586,6 +5626,13 @@ export function renderContractsGeneratedSource(): string {
       ),
     ),
     renderNamedInterface(
+      "WaitingItemDto",
+      extractArrayItemSchema(
+        listAgentReportsContract.outputJsonSchema,
+        "waiting",
+      ),
+    ),
+    renderNamedInterface(
       "ListAgentReportsInputDto",
       listAgentReportsContract.inputJsonSchema,
     ),
@@ -6354,6 +6401,14 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "RenameAgentResponseDto",
       renameAgentContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "DescribeAgentInputDto",
+      describeAgentContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "DescribeAgentResponseDto",
+      describeAgentContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "AdminUpdateParticipantProfileInputDto",

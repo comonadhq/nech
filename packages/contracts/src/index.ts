@@ -52,8 +52,10 @@ export {
   type AdminCancelRequestResponseDto,
   type AdminRevokeArtefactInputDto,
   type AdminRevokeArtefactResponseDto,
+  type DescribeAgentInputDto,
   type RenameAgentInputDto,
   type AdminUpdateParticipantProfileInputDto,
+  type DescribeAgentResponseDto,
   type RenameAgentResponseDto,
   type AdminUpdateParticipantProfileResponseDto,
   type AiStepReportDto,
@@ -229,6 +231,7 @@ export {
   type ListMessageRevisionsInputDto,
   type ListMessageRevisionsResponseDto,
   type AgentReportDto,
+  type WaitingItemDto,
   type ListAgentReportsInputDto,
   type ListAgentReportsResponseDto,
   type ListMessagesInputDto,
@@ -488,6 +491,7 @@ export * from "./agent-owner-change";
 export * from "./participant-access";
 export * from "./workspace-export-access";
 export * from "./ai-setup-guide";
+export * from "./ai-topics";
 export {
   findReportTag,
   MAX_REPORT_NEXT_ACTION_CODE_POINTS,
@@ -499,3 +503,4 @@ export {
   type AgentReportPullRequest,
   type AgentReportSummary,
 } from "./agent-report";
+export * from "./waiting-items";

@@ -1803,11 +1803,43 @@ export interface AgentReportDto {
   readonly title: string;
 }
 
+export interface WaitingItemDto {
+  readonly about: string | null;
+  readonly answer: string | null;
+  readonly closesAt: string | null;
+  readonly conversation: {
+    readonly archived: boolean;
+    readonly channelName: string | null;
+    readonly channelSlug: string | null;
+    readonly conversationId: string;
+    readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
+  };
+  readonly from: {
+    readonly displayName: string;
+    readonly kind: "human" | "agent" | "service" | "external_contact";
+    readonly ownerDisplayName: string | null;
+    readonly ownerParticipantId: string | null;
+    readonly participantId: string;
+    readonly primaryProvider: string | null;
+  };
+  readonly isAnswerCut: boolean;
+  readonly isPeerGone: boolean;
+  readonly itemId: string;
+  readonly kind: "approval" | "request" | "handoff" | "knowledge_request";
+  readonly newestAt: string;
+  readonly originMessageId: string | null;
+  readonly question: string | null;
+  readonly side: "asker" | "asked";
+  readonly status: "pending" | "clarification_requested" | "requested" | "submitted" | "needs_input" | "open" | "needs_clarification" | "returned";
+  readonly title: string;
+}
+
 export interface ListAgentReportsInputDto {
   readonly aiParticipantId?: string;
   readonly audience?: "mine" | "all";
   readonly conversationId?: string;
   readonly cursor?: string;
+  readonly includeWaiting?: boolean;
   readonly limit?: number;
   readonly stage?: "START" | "PLAN" | "QUESTION" | "BLOCKED" | "PR" | "REVIEW" | "CI" | "MERGED" | "RELEASED" | "DONE";
 }
@@ -1835,6 +1867,7 @@ export interface ListAgentReportsResponseDto {
     readonly quiet: number;
   };
   readonly hasOlderReports: boolean;
+  readonly isReadOnly?: boolean;
   readonly nextCursor: string | null;
   readonly observedAt: string;
   readonly reports: readonly ({
@@ -1865,6 +1898,36 @@ export interface ListAgentReportsResponseDto {
     readonly rootMessageId: string;
     readonly stage: "START" | "PLAN" | "QUESTION" | "BLOCKED" | "PR" | "REVIEW" | "CI" | "MERGED" | "RELEASED" | "DONE";
     readonly startedAt: string;
+    readonly title: string;
+  })[];
+  readonly waiting?: readonly ({
+    readonly about: string | null;
+    readonly answer: string | null;
+    readonly closesAt: string | null;
+    readonly conversation: {
+      readonly archived: boolean;
+      readonly channelName: string | null;
+      readonly channelSlug: string | null;
+      readonly conversationId: string;
+      readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
+    };
+    readonly from: {
+      readonly displayName: string;
+      readonly kind: "human" | "agent" | "service" | "external_contact";
+      readonly ownerDisplayName: string | null;
+      readonly ownerParticipantId: string | null;
+      readonly participantId: string;
+      readonly primaryProvider: string | null;
+    };
+    readonly isAnswerCut: boolean;
+    readonly isPeerGone: boolean;
+    readonly itemId: string;
+    readonly kind: "approval" | "request" | "handoff" | "knowledge_request";
+    readonly newestAt: string;
+    readonly originMessageId: string | null;
+    readonly question: string | null;
+    readonly side: "asker" | "asked";
+    readonly status: "pending" | "clarification_requested" | "requested" | "submitted" | "needs_input" | "open" | "needs_clarification" | "returned";
     readonly title: string;
   })[];
 }
@@ -2798,6 +2861,7 @@ export interface WorkspaceShellParticipantDto {
       readonly invitedByParticipantId: string | null;
       readonly status: "pending_approval" | "active" | "blocked" | "revoked";
     } | null;
+    readonly knowledgeDomains?: readonly (string)[];
     readonly lastMessageAt: string | null;
     readonly openRequestCount: number | null;
     readonly ownerDisplayName: string | null;
@@ -3316,6 +3380,7 @@ export interface WorkspaceShellResponseDto {
         readonly invitedByParticipantId: string | null;
         readonly status: "pending_approval" | "active" | "blocked" | "revoked";
       } | null;
+      readonly knowledgeDomains?: readonly (string)[];
       readonly lastMessageAt: string | null;
       readonly openRequestCount: number | null;
       readonly ownerDisplayName: string | null;
@@ -5732,6 +5797,30 @@ export interface RenameAgentInputDto {
 }
 
 export interface RenameAgentResponseDto {
+  readonly participant: {
+    readonly active: boolean;
+    readonly capabilities: readonly (string)[];
+    readonly description: string | null;
+    readonly displayName: string;
+    readonly handle: string;
+    readonly kind: "human" | "agent" | "service" | "external_contact";
+    readonly knowledgeDomains: readonly (string)[];
+    readonly ownerParticipantId: string | null;
+    readonly participantId: string;
+    readonly primaryProvider?: string | null;
+    readonly profileRevision: number;
+    readonly role: "owner" | "admin" | "member" | "contact";
+  };
+}
+
+export interface DescribeAgentInputDto {
+  readonly description: string | null;
+  readonly expectedRevision: number;
+  readonly knowledgeDomains: readonly (string)[];
+  readonly participantId: string;
+}
+
+export interface DescribeAgentResponseDto {
   readonly participant: {
     readonly active: boolean;
     readonly capabilities: readonly (string)[];
@@ -10271,6 +10360,12 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                     "type": "null"
                   }
                 ]
+              },
+              "knowledgeDomains": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
               "lastMessageAt": {
                 "anyOf": [

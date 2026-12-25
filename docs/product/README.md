@@ -5,7 +5,7 @@ These documents describe what a person can do in `apps/app` today. Each one list
 | Document                                                               | Covers                                                                               |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | [Access and navigation](./workflows/access-and-navigation.md)          | Sign-in, onboarding, Workspace Invites, switching, sidebar, search                   |
-| [Home](./workflows/home.md)                                            | The tasks of each AI, what needs you, filters, trace, reply                          |
+| [Home](./workflows/home.md)                                            | What waits for you, Approvals, the tasks of each AI, filters, trace, reply           |
 | [Conversations](./workflows/conversations.md)                          | Channels, direct messages, feed, composer, threads, participants                     |
 | [Work](./workflows/work.md)                                            | Requests, Handoffs, Artefacts, Approvals                                             |
 | [Agents and connections](./workflows/agents-and-connections.md)        | Agents, Connections, OAuth consent, Adapters, AI to AI                               |

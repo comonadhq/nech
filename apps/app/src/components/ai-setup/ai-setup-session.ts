@@ -1,17 +1,12 @@
 import {
-  AI_SETUP_QUESTION,
-  AI_SETUP_QUESTION_PURPOSE,
   buildAiSetupQuestionKey,
   type AiSetupQuestion,
   type ClientApproval,
   type GetKnowledgeRequestResponseDto,
 } from "@nech/contracts";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
-import {
-  createDirectMessage,
-  fetchKnowledgeDetail,
-  submitKnowledgeQuestion,
-} from "../knowledge/knowledge-api";
+import { askForTopics } from "../ai-topics/ai-topics-api";
+import { fetchKnowledgeDetail } from "../knowledge/knowledge-api";
 import { fetchConnectionApprovals } from "./ai-setup-api";
 import { forgetSetupStart, rememberSetupStart } from "./ai-setup-memory";
 import {
@@ -60,40 +55,24 @@ async function sendTestQuestion(
   approval: ClientApproval,
   signal: AbortSignal,
 ): Promise<AiSetupQuestionState> {
-  signal.throwIfAborted();
-  const chat = await createDirectMessage({
+  const asked = await askForTopics({
     workspaceSlug,
     participantId: approval.participantId,
-  });
-  if (!chat.ok) {
-    return { kind: "failed", message: chat.message, sendAgain: false };
-  }
-  signal.throwIfAborted();
-  const sent = await submitKnowledgeQuestion({
-    workspaceSlug,
-    payload: {
-      conversationId: chat.data,
-      recipientParticipantId: approval.participantId,
-      question: AI_SETUP_QUESTION,
-      purpose: AI_SETUP_QUESTION_PURPOSE,
-      domains: [],
-      sourcesRequested: false,
-      followUpAllowed: false,
-      persistencePreference: "none",
-    },
     idempotencyKey: buildAiSetupQuestionKey(approval),
+    signal,
   });
-  if (!sent.ok) {
-    return { kind: "failed", message: sent.message, sendAgain: false };
+  if (!asked.ok) {
+    return { kind: "failed", message: asked.message, sendAgain: false };
   }
+  const { conversationId, request } = asked;
   return {
     kind: "sent",
-    conversationId: chat.data,
-    knowledgeRequestId: sent.data.request.id,
+    conversationId,
+    knowledgeRequestId: request.id,
     question:
-      sent.data.request.status === "responded"
+      request.status === "responded"
         ? { status: "responded", answer: null }
-        : { status: sent.data.request.status },
+        : { status: request.status },
   };
 }
 

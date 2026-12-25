@@ -3,6 +3,7 @@
 import {
   Alert,
   AlertDescription,
+  Badge,
   Button,
   Card,
   Dialog,
@@ -28,8 +29,18 @@ import {
   type ApprovalCardState,
 } from "../../lib/approvals-model";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
-import { useOptionalQueryClient } from "../providers";
-import { Choice, useWorkspaceEvent } from "../workspace-chrome";
+import { APPROVAL_WORDS, formatExpiry } from "../../lib/item-words";
+import { formatUtcDateTime } from "../../lib/shared";
+import { useKnownReports } from "../home/use-agent-reports";
+import { describeApprovalTalk } from "../../lib/approval-talk";
+import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
+import { useNow } from "../use-now";
+import {
+  Choice,
+  useWorkspaceChrome,
+  useWorkspaceEvent,
+} from "../workspace-chrome";
+import { nameParticipant } from "../../lib/participant-name";
 import { ApprovalCard } from "./approval-card";
 import {
   APPROVAL_TABS,
@@ -63,6 +74,18 @@ export function ApprovalsClient({
 }: ApprovalsClientProps) {
   const router = useRouter();
   const queryClient = useOptionalQueryClient();
+  const chrome = useWorkspaceChrome();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
+  const ownNowMs = useNow();
+  const participants =
+    chrome.status === "ready" ? chrome.sidebar.participants : [];
+  const nameOf = (participantId: string) =>
+    nameParticipant(participants, viewer, participantId);
+  const known = useKnownReports(queryClient, workspaceScope);
+  const nowMs = ownNowMs === null ? null : ownNowMs + known.clockOffsetMs;
+  const describeState = (row: ApprovalCardState) =>
+    describeApprovalTalk(row, viewer, nameOf, known.find(row.approvalId))
+      ?.state ?? null;
   const params = new URLSearchParams(query);
   const initialTabParam = params.get("tab");
   const initialTab: ApprovalQueueTab = isApprovalQueueTab(initialTabParam)
@@ -200,7 +223,10 @@ export function ApprovalsClient({
         <Choice
           label="Status"
           value={statusFilter ?? "any"}
-          options={["any", ...statuses]}
+          options={[
+            { id: "any", label: "Any" },
+            ...statuses.map((id) => ({ id, label: APPROVAL_WORDS[id].text })),
+          ]}
           onChange={(v) =>
             void setFilterState({ status: v === "any" ? null : v })
           }
@@ -239,15 +265,34 @@ export function ApprovalsClient({
               >
                 <Button
                   variant="secondary"
-                  className="h-auto max-w-full whitespace-normal break-words text-left"
+                  className="h-auto min-h-10 max-w-full whitespace-normal break-words text-left"
                   onClick={() =>
                     void setUiState({ approvalId: row.approvalId })
                   }
                 >
                   {row.action}
                 </Button>
-                <span>{row.status}</span>
-                <span>Expires {row.expiresAt}</span>
+                <span className="min-w-0 text-sm text-ink-secondary [overflow-wrap:anywhere]">
+                  From {nameOf(row.requesterParticipantId)}
+                </span>
+                <Badge tone={APPROVAL_WORDS[row.status].tone}>
+                  {APPROVAL_WORDS[row.status].text}
+                </Badge>
+                {row.status === "pending" ||
+                row.status === "clarification_requested" ? (
+                  <time
+                    dateTime={row.expiresAt}
+                    title={`${formatUtcDateTime(row.expiresAt)} UTC`}
+                    className="text-sm text-ink-secondary"
+                  >
+                    {formatExpiry(row.expiresAt, nowMs)}
+                  </time>
+                ) : null}
+                {describeState(row) === null ? null : (
+                  <p className="w-full text-sm text-ink-secondary [overflow-wrap:anywhere]">
+                    {describeState(row)}
+                  </p>
+                )}
               </Card>
             ))
           ) : (
@@ -287,6 +332,7 @@ export function ApprovalsClient({
               approvalId={approvalId}
               workspaceSlug={workspaceSlug}
               viewer={viewer}
+              place="page"
               onChange={() => router.refresh()}
             />
           ) : null}

@@ -5,6 +5,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport as Transport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { getInternalRlsClient } from "@nech/db/rls";
 import {
   createRlsDb,
   createPgCredentialLookupStore,
@@ -241,6 +242,13 @@ async function fixture(f: ConnectFixture, settings: Settings) {
   function reconnect() {
     observer?.onListen?.({ reconnect: true });
   }
+  async function advance(ms: number) {
+    const pool = getInternalRlsClient(db);
+    while (pool !== undefined && pool.stats.opening + pool.stats.waiting > 0)
+      await f.admin`select 1`;
+    f.clock.ms += ms;
+    jest.advanceTimersByTime(ms);
+  }
   async function closeFixture() {
     await manager.shutdown();
     await broker.shutdown();
@@ -267,6 +275,7 @@ async function fixture(f: ConnectFixture, settings: Settings) {
     burst,
     reconnect,
     hooks,
+    advance,
     closeFixture,
   };
 }
@@ -781,26 +790,22 @@ test("idle time starts again when a stream ends and tools alone never trigger he
             error: { code: -32002, message: "Resource not found" },
           });
         }
-        function advance(ms: number) {
-          f.clock.ms += ms;
-          jest.advanceTimersByTime(ms);
-        }
-        advance(90_000);
+        await f.advance(90_000);
         expect(f.hooks.checks).toBe(0);
         expect(f.manager.getStats().streams).toBe(1);
-        advance(810_000);
+        await f.advance(810_000);
         expect((await reader.read()).done).toBe(true);
-        advance(60_000);
+        await f.advance(60_000);
         expect(f.manager.getStats().sessions).toBe(1);
-        advance(540_000);
+        await f.advance(540_000);
         expect(f.manager.getStats().sessions).toBe(0);
         await missing(await f.post(id, rpc("ping"), machine.token));
         const owner = await f.open();
-        advance(600_000);
+        await f.advance(600_000);
         await missing(await f.post(owner, rpc("ping")));
         const stalled = await f.open();
         const unread = stream(await f.get(stalled));
-        advance(900_000);
+        await f.advance(900_000);
         expect(f.manager.getStats().streams).toBe(0);
         const next = stream(await f.get(stalled));
         await unread.cancel();
@@ -822,11 +827,9 @@ test("the absolute lifetime ends a session even with a credential valid for 400 
         const contact = await f.join();
         await f.admin`update private.credentials set expires_at=${new Date(f.clock.ms + 400 * 86400000)} where contact_id=${contact.id}`;
         await f.open(contact.token);
-        f.clock.ms += 86_399_999;
-        jest.advanceTimersByTime(86_399_999);
+        await f.advance(86_399_999);
         expect(f.manager.getStats().sessions).toBe(1);
-        f.clock.ms++;
-        jest.advanceTimersByTime(1);
+        await f.advance(1);
         expect(f.manager.getStats().sessions).toBe(0);
       },
       { idleMs: 90_000_000 },
@@ -945,10 +948,7 @@ test("[control:b18-mcp-teardown] closure ends the stream and gives concurrent re
       async (f) => {
         const contact = await f.join();
         await f.admin`update private.credentials set expires_at=${new Date(f.clock.ms + 60000)} where contact_id=${contact.id}`;
-        await endWhileReading(f, contact.token, async () => {
-          f.clock.ms += 60000;
-          jest.advanceTimersByTime(60000);
-        });
+        await endWhileReading(f, contact.token, () => f.advance(60000));
       },
       { keepAliveMs: 0 },
     );

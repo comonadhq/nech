@@ -56,6 +56,7 @@ import {
   getMcpPromptForPrincipal,
   listMcpPromptsForPrincipal,
 } from "./mcp-prompts";
+import { toolHintsFor } from "./mcp-tool-effect";
 import {
   holdsDoorScopes,
   isMcpProjectedMeta,
@@ -482,7 +483,11 @@ function registerNechMcpHandlers(
     return {
       tools: visibleDoors.map((door) => ({
         name: door.meta.mcp.name,
+        title: door.meta.mcp.title,
         description: door.meta.mcp.description,
+        annotations: toolHintsFor(door.meta.mcp.writes, {
+          isGuest: principal.kind === "external-contact",
+        }),
         inputSchema: {
           type: "object" as const,
           ...(door.meta.mcp.inputJsonSchema ??

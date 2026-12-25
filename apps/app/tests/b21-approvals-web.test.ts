@@ -12,6 +12,8 @@ import {
   parseConversationMessage,
   type WorkspaceShellView,
 } from "../src/lib/workspace-shell-model";
+import { describeApprovalText } from "../src/lib/approval-text";
+import { NOTHING_SHOWN } from "../src/lib/decision-guard";
 import * as model from "../src/lib/approvals-model";
 const approvalId = crypto.randomUUID();
 const dto = {
@@ -119,12 +121,29 @@ test("[control:b21-web-approval-model] only current visible approvals expose con
           renderToStaticMarkup(
             createElement(ApprovalContent, {
               view,
+              text:
+                view.kind === "loaded"
+                  ? describeApprovalText(view.card)
+                  : undefined,
               viewer,
-              note: "",
+              nameOf: (id) => id,
+              nowMs: 0,
+              workspaceSlug: "acme",
+              place: "page",
+              talk: null,
+              threadHref: null,
+              guard: NOTHING_SHOWN,
+              draft: model.createDecisionDraft(approvalId),
+              hasReadFailed: false,
+              isClosed: false,
+              isReadOnly: false,
+              requesterPlace: "here",
+              canAsk: true,
+              onOpenText: () => {},
               setNote: () => {},
-              notice: "",
-              busy: false,
-              submit: (d) => calls.push(source + d),
+              decide: (decision) => calls.push(source + decision),
+              sendAgain: () => {},
+              cancel: () => {},
               load: () => calls.push("get"),
             }),
           );
@@ -164,6 +183,43 @@ test("[control:b21-web-approval-model] only current visible approvals expose con
       }
   }
   expect(calls).toEqual([]);
+});
+test("[control:b05-removed-is-not-approved] an Approval with removed content shows no Approve button, and it can still be declined", () => {
+  const removed = "[redacted]";
+  const card = model.toApprovalCard(
+    { ...dto, status: "pending", reason: removed, consequences: removed },
+    1,
+  );
+  const html = renderToStaticMarkup(
+    createElement(ApprovalContent, {
+      view: { kind: "loaded", card },
+      text: describeApprovalText(card),
+      viewer: "reviewer",
+      nameOf: (id) => id,
+      nowMs: 0,
+      workspaceSlug: "acme",
+      place: "page",
+      talk: null,
+      threadHref: null,
+      guard: NOTHING_SHOWN,
+      draft: model.createDecisionDraft(approvalId),
+      hasReadFailed: false,
+      isClosed: false,
+      isReadOnly: false,
+      requesterPlace: "here",
+      canAsk: true,
+      onOpenText: () => {},
+      setNote: () => {},
+      decide: () => {},
+      sendAgain: () => {},
+      cancel: () => {},
+      load: () => {},
+    }),
+  );
+  expect(html).toContain("The content of this Approval was removed.");
+  expect(html).toContain('data-decision="decline"');
+  expect(html).not.toContain('data-decision="approve"');
+  expect(html).not.toContain("You approve exactly this");
 });
 test("[control:b21-web-decision-key] ambiguous retries retain every signature until settlement", () => {
   const a = { approvalId, decision: "approve", note: null } as const;

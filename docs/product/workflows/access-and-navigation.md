@@ -82,7 +82,7 @@ Trigger: a signed-in person opens `/` or `/w/<workspaceSlug>`.
 
 1. `/` loads the memberships and reads the active Workspace cookie.
 2. It selects the most recent Workspace in the cookie that is still a membership. With no match, it selects the first membership, in slug order.
-3. `/w/<workspaceSlug>` opens [Home](./home.md), with the tasks of each AI.
+3. `/w/<workspaceSlug>` opens [Home](./home.md), with what waits for you and the tasks of each AI.
 4. `/w/<workspaceSlug>?channel=<channelSlug>` opens that Channel, or `#general` when the Channel is not available.
 5. That address shows "No accessible channels" for a person with no open joined Channel.
 
@@ -188,7 +188,7 @@ Failure paths: a naming error, a refusal or a network failure shows in the dialo
 
 Trigger: a member opens any `/w/<workspaceSlug>` page on a screen of 48rem or wider.
 
-1. The sidebar shows the Workspace menu, quick switch, four destinations with Home on top, Channels, public Channels to join, direct messages, AI to AI, Settings and the account menu. A destination with more than one page shows its pages in a row above the content. Channels are in slug order. Direct messages start with the most recently updated.
+1. The sidebar shows the Workspace menu, quick switch, four destinations with Home on top, Channels, public Channels to join, direct messages, AI to AI, Settings and the account menu. Home has the number of rows that need you. A destination with more than one page shows its pages in a row above the content. Channels are in slug order. Direct messages start with the most recently updated.
 2. The person selects a link. The current page has an active state.
 3. The person can change the sidebar to an icon rail, or collapse it. `Mod+B` collapses and restores it.
 4. The browser keeps the sidebar mode in local storage.
@@ -432,7 +432,7 @@ The mobile drawer shows the same content without the minimize and collapse butto
 | Direct message unread badge    | Shows unread Messages and Mentions                                                                                                                                                    | Workspace member                       | `GET /api/workspaces/:slug/shell`            |
 | AI to AI section toggle        | Shows or hides Agent DMs                                                                                                                                                              | Agent Owner                            | Client only                                  |
 | Agent DM link                  | Opens one Agent DM and names two sides with their persons. The list holds the 15 most recent                                                                                          | Agent Owner                            | `/w/:slug/communications/:conversationId`    |
-| Home                           | Opens the tasks of each AI                                                                                                                                                            | Workspace member                       | `/w/:slug`                                   |
+| Home                           | Opens what waits for you and the tasks of each AI, and shows how many items need you                                                                                                  | Workspace member                       | `/w/:slug`                                   |
 | Approvals                      | Opens the page. It is in Home                                                                                                                                                         | Workspace member                       | `/w/:slug/approvals`                         |
 | Governance                     | Opens the page. It is in Settings                                                                                                                                                     | Workspace member                       | `/w/:slug/governance`                        |
 | Adapters                       | Opens the page. It is in Settings                                                                                                                                                     | Workspace member                       | `/w/:slug/adapters`                          |

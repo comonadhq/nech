@@ -68,6 +68,11 @@ describe("GET /v1/reports", () => {
       await admin`insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
         values (${id}, ${ws}, ${general}, ${ai}, ${index + 1}, ${id}, ${"0".repeat(64)}, ${admin.json([{ type: "text", text }])})`;
     }
+    await admin`insert into public.approvals
+      (workspace_id, conversation_id, requester_participant_id, required_approver_participant_id, action, parameters, parameters_sha256,
+       reason, consequences, status, expires_at, create_idempotency_key, create_payload_hash, created_at)
+      values (${ws}, ${general}, ${ai}, ${alice}, 'deploy.production', '{}'::jsonb, ${"0".repeat(64)}, 'Reason', 'Consequences', 'pending',
+        now() + interval '1 hour', 'b05', ${"0".repeat(64)}, now() - interval '5 minutes')`;
   }, 60_000);
 
   afterAll(async () => {
@@ -120,8 +125,38 @@ describe("GET /v1/reports", () => {
   });
 
   test("[control:b02-door-input] an unknown stage, a changed cursor and an unknown key each give 400", async () => {
-    for (const query of ["?stage=SHIPPED", "?cursor=abc", "?group=quiet"])
+    for (const query of [
+      "?stage=SHIPPED",
+      "?cursor=abc",
+      "?group=quiet",
+      "?includeWaiting=yes",
+    ])
       expect((await get(query)).status).toBe(400);
+  });
+
+  test("[control:b05-door-waiting] the items that wait for the person come only on request, and they are in the count and on one page", async () => {
+    const plain = await page("");
+    expect(plain).not.toHaveProperty("waiting");
+    expect(plain.counts.needs_you).toBe(1);
+    const joined: string[] = [];
+    let cursor: string | null = "";
+    while (cursor !== null) {
+      const next = await page(
+        `?includeWaiting=true&limit=1${cursor === "" ? "" : `&cursor=${encodeURIComponent(cursor)}`}`,
+      );
+      expect(next.counts.needs_you).toBe(2);
+      joined.push(
+        ...next.reports.map(({ title }) => title),
+        ...(next.waiting ?? []).map(({ title }) => title),
+      );
+      cursor = next.nextCursor;
+    }
+    expect(joined).toEqual([
+      "Which index?",
+      "deploy.production",
+      "New index",
+      "Old index",
+    ]);
   });
 
   test("[control:b02-door-people-only] the token of an AI cannot read the Home of its person", async () => {
