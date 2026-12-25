@@ -328,7 +328,7 @@ test(
           error: {
             code: "STORAGE_UNAVAILABLE",
             message:
-              "The API works on a fixed number of files at the same time. Try again in some seconds.",
+              "The API works on a fixed number of files at the same time. Nothing was saved. Try again in some seconds.",
           },
         });
       } finally {
