@@ -3,6 +3,8 @@
 import * as React from "react";
 import { READY_AFTER_MS } from "../../lib/decision-guard";
 
+const LATE_CLICK_REACH_PX = 24;
+
 export interface HomeFocus {
   readonly listRef: React.RefObject<HTMLDivElement | null>;
   readonly headingRef: React.RefObject<HTMLHeadingElement | null>;
@@ -11,19 +13,31 @@ export interface HomeFocus {
   readonly readNextRow: () => void;
 }
 
-function keepFocusInPlace(event: Event): void {
-  event.preventDefault();
+type PressPlace = Pick<MouseEvent, "clientX" | "clientY">;
+
+function isSamePlace(one: PressPlace | null, other: PressPlace): boolean {
+  return (
+    one !== null &&
+    Math.hypot(one.clientX - other.clientX, one.clientY - other.clientY) <=
+      LATE_CLICK_REACH_PX
+  );
 }
 
-function ignoreLabelClick(event: Event): void {
-  if (!(event.target instanceof Element)) return;
-  if (event.target.closest("label") === null) return;
-  event.preventDefault();
-  event.stopPropagation();
-}
-
-function focusThroughLateClicks(target: HTMLElement): () => void {
+function focusThroughLateClicks(
+  target: HTMLElement,
+  decidedAt: PressPlace | null,
+): () => void {
   const pane = target.closest("article");
+  const keepFocusInPlace = (event: MouseEvent) => {
+    if (isSamePlace(decidedAt, event)) event.preventDefault();
+  };
+  const ignoreLabelClick = (event: MouseEvent) => {
+    if (!(event.target instanceof Element)) return;
+    if (event.target.closest("label") === null) return;
+    if (!isSamePlace(decidedAt, event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
   const takeBack = ({ relatedTarget }: FocusEvent) => {
     if (relatedTarget !== null) return;
     requestAnimationFrame(() => {
@@ -45,6 +59,18 @@ function focusThroughLateClicks(target: HTMLElement): () => void {
   return stop;
 }
 
+function useLastPress(): React.RefObject<PressPlace | null> {
+  const lastPress = React.useRef<PressPlace | null>(null);
+  React.useEffect(() => {
+    const remember = ({ clientX, clientY }: PointerEvent) => {
+      lastPress.current = { clientX, clientY };
+    };
+    window.addEventListener("pointerdown", remember, true);
+    return () => window.removeEventListener("pointerdown", remember, true);
+  }, []);
+  return lastPress;
+}
+
 export function useHomeFocus({
   openId,
   activeId,
@@ -58,6 +84,7 @@ export function useHomeFocus({
   const keepsFocus = React.useRef(false);
   const shouldReadNext = React.useRef(false);
   const lastOpenId = React.useRef(openId);
+  const lastPress = useLastPress();
 
   React.useEffect(() => {
     const closedId = lastOpenId.current;
@@ -84,8 +111,10 @@ export function useHomeFocus({
       title === null || title.offsetParent === null
         ? summaryRef.current
         : title;
-    return target === null ? undefined : focusThroughLateClicks(target);
-  }, [activeId]);
+    return target === null
+      ? undefined
+      : focusThroughLateClicks(target, lastPress.current);
+  }, [activeId, lastPress]);
 
   return {
     listRef,
