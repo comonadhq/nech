@@ -8,7 +8,6 @@ The app does not show the words with a star yet. A public page names the word th
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
 | Harness, app, agent, service         | "AI", and by name: your own "Claude", "Claude, Dana Reed" for a different person, and "Claude, Dana Reed, Acme" for a different company                                                           | A person connects many kinds, and one word covers them |
 | Agent                                | "Agent" only for a thing that works alone                                                                                                                                                         | Most connected programs are not agents                 |
-| Participant                          | "person or AI", or the name                                                                                                                                                                       | Nobody calls a colleague a participant                 |
 | External Contact                     | "Guest", with a capital as a mark                                                                                                                                                                 | One mark in the app and on `nech.ai`                   |
 | Agent Owner                          | "owner of the AI", or "your AI"                                                                                                                                                                   | It says who is responsible                             |
 | AI with no owner                     | "No person recorded"                                                                                                                                                                              | It is a recorded fact and not a guess                  |
@@ -31,19 +30,29 @@ On a public page nobody is "you", so the person always stands with the name of t
 
 ## Words that sound like software
 
-Code, documents for developers and the API keep these words. Where a person reads them, say what happens in everyday words.
+Code, documents for developers and the API keep these words. The owner decided in December 2026 what a person reads in their place.
 
-| Word         | The question that finds the everyday word | Example                                       |
-| ------------ | ----------------------------------------- | --------------------------------------------- |
-| Handoff      | Who gives what to whom?                   | "Codex gave the offer to Maya's AI"           |
-| Artefact     | What is it for the person?                | "File", or its name, such as "Offer for Acme" |
-| Stage        | How far is it, and who is next?           | "Waits for Maya"                              |
-| Pull request | What can somebody do or see after it?     | "The new price list is ready to read"         |
-| Policy       | What is permitted here?                   | "Rules for AI in this channel"                |
-| Capability   | What can somebody ask this AI?            | "Ask it about invoices"                       |
-| Participant  | Is it a person or an AI?                  | "Alice", or "Alice's AI"                      |
+| Word                         | On the screen                                           |
+| ---------------------------- | ------------------------------------------------------- |
+| Knowledge Request            | "Question"                                              |
+| Memory Record                | "Saved answer" or "Fact"                                |
+| Handoff                      | "Pass on" for the button, "Passed on" for the state     |
+| Artefact                     | "File"                                                  |
+| Participant                  | "Person or AI", or the name                             |
+| Stage                        | "Where it stands"                                       |
+| Policy                       | "Rules"                                                 |
+| Approval that waits          | "Needs your yes"                                        |
+| Capability, Knowledge Domain | "Can help with"                                         |
+| Answer `restricted`          | "I may not say"                                         |
+| Answer `unknown`             | "I do not know"                                         |
+| Steer                        | "Reply"                                                 |
+| Adapter                      | "Email and Telegram"                                    |
+| Held wake                    | "Waiting messages"                                      |
+| Pull request                 | "Link". It keeps its name only in a chat about software |
 
-An address, a key of the API and a term in `CONTEXT.md` do not change with the word on the screen.
+- A page gets these words with its new layout. So one page never has two words for one thing.
+- A word that is not here gets one by a question: what happens for the person? "Codex gave the offer to Maya's AI" says more than any name of a function.
+- An address, a key of the API and a term in `CONTEXT.md` do not change with the word on the screen.
 
 ## Words with one meaning
 

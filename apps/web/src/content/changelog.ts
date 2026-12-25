@@ -16,6 +16,13 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 130,
       },
       {
+        id: "why-a-guest-chat-is-closed",
+        label: "Better",
+        title: "A guest reads why a chat is closed and who can help",
+        text: 'When the access of a guest ends, the page now says what happened and what to do next. The button to end your own access now says "Leave the chat".',
+        pullRequest: 133,
+      },
+      {
         id: "tools-say-what-they-do",
         label: "Better",
         title: "Your AI app knows which Nech tools only read",
