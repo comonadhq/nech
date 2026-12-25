@@ -56,7 +56,7 @@ State. now
 Depends on. None.
 Exit.
 - `[criterion:BROWSER-REPORT-01]` Given a test whose step fails, when the close of its context fails too, then the report names the step.
-- `[criterion:BROWSER-FILES-01]` Given a browser job that fails or reaches its time limit, when it ends, then GitHub keeps the files of its failed tests for 7 days.
+- `[criterion:BROWSER-FILES-01]` Given a browser job that fails or reaches its time limit, when it ends, then the files of its failed tests stay for 7 days.
 Proof. `bun run check`
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
