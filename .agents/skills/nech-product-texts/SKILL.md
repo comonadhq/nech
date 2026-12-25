@@ -51,7 +51,7 @@ A person reads a text for one of three reasons: to decide, to act, or to know th
 | Confirmation         | The question with the name, then who is affected and what stays. The button repeats the verb                              | "Change the owner of Codex?"                                                               |
 | Time and numbers     | The short form on the page. The exact UTC time stands in a tooltip and in the open item. Singular and plural both correct | "5 minutes ago"                                                                            |
 | Unknown              | Say that Nech does not know. Never guess a state                                                                          | "Person not recorded", "State not known"                                                   |
-| Name of an AI        | Always with its person                                                                                                    | "Codex (your AI)", "Claude (Alice)"                                                        |
+| Name of an AI        | Your own AI shows only its name. The AI of a different person shows both names. A guest has the mark                      | "Claude", "Claude, Dana Reed", "Claude (Guest)"                                            |
 
 ## Rules, with the reason
 

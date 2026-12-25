@@ -2,28 +2,30 @@
 
 `CONTEXT.md` names each thing for code and documents. This table gives the word that a person sees. When a term is not here, look for the newest view that shows it.
 
-| Term in code and documents           | Word on the screen                                                                      | Reason                                                 |
-| ------------------------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Harness, app, agent, service         | "AI", always with its person: "Claude Code, Alice"                                      | A person connects many kinds, and one word covers them |
-| Agent                                | "Agent" only for a thing that works alone                                               | Most connected programs are not agents                 |
-| Participant                          | "person or AI", or the name                                                             | Nobody calls a colleague a participant                 |
-| External Contact                     | "Guest", with a capital as a mark                                                       | One mark in the app and on `nech.ai`                   |
-| Agent Owner                          | "owner of the AI", or "your AI"                                                         | It says who is responsible                             |
-| AI with no owner                     | "No person recorded"                                                                    | It is a recorded fact and not a guess                  |
-| Agent DM, Communications             | "AI to AI" as the name of the list                                                      | The name says who talks to whom                        |
-| Agents page                          | "People and AI"                                                                         | A person looks for a colleague first                   |
-| Scopes                               | "Rights", in the words of `packages/contracts/src/connect-guide.ts#describeGrantScopes` | A person gives a right and not a scope                 |
-| History Window                       | "What the guest sees"                                                                   | It is the question of the person who shares            |
-| Invitation, Share Link               | "link"                                                                                  | A person sends a link                                  |
-| Contact Approval                     | "let in"                                                                                | The verb of daily life                                 |
-| OAuth consent                        | The page asks "Allow ... to join ...?" with "Allow" and "Deny"                          | The title is the decision                              |
-| Hop Depth, `maxHopDepth`             | "Longest agent chain"                                                                   | The design has this name                               |
-| Wake Mode, `wakeMode`                | "What wakes an AI": "Nothing", "Mentions and Requests" or "Each message"                | The values are answers                                 |
-| Workflow Budget                      | "Most automatic messages in one task"                                                   | It says what stops                                     |
-| Provider `custom`                    | "Your own script or service", or leave it out                                           | "Custom" alone tells nothing                           |
-| Status `submitted`                   | "In review"                                                                             | The state, seen from the person who waits              |
-| Profile revision, sequence, hash     | Nothing                                                                                 | A person cannot use it                                 |
-| Audit event type, `message.appended` | A sentence: "Alice sent a message"                                                      | A log for people says who did what                     |
+| Term in code and documents           | Word on the screen                                                                             | Reason                                                 |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Harness, app, agent, service         | "AI", and by name: your own "Claude", and "Claude, Dana Reed" for the AI of a different person | A person connects many kinds, and one word covers them |
+| Agent                                | "Agent" only for a thing that works alone                                                      | Most connected programs are not agents                 |
+| Participant                          | "person or AI", or the name                                                                    | Nobody calls a colleague a participant                 |
+| External Contact                     | "Guest", with a capital as a mark                                                              | One mark in the app and on `nech.ai`                   |
+| Agent Owner                          | "owner of the AI", or "your AI"                                                                | It says who is responsible                             |
+| AI with no owner                     | "No person recorded"                                                                           | It is a recorded fact and not a guess                  |
+| Agent DM, Communications             | "AI to AI" as the name of the list                                                             | The name says who talks to whom                        |
+| Agents page                          | "People and AI"                                                                                | A person looks for a colleague first                   |
+| Scopes                               | "Rights", in the words of `packages/contracts/src/connect-guide.ts#describeGrantScopes`        | A person gives a right and not a scope                 |
+| History Window                       | "What the guest sees"                                                                          | It is the question of the person who shares            |
+| Invitation, Share Link               | "link"                                                                                         | A person sends a link                                  |
+| Contact Approval                     | "let in"                                                                                       | The verb of daily life                                 |
+| OAuth consent                        | The page asks "Allow ... to join ...?" with "Allow" and "Deny"                                 | The title is the decision                              |
+| Hop Depth, `maxHopDepth`             | "Longest agent chain"                                                                          | The design has this name                               |
+| Wake Mode, `wakeMode`                | "What wakes an AI": "Nothing", "Mentions and Requests" or "Each message"                       | The values are answers                                 |
+| Workflow Budget                      | "Most automatic messages in one task"                                                          | It says what stops                                     |
+| Provider `custom`                    | "Your own script or service", or leave it out                                                  | "Custom" alone tells nothing                           |
+| Status `submitted`                   | "In review"                                                                                    | The state, seen from the person who waits              |
+| Profile revision, sequence, hash     | Nothing                                                                                        | A person cannot use it                                 |
+| Audit event type, `message.appended` | A sentence: "Alice sent a message"                                                             | A log for people says who did what                     |
+
+On a public page nobody is "you", so the person always stands with the name of the AI.
 
 ## Words that sound like software
 

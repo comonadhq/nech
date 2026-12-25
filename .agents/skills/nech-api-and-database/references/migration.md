@@ -8,8 +8,9 @@ Write the SQL by hand (ADR 0002 D2). `drizzle-kit` and `supabase db diff` do not
 
 1. Look at the open pull requests and at the project channel first. A different branch can hold the next number.
 2. The number is the day after the newest migration, with `000100`. It can be in the future, because the files apply in the order of their names. Use `000200` for a second step.
-3. The schema file in `packages/supabase/supabase/schemas/` has the next free letter after `99`.
-4. Both files have the same bytes. Copy the file. Never edit an earlier migration or schema file.
+3. The numbers follow the order of the merges. The release refuses a migration with an older number than the newest one on the server. When a different migration merges first, give yours a new number before the merge.
+4. The schema file in `packages/supabase/supabase/schemas/` has the next free letter after `99`.
+5. Both files have the same bytes. Copy the file. Never edit an earlier migration or schema file.
 
 ## Form
 
@@ -55,6 +56,7 @@ A `create or replace` with the same parameters keeps its owner and grants.
 - **A check on a full table.** Add it as `not valid`, and validate it in a second migration. One step holds the lock for the full scan.
 - **Rows that already break the new rule.** The second migration then stops the release, and the first one already refuses each change of such a row. Look for them at the start of the first migration, and stop there with a clear text. Then nothing is half done.
 - **Test the old state too.** A database test starts with a row from before the rule. Then it tests an insert and an update, at the limit and one above it.
+- **Rows that a test leaves behind.** A database test ends each open Request that it makes. The files share one database, so an open row makes the sweep of the worker or the pgTAP suite red in a different file.
 - **A helper needs its own grant.** A writer role that calls `private.is_workspace_admin` or a similar function needs `grant execute` on it.
 - **The words of a grant.** The drift check reads `grant select on table public.x to role;`. Other forms look like no grant.
 - **The order of locks** is credential, connection or contact, participants, conversation, channel, members, messages, dependent rows, and then the outbox (ADR 0005 D1). Prove a new write with two sessions.

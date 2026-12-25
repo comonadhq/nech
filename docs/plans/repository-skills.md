@@ -29,6 +29,7 @@ Done when. Each of ten fresh agents loads the right skill for its small job. Fou
 - In. Four skills, for the app, the texts, the public pages, and the API with the database.
 - In. One document with the steps from a branch to a pull request, which each skill shares.
 - In. One table in `AGENTS.md`, a test against decay, and a tool that takes pictures of a view with no database.
+- In. The space system that the owner chose, with its numbers and reasons, and with no drawing.
 - Out. The weak texts of the app. The skill names them, and the pages change with the new space system.
 - Out. Each page, door and migration of the product.
 
@@ -96,7 +97,8 @@ Proof. `bun run check`
 
 - On Windows, git writes the link as a normal file when the setting for links is off. The test then fails and says how to repair it.
 - A skill can be wrong although each name in it exists. The person who changes a rule of the product changes the skill in the same pull request.
-- The space system of the app comes later. Until then, the skill for the app has only the rules that stay true.
+- The parts of `@nech/ui` do not have all sizes of the space system yet. The skill says that a person changes the part and not the view.
+- The owner did not confirm the everyday words yet. The skill gives the questions that find them.
 
 ## Gates
 

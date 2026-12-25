@@ -36,6 +36,10 @@
       "obligation": "SKILL-NAMES-01"
     },
     {
+      "path": ".agents/skills/nech-app-ui/references/space.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
       "path": ".agents/skills/nech-marketing-pages/SKILL.md",
       "obligation": "SKILL-NAMES-01"
     },

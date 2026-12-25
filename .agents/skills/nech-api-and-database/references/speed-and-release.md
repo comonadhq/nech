@@ -2,7 +2,7 @@
 
 ## Find the time before you change a query
 
-In production, one trip from the API to the database takes approximately 7 milliseconds. A page with 40 trips waits 280 milliseconds, although each query is fast. So count two things:
+One trip from the API to the database takes 3 to 7 ms in production, so measure it again. A page with 40 trips waits 120 ms or more, although each query is fast. So count two things:
 
 1. **Trips.** Count the statements of one call. Join two reads into one statement when the second one needs the first. Inside a transaction, send one statement after the other (ADR 0057 D4). Two calls of the web app can start together.
 2. **Time in the database.** Use `explain (analyze, buffers)` as the role of the caller, with its claims. As `postgres` no policy runs, so the slow part does not show.
