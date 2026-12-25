@@ -318,6 +318,42 @@ test("[control:b06-e2e-lost-answer] after a lost answer the text stays, and a se
   expect(stored?.n).toBe(1);
 });
 
+test("[control:b06-e2e-news-elsewhere] when the answer is lost after the person left the page, the news leads back to the task", async ({
+  page,
+  board,
+}) => {
+  const { text } = await seedWork(board);
+  await board.alice.login(page);
+  await openWork(page, board, `?requestId=${text}`);
+  await page.getByLabel("Your result").fill("60 words for the wall");
+  let release = () => {};
+  const isReleased = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(`**/requests/${text}`, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await isReleased;
+    await route.abort();
+  });
+  await press(paneButton(page, "Send result"));
+  await expect(page.getByTestId("work-readiness")).toHaveText(
+    "This is on its way.",
+  );
+  await page.getByRole("link", { name: "People and AI" }).first().click();
+  await page.waitForURL(/agents/);
+  release();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await page.waitForURL(
+    (url) =>
+      url.pathname.endsWith("/work") &&
+      url.searchParams.get("requestId") === text,
+  );
+  await expect(pane(page)).toContainText("The result is unknown.");
+  await expect(page.getByLabel("Your result")).toHaveValue(
+    "60 words for the wall",
+  );
+});
+
 test("[control:b06-e2e-double-click] a double click on a row opens it and presses no button, also on a phone", async ({
   page,
   board,

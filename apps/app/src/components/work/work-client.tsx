@@ -272,7 +272,7 @@ export function WorkClient({
                   ...notDecided,
                   workspaceId,
                   itemId: openItem.itemId,
-                  href: address.hrefOf(openItem),
+                  href: `/w/${view.workspace.slug}/work${address.hrefOf(openItem)}`,
                 })
               }
               onChanged={async () => {
