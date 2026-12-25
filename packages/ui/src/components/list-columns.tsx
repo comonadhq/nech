@@ -41,7 +41,7 @@ function ColumnTracks({
           className={cn(
             "hidden min-w-0 shrink-0",
             column.isPlot === true
-              ? "relative items-stretch self-stretch"
+              ? "pointer-events-none relative items-stretch self-stretch"
               : "items-center gap-1.5 pr-3",
             SHOWN_FROM[column.from],
             className,
@@ -71,7 +71,7 @@ export function ListCells<const Columns extends readonly ListColumn[]>({
       columns={columns}
       className={cn(
         DETAIL_TEXT,
-        "text-ink-secondary [&_:is(a,button)]:relative [&_:is(a,button)]:z-10",
+        "text-ink-secondary [&_:is(a,button)]:pointer-events-auto [&_:is(a,button)]:relative [&_:is(a,button)]:z-10",
       )}
       content={({ id }) => contents.get(id)}
     />

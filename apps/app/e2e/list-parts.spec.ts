@@ -409,6 +409,82 @@ test.describe("list parts of @nech/ui", () => {
       .click({ trial: true });
   });
 
+  test("[control:list-parts-plot-press] a press on the time band opens the row", async ({
+    page,
+  }) => {
+    await page.setViewportSize(DESKTOP);
+    await page.setContent(partsPage("withPlot", false));
+    const rows = await page
+      .locator('li [data-list-column="band"]')
+      .evaluateAll((bands) =>
+        bands.map((band) => {
+          const { left, top, width, height } = band.getBoundingClientRect();
+          const hit = document.elementFromPoint(
+            left + width / 2,
+            top + height / 2,
+          );
+          return {
+            row: band.closest("li")?.querySelector("[data-list-row]")
+              ?.textContent,
+            opens: hit?.closest("[data-list-row]")?.textContent,
+          };
+        }),
+      );
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows).toEqual(rows.map(({ row }) => ({ row, opens: row })));
+  });
+
+  test("[control:list-parts-aside] a long name at the end of a title leaves half of the place to the title", async ({
+    page,
+  }) => {
+    for (const [width, isPaneOpen] of [
+      [1_440, false],
+      [1_440, true],
+      [1_100, false],
+      [800, false],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.setContent(partsPage("desktop", isPaneOpen));
+      const asides = await page
+        .locator('[data-slot="row-aside"]')
+        .evaluateAll((texts) =>
+          texts.map((text) => {
+            const row = text.closest("li");
+            const link = row?.querySelector("[data-list-row]");
+            const next = row?.querySelector('[data-list-column="turn"]');
+            const box = text.getBoundingClientRect();
+            return {
+              text: text.textContent,
+              isCut: text.scrollWidth > text.clientWidth,
+              isTitleAsWide:
+                link !== undefined &&
+                link !== null &&
+                (link.scrollWidth <= link.clientWidth ||
+                  link.clientWidth >= box.width - 10),
+              isInItsColumn:
+                next !== undefined &&
+                next !== null &&
+                box.right <= next.getBoundingClientRect().left,
+            };
+          }),
+        );
+      const good = { isTitleAsWide: true, isInItsColumn: true };
+      expect({ width, isPaneOpen, asides }).toEqual({
+        width,
+        isPaneOpen,
+        asides: [
+          { text: "ends in 40 min", isCut: false, ...good },
+          { text: "no change for 47 h", isCut: false, ...good },
+          {
+            text: "Claude, Maximiliane Oberhauser-Lindqvist, Harbour Cabinets and Sons",
+            isCut: true,
+            ...good,
+          },
+        ],
+      });
+    }
+  });
+
   test("[control:list-parts-notice-place] a notice moves nothing, and it covers no button and no end of a text", async ({
     page,
   }) => {
@@ -448,6 +524,36 @@ test.describe("list parts of @nech/ui", () => {
     const text = await boxOf(end);
     const notice = await boxOf(page.locator('[data-slot="notice-line"]'));
     expect(text.y + text.height).toBeLessThanOrEqual(notice.y);
+  });
+
+  test("[control:list-parts-notice-text] a phone shows a notice of two lines in full, above the end of the list and of an open item", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 400 });
+    for (const [isPaneOpen, scroller, last] of [
+      [false, SCROLLER, `${SCROLLER} li`],
+      [
+        true,
+        '[data-slot="side-pane-body"]',
+        '[data-slot="side-pane-body"] [data-slot="who-asked-whom"]',
+      ],
+    ] as const) {
+      await page.setContent(partsPage("phoneNotice", isPaneOpen));
+      const isCut = await page
+        .getByRole("status")
+        .evaluate(
+          (status) =>
+            status.scrollWidth > status.clientWidth ||
+            status.scrollHeight > status.clientHeight,
+        );
+      await page
+        .locator(scroller)
+        .evaluate((box) => box.scrollTo(0, box.scrollHeight));
+      const end = await boxOf(page.locator(last).last());
+      const notice = await boxOf(page.locator('[data-slot="notice-line"]'));
+      expect({ isPaneOpen, isCut }).toEqual({ isPaneOpen, isCut: false });
+      expect(end.y + end.height).toBeLessThanOrEqual(notice.y);
+    }
   });
 
   test("[control:list-parts-whole-answer] a list cuts the question and the quiet line first, and never the answer or a name", async ({

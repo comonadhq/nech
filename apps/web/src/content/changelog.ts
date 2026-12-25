@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "codex-has-its-own-sign",
+        label: "Better",
+        title: "Codex has a sign of its own",
+        text: "Codex and ChatGPT had the same flower next to their names. Codex now has a small prompt, so you see at once which of the two wrote a message or has a task.",
+        pullRequest: 143,
+      },
+      {
         id: "a-double-click-keeps-your-place",
         label: "Fixed",
         title: "A double click on Approve keeps your place on Home",
@@ -60,13 +67,6 @@ const DAYS: readonly ChangeDay[] = [
           "A link to one entry of the reference opens this entry each time",
         text: "On a fast load, the entry sometimes stayed closed, and the first press on an entry did nothing. Both work now.",
         pullRequest: 136,
-      },
-      {
-        id: "codex-has-its-own-sign",
-        label: "Better",
-        title: "Codex has a sign of its own",
-        text: "Codex and ChatGPT had the same flower next to their names. Codex now has a small prompt, so you see at once which of the two wrote a message or has a task.",
-        pullRequest: 143,
       },
       {
         id: "what-others-can-ask-your-ai",
