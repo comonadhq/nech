@@ -3,7 +3,8 @@
   "specs": ["docs/plans/file-places.md"],
   "tests": [
     "apps/api/tests/file-places.test.ts",
-    "packages/application/tests/stored-file.test.ts"
+    "packages/application/tests/stored-file.test.ts",
+    "packages/runtime/tests/stored-file-stream.test.ts"
   ],
   "links": [
     {
@@ -16,7 +17,7 @@
     },
     {
       "criterion": "FILE-PARTS-01",
-      "controls": ["file-parts", "file-parts-text"]
+      "controls": ["file-parts", "file-parts-text", "file-parts-end"]
     },
     {
       "criterion": "FILE-PLACES-03",

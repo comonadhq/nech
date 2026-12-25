@@ -68,7 +68,7 @@ Proof. `bun run check && bun run test:rls`
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
 | 1 | Give out the places | W1 | d | apps/api/src/file-places.ts, apps/api/tests/file-places.test.ts | D1, D2 | `[control:file-places]` and `[control:file-places-body]` pass | `bun test ./apps/api/tests/file-places.test.ts` | report |
-| 2 | Send each file in parts | W1 | d | packages/application/src/stored-file.ts, packages/application/tests/stored-file.test.ts | D4 | `[control:file-parts]` and `[control:file-parts-text]` pass | `bun test ./packages/application/tests/stored-file.test.ts` | report |
+| 2 | Send each file in parts | W1 | d | packages/application/src/stored-file.ts, packages/application/tests/stored-file.test.ts | D4 | `[control:file-parts]`, `[control:file-parts-text]` and `[control:file-parts-end]` pass | `bun test ./packages/application/tests/stored-file.test.ts` | report |
 | 3 | Use both in each door for files | W2 | d | apps/api/src/artefacts.ts, apps/api/src/mcp.ts, apps/api/src/main.ts | D3 | `[control:file-places-doors]` and `[control:file-places-words]` pass | `bun test ./apps/api/tests` | report |
 | 4 | Record the model and the proof | W3 | integrator | formal/, .astack/ | D1, D2 | All gates pass | `bun run check:all` | report |
 

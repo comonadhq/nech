@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "file-places",
-  "base": "fe24d3ad8665826e9b786c41c970cbfde8f87ade",
+  "base": "9f926cd7ac44aa1e9fbba5d6c43fce43e820609c",
   "scope": [
     {
-      "path": ".astack/archive/files-keep-and-clean.json",
+      "path": ".astack/archive/server-timing.json",
       "obligation": "FILE-PLACES-03"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "FILE-PLACES-03"
     },
     {
-      "path": ".astack/proof/files-keep-and-clean.json",
+      "path": ".astack/proof/server-timing.json",
       "obligation": "FILE-PLACES-03"
     },
     {
@@ -42,6 +42,10 @@
     {
       "path": "apps/app/src/lib/api-client.ts",
       "obligation": "FILE-PARTS-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "FILE-PLACES-03"
     },
     {
       "path": "docs/plans/file-places.md",
@@ -73,6 +77,14 @@
     },
     {
       "path": "packages/db/tests/b17-linked-scope.test.ts",
+      "obligation": "FILE-PARTS-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "FILE-PARTS-01"
+    },
+    {
+      "path": "packages/runtime/tests/stored-file-stream.test.ts",
       "obligation": "FILE-PARTS-01"
     },
     {
