@@ -140,6 +140,10 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
       "path": "apps/web/src/content/page-dates.generated.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
