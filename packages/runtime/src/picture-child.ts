@@ -22,11 +22,16 @@ async function makePicture(
 ): Promise<Uint8Array | null> {
   await Bun.write("/proc/self/oom_score_adj", "1000").catch(() => undefined);
   const first = await shrink(await Bun.stdin.bytes(), longestSide, maxPoints);
+  const { width, height } = await new Bun.Image(first).metadata();
   for (const share of [1, ...SMALLER]) {
     const drawn =
       share === 1
         ? first
-        : await shrink(first, Math.round(longestSide * share), maxPoints);
+        : await shrink(
+            first,
+            Math.max(1, Math.round(Math.max(width, height) * share)),
+            maxPoints,
+          );
     for (const quality of QUALITIES) {
       const picture = await new Bun.Image(drawn).webp({ quality }).bytes();
       if (picture.length <= maxBytes) return picture;
