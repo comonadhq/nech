@@ -182,7 +182,10 @@ export function ApprovalDecision({
             <CompactButton
               variant="secondary"
               data-decision="show-rest"
-              onClick={onShowRest}
+              onClick={() => {
+                onShowRest();
+                press.readinessRef.current?.focus({ preventScroll: true });
+              }}
             >
               Show the rest
             </CompactButton>

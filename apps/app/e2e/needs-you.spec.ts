@@ -770,6 +770,61 @@ for (const [zoom, width, height] of [
     expect(await countDecisions(board, approval.id)).toBe(1);
   });
 
+test("[control:b22-e2e-rest-keyboard] with the keyboard alone, a person goes to the end of the text and approves, and the focus is never lost", async ({
+  page,
+  board,
+}) => {
+  const approval = await requestApproval(board, NOT_SHORT);
+  await page.setViewportSize({ width: 390, height: 640 });
+  await board.alice.login(page);
+  await openFirst(page, board);
+  const button = approve(page, BACKUPS.action);
+  await expect(button).toHaveAccessibleDescription("There is more text below.");
+  await page.waitForTimeout(PLACE_IS_STEADY_MS);
+  await page.keyboard.press("a");
+  await expect(
+    page.getByRole("button", { name: "Show the rest" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(readiness(page)).toBeFocused();
+  expect(await hasLastWordsOnTop(page)).toBe(true);
+  await expect(button).toHaveAccessibleDescription(WORKS_NOW);
+  await page.keyboard.press("Shift+Tab");
+  await expect(
+    page.getByRole("button", { name: "Decline", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(button).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(homeNotice(page)).toContainText("Approved delete.backups.");
+  expect(await countDecisions(board, approval.id)).toBe(1);
+});
+
+test("[control:b22-e2e-tab-to-approve] the key Tab alone brings the end of the text on the screen before it comes to Approve", async ({
+  page,
+  board,
+}) => {
+  const approval = await requestApproval(board, NOT_SHORT);
+  await page.setViewportSize({ width: 390, height: 640 });
+  await board.alice.login(page);
+  await openFirst(page, board);
+  const button = approve(page, BACKUPS.action);
+  await expect(button).toBeDisabled();
+  const isFocused = () =>
+    button.evaluate((element) => element === document.activeElement);
+  let hasSeenEnd = false;
+  for (let turn = 0; turn < 20 && !(await isFocused()); turn += 1) {
+    await page.keyboard.press("Tab");
+    await page.waitForTimeout(100);
+    hasSeenEnd ||= await hasLastWordsOnTop(page);
+  }
+  expect(hasSeenEnd).toBe(true);
+  await expect(button).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(homeNotice(page)).toContainText("Approved delete.backups.");
+  expect(await countDecisions(board, approval.id)).toBe(1);
+});
+
 test("[control:b05-e2e-careful-press] a person who scrolls to the end of the text with the wheel can approve soon after", async ({
   page,
   board,
