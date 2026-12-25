@@ -487,14 +487,22 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
     const participantMeta = (mcpName: string): ProcedureMeta => ({
       access: "participant",
       rest: { method: "GET", path: "/v1/synthetic/a", status: 200 },
-      mcp: { name: mcpName, description: "synthetic participant door" },
+      mcp: {
+        name: mcpName,
+        title: "Synthetic participant door",
+        description: "synthetic participant door",
+      },
       scope: "messages:read",
       contract,
     });
     const selfMeta = (mcpName: string): ProcedureMeta => ({
       access: "self",
       rest: { method: "GET", path: "/v1/synthetic/b", status: 200 },
-      mcp: { name: mcpName, description: "synthetic self door" },
+      mcp: {
+        name: mcpName,
+        title: "Synthetic self door",
+        description: "synthetic self door",
+      },
       contract,
     });
     const syntheticRouter = (aName: string, bName: string) =>
