@@ -16,6 +16,13 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 117,
       },
       {
+        id: "numbers-follow-a-message-faster",
+        label: "Better",
+        title: "The numbers next to your channels follow a new message faster",
+        text: "The page reads your channels, people and numbers again after each new message. This read now does less than half of the work.",
+        pullRequest: 120,
+      },
+      {
         id: "faster-home-with-many-tasks",
         label: "Better",
         title: "Home and long chats open faster with many tasks",

@@ -48,12 +48,24 @@ export type WorkspaceChromeOutcome =
 export const loadWorkspaceChrome = cache((workspaceSlug: string) =>
   lookupWorkspaceChrome(workspaceSlug, getAccessToken, listWorkspaces),
 );
-export async function lookupWorkspaceChrome(
+interface WorkspaceAccess {
+  readonly accessToken: string;
+  readonly workspaceId: string;
+  readonly memberships: WorkspaceShellView["memberships"];
+}
+
+type WorkspaceLookupOutcome =
+  | Exclude<WorkspaceShellLoadOutcome, { kind: "ok" }>
+  | (WorkspaceAccess & {
+      readonly kind: "ok";
+      readonly viewerRole: "owner" | "admin" | "member";
+    });
+
+async function lookupWorkspace(
   workspaceSlug: string,
   authenticate: typeof getAccessToken,
   discover: typeof listWorkspaces,
-  load: typeof loadShell = loadShell,
-): Promise<WorkspaceChromeOutcome> {
+): Promise<WorkspaceLookupOutcome> {
   const session = await authenticate();
   if (!session.authenticated) {
     if (session.reason === "auth_unavailable") {
@@ -82,10 +94,26 @@ export async function lookupWorkspaceChrome(
   if (membership === undefined) {
     return { kind: "not_found" };
   }
+  return {
+    kind: "ok",
+    accessToken: session.accessToken,
+    workspaceId: membership.workspaceId,
+    viewerRole: membership.role,
+    memberships: discovered.data.workspaces,
+  };
+}
 
-  const loaded = await load(session.accessToken, membership.workspaceId, {
-    messageLimit: 1,
-  });
+export async function lookupWorkspaceChrome(
+  workspaceSlug: string,
+  authenticate: typeof getAccessToken,
+  discover: typeof listWorkspaces,
+  load: typeof loadShell = loadShell,
+): Promise<WorkspaceChromeOutcome> {
+  const found = await lookupWorkspace(workspaceSlug, authenticate, discover);
+  if (found.kind !== "ok") return found;
+  const { accessToken, workspaceId, viewerRole, memberships } = found;
+
+  const loaded = await load(accessToken, workspaceId, { messageLimit: 1 });
   if (!loaded.ok) {
     if (loaded.status === 401) return { kind: "unauthenticated" };
     if (loaded.status === 403 || loaded.status === 404)
@@ -100,10 +128,10 @@ export async function lookupWorkspaceChrome(
     | undefined;
   if (load === loadShell) {
     const [agentsRes, convsRes] = await Promise.all([
-      listWorkspaceAgents(session.accessToken, membership.workspaceId, {
+      listWorkspaceAgents(accessToken, workspaceId, {
         limit: 50,
       }).catch(() => undefined),
-      listOversightConversations(session.accessToken, membership.workspaceId, {
+      listOversightConversations(accessToken, workspaceId, {
         includeMemberConversations: false,
         limit: 50,
       }).catch(() => undefined),
@@ -128,9 +156,9 @@ export async function lookupWorkspaceChrome(
   }
   return {
     kind: "ok",
-    accessToken: session.accessToken,
-    viewerRole: membership.role,
-    view: { ...loaded.data, memberships: discovered.data.workspaces },
+    accessToken,
+    viewerRole,
+    view: { ...loaded.data, memberships },
     ...(initialOversight !== undefined ? { initialOversight } : {}),
   };
 }
@@ -139,10 +167,39 @@ export async function loadWorkspaceShell(
   query?: WorkspaceShellInputDto,
   options?: LoadWorkspaceShellOptions,
 ): Promise<WorkspaceShellLoadOutcome> {
-  const allowFallback = options?.allowFallback ?? true;
   const chrome = await loadWorkspaceChrome(workspaceSlug);
   if (chrome.kind !== "ok") return chrome;
-  const { accessToken, view } = chrome;
+  return readShellOfWorkspace(
+    {
+      accessToken: chrome.accessToken,
+      workspaceId: chrome.view.workspace.id,
+      memberships: chrome.view.memberships,
+    },
+    query,
+    options,
+  );
+}
+
+export async function refreshWorkspaceShell(
+  workspaceSlug: string,
+  query?: WorkspaceShellInputDto,
+  options?: LoadWorkspaceShellOptions,
+): Promise<WorkspaceShellLoadOutcome> {
+  const found = await lookupWorkspace(
+    workspaceSlug,
+    getAccessToken,
+    listWorkspaces,
+  );
+  if (found.kind !== "ok") return found;
+  return readShellOfWorkspace(found, query, options);
+}
+
+async function readShellOfWorkspace(
+  { accessToken, workspaceId, memberships }: WorkspaceAccess,
+  query?: WorkspaceShellInputDto,
+  options?: LoadWorkspaceShellOptions,
+): Promise<WorkspaceShellLoadOutcome> {
+  const allowFallback = options?.allowFallback ?? true;
   const rawChannelSlug = query?.channelSlug;
   const isMalformedChannelSlug =
     rawChannelSlug !== undefined && !CHANNEL_SLUG_PATTERN.test(rawChannelSlug);
@@ -158,7 +215,7 @@ export async function loadWorkspaceShell(
         : undefined
       : query;
 
-  let loaded = await loadShell(accessToken, view.workspace.id, initialQuery);
+  let loaded = await loadShell(accessToken, workspaceId, initialQuery);
 
   if (
     !loaded.ok &&
@@ -170,7 +227,7 @@ export async function loadWorkspaceShell(
       initialQuery.messageLimit !== undefined
         ? { messageLimit: initialQuery.messageLimit }
         : undefined;
-    loaded = await loadShell(accessToken, view.workspace.id, fallbackQuery);
+    loaded = await loadShell(accessToken, workspaceId, fallbackQuery);
   }
 
   if (!loaded.ok) {
@@ -193,7 +250,7 @@ export async function loadWorkspaceShell(
     kind: "ok",
     view: {
       ...loaded.data,
-      memberships: view.memberships,
+      memberships,
     },
   };
 }

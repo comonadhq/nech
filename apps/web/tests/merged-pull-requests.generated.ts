@@ -224,5 +224,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 116,
     "merged": "2026-12-25",
     "title": "feat(db): one read of Messages asks one time which Conversations a caller is in"
+  },
+  {
+    "number": 120,
+    "merged": "2026-12-25",
+    "title": "perf(app): one read of the page frame makes two calls to the API"
   }
 ];

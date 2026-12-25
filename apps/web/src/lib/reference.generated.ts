@@ -15054,6 +15054,9 @@ export const REFERENCE = {
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "isAnswerCut": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -15069,10 +15072,14 @@ export const REFERENCE = {
                             "closesAt",
                             "isPeerGone",
                             "question",
-                            "answer"
+                            "answer",
+                            "isAnswerCut"
                           ],
                           "additionalProperties": false
                         }
+                      },
+                      "isReadOnly": {
+                        "type": "boolean"
                       },
                       "counts": {
                         "type": "object",
