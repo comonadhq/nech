@@ -163,7 +163,9 @@ describe("[control:files-picture-view] A small picture of a file", () => {
     });
     expect(calls).toEqual(["read"]);
   });
+});
 
+describe("[control:files-picture-queue] The work for the pictures of many workspaces", () => {
   test("a file that no decoder can read costs one try, and a stopped process one try each minute", async () => {
     const refused = setUp(png(30, 20), "image/png", () =>
       Effect.fail(new ArtefactNotAPicture({ reason: "damaged" })),

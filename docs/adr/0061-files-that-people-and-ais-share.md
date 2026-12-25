@@ -58,6 +58,42 @@ The function runs in the process of the API, so its work has limits:
 Both upload forms refuse a larger file before the upload, with the size of the file and the limit. REST keeps 25 MiB.
 A later decision of this record sends the file from the browser directly to the API.
 
+### D4. A picture shows inside its message, and Nech asks for the access on each view
+
+`GET /v1/artefacts/{artefactId}/picture` answers with a small copy in WebP. The size `chat` has 1,024 points on its longest side, and `full` has 2,048.
+The route asks the same question as a download: is this reader still in the conversation, is the file clean, and is it not revoked?
+
+It asks before it looks at the tag of the reader or at its memory. So an address of a picture never works for a person who lost the access, and also not from a copy in the browser.
+The answer has `private, no-cache` and a tag. A reader who has the picture gets `304` with no bytes.
+
+A view writes no audit event, because each reader of a chat causes one for each picture. A download still writes one.
+
+Nech reads the width and the height from the first bytes at the upload, and the row of the version keeps them. No later write can change them.
+Each message then says the state and the size of its files. So a page holds a place of the right shape before the picture arrives.
+A version from before this decision has no size. It shows as a card with a download, and a new upload shows as a picture.
+
+The small copy is not in the storage. The restore, the retention, the quota and the export count one object for each version (`ADR 0012`), and a second object breaks that rule.
+
+### D5. A child process makes the small copy, with limits
+
+The file of a stranger can attack the program that decodes it. So the API never decodes a picture in its own process.
+It starts a child process with no key, no address and no token. The child ends after 10 seconds, and it ends first when the memory of the machine is low.
+
+| Limit                               | Value                            | Reason                                                          |
+| ----------------------------------- | -------------------------------- | --------------------------------------------------------------- |
+| Points of a picture                 | 50,000,000                       | The largest photo of a phone has 48 million                     |
+| Pictures in work                    | 4, and 1 above 13 million points | A large picture needs 200 MB of memory                          |
+| Pictures in work for one workspace  | 2                                | A hostile workspace leaves two places for the others            |
+| Requests of one workspace that wait | 60                               | Request 61 gets `503` at once                                   |
+| Small copies in memory              | 48 MB                            | The oldest copy goes first                                      |
+| Pictures for one guest              | 300 each minute                  | 60 requests each minute are too few for a chat with many photos |
+
+The same picture is in work one time, also when twenty readers ask at the same moment.
+Nech remembers a file that no decoder can read for one hour, and a process that stopped for one minute.
+The first case answers with `415`, and the second with `503`, because a new try can help there.
+
+Nech shows PNG, JPEG, WebP, GIF and BMP as a picture. HEIC, AVIF, TIFF and SVG stay a card with a download.
+
 ## Domain and effects
 
 Terms. Artefact, Conversation, Live Scanner
@@ -74,10 +110,18 @@ law  L2 FKC1 a damaged photo with private data stays out   check: prop files-dam
 law  L3 FKC2 a file of daily work stays, whatever its type is   check: prop files-unknown-type
 law  L4 FKC3 a page or a program with a false type stays out   check: prop files-hidden-content
 law  L5 FKC4 a wrong type never has the word virus   check: prop files-state-words
+agg  SharedPicture @ packages/application/src/pictures.ts: PictureView
+inv  FPC1 SharedPicture: each view asks for the access before Nech compares a tag or looks into its memory
+inv  FPC2 SharedPicture: one workspace holds two places at most
+inv  FPC3 SharedPicture: the place in the message has the shape of the picture before the picture arrives
+law  L6 FPC1 a reader who lost the access gets no picture and no tag   check: prop files-picture-door
+law  L7 FPC2 a workspace whose files never end does not stop the others   check: prop files-picture-queue
+law  L8 FPC3 the check, the picture and the failure have one box   check: prop files-message-picture
 rung R4
 ```
 
-The order of the effects is fixed. Nech compares the hash of the sender, removes the private data, makes the hash of the clean file, stores the file and then scans it.
+The order of the effects of an upload is fixed. Nech compares the hash of the sender, removes the private data, makes the hash of the clean file, stores the file and then scans it.
+The order of a view is fixed too. Nech asks for the access, compares the tag, looks into its memory, reads the file, compares the hash and then makes the small copy.
 
 ## Consequences
 
@@ -87,6 +131,8 @@ The order of the effects is fixed. Nech compares the hash of the sender, removes
 - A file that Nech deleted before this decision does not come back. The page of that file says what happened and asks for a new upload.
 - A photo that Nech stored before this decision keeps its data. A new upload removes it.
 - A film keeps the time of the recording.
+- The first view of a picture after a start of the API makes the copy again.
+- The read rules of files now ask one time for each statement who the caller is (`ADR 0053`). A list of 1,000 files needs a third of the time.
 - D2 does not clean a GIF, a TIFF, a raw photo, a PDF or an office file. It also leaves the notes in a separate track of a film. An iPhone writes its system version there.
 - An action camera and a drone write their place into such a track. A sample film of a GoPro kept all 34 places. The page for users says so.
 
@@ -96,3 +142,7 @@ The order of the effects is fixed. Nech compares the hash of the sender, removes
 - Remove the data only from the small copies. Rejected because each reader can also download the original.
 - Remove the place alone, with the rest of EXIF left in the file. Rejected because EXIF also has serial numbers and a small copy of the photo before a cut. No program can read all notes of the makers.
 - Delete no file because of its type. Rejected because a page with a script can then hide behind the name of a photo.
+- Store the small copies beside the file. Rejected because the restore deletes an object that has no version, and each copy counts for the quota.
+- Give the browser a signed address of the storage. Rejected because it works for each person who has it, until it ends.
+- Let the page load the original file. Rejected because a photo of a phone has 2 to 5 MB, and a chat shows many.
+- Let Vercel make the small copies. Rejected because its memory of pictures does not ask who the reader is.

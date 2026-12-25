@@ -232,9 +232,10 @@ test.describe("Pictures inside a message", () => {
       await pictures.nth(1).boundingBox(),
       await message.boundingBox(),
     ]).toEqual(boxesBefore);
-    for (const bytes of received.values()) {
-      expect(bytes).toBeGreaterThan(0);
-      expect(bytes).toBeLessThan(wide.length / 4);
+    expect(received.size).toBeGreaterThan(0);
+    for (const [query, bytes] of received) {
+      expect(query).toContain("size=chat");
+      expect(bytes).toBeLessThan(300_000);
     }
     await assertZeroAxeViolations(page, "a chat with two pictures");
 
@@ -305,23 +306,34 @@ test.describe("Pictures inside a message", () => {
       viewport: { width: 320, height: 640 },
     });
     const page = await phone.newPage();
-    let failures = 0;
-    await page.route("**/picture?*", async (route) => {
-      if (failures > 0) return route.continue();
-      failures += 1;
-      return route.abort();
-    });
+    let isOnline = false;
+    await page.route("**/picture?*", (route) =>
+      isOnline ? route.continue() : route.abort(),
+    );
     await signIn(page, people.alice);
-    const place = page
+    const message = page
       .getByTestId("message-item")
-      .filter({ hasText: "The sign from the street" })
-      .getByTestId("artefact-card");
+      .filter({ hasText: "The sign from the street" });
+    const place = message.getByTestId("artefact-card");
     await expect(place).toContainText("This picture did not load");
-    const boxOfFailure = await place.boundingBox();
+    const sizes = async () => {
+      const [ofPicture, ofMessage] = [
+        await place.boundingBox(),
+        await message.boundingBox(),
+      ];
+      return [
+        ofPicture?.width,
+        ofPicture?.height,
+        ofMessage?.width,
+        ofMessage?.height,
+      ];
+    };
+    const sizesOfFailure = await sizes();
     await assertZeroAxeViolations(page, "a picture that did not load");
+    isOnline = true;
     await place.getByRole("button", { name: "Try again" }).click();
     await expect(place.locator("img")).toHaveJSProperty("naturalWidth", 1024);
-    expect(await place.boundingBox()).toEqual(boxOfFailure);
+    expect(await sizes()).toEqual(sizesOfFailure);
     await expect(place).toBeFocused();
 
     await place.press("Enter");

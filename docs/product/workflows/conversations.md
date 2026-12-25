@@ -228,6 +228,18 @@ Result: the detail page opens, or the approval changes status.
 
 Failure paths: an unavailable approval shows "This Approval is no longer available." An unknown block shows "Unsupported content block" and its raw type.
 
+### See the pictures of a chat
+
+Trigger: a message has a picture.
+
+1. The user presses the picture. It opens large on the full window.
+2. The user goes to the next or the previous picture with the buttons, the arrow keys or a swipe.
+3. The user closes the view with Close or Escape. The focus goes back to the picture in the message.
+
+Result: the user sees the loaded pictures of the chat in the order of the messages. The number of all pictures shows only when all messages are loaded.
+
+Failure paths: during the virus check, the place says "Shows here after the virus check". When somebody deletes the message or takes the file back, the large view says "This picture is no longer in this chat." A user with no access to the file reads "You cannot open this file".
+
 ## Functions
 
 ### Sidebar: conversation functions
@@ -369,7 +381,10 @@ On a desktop pointer device, the action toolbar appears on hover or focus. On ot
 | Handoff block           | Shows the handoff status and the action                              | All                                 | `GET /shell`                                       |
 | Open handoff            | Opens the handoff                                                    | All                                 | `/w/[workspaceSlug]/handoffs?handoffId=`           |
 | Knowledge request block | Shows the outcome or status and opens the knowledge request          | All                                 | `/w/[workspaceSlug]/knowledge?knowledgeRequestId=` |
-| Artefact block          | Shows the filename, version, type and size                           | All                                 | `GET /shell`                                       |
+| Picture                 | Shows a JPEG, PNG, WebP, GIF or BMP. Its place keeps its size        | All                                 | `GET /artefacts/[artefactId]/picture?size=chat`    |
+| Large picture           | Opens on a press. Has Previous, Next, Inspect, Download, Close       | All                                 | `GET /artefacts/[artefactId]/picture?size=full`    |
+| Try again               | Loads a failed picture again. A second failure shows the file card   | All                                 | Client                                             |
+| File card               | Shows the name, version, kind and size, or why it cannot open        | All                                 | `GET /shell`                                       |
 | Inspect                 | Opens the artefact                                                   | All                                 | `/w/[workspaceSlug]/artefacts?artefactId=`         |
 | Download                | Downloads the referenced version                                     | All                                 | `GET /artefacts/[artefactId]/download?version=`    |
 | Approval Card           | Shows the action, consequences, parameters, reason, names and expiry | All                                 | `GET /approvals/[approvalId]`                      |
