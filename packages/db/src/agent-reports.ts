@@ -101,9 +101,9 @@ function toPgBigintArrayLiteral(values: readonly bigint[]): string {
   return `{${values.join(",")}}`;
 }
 
-type StorageResult<T> = Result<T, StorageFailure>;
+export type StorageResult<T> = Result<T, StorageFailure>;
 
-function corrupt(what: string): { ok: false; error: StorageFailure } {
+export function corrupt(what: string): { ok: false; error: StorageFailure } {
   return {
     ok: false,
     error: { _tag: "StorageUnavailable", reason: `corrupt ${what} row` },
@@ -159,7 +159,7 @@ const storedMessageColumns = sql.raw(`
   m.sequence::text as sequence_text,
   floor(extract(epoch from m.posted_at) * 1000)::float8 as posted_at_ms`);
 
-async function loadReadableConversationsInTx(
+export async function loadReadableConversationsInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
 ): Promise<
@@ -220,7 +220,7 @@ async function loadReadableConversationsInTx(
   return { ok: true, value: byId };
 }
 
-async function loadAisInTx(
+export async function loadAisInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
 ): Promise<StorageResult<ReadonlyMap<ParticipantId, AgentReportAiRecord>>> {

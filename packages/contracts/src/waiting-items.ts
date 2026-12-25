@@ -1,0 +1,94 @@
+export type WaitingSide = "asker" | "asked";
+
+export const WAITING_SIDE_BY_STATUS = {
+  approval: { pending: "asked", clarification_requested: "turn" },
+  request: { requested: "asked", submitted: "asker", needs_input: "turn" },
+  handoff: { open: "asked", needs_clarification: "asker", returned: "asker" },
+  knowledge_request: { open: "asked" },
+} as const;
+
+export type WaitingKind = keyof typeof WAITING_SIDE_BY_STATUS;
+export type WaitingStatus = {
+  readonly [Kind in WaitingKind]: keyof (typeof WAITING_SIDE_BY_STATUS)[Kind];
+}[WaitingKind];
+
+export const WAITING_STATUSES = [
+  "pending",
+  "clarification_requested",
+  "requested",
+  "submitted",
+  "needs_input",
+  "open",
+  "needs_clarification",
+  "returned",
+] as const satisfies readonly WaitingStatus[];
+
+export interface WaitingState {
+  readonly kind: WaitingKind;
+  readonly status: string;
+  readonly turn: WaitingSide | null;
+}
+
+export interface WaitingFacts extends WaitingState {
+  readonly askerParticipantId: string;
+  readonly askedParticipantId: string | null;
+  readonly closesAtMs: number | null;
+  readonly isArchived: boolean;
+  readonly isPeerGone: boolean;
+}
+
+export function turnOfRequest(
+  awaiting: "requester" | "assignee" | null,
+): WaitingSide | null {
+  if (awaiting === null) return null;
+  return awaiting === "requester" ? "asker" : "asked";
+}
+
+export function findWaitingSide({
+  kind,
+  status,
+  turn,
+}: WaitingState): WaitingSide | null {
+  const sides: ReadonlyMap<string, WaitingSide | "turn"> = new Map(
+    Object.entries(WAITING_SIDE_BY_STATUS[kind]),
+  );
+  const side = sides.get(status) ?? null;
+  return side === "turn" ? turn : side;
+}
+
+function acceptsActions({
+  kind,
+  isArchived,
+  isPeerGone,
+}: WaitingFacts): boolean {
+  switch (kind) {
+    case "approval":
+      return true;
+    case "request":
+      return !isArchived;
+    case "handoff":
+    case "knowledge_request":
+      return !isArchived && !isPeerGone;
+    default: {
+      const unhandled: never = kind;
+      return unhandled;
+    }
+  }
+}
+
+export function isWaitingFor(
+  item: WaitingFacts,
+  viewer: { readonly participantId: string; readonly observedAtMs: number },
+): boolean {
+  if (item.closesAtMs !== null && item.closesAtMs <= viewer.observedAtMs)
+    return false;
+  if (!acceptsActions(item)) return false;
+  switch (findWaitingSide(item)) {
+    case "asker":
+      return item.askerParticipantId === viewer.participantId;
+    case "asked":
+      return item.askedParticipantId === viewer.participantId;
+    case null:
+      return false;
+  }
+}

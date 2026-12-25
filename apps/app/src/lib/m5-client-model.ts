@@ -1,5 +1,6 @@
 import {
   RESERVED_MENTION_HANDLES,
+  WAITING_STATUSES,
   WORKFLOW_STATUS_TAGS,
 } from "@nech/contracts";
 import type * as Dto from "@nech/contracts";
@@ -149,6 +150,9 @@ function queryParser<T extends ListInput>(check: Guard<T>) {
       if (["limit", "beforeVersion"].includes(key)) {
         if (!/^[1-9]\d*$/.test(raw)) return undefined;
         fields[key] = Number(raw);
+      } else if (key === "includeWaiting") {
+        if (raw !== "true") return undefined;
+        fields[key] = true;
       } else if (
         [
           "kinds",
@@ -202,9 +206,25 @@ const reportConversation = {
   channelName: nullable(string),
   archived: bool,
 };
+const waitingItem = exact<Dto.WaitingItemDto>({
+  itemId: id,
+  kind: oneOf("approval", "request", "handoff", "knowledge_request"),
+  status: oneOf(...WAITING_STATUSES),
+  side: oneOf("asker", "asked"),
+  title: string,
+  from: exact<Dto.WaitingItemDto["from"]>({
+    ...reportAi,
+    kind: oneOf("human", "agent", "service", "external_contact"),
+  }),
+  conversation: exact<Dto.WaitingItemDto["conversation"]>(reportConversation),
+  originMessageId: nullable(id),
+  newestAt: timestamp,
+  closesAt: nullable(timestamp),
+});
 export const parseListAgentReportsInput = queryParser(
   exact<Dto.ListAgentReportsInputDto>({
     audience: optional(oneOf("mine", "all")),
+    includeWaiting: optional(oneOf(true)),
     aiParticipantId: optional(id),
     conversationId: optional(id),
     stage: optional(oneOf(...WORKFLOW_STATUS_TAGS)),
@@ -236,6 +256,7 @@ export const parseListAgentReportsResponse = parser(
         newestAt: timestamp,
       }),
     ),
+    waiting: optional(array(waitingItem)),
     counts: exact<Dto.ListAgentReportsResponseDto["counts"]>({
       needs_you: nonNegative,
       in_progress: nonNegative,

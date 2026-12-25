@@ -796,3 +796,10 @@ export {
   type AgentReportFactsPage,
   type AgentReportFactsRecord,
 } from "./agent-reports";
+export {
+  listWaitingItemFacts,
+  listWaitingItemFactsInTx,
+  MAX_WAITING_ITEMS_PER_KIND,
+  type WaitingItemFactsPage,
+  type WaitingItemFactsRecord,
+} from "./waiting-items";

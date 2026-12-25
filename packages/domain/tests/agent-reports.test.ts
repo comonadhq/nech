@@ -93,6 +93,7 @@ function facts({
 const query = (over: Partial<AgentReportQuery> = {}): AgentReportQuery => ({
   _tag: "AgentReportQuery",
   audience: "all",
+  includeWaiting: false,
   limit: 50,
   ...over,
 });

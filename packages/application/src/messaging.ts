@@ -3,9 +3,11 @@ import type { ConversationId, ParticipantPrincipal } from "@nech/auth";
 import {
   classifyAgentReport,
   pageAgentReports,
+  selectWaitingItems,
   type AgentReportFactsSnapshot,
   type AgentReportListing,
   type AgentReportQuery,
+  type WaitingItemsSnapshot,
 } from "@nech/domain";
 import { Forbidden, InvalidInput } from "@nech/domain";
 import type {
@@ -125,6 +127,10 @@ export interface MessageReadScope {
     query: AgentReportQuery,
   ) => Effect.Effect<
     AgentReportFactsSnapshot,
+    MessageQueryFailure | StorageUnavailable
+  >;
+  readonly listWaitingItemFacts: () => Effect.Effect<
+    WaitingItemsSnapshot,
     MessageQueryFailure | StorageUnavailable
   >;
   readonly pollInbox: (
@@ -328,9 +334,17 @@ export function listAgentReports(
     const invocation = yield* ParticipantInvocation;
     const principal = yield* invocation.currentPrincipal;
     const unitOfWork = yield* UnitOfWork;
-    const { facts, hasOlderReports } = yield* unitOfWork.readSnapshot(
+    const { tasks, items } = yield* unitOfWork.readSnapshot(
       principal,
-      (scope) => scope.listAgentReportFacts(query),
+      (scope) =>
+        Effect.gen(function* () {
+          return {
+            tasks: yield* scope.listAgentReportFacts(query),
+            items: query.includeWaiting
+              ? yield* scope.listWaitingItemFacts()
+              : { facts: [], hasMoreItems: false },
+          };
+        }),
     );
     const viewer = {
       participantId: principal.participantId,
@@ -338,11 +352,12 @@ export function listAgentReports(
     };
     return {
       ...pageAgentReports(
-        facts.map((fact) => classifyAgentReport(fact, viewer)),
+        tasks.facts.map((fact) => classifyAgentReport(fact, viewer)),
         query,
         viewer,
+        selectWaitingItems(items.facts, viewer),
       ),
-      hasOlderReports,
+      hasOlderReports: tasks.hasOlderReports || items.hasMoreItems,
     };
   });
 }

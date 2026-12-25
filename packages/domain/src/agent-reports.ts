@@ -8,6 +8,7 @@ import {
   type Result,
 } from "@nech/auth";
 import {
+  WAITING_STATUSES,
   WORKFLOW_STATUS_TAGS,
   type AgentReportPullRequest,
   type WorkflowStatusTag,
@@ -18,6 +19,13 @@ import {
   IsoUtcTimestampSchema,
   UuidStringSchema,
 } from "./messaging";
+import {
+  WAITING_KINDS,
+  WAITING_PARTY_KINDS,
+  WAITING_SIDES,
+  type WaitingItem,
+  type WaitingParty,
+} from "./waiting-items";
 
 export const AGENT_REPORT_GROUPS = [
   "needs_you",
@@ -112,12 +120,13 @@ export interface AgentReportCursor {
   readonly observedAt: Date;
   readonly group: AgentReportGroup;
   readonly newestAt: Date;
-  readonly rootMessageId: MessageId;
+  readonly rowId: string;
 }
 
 export interface AgentReportQuery {
   readonly _tag: "AgentReportQuery";
   readonly audience: AgentReportAudience;
+  readonly includeWaiting: boolean;
   readonly aiParticipantId?: ParticipantId | undefined;
   readonly conversationId?: ConversationId | undefined;
   readonly stage?: WorkflowStatusTag | undefined;
@@ -130,6 +139,8 @@ export type AgentReportCounts = Readonly<Record<AgentReportGroup, number>>;
 export interface AgentReportPage {
   readonly observedAt: Date;
   readonly reports: readonly AgentReport[];
+  readonly includesWaiting: boolean;
+  readonly waiting: readonly WaitingItem[];
   readonly counts: AgentReportCounts;
   readonly ais: readonly AgentReportAi[];
   readonly conversations: readonly AgentReportConversation[];
@@ -202,18 +213,30 @@ export function classifyAgentReport(
   };
 }
 
-type ReportPosition = Pick<AgentReport, "group" | "newestAt" | "rootMessageId">;
+type RowPosition = Pick<AgentReportCursor, "group" | "newestAt" | "rowId">;
 
-function compareReports(a: ReportPosition, b: ReportPosition): number {
+type HomeRow = RowPosition &
+  (
+    | { readonly kind: "task"; readonly report: AgentReport }
+    | { readonly kind: "item"; readonly item: WaitingItem }
+  );
+
+function toTaskRow(report: AgentReport): HomeRow {
+  const { group, newestAt, rootMessageId } = report;
+  return { kind: "task", report, group, newestAt, rowId: rootMessageId };
+}
+
+function toItemRow(item: WaitingItem): HomeRow {
+  const { newestAt, itemId } = item;
+  return { kind: "item", item, group: "needs_you", newestAt, rowId: itemId };
+}
+
+function compareRows(a: RowPosition, b: RowPosition): number {
   return (
     AGENT_REPORT_GROUPS.indexOf(a.group) -
       AGENT_REPORT_GROUPS.indexOf(b.group) ||
     b.newestAt.getTime() - a.newestAt.getTime() ||
-    (a.rootMessageId < b.rootMessageId
-      ? -1
-      : a.rootMessageId > b.rootMessageId
-        ? 1
-        : 0)
+    (a.rowId < b.rowId ? -1 : a.rowId > b.rowId ? 1 : 0)
   );
 }
 
@@ -239,42 +262,71 @@ function matchesFilters(report: AgentReport, query: AgentReportQuery): boolean {
   );
 }
 
+function itemMatchesFilters(
+  item: WaitingItem,
+  query: AgentReportQuery,
+): boolean {
+  return (
+    query.stage === undefined &&
+    (query.aiParticipantId === undefined ||
+      item.from.participantId === query.aiParticipantId) &&
+    (query.conversationId === undefined ||
+      item.conversation.conversationId === query.conversationId)
+  );
+}
+
+function toAi(party: WaitingParty): readonly AgentReportAi[] {
+  const { kind } = party;
+  return kind === "human" ? [] : [{ ...party, kind }];
+}
+
 export function pageAgentReports(
   reports: readonly AgentReport[],
   query: AgentReportQuery,
   viewer: ReportViewer,
+  items: readonly WaitingItem[] = [],
 ): AgentReportPage {
   const { observedAt } = viewer;
   const offered = reports.filter((report) =>
     isForAudience(report, query.audience, viewer),
   );
-  const matching = offered
-    .filter((report) => matchesFilters(report, query))
-    .sort(compareReports);
+  const offeredItems = query.includeWaiting ? items : [];
+  const matching = [
+    ...offered.filter((report) => matchesFilters(report, query)).map(toTaskRow),
+    ...offeredItems
+      .filter((item) => itemMatchesFilters(item, query))
+      .map(toItemRow),
+  ].sort(compareRows);
   const { cursor } = query;
   const rest =
     cursor === undefined
       ? matching
-      : matching.filter((report) => compareReports(cursor, report) < 0);
+      : matching.filter((row) => compareRows(cursor, row) < 0);
   const page = rest.slice(0, query.limit);
   const last = page.at(-1);
   const count = (group: AgentReportGroup) =>
-    matching.filter((report) => report.group === group).length;
+    matching.filter((row) => row.group === group).length;
+  const ais = [
+    ...offered.map(({ ai }) => ai),
+    ...offeredItems.flatMap(({ from }) => toAi(from)),
+  ];
   return {
     observedAt,
-    reports: page,
+    reports: page.flatMap((row) => (row.kind === "task" ? [row.report] : [])),
+    includesWaiting: query.includeWaiting,
+    waiting: page.flatMap((row) => (row.kind === "item" ? [row.item] : [])),
     counts: {
       needs_you: count("needs_you"),
       in_progress: count("in_progress"),
       quiet: count("quiet"),
       finished: count("finished"),
     },
-    ais: [
-      ...new Map(offered.map(({ ai }) => [ai.participantId, ai])).values(),
-    ].sort((a, b) => a.displayName.localeCompare(b.displayName)),
+    ais: [...new Map(ais.map((ai) => [ai.participantId, ai])).values()].sort(
+      (a, b) => a.displayName.localeCompare(b.displayName),
+    ),
     conversations: [
       ...new Map(
-        offered.map(({ conversation }) => [
+        [...offered, ...offeredItems].map(({ conversation }) => [
           conversation.conversationId,
           conversation,
         ]),
@@ -286,19 +338,22 @@ export function pageAgentReports(
             observedAt,
             group: last.group,
             newestAt: last.newestAt,
-            rootMessageId: last.rootMessageId,
+            rowId: last.rowId,
           }
         : null,
   };
 }
 
-const ParticipantRefSchema = Schema.Struct({
+const participantRefFields = {
   participantId: UuidStringSchema,
   displayName: Schema.String,
-  kind: Schema.Literals(AI_KINDS),
   primaryProvider: Schema.NullOr(Schema.String),
   ownerParticipantId: Schema.NullOr(UuidStringSchema),
   ownerDisplayName: Schema.NullOr(Schema.String),
+};
+const ParticipantRefSchema = Schema.Struct({
+  ...participantRefFields,
+  kind: Schema.Literals(AI_KINDS),
 });
 
 const ReportConversationSchema = Schema.Struct({
@@ -326,8 +381,25 @@ export const AgentReportSchema = Schema.Struct({
   newestAt: IsoUtcTimestampSchema,
 });
 
+export const WaitingItemSchema = Schema.Struct({
+  itemId: UuidStringSchema,
+  kind: Schema.Literals(WAITING_KINDS),
+  status: Schema.Literals(WAITING_STATUSES),
+  side: Schema.Literals(WAITING_SIDES),
+  title: Schema.String,
+  from: Schema.Struct({
+    ...participantRefFields,
+    kind: Schema.Literals(WAITING_PARTY_KINDS),
+  }),
+  conversation: ReportConversationSchema,
+  originMessageId: Schema.NullOr(UuidStringSchema),
+  newestAt: IsoUtcTimestampSchema,
+  closesAt: Schema.NullOr(IsoUtcTimestampSchema),
+});
+
 export const ListAgentReportsInputSchema = Schema.Struct({
   audience: Schema.optionalKey(Schema.Literals(AGENT_REPORT_AUDIENCES)),
+  includeWaiting: Schema.optionalKey(Schema.Boolean),
   aiParticipantId: Schema.optionalKey(UuidStringSchema),
   conversationId: Schema.optionalKey(UuidStringSchema),
   stage: Schema.optionalKey(Schema.Literals(WORKFLOW_STATUS_TAGS)),
@@ -347,6 +419,7 @@ const CountSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 export const ListAgentReportsResponseSchema = Schema.Struct({
   observedAt: IsoUtcTimestampSchema,
   reports: Schema.Array(AgentReportSchema),
+  waiting: Schema.optionalKey(Schema.Array(WaitingItemSchema)),
   counts: Schema.Struct({
     needs_you: CountSchema,
     in_progress: CountSchema,
@@ -375,7 +448,7 @@ export function encodeAgentReportCursor(cursor: AgentReportCursor): string {
       cursor.observedAt.toISOString(),
       cursor.group,
       cursor.newestAt.toISOString(),
-      cursor.rootMessageId,
+      cursor.rowId,
     ]),
     "utf8",
   ).toString("base64url");
@@ -409,7 +482,7 @@ export function decodeAgentReportCursor(
     return invalid;
   return {
     ok: true,
-    value: { observedAt, group, newestAt, rootMessageId: id.value },
+    value: { observedAt, group, newestAt, rowId: id.value },
   };
 }
 
@@ -447,6 +520,7 @@ export function parseAgentReportQuery(
     return {
       _tag: "AgentReportQuery",
       audience: input.audience ?? "mine",
+      includeWaiting: input.includeWaiting === true,
       aiParticipantId,
       conversationId,
       stage: input.stage,
@@ -456,9 +530,11 @@ export function parseAgentReportQuery(
   });
 }
 
-export function toListAgentReportsWireRecord(
-  page: AgentReportListing,
-): ListAgentReportsResponse {
+export function toListAgentReportsWireRecord({
+  includesWaiting,
+  waiting,
+  ...page
+}: AgentReportListing): ListAgentReportsResponse {
   return {
     ...page,
     observedAt: page.observedAt.toISOString(),
@@ -467,6 +543,15 @@ export function toListAgentReportsWireRecord(
       startedAt: report.startedAt.toISOString(),
       newestAt: report.newestAt.toISOString(),
     })),
+    ...(includesWaiting
+      ? {
+          waiting: waiting.map((item) => ({
+            ...item,
+            newestAt: item.newestAt.toISOString(),
+            closesAt: item.closesAt?.toISOString() ?? null,
+          })),
+        }
+      : {}),
     nextCursor:
       page.nextCursor === null
         ? null

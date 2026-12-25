@@ -1,0 +1,111 @@
+import type { MessageId, ParticipantId } from "@nech/auth";
+import {
+  findWaitingSide,
+  isWaitingFor,
+  type WaitingKind,
+  type WaitingSide,
+  type WaitingStatus,
+} from "@nech/contracts";
+import type { AgentReportConversation, ReportViewer } from "./agent-reports";
+
+export const WAITING_KINDS = [
+  "approval",
+  "request",
+  "handoff",
+  "knowledge_request",
+] as const satisfies readonly WaitingKind[];
+export const WAITING_SIDES = [
+  "asker",
+  "asked",
+] as const satisfies readonly WaitingSide[];
+export const WAITING_PARTY_KINDS = [
+  "human",
+  "agent",
+  "service",
+  "external_contact",
+] as const;
+
+export interface WaitingParty {
+  readonly participantId: ParticipantId;
+  readonly displayName: string;
+  readonly kind: (typeof WAITING_PARTY_KINDS)[number];
+  readonly primaryProvider: string | null;
+  readonly ownerParticipantId: ParticipantId | null;
+  readonly ownerDisplayName: string | null;
+}
+
+export interface WaitingItemFacts {
+  readonly itemId: string;
+  readonly kind: WaitingKind;
+  readonly status: WaitingStatus;
+  readonly turn: WaitingSide | null;
+  readonly title: string;
+  readonly conversation: AgentReportConversation;
+  readonly originMessageId: MessageId | null;
+  readonly asker: WaitingParty;
+  readonly asked: WaitingParty;
+  readonly waitsSince: Date;
+  readonly closesAt: Date | null;
+  readonly isPeerGone: boolean;
+}
+
+export interface WaitingItemsSnapshot {
+  readonly facts: readonly WaitingItemFacts[];
+  readonly hasMoreItems: boolean;
+}
+
+export interface WaitingItem {
+  readonly itemId: string;
+  readonly kind: WaitingKind;
+  readonly status: WaitingStatus;
+  readonly side: WaitingSide;
+  readonly title: string;
+  readonly from: WaitingParty;
+  readonly conversation: AgentReportConversation;
+  readonly originMessageId: MessageId | null;
+  readonly newestAt: Date;
+  readonly closesAt: Date | null;
+}
+
+export function selectWaitingItems(
+  facts: readonly WaitingItemFacts[],
+  viewer: ReportViewer,
+): readonly WaitingItem[] {
+  return facts.flatMap((item) => {
+    const side = findWaitingSide(item);
+    if (
+      side === null ||
+      !isWaitingFor(
+        {
+          kind: item.kind,
+          status: item.status,
+          turn: item.turn,
+          askerParticipantId: item.asker.participantId,
+          askedParticipantId: item.asked.participantId,
+          closesAtMs: item.closesAt?.getTime() ?? null,
+          isArchived: item.conversation.archived,
+          isPeerGone: item.isPeerGone,
+        },
+        {
+          participantId: viewer.participantId,
+          observedAtMs: viewer.observedAt.getTime(),
+        },
+      )
+    )
+      return [];
+    return [
+      {
+        itemId: item.itemId,
+        kind: item.kind,
+        status: item.status,
+        side,
+        title: item.title,
+        from: side === "asked" ? item.asker : item.asked,
+        conversation: item.conversation,
+        originMessageId: item.originMessageId,
+        newestAt: item.waitsSince,
+        closesAt: item.closesAt,
+      },
+    ];
+  });
+}

@@ -219,6 +219,7 @@ import {
   listConnectionApprovalsInTx,
   listConnectionCredentialsInTx,
   listAgentReportFactsInTx,
+  listWaitingItemFactsInTx,
   listConversationMessagesInTx,
   listCorrelatedMessagesInTx,
   listConnectionSigningSecretsInTx,
@@ -380,6 +381,7 @@ import {
   type ListMessageRevisionsQuery,
   type AgentReportFactsSnapshot,
   type AgentReportQuery,
+  type WaitingItemsSnapshot,
   type ListMessagesQuery,
   type ListThreadMessagesQuery,
   type LoadWorkspaceShellQuery,
@@ -732,6 +734,15 @@ function createMessageReadScope(
     > =>
       runDbCall(
         () => listAgentReportFactsInTx(rlsTx, principal, query.audience),
+        mapMessageQueryFailure,
+      ),
+
+    listWaitingItemFacts: (): Effect.Effect<
+      WaitingItemsSnapshot,
+      MessageQueryFailure | StorageUnavailable
+    > =>
+      runDbCall(
+        () => listWaitingItemFactsInTx(rlsTx, principal),
         mapMessageQueryFailure,
       ),
 
