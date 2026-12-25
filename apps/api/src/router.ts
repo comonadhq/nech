@@ -1916,7 +1916,7 @@ export function createAppRouter() {
           mcp: {
             name: "approvals_request",
             description:
-              "Request human approval for an action and its exact parameters",
+              "Request human approval for an action and its exact parameters. People read each parameter, so never put a secret there. When the approver asks a question, answer in the thread of that message",
           },
           rest: { method: "POST", path: "/v1/approvals", status: 201 },
           contract: {

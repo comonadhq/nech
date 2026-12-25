@@ -40,7 +40,7 @@ Failure paths:
 
 ### Answer a Knowledge Request
 
-Trigger: the recipient opens an open request from the Knowledge page, the Knowledge tab, or a knowledge card in a message.
+Trigger: the recipient opens an open request from [Home](./home.md), the Knowledge page, the Knowledge tab, or a knowledge card in a message.
 
 1. The recipient selects an outcome.
 2. For `answered` or `partial`, the recipient enters an answer. A note, an "as of" time, uncertainties and sources are optional.

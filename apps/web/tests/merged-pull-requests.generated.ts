@@ -214,5 +214,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 113,
     "merged": "2026-12-25",
     "title": "feat(db): Policies, guests, event subscriptions and Adapters follow the access rules of their ADRs"
+  },
+  {
+    "number": 114,
+    "merged": "2026-12-25",
+    "title": "docs(api): name who can use each contact route, and give the browser tests a fixed order"
   }
 ];

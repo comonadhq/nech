@@ -447,8 +447,15 @@ test("[control:b05-e2e-failed-read] after a failed read the navigation keeps its
   ).toBeVisible();
   await expect(navCount(page)).toHaveCount(0);
   await page.unroute("**/reports?*");
-  await page.reload();
+  await openHome(page, board);
   await expect(navCount(page)).toHaveText("1");
+  await page.route("**/reports?*", (route) => route.abort());
+  await requestApproval(board, { ...DEPLOY, action: "send.invoice" });
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible({
+    timeout: 25_000,
+  });
+  await expect(navCount(page)).toHaveText("1");
+  await expect(row(page, DEPLOY.action)).toHaveCount(1);
 });
 
 for (const theme of ["light", "dark"] as const) {

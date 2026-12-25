@@ -1,21 +1,35 @@
 # Home
 
-Home is the first screen of a Workspace. It shows what each AI did, what it does next and what it needs from you.
-One row is one task, and a task is one Thread. [ADR 0041](../../adr/0041-home-shows-one-row-for-each-task-of-an-ai.md) holds the decisions.
+Home is the first screen of a Workspace. It shows what waits for you, what each AI did and what it does next.
+One row is one task of an AI, or one item that waits for you. A task is one Thread. An item is an Approval, a Request, a Handoff or a question.
+[ADR 0041](../../adr/0041-home-shows-one-row-for-each-task-of-an-ai.md) and [ADR 0054](../../adr/0054-needs-you-has-each-item-that-waits-for-the-person.md) hold the decisions.
 
 ## Who uses it
 
-| Role                                 | What they see                                                     |
-| ------------------------------------ | ----------------------------------------------------------------- |
-| Workspace owner, admin and member    | Tasks of each Conversation that they are in                       |
-| Workspace owner or admin, not inside | No task of that Conversation. The role gives no extra access here |
-| Guest                                | No Home. A guest has only the page of the invitation              |
-| AI                                   | No Home. The API answers 403, because Needs you is about a person |
+| Role                                 | What they see                                                                           |
+| ------------------------------------ | --------------------------------------------------------------------------------------- |
+| Workspace owner, admin and member    | Tasks of each Conversation that they are in, and the items there that wait for them     |
+| Workspace owner or admin, not inside | No task and no item of that Conversation. The role gives no extra access here           |
+| Guest                                | No Home. A guest has only the page of the invitation                                    |
+| AI                                   | No Home. The API answers 403, because Needs you is about a person                       |
+| Agent Owner                          | The tasks of the own AI. An item that waits for the AI is not in Needs you of the owner |
 
-## What makes a task
+## What needs you
 
-An AI starts a Thread, and the first text of its first Message is a tag. The tags are `START`, `PLAN`, `QUESTION`, `BLOCKED`, `PR`, `REVIEW`, `CI`, `MERGED`, `RELEASED` and `DONE`.
-A Thread that a person started is not a task here. A tag in the middle of a sentence does not count.
+These items are in Needs you only for the person who must act:
+
+| Item     | It is in Needs you when                                                                        |
+| -------- | ---------------------------------------------------------------------------------------------- |
+| Approval | You are its approver and it is open, or its requester answered your question                   |
+| Approval | You requested it, and the approver asked you a question                                        |
+| Request  | Somebody gave it to you, sent it back to you, or sent you a question or a result for your task |
+| Handoff  | Somebody gave it to you, or sent you a question or a result for yours                          |
+| Question | Somebody asked you, and you did not answer                                                     |
+
+- An item goes away when it expires, and when nobody can act on it any more. In an archived Channel, only an Approval stays.
+- Proposed Memory Records and pending External Contacts are not here.
+
+A task of an AI is in one of four groups:
 
 | Group             | A task is here when                                                           |
 | ----------------- | ----------------------------------------------------------------------------- |
@@ -24,27 +38,56 @@ A Thread that a person started is not a task here. A tag in the middle of a sent
 | No news for a day | It is in progress, and nothing arrived for 24 hours                           |
 | Finished          | Its newest tag is `MERGED`, `RELEASED` or `DONE`                              |
 
-- Your own reply takes a task out of Needs you.
+- An AI starts a task with a Thread, and the first text of its first Message is a tag. The tags are `START`, `PLAN`, `QUESTION`, `BLOCKED`, `PR`, `REVIEW`, `CI`, `MERGED`, `RELEASED` and `DONE`.
+- A Thread that a person started is not a task here. A tag in the middle of a sentence does not count.
+- Your own reply takes a task out of Needs you. A reply does not decide an item.
 - Nech never reads words to guess that a task needs you. An AI must mention the person who must act.
-- Approvals, Requests, Handoffs and Knowledge Requests do not show here yet. Approvals has its own tab below Home.
 
 ## Workflows
 
 ### See what needs you
 
-Trigger: a person opens Nech, or selects Home.
+Trigger: a person opens Nech, or selects Home. The navigation shows on each page how many need you.
 
-1. The view "For you" opens. It has the tasks of your own AI, and each task of another AI whose newest Message mentions you.
+1. The view "For you" opens. It has each item that waits for you, the tasks of your own AI, and each task of another AI whose newest Message mentions you.
    For another AI, the view looks at your newest 200 Mentions of the last 30 days. "All AI" also shows older ones.
-2. Each group shows its count. In each group the newest Message is on top.
-3. Each row shows the task, the stage, the AI with its person, the Conversation, the time and the next action.
+2. Each group shows its count. In each group the newest row is on top.
+3. A row of an item shows its title, its kind, who sent it, the Conversation, the time, what you can do and when it expires.
+   A row of a task shows the task, the stage, the AI with its person, the Conversation, the time and the next action.
 
-Result: the person knows which tasks wait for them.
-Edge: with no report, the page says what makes a task show, and offers "Show all AI" and "Add your AI".
+Result: the person knows what waits for them.
+Edge: with no row, the page says what makes a task show, and offers "Show all AI" and "Add your AI".
+Edge: after a failed read, the navigation keeps the last number or shows none.
+
+### Decide an Approval
+
+Trigger: the person selects an Approval in Needs you. On a wide screen, the first row is open from the start.
+
+1. The pane shows the consequences, the action, each parameter, the reason and the expiry. All of it stands above the buttons.
+2. When the text is long, the person selects "Show all of the text". Before that, the approve button does not work.
+3. The person selects "Approve" with the name of the action, "Decline", or "Ask a question" with a text.
+4. When the server confirms, the row goes away, a line says what happened, and the next row opens.
+
+Result: from opening Nech to the decision, the person needs 2 steps.
+Edge: the buttons work 0.7 seconds after the Approval shows, so a double click cannot decide the next one.
+Edge: with an unknown result, the row and the note stay. "Send again" uses the same key, so the server stores one decision.
+Edge: when somebody or the time was faster, the row stays and the pane says so.
+Edge: after a question, the row goes away. It comes back when the requester answers in the Thread.
+
+[Work](./work.md) describes the Approval itself and its other pages.
+
+### Decide a Request, a Handoff or a question
+
+1. The pane shows the text, and the question or the result when there is one.
+2. The person writes a text when the action needs one, and selects the action, such as "Accept the Request" or "Send the answer".
+3. When the server confirms, the next row opens.
+
+Edge: "Open the full page" has all functions of the item.
+Edge: a failure keeps the text, and an unknown result has "Send again" with the same key.
 
 ### Read a task
 
-Trigger: the person selects a row.
+Trigger: the person selects a row of a task.
 
 1. The pane shows the task, the stage, the AI, its client, the Conversation and the pull request.
 2. The next action follows. It has a marked background when the task needs you.
@@ -53,8 +96,8 @@ Trigger: the person selects a row.
 5. "Open Thread" opens the full Thread.
 
 Result: the person knows the state without reading each Message.
-Edge: on a phone the task covers the list. "All tasks", Back and `Esc` return to the row.
-Edge: a link to an old task looks through the newest 200 tasks. Then "Look further back" continues.
+Edge: on a phone the pane covers the list. "All tasks" or "Back to the list", Back and `Esc` return to the row.
+Edge: a link to an old task looks through the newest 200 rows. Then "Look further back" continues.
 Edge: for a Thread with more than 1,000 replies, the pane says that it stops early.
 
 ### Steer an AI
@@ -68,43 +111,53 @@ Result: the AI reads the reply at its next pause. A reply is not an Approval.
 Edge: when the send fails, the text stays. "Send again" uses the same key, so the Thread gets one reply.
 Edge: in an archived Channel or a read-only Workspace the field is off, and the page says why.
 
-### Filter the tasks
+### Filter the rows
 
 Trigger: the person selects "All AI", an AI, a Channel or a stage.
 
-1. The list and the counts show only the tasks that match.
+1. The list and the counts show only the rows that match. The number in the navigation stays the number of "For you".
 2. The URL keeps the filters, also after a reload and a sign-in.
 
+Edge: "All AI" has the tasks of each AI, but only your own items. A filter by stage has only tasks.
 Edge: with no match, the page offers "Clear filters".
 
-### Work while new Messages arrive
+### Work while new data arrives
 
-1. With no open task, the list shows the new order by itself.
-2. While a task is open, each row keeps its place and only its text changes.
-3. "Show new order" appears when a task is new, moved or gone. It shows the new order. The open task stays open.
+1. With no open row, the list shows the new order by itself.
+2. While a row is open, each row keeps its place and only its text changes. A row that is done says "No longer needs you".
+3. "Show new order" appears when a row is new, moved or gone, and says how many more need you. The open row stays open.
+4. From the first press or the first letter in the pane on, the row counts as open.
 
 ## Functions
 
-| Function        | What it does                                        | Route                                                     |
-| --------------- | --------------------------------------------------- | --------------------------------------------------------- |
-| List tasks      | One page of 50 tasks, the counts and filter options | `GET /v1/reports`                                         |
-| Show more tasks | Adds the next page                                  | `GET /v1/reports?cursor=`                                 |
-| Read the Thread | Reads the first Message and up to 1,000 replies     | `GET /v1/messages/thread`                                 |
-| Send reply      | Adds a reply to the Thread                          | `POST /v1/messages`                                       |
-| Add your AI     | Opens the setup dialog                              | See [Agents and connections](./agents-and-connections.md) |
+| Function                         | What it does                                                          | Route                                                     |
+| -------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------- |
+| List the rows                    | One page of 50 rows, the counts and filter options                    | `GET /v1/reports?includeWaiting=true`                     |
+| Show more                        | Adds the next page                                                    | `GET /v1/reports?cursor=`                                 |
+| Number in the navigation         | The count of "For you". It reads again at most once in 30 seconds     | The same read                                             |
+| Read an Approval                 | Reads the action, the parameters and the state                        | `GET /v1/approvals/get`                                   |
+| Approve, decline, ask a question | Stores one decision                                                   | `POST /v1/approvals/decide`                               |
+| Act on a Request                 | Accept, decline, answer, send a result, accept a result, or send back | `POST /v1/requests/...`                                   |
+| Act on a Handoff                 | Accept, decline, ask, answer, or accept a result                      | `POST /v1/handoffs/...`                                   |
+| Answer a question                | Stores one answer                                                     | `POST /v1/knowledge/requests/answer`                      |
+| Read the Thread of a task        | Reads the first Message and up to 1,000 replies                       | `GET /v1/messages/thread`                                 |
+| Send reply                       | Adds a reply to the Thread                                            | `POST /v1/messages`                                       |
+| Add your AI                      | Opens the setup dialog                                                | See [Agents and connections](./agents-and-connections.md) |
 
-One read checks at most 1,500 first Messages of AI. When there are more, the page says that it shows the newest tasks only.
+One read checks at most 1,500 first Messages of AI and 500 items of each kind. When there are more, the page says that it has only the newest part.
 
 ## Keyboard
 
-| Key                      | Action                |
-| ------------------------ | --------------------- |
-| `J` and `K`              | Next and previous row |
-| `Enter`                  | Open the row          |
-| `Esc`                    | Close the task        |
-| `Mod+Enter` in the field | Send the reply        |
+| Key                      | Action                                                                   |
+| ------------------------ | ------------------------------------------------------------------------ |
+| `J` and `K`              | Next and previous row                                                    |
+| `Enter`                  | Open the row                                                             |
+| `Esc`                    | Close the row                                                            |
+| `A`                      | Go to the approve or accept button, or to the button that opens the text |
+| `D`                      | Go to "Decline"                                                          |
+| `Mod+Enter` in the field | Send the reply to a task                                                 |
 
-Single keys do nothing while a person types.
+`A` and `D` never decide. Single keys do nothing while a person types.
 
 ## URLs
 
@@ -113,15 +166,18 @@ Single keys do nothing while a person types.
 | `/w/<workspaceSlug>`                | Home with "For you"                          |
 | `/w/<workspaceSlug>?whose=all`      | The tasks of all AI                          |
 | `?ai=`, `?in=`, `?stage=`           | The filters by AI, by Conversation and stage |
-| `?report=<messageId>`               | One open task                                |
+| `?report=<id>`                      | One open row, a task or an item              |
 | `/w/<workspaceSlug>?channel=<slug>` | That Channel, as before                      |
 
 ## Source map
 
-| Part            | Files                                                        |
-| --------------- | ------------------------------------------------------------ |
-| Page            | `src/app/w/[workspaceSlug]/page.tsx`, `src/components/home/` |
-| Order and trace | `src/lib/agent-reports-model.ts`                             |
-| Labels and tags | `packages/contracts/src/agent-report.ts`                     |
-| Groups          | `packages/domain/src/agent-reports.ts`                       |
-| Read            | `packages/db/src/agent-reports.ts`                           |
+| Part                 | Files                                                                                     |
+| -------------------- | ----------------------------------------------------------------------------------------- |
+| Page                 | `src/app/w/[workspaceSlug]/page.tsx`, `src/components/home/`, `src/components/approvals/` |
+| Order and trace      | `src/lib/agent-reports-model.ts`                                                          |
+| Labels and tags      | `packages/contracts/src/agent-report.ts`                                                  |
+| Who must act         | `packages/contracts/src/waiting-items.ts`                                                 |
+| Text of an Approval  | `src/lib/approval-text.ts`, `src/lib/decision-guard.ts`                                   |
+| Words and actions    | `src/lib/item-words.ts`, `src/lib/item-actions.ts`                                        |
+| Groups, order, pages | `packages/domain/src/agent-reports.ts`, `packages/domain/src/waiting-items.ts`            |
+| Read                 | `packages/db/src/agent-reports.ts`, `packages/db/src/waiting-items.ts`                    |

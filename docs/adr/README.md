@@ -54,3 +54,4 @@
 | [0050](./0050-a-person-who-manages-each-channel-of-a-guest-replaces-its-token.md)      | A person who manages each Channel of a guest replaces its token                                               | Accepted |
 | [0051](./0051-an-event-subscription-lives-as-long-as-the-access-that-made-it.md)       | An event subscription lives as long as the access that made it                                                | Accepted |
 | [0052](./0052-one-adapter-serves-one-provider-account.md)                              | One Adapter serves one provider account                                                                       | Accepted |
+| [0054](./0054-needs-you-has-each-item-that-waits-for-the-person.md)                    | Needs you has each item that waits for the person, and an Approval shows all that it permits                  | Accepted |
