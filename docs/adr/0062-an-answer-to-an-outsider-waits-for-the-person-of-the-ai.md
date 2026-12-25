@@ -75,8 +75,9 @@ A trigger on `messages` and on `message_mentions` refuses a Message or an edit o
 - It mentions the asker while the question is open. An edit counts too when the Message had the Mention before.
 - The Conversation is a direct chat, and the question is open. This covers each Thread of that chat.
 
+The last two cases also count after a question ended with no answer, while or after a text waited. They end when the asker writes something new there.
+So a text that the person refused, or that waited too long, does not follow as a normal Message.
 The last two cases count only in the Conversation of the question.
-A wider rule closes no way, because a Message that mentions nobody stays free there (D1). It only stops each Mention of the asker for days.
 
 The refusal says what the AI does next. A trigger holds this rule, because each present and later function writes through these tables.
 
@@ -102,10 +103,12 @@ None. `docs/plans/ask-and-know/B01.md` holds the executable domain block for `B0
 
 ## Consequences
 
-The server holds the answer to a Knowledge Request, and a Message in its place. For all other texts, the AI only has an instruction:
+The server holds the answer to a Knowledge Request, and a Message in its place as D4 says. For all other texts, the AI only has an instruction:
 
-- a reply to a normal Mention, which block B02 holds
-- a Message that mentions nobody, and a Message in a different Conversation
+- a reply to a normal Message, which block B02 holds for guests and in direct chats
+- a Message that mentions nobody in a Channel, and a Message in a different Conversation
+- a Message after the AI ended the question itself with `declined`, `restricted` or `unknown`, when no text waited before
+- a Message after the asker wrote something new, although the person refused the text before
 - a file, a Memory Record, and the profile of the AI
 - a Request, a Handoff, and the text of an Approval
 - the text of its own question

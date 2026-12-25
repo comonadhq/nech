@@ -1036,3 +1036,69 @@ test("[control:pending-answer-refused-later] a refused text stays refused after 
       "Answered",
     );
   }));
+
+test("[control:pending-answer-after-end] a held text does not go out as a message when its question ends without a yes", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const room = await chat(alice, bob, claude);
+    const direct = must(
+      await withRlsTransaction(f.db, bob.principal, (tx) =>
+        createDirectMessageInTx(tx, bob.principal, {
+          participantIds: [claude.id],
+        }),
+      ),
+    ).conversationId;
+    const decideNow = async (input: Partial<DecidePendingAnswerRecord>) =>
+      must(await decide(f, alice, await onlyWaiting(f, alice), input));
+    const ends = {
+      refused: () => decideNow({ decision: "refuse" }),
+      declined: (id: KnowledgeRequestId) =>
+        answer(f, claude, id, { outcome: "declined" }),
+      cancelled: (id: KnowledgeRequestId) =>
+        cancelKnowledgeRequest(f.db, bob.principal, id),
+      expired: (id: KnowledgeRequestId) =>
+        f.admin.begin(async (tx) => {
+          await tx`set local session_replication_role = replica`;
+          await tx`update public.knowledge_requests set expires_at = clock_timestamp() where id = ${id}`;
+        }),
+    };
+    const reasonOf = async (sent: ReturnType<typeof say>) => {
+      const result = await sent;
+      return result.ok ? "sent" : result.error.reason;
+    };
+    const places = [
+      ["direct", direct, () => say(f, claude, direct)],
+      ["mention", room, () => say(f, claude, room, { mentions: [bob.id] })],
+    ] as const;
+    for (const [place, conversationId, send] of places)
+      for (const [name, end] of Object.entries(ends)) {
+        const question = await ask(f, bob, claude, conversationId);
+        await answer(f, claude, question.id);
+        await end(question.id);
+        expect([place, name, await reasonOf(send())]).toEqual([
+          place,
+          name,
+          `Question ${question.id} has ended, so write nothing more in its place. Ask your person, or let the asker send a new question.`,
+        ]);
+        must(await say(f, bob, conversationId, { text: "Any news?" }));
+        expect([place, name, await reasonOf(send())]).toEqual([
+          place,
+          name,
+          "sent",
+        ]);
+        if (name === "expired")
+          await cancelKnowledgeRequest(f.db, bob.principal, question.id);
+      }
+
+    await answer(f, claude, (await ask(f, bob, claude, direct)).id);
+    await decideNow({});
+    expect(await reasonOf(say(f, claude, direct))).toBe("sent");
+    const refused = await ask(f, bob, claude, room);
+    await answer(f, claude, refused.id);
+    await decideNow({ decision: "refuse" });
+    expect(await reasonOf(say(f, claude, room, { mentions: [alice.id] }))).toBe(
+      "sent",
+    );
+  }));

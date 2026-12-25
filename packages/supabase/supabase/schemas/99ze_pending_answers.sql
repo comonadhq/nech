@@ -1744,6 +1744,37 @@ begin
 end;
 $$;
 
+create or replace function private.ended_without_yes(p_knowledge_request_id uuid)
+returns boolean
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+      from public.knowledge_requests kr
+     where kr.workspace_id = private.current_workspace_id()
+       and kr.id = p_knowledge_request_id
+       and not exists (
+         select 1 from public.knowledge_responses r
+          where r.workspace_id = kr.workspace_id
+            and r.knowledge_request_id = kr.id
+            and r.outcome in ('answered', 'partial')
+       )
+       and coalesce((
+         select word.posted_at
+           from public.messages word
+          where word.workspace_id = kr.workspace_id
+            and word.conversation_id = kr.conversation_id
+            and word.sender_participant_id = kr.requester_participant_id
+            and word.kind not in ('response', 'event', 'knowledge_response', 'approval_response')
+          order by word.sequence desc
+          limit 1
+       ), '-infinity') <= least(kr.terminal_at, kr.expires_at)
+  )
+$$;
+
 create or replace function private.refuse_message_in_place_of_answer()
 returns trigger
 language plpgsql
@@ -1775,7 +1806,7 @@ begin
 
   for v_question in
     select kr.id,
-        case when kr.status <> 'open' then 'ended'
+        case when kr.status <> 'open' or kr.expires_at <= pg_catalog.clock_timestamp() then 'ended'
              when kr.waiting_for_person_since is not null then 'waiting'
              else 'open' end as state
       from public.knowledge_requests kr
@@ -1796,8 +1827,20 @@ begin
             and c.id = o.conversation_id
           where o.workspace_id = v_message.workspace_id
             and o.recipient_participant_id = v_message.sender_participant_id
-            and o.status = 'open'
-            and o.expires_at > pg_catalog.clock_timestamp()
+            and (
+              (o.status = 'open' and o.expires_at > pg_catalog.clock_timestamp())
+              or (
+                o.id in (
+                  select pa.knowledge_request_id
+                    from private.pending_answers pa
+                   where pa.workspace_id = v_message.workspace_id
+                     and pa.conversation_id = v_message.conversation_id
+                     and pa.agent_participant_id = v_message.sender_participant_id
+                     and pa.status in ('waiting', 'refused', 'ended')
+                )
+                and private.ended_without_yes(o.id)
+              )
+            )
             and o.conversation_id = v_message.conversation_id
             and (
               c.kind = 'dm'
@@ -2009,6 +2052,7 @@ alter function private.list_answer_permissions_in_tx(uuid) owner to nech_knowled
 alter function private.end_answer_permission_in_tx(uuid) owner to nech_knowledge_writer;
 alter function private.end_pending_answer_with_question() owner to nech_knowledge_writer;
 alter function private.end_pending_answers_of_agent() owner to nech_knowledge_writer;
+alter function private.ended_without_yes(uuid) owner to nech_knowledge_writer;
 alter function private.refuse_message_in_place_of_answer() owner to nech_knowledge_writer;
 alter function private.describe_artefact_versions(uuid[]) owner to nech_artefact_writer;
 alter function private.record_pending_answer_audit() owner to nech_audit_writer;
@@ -2032,6 +2076,7 @@ revoke all on function
   private.end_pending_answer_with_question(),
   private.end_pending_answers_of_agent(),
   private.notify_answer_waits(),
+  private.ended_without_yes(uuid),
   private.refuse_message_in_place_of_answer(),
   private.describe_artefact_versions(uuid[]),
   private.record_pending_answer_audit(),
