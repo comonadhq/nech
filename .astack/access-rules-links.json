@@ -1,0 +1,301 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/access-rules-of-channels-guests-events-adapters.md"],
+  "tests": [
+    "apps/api/tests/adapter-account.test.ts",
+    "apps/api/tests/b17-contact-doors.test.ts",
+    "apps/api/tests/b19-policies.test.ts",
+    "apps/api/tests/b20-email.test.ts",
+    "apps/api/tests/mcp-events.test.ts",
+    "apps/app/e2e/b21-governance.spec.ts",
+    "apps/app/tests/b18-contacts-web.test.ts",
+    "apps/app/tests/b21-adapters-web.test.ts",
+    "apps/app/tests/b21-governance-web.test.ts",
+    "apps/worker/tests/b20-adapter-delivery.test.ts",
+    "packages/db/tests/adapter-account.test.ts",
+    "packages/db/tests/b20-lock-order.test.ts",
+    "packages/db/tests/guest-token-managers.test.ts",
+    "packages/db/tests/mcp-event-access.test.ts",
+    "packages/runtime/tests/telegram-bot.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "RULE-POLICY-01",
+      "controls": [
+        "policy-admin-scopes",
+        "policy-channel-owner",
+        "policy-page-editors",
+        "policy-page-journey"
+      ]
+    },
+    {
+      "criterion": "RULE-GUEST-01",
+      "controls": [
+        "guest-token-after-leave",
+        "guest-token-ai-owner",
+        "guest-token-answers",
+        "guest-token-archived",
+        "guest-token-database-error",
+        "guest-token-first-channel",
+        "guest-token-list",
+        "guest-token-managers",
+        "guest-token-own-profile",
+        "guest-token-page",
+        "guest-token-page-parser",
+        "guest-token-private-channel",
+        "guest-token-public-channel",
+        "guest-token-race-join",
+        "guest-token-race-new-channel",
+        "guest-token-race-role",
+        "guest-token-refusal"
+      ]
+    },
+    {
+      "criterion": "RULE-EVENTS-01",
+      "controls": [
+        "event-access-audit",
+        "event-access-audit-entity",
+        "event-access-audit-error",
+        "event-access-audit-reason",
+        "event-access-end-time",
+        "event-access-expiry",
+        "event-access-guest-token",
+        "event-access-life",
+        "event-access-limit",
+        "event-access-lock",
+        "event-access-person",
+        "event-access-principal",
+        "event-access-race",
+        "event-access-race-guest",
+        "event-access-race-turn",
+        "event-access-retry",
+        "event-access-rotate",
+        "event-access-sign-in"
+      ]
+    },
+    {
+      "criterion": "RULE-EVENTS-02",
+      "controls": [
+        "event-access-many-tokens",
+        "event-access-other-client",
+        "event-access-race-open-refresh",
+        "event-access-race-refresh",
+        "event-access-refresh"
+      ]
+    },
+    {
+      "criterion": "RULE-ADAPTER-01",
+      "controls": [
+        "adapter-account-deletion",
+        "adapter-account-doors",
+        "adapter-account-order",
+        "adapter-account-two-saves",
+        "adapter-audit",
+        "adapter-audit-actor",
+        "adapter-audit-list",
+        "adapter-bot-function-callers",
+        "adapter-bot-name",
+        "adapter-bot-name-form",
+        "adapter-bot-name-lengths",
+        "adapter-bot-name-short",
+        "adapter-first-mail-key",
+        "adapter-link-code-bot",
+        "adapter-link-code-door",
+        "adapter-link-mail-key",
+        "adapter-link-off",
+        "adapter-link-readers",
+        "adapter-made-token",
+        "adapter-made-token-absent",
+        "adapter-made-token-door",
+        "adapter-notices-go-on",
+        "adapter-one-account",
+        "adapter-one-account-bot-door",
+        "adapter-one-account-domain",
+        "adapter-one-account-mail-door",
+        "adapter-one-account-no-number",
+        "adapter-one-account-same-bot",
+        "adapter-one-account-unreadable",
+        "adapter-one-active",
+        "adapter-one-active-door",
+        "adapter-one-bot",
+        "adapter-one-notice",
+        "adapter-provider-answers",
+        "adapter-provider-calls-none",
+        "adapter-provider-calls-order",
+        "adapter-provider-time",
+        "adapter-refusal-text",
+        "adapter-replies-newer-save",
+        "adapter-replies-second-save",
+        "adapter-reseal",
+        "adapter-silent-provider",
+        "adapter-typed-token-migration"
+      ]
+    },
+    {
+      "criterion": "RULE-STOPS-01",
+      "controls": [
+        "adapter-disable",
+        "adapter-disable-lock",
+        "guest-revoke",
+        "guest-token-block-order",
+        "policy-workspace-pause"
+      ]
+    },
+    {
+      "criterion": "RULE-EMAIL-01",
+      "controls": ["adapter-mail-once"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b17-auth-http",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b17-contact-doors.test.ts."
+    },
+    {
+      "control": "b17-rate-limit-http",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b17-contact-doors.test.ts."
+    },
+    {
+      "control": "b17-knowledge-doors",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b17-contact-doors.test.ts."
+    },
+    {
+      "control": "b17-doors-parity",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b17-contact-doors.test.ts."
+    },
+    {
+      "control": "b19-policy-doors",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b19-policies.test.ts."
+    },
+    {
+      "control": "b19-burst",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b19-policies.test.ts."
+    },
+    {
+      "control": "b19-hop-depth",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b19-policies.test.ts."
+    },
+    {
+      "control": "b19-held-admin",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b19-policies.test.ts."
+    },
+    {
+      "control": "b20-email-inbound",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b20-email.test.ts."
+    },
+    {
+      "control": "b20-replay-once",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b20-email.test.ts."
+    },
+    {
+      "control": "mcp-wire-capabilities",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/mcp-events.test.ts."
+    },
+    {
+      "control": "mcp-wire-validation",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/mcp-events.test.ts."
+    },
+    {
+      "control": "mcp-wire-subscribe",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/mcp-events.test.ts."
+    },
+    {
+      "control": "mcp-wire-verify",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/mcp-events.test.ts."
+    },
+    {
+      "control": "mcp-auth-api",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/mcp-events.test.ts."
+    },
+    {
+      "control": "mcp-auth-adapter",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/mcp-events.test.ts."
+    },
+    {
+      "control": "mcp-comp-readonly",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/mcp-events.test.ts."
+    },
+    {
+      "control": "mcp-rot-outbound",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/mcp-events.test.ts."
+    },
+    {
+      "control": "b21-e2e-governance",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/b21-governance.spec.ts."
+    },
+    {
+      "control": "b18-refresh-intents",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-contacts-web.test.ts."
+    },
+    {
+      "control": "b18-contacts-gating",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-contacts-web.test.ts."
+    },
+    {
+      "control": "b18-invite-dialog-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-contacts-web.test.ts."
+    },
+    {
+      "control": "b18-workspace-write-delete",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-contacts-web.test.ts."
+    },
+    {
+      "control": "b18-contacts-bff",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-contacts-web.test.ts."
+    },
+    {
+      "control": "b21-web-adapters-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b21-adapters-web.test.ts."
+    },
+    {
+      "control": "b21-web-policy-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b21-governance-web.test.ts."
+    },
+    {
+      "control": "b21-web-quiet-window",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b21-governance-web.test.ts."
+    },
+    {
+      "control": "b20-adapter-fanout",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/worker/tests/b20-adapter-delivery.test.ts."
+    },
+    {
+      "control": "b20-adapter-lease",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/worker/tests/b20-adapter-delivery.test.ts."
+    },
+    {
+      "control": "b20-lock-order",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b20-lock-order.test.ts."
+    }
+  ]
+}

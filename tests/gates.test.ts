@@ -245,6 +245,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/owner-exports.json",
       ".astack/archive/invite-and-sign-out.json",
       ".astack/archive/agent-owner-change.json",
+      ".astack/archive/public-pages-for-agents.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
