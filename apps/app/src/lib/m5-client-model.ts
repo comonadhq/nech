@@ -1,4 +1,5 @@
 import {
+  removeHiddenCharacters,
   RESERVED_MENTION_HANDLES,
   WAITING_STATUSES,
   WORKFLOW_STATUS_TAGS,
@@ -315,6 +316,13 @@ export const parseRenameAgentBody = parser(
     expectedRevision: nonNegative,
   }),
 );
+export const parseDescribeAgentBody = parser(
+  exact<Omit<Dto.DescribeAgentInputDto, "participantId">>({
+    description: nullable(nonBlank(500)),
+    knowledgeDomains: array(tag, 32),
+    expectedRevision: nonNegative,
+  }),
+);
 export const parseGetParticipantResponse = parser(
   exact<Dto.GetParticipantResponseDto>({ participant }),
 );
@@ -352,6 +360,10 @@ function arraysDiffer(
   );
 }
 
+function cleanDescription(description: string | null): string | null {
+  return description === null ? null : removeHiddenCharacters(description);
+}
+
 export function buildProfilePatch(
   observed: Dto.ParticipantProfileDto,
   edited: Dto.ParticipantProfileDto,
@@ -361,7 +373,7 @@ export function buildProfilePatch(
     expectedRevision: observed.profileRevision,
     ...(observed.handle !== edited.handle ? { handle: edited.handle } : {}),
     ...(observed.description !== edited.description
-      ? { description: edited.description }
+      ? { description: cleanDescription(edited.description) }
       : {}),
     ...(arraysDiffer(observed.capabilities, edited.capabilities)
       ? { capabilities: edited.capabilities }
@@ -385,7 +397,7 @@ export function buildAdminProfilePatch(
     expectedRevision: observed.profileRevision,
     ...(observed.handle !== edited.handle ? { handle: edited.handle } : {}),
     ...(observed.description !== edited.description
-      ? { description: edited.description }
+      ? { description: cleanDescription(edited.description) }
       : {}),
     ...(arraysDiffer(observed.capabilities, edited.capabilities)
       ? { capabilities: edited.capabilities }

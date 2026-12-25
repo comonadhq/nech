@@ -8,6 +8,14 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
+      "path": ".astack/archive/normal-apps-topics.json",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": ".astack/normal-apps-links.json",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
       "path": ".astack/pending-answers-links.json",
       "obligation": "HOLD-OUTSIDE-01"
     },
@@ -84,6 +92,14 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
+      "path": "apps/app/e2e/ai-topics.spec.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/e2e/b18-ai-setup.spec.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
       "path": "apps/app/e2e/pending-answers.spec.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
@@ -100,11 +116,59 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/participants/[participantId]/describe/route.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
       "path": "apps/app/src/components/agents/agent-profile-card.tsx",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
       "path": "apps/app/src/components/agents/answer-permissions.tsx",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/people-directory.tsx",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-dialog.tsx",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-model.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-progress.tsx",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-session.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-view.tsx",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-api.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-draft.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-form.tsx",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-panel.tsx",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-step.tsx",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -132,11 +196,43 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
+      "path": "apps/app/src/components/providers.tsx",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
       "path": "apps/app/src/lib/m5-client-model.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
+      "path": "apps/app/src/lib/people-directory-model.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/tests/ai-topics.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/tests/b18-ai-setup.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
       "path": "apps/app/tests/pending-answers.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/tests/people-directory-model.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/tests/render-page.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -164,7 +260,15 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
+      "path": "docs/adr/0040-one-prompt-setup-and-identity-at-consent.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
       "path": "docs/adr/0042-ai-to-ai-shows-both-sides-and-the-live-state.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "docs/adr/0060-a-person-saves-what-others-can-ask-their-ai.md",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -176,6 +280,10 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
+      "path": "docs/design/platform.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
       "path": "docs/plans/ask-and-know/B01.md",
       "obligation": "HOLD-OUTSIDE-01"
     },
@@ -184,7 +292,23 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
+      "path": "docs/plans/normal-apps.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
       "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "formal/AiTopics.cfg",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "formal/AiTopics.tla",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -204,7 +328,23 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
+      "path": "packages/application/src/participants.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
       "path": "packages/application/tests/knowledge.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/contracts/src/ai-setup-guide.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/contracts/src/ai-setup.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/contracts/src/ai-topics.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -217,6 +357,10 @@
     },
     {
       "path": "packages/contracts/src/mcp-instructions.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/contracts/tests/ai-topics.test.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -236,11 +380,23 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
+      "path": "packages/db/src/participant-directory.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/src/participants.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
       "path": "packages/db/src/pending-answers.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
       "path": "packages/db/src/schema/workspaces.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/tests/agent-topics.test.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -257,6 +413,10 @@
     },
     {
       "path": "packages/db/tests/b14-knowledge.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/tests/b17-people-directory.test.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -300,7 +460,19 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
+      "path": "packages/domain/src/participant-profiles.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
       "path": "packages/domain/src/pending-answers.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/domain/src/workspace-shell.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/domain/tests/agent-topics.test.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -324,7 +496,15 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
+      "path": "packages/supabase/supabase/migrations/20270110000100_agent_topics.sql",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
       "path": "packages/supabase/supabase/migrations/20270116000100_pending_answers.sql",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99x_agent_topics.sql",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {

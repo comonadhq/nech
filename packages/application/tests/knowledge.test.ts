@@ -306,6 +306,7 @@ describe("B14 application ParticipantProfileService, KnowledgeService, and sweep
                   nextCursor: null,
                 }),
               updateParticipantProfile: () => Effect.succeed(sampleProfile),
+              describeAgent: () => Effect.succeed(sampleProfile),
               renameAgent: () => Effect.succeed(sampleProfile),
               adminUpdateParticipantProfile: () =>
                 Effect.succeed(sampleProfile),

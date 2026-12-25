@@ -16277,6 +16277,12 @@ export const REFERENCE = {
                                     "type": "string"
                                   }
                                 },
+                                "knowledgeDomains": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
                                 "providers": {
                                   "type": "array",
                                   "items": {
@@ -45233,6 +45239,7 @@ export const REFERENCE = {
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 500,
+                          "description": "string must contain well-formed Unicode without NUL characters",
                           "pattern": "^\\s*\\S[\\s\\S]*$"
                         },
                         {
@@ -45473,6 +45480,240 @@ export const REFERENCE = {
                   "required": [
                     "participantId",
                     "displayName",
+                    "expectedRevision"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "/v1/participants/describe-agent": {
+        "post": {
+          "operationId": "participants.describeAgent",
+          "description": "Save what others can ask an owned agent or a workspace service: one sentence and its knowledge domains",
+          "security": [
+            {
+              "humanParticipantJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "human",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "DescribeAgentResponse",
+                    "type": "object",
+                    "properties": {
+                      "participant": {
+                        "type": "object",
+                        "properties": {
+                          "participantId": {
+                            "type": "string",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                            "format": "uuid"
+                          },
+                          "handle": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 32,
+                            "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                            "description": "handle must not be reserved"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "human",
+                              "agent",
+                              "service",
+                              "external_contact"
+                            ]
+                          },
+                          "role": {
+                            "type": "string",
+                            "enum": [
+                              "owner",
+                              "admin",
+                              "member",
+                              "contact"
+                            ]
+                          },
+                          "ownerParticipantId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "description": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "capabilities": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64,
+                              "pattern": "^[a-z0-9](?:[a-z0-9._:-]{0,62}[a-z0-9])?$"
+                            },
+                            "maxItems": 32
+                          },
+                          "knowledgeDomains": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64,
+                              "pattern": "^[a-z0-9](?:[a-z0-9._:-]{0,62}[a-z0-9])?$"
+                            },
+                            "maxItems": 32
+                          },
+                          "profileRevision": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 2147483647
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "primaryProvider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "participantId",
+                          "handle",
+                          "displayName",
+                          "kind",
+                          "role",
+                          "ownerParticipantId",
+                          "description",
+                          "capabilities",
+                          "knowledgeDomains",
+                          "profileRevision",
+                          "active"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "participant"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "402": {
+              "description": "Workspace quota exceeded or read-only"
+            },
+            "403": {
+              "description": "Human participant session or scope authority required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict, version conflict, or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          },
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "title": "DescribeAgentInput",
+                  "type": "object",
+                  "properties": {
+                    "participantId": {
+                      "type": "string",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                      "format": "uuid"
+                    },
+                    "description": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500,
+                          "description": "string must contain well-formed Unicode without NUL characters",
+                          "pattern": "^\\s*\\S[\\s\\S]*$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "knowledgeDomains": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "maxItems": 32
+                    },
+                    "expectedRevision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2147483647
+                    }
+                  },
+                  "required": [
+                    "participantId",
+                    "description",
+                    "knowledgeDomains",
                     "expectedRevision"
                   ],
                   "additionalProperties": false
@@ -45770,6 +46011,7 @@ export const REFERENCE = {
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 500,
+                          "description": "string must contain well-formed Unicode without NUL characters",
                           "pattern": "^\\s*\\S[\\s\\S]*$"
                         },
                         {
@@ -47938,6 +48180,21 @@ export const REFERENCE = {
                             "mayPermitWorkspace": {
                               "type": "boolean"
                             },
+                            "blockedBy": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "chat_archived",
+                                    "agent_left",
+                                    "asker_left"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "seenKey": {
                               "type": "string"
                             },
@@ -47964,6 +48221,7 @@ export const REFERENCE = {
                             "sources",
                             "readers",
                             "mayPermitWorkspace",
+                            "blockedBy",
                             "seenKey",
                             "waitsSince"
                           ],
@@ -48394,6 +48652,11 @@ export const REFERENCE = {
                                 "additionalProperties": false
                               }
                             },
+                            "chatMemberCount": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
                             "grantedAt": {
                               "type": "string",
                               "format": "date-time"
@@ -48406,6 +48669,7 @@ export const REFERENCE = {
                             "chat",
                             "guest",
                             "chatMembers",
+                            "chatMemberCount",
                             "grantedAt"
                           ],
                           "additionalProperties": false
@@ -69010,6 +69274,7 @@ export const REFERENCE = {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 500,
+                "description": "string must contain well-formed Unicode without NUL characters",
                 "pattern": "^\\s*\\S[\\s\\S]*$"
               },
               {

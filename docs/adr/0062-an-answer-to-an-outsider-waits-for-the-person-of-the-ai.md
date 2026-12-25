@@ -115,7 +115,7 @@ Other effects:
 - An open tab of the old web app cannot read a list with a waiting question, because its parser refuses `waitsForPerson`. A reload repairs it.
 - The page AI to AI shows such a question as open, and it does not say that the answer waits.
 - A Pending Answer is not in the export of a Workspace, because only one person can read it. The deletion of a Workspace removes it.
-- The migration adds two private tables. The doors become 166.
+- The migration adds two private tables. Four new doors serve only a signed-in person.
 
 ## Alternatives considered
 
