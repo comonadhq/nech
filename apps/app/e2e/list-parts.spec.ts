@@ -516,30 +516,34 @@ test.describe("list parts of @nech/ui", () => {
       const text = await boxOf(page.locator('[data-slot="side-pane-body"]'));
       expect(text.y + text.height).toBe(notice.y);
     }
-    await page.setViewportSize({ width: 390, height: 400 });
     const end = page
       .locator('[data-slot="side-pane-body"] [data-slot="who-asked-whom"]')
       .last();
-    await page
-      .locator('[data-slot="side-pane-body"]')
-      .evaluate((body) => body.scrollTo(0, body.scrollHeight));
-    const text = await boxOf(end);
-    const notice = await boxOf(page.locator('[data-slot="notice-line"]'));
-    expect(text.y + text.height).toBeLessThanOrEqual(notice.y);
+    for (const [height, scroller] of [
+      [480, "side-pane-body"],
+      [400, "side-pane"],
+    ] as const) {
+      await page.setViewportSize({ width: 390, height });
+      await page
+        .locator(`[data-slot="${scroller}"]`)
+        .evaluate((box) => box.scrollTo(0, box.scrollHeight));
+      const text = await boxOf(end);
+      const notice = await boxOf(page.locator('[data-slot="notice-line"]'));
+      expect(text.y + text.height).toBeLessThanOrEqual(notice.y);
+    }
   });
 
   test("[control:list-parts-notice-text] a phone shows a notice of two lines in full, above the end of the list and of an open item", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 390, height: 400 });
-    for (const [isPaneOpen, scroller, last] of [
-      [false, SCROLLER, `${SCROLLER} li`],
-      [
-        true,
-        '[data-slot="side-pane-body"]',
-        '[data-slot="side-pane-body"] [data-slot="who-asked-whom"]',
-      ],
+    const lastInPane =
+      '[data-slot="side-pane-body"] [data-slot="who-asked-whom"]';
+    for (const [height, isPaneOpen, scroller, last] of [
+      [400, false, SCROLLER, `${SCROLLER} li`],
+      [400, true, '[data-slot="side-pane"]', lastInPane],
+      [480, true, '[data-slot="side-pane-body"]', lastInPane],
     ] as const) {
+      await page.setViewportSize({ width: 390, height });
       await page.setContent(partsPage("phoneNotice", isPaneOpen));
       const isCut = await page
         .getByRole("status")
@@ -553,7 +557,11 @@ test.describe("list parts of @nech/ui", () => {
         .evaluate((box) => box.scrollTo(0, box.scrollHeight));
       const end = await boxOf(page.locator(last).last());
       const notice = await boxOf(page.locator('[data-slot="notice-line"]'));
-      expect({ isPaneOpen, isCut }).toEqual({ isPaneOpen, isCut: false });
+      expect({ height, isPaneOpen, isCut }).toEqual({
+        height,
+        isPaneOpen,
+        isCut: false,
+      });
       expect(end.y + end.height).toBeLessThanOrEqual(notice.y);
     }
   });

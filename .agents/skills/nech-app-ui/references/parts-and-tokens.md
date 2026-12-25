@@ -39,6 +39,8 @@ There is no part for a skeleton or a table. Write them as static HTML with the n
 
 The parts of a list page take their width from the list and the page, and not from the window. In a slot, `null`, `false` and an empty list mean nothing. `apps/app/tests/support/list-parts-scenes.tsx` shows a complete Work list and a Home list.
 
+The variant `tall:` is for a window of 480 px or more. In a lower one, such as at a zoom of 400 %, a `SidePane` scrolls as one part, and its foot stands after the text.
+
 Do not let a grid item with an automatic row scroll itself. Safari gives it only its minimum height. Put the box that scrolls inside a plain one, as the foot of `SidePane` does.
 
 ## The gate

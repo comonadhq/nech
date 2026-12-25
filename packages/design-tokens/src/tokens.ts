@@ -88,6 +88,7 @@ export const designTokens = {
 export type DesignTokens = typeof designTokens;
 
 export const TOUCH_MEDIA_QUERY = "(width < 48rem), (pointer: coarse)";
+export const TALL_WINDOW_MEDIA_QUERY = "(height >= 30rem)";
 
 export const touchSizeTokens: Readonly<
   Record<Exclude<keyof DesignTokens["size"], "pane">, string>

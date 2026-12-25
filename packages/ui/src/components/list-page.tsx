@@ -25,7 +25,8 @@ const LIST_WITH_PANE = cn(
 
 const PANE = cn(
   "z-20 row-start-1 row-end-5 grid min-h-0 min-w-0 border-edge bg-surface",
-  "@max-[40rem]/page:col-start-1 @max-[40rem]/page:grid-rows-subgrid",
+  "@max-[40rem]/page:col-start-1 @max-[40rem]/page:row-end-3",
+  "tall:@max-[40rem]/page:row-end-5 tall:@max-[40rem]/page:grid-rows-subgrid",
   "@min-[40rem]/page:col-start-2 @min-[40rem]/page:border-l",
   "@min-[40rem]/page:@max-[60rem]/page:mt-(--nech-size-page-bar) @min-[40rem]/page:@max-[60rem]/page:shadow-dialog",
 );

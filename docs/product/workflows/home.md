@@ -82,6 +82,7 @@ Trigger: the person selects an Approval in Needs you. No row opens by itself. On
 4. When the server confirms, the row goes away, a line says what happened, and the next row opens.
 
 Result: from opening Nech to the decision, the person needs 2 steps. A long text needs one more.
+Edge: in a window lower than 480 px, such as at a zoom of 400 %, the whole pane scrolls. The buttons then stand after the text.
 Edge: the buttons work 0.7 seconds after the Approval shows, so a double click cannot decide the next one.
 Edge: in this time, a second click on the place of the first one does nothing. A click on a different place works at once.
 Edge: a press on a button that moved in the last 0.7 seconds sends nothing. The page says "The page moved. Select again." A scroll by the person is not a move.

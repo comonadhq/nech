@@ -698,6 +698,36 @@ test("[control:b22-e2e-notice-place] on a phone the notice of the last decision 
   expect(await approve(page, BACKUPS.action).boundingBox()).toEqual(foot);
 });
 
+for (const [zoom, width, height] of [
+  ["400 %", 320, 256],
+  ["200 %", 640, 360],
+] as const)
+  test(`[control:b22-e2e-zoom] at a zoom of ${zoom} a person reads the whole Approval before the button works`, async ({
+    page,
+    board,
+  }) => {
+    const approval = await requestApproval(board, NOT_SHORT);
+    await page.setViewportSize({ width, height });
+    await board.alice.login(page);
+    await openHome(page, board, `?report=${approval.id}`);
+    const button = approve(page, BACKUPS.action);
+    await expect(button).toBeDisabled();
+    await page.waitForTimeout(PLACE_IS_STEADY_MS);
+    await page.getByText(BACKUPS.consequences).last().click();
+    for (
+      let turn = 0;
+      turn < 200 && !(await hasLastWordsOnTop(page));
+      turn += 1
+    ) {
+      await page.mouse.wheel(0, 12);
+      await page.waitForTimeout(20);
+    }
+    expect(await hasLastWordsOnTop(page)).toBe(true);
+    await press(button);
+    await expect(homeNotice(page)).toContainText("Approved delete.backups.");
+    expect(await countDecisions(board, approval.id)).toBe(1);
+  });
+
 test("[control:b05-e2e-careful-press] a person who scrolls to the end of the text with the wheel can approve soon after", async ({
   page,
   board,
