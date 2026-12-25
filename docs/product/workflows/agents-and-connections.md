@@ -100,9 +100,11 @@ Result: each member sees the text on the profile and in the list. A Guest in a s
 - The Agent Owner can save, and an owner or admin of the Workspace too. The button shows only to the Agent Owner.
 - When the question ended with no answer, the card says so and offers both buttons again.
 - When somebody saved a different text in the meantime, the form shows that text and keeps the typed one. A second "Save" replaces it.
-- A failed save keeps the typed text. An empty form takes the text out.
+- Enter in the field of the topics ends one topic with a comma. It saves nothing.
+- A typed text stays with its AI until the page loads again. It is still there after a failed save, a failed read, a different row or a closed window. "Close without saving" throws it away.
+- An empty form takes the text out.
 - A topic has only the letters a to z, digits, and the signs `.`, `:` and `_`. The form writes `ł` as `l` and `ß` as `ss`. It names each topic that it cannot save, before the person saves.
-- The form removes characters that a person cannot see.
+- The form removes characters that a person cannot see. The API refuses them for each profile text.
 
 ### Change the owner of an agent
 
@@ -147,6 +149,7 @@ Result: the others in the Workspace see what they can ask the AI. "Open chat" op
 
 The answer goes to nobody before "Save". When the profile of the AI already has a text, the dialog shows that text in the form, and not the new answer.
 "Not now" closes the dialog. The answer waits on the profile of the AI.
+With a typed text that is not saved, the dialog asks "Close without saving?" first. The text then waits on the profile of the AI.
 
 An AI with no rights for questions gets no question. The person can write the text in the same form.
 

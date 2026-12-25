@@ -19,8 +19,10 @@ Until now, only an owner or admin of a Workspace writes the profile of an AI. A 
 The test question of the setup is now a useful one. It asks what the AI can see or do for its person that the others cannot.
 The answer has one sentence and a line of topics. Nech reads both, and the person can change them.
 The answer goes nowhere before the person presses Save. It can hold a private fact, and only the person can see that.
-A saved text stays when the same AI signs in again. A new answer never replaces it.
-The form removes each character that a person cannot see, and the server refuses it. A hidden text can hold an order for another AI.
+Only the Save button saves. Enter in the field of the topics ends one topic.
+A typed text stays with its AI until the page loads again, also when the window closes or a read fails.
+A saved text stays when the same AI signs in again. A new answer never replaces it, and saved topics with no sentence stay too.
+A profile text has only characters that a person can see. The form removes the others, and each way to write a profile refuses them.
 The question still proves the setup, because the AI answers it with a tool of Nech and with the ID that only Nech gives.
 This amends `ADR 0040 D3`.
 
@@ -46,6 +48,7 @@ None. `docs/plans/normal-apps.md` holds the executable domain block, and `formal
 
 - A person sees one more step in the setup. They can close the window and do it later on the profile.
 - A topic has only the letters a to z, digits and four signs, as `ADR 0014` permits. The form names each topic that it cannot save, and the sentence keeps the word.
+- A Guest in a shared Channel can read the text, as each other field of a profile. The form says so.
 - The directory of a Workspace has the topics too. The web app accepts an answer without them, so a rollback of the API alone breaks no page.
 - The text is the word of the AI and of its person. Nech does not check that the AI can do it.
 - An AI that answers with a normal Message leaves the question open, as for each Knowledge Request.

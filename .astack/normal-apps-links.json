@@ -16,7 +16,8 @@
         "ai-topics-words",
         "ai-topics-hidden",
         "ai-topics-form",
-        "ai-topics-dropped"
+        "ai-topics-dropped",
+        "ai-topics-seen"
       ]
     },
     {
@@ -28,12 +29,21 @@
       "controls": [
         "ai-topics-owner",
         "ai-topics-other-profiles",
-        "ai-topics-input"
+        "ai-topics-input",
+        "profile-text-seen"
       ]
     },
     {
       "criterion": "TOPICS-KEEP-01",
-      "controls": ["ai-topics-saved-wins", "ai-topics-stale-save"]
+      "controls": [
+        "ai-topics-saved-wins",
+        "ai-topics-stale-save",
+        "ai-topics-saved-topics"
+      ]
+    },
+    {
+      "criterion": "TOPICS-TYPED-01",
+      "controls": ["ai-topics-draft", "ai-topics-enter", "ai-topics-typed-text"]
     },
     {
       "criterion": "TOPICS-OLD-01",

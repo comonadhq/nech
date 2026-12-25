@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "normal-apps-topics",
-  "base": "41a6297268d08781ff3c03ed68dcee9e35066342",
+  "base": "cd43027792fce390b67c3df232c8b3266b1d1f44",
   "scope": [
     {
-      "path": ".astack/archive/repository-skills.json",
+      "path": ".astack/archive/mcp-tool-hints.json",
       "obligation": "TOPICS-ASK-01"
     },
     {
@@ -12,11 +12,11 @@
       "obligation": "TOPICS-ASK-01"
     },
     {
-      "path": ".astack/proof/normal-apps-topics.json",
+      "path": ".astack/proof/mcp-tool-hints.json",
       "obligation": "TOPICS-ASK-01"
     },
     {
-      "path": ".astack/proof/repository-skills.json",
+      "path": ".astack/proof/normal-apps-topics.json",
       "obligation": "TOPICS-ASK-01"
     },
     {
@@ -68,6 +68,10 @@
       "obligation": "TOPICS-SAVE-01"
     },
     {
+      "path": "apps/app/src/components/ai-setup/ai-setup-dialog.tsx",
+      "obligation": "TOPICS-TYPED-01"
+    },
+    {
       "path": "apps/app/src/components/ai-setup/ai-setup-model.ts",
       "obligation": "TOPICS-ASK-01"
     },
@@ -88,8 +92,12 @@
       "obligation": "TOPICS-ASK-01"
     },
     {
+      "path": "apps/app/src/components/ai-topics/ai-topics-draft.ts",
+      "obligation": "TOPICS-TYPED-01"
+    },
+    {
       "path": "apps/app/src/components/ai-topics/ai-topics-form.tsx",
-      "obligation": "TOPICS-KEEP-01"
+      "obligation": "TOPICS-TYPED-01"
     },
     {
       "path": "apps/app/src/components/ai-topics/ai-topics-panel.tsx",
@@ -98,6 +106,22 @@
     {
       "path": "apps/app/src/components/ai-topics/ai-topics-step.tsx",
       "obligation": "TOPICS-KEEP-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-controls.tsx",
+      "obligation": "TOPICS-TYPED-01"
+    },
+    {
+      "path": "apps/app/src/components/providers.tsx",
+      "obligation": "TOPICS-TYPED-01"
+    },
+    {
+      "path": "apps/app/src/components/use-item-draft.ts",
+      "obligation": "TOPICS-TYPED-01"
+    },
+    {
+      "path": "apps/app/src/lib/item-memory.ts",
+      "obligation": "TOPICS-TYPED-01"
     },
     {
       "path": "apps/app/src/lib/m5-client-model.ts",
@@ -173,11 +197,11 @@
     },
     {
       "path": "formal/AiTopics.cfg",
-      "obligation": "TOPICS-KEEP-01"
+      "obligation": "TOPICS-TYPED-01"
     },
     {
       "path": "formal/AiTopics.tla",
-      "obligation": "TOPICS-KEEP-01"
+      "obligation": "TOPICS-TYPED-01"
     },
     {
       "path": "packages/application/src/participants.ts",
@@ -355,6 +379,10 @@
       {
         "name": "A new answer of the AI never changes a saved text",
         "modelRef": "OnlyASaveChangesTheText"
+      },
+      {
+        "name": "A typed text stays until its person saves it or closes it",
+        "modelRef": "TypedTextStays"
       }
     ],
     "adrs": [
@@ -374,6 +402,7 @@
         "TOPICS-SAVE-01",
         "TOPICS-OWN-01",
         "TOPICS-KEEP-01",
+        "TOPICS-TYPED-01",
         "TOPICS-OLD-01"
       ]
     }
@@ -435,7 +464,8 @@
       "OnlyItsPersonOrAnAdminSaves",
       "NoSaveOverANewerText",
       "NoTextBeforeASave",
-      "OnlyASaveChangesTheText"
+      "OnlyASaveChangesTheText",
+      "TypedTextStays"
     ],
     "properties": []
   },
@@ -465,12 +495,23 @@
     {
       "file": "formal/AiTopics.tla",
       "action": "Answer",
-      "original": "/\\ answer' = \"proposed\"\n  /\\ UNCHANGED <<saved, revision, draft, seen, lastSave, pressed>>",
-      "replacement": "/\\ answer' = \"proposed\"\n  /\\ saved' = \"proposed\"\n  /\\ UNCHANGED <<revision, draft, seen, lastSave, pressed>>",
+      "original": "/\\ answer' = \"proposed\"\n  /\\ UNCHANGED <<saved, revision, draft, seen, lastSave, pressed, typed>>",
+      "replacement": "/\\ answer' = \"proposed\"\n  /\\ saved' = \"proposed\"\n  /\\ UNCHANGED <<revision, draft, seen, lastSave, pressed, typed>>",
       "defect": "N03: A new answer of the AI replaces the text of its person",
       "expect": {
         "kind": "invariant",
         "name": "NoTextBeforeASave"
+      }
+    },
+    {
+      "file": "formal/AiTopics.tla",
+      "action": "LeaveForm",
+      "original": "draft' = IF typed THEN draft ELSE \"none\"",
+      "replacement": "draft' = \"none\"",
+      "defect": "N04: A typed text goes away with the form",
+      "expect": {
+        "kind": "invariant",
+        "name": "TypedTextStays"
       }
     }
   ],

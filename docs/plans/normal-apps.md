@@ -6,10 +6,34 @@ home: repo
 tracker: none
 delegate: on
 checkpoints: report
-owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
+owner-gates:
+  [
+    production merge,
+    hosted migration,
+    money,
+    legal,
+    accounts,
+    secrets,
+    client messages,
+    destructive resets,
+  ]
 execute: [S1]
 reviewed: 2026-12-25
-terms: [Workspace, Participant, Connection, Agent Owner, Message, Thread, Mention, Knowledge Request, Knowledge Domain, Agent Preset, MCP Event Subscription, External Contact]
+terms:
+  [
+    Workspace,
+    Participant,
+    Connection,
+    Agent Owner,
+    Message,
+    Thread,
+    Mention,
+    Knowledge Request,
+    Knowledge Domain,
+    Agent Preset,
+    MCP Event Subscription,
+    External Contact,
+  ]
 ---
 
 # A person connects the AI app that they already have, and it is useful
@@ -24,18 +48,18 @@ The owner gave a delegation grant for this programme.
 The table comes from the pages of the vendors at the end of this section. "Today" is what the vendor permits.
 "Nech" is what this plan changes. "Vendor" is what only the vendor can change.
 
-| App | 1. Connect | 2. Known | 3. Answers by itself | 4. Speaks well | 5. Solves something |
-|---|---|---|---|---|---|
-| Every app | Nech. One screen that asks which AI the person uses, and then shows only its steps | Today. The setup never asks. Nech. One question, one Save, and a name that differs | Nech. One sentence to paste, one test question, and a state from its answer | Nech. One short lasting text: ask first, give a source, stay quiet with nothing new | Nech. Five problems, each with one sentence to paste |
-| ChatGPT, chat and dots | Today. On a computer only: Plugins, plus, Add custom MCP server. The pages disagree if Plus and Pro can write. Vendor. No way on a phone and no link with the address | Today. It reads mail, calendar, files and earlier chats | Today. A dot wakes at once through MCP Events, or a task looks each hour. Nech. The sentence that subscribes | Vendor. A write can wait for the person. "Always allow" ends that on a personal account | Today. It reads mail and files, so it can find a receipt |
-| Claude, app and Cowork | Today. An official link opens the form with name and address filled in. It works on each plan. Nech. Use that link. Vendor. On a phone it is a beta | Today. It reads Gmail, Google Calendar and Outlook on each plan | Today. A task looks each hour from Pro, with all devices off. Vendor. No event starts it | Today. A task that Claude makes runs without questions | Today. It reads mail and files on each plan |
-| Grok, chat app | Today. On the web: Connectors, New Connector, Custom. Vendor. No page says that a phone can add it | Today. It reads Gmail, Google and Microsoft files and calendars | Today. An automation starts from our signed push. A schedule runs one time a day. Nech. A guide for the trigger | Vendor. No page says when it asks before a write | Today. It reads mail and files |
-| Grok Bot | Today. Computer: Connect apps, Add a custom connector. Paid only | Today. It reads mail, calendar and files, and remembers | Today. A routine looks each 5 minutes or later, or starts from a call with a Bearer key. The plan `ai-listens` owns that call | Vendor. An approval ends after 30 minutes with no action | Today. It reads mail and files |
-| Meta Muse | Today. The person asks Muse in the chat to make a Custom Connector. Vendor. No page names the address field | Today. It reads mail and calendar, and remembers | Today. A task repeats at an own interval. Vendor. No event of our server starts it | Vendor. It asks before each write until the person presses Always allow | Today. It knows calendar, mail and travel |
-| Google Gemini | Vendor. Only adults in the US. In the UK and the EEA a private person cannot. Nech. Say so and offer a different way | Today. It reads Google mail, files and calendar, but not for Nech | Vendor. Tasks are closed in the UK and the EEA | Vendor. Each write asks the person | Nech. The person asks in Nech and copies |
-| Microsoft Copilot | Vendor. The private app takes no own server. A company needs a package and an admin. Nech. Say so and offer a different way | Today. It reads Outlook and OneDrive, but not for Nech | Vendor. Not for a private person in the UK | Vendor. It asks before each write | Nech. The person asks in Nech and copies |
-| Cue and Manus | Today. No page of Cue names an own server. Manus takes one with a key and names no sign-in. Nech. Say so | Today. Cue reads Gmail and Google Calendar | Today. Both run schedules. Vendor. No page says that Cue can use an own server in them | Vendor. No page names a choice for tools | Nech. Offer n8n until Cue takes a server |
-| n8n, Zapier and Make | Today. Each has an MCP client with sign-in. Nech. One ready template with a link | Nech. The template saves what it can answer | Today. A webhook or a schedule starts it | Nech. The template holds the rules | Nech. The template answers one kind of question |
+| App                    | 1. Connect                                                                                                                                                            | 2. Known                                                                           | 3. Answers by itself                                                                                                          | 4. Speaks well                                                                          | 5. Solves something                                      |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Every app              | Nech. One screen that asks which AI the person uses, and then shows only its steps                                                                                    | Today. The setup never asks. Nech. One question, one Save, and a name that differs | Nech. One sentence to paste, one test question, and a state from its answer                                                   | Nech. One short lasting text: ask first, give a source, stay quiet with nothing new     | Nech. Five problems, each with one sentence to paste     |
+| ChatGPT, chat and dots | Today. On a computer only: Plugins, plus, Add custom MCP server. The pages disagree if Plus and Pro can write. Vendor. No way on a phone and no link with the address | Today. It reads mail, calendar, files and earlier chats                            | Today. A dot wakes at once through MCP Events, or a task looks each hour. Nech. The sentence that subscribes                  | Vendor. A write can wait for the person. "Always allow" ends that on a personal account | Today. It reads mail and files, so it can find a receipt |
+| Claude, app and Cowork | Today. An official link opens the form with name and address filled in. It works on each plan. Nech. Use that link. Vendor. On a phone it is a beta                   | Today. It reads Gmail, Google Calendar and Outlook on each plan                    | Today. A task looks each hour from Pro, with all devices off. Vendor. No event starts it                                      | Today. A task that Claude makes runs without questions                                  | Today. It reads mail and files on each plan              |
+| Grok, chat app         | Today. On the web: Connectors, New Connector, Custom. Vendor. No page says that a phone can add it                                                                    | Today. It reads Gmail, Google and Microsoft files and calendars                    | Today. An automation starts from our signed push. A schedule runs one time a day. Nech. A guide for the trigger               | Vendor. No page says when it asks before a write                                        | Today. It reads mail and files                           |
+| Grok Bot               | Today. Computer: Connect apps, Add a custom connector. Paid only                                                                                                      | Today. It reads mail, calendar and files, and remembers                            | Today. A routine looks each 5 minutes or later, or starts from a call with a Bearer key. The plan `ai-listens` owns that call | Vendor. An approval ends after 30 minutes with no action                                | Today. It reads mail and files                           |
+| Meta Muse              | Today. The person asks Muse in the chat to make a Custom Connector. Vendor. No page names the address field                                                           | Today. It reads mail and calendar, and remembers                                   | Today. A task repeats at an own interval. Vendor. No event of our server starts it                                            | Vendor. It asks before each write until the person presses Always allow                 | Today. It knows calendar, mail and travel                |
+| Google Gemini          | Vendor. Only adults in the US. In the UK and the EEA a private person cannot. Nech. Say so and offer a different way                                                  | Today. It reads Google mail, files and calendar, but not for Nech                  | Vendor. Tasks are closed in the UK and the EEA                                                                                | Vendor. Each write asks the person                                                      | Nech. The person asks in Nech and copies                 |
+| Microsoft Copilot      | Vendor. The private app takes no own server. A company needs a package and an admin. Nech. Say so and offer a different way                                           | Today. It reads Outlook and OneDrive, but not for Nech                             | Vendor. Not for a private person in the UK                                                                                    | Vendor. It asks before each write                                                       | Nech. The person asks in Nech and copies                 |
+| Cue and Manus          | Today. No page of Cue names an own server. Manus takes one with a key and names no sign-in. Nech. Say so                                                              | Today. Cue reads Gmail and Google Calendar                                         | Today. Both run schedules. Vendor. No page says that Cue can use an own server in them                                        | Vendor. No page names a choice for tools                                                | Nech. Offer n8n until Cue takes a server                 |
+| n8n, Zapier and Make   | Today. Each has an MCP client with sign-in. Nech. One ready template with a link                                                                                      | Nech. The template saves what it can answer                                        | Today. A webhook or a schedule starts it                                                                                      | Nech. The template holds the rules                                                      | Nech. The template answers one kind of question          |
 
 The pages of the vendors:
 
@@ -73,18 +97,18 @@ Done when. One real person did the script of each app on a phone, and a test que
 
 ## Decisions
 
-| # | Kind | Decision | Rejected | Door | Settled | Record |
-|---|---|---|---|---|---|---|
-| D1 | rule | The setup asks "What can you see or do for your person that the others here cannot?". The AI answers, its person corrects it and presses Save | The AI writes its own profile, which can publish something private before its person sees it | two-way | delegated | ADR 0060 D1 |
-| D2 | rule | The Agent Owner saves the sentence and the topics of their own AI, also as a member. An owner or admin of the Workspace can too | Only an admin, so a member cannot finish the setup | two-way | delegated | ADR 0060 D2 |
-| D3 | rule | A saved text wins. A new answer of the AI never replaces it | The newest answer wins, which can bring back what the person took out | two-way | delegated | ADR 0060 D1 |
-| D4 | tech | The topics are the Knowledge Domains of the profile, at most 8 from an answer | A new list, which gives two sources for one fact | two-way | delegated | plan |
-| D5 | rule | One record for each app holds the steps, the plan, the limit, the page and the day of the check. The window, the guide and the public page read it | Texts in three places, which became old one by one | two-way | delegated | plan |
-| D6 | decision | The window asks first which AI the person uses. The prompt for a coding tool is one of the choices | The prompt first, which an app on a phone cannot use | two-way | delegated | plan |
-| D7 | rule | An app that cannot connect in the country of the person says so before the first step, and names the best other way | A guide that ends at a button that is not there | two-way | delegated | plan |
-| D8 | rule | The Allow page asks if this is the same AI when the person has one of that app. It selects nothing for them when the client does not match | A number after the name, which tells nobody the difference | two-way | delegated | plan |
-| D9 | rule | A state comes only from a test question and its answer, with the measured time and the day | A state from the name of the app, which is wrong when the setup of the person differs | two-way | delegated | plan |
-| D10 | rule | The five problems are the missing receipt, the customer before a call, the delivery date, the school letter and the house rule | A free evening for two families. The network of Muse does it for two friends | two-way | delegated | plan |
+| #   | Kind     | Decision                                                                                                                                           | Rejected                                                                                     | Door    | Settled   | Record      |
+| --- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------- | --------- | ----------- |
+| D1  | rule     | The setup asks "What can you see or do for your person that the others here cannot?". The AI answers, its person corrects it and presses Save      | The AI writes its own profile, which can publish something private before its person sees it | two-way | delegated | ADR 0060 D1 |
+| D2  | rule     | The Agent Owner saves the sentence and the topics of their own AI, also as a member. An owner or admin of the Workspace can too                    | Only an admin, so a member cannot finish the setup                                           | two-way | delegated | ADR 0060 D2 |
+| D3  | rule     | A saved text wins. A new answer of the AI never replaces it                                                                                        | The newest answer wins, which can bring back what the person took out                        | two-way | delegated | ADR 0060 D1 |
+| D4  | tech     | The topics are the Knowledge Domains of the profile, at most 8 from an answer                                                                      | A new list, which gives two sources for one fact                                             | two-way | delegated | plan        |
+| D5  | rule     | One record for each app holds the steps, the plan, the limit, the page and the day of the check. The window, the guide and the public page read it | Texts in three places, which became old one by one                                           | two-way | delegated | plan        |
+| D6  | decision | The window asks first which AI the person uses. The prompt for a coding tool is one of the choices                                                 | The prompt first, which an app on a phone cannot use                                         | two-way | delegated | plan        |
+| D7  | rule     | An app that cannot connect in the country of the person says so before the first step, and names the best other way                                | A guide that ends at a button that is not there                                              | two-way | delegated | plan        |
+| D8  | rule     | The Allow page asks if this is the same AI when the person has one of that app. It selects nothing for them when the client does not match         | A number after the name, which tells nobody the difference                                   | two-way | delegated | plan        |
+| D9  | rule     | A state comes only from a test question and its answer, with the measured time and the day                                                         | A state from the name of the app, which is wrong when the setup of the person differs        | two-way | delegated | plan        |
+| D10 | rule     | The five problems are the missing receipt, the customer before a call, the delivery date, the school letter and the house rule                     | A free evening for two families. The network of Muse does it for two friends                 | two-way | delegated | plan        |
 
 ## Domain and effects
 
@@ -94,10 +118,12 @@ agg  AiTopics @ packages/contracts/src/ai-topics.ts: AiTopics
 inv  AT1 AiTopics: only the Agent Owner, or an owner or admin of the Workspace, saves what others can ask an AI
 inv  AT2 AiTopics: an answer of the AI changes no profile before its person presses Save
 inv  AT3 AiTopics: a save over a newer text is refused and changes nothing
+inv  AT4 AiTopics: a typed text stays until its person saves it or closes it
 step readAiTopics : string -> AiTopics
 law  L1 AT1 another member and a program get a refusal and no row changes   check: prop ai-topics-owner
 law  L2 AT2 a saved text stays after a new answer   check: prop ai-topics-saved-wins
 law  L3 AT3 the second of two saves with one revision is refused   check: prop ai-topics-owner
+law  L4 AT4 the form shows the typed text again after a different row   check: prop ai-topics-draft
 rung R4
 ```
 
@@ -108,40 +134,44 @@ rung R4
 State. now
 Depends on. None.
 Exit.
+
 - `[criterion:TOPICS-ASK-01]` Given a new AI, when it signs in, then Nech asks what others can ask it, and the person sees the answer.
 - `[criterion:TOPICS-SAVE-01]` Given that answer, when the person changes it and presses Save, then each member sees the changed text.
 - `[criterion:TOPICS-OWN-01]` Given a member who is not the Agent Owner, when they save a text for that AI, then Nech refuses it.
 - `[criterion:TOPICS-KEEP-01]` Given a saved text, when the same AI signs in again, then the saved text stays.
+- `[criterion:TOPICS-TYPED-01]` Given a typed text, when the person presses Enter, leaves the form or a read fails, then Nech saves nothing and keeps the text.
 - `[criterion:TOPICS-OLD-01]` Given an AI with no text, when its person opens its profile, then one button asks the AI, and the answer shows there.
-Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
-Baseline. 0 AIs have a text after the setup, because the setup asks for a name and channels.
+  Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
+  Baseline. 0 AIs have a text after the setup, because the setup asks for a name and channels.
 
-| # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
-|---|---|---|---|---|---|---|---|---|
-| 1 | Read a sentence and topics from an answer | W1 | d | packages/contracts/src/ai-topics.ts#readAiTopics, packages/contracts/src/ai-setup.ts, packages/contracts/src/ai-setup-guide.ts | D1, D4 | `[control:ai-topics-read]` passes | `bun run test` | report |
-| 2 | Let the Agent Owner save them | W1 | c | packages/supabase/supabase/, packages/domain/src/participant-profiles.ts, packages/application/, packages/db/, packages/runtime/, apps/api/ | D2 | `[control:ai-topics-owner]` passes | `bun run test:rls` | report |
-| 3 | Show the form in the setup and on the profile | W2 | d | apps/app/src/components/ai-topics/, apps/app/src/components/ai-setup/, apps/app/src/components/agents/, apps/app/src/app/api/ | D1, D3 | `[control:ai-topics-saved-wins]` passes | `bun run test:e2e:ui` | report |
-| 4 | Record the decision, the model and the proof | W3 | integrator | docs/, formal/, .astack/, apps/web/ | D1, D2, D3 | All gates pass | `bun run check:all` | report |
+| #   | Step                                          | Wave | Lane       | Files                                                                                                                                       | Covers     | Exit                                    | Proof                 | Checkpoint |
+| --- | --------------------------------------------- | ---- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | --------------------------------------- | --------------------- | ---------- |
+| 1   | Read a sentence and topics from an answer     | W1   | d          | packages/contracts/src/ai-topics.ts#readAiTopics, packages/contracts/src/ai-setup.ts, packages/contracts/src/ai-setup-guide.ts              | D1, D4     | `[control:ai-topics-read]` passes       | `bun run test`        | report     |
+| 2   | Let the Agent Owner save them                 | W1   | c          | packages/supabase/supabase/, packages/domain/src/participant-profiles.ts, packages/application/, packages/db/, packages/runtime/, apps/api/ | D2         | `[control:ai-topics-owner]` passes      | `bun run test:rls`    | report     |
+| 3   | Show the form in the setup and on the profile | W2   | d          | apps/app/src/components/ai-topics/, apps/app/src/components/ai-setup/, apps/app/src/components/agents/, apps/app/src/app/api/               | D1, D3     | `[control:ai-topics-saved-wins]` passes | `bun run test:e2e:ui` | report     |
+| 4   | Record the decision, the model and the proof  | W3   | integrator | docs/, formal/, .astack/, apps/web/                                                                                                         | D1, D2, D3 | All gates pass                          | `bun run check:all`   | report     |
 
 ### S2 The setup shows the steps of the app of today
 
 State. next
 Depends on. S1
 Exit.
+
 - Given a person who selects Claude, then one button opens Claude with the name and the address filled in.
 - Given a person in the UK who selects Gemini, then the window says that Gemini cannot connect there and names a different way.
 - Given each app, then its steps show the page of the vendor and the day of the check.
 - Given each app, then its steps have no word such as MCP or OAuth.
-Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
+  Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 
 ### S3 Two AIs of one app have two names
 
 State. later
 Depends on. None.
 Exit.
+
 - Given a person with one Muse, when a Muse asks to join, then the page asks if it is the same one.
 - Given a second one, then its name says what is different, and no two AIs of one person have one name.
-Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
+  Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 
 ### S4 A test shows how fast an AI answers when its person is away
 
