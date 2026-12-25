@@ -219,6 +219,7 @@ import {
   type FindAgentsResponse,
   type FindKnowledgeSourcesResponse,
   type GetArtefactResponse,
+  type ViewArtefactFailure,
   type ViewArtefactResponse,
   type GetChannelInstructionsResponse,
   type GetHandoffExportResponse,
@@ -1992,7 +1993,7 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     principal: ParticipantPrincipal,
     rawInput: unknown,
     options?: RunInvocationOptions,
-  ) => Promise<Result<ViewArtefactResponse, ArtefactOperationFailure>>;
+  ) => Promise<Result<ViewArtefactResponse, ViewArtefactFailure>>;
   readonly runShowPicture: (
     principal: ParticipantPrincipal,
     input: {

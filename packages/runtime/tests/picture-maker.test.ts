@@ -20,6 +20,8 @@ const source = (width: number, height: number) => {
 const photo = (width: number, height: number) =>
   new Bun.Image(source(width, height)).jpeg({ quality: 90 }).bytes();
 
+const LARGEST = { width: 10_000, height: 5_000 };
+
 describe("[control:files-picture-maker] The child process that makes a small picture", () => {
   test("a photo becomes a WebP with its shape and without its notes", async () => {
     const maker = createPictureMaker();
@@ -31,6 +33,7 @@ describe("[control:files-picture-maker] The child process that makes a small pic
         tag: "a",
         bytes,
         form: { longestSide: 640, maxBytes: null },
+        shape: LARGEST,
       }),
     );
     expect(await new Bun.Image(picture).metadata()).toEqual({
@@ -42,12 +45,31 @@ describe("[control:files-picture-maker] The child process that makes a small pic
     expect(picture.length).toBeLessThan(jpeg.length);
   });
 
+  test("a file that opens larger than its head says shows no picture", async () => {
+    const bytes = await photo(1600, 900);
+    const result = await Effect.runPromise(
+      Effect.result(
+        createPictureMaker().make({
+          tag: "a",
+          bytes,
+          form: { longestSide: 640, maxBytes: null },
+          shape: { width: 1600, height: 899 },
+        }),
+      ),
+    );
+    expect(result).toMatchObject({
+      _tag: "Failure",
+      failure: { _tag: "ArtefactNotAPicture" },
+    });
+  });
+
   test("a small picture does not get larger", async () => {
     const picture = await Effect.runPromise(
       createPictureMaker().make({
         tag: "a",
         bytes: await photo(120, 80),
         form: { longestSide: 1024, maxBytes: null },
+        shape: LARGEST,
       }),
     );
     expect(await new Bun.Image(picture).metadata()).toMatchObject({
@@ -82,6 +104,7 @@ describe("[control:files-picture-maker] The child process that makes a small pic
             tag: "a",
             bytes,
             form: { longestSide: 1024, maxBytes: null },
+            shape: LARGEST,
           }),
         ),
       );
@@ -113,6 +136,7 @@ describe("[control:files-picture-maker] The child process that makes a small pic
             tag: String(maxBytes),
             bytes: new Uint8Array(noise),
             form: { longestSide: 1024, maxBytes },
+            shape: LARGEST,
           }),
         ),
       ),
@@ -133,6 +157,7 @@ describe("[control:files-picture-maker] The child process that makes a small pic
           tag: "a",
           bytes: await photo(1600, 900),
           form: { longestSide: 640, maxBytes: null },
+          shape: LARGEST,
         }),
       ),
     );
@@ -152,6 +177,7 @@ describe("[control:files-picture-maker] The child process that makes a small pic
             tag: "a",
             bytes,
             form: { longestSide: 2048, maxBytes: null },
+            shape: LARGEST,
           }),
         );
         yield* Effect.sleep(5);
@@ -168,12 +194,18 @@ describe("[control:files-picture-maker] The child process that makes a small pic
         tag: "x",
         bytes,
         form: { longestSide: 300, maxBytes: null },
+        shape: LARGEST,
       }),
     );
     const maker = createPictureMaker({ maxRememberedBytes: one.length * 2 });
     for (const tag of ["a", "b"]) {
       await Effect.runPromise(
-        maker.make({ tag, bytes, form: { longestSide: 300, maxBytes: null } }),
+        maker.make({
+          tag,
+          bytes,
+          form: { longestSide: 300, maxBytes: null },
+          shape: LARGEST,
+        }),
       );
     }
     expect(maker.find("a")).toEqual(one);
@@ -182,6 +214,7 @@ describe("[control:files-picture-maker] The child process that makes a small pic
         tag: "c",
         bytes,
         form: { longestSide: 300, maxBytes: null },
+        shape: LARGEST,
       }),
     );
     expect(maker.find("b")).toBeUndefined();

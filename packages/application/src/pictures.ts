@@ -7,6 +7,7 @@ import {
   readPictureShape,
   StorageUnavailable,
   type PictureForm,
+  type PictureShape,
 } from "@nech/domain";
 import { Clock, Context, Effect, Semaphore } from "effect";
 import type {
@@ -22,6 +23,7 @@ export interface PictureMakerService {
     readonly tag: string;
     readonly bytes: Uint8Array;
     readonly form: PictureForm;
+    readonly shape: PictureShape;
   }) => Effect.Effect<Uint8Array, PictureFailure>;
 }
 
@@ -210,7 +212,7 @@ export function createPictureViews(
         const made =
           shape === null
             ? Effect.fail(notAPicture())
-            : maker.make({ tag, bytes, form });
+            : maker.make({ tag, bytes, form, shape });
         return yield* made.pipe(
           Effect.tapError((failure) => failures.remember(tag, failure)),
         );

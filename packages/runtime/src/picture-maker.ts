@@ -7,9 +7,9 @@ import {
 } from "@nech/application";
 import {
   ArtefactNotAPicture,
-  MAX_PICTURE_POINTS,
   StorageUnavailable,
   type PictureForm,
+  type PictureShape,
 } from "@nech/domain";
 import { Effect, Layer } from "effect";
 
@@ -26,6 +26,7 @@ type Drawn =
 function drawInChild(
   bytes: Uint8Array,
   { longestSide, maxBytes }: PictureForm,
+  shape: PictureShape,
   timeout: number,
   signal: AbortSignal,
 ): Promise<Drawn> {
@@ -35,7 +36,7 @@ function drawInChild(
       [
         CHILD,
         String(longestSide),
-        String(MAX_PICTURE_POINTS),
+        String(shape.width * shape.height),
         String(maxBytes ?? MAX_MADE_PICTURE_BYTES),
       ],
       {
@@ -90,9 +91,9 @@ export function createPictureMaker({
       pictures.set(tag, picture);
       return picture;
     },
-    make: ({ tag, bytes, form }) =>
+    make: ({ tag, bytes, form, shape }) =>
       Effect.promise((signal) =>
-        drawInChild(bytes, form, timeoutMs, signal),
+        drawInChild(bytes, form, shape, timeoutMs, signal),
       ).pipe(
         Effect.flatMap((drawn): Effect.Effect<Uint8Array, PictureFailure> => {
           switch (drawn.kind) {
