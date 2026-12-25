@@ -849,7 +849,7 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     );
   });
 
-  test("[control:ui-scroll-region] ScrollRegion renders hydration-safe horizontal landmark markup on SSR regardless of ResizeObserver", () => {
+  test("[control:ui-scroll-region] the server draws each scroll part", () => {
     const html = renderToStaticMarkup(
       <ScrollRegion
         label="Wide table"
@@ -871,7 +871,7 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     expect(html).toContain('title="Table container"');
     expect(html).toContain('aria-describedby="table-help"');
     expect(html).toContain('data-slot="scroll-area-viewport"');
-    expect(html).not.toContain('data-slot="scroll-area-scrollbar"');
+    expect(html).toContain('data-slot="scroll-area-scrollbar"');
     expect(html).toContain('role="region"');
     expect(html).toContain('aria-label="Wide table"');
     expect(html).toContain('tabindex="0"');
@@ -900,88 +900,32 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     expect(hardenedHtml).not.toContain('aria-label="Other"');
     expect(hardenedHtml).not.toContain('tabindex="-1"');
 
-    const prevWindowDescriptor = Object.getOwnPropertyDescriptor(
-      globalThis,
-      "window",
+    const areaHtml = renderToStaticMarkup(
+      <ScrollArea
+        data-testid="feed-scroll"
+        className="max-h-80 pr-2"
+        title="Feed list"
+        aria-describedby="feed-help"
+        type="always"
+        stickToEnd
+      >
+        <div>Feed message</div>
+      </ScrollArea>,
     );
-    const prevObserverDescriptor = Object.getOwnPropertyDescriptor(
-      globalThis,
-      "ResizeObserver",
-    );
-    Object.defineProperty(globalThis, "window", {
-      value: {},
-      configurable: true,
-      writable: true,
-    });
-    Object.defineProperty(globalThis, "ResizeObserver", {
-      value: undefined,
-      configurable: true,
-      writable: true,
-    });
-    try {
-      const noObserverRegionHtml = renderToStaticMarkup(
-        <ScrollRegion
-          label="Wide table"
-          data-testid="table-scroll"
-          title="Table container"
-          aria-describedby="table-help"
-        >
-          <table>
-            <tbody>
-              <tr>
-                <td>Cell</td>
-              </tr>
-            </tbody>
-          </table>
-        </ScrollRegion>,
-      );
-      expect(noObserverRegionHtml).toBe(html);
-
-      const fallbackAreaHtml = renderToStaticMarkup(
-        <ScrollArea
-          data-testid="feed-scroll"
-          className="max-h-80 pr-2"
-          title="Feed list"
-          aria-describedby="feed-help"
-          type="always"
-          stickToEnd
-        >
-          <div>Feed message</div>
-        </ScrollArea>,
-      );
-      expect(fallbackAreaHtml).toContain('data-slot="scroll-area"');
-      expect(fallbackAreaHtml).toContain('data-testid="feed-scroll"');
-      expect(fallbackAreaHtml).toContain('title="Feed list"');
-      expect(fallbackAreaHtml).toContain('aria-describedby="feed-help"');
-      expect(fallbackAreaHtml).not.toContain("stickToEnd");
-      expect(fallbackAreaHtml).not.toContain('type="always"');
-      expect(fallbackAreaHtml).toContain("flex-col");
-      expect(fallbackAreaHtml).toContain("min-h-0");
-      expect(fallbackAreaHtml).toContain('data-slot="scroll-area-viewport"');
-      expect(fallbackAreaHtml).toContain('tabindex="0"');
-      expect(fallbackAreaHtml).toContain("focus-visible:outline-offset-[-2px]");
-      expect(fallbackAreaHtml).toContain("flex-auto");
-      expect(fallbackAreaHtml).toContain("overflow-y-auto");
-      expect(fallbackAreaHtml).toContain("Feed message");
-      expect(fallbackAreaHtml).not.toContain(
-        'data-slot="scroll-area-scrollbar"',
-      );
-    } finally {
-      if (prevWindowDescriptor !== undefined) {
-        Object.defineProperty(globalThis, "window", prevWindowDescriptor);
-      } else {
-        Reflect.deleteProperty(globalThis, "window");
-      }
-      if (prevObserverDescriptor !== undefined) {
-        Object.defineProperty(
-          globalThis,
-          "ResizeObserver",
-          prevObserverDescriptor,
-        );
-      } else {
-        Reflect.deleteProperty(globalThis, "ResizeObserver");
-      }
-    }
+    expect(areaHtml).toContain('data-slot="scroll-area"');
+    expect(areaHtml).toContain('data-testid="feed-scroll"');
+    expect(areaHtml).toContain('title="Feed list"');
+    expect(areaHtml).toContain('aria-describedby="feed-help"');
+    expect(areaHtml).not.toContain("stickToEnd");
+    expect(areaHtml).not.toContain('type="always"');
+    expect(areaHtml).toContain("flex-col");
+    expect(areaHtml).toContain("min-h-0");
+    expect(areaHtml).toContain('data-slot="scroll-area-viewport"');
+    expect(areaHtml).toContain("focus-visible:outline-offset-[-2px]");
+    expect(areaHtml).toContain("flex-auto");
+    expect(areaHtml).toContain("overflow-y-auto");
+    expect(areaHtml).toContain("Feed message");
+    expect(areaHtml).toContain('data-slot="scroll-area-scrollbar"');
   });
 
   test("[control:ui-copy-code-block] CopyCodeBlock renders label, language badge, copy button, code body, and polite live status", () => {

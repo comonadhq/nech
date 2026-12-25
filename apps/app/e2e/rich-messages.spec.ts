@@ -64,7 +64,7 @@ async function assertNoHorizontalOverflow(
 }
 
 test.describe("Rich message presentation E2E", () => {
-  test("[control:rich-message-e2e] renders Markdown, safe links, deceptive host hints, toggle-gated collapse with focus expand and edit re-measure, mobile tables without overflow, and no-ResizeObserver fallback", async ({
+  test("[control:rich-message-e2e] renders Markdown, safe links, deceptive host hints, toggle-gated collapse with focus expand and edit re-measure, mobile tables without overflow, and a table for a guest", async ({
     board,
     browser,
     page,
@@ -637,6 +637,11 @@ test.describe("Rich message presentation E2E", () => {
     expect(revMetricsBefore.scrollHeight).toBeGreaterThan(
       revMetricsBefore.clientHeight,
     );
+    await revScrollViewport.focus();
+    await page.keyboard.press("PageDown");
+    await expect
+      .poll(async () => revScrollViewport.evaluate((el) => el.scrollTop))
+      .toBeGreaterThan(0);
     const revBox = await revScrollRoot.boundingBox();
     expect(revBox).not.toBeNull();
     if (revBox !== null) {
@@ -759,71 +764,6 @@ test.describe("Rich message presentation E2E", () => {
       await closeContext(ssrContext);
     }
 
-    const noObserverContext = await browser.newContext();
-    try {
-      await noObserverContext.addInitScript(() => {
-        Reflect.deleteProperty(window, "ResizeObserver");
-      });
-      await noObserverContext.addCookies(cookies);
-      const noObserverFeedPage = await noObserverContext.newPage();
-      const feedErrors: string[] = [];
-      noObserverFeedPage.on("pageerror", (error) => {
-        feedErrors.push(error.message);
-      });
-      await noObserverFeedPage.goto(`${webOrigin}/w/${slug}/channels/general`);
-      expect(
-        await noObserverFeedPage.evaluate(() => typeof ResizeObserver),
-      ).toBe("undefined");
-      const noObserverFeed = noObserverFeedPage.getByTestId("message-feed");
-      const noObserverRichCard = noObserverFeed.locator(
-        `[data-message-id="${richId}"]`,
-      );
-      const noObserverLongCard = noObserverFeed.locator(
-        `[data-message-id="${longId}"]`,
-      );
-      await expect(
-        noObserverRichCard.getByRole("region", { name: "Message table" }),
-      ).toHaveAttribute("tabindex", "0");
-      await expect(
-        noObserverRichCard.locator('[data-slot="scroll-area-scrollbar"]'),
-      ).toHaveCount(0);
-      await expect(
-        noObserverLongCard.locator("[data-clipped]"),
-      ).toHaveAttribute("data-clipped", "false");
-      await expect(
-        noObserverLongCard.getByTestId("message-collapse-toggle"),
-      ).toHaveCount(0);
-      await expect(noObserverLongCard).toContainText("Expanded again line 28");
-      await noObserverLongCard
-        .getByRole("button", { name: "View history" })
-        .click();
-      const noObserverDialog = noObserverFeedPage.getByRole("dialog");
-      await expect(
-        noObserverDialog.getByRole("heading", { name: "Edit history" }),
-      ).toBeVisible();
-      await expect(noObserverDialog.getByTestId("revision-item")).toHaveCount(
-        2,
-      );
-      const noObserverRevVp = noObserverDialog
-        .locator('[data-slot="scroll-area-viewport"]')
-        .first();
-      await expect(noObserverRevVp).toHaveAttribute("tabindex", "0");
-      await assertZeroAxeViolations(
-        noObserverFeedPage,
-        "Rich messages Edit history without ResizeObserver",
-      );
-      await noObserverRevVp.focus();
-      await noObserverFeedPage.keyboard.press("PageDown");
-      await expect
-        .poll(async () => noObserverRevVp.evaluate((el) => el.scrollTop))
-        .toBeGreaterThan(0);
-      await noObserverDialog.getByRole("button", { name: "Close" }).click();
-      await expect(noObserverDialog).toHaveCount(0);
-      expect(feedErrors).toEqual([]);
-    } finally {
-      await closeContext(noObserverContext);
-    }
-
     const inviteRes = await page.request.post(
       `${webOrigin}${board.base}invitations`,
       {
@@ -875,24 +815,18 @@ test.describe("Rich message presentation E2E", () => {
       await assertZeroAxeViolations(guestPage, "Rich messages Guest View");
       await guestPage.close();
 
-      const noObserverGuestPage = await guestContext.newPage();
+      const returningGuestPage = await guestContext.newPage();
       const guestErrors: string[] = [];
-      noObserverGuestPage.on("pageerror", (error) => {
+      returningGuestPage.on("pageerror", (error) => {
         guestErrors.push(error.message);
       });
-      await noObserverGuestPage.addInitScript(() => {
-        Reflect.deleteProperty(window, "ResizeObserver");
-      });
-      await noObserverGuestPage.goto(`${webOrigin}/guest`);
-      expect(
-        await noObserverGuestPage.evaluate(() => typeof ResizeObserver),
-      ).toBe("undefined");
+      await returningGuestPage.goto(`${webOrigin}/guest`);
       await expect(
-        noObserverGuestPage.getByTestId("guest-messages-panel"),
+        returningGuestPage.getByTestId("guest-messages-panel"),
       ).toBeVisible();
-      const noObserverGuestList =
-        noObserverGuestPage.getByTestId("guest-message-list");
-      await expect(noObserverGuestList).toContainText("Guest check");
+      const returningGuestList =
+        returningGuestPage.getByTestId("guest-message-list");
+      await expect(returningGuestList).toContainText("Guest check");
       await alice.message(
         [
           "| Key | Value |",
@@ -900,15 +834,15 @@ test.describe("Rich message presentation E2E", () => {
           "| guest-row | visible-cell |",
         ].join("\n"),
       );
-      await expect(noObserverGuestList).toContainText("visible-cell");
-      await expect(noObserverGuestList).toContainText("Guest check");
+      await expect(returningGuestList).toContainText("visible-cell");
+      await expect(returningGuestList).toContainText("Guest check");
       await expect(
-        noObserverGuestList.getByRole("region", { name: "Message table" }),
+        returningGuestList.getByRole("region", { name: "Message table" }),
       ).toHaveAttribute("tabindex", "0");
       expect(guestErrors).toEqual([]);
       await assertZeroAxeViolations(
-        noObserverGuestPage,
-        "Rich messages Guest View without ResizeObserver",
+        returningGuestPage,
+        "Rich messages Guest View with a table",
       );
     } finally {
       await closeContext(guestContext);

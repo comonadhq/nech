@@ -16,6 +16,7 @@ import {
 } from "../../../packages/db/tests/test-env";
 import {
   createFilePlaces,
+  createMemoryCleaning,
   FILE_PLACE_LIMITS,
   filePlaces,
   readBodyInPlace,
@@ -23,7 +24,7 @@ import {
   type FilePlace,
   type FilePlaces,
 } from "../src/file-places";
-import { createApiApp } from "../src/main";
+import { createApiApp, serveApi } from "../src/main";
 
 const caller = (workspaceId: string, callerId: string): FileCaller => ({
   workspaceId,
@@ -46,7 +47,7 @@ async function isFree(places: FilePlaces, who: FileCaller): Promise<boolean> {
 }
 
 describe("[control:file-places] The places for files in memory", () => {
-  test("sixty calls hold five places, two for one workspace and one for one caller", async () => {
+  test("sixty calls hold three places, two for one workspace and one for one caller", async () => {
     const places = createFilePlaces({
       ...FILE_PLACE_LIMITS,
       waitingOfOneCaller: 60,
@@ -68,7 +69,7 @@ describe("[control:file-places] The places for files in memory", () => {
         place.release();
       }),
     );
-    expect(most).toBe(5);
+    expect(most).toBe(3);
   });
 
   test("a call that waits too long, breaks off, or stands behind twenty others gets no place", async () => {
@@ -119,6 +120,44 @@ describe("[control:file-places-body] The body of a request", () => {
     body: BodyInit | null,
     headers: Record<string, string> = {},
   ): Request => new Request("http://api/", { method: "POST", body, headers });
+
+  test("each place that comes back starts the cleaning one time", async () => {
+    let cleanings = 0;
+    const places = createFilePlaces(FILE_PLACE_LIMITS, () => {
+      cleanings += 1;
+    });
+    const place = await take(places, caller("w", "c"));
+    expect(cleanings).toBe(0);
+    place.release();
+    place.release();
+    expect(cleanings).toBe(1);
+  });
+
+  test("the cleaning runs only above the limit, and at most one time in each pause", async () => {
+    let usedBytes = 100;
+    const cleanedAt: number[] = [];
+    const cleanSoon = createMemoryCleaning({
+      usedBytes: () => usedBytes,
+      clean: () => {
+        cleanedAt.push(performance.now());
+      },
+      limitBytes: 100,
+      pauseMs: 60,
+    });
+    cleanSoon();
+    await Bun.sleep(20);
+    expect(cleanedAt).toHaveLength(0);
+
+    usedBytes = 101;
+    for (let call = 0; call < 5; call += 1) cleanSoon();
+    await Bun.sleep(20);
+    expect(cleanedAt).toHaveLength(1);
+    for (let call = 0; call < 5; call += 1) cleanSoon();
+    await Bun.sleep(120);
+    expect(cleanedAt).toHaveLength(2);
+    const [first = 0, second = 0] = cleanedAt;
+    expect(second - first).toBeGreaterThanOrEqual(59);
+  });
 
   test("the head of a request that is too large refuses it before a place and before a byte", async () => {
     let calls = 0;
@@ -196,6 +235,7 @@ function apiWithStore(f: Fixture) {
   };
   return {
     app,
+    headers,
     runtime,
     breakStore: () => {
       isBroken = true;
@@ -338,3 +378,43 @@ test(
     }),
   30_000,
 );
+
+test("the largest file goes in, and each larger one gets the sentence with the limit", () =>
+  fixture(async (f) => {
+    const api = apiWithStore(f);
+    const server = serveApi(api.app, 0);
+    const upload = async (bytes: number) => {
+      const form = new FormData();
+      form.append(
+        "file",
+        new Blob(["a".repeat(bytes)], { type: "text/plain" }),
+        "prices.txt",
+      );
+      form.append("conversationId", f.conv);
+      form.append("idempotencyKey", randomUUID());
+      form.append("title", "Prices");
+      const answer = await fetch(new URL("/v1/artefacts/upload", server.url), {
+        method: "POST",
+        headers: api.headers,
+        body: form,
+      });
+      return { status: answer.status, words: await answer.text() };
+    };
+    const refusal = {
+      status: 413,
+      words: JSON.stringify({
+        error: {
+          code: "PAYLOAD_TOO_LARGE",
+          message: "artefact upload exceeds 26214400 byte limit",
+        },
+      }),
+    };
+    try {
+      expect((await upload(26_214_400)).status).toBe(201);
+      expect(await upload(26_214_401)).toEqual(refusal);
+      expect(await upload(40_000_000)).toEqual(refusal);
+    } finally {
+      await server.stop(true);
+      await api.runtime.dispose();
+    }
+  }));

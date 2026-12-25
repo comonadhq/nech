@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/draw-once.md"],
+  "tests": [
+    "apps/app/e2e/draw-once.spec.ts",
+    "packages/ui/tests/scroll-parts.test.tsx"
+  ],
+  "links": [
+    {
+      "criterion": "DRAW-ONCE-01",
+      "controls": ["draw-once"]
+    },
+    {
+      "criterion": "DRAW-ONCE-02",
+      "controls": ["draw-once-parts"]
+    },
+    {
+      "criterion": "DRAW-ONCE-03",
+      "controls": ["draw-once-thread", "draw-once-width"]
+    }
+  ],
+  "exemptions": []
+}
