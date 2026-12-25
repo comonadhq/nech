@@ -25,11 +25,8 @@ import {
 } from "../../../tooling/restore-drill";
 import { createRlsDb } from "../src";
 import { databaseUrl, withMigrationDatabase } from "./support/temp-db";
-import {
-  ADMIN_URL,
-  WORKER_RUNTIME_URL,
-  readLocalSupabaseStorageEnv,
-} from "./test-env";
+import { FILE_STORE } from "./file-store-env";
+import { ADMIN_URL, WORKER_RUNTIME_URL } from "./test-env";
 
 function value<T>(result: Result<T, { readonly _tag: string }>) {
   if (!result.ok) throw new Error(result.error._tag);
@@ -103,7 +100,7 @@ function leases(db: Sql, workspaceId: string) {
 }
 
 function drillEnv(name: string, storageUrl?: string): NodeJS.ProcessEnv {
-  const storage = readLocalSupabaseStorageEnv();
+  const storage = FILE_STORE;
   return {
     NECH_RESTORE_ADMIN_DATABASE_URL: databaseUrl(ADMIN_URL, name),
     WORKER_DATABASE_URL: databaseUrl(WORKER_RUNTIME_URL, name),

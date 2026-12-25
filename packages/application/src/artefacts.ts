@@ -75,10 +75,13 @@ import { ParticipantInvocation } from "./messaging";
 import {
   createPictureViews,
   PictureMaker,
-  readStoredArtefact,
   type ShownPicture,
 } from "./pictures";
-import { createTextPreviews } from "./text-preview";
+import {
+  openStoredFile,
+  readStoredText,
+  type StoredFileBody,
+} from "./stored-file";
 
 export type ArtefactMutationTxFailure =
   | InvalidInput
@@ -240,7 +243,7 @@ export interface DownloadedArtefactPayload {
   readonly detectedMimeType: string;
   readonly sizeBytes: number;
   readonly sha256: string;
-  readonly bytes: Uint8Array;
+  readonly body: StoredFileBody;
 }
 
 export interface ArtefactRepository {
@@ -426,7 +429,6 @@ export const ArtefactServiceLive: Layer.Layer<
     const objectStore = yield* ArtefactObjectStore;
     const pictures = createPictureViews(objectStore, yield* PictureMaker);
     const limitViews = createCallLimit(VIEWS_OF_ONE_CALLER);
-    const readText = createTextPreviews(objectStore);
     let bucketEnsured = false;
 
     const ensureBucketReady = (): Effect.Effect<void, StorageUnavailable> =>
@@ -689,11 +691,15 @@ export const ArtefactServiceLive: Layer.Layer<
           }
 
           const resolved = resolvedResult.success;
-          const preview = yield* readText(resolved);
-          switch (preview._tag) {
-            case "StorageDoesNotAnswer":
-              return unavailablePreview("storage_unavailable");
-            case "ChangedInStorage":
+          const read = yield* Effect.result(
+            readStoredText(objectStore, resolved),
+          );
+          if (read._tag === "Failure") {
+            return unavailablePreview("storage_unavailable");
+          }
+          const stored = read.success;
+          switch (stored._tag) {
+            case "Changed":
               return unavailablePreview("integrity_mismatch");
             case "NotUtf8":
               return unavailablePreview("invalid_utf8");
@@ -701,14 +707,14 @@ export const ArtefactServiceLive: Layer.Layer<
               return {
                 artefact: meta.artefact,
                 versions: meta.versions,
-                content: preview.text,
+                content: stored.text,
                 contentEncoding: "utf8",
-                contentTruncated: preview.truncated,
+                contentTruncated: stored.truncated,
                 contentVersionNumber: resolved.versionNumber,
                 previewUnavailableReason: null,
               };
             default: {
-              const unhandled: never = preview;
+              const unhandled: never = stored;
               return unhandled;
             }
           }
@@ -732,12 +738,7 @@ export const ArtefactServiceLive: Layer.Layer<
             }),
           );
 
-          const bytes = yield* readStoredArtefact(
-            objectStore,
-            resolved,
-            MAX_ARTEFACT_STORAGE_BYTES,
-          );
-
+          const body = yield* openStoredFile(objectStore, resolved);
           return {
             artefactId: resolved.artefactId,
             versionId: resolved.versionId,
@@ -746,7 +747,7 @@ export const ArtefactServiceLive: Layer.Layer<
             detectedMimeType: resolved.detectedMimeType,
             sizeBytes: resolved.sizeBytes,
             sha256: resolved.sha256,
-            bytes,
+            body,
           };
         }),
 
@@ -820,21 +821,24 @@ export const ArtefactServiceLive: Layer.Layer<
                 );
             }
             return isSafePreviewMimeType(resolved.detectedMimeType)
-              ? readText(resolved).pipe(
-                  Effect.map((preview): ArtefactContent => {
-                    switch (preview._tag) {
+              ? readStoredText(objectStore, resolved).pipe(
+                  Effect.map((stored): ArtefactContent => {
+                    switch (stored._tag) {
                       case "Text":
-                        return preview;
+                        return stored;
                       case "NotUtf8":
                         return { _tag: "UnreadableText" };
-                      case "ChangedInStorage":
-                      case "StorageDoesNotAnswer":
+                      case "Changed":
                         return { _tag: "NotNow" };
                       default: {
-                        const unhandled: never = preview;
+                        const unhandled: never = stored;
                         return unhandled;
                       }
                     }
+                  }),
+                  Effect.catchTags({
+                    StorageUnavailable: () =>
+                      Effect.succeed<ArtefactContent>({ _tag: "NotNow" }),
                   }),
                 )
               : Effect.succeed({ _tag: "OtherType" });

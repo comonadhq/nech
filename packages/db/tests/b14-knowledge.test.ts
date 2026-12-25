@@ -59,13 +59,10 @@ import { REQUEST_ACTION_VALUES } from "@nech/domain";
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import { createTestHumanJwtVerifier, signHumanTestJwt } from "./test-env";
+import { stackSetting } from "../../../tooling/stack-settings";
 
-const ADMIN_URL =
-  process.env.NECH_TEST_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-const RUNTIME_URL =
-  process.env.NECH_TEST_RUNTIME_DB_URL ??
-  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+const ADMIN_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
+const RUNTIME_URL = stackSetting("NECH_TEST_RUNTIME_DB_URL");
 
 function must<T>(
   result:
@@ -638,9 +635,7 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
     expect(sentOutboxId).not.toBeNull();
     if (sentOutboxId !== undefined && sentOutboxId !== null) {
       const workerDb = createRlsDb({
-        connectionString:
-          process.env.NECH_TEST_WORKER_DB_URL ??
-          "postgresql://nech_worker_runtime:nech_local_worker_runtime@127.0.0.1:55322/postgres",
+        connectionString: stackSetting("NECH_TEST_WORKER_DB_URL"),
         max: 2,
       });
       try {

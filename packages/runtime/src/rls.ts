@@ -2326,7 +2326,15 @@ export function makeArtefactObjectStoreService(
   return {
     openObjectStream: (bucket, key, sizeBytes, signal) =>
       Effect.tryPromise({
-        try: () => client.openObjectStream(bucket, key, sizeBytes, signal),
+        try: (interrupted) =>
+          client.openObjectStream(
+            bucket,
+            key,
+            sizeBytes,
+            signal === undefined
+              ? interrupted
+              : AbortSignal.any([signal, interrupted]),
+          ),
         catch: mapThrown,
       }).pipe(
         Effect.flatMap((result) =>

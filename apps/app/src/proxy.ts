@@ -18,6 +18,7 @@ import { getCanonicalWebOrigin, NO_STORE_HEADERS } from "./lib/origin";
 import { findPageToReopen } from "./lib/page-form";
 import { isPicturePath } from "./lib/picture-route";
 import { sanitizeReturnUrl } from "./lib/return-url";
+import { PROXY_TIME_HEADER, proxyTimeSince } from "./lib/server-timing";
 import {
   applyCookiesToResponse,
   createSupabaseRouteClient,
@@ -43,6 +44,12 @@ const GUEST_PICTURE_HEADERS = Object.fromEntries(
     ([name]) => !HEADERS_OF_PICTURE_ROUTE.has(name),
   ),
 );
+
+function decodeAsciiAsTheRouterDoes(pathname: string): string {
+  return pathname.replace(/%[0-7][0-9a-f]/giu, (code) =>
+    String.fromCharCode(Number.parseInt(code.slice(1), 16)),
+  );
+}
 
 function isGuestPath(pathname: string): boolean {
   return (
@@ -92,6 +99,7 @@ function isOAuthPath(pathname: string): boolean {
   );
 }
 
+const SHELL_PATH = /^\/api\/workspaces\/[^/]+\/shell$/;
 const LIVE_TICKET_PATH = /^\/api\/workspaces\/[^/]+\/realtime\/ticket$/;
 
 function mayOmitPerson({ method, nextUrl }: NextRequest): boolean {
@@ -177,6 +185,7 @@ function buildLoginRedirect(
 }
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
+  const startedAt = performance.now();
   const { pathname, search } = request.nextUrl;
   const pageToReopen = findPageToReopen(request);
   if (pageToReopen !== null) {
@@ -253,8 +262,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
         : CONNECT_RESPONSE_HEADERS,
     });
   }
-  const protectedPage = isProtectedPagePath(pathname);
-  const protectedApi = isProtectedApiPath(pathname);
+  const routedPathname = decodeAsciiAsTheRouterDoes(pathname);
+  const protectedPage = isProtectedPagePath(routedPathname);
+  const protectedApi = isProtectedApiPath(routedPathname);
   const pendingCookies: CookieToSet[] = [];
 
   const supabase = createSupabaseRouteClient(request, (cookiesToSet) => {
@@ -308,6 +318,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       applyCookiesToResponse(response, pendingCookies);
       return response;
     }
+    if (SHELL_PATH.test(pathname))
+      request.headers.set(PROXY_TIME_HEADER, proxyTimeSince(startedAt));
     const refusal = refuseOtherPerson(request, authenticatedUserId);
     const response = refusal ?? NextResponse.next({ request });
     if (refusal !== null || !isPicturePath(pathname)) {

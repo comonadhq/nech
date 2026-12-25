@@ -55,7 +55,7 @@ const notAPicture = (): ArtefactNotAPicture =>
     reason: "Nech cannot show this file as a picture",
   });
 
-export function readStoredArtefact(
+function readStoredArtefact(
   objectStore: ArtefactObjectStoreService,
   resolved: ResolvedArtefactDownload,
   maxBytes: number,

@@ -38,6 +38,7 @@ import postgres, { type Sql } from "postgres";
 import {
   withKnownParameterTypes,
   type KnownTypesEvent,
+  type StatementTimer,
 } from "./known-parameter-types";
 import {
   messages,
@@ -56,6 +57,7 @@ export interface RlsDbConfig {
   readonly max?: number;
   readonly knownParameterTypes?: boolean;
   readonly onKnownTypesEvent?: (event: KnownTypesEvent) => void;
+  readonly onStatement?: StatementTimer;
 }
 
 interface InternalRlsHandle {
@@ -244,7 +246,10 @@ export function createRlsDb(config: RlsDbConfig): RlsDb {
   const db = drizzle(
     config.knownParameterTypes === false
       ? client
-      : withKnownParameterTypes(client, { onEvent: config.onKnownTypesEvent }),
+      : withKnownParameterTypes(client, {
+          onEvent: config.onKnownTypesEvent,
+          onStatement: config.onStatement,
+        }),
     { schema: publicSchema },
   );
   const handle: RlsDb = Object.freeze({
