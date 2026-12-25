@@ -12,7 +12,7 @@
       "obligation": "NAMED-STACK-02"
     },
     {
-      "path": ".astack/archive/browser-test-report.json",
+      "path": ".astack/archive/files-keep-and-clean.json",
       "obligation": "NAMED-STACK-02"
     },
     {
@@ -20,7 +20,7 @@
       "obligation": "NAMED-STACK-02"
     },
     {
-      "path": ".astack/proof/browser-test-report.json",
+      "path": ".astack/proof/files-keep-and-clean.json",
       "obligation": "NAMED-STACK-02"
     },
     {
