@@ -17,6 +17,7 @@ export function PaneFrame({
   title,
   headingRef,
   chatHref,
+  more,
   facts,
   foot,
   onClose,
@@ -28,6 +29,7 @@ export function PaneFrame({
   readonly title: string;
   readonly headingRef: React.Ref<HTMLHeadingElement>;
   readonly chatHref: string | null;
+  readonly more?: React.ReactNode;
   readonly facts?: React.ReactNode;
   readonly foot?: React.ReactNode;
   readonly onClose: () => void;
@@ -49,15 +51,18 @@ export function PaneFrame({
         </CompactButton>
       }
       actions={
-        chatHref === null ? null : (
-          <CompactButton
-            variant="ghost"
-            render={<Link href={chatHref} prefetch={false} />}
-          >
-            <MessageSquare aria-hidden="true" className="h-3.5 w-3.5" />
-            <span className="@max-[40rem]/page:sr-only">Open in chat</span>
-          </CompactButton>
-        )
+        <>
+          {chatHref === null ? null : (
+            <CompactButton
+              variant="ghost"
+              render={<Link href={chatHref} prefetch={false} />}
+            >
+              <MessageSquare aria-hidden="true" className="h-3.5 w-3.5" />
+              <span className="@max-[40rem]/page:sr-only">Open in chat</span>
+            </CompactButton>
+          )}
+          {more}
+        </>
       }
       close={
         <CompactButton

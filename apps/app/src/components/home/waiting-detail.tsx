@@ -1,7 +1,7 @@
 "use client";
 
 import type { WaitingItemDto } from "@nech/contracts";
-import { CompactButton, useShortcut } from "@nech/ui";
+import { CompactButton } from "@nech/ui";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import * as React from "react";
@@ -32,7 +32,7 @@ import { PaneFrame } from "../list-page/pane-frame";
 import { PaneParty } from "../list-page/pane-party";
 import { AccessLostError, readWorkspace } from "../list-page/read-workspace";
 import { formatConversationName } from "../list-page/conversation-name";
-import { focusFromShortcut } from "../list-page/use-may-use-keys";
+import { useDecisionKeys } from "../list-page/use-decision-keys";
 
 function QuestionToAnswer({
   item,
@@ -162,24 +162,7 @@ export function WaitingDetail({
   const workspaceSlug = view.workspace.slug;
   const viewerParticipantId = view.viewer.participantId;
   const paneRef = React.useRef<HTMLDivElement>(null);
-  const focusButton = (...names: readonly string[]) => {
-    const pane = paneRef.current?.closest('[data-slot="side-pane"]');
-    for (const name of names) {
-      const button = pane?.querySelector<HTMLButtonElement>(
-        `[data-decision="${name}"]:not(:disabled)`,
-      );
-      if (button === null || button === undefined) continue;
-      focusFromShortcut(button);
-      return;
-    }
-  };
-  const whenAllowed = { when: mayUseKeys };
-  useShortcut(
-    "a",
-    () => focusButton("send-again", "approve", "open-text", "show-rest"),
-    whenAllowed,
-  );
-  useShortcut("d", () => focusButton("decline"), whenAllowed);
+  useDecisionKeys(paneRef, mayUseKeys);
 
   const showNext =
     isGone && onShowNext !== null ? (
