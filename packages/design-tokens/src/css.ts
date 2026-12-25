@@ -1,4 +1,9 @@
-import { darkColorTokens, designTokens } from "./tokens";
+import {
+  darkColorTokens,
+  designTokens,
+  TOUCH_MEDIA_QUERY,
+  touchSizeTokens,
+} from "./tokens";
 
 function toKebabCase(value: string): string {
   return value.replace(/[A-Z]/g, (match) => `-${match.toLowerCase()}`);
@@ -32,6 +37,10 @@ export function renderDesignTokensCss(): string {
     themeVars.push(`  --spacing-${cssName}: var(--nech-space-${cssName});`);
   }
 
+  for (const [key, val] of Object.entries(designTokens.size)) {
+    rootVars.push(`  --nech-size-${toKebabCase(key)}: ${val};`);
+  }
+
   for (const [key, val] of Object.entries(designTokens.shadow)) {
     const cssName = toKebabCase(key);
     rootVars.push(`  --nech-shadow-${cssName}: ${val};`);
@@ -42,9 +51,25 @@ export function renderDesignTokensCss(): string {
     ([key, value]) => `--nech-color-${toKebabCase(key)}: ${value};`,
   );
 
+  const touchVars = Object.entries(touchSizeTokens).map(
+    ([key, value]) => `    --nech-size-${toKebabCase(key)}: ${value};`,
+  );
+
   return [
     ":root {",
     ...rootVars,
+    "}",
+    "",
+    `@media ${TOUCH_MEDIA_QUERY} {`,
+    "  :root {",
+    ...touchVars,
+    "  }",
+    "}",
+    "",
+    "@custom-variant touch {",
+    `  @media ${TOUCH_MEDIA_QUERY} {`,
+    "    @slot;",
+    "  }",
     "}",
     "",
     '[data-color-scheme="light"] {',

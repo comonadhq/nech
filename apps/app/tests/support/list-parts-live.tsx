@@ -1,0 +1,9 @@
+import { hydrateRoot } from "react-dom/client";
+import { MANY_CHIPS, WorkScene } from "./list-parts-scenes";
+
+const root = document.getElementById("root");
+if (root !== null)
+  hydrateRoot(
+    root,
+    <WorkScene isPaneOpen={false} notice="" chips={MANY_CHIPS} foot="two" />,
+  );

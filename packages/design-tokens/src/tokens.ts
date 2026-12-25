@@ -28,6 +28,14 @@ export const designTokens = {
     dangerInk: "#ffffff",
     focusRing: "#2a4bf0",
     scrim: "#1d1311",
+    selected: "#ffffff",
+    rowHover: "#1d13110d",
+    rowCurrent: "#2a4bf014",
+    stateNeed: "#b57800",
+    stateMoving: "#4a68ff",
+    stateDone: "#12875f",
+    stateFailed: "#e8432e",
+    stateQuiet: "#778580",
     avatarTerracottaBg: "#fae8e0",
     avatarTerracottaInk: "#8c2d19",
     avatarAmberBg: "#fef0d5",
@@ -56,6 +64,18 @@ export const designTokens = {
     sidebarWidth: "16.5rem",
     headerHeight: "3.75rem",
   },
+  size: {
+    control: "1.75rem",
+    form: "2rem",
+    pageBar: "2.75rem",
+    filterLine: "2.5rem",
+    groupHeader: "1.75rem",
+    rowOne: "2.25rem",
+    rowTwo: "3.25rem",
+    notice: "2rem",
+    paneFoot: "3rem",
+    pane: "26.25rem",
+  },
   shadow: {
     card: "0 1px 2px rgba(29, 19, 17, 0.08)",
     dialog: "0 16px 48px rgba(29, 19, 17, 0.24)",
@@ -63,6 +83,22 @@ export const designTokens = {
 } as const;
 
 export type DesignTokens = typeof designTokens;
+
+export const TOUCH_MEDIA_QUERY = "(width < 48rem), (pointer: coarse)";
+
+export const touchSizeTokens: Readonly<
+  Record<Exclude<keyof DesignTokens["size"], "pane">, string>
+> = {
+  control: "2.5rem",
+  form: "2.75rem",
+  pageBar: "3rem",
+  filterLine: "3.25rem",
+  groupHeader: "2rem",
+  rowOne: "3rem",
+  rowTwo: "4rem",
+  notice: "2.5rem",
+  paneFoot: "3.5rem",
+};
 
 export const darkColorTokens: Readonly<
   Record<keyof DesignTokens["color"], string>
@@ -95,6 +131,14 @@ export const darkColorTokens: Readonly<
   dangerInk: "#1d1311",
   focusRing: "#9aabff",
   scrim: "#000000",
+  selected: "#4a3b35",
+  rowHover: "#f3efe80d",
+  rowCurrent: "#9aabff29",
+  stateNeed: "#f3ae1b",
+  stateMoving: "#7d92ff",
+  stateDone: "#35ad83",
+  stateFailed: "#f0614e",
+  stateQuiet: "#83746c",
   avatarTerracottaBg: "#4a2317",
   avatarTerracottaInk: "#f5c3ae",
   avatarAmberBg: "#45300a",

@@ -36,7 +36,32 @@ const TEXT_PAIRS = [
   ["avatarOchreInk", "avatarOchreBg"],
   ["avatarCoralInk", "avatarCoralBg"],
   ["avatarPlumInk", "avatarPlumBg"],
+  ["inkMuted", "surfaceHover"],
+  ["ink", "selected"],
+  ["canvas", "ink"],
 ] as const;
+
+const STATE_MARKS = [
+  "stateNeed",
+  "stateMoving",
+  "stateDone",
+  "stateFailed",
+  "stateQuiet",
+] as const;
+
+const ROW_LAYERS = ["rowHover", "rowCurrent"] as const;
+
+function blend(layer: string, ground: string): string {
+  const alpha = Number.parseInt(layer.slice(7, 9), 16) / 255;
+  const mixed = [1, 3, 5].map((start) => {
+    const read = (hex: string) =>
+      Number.parseInt(hex.slice(start, start + 2), 16);
+    return Math.round(read(layer) * alpha + read(ground) * (1 - alpha))
+      .toString(16)
+      .padStart(2, "0");
+  });
+  return `#${mixed.join("")}`;
+}
 
 function luminance(hex: string): number {
   const [red = 0, green = 0, blue = 0] = [1, 3, 5].map((start) => {
@@ -74,6 +99,39 @@ describe("@nech/design-tokens platform-neutral tokens and CSS sheet", () => {
         ).map((pair) => `${theme === 0 ? "light" : "dark"} ${pair.join("/")}`),
     );
     expect(tooLow).toEqual([]);
+  });
+
+  test("[control:state-mark-contrast] on each ground of a row, a mark has 3:1 and quiet text has 4.5:1 in both themes", () => {
+    const tooLow = [designTokens.color, darkColorTokens].flatMap(
+      (colors, theme) =>
+        [colors.canvas, colors.surface].flatMap((ground) =>
+          [ground, ...ROW_LAYERS.map((layer) => blend(colors[layer], ground))]
+            .flatMap((row) => [
+              ...STATE_MARKS.map((mark) => ({
+                name: mark,
+                isTooLow: contrast(colors[mark], row) < 3,
+              })),
+              {
+                name: "inkMuted",
+                isTooLow: contrast(colors.inkMuted, row) < 4.5,
+              },
+            ])
+            .filter(({ isTooLow }) => isTooLow)
+            .map(({ name }) => `${theme === 0 ? "light" : "dark"} ${name}`),
+        ),
+    );
+    expect(tooLow).toEqual([]);
+  });
+
+  test("[control:selected-ground] the selected part of a switch is lighter than its ground in both themes", () => {
+    const lightness = [designTokens.color, darkColorTokens].map((colors) => ({
+      isLighter: luminance(colors.selected) > luminance(colors.surfaceHover),
+      contrast: contrast(colors.selected, colors.surfaceHover).toFixed(2),
+    }));
+    expect(lightness).toEqual([
+      { isLighter: true, contrast: "1.17" },
+      { isLighter: true, contrast: "1.47" },
+    ]);
   });
 
   test("[control:b01-theme-scope] dark values apply only under data-color-scheme", () => {
