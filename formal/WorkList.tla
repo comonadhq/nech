@@ -1,23 +1,29 @@
 ---- MODULE WorkList ----
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS Items, Window
+CONSTANTS Items, Window, QuietAfter
 
 VARIABLES status, changedAt, clock, members, page, offer, renewedFrom, refused
 
 vars == <<status, changedAt, clock, members, page, offer, renewedFrom, refused>>
 
 People == {"requester", "holder", "other"}
-Groups == {"requested", "in_progress", "needs_input", "in_review", "done", "closed"}
+Groups == {"needs_you", "in_progress", "silent", "waits_for_others", "not_started", "finished", "closed"}
 Statuses == {"requested", "accepted", "question", "sent_back", "submitted", "completed", "declined"}
 Actions == {"accept", "decline", "respond", "ask_input", "provide_input", "complete", "return"}
 
-GroupOf(s) ==
-  CASE s = "requested" -> "requested"
-    [] s = "accepted" -> "in_progress"
-    [] s \in {"question", "sent_back"} -> "needs_input"
-    [] s = "submitted" -> "in_review"
-    [] s = "completed" -> "done"
+WaitsFor(s) ==
+  CASE s \in {"requested", "sent_back"} -> "holder"
+    [] s \in {"question", "submitted"} -> "requester"
+    [] OTHER -> "nobody"
+
+GroupOf(person, s, age) ==
+  CASE WaitsFor(s) = person -> "needs_you"
+    [] s = "accepted" /\ age < QuietAfter -> "in_progress"
+    [] s = "accepted" /\ age >= QuietAfter -> "silent"
+    [] s \in {"question", "sent_back", "submitted"} /\ WaitsFor(s) # person -> "waits_for_others"
+    [] s = "requested" /\ WaitsFor(s) # person -> "not_started"
+    [] s = "completed" -> "finished"
     [] s = "declined" -> "closed"
 
 Allowed(person, s) ==
@@ -37,12 +43,12 @@ After(action) ==
     [] action = "complete" -> "completed"
     [] action = "return" -> "sent_back"
 
-NoPage == [reader |-> "nobody", isMember |-> FALSE, rows |-> [g \in Groups |-> {}], counts |-> [g \in Groups |-> 0], status |-> [i \in Items |-> "requested"], changedAt |-> [i \in Items |-> 0]]
+NoPage == [reader |-> "nobody", isMember |-> FALSE, rows |-> [g \in Groups |-> {}], counts |-> [g \in Groups |-> 0], status |-> [i \in Items |-> "requested"], changedAt |-> [i \in Items |-> 0], readAt |-> 0]
 NoOffer == [person |-> "nobody", item |-> "none", actions |-> {}]
 
-InGroup(g) == {i \in Items : GroupOf(status[i]) = g}
+InGroup(person, g) == {i \in Items : GroupOf(person, status[i], clock - changedAt[i]) = g}
 IsNewer(i, j) == changedAt[i] > changedAt[j]
-Newest(g) == {i \in InGroup(g) : Cardinality({j \in InGroup(g) : IsNewer(j, i)}) < Window}
+Newest(person, g) == {i \in InGroup(person, g) : Cardinality({j \in InGroup(person, g) : IsNewer(j, i)}) < Window}
 
 Init ==
   /\ status = [i \in Items |-> "requested"]
@@ -57,10 +63,11 @@ Init ==
 ReadPage(person) ==
   /\ page' = [reader |-> person,
        isMember |-> person \in members,
-       rows |-> [g \in Groups |-> IF person \in members THEN Newest(g) ELSE {}],
-       counts |-> [g \in Groups |-> IF person \in members THEN Cardinality(InGroup(g)) ELSE 0],
+       rows |-> [g \in Groups |-> IF person \in members THEN Newest(person, g) ELSE {}],
+       counts |-> [g \in Groups |-> IF person \in members THEN Cardinality(InGroup(person, g)) ELSE 0],
        status |-> status,
-       changedAt |-> changedAt]
+       changedAt |-> changedAt,
+       readAt |-> clock]
   /\ renewedFrom' = {}
   /\ UNCHANGED <<status, changedAt, clock, members, offer, refused>>
 
@@ -88,6 +95,12 @@ RenewLease(item) ==
   /\ renewedFrom' = {changedAt}
   /\ UNCHANGED <<status, clock, members, page, offer, refused>>
 
+TimePasses ==
+  /\ clock < 5
+  /\ clock' = clock + 1
+  /\ renewedFrom' = {}
+  /\ UNCHANGED <<status, changedAt, members, page, offer, refused>>
+
 LeaveChat(person) ==
   /\ person \in members
   /\ person = "other"
@@ -103,6 +116,7 @@ Next ==
   \/ \E action \in Actions : Press(action)
   \/ \E item \in Items : RenewLease(item)
   \/ \E person \in People : LeaveChat(person)
+  \/ TimePasses
   \/ Rest
 
 Spec == Init /\ [][Next]_vars
@@ -115,7 +129,7 @@ TypeOK ==
   /\ Cardinality(renewedFrom) <= 1
   /\ refused \in BOOLEAN
 
-WasInGroup(g) == {i \in Items : GroupOf(page.status[i]) = g}
+WasInGroup(g) == {i \in Items : GroupOf(page.reader, page.status[i], page.readAt - page.changedAt[i]) = g}
 
 OnlyMembersSeeItems ==
   ~page.isMember => \A g \in Groups : page.rows[g] = {} /\ page.counts[g] = 0
@@ -131,8 +145,14 @@ WindowHasTheNewest ==
 
 RenewalKeepsThePlace == \A times \in renewedFrom : times = changedAt
 
-OnlyCompletedIsDone ==
-  \A i \in Items : (GroupOf(status[i]) = "done") <=> (status[i] = "completed")
+OnlyCompletedIsFinished ==
+  page.isMember => \A i \in WasInGroup("finished") : page.status[i] = "completed"
+
+NeedsYouWaitsForTheReader ==
+  page.isMember => \A i \in Items : (i \in WasInGroup("needs_you")) <=> (WaitsFor(page.status[i]) = page.reader)
+
+EachItemHasOneGroup ==
+  page.isMember => \A i \in Items : Cardinality({g \in Groups : i \in WasInGroup(g)}) = 1
 
 OfferIsAccepted == ~refused
 ====

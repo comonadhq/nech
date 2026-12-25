@@ -21,7 +21,8 @@
         "b06-lease-renewal",
         "b06-filters",
         "b06-old-item-waits",
-        "b06-door-list"
+        "b06-door-list",
+        "b06-lines"
       ]
     },
     {

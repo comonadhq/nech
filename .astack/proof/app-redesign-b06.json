@@ -1,22 +1,18 @@
 {
   "version": 1,
   "change": "app-redesign-b06",
-  "base": "1a2986bb2f8cae37fe99a9d29a91678e71309d53",
+  "base": "edab7f2d655e0887978ca61c5041252d9f84c421",
   "scope": [
     {
       "path": ".astack/app-redesign-b06-links.json",
       "obligation": "WORK-LIST-01"
     },
     {
-      "path": ".astack/archive/app-redesign-b05.json",
+      "path": ".astack/archive/normal-apps-topics.json",
       "obligation": "WORK-LIST-01"
     },
     {
-      "path": ".astack/archive/known-parameter-types.json",
-      "obligation": "WORK-LIST-01"
-    },
-    {
-      "path": ".astack/proof/app-redesign-b05.json",
+      "path": ".astack/archive/temporary-objects.json",
       "obligation": "WORK-LIST-01"
     },
     {
@@ -24,7 +20,11 @@
       "obligation": "WORK-LIST-01"
     },
     {
-      "path": ".astack/proof/known-parameter-types.json",
+      "path": ".astack/proof/normal-apps-topics.json",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": ".astack/temporary-objects-links.json",
       "obligation": "WORK-LIST-01"
     },
     {
@@ -76,7 +76,15 @@
       "obligation": "WORK-LIST-01"
     },
     {
+      "path": "apps/web/tests/changelog.test.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
       "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "docs/adr/0053-one-read-asks-one-time-which-conversations-a-caller-is-in.md",
       "obligation": "WORK-LIST-01"
     },
     {
@@ -84,7 +92,43 @@
       "obligation": "WORK-LIST-01"
     },
     {
+      "path": "docs/adr/0058-only-the-roles-that-need-it-make-temporary-objects.md",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "docs/design/app-redesign/README.md",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "docs/design/app-redesign/work-page.md",
+      "obligation": "WORK-LIST-01"
+    },
+    {
       "path": "docs/plans/app-redesign/B06.md",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/index.md",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "docs/plans/temporary-objects.md",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "docs/runbooks/backup-restore.md",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "formal/TemporaryObjects.cfg",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "formal/TemporaryObjects.tla",
       "obligation": "WORK-LIST-01"
     },
     {
@@ -136,12 +180,60 @@
       "obligation": "WORK-LIST-01"
     },
     {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
       "path": "packages/db/tests/b06-work-actions.test.ts",
       "obligation": "WORK-ACTION-01"
     },
     {
       "path": "packages/db/tests/b06-work-items.test.ts",
       "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/message-read-rule.test.ts",
+      "obligation": "WORK-RULES-01"
+    },
+    {
+      "path": "packages/db/tests/read-rule-callers.ts",
+      "obligation": "WORK-RULES-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/temporary-objects.test.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/work-read-rules.test.ts",
+      "obligation": "WORK-RULES-01"
     },
     {
       "path": "packages/db/tests/work-world.ts",
@@ -168,11 +260,19 @@
       "obligation": "WORK-LIST-01"
     },
     {
+      "path": "packages/domain/src/work-lines.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
       "path": "packages/domain/tests/work-actions.test.ts",
       "obligation": "WORK-ACTION-01"
     },
     {
       "path": "packages/domain/tests/work-items.test.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/domain/tests/work-rows.test.ts",
       "obligation": "WORK-LIST-01"
     },
     {
@@ -192,6 +292,26 @@
       "obligation": "WORK-LIST-01"
     },
     {
+      "path": "packages/supabase/supabase/migrations/20270111000100_temporary_objects.sql",
+      "obligation": "WORK-RULES-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270112000100_work_read_rules.sql",
+      "obligation": "WORK-RULES-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99y_temporary_objects.sql",
+      "obligation": "WORK-RULES-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99z_work_read_rules.sql",
+      "obligation": "WORK-RULES-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "WORK-RULES-01"
+    },
+    {
       "path": "tests/b24-docs-reference.test.ts",
       "obligation": "WORK-LIST-01"
     },
@@ -202,6 +322,10 @@
     {
       "path": "tooling/parity-doors.ts",
       "obligation": "WORK-ACCESS-01"
+    },
+    {
+      "path": "tooling/schema-drift.ts",
+      "obligation": "WORK-LIST-01"
     }
   ],
   "domain": {
@@ -244,8 +368,16 @@
         "modelRef": "RenewalKeepsThePlace"
       },
       {
-        "name": "Only a completed item is Done",
-        "modelRef": "OnlyCompletedIsDone"
+        "name": "Only a completed item is Finished",
+        "modelRef": "OnlyCompletedIsFinished"
+      },
+      {
+        "name": "Needs you has each item that waits for the reader and no other one",
+        "modelRef": "NeedsYouWaitsForTheReader"
+      },
+      {
+        "name": "Each item has exactly one group for each reader",
+        "modelRef": "EachItemHasOneGroup"
       },
       {
         "name": "The server accepts each action that it offered for the present state",
@@ -286,6 +418,10 @@
       {
         "file": "docs/adr/0055-one-list-of-requests-and-handoffs.md",
         "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0055-one-list-of-requests-and-handoffs.md",
+        "decision": "D7"
       }
     ]
   },
@@ -355,7 +491,7 @@
     "config": "formal/WorkList.cfg",
     "dependencies": [],
     "bounds": [
-      "Two items, three people, one row for each group and three changes of state."
+      "Two items, three people, one row for each group three steps of time, and an item is silent after two of them."
     ],
     "fairness": [],
     "invariants": [
@@ -364,7 +500,9 @@
       "CountsEqualItems",
       "WindowHasTheNewest",
       "RenewalKeepsThePlace",
-      "OnlyCompletedIsDone",
+      "OnlyCompletedIsFinished",
+      "NeedsYouWaitsForTheReader",
+      "EachItemHasOneGroup",
       "OfferIsAccepted"
     ],
     "properties": []
@@ -373,8 +511,8 @@
     {
       "file": "formal/WorkList.tla",
       "action": "ReadPage",
-      "original": "counts |-> [g \\in Groups |-> IF person \\in members THEN Cardinality(InGroup(g)) ELSE 0]",
-      "replacement": "counts |-> [g \\in Groups |-> Cardinality(InGroup(g))]",
+      "original": "counts |-> [g \\in Groups |-> IF person \\in members THEN Cardinality(InGroup(person, g)) ELSE 0]",
+      "replacement": "counts |-> [g \\in Groups |-> Cardinality(InGroup(person, g))]",
       "defect": "N01: Counts that a person outside the chat can see",
       "expect": {
         "kind": "invariant",
@@ -384,8 +522,8 @@
     {
       "file": "formal/WorkList.tla",
       "action": "ReadPage",
-      "original": "THEN Cardinality(InGroup(g)) ELSE 0",
-      "replacement": "THEN Cardinality(Newest(g)) ELSE 0",
+      "original": "THEN Cardinality(InGroup(person, g)) ELSE 0",
+      "replacement": "THEN Cardinality(Newest(person, g)) ELSE 0",
       "defect": "N02: A count of the shown rows only",
       "expect": {
         "kind": "invariant",
@@ -395,8 +533,8 @@
     {
       "file": "formal/WorkList.tla",
       "action": "ReadPage",
-      "original": "IF person \\in members THEN Newest(g) ELSE {}",
-      "replacement": "IF person \\in members THEN {i \\in InGroup(g) : Cardinality({j \\in InGroup(g) : IsNewer(i, j)}) < Window} ELSE {}",
+      "original": "IF person \\in members THEN Newest(person, g) ELSE {}",
+      "replacement": "IF person \\in members THEN {i \\in InGroup(person, g) : Cardinality({j \\in InGroup(person, g) : IsNewer(i, j)}) < Window} ELSE {}",
       "defect": "N03: A window with the oldest items",
       "expect": {
         "kind": "invariant",
@@ -412,6 +550,17 @@
       "expect": {
         "kind": "invariant",
         "name": "RenewalKeepsThePlace"
+      }
+    },
+    {
+      "file": "formal/WorkList.tla",
+      "action": "ReadPage",
+      "original": "[reader |-> person,",
+      "replacement": "[reader |-> \"holder\",",
+      "defect": "N06: The groups of a different person",
+      "expect": {
+        "kind": "invariant",
+        "name": "CountsEqualItems"
       }
     },
     {
