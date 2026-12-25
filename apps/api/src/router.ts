@@ -124,6 +124,9 @@ import {
   listMemoryVersionsContract,
   listMessageRevisionsContract,
   listAgentReportsContract,
+  listWorkChatsContract,
+  openWorkItemContract,
+  readWorkContract,
   listMessagesContract,
   listRequestsContract,
   listSigningSecretsContract,
@@ -1099,7 +1102,7 @@ export function createAppRouter() {
           access: "human",
           rest: { method: "GET", path: "/v1/reports", status: 200 },
           description:
-            "List the tasks that AI Participants report in the Conversations of the signed-in person, one row for each Thread, with the count of each group. With includeWaiting, also list the Approvals, Requests, Handoffs and Knowledge Requests that wait for this person",
+            "List the tasks that AI Participants report in the Conversations of the signed-in person, one row for each Thread, with the count of each group. With includeWaiting, also list the Approvals, Requests, Handoffs and Knowledge Requests that wait for this person. With includeSteps, each task also has its steps with their times",
           contract: {
             inputJsonSchema: listAgentReportsContract.inputJsonSchema,
             outputJsonSchema: listAgentReportsContract.outputJsonSchema,
@@ -1110,6 +1113,73 @@ export function createAppRouter() {
         .query(async ({ ctx, input }) =>
           unwrapResult(
             await ctx.runtime.runListAgentReports(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
+
+    work: t.router({
+      list: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: { method: "GET", path: "/v1/work", status: 200 },
+          description:
+            "List the Requests and Handoffs in the Conversations of the signed-in person, in one list with seven groups, the count of each group and state, and who must act",
+          contract: {
+            inputJsonSchema: readWorkContract.inputJsonSchema,
+            outputJsonSchema: readWorkContract.outputJsonSchema,
+          },
+        })
+        .input(readWorkContract.inputStandardSchema)
+        .output(readWorkContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runReadWork(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      get: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "GET",
+            path: "/v1/work/{kind}/{itemId}",
+            status: 200,
+          },
+          description:
+            "Read one Request or Handoff with its origin Message and each action. The actions that the signed-in person can do now stand first, the most useful one at the start. Each other action has the reason why not",
+          contract: {
+            inputJsonSchema: openWorkItemContract.inputJsonSchema,
+            outputJsonSchema: openWorkItemContract.outputJsonSchema,
+          },
+        })
+        .input(openWorkItemContract.inputStandardSchema)
+        .output(openWorkItemContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runReadWorkItem(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      chats: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: { method: "GET", path: "/v1/work/chats", status: 200 },
+          description:
+            "List the open Conversations that the signed-in person and another Participant are both in",
+          contract: {
+            inputJsonSchema: listWorkChatsContract.inputJsonSchema,
+            outputJsonSchema: listWorkChatsContract.outputJsonSchema,
+          },
+        })
+        .input(listWorkChatsContract.inputStandardSchema)
+        .output(listWorkChatsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListWorkChats(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),

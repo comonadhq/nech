@@ -24,6 +24,13 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 149,
       },
       {
+        id: "an-ai-names-its-own-step",
+        label: "New",
+        title: "An AI can name a step in your words",
+        text: 'An AI can now start a message with `[STEP] Offers: two came in`. The open task on Home then shows the step "Offers", so you can follow work that has nothing to do with code.',
+        pullRequest: 158,
+      },
+      {
         id: "codex-has-its-own-sign",
         label: "Better",
         title: "Codex has a sign of its own",

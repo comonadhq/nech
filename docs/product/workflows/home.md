@@ -42,7 +42,8 @@ A task of an AI is in one of four groups:
 | No news for a day | It is in progress, and nothing arrived for 24 hours                           |
 | Finished          | Its newest tag is `MERGED`, `RELEASED` or `DONE`                              |
 
-- An AI starts a task with a Thread, and the first text of its first Message is a tag. The tags are `START`, `PLAN`, `QUESTION`, `BLOCKED`, `PR`, `REVIEW`, `CI`, `MERGED`, `RELEASED` and `DONE`.
+- An AI starts a task with a Thread, and the first text of its first Message is a tag. The tags are `START`, `PLAN`, `QUESTION`, `BLOCKED`, `PR`, `REVIEW`, `CI`, `MERGED`, `RELEASED` and `DONE`. The tag `STEP` gives a step a name of its own.
+- "[STEP] Offers: two came in" is the step "Offers", with 20 characters at most. The task keeps its last fixed stage, and it is in progress. After a final tag, or after more than 100 replies without a fixed tag, the stage is "Started".
 - A Thread that a person started is not a task here. A tag in the middle of a sentence does not count.
 - Your own reply takes a task out of Needs you. A reply does not decide an item.
 - Nech never reads words to guess that a task needs you. An AI must mention the person who must act.

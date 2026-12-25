@@ -1,6 +1,6 @@
 begin;
 
-select plan(1133);
+select plan(1134);
 
 select is(
   (
@@ -358,6 +358,9 @@ select is((select p.provolatile::text from pg_proc p where p.oid = 'private.memb
   'member_conversation_ids reads the memberships of the moment when a statement asks');
 select is((select p.provolatile::text from pg_proc p where p.oid = 'private.member_conversation_ids_without_window(text)'::regprocedure), 'v',
   'member_conversation_ids_without_window reads the caller of the moment when a statement asks');
+select is((select count(*)::integer from pg_roles r where (r.rolname ~ '^nech_' or r.rolname in ('anon', 'authenticated', 'authenticator'))
+    and has_database_privilege(r.oid, current_database(), 'TEMPORARY')), 0,
+  '[control:temporary-objects] no role of the application can make temporary objects');
 select is(has_function_privilege('nech_runtime','private.create_connection_in_tx(uuid,text,text,text,text,text,text,text)','execute'),false,
   'runtime cannot execute the defaulted connection RPC');
 select is((select count(*)::integer from pg_proc p where p.pronamespace = 'private'::regnamespace
@@ -1515,10 +1518,13 @@ select is(
   '[control:thread-single-level-sql] append_message_in_tx rejects broadcast on top-level message'
 );
 
+reset role;
 create temporary table pgtap_b06_ids (
   root_id uuid not null,
   reply_id uuid not null
 ) on commit drop;
+grant select, insert on pgtap_b06_ids to nech_tenant;
+set local role nech_tenant;
 
 insert into pgtap_b06_ids (root_id, reply_id)
 select
