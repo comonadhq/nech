@@ -189,7 +189,7 @@ test("[control:pending-answer-permit] one check lets the AI answer by itself, an
     .click();
   await expect(
     page.getByRole("region", { name: "Claude answers by itself" }),
-  ).toContainText("Claude asks you again before it answers here");
+  ).toContainText("Claude asks you again before it answers there");
   await expect(
     page.getByRole("button", { name: "Ask what it can help with" }),
   ).toHaveCount(1);

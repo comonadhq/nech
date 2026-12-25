@@ -4195,7 +4195,7 @@ export function createAppRouter() {
             status: 200,
           },
           description:
-            "End one permission of your AI. Its next answer to these readers waits for you again",
+            "End one permission of your AI. Its next answer to these readers waits for you again, unless another permission still covers them",
           contract: {
             inputJsonSchema: endAnswerPermissionContract.inputJsonSchema,
             outputJsonSchema: endAnswerPermissionContract.outputJsonSchema,

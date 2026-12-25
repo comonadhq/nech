@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { isAmbiguousSubmissionStatus } from "../../lib/m4-client-model";
 import {
+  endedText,
   permissionText,
   type AnswerPermission,
 } from "../knowledge/pending-answer-text";
@@ -38,7 +39,7 @@ export function AnswerPermissions({
     },
     client,
   );
-  const [ended, setEnded] = React.useState<string | null>(null);
+  const [ended, setEnded] = React.useState<AnswerPermission | null>(null);
   const endedRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     if (ended !== null) endedRef.current?.focus();
@@ -50,7 +51,7 @@ export function AnswerPermissions({
       onMutate: () => setEnded(null),
       onSuccess: async (result, item) => {
         await client.invalidateQueries({ queryKey });
-        if (result.ok) setEnded(permissionText(item, workspace.name));
+        if (result.ok) setEnded(item);
       },
     },
     client,
@@ -107,7 +108,12 @@ export function AnswerPermissions({
       {ended === null ? null : (
         <div ref={endedRef} tabIndex={-1}>
           <Alert tone="info">
-            {agentName} asks you again before it answers here: {ended}
+            {endedText({
+              agentName,
+              ended,
+              left: items,
+              workspaceName: workspace.name,
+            })}
           </Alert>
         </div>
       )}

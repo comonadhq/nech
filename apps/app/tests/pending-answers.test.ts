@@ -11,6 +11,7 @@ import {
   blockerText,
   countCharacters,
   decisionText,
+  endedText,
   hiddenSourcesOf,
   limitsOf,
   permissionText,
@@ -21,6 +22,7 @@ import {
   textThatGoesOut,
   tryAgainText,
   whyItWaits,
+  type AnswerPermission,
 } from "../src/components/knowledge/pending-answer-text";
 import { DecisionNotice } from "../src/components/decision-notice";
 import { PendingAnswers } from "../src/components/knowledge/pending-answers";
@@ -429,6 +431,50 @@ describe("answers that need a yes", () => {
       'aria-label="End: Dana Reed (guest) in #acme-order"',
     );
     expect(html.match(/>End</g)).toHaveLength(2);
+  });
+
+  test("[control:pending-answer-end] after End, the page says that the AI asks again only when no other permission covers the chat", () => {
+    const wide = {
+      id: id(9),
+      agentParticipantId: id(4),
+      audience: "members",
+      chat: null,
+      guest: null,
+      chatMembers: [],
+      chatMemberCount: 0,
+      grantedAt: "2026-12-25T08:37:00.000Z",
+    } as const;
+    const here = { ...wide, id: id(10), chat: ITEM.chat };
+    const elsewhere = {
+      ...here,
+      id: id(11),
+      chat: { ...ITEM.chat, conversationId: id(12), channelName: "office" },
+    };
+    const { side: _, ...dana } = DANA;
+    const guest = {
+      ...here,
+      id: id(13),
+      audience: "guest",
+      guest: dana,
+    } as const;
+    const after = (
+      ended: AnswerPermission,
+      left: readonly AnswerPermission[],
+    ) =>
+      endedText({ agentName: "Claude", ended, left, workspaceName: "Board" });
+    expect(after(here, [elsewhere, guest])).toBe(
+      "You ended this: Everybody in Board in #acme-order. Claude asks you again before it answers there.",
+    );
+    expect(after(here, [here, wide])).toBe(
+      "You ended this: Everybody in Board in #acme-order. Another permission still counts: Everybody in Board, in each chat with no guest.",
+    );
+    expect(after(wide, [here])).toContain(
+      "Another permission still counts: Everybody in Board in #acme-order.",
+    );
+    expect(after(guest, [here, wide])).toContain("Claude asks you again");
+    expect(after(guest, [{ ...guest, id: id(14) }])).toContain(
+      "Another permission still counts: Dana Reed (guest) in #acme-order.",
+    );
   });
 
   test("[control:pending-answer-parse] the app refuses an unknown field and a decision with a wrong value", () => {

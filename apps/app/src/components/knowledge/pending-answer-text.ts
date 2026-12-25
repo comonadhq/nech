@@ -114,6 +114,35 @@ export function permissionText(
     : `Everybody in ${workspaceName} in the group chat with ${members}`;
 }
 
+export function endedText({
+  agentName,
+  ended,
+  left,
+  workspaceName,
+}: {
+  readonly agentName: string;
+  readonly ended: AnswerPermission;
+  readonly left: readonly AnswerPermission[];
+  readonly workspaceName: string;
+}): string {
+  const chatIdOf = ({ chat }: AnswerPermission) => chat?.conversationId;
+  const other = left.find(
+    (item) =>
+      item.id !== ended.id &&
+      item.audience === ended.audience &&
+      item.guest?.participantId === ended.guest?.participantId &&
+      (item.chat === null ||
+        ended.chat === null ||
+        chatIdOf(item) === chatIdOf(ended)),
+  );
+  return [
+    `You ended this: ${permissionText(ended, workspaceName)}.`,
+    other === undefined
+      ? `${agentName} asks you again before it answers there.`
+      : `Another permission still counts: ${permissionText(other, workspaceName)}.`,
+  ].join(" ");
+}
+
 export function sourceTitle(source: Source): string {
   switch (source.kind) {
     case "url":
