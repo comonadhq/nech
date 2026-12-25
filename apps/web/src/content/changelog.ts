@@ -8,7 +8,7 @@ const DAYS: readonly ChangeDay[] = [
         id: "home-shows-the-day-of-your-ais",
         label: "New",
         title: "Home shows the day of your AIs on one time line",
-        text: "Each task is one row now, with a line that shows what happened, when, and where the AI was silent. What waits for your decision stands on top in plain words.",
+        text: 'Each task is one row now, with a line that shows what happened, when, and where the AI was silent. What waits for your decision stands on top, and all approvals are now under "More".',
         pullRequest: 160,
       },
       {
