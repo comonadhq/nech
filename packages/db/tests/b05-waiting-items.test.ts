@@ -9,8 +9,10 @@ import {
 import {
   createPgCredentialLookupStore,
   createRlsDb,
+  listHomeFactsInTx,
   listWaitingItemFacts,
   MAX_WAITING_ITEMS_PER_KIND,
+  withRlsTransaction,
   type RlsDb,
 } from "@nech/db";
 import { selectWaitingItems } from "@nech/domain";
@@ -581,6 +583,38 @@ describe("waiting item facts", () => {
     expect(facts).toHaveLength(MAX_WAITING_ITEMS_PER_KIND);
     expect(facts[0]?.title).toBe("limit.1");
     expect(facts.at(-1)?.title).toBe("limit.500");
+  }, 20_000);
+
+  test("[control:b05-read-calls] the items add the same 6 statements to the read of Home, for a few items and for 500", async () => {
+    const readHome = async (participantId: string, includeWaiting: boolean) => {
+      const principal = principals.get(participantId);
+      if (principal === undefined) throw new Error("no principal");
+      let statements = 0;
+      const { items } = must(
+        await withRlsTransaction(db, principal, (tx) =>
+          listHomeFactsInTx(
+            new Proxy(tx, {
+              get: (target, name) => {
+                if (name === "execute") statements += 1;
+                const value: unknown = Reflect.get(target, name);
+                return typeof value === "function" ? value.bind(target) : value;
+              },
+            }),
+            principal,
+            { audience: "mine", includeWaiting },
+          ),
+        ),
+      );
+      return { statements, items: items.facts.length };
+    };
+    const few = await readHome(alice, true);
+    const many = await readHome(carol, true);
+    const none = await readHome(alice, false);
+    expect(few.items).toBeGreaterThan(0);
+    expect(few.items).toBeLessThan(100);
+    expect(many.items).toBe(MAX_WAITING_ITEMS_PER_KIND);
+    expect(many.statements).toBe(few.statements);
+    expect(few.statements - none.statements).toBe(6);
   }, 20_000);
 
   test("[control:b05-item-access] a person who left the Conversation loses its items at once", async () => {
