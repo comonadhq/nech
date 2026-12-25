@@ -115,7 +115,10 @@ describe("The time band of a task", () => {
           "moving",
         ),
       ),
-    ).toEqual([[0.5, 0.625, "solid", "state"]]);
+    ).toEqual([
+      [0.5, 0.625, "solid", "state"],
+      [0.625, 1, "dashed", "quiet"],
+    ]);
     expect(
       linesOf(
         build(history([step("START", 18)], 3, { isComplete: false }), "moving"),
@@ -124,12 +127,19 @@ describe("The time band of a task", () => {
   });
 
   test("[control:b22-band-end] after the last message of the AI, each state shows only what Nech knows", () => {
-    const after = (state: BandState, newestHoursAgo: number) =>
-      linesOf(build(history([step("QUESTION", 6)], 6), state, newestHoursAgo));
+    const after = (state: BandState, newestHoursAgo: number, lastAgo = 6) =>
+      linesOf(
+        build(
+          history([step("QUESTION", lastAgo)], lastAgo),
+          state,
+          newestHoursAgo,
+        ),
+      );
     expect(after("need", 6)).toEqual([[0.75, 1, "solid", "wait"]]);
     expect(after("need", 3)).toEqual([[0.875, 1, "solid", "wait"]]);
     expect(after("silent", 6)).toEqual([[0.75, 1, "dashed", "quiet"]]);
-    expect(after("moving", 6)).toEqual([]);
+    expect(after("moving", 6)).toEqual([[0.75, 1, "dashed", "quiet"]]);
+    expect(after("moving", 5, 5)).toEqual([]);
     expect(after("done", 6)).toEqual([]);
   });
 
@@ -185,9 +195,9 @@ describe("The time band of a task", () => {
         const from = times.findLast((time) => time >= hour);
         const to = times.find((time) => time < hour);
         const expected =
-          from === undefined || to === undefined
+          from === undefined || (to === undefined && from < 6)
             ? undefined
-            : from - to >= 6
+            : from - (to ?? 0) >= 6
               ? "dashed"
               : "solid";
         expect([run, hour, line?.form]).toEqual([run, hour, expected]);
@@ -215,7 +225,7 @@ describe("The words of the band", () => {
         "need",
       ),
     ).toBe(
-      "Started 20 h ago. Offers, 2 times, 18 h ago. Then nothing for 16 h. Question 2 h ago. Waits for you",
+      "Started 20 h ago. Offers, 2 times, 18 h ago. Then the AI was silent for 16 h. Question 2 h ago. Waits for you",
     );
   });
 
@@ -225,7 +235,9 @@ describe("The words of the band", () => {
         history([step("PLAN", 12)], 1, { silences: [[12, 3]] }),
         "moving",
       ),
-    ).toBe("Plan 12 h ago. Then nothing for 9 h. Last message 1 h ago");
+    ).toBe(
+      "Plan 12 h ago. Then the AI was silent for 9 h. Last message 1 h ago",
+    );
   });
 
   test("[control:b22-band-person] the report of a person stands on the dashed line of a silence, and its words come after the silence", () => {
@@ -242,7 +254,7 @@ describe("The words of the band", () => {
       "CI",
     ]);
     expect(describeTimeBand(task, "moving", NOW)).toBe(
-      "CI 11 h ago. Then nothing for 10 h. Question 6 h ago. CI 1 h ago",
+      "CI 11 h ago. Then the AI was silent for 10 h. Question 6 h ago. CI 1 h ago",
     );
   });
 
@@ -296,6 +308,26 @@ test("[control:b22-band-hours] the hours are full hours of the day in the time z
     "12:00",
   ]);
   expect(listTicks(now)[0]?.place).toBeCloseTo(1 - 3.2 / 24, 5);
+});
+
+test("[control:b22-band-hours] each line stands on a full quarter of the day, also on a day when the clock changes at midnight", () => {
+  const zone = process.env.TZ;
+  process.env.TZ = "Africa/Cairo";
+  try {
+    expect(
+      listTicks(new Date(2027, 3, 30, 13, 30).getTime()).map(
+        ({ text, isMidnight }) => [text, isMidnight],
+      ),
+    ).toEqual([
+      ["12:00", false],
+      ["06:00", false],
+      ["Fri 01:00", true],
+      ["18:00", false],
+    ]);
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
 });
 
 test("[control:b22-band-hours] in a narrow band, no hour covers a different one, and midnight stays", () => {

@@ -1,4 +1,4 @@
-import type { AgentReportDto } from "@nech/contracts";
+import { REPORT_GAP_MS, type AgentReportDto } from "@nech/contracts";
 import { formatAge, formatAgo } from "./age";
 import { nameStep } from "./agent-reports-model";
 
@@ -78,6 +78,19 @@ function findKnownSpan(history: BandHistory): Span | null {
     : { fromMs: Math.min(...times), toMs: Math.max(...times) };
 }
 
+function isSilentNow(
+  state: BandState,
+  knownToMs: number | null,
+  nowMs: number,
+): boolean {
+  return (
+    state === "silent" ||
+    (state === "moving" &&
+      knownToMs !== null &&
+      nowMs - knownToMs >= REPORT_GAP_MS)
+  );
+}
+
 export function buildTimeBand(
   history: BandHistory,
   { state, newestAt }: { readonly state: BandState; readonly newestAt: string },
@@ -112,7 +125,7 @@ export function buildTimeBand(
   }
   if (state === "need")
     draw({ fromMs: Date.parse(newestAt), toMs: nowMs }, "solid", "wait");
-  if (state === "silent")
+  if (isSilentNow(state, known?.toMs ?? null, nowMs))
     draw(
       { fromMs: known?.toMs ?? Date.parse(newestAt), toMs: nowMs },
       "dashed",
@@ -174,24 +187,15 @@ export function buildItemBand(
 
 function describeEnd(
   state: BandState,
+  isSilent: boolean,
   lastMs: number | null,
   nowMs: number,
 ): string | null {
-  switch (state) {
-    case "need":
-      return "Waits for you";
-    case "silent":
-      return lastMs === null
-        ? "Silent for a day"
-        : `Silent for ${formatAge(nowMs - lastMs)}`;
-    case "moving":
-    case "done":
-      return null;
-    default: {
-      const unhandled: never = state;
-      return unhandled;
-    }
-  }
+  if (state === "need") return "Waits for you";
+  if (!isSilent) return null;
+  return lastMs === null
+    ? "Silent for a day"
+    : `Silent for ${formatAge(nowMs - lastMs)}`;
 }
 
 export function describeTimeBand(
@@ -205,7 +209,7 @@ export function describeTimeBand(
   const tellSilencesUntil = (untilMs: number) => {
     while (silences[0] !== undefined && silences[0].fromMs < untilMs) {
       const [{ fromMs, toMs }] = silences;
-      words.push(`Then nothing for ${formatAge(toMs - fromMs)}`);
+      words.push(`Then the AI was silent for ${formatAge(toMs - fromMs)}`);
       silences.shift();
     }
   };
@@ -222,14 +226,19 @@ export function describeTimeBand(
   tellSilencesUntil(nowMs);
   const lastMs = lastFromAiAt === null ? null : Date.parse(lastFromAiAt);
   const lastStep = steps.at(-1);
+  const isSilent = isSilentNow(
+    state,
+    findKnownSpan(history)?.toMs ?? null,
+    nowMs,
+  );
   if (
     lastMs !== null &&
-    state !== "silent" &&
+    !isSilent &&
     lastStep !== undefined &&
     lastMs > Date.parse(lastStep.lastAt)
   )
     words.push(`Last message ${formatAgo(nowMs - lastMs)}`);
-  const end = describeEnd(state, lastMs, nowMs);
+  const end = describeEnd(state, isSilent, lastMs, nowMs);
   return [...words, ...(end === null ? [] : [end])].join(". ");
 }
 
@@ -283,20 +292,27 @@ export function formatClock(atMs: number): string {
 
 export function listTicks(nowMs: number): readonly BandTick[] {
   const ticks: BandTick[] = [];
-  const at = new Date(nowMs);
-  at.setHours(Math.floor(at.getHours() / TICK_HOURS) * TICK_HOURS, 0, 0, 0);
-  while (at.getTime() > nowMs - BAND_MS) {
-    const isMidnight = at.getHours() === 0;
-    const day = isMidnight
-      ? `${new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(at)} `
-      : "";
-    ticks.push({
-      place: placeOf(at.getTime(), nowMs),
-      text: `${day}${formatClock(at.getTime())}`,
-      isMidnight,
-    });
-    at.setHours(at.getHours() - TICK_HOURS);
-  }
+  const today = new Date(nowMs);
+  for (let daysAgo = 0; daysAgo <= 1; daysAgo += 1)
+    for (let hour = 24 - TICK_HOURS; hour >= 0; hour -= TICK_HOURS) {
+      const at = new Date(
+        today.getFullYear(),
+        today.getMonth(),
+        today.getDate() - daysAgo,
+        hour,
+      );
+      const atMs = at.getTime();
+      if (atMs > nowMs || atMs <= nowMs - BAND_MS) continue;
+      const isMidnight = hour === 0;
+      const day = isMidnight
+        ? `${new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(at)} `
+        : "";
+      ticks.push({
+        place: placeOf(atMs, nowMs),
+        text: `${day}${formatClock(atMs)}`,
+        isMidnight,
+      });
+    }
   return ticks;
 }
 
