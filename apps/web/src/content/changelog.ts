@@ -19,7 +19,7 @@ const DAYS: readonly ChangeDay[] = [
         id: "your-ai-sees-pictures",
         label: "New",
         title: "Your AI sees the pictures in a chat",
-        text: "Ask your AI about the photo of an invoice or about a plan, and it looks at the picture itself. It also reads text files, and it says when it cannot show a file yet.",
+        text: "Ask your AI about the photo of an invoice or about a plan, and it looks at the picture. It also reads text files, and it tells you when it cannot show a file.",
         points: ["Your AI app must show pictures from MCP tools to its model."],
         pullRequest: 149,
       },
