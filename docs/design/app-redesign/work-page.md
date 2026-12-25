@@ -26,6 +26,8 @@ The branch `alex/b06-page` has only these files and their test. It has no route,
 
 ## What is open, in this order
 
+First bring the branches together: merge `main` into `alex/b06-page`. Then run `/astack:plan B06` one time. It closes session 1 of the plan and starts session 2.
+
 1. Put the parsers and the routes for `/v1/work`, `/v1/work/{kind}/{itemId}` and `/v1/work/chats` into the web app. The pattern is the route `reports` of Home.
 2. Move the keys, the held order, the history entry and the slow refresh out of Home. The new Home and Work then use one copy.
 3. Build the list with its filters, then the open item with its actions, then `New request` and `Pass work on`.
@@ -34,6 +36,13 @@ The branch `alex/b06-page` has only these files and their test. It has no route,
 6. Walk each journey as a requester, a person with the work, a colleague and an admin. Then write the documents, the changelog and the record.
 
 The API goes live before the page. So the page treats `line`, `openCounts` and `nextAction` as optional, because a rollback brings back only the API.
+
+## Known limits of the server part
+
+- **Many chats:** the access rule of `conversation_members` takes approximately 1.4 ms for each row. With 1,000 open items in 200 chats, the list took 0.6 seconds and more on a busy machine. In 20 chats it took 0.22 seconds. A rule that asks one time for each statement, as in ADR 0056, can repair this. It needs its own change.
+- **Many rows:** a call can ask for 1,000 rows in each group. By calculation this takes approximately 2.4 seconds. The page asks for 50 rows and adds more only after a press.
+- **No limit of calls:** a signed-in person has no budget for reads, as at each other door for people. So a live page must wait between two reads, as D6 of the plan says.
+- **Not proven yet:** no browser test and no person used the three doors. The first page finds what the data does not have.
 
 ## The order of the groups
 
