@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "draw-once",
-  "base": "aa618f66d8c442350c5899ab4e3c3009522d6883",
+  "base": "74276ae568650b09532b499f8a2565775d99c8b1",
   "scope": [
     {
-      "path": ".astack/archive/mcp-ninth-ai.json",
+      "path": ".astack/archive/normal-apps-steps.json",
       "obligation": "DRAW-ONCE-01"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "DRAW-ONCE-01"
     },
     {
-      "path": ".astack/proof/mcp-ninth-ai.json",
+      "path": ".astack/proof/normal-apps-steps.json",
       "obligation": "DRAW-ONCE-01"
     },
     {
