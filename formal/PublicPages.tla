@@ -32,7 +32,7 @@ InFlight == {"reading", "read"}
 Newest == Len(presses)
 EarlierText == [kind |-> "none", words |-> Missing]
 
-NoAttempt == [run |-> 0, sent |-> {}, before |-> NoPages, now |-> NoPages, repeats |-> TRUE]
+NoAttempt == [run |-> 0, sent |-> {}, repeats |-> TRUE]
 
 WordsAt(place) == IF place = Nowhere THEN Missing ELSE live[place]
 
@@ -56,14 +56,15 @@ Init ==
   /\ attempt = NoAttempt
 
 Deploy(words) ==
-  /\ turns < IF part = "announce" THEN 4 ELSE 2
+  /\ turns < IF part = "announce" THEN 5 ELSE 2
   /\ ~busy
   /\ turns' = turns + 1
   /\ live' = words
   /\ cache' = EmptyCache
   /\ asked' = NoRequest
   /\ IF part = "announce"
-     THEN /\ runs' = Append(runs, [words |-> words, announced |-> FALSE])
+     THEN /\ runs = <<>> => words[Kept] = "first"
+          /\ runs' = Append(runs, [words |-> words, announced |-> FALSE])
           /\ order' = Append(order, Len(runs) + 1)
           /\ busy' = TRUE
      ELSE UNCHANGED <<runs, order, busy>>
@@ -93,11 +94,13 @@ Press(kind) ==
 
 ReadPage(press) ==
   /\ presses[press].state = "reading"
+  /\ press = Newest
   /\ presses' = [presses EXCEPT ![press].state = "read", ![press].words = live[Kept]]
   /\ UNCHANGED <<site, formats, reading, shown, clipboard, finished, timers, announcing>>
 
 FinishCopy(press) ==
   /\ presses[press].state = "read"
+  /\ \A earlier \in 1..(press - 1) : presses[earlier].state # "read"
   /\ presses' = [presses EXCEPT ![press].state = "copied"]
   /\ clipboard' = [kind |-> presses[press].kind, words |-> presses[press].words]
   /\ finished' = press
@@ -129,14 +132,19 @@ HideCopied(press) ==
   /\ shown' = IF press = Newest THEN "quiet" ELSE shown
   /\ UNCHANGED <<site, formats, presses, reading, clipboard, finished, announcing>>
 
-LastList(earlier) ==
-  LET start == IF Len(earlier) > 2 THEN Len(earlier) - 1 ELSE 1
-      places == {place \in start..Len(earlier) : runs[earlier[place]].announced}
-      newest == CHOOSE place \in places : \A other \in places : other <= place
-  IN IF places = {} THEN NoPages ELSE runs[earlier[newest]].words
+LastList(earlier, places) ==
+  LET announced == {place \in places : runs[earlier[place]].announced}
+      newest == CHOOSE place \in announced : \A other \in announced : other <= place
+  IN IF announced = {} THEN NoPages ELSE runs[earlier[newest]].words
+
+KnownList(earlier) == LastList(earlier, 1..Len(earlier))
+
+FoundList(earlier) ==
+  LastList(earlier, {place \in 1..Len(earlier) :
+    Len(SelectSeq(earlier, LAMBDA other : other > earlier[place])) < 2})
 
 RunAgain(run) ==
-  /\ turns < 4
+  /\ turns < 5
   /\ ~busy
   /\ turns' = turns + 1
   /\ live' = runs[run].words
@@ -144,7 +152,7 @@ RunAgain(run) ==
   /\ LET others == SelectSeq(order, LAMBDA other : other # run) IN
      /\ order' = Append(others, run)
      /\ doubtful' = IF runs[run].announced
-                    THEN doubtful \cup {page \in Pages : known[page] # LastList(others)[page]}
+                    THEN doubtful \cup {page \in Pages : known[page] # KnownList(others)[page]}
                     ELSE doubtful
   /\ busy' = TRUE
   /\ attempt' = IF attempt.run = run THEN attempt ELSE NoAttempt
@@ -156,17 +164,19 @@ Announce(outcome) ==
   /\ IF outcome = "unread"
      THEN UNCHANGED <<runs, known, doubtful, attempt>>
      ELSE LET run == order[Len(order)]
-              before == LastList(SubSeq(order, 1, Len(order) - 1))
+              earlier == SubSeq(order, 1, Len(order) - 1)
+              before == FoundList(earlier)
               sent == {page \in Pages : before[page] # live[page]}
               taken == sent # {} /\ outcome \in {"taken", "silent"}
               counts == sent = {} \/ outcome = "taken"
+              missed == {page \in Pages \ sent : before[page] # KnownList(earlier)[page]}
           IN
           /\ runs' = [runs EXCEPT ![run].announced = counts]
           /\ known' = [page \in Pages |-> IF taken /\ page \in sent THEN live[page] ELSE known[page]]
           /\ doubtful' = IF taken /\ outcome = "silent" THEN doubtful \cup sent
-                         ELSE IF taken THEN doubtful \ sent
+                         ELSE IF counts THEN (doubtful \ sent) \cup missed
                          ELSE doubtful
-          /\ attempt' = [run |-> run, sent |-> sent, before |-> before, now |-> live,
+          /\ attempt' = [run |-> run, sent |-> sent,
                          repeats |-> attempt.run = run => attempt.sent = sent]
   /\ UNCHANGED <<site, formats, copying, order>>
 
@@ -192,7 +202,7 @@ Spec == Init /\ [][Next]_vars
 TypeOK ==
   /\ part \in {"formats", "copy", "announce"}
   /\ live \in Versions
-  /\ turns \in 0..4
+  /\ turns \in 0..5
   /\ cache \in [Formats \X Places -> Answers \cup {NoAnswer}]
   /\ asked = NoRequest \/ asked.answer \in Answers
   /\ Newest <= 3
@@ -221,8 +231,11 @@ AnInternalAddressIsNotFound ==
   asked # NoRequest /\ asked.address = "internal" => asked.answer.words = Missing
 
 TheClipboardHasTheLastFinishedText ==
-  clipboard = IF finished = 0 THEN EarlierText
-              ELSE [kind |-> presses[finished].kind, words |-> presses[finished].words]
+  /\ clipboard = IF finished = 0 THEN EarlierText
+                 ELSE [kind |-> presses[finished].kind, words |-> presses[finished].words]
+  /\ finished # 0 => clipboard.words \in Words
+
+CopiedMeansTheTextOfTheNewestPress == shown = "copied" => finished = Newest
 
 TheSamePressWaitsForItsRead ==
   \A press \in 2..Newest :
@@ -235,11 +248,13 @@ TheNewestPressGetsItsAnswer ==
     LET state == presses[Newest].state IN
     /\ state \in InFlight => shown \in {"quiet", "reading"} /\ reading = presses[Newest].kind
     /\ state \notin InFlight => reading = "none"
-    /\ state = "copied" => shown \in {"copied", "quiet"}
+    /\ state = "copied" => shown = IF Newest \in timers THEN "copied" ELSE "quiet"
     /\ state = "failed" => shown = "failed"
 
 APostNamesOnlyChangedPages ==
-  attempt.sent \subseteq {page \in Pages : attempt.before[page] # attempt.now[page]}
+  attempt.run # 0 /\ ~busy =>
+    LET before == FoundList(SubSeq(order, 1, Len(order) - 1)) IN
+    attempt.sent \subseteq {page \in Pages : before[page] # live[page]}
 
 ARepeatedAnnouncementSendsTheSamePages == attempt.repeats
 
