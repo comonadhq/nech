@@ -28,30 +28,33 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(47);
-    const addMetadata = files.at(-23);
-    const validateMetadata = files.at(-22);
-    const addCimd = files.at(-21);
-    const validateCimd = files.at(-20);
-    const addWorkspaceIdentity = files.at(-19);
-    const addSenderHarness = files.at(-18);
-    const validateSenderHarness = files.at(-17);
-    const addChatExperience = files.at(-16);
-    const addClientApprovals = files.at(-15);
-    const restrictConsent = files.at(-14);
-    const restrictExports = files.at(-13);
-    const endForeignAccess = files.at(-12);
-    const decideChannelPolicy = files.at(-11);
-    const replaceGuestToken = files.at(-10);
-    const limitEventSubscriptions = files.at(-9);
-    const keepAdapterAccount = files.at(-8);
-    const readOncePerStatement = files.at(-7);
-    const readWithOneCall = files.at(-6);
-    const describeAgents = files.at(-5);
-    const limitTemporaryObjects = files.at(-4);
-    const readRequestsOnce = files.at(-3);
-    const readTransitionsOnce = files.at(-2);
-    const readHandoffsOnce = files.at(-1);
+    expect(files).toHaveLength(50);
+    const addMetadata = files.at(-26);
+    const validateMetadata = files.at(-25);
+    const addCimd = files.at(-24);
+    const validateCimd = files.at(-23);
+    const addWorkspaceIdentity = files.at(-22);
+    const addSenderHarness = files.at(-21);
+    const validateSenderHarness = files.at(-20);
+    const addChatExperience = files.at(-19);
+    const addClientApprovals = files.at(-18);
+    const restrictConsent = files.at(-17);
+    const restrictExports = files.at(-16);
+    const endForeignAccess = files.at(-15);
+    const decideChannelPolicy = files.at(-14);
+    const replaceGuestToken = files.at(-13);
+    const limitEventSubscriptions = files.at(-12);
+    const keepAdapterAccount = files.at(-11);
+    const readOncePerStatement = files.at(-10);
+    const readWithOneCall = files.at(-9);
+    const describeAgents = files.at(-8);
+    const limitTemporaryObjects = files.at(-7);
+    const readRequestsOnce = files.at(-6);
+    const readTransitionsOnce = files.at(-5);
+    const readHandoffsOnce = files.at(-4);
+    const readChatsOnce = files.at(-3);
+    const readChannelsOnce = files.at(-2);
+    const readMembersOnce = files.at(-1);
     if (
       addMetadata !== "20261226000100_mcp_connection_metadata.sql" ||
       validateMetadata !==
@@ -80,12 +83,15 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
       readRequestsOnce !== "20270112000100_work_read_rule_requests.sql" ||
       readTransitionsOnce !==
         "20270112000200_work_read_rule_request_transitions.sql" ||
-      readHandoffsOnce !== "20270112000300_work_read_rule_handoffs.sql"
+      readHandoffsOnce !== "20270112000300_work_read_rule_handoffs.sql" ||
+      readChatsOnce !== "20270113000100_conversation_read_rule.sql" ||
+      readChannelsOnce !== "20270113000200_channel_read_rule.sql" ||
+      readMembersOnce !== "20270113000300_conversation_member_read_rule.sql"
     )
       throw new Error(
-        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), event subscription access (39), Adapter account (40), Message read rule (41), Message read in one call (42), agent topics (43), temporary objects (44), and Work read rules (45, 46, 47) migrations",
+        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), event subscription access (39), Adapter account (40), Message read rule (41), Message read in one call (42), agent topics (43), temporary objects (44), Work read rules (45, 46, 47), and the read rules of Conversations (48), Channels (49) and members (50) migrations",
       );
-    for (const file of files.slice(0, -23)) await apply(file);
+    for (const file of files.slice(0, -26)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();
     const creatorUserId = crypto.randomUUID();
@@ -188,6 +194,9 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
     await apply(readRequestsOnce);
     await apply(readTransitionsOnce);
     await apply(readHandoffsOnce);
+    await apply(readChatsOnce);
+    await apply(readChannelsOnce);
+    await apply(readMembersOnce);
     expect([
       ...(await db`select id,created_slug,created_name from public.workspaces where id=${workspaceId}`),
     ]).toEqual([
