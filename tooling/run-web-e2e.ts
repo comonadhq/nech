@@ -25,6 +25,7 @@ import {
   runExportExpirySweep,
   runWorkspaceDeletionSweep,
 } from "@nech/runtime";
+import { stackSetting, type Environment } from "./stack-settings";
 export interface E2eSweepStep {
   readonly name:
     | "export"
@@ -66,36 +67,20 @@ export function createE2eSweepTick(steps: readonly E2eSweepStep[]) {
   };
 }
 const REPO_ROOT = resolve(import.meta.dir, "..");
-const SUPABASE_WORKDIR = join(REPO_ROOT, "packages", "supabase");
 const NEXT_BIN = join(REPO_ROOT, "node_modules", ".bin", "next");
 const PLAYWRIGHT_BIN = join(REPO_ROOT, "node_modules", ".bin", "playwright");
-const DOCS_PORT = 3702;
+const FIRST_PORT = firstPortOf(process.env);
+const WEB_PORT = FIRST_PORT;
+const API_PORT = FIRST_PORT + 1;
+const DOCS_PORT = FIRST_PORT + 2;
 const DOCS_ORIGIN = `http://127.0.0.1:${DOCS_PORT}`;
-const API_PORT = 3701;
-const WEB_PORT = 3700;
 const API_ORIGIN = `http://127.0.0.1:${API_PORT}`;
 const WEB_ORIGIN = `http://localhost:${WEB_PORT}`;
-const DEFAULT_ADMIN_DB_URL =
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-const DEFAULT_RUNTIME_DB_URL =
-  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
-const DEFAULT_WORKER_DB_URL =
-  "postgresql://nech_worker_runtime:nech_local_worker_runtime@127.0.0.1:55322/postgres";
 const MAX_TAIL_BYTES = 16_384;
-
-interface LocalSupabaseEnv {
-  readonly apiUrl: string;
-  readonly anonKey: string;
-  readonly serviceRoleKey: string;
-}
 
 interface ManagedChild {
   readonly proc: ReturnType<typeof Bun.spawn>;
   readonly getTail: () => string;
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function drainStream(
@@ -186,54 +171,66 @@ export async function stopChildProcessGroup(
   await waitExit(2000);
 }
 
-function readLocalSupabaseEnv(): LocalSupabaseEnv {
-  const envUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const envAnon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const envService = process.env.NECH_E2E_SUPABASE_SERVICE_ROLE_KEY;
-  if (
-    envUrl !== undefined &&
-    envUrl.trim() !== "" &&
-    envAnon !== undefined &&
-    envAnon.trim() !== "" &&
-    envService !== undefined &&
-    envService.trim() !== ""
-  ) {
-    return {
-      apiUrl: envUrl.trim(),
-      anonKey: envAnon.trim(),
-      serviceRoleKey: envService.trim(),
-    };
-  }
+export interface BrowserStack {
+  readonly apiUrl: string;
+  readonly anonKey: string;
+  readonly serviceRoleKey: string;
+  readonly runtimeUrl: string;
+  readonly workerUrl: string;
+}
 
-  const proc = Bun.spawnSync(
-    ["supabase", "status", "--workdir", SUPABASE_WORKDIR, "--output", "json"],
-    { stdout: "pipe", stderr: "pipe" },
-  );
-  if (proc.exitCode !== 0) {
-    throw new Error(
-      `local Supabase is not running; start it with bun run supabase:start (${proc.stderr.toString().trim()})`,
-    );
-  }
-  const stdout = proc.stdout.toString();
-  const jsonStart = stdout.indexOf("{");
-  const parsed: unknown = JSON.parse(
-    jsonStart >= 0 ? stdout.slice(jsonStart) : stdout,
-  );
-  if (
-    !isRecord(parsed) ||
-    typeof parsed.API_URL !== "string" ||
-    typeof parsed.ANON_KEY !== "string" ||
-    typeof parsed.SERVICE_ROLE_KEY !== "string"
-  ) {
-    throw new Error(
-      "supabase status JSON missing API_URL, ANON_KEY, or SERVICE_ROLE_KEY",
-    );
-  }
+export function readBrowserStack(env: Environment): BrowserStack {
   return {
-    apiUrl: parsed.API_URL,
-    anonKey: parsed.ANON_KEY,
-    serviceRoleKey: parsed.SERVICE_ROLE_KEY,
+    apiUrl: stackSetting("NECH_E2E_SUPABASE_URL", env),
+    anonKey: stackSetting("NECH_E2E_SUPABASE_ANON_KEY", env),
+    serviceRoleKey: stackSetting("NECH_E2E_SUPABASE_SERVICE_ROLE_KEY", env),
+    runtimeUrl: stackSetting("NECH_TEST_RUNTIME_DB_URL", env),
+    workerUrl: stackSetting("NECH_TEST_WORKER_DB_URL", env),
   };
+}
+
+export function firstPortOf(env: Environment): number {
+  const text = (env.NECH_E2E_FIRST_PORT ?? "").trim() || "3700";
+  const port = Number(text);
+  if (!Number.isInteger(port) || port < 1024 || port > 65_533)
+    throw new Error(
+      `NECH_E2E_FIRST_PORT is ${text}. It must be the first of three free ports, such as 3730.`,
+    );
+  return port;
+}
+
+export interface HeldPorts {
+  readonly release: (port: number) => void;
+  readonly releaseAll: () => void;
+}
+
+export function holdPorts(ports: readonly number[]): HeldPorts {
+  const held = new Map<number, { stop: (force: boolean) => void }>();
+  const release = (port: number): void => {
+    held.get(port)?.stop(true);
+    held.delete(port);
+  };
+  const releaseAll = (): void => {
+    for (const port of held.keys()) release(port);
+  };
+  for (const port of ports) {
+    try {
+      held.set(
+        port,
+        Bun.listen({
+          hostname: "127.0.0.1",
+          port,
+          socket: { open: (socket) => void socket.end(), data: () => {} },
+        }),
+      );
+    } catch {
+      releaseAll();
+      throw new Error(
+        `Port ${port} is in use. This run would test the server of a different run, and write to its database. Set NECH_E2E_FIRST_PORT to the first of three free ports, such as 3730.`,
+      );
+    }
+  }
+  return { release, releaseAll };
 }
 
 async function waitForHttpReady(
@@ -252,8 +249,14 @@ async function waitForHttpReady(
       );
     }
     try {
-      const response = await fetch(url, { redirect: "manual" });
-      if (expectedStatuses.includes(response.status)) {
+      const response = await fetch(url, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (
+        expectedStatuses.includes(response.status) &&
+        (managed === undefined || managed.proc.exitCode === null)
+      ) {
         return;
       }
     } catch {
@@ -326,7 +329,12 @@ export function planE2eRun(args: readonly string[]): E2ePlan {
 
 async function main(): Promise<number> {
   const plan = planE2eRun(Bun.argv.slice(2));
-  const supa = readLocalSupabaseEnv();
+  const supa = readBrowserStack(process.env);
+  const ports = holdPorts([
+    WEB_PORT,
+    API_PORT,
+    ...(plan.websiteTestArgs === null ? [] : [DOCS_PORT]),
+  ]);
   await waitForHttpReady(
     `${supa.apiUrl}/auth/v1/health`,
     [200],
@@ -376,6 +384,7 @@ async function main(): Promise<number> {
   let stopWorkerLoop: (() => Promise<void>) | undefined;
 
   const cleanup = async (): Promise<void> => {
+    ports.releaseAll();
     if (stopWorkerLoop !== undefined) {
       const stop = stopWorkerLoop;
       stopWorkerLoop = undefined;
@@ -400,6 +409,7 @@ async function main(): Promise<number> {
   try {
     const stripeWebhookSecret = "whsec_" + randomBytes(24).toString("base64");
     const e2eSecretKey = randomBytes(32).toString("base64");
+    ports.release(API_PORT);
     apiManaged = spawnDrainedProcess(["bun", "apps/api/src/main.ts"], {
       cwd: REPO_ROOT,
       env: {
@@ -409,10 +419,8 @@ async function main(): Promise<number> {
         NECH_BILLING_MODE: "beta",
         NECH_BILLING_PROVIDER: "offline",
         NECH_STRIPE_WEBHOOK_SECRETS: stripeWebhookSecret,
-        DATABASE_URL:
-          process.env.NECH_TEST_RUNTIME_DB_URL ?? DEFAULT_RUNTIME_DB_URL,
-        DATABASE_DIRECT_URL:
-          process.env.NECH_TEST_RUNTIME_DB_URL ?? DEFAULT_RUNTIME_DB_URL,
+        DATABASE_URL: supa.runtimeUrl,
+        DATABASE_DIRECT_URL: supa.runtimeUrl,
         NECH_REALTIME_ALLOWED_ORIGINS: WEB_ORIGIN,
         NECH_PUBLIC_API_URL: API_ORIGIN,
         NECH_WEB_ORIGIN: WEB_ORIGIN,
@@ -442,8 +450,7 @@ async function main(): Promise<number> {
       apiManaged,
     );
 
-    const workerDbUrl =
-      process.env.NECH_TEST_WORKER_DB_URL ?? DEFAULT_WORKER_DB_URL;
+    const workerDbUrl = supa.workerUrl;
     const workerEnv = {
       NECH_AV_LOCAL_ONLY: "1",
       WORKER_DATABASE_URL: workerDbUrl,
@@ -540,6 +547,7 @@ async function main(): Promise<number> {
       ]);
     };
 
+    ports.release(WEB_PORT);
     webManaged = spawnDrainedProcess(
       [
         NEXT_BIN,
@@ -573,6 +581,7 @@ async function main(): Promise<number> {
     );
 
     if (plan.websiteTestArgs !== null) {
+      ports.release(DOCS_PORT);
       docsManaged = spawnDrainedProcess(
         [
           NEXT_BIN,
@@ -621,10 +630,7 @@ async function main(): Promise<number> {
             NECH_E2E_SUPABASE_URL: supa.apiUrl,
             NECH_E2E_SUPABASE_ANON_KEY: supa.anonKey,
             NECH_E2E_SUPABASE_SERVICE_ROLE_KEY: supa.serviceRoleKey,
-            NECH_E2E_ADMIN_DB_URL:
-              process.env.NECH_TEST_ADMIN_DB_URL ?? DEFAULT_ADMIN_DB_URL,
             NECH_E2E_STRIPE_WEBHOOK_SECRET: stripeWebhookSecret,
-            NECH_E2E_WORKER_DB_URL: workerDbUrl,
           },
         },
       );

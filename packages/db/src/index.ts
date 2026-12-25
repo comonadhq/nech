@@ -1,5 +1,8 @@
 export * from "./schema/workspaces";
-export { parseKnownParameterTypesSwitch } from "./known-parameter-types";
+export {
+  parseKnownParameterTypesSwitch,
+  type StatementTimer,
+} from "./known-parameter-types";
 export {
   bindWorkspace,
   createPgArtefactScanLookupStore,
@@ -558,6 +561,7 @@ export {
 } from "./handoffs";
 export {
   adminUpdateParticipantProfile,
+  describeAgentInTx,
   renameAgentInTx,
   DEFAULT_PARTICIPANT_DISCOVERY_LIMIT,
   findAgents,

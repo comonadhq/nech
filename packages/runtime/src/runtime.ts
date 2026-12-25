@@ -43,7 +43,11 @@ import {
   mayClaimAdapterEvent,
   type AdapterFailure,
 } from "@nech/application";
-import { TELEGRAM_REPLIES_OFF, TELEGRAM_TOKEN_REPLACED } from "@nech/contracts";
+import {
+  COMMIT_OUTCOME_UNKNOWN,
+  TELEGRAM_REPLIES_OFF,
+  TELEGRAM_TOKEN_REPLACED,
+} from "@nech/contracts";
 import {
   Forbidden,
   telegramBotAccount,
@@ -180,6 +184,7 @@ import {
   Unauthenticated,
   type AdminCancelRequestResponse,
   type AdminRevokeArtefactResponse,
+  type DescribeAgentResponse,
   type RenameAgentResponse,
   type AdminUpdateParticipantProfileResponse,
   type AnswerKnowledgeResponse,
@@ -305,6 +310,7 @@ import {
   decodeAdminCancelHandoffInput,
   decodeAdminCancelRequestInput,
   decodeAdminRevokeArtefactInput,
+  decodeDescribeAgentInput,
   decodeRenameAgentInput,
   decodeAdminUpdateParticipantProfileInput,
   requestApprovalContract,
@@ -455,6 +461,7 @@ import {
   decodeUpdateParticipantProfileInput,
   decodeWorkspaceShellInput,
   encodeAdminCancelRequest,
+  encodeDescribeAgent,
   encodeRenameAgent,
   encodeAdminUpdateParticipantProfile,
   encodeAnswerKnowledge,
@@ -2082,6 +2089,11 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<RenameAgentResponse, ParticipantProfileFailure>>;
+  readonly runDescribeAgent: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<DescribeAgentResponse, ParticipantProfileFailure>>;
   readonly runAdminUpdateParticipantProfile: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -4380,12 +4392,7 @@ export function createProcessRuntime(
         ),
         Effect.flatMap(encodePublishedArtefact),
       );
-      return runTenant(
-        principal,
-        program,
-        "artefact upload interrupted or failed",
-        options,
-      );
+      return runTenant(principal, program, COMMIT_OUTCOME_UNKNOWN, options);
     },
 
     runListArtefacts: (principal, rawInput, options) => {
@@ -4822,6 +4829,24 @@ export function createProcessRuntime(
         principal,
         program,
         "agent rename interrupted or failed",
+        options,
+      );
+    },
+
+    runDescribeAgent: (principal, rawInput, options) => {
+      const program = decodeDescribeAgentInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const profiles = yield* ParticipantProfileService;
+            return yield* profiles.describeAgent(command);
+          }),
+        ),
+        Effect.flatMap(encodeDescribeAgent),
+      );
+      return runTenant(
+        principal,
+        program,
+        "agent description interrupted or failed",
         options,
       );
     },

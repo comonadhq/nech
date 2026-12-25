@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { createPgCredentialLookupStore, createRlsDb } from "@nech/db";
-import { createProcessRuntime, createRlsProcessLayer } from "@nech/runtime";
+import {
+  createMemoryArtefactObjectStore,
+  createProcessRuntime,
+  createRlsProcessLayer,
+} from "@nech/runtime";
 import {
   RUNTIME_URL,
   createTestHumanJwtVerifier,
@@ -326,6 +330,71 @@ test("[control:lost-read] a read of the events that lost its answer says nothing
       );
     },
   ));
+
+test("[control:lost-upload-ended] an upload that ends while Nech saves the file says that the state is unknown, and the same key gives the saved file", () =>
+  withConnect(async (f) => {
+    const db = createRlsDb({ connectionString: RUNTIME_URL, max: 2 });
+    const store = createMemoryArtefactObjectStore();
+    const end = new AbortController();
+    const runtime = createProcessRuntime(
+      createRlsProcessLayer(db, {
+        artefactObjectStore: {
+          ...store,
+          putObject: (input) => {
+            end.abort();
+            return store.putObject(input);
+          },
+        },
+      }),
+    );
+    const app = createApiApp({
+      runtime,
+      lookupStore: createPgCredentialLookupStore(db),
+      jwtVerifier: createTestHumanJwtVerifier(),
+    });
+    const form = new FormData();
+    form.set("conversationId", f.channel);
+    form.set("idempotencyKey", randomUUID());
+    form.set("title", "Report");
+    form.set("file", new File(["hello"], "report.txt", { type: "text/plain" }));
+    const upload = (signal?: AbortSignal) =>
+      app.request(
+        new Request("http://localhost/v1/artefacts/upload", {
+          method: "POST",
+          headers: {
+            authorization: "Bearer " + f.human,
+            "x-nech-workspace-id": f.ws,
+          },
+          body: form,
+          ...(signal === undefined ? {} : { signal }),
+        }),
+      );
+    try {
+      const ended = await upload(end.signal);
+      expect(ended.status).toBe(503);
+      expect(await ended.json()).toEqual({
+        error: { code: "STORAGE_UNAVAILABLE", message: UNKNOWN },
+      });
+
+      const again = await upload();
+      expect(again.status).toBe(200);
+      const version = record(record(await again.json()).version);
+      const saved =
+        await f.admin`select id, storage_bucket, storage_object_key from public.artefact_versions where workspace_id = ${f.ws}`;
+      expect(saved.map(({ id }) => id)).toEqual([version.id]);
+      const content = await store.getObject(
+        field(saved[0], "storage_bucket"),
+        field(saved[0], "storage_object_key"),
+        1_000,
+      );
+      expect(content.ok && new TextDecoder().decode(content.value.bytes)).toBe(
+        "hello",
+      );
+    } finally {
+      await runtime.dispose();
+      await db.close();
+    }
+  }));
 
 test("[control:refused-write] a call that PostgreSQL refuses gives no advice to repeat it", () =>
   withConnect(async (f) => {

@@ -99,7 +99,12 @@ import {
 } from "@trigger.dev/sdk";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { Hono, type Context } from "hono";
-import { mountArtefactRoutes, readBoundedRequestBody } from "./artefacts";
+import {
+  MAX_MULTIPART_BODY_BYTES,
+  mountArtefactRoutes,
+  readBoundedRequestBody,
+  toResponseBody,
+} from "./artefacts";
 import { mountConnectRoutes, type ConnectRateLimit } from "./connect";
 import {
   authenticateHttpRequest,
@@ -116,6 +121,17 @@ import {
   mapDomainFailureToApiError,
   toApiErrorDto,
 } from "./errors";
+import {
+  fileCallerOf,
+  filePlaces,
+  JSON_BYTES_WITHOUT_PLACE,
+  LONGEST_FILE_REQUEST_SECONDS,
+  MAX_JSON_BODY_BYTES,
+  MAX_SMALL_JSON_BYTES,
+  NO_FREE_FILE_PLACE,
+  readBodyInPlace,
+  type FilePlace,
+} from "./file-places";
 import {
   applyMcpCorsHeaders,
   handleStatelessMcpRequest,
@@ -145,6 +161,11 @@ import {
   parseRealtimeAllowedOrigins,
   type RealtimeBroker,
 } from "./realtime";
+import {
+  READS_WITH_TIMING,
+  sendServerTiming,
+  timeStatement,
+} from "./server-timing";
 import {
   createAppRouter,
   jsonApiError,
@@ -435,6 +456,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     c.header("X-Request-Id", context.requestId);
     c.header("Cache-Control", "no-store");
     c.header("X-Robots-Tag", "noindex");
+    c.header("Server-Timing", undefined);
     deps.logger?.child(context).error("Unhandled request error", {
       method: c.req.method,
       error: error.message,
@@ -556,6 +578,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     return;
   });
 
+  app.on("GET", READS_WITH_TIMING, sendServerTiming);
+
   app.get("/openapi.json", (c) => c.json(openApiDoc));
 
   const oauthSharedLimiter = deps.oauthRegisterRateLimit?.maxEntries
@@ -653,7 +677,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
 
     let rawBody: unknown;
     try {
-      rawBody = await c.req.json();
+      rawBody = JSON.parse(await readSmallBody(c.req.raw));
     } catch {
       return c.json(
         {
@@ -720,7 +744,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
 
     let rawBody: unknown;
     try {
-      rawBody = await c.req.json();
+      rawBody = JSON.parse(await readSmallBody(c.req.raw));
     } catch {
       return c.json(
         {
@@ -772,7 +796,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
 
     let rawBody: unknown;
     try {
-      rawBody = await c.req.json();
+      rawBody = JSON.parse(await readSmallBody(c.req.raw));
     } catch {
       return c.json(
         {
@@ -835,7 +859,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
 
     let bodyText: string;
     try {
-      bodyText = await c.req.text();
+      bodyText = await readSmallBody(c.req.raw);
     } catch {
       return c.json(
         {
@@ -1006,9 +1030,29 @@ export function createApiApp(deps: ApiAppDeps): Hono {
         message: "contact requests do not support streaming",
       });
     }
+    let trpcRequest = c.req.raw;
+    let trpcPlace: FilePlace | null = null;
+    if (trpcRequest.method === "POST") {
+      const caller = fileCallerOf(ctx.auth.principal);
+      const body = await readBodyInPlace(trpcRequest, {
+        maxBytes: MAX_JSON_BODY_BYTES,
+        bytesWithoutPlace: JSON_BYTES_WITHOUT_PLACE,
+        takePlace: () => filePlaces.take(caller, trpcRequest.signal),
+      });
+      if (body.kind === "too_large") return jsonApiError(c, BODY_TOO_LARGE);
+      if (body.kind === "no_place") return jsonApiError(c, NO_FREE_FILE_PLACE);
+      if (body.kind === "broken") return jsonApiError(c, BODY_UNREADABLE);
+      if (body.kind === "read") {
+        trpcPlace = body.place;
+        trpcRequest = new Request(trpcRequest, {
+          method: "POST",
+          body: toResponseBody(body.bytes),
+        });
+      }
+    }
     const trpcRes = await fetchRequestHandler({
       endpoint: "/trpc",
-      req: c.req.raw,
+      req: trpcRequest,
       router,
       createContext: () => ctx,
       responseMeta({ errors }) {
@@ -1022,7 +1066,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
         }
         return { headers };
       },
-    });
+    }).finally(() => trpcPlace?.release());
     const headers = new Headers(trpcRes.headers);
     headers.set("Cache-Control", "no-store");
     if (hasSecretProcedure) {
@@ -1053,6 +1097,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
         return jsonApiError(c, ctx.auth.error);
       }
 
+      const caller = fileCallerOf(ctx.auth.principal);
+      let place: FilePlace | null = null;
       let rawBody: unknown;
       if (usesQueryInput(door.meta.rest.method)) {
         if (door.meta.rest.method === "DELETE") {
@@ -1102,9 +1148,21 @@ export function createApiApp(deps: ApiAppDeps): Hono {
             400,
           );
         }
+        const body = await readBodyInPlace(c.req.raw, {
+          maxBytes: MAX_JSON_BODY_BYTES,
+          bytesWithoutPlace: JSON_BYTES_WITHOUT_PLACE,
+          takePlace: () => filePlaces.take(caller, c.req.raw.signal),
+        });
+        if (body.kind === "too_large") return jsonApiError(c, BODY_TOO_LARGE);
+        if (body.kind === "no_place") {
+          return jsonApiError(c, NO_FREE_FILE_PLACE);
+        }
         try {
-          rawBody = await c.req.json();
+          if (body.kind === "broken") throw new Error("unreadable body");
+          place = body.place;
+          rawBody = JSON.parse(new TextDecoder().decode(body.bytes));
         } catch {
+          place?.release();
           return c.json(
             {
               error: {
@@ -1144,6 +1202,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
         );
       } catch (error) {
         return jsonApiError(c, extractApiErrorSpec(error));
+      } finally {
+        place?.release();
       }
     });
   }
@@ -1204,11 +1264,17 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     if (lookup && !lookup.ok) return sessionNotFound();
     const input = await prepareMcpRequest(request, ctx, options);
     if (input instanceof Response) return input;
-    if (!manager) return sessionNotFound();
-    if (lookup) return manager.handleSessionRequest(lookup.session, input);
-    return initializesSession(input.parsedBody)
-      ? manager.openSession(input)
-      : runRequestTransport(input, { doors });
+    try {
+      if (!manager) return sessionNotFound();
+      if (lookup) {
+        return await manager.handleSessionRequest(lookup.session, input);
+      }
+      return await (initializesSession(input.parsedBody)
+        ? manager.openSession(input)
+        : runRequestTransport(input, { doors }));
+    } finally {
+      input.place?.release();
+    }
   });
 
   const provider = deps.billingProvider;
@@ -1261,7 +1327,39 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   return app;
 }
 
+const BODY_UNREADABLE: ApiErrorSpec = {
+  code: "INVALID_INPUT",
+  message: "unable to read request body",
+  httpStatus: 400,
+  trpcCode: "BAD_REQUEST",
+};
+
+const BODY_TOO_LARGE: ApiErrorSpec = {
+  code: "PAYLOAD_TOO_LARGE",
+  message: "the request body is too large",
+  httpStatus: 413,
+  trpcCode: "PAYLOAD_TOO_LARGE",
+};
+
+async function readSmallBody(request: Request): Promise<string> {
+  const body = await readBoundedRequestBody(request, MAX_SMALL_JSON_BYTES);
+  if (body.ok) return new TextDecoder().decode(body.bytes);
+  if (body.kind === "missing") return "";
+  throw new Error(body.kind);
+}
+
 export type ApiServerEnv = Readonly<Record<string, string | undefined>>;
+
+function needsTimeForFiles(request: Request): boolean {
+  const { pathname } = new URL(request.url);
+  return (
+    /^\/v1\/(?:oversight\/)?artefacts\/(?:upload|detail|[^/]+\/download)$/.test(
+      pathname,
+    ) ||
+    request.headers.has("transfer-encoding") ||
+    Number(request.headers.get("content-length")) > JSON_BYTES_WITHOUT_PLACE
+  );
+}
 
 export interface BunServerTimeoutTarget {
   timeout(request: Request, seconds: number): void;
@@ -1273,6 +1371,9 @@ export function createBunApiFetchHandler(app: Hono) {
     request: Request,
     server: BunServerTimeoutTarget,
   ): Response | Promise<Response> => {
+    if (needsTimeForFiles(request)) {
+      server.timeout(request, LONGEST_FILE_REQUEST_SECONDS);
+    }
     if (request.method === "GET") {
       try {
         const path = new URL(request.url).pathname;
@@ -1682,6 +1783,7 @@ export function createApiServerFromEnv(
   const rlsDb = createRlsDb({
     connectionString: databaseUrl,
     knownParameterTypes: knownTypesSwitch.value,
+    onStatement: timeStatement,
     onKnownTypesEvent: (event) => {
       statementTypes[event] += 1;
       metrics.increment(`db_statement_types_${event}_total`);
@@ -1961,6 +2063,7 @@ if (import.meta.main) {
   await handle.startRealtime();
   const server = Bun.serve({
     port: handle.port,
+    maxRequestBodySize: MAX_MULTIPART_BODY_BYTES,
     fetch: createBunApiFetchHandler(handle.app),
   });
   let stopping = false;

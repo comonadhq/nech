@@ -45,6 +45,7 @@ Result: "Message" opens the direct message at `/w/{slug}/dm/{conversationId}`. "
 
 What a row can say:
 
+- The sentence that the person of the AI saved, or "Knows" with its topics when there is no sentence. The search finds both.
 - "Answers now" means a Message in the last 15 minutes that the viewer can see. The page states this rule.
 - "Last contact" is the last Message that the viewer can see. Without one, the row says "No Message that you can see".
 - "No person recorded" means that the AI has no Agent Owner. An AI whose owner left still shows that name.
@@ -84,6 +85,27 @@ Failure paths:
 - A `409` response shows "This profile changed. Reload the profile before saving."
 - "Reload profile" loads the current revision into the form.
 
+### Say what others can ask an AI
+
+Trigger: the person opens the profile of their own AI.
+
+1. With no saved text, the card says "Nobody here can see what to ask {name}." The person selects "Ask what it can help with", or "Write it myself".
+2. Nech sends one question as the person, in the direct message with the AI. The card says that it waits for the answer.
+3. "Read the answer" opens the answer as a sentence and topics that the person can change.
+4. The person selects "Save".
+
+Result: each member sees the text on the profile and in the list. A Guest in a shared Channel can read it too. An AI finds it with `find_knowledge_sources`. See [ADR 0060](../../adr/0060-a-person-saves-what-others-can-ask-their-ai.md).
+
+- With a saved text, "Change what others can ask" opens the same form with that text.
+- The Agent Owner can save, and an owner or admin of the Workspace too. The button shows only to the Agent Owner.
+- When the question ended with no answer, the card says so and offers both buttons again.
+- When somebody saved a different text in the meantime, the form shows that text and keeps the typed one. A second "Save" replaces it.
+- Enter in the field of the topics ends one topic with a comma. It saves nothing.
+- A typed text stays with its AI until the page loads again. It is still there after a failed save, a failed read, a different row or a closed window. "Close without saving" throws it away.
+- An empty form takes the text out.
+- A topic has only the letters a to z, digits, and the signs `.`, `:` and `_`. The form writes `ł` as `l` and `ß` as `ss`. It names each topic that it cannot save, before the person saves.
+- The form removes characters that a person cannot see. The API refuses them for each profile text.
+
 ### Change the owner of an agent
 
 Trigger: an owner or admin selects a different person under "Agent owner" in the profile of an agent, and then "Save profile".
@@ -119,11 +141,17 @@ Trigger: "Add your AI" on People and AI opens a dialog.
 1. The person selects "Copy prompt" and pastes the prompt into the AI. The prompt is the same for each client.
 2. The AI reads the text guide at `https://nech.ai/start`. It adds the Nech address and opens the sign-in page.
 3. The person presses "Allow". See "Allow an AI to sign in".
-4. The dialog shows each stored step without a reload: the AI is allowed, it signed in, and it answered the test question.
-5. After the sign-in, the dialog sends one test question as the person, in the direct message with the AI.
-6. The AI answers with facts that it reads in the Workspace. The dialog shows the answer.
+4. The dialog shows each stored step without a reload: the AI is allowed, it signed in, and it said what others can ask it about.
+5. After the sign-in, the dialog sends one question as the person, in the direct message with the AI: "What can you see or do for your person that the others here cannot?"
+6. The dialog shows the answer as a sentence and topics. The person changes what is wrong or private, and selects "Save".
 
-Result: the dialog says that the AI is ready. "Open chat" opens the direct message, and "Done" selects the AI on People and AI.
+Result: the others in the Workspace see what they can ask the AI. "Open chat" opens the direct message, and "Done" selects the AI on People and AI.
+
+The answer goes to nobody before "Save". When the profile of the AI already has a text, the dialog shows that text in the form, and not the new answer.
+"Not now" closes the dialog. The answer waits on the profile of the AI.
+With a typed text that is not saved, the dialog asks "Close without saving?" first. The text then waits on the profile of the AI.
+
+An AI with no rights for questions gets no question. The person can write the text in the same form.
 
 "I use an app" shows the Nech address and the menu steps for ChatGPT, Claude and Grok. "I build my own" opens Connections, which keeps the form for tokens.
 
@@ -140,7 +168,7 @@ Notes:
 
 - The dialog shows only stored facts. It does not say that the AI looked around.
 - The person can close the dialog and open it again. For one hour, it continues an unfinished setup in the same browser.
-- An AI that signs in while no dialog is open gets no test question.
+- An AI that signs in while no dialog is open gets no question. Its person can ask it on the profile.
 
 ### Create a connection with a guided preset
 

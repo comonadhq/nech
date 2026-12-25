@@ -269,5 +269,45 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 133,
     "merged": "2026-12-25",
     "title": "fix(app): a guest reads in plain words why a chat is closed and what to do next"
+  },
+  {
+    "number": 134,
+    "merged": "2026-12-25",
+    "title": "feat(app): others see what they can ask an AI, and its person decides the text"
+  },
+  {
+    "number": 136,
+    "merged": "2026-12-25",
+    "title": "fix(web): a link to a route opens its row, and a failed browser test says what failed first"
+  },
+  {
+    "number": 137,
+    "merged": "2026-12-25",
+    "title": "feat(files): a photo keeps its content and loses its place, and an honest file stays"
+  },
+  {
+    "number": 138,
+    "merged": "2026-12-25",
+    "title": "fix(api): an AI knows what to do when an answer is lost, and a file keeps its content"
+  },
+  {
+    "number": 139,
+    "merged": "2026-12-25",
+    "title": "feat(app): the live app shows where the time of a page frame goes"
+  },
+  {
+    "number": 148,
+    "merged": "2026-12-25",
+    "title": "test: a run that uses a local stack stops when nobody names the stack"
+  },
+  {
+    "number": 150,
+    "merged": "2026-12-25",
+    "title": "fix(app): an encoded address of a page asks a person to sign in"
+  },
+  {
+    "number": 151,
+    "merged": "2026-12-25",
+    "title": "fix(api): a file goes through the API in small parts"
   }
 ];

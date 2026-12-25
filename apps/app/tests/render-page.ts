@@ -13,12 +13,15 @@ const ROUTER = {
   bfcacheId: "test",
 };
 
-export function renderPage(page: ReactElement): string {
+export function renderPage(
+  page: ReactElement,
+  client: QueryClient = new QueryClient(),
+): string {
   return renderToStaticMarkup(
     createElement(
       AppRouterContext.Provider,
       { value: ROUTER },
-      createElement(QueryClientProvider, { client: new QueryClient() }, page),
+      createElement(QueryClientProvider, { client }, page),
     ),
   );
 }

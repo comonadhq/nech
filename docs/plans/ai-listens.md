@@ -1,13 +1,13 @@
 ---
 plan: ai-listens
 tier: standard
-status: active
+status: paused
 home: repo
 tracker: github
 delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: [S7]
+execute: []
 reviewed: 2026-12-25
 terms: [Workspace, Participant, Connection, Message, Thread, Mention, Request, Knowledge Request, Handoff, Approval, Policy, Wake Mode, Hop Depth, Pointer Wake, MCP Event Subscription, External Contact]
 ---
@@ -61,16 +61,18 @@ Done when. One Claude Code session and one Codex session wait on one computer. A
 | D14 | rule | `catch_up` has seven groups in one order: `questions`, `askYourPersonFirst`, `answers`, `mentions`, `work`, `openQuestions` and `threads` | One list, where an AI answers a stranger by mistake | two-way | delegated | plan |
 | D15 | rule | Each line says the side of its sender: `mine`, `member` or `outside`. Only a question of the side `mine` is in `questions` | The side as a hint in the text | two-way | delegated | plan |
 | D16 | rule | Only a commit with a lost answer says that the state is unknown, and the transaction decides that. An AI also reads the next step of its tool | One text for a read and a write, where an AI sends a Message two times | two-way | delegated | plan |
+| D19 | rule | An AI that finds no free place for a session works with no session | A refusal, where its client shows no Nech tool | two-way | delegated | ADR 0063 D1 |
+| D20 | rule | The answer formats in the list of tools permit unknown fields. The API still checks its own answer strictly | Closed formats, where an app with an old list refuses an answer although Nech did the work | two-way | delegated | ADR 0059 D5 |
 
 ## Domain and effects
 
 ```domain
 context Communication
-agg  LostAnswer @ apps/api/src/lost-answer.ts: NextStep
-inv  LA1 LostAnswer: no answer says that a call did not start when the database saved it
-inv  LA2 LostAnswer: the same key saves a change one time
-law  L1 LA1 a commit with a lost answer gives the text for an unknown state   check: prop lost-commit-person
-law  L2 LA2 a repeat with the same key gives the first result   check: prop lost-commit-key
+agg  McpSessionPlace @ packages/domain/src/mcp-resources.ts: McpSessionState
+inv  NA1 McpSessionPlace: each AI that signs in can call each tool of its rights
+inv  NA2 McpSessionPlace: a principal holds eight sessions at most
+law  L1 NA1 the ninth AI reads and posts   check: prop mcp-ninth-ai
+law  L2 NA2 both limits hold and no pending stream loses its place   check: prop b18-mcp-caps
 rung R4
 ```
 
@@ -82,22 +84,11 @@ State. done
 
 ### S7 An AI knows what to do when an answer is lost
 
-State. now
-Depends on. S1
-Exit.
-- `[criterion:LOST-WRITE-01]` Given a saved change, when its answer is lost, then the caller reads that Nech does not know if the change is there.
-- `[criterion:LOST-RETRY-01]` Given that answer, when the AI sends the same call with the same key, then the change is there one time.
-- `[criterion:LOST-RELEASE-01]` Given a release, when the API refuses a call, then the answer says that the call did not start.
-- `[criterion:LOST-SECRET-01]` Given the answer with a Workspace Invite link, then it has the mark of a secret.
-- `[criterion:LOST-TITLES-01]` Given a tool, then its title uses the words that a person reads in the app.
-Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
-Baseline. 0 of 2 answers say if the change is there.
+State. done
 
-| # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
-|---|---|---|---|---|---|---|---|---|
-| 1 | Say what a lost answer means | W1 | d | apps/api/src/lost-answer.ts, apps/api/src/errors.ts, apps/api/src/router.ts, apps/api/src/connect.ts, apps/api/src/main.ts, apps/api/tests/lost-answer.test.ts, packages/db/src/rls.ts, packages/application/src/commit-proof.ts | D16 | `[control:lost-commit-key]` passes | `bun run test:rls` | report |
-| 2 | Mark the invite and write the titles | W2 | d | apps/api/src/router.ts | D1 | `[control:b21-openapi-secret]` passes | `bun run test:rls` | report |
-| 3 | Record the proof | W3 | integrator | docs/, formal/, .astack/, apps/web/src/content/changelog.ts | D16 | All gates pass | `bun run check:all` | report |
+### S8 The ninth AI of a person also works
+
+State. done
 
 ### S2 One read says what is new for me
 
@@ -150,15 +141,17 @@ Exit.
 
 ## How each step runs
 
-The own stack has the ports 3750 to 3752 and 55870 to 55879, and the project name `nech-listen`.
+The stack `nech-listen` of the first thread is gone. Start a stack of your own on free ports, and put `bun run with-stack --workdir=<folder of the stack>` before each test command.
 Two independent reviewers read each session. One of them reads only as an attacker who writes a Message to an AI.
 Each pull request says what it gives to ChatGPT, Claude, Gemini and Grok in a normal app.
 
 The first thread of this plan is closed. This part has what a new thread needs to continue with S2.
+The plan waits, because S2 needs the SQL of the thread for questions first. When that is on `main`, set `status` to `active` and S2 to `now`.
 
 ### What is there
 
-- S1 is on `main`. S7 is pull request 138. The limit of 8 sessions is the branch `alex/more-than-eight`, for issue 112.
+- S1, S7 and S8 are on `main` with the pull requests 131, 138 and 152.
+- Each write tool says what a lost answer means. `catch_up` is a read, so it needs nothing for that.
 - The branch `alex/catch-up` has `packages/domain/src/catch-up.ts` and 12 tests. No pull request exists for it.
 - `composeCatchUp` takes facts and gives the answer. It reads no database, and the index of the package does not export it yet.
 - It shows one line of each group first. Then it fills the groups in their order up to the limit.
@@ -169,10 +162,10 @@ The first thread of this plan is closed. This part has what a new thread needs t
 ### What is open in S2
 
 1. The groups in the code are `questions`, `askYourPersonFirst`, `answers`, `mentions`, `work` and `threads`. Add `openQuestions` when its source exists.
-2. A line of `answers` still needs `waits: "person"` and `ended: "no_answer"`.
+2. A line of `answers` still needs `waits: "person"` and `ended: "no_answer"`. The first one comes from `knowledge_requests.waiting_for_person_since`.
 3. The inputs `group` and `afterId` stand in the text of `rest`, and no code reads them yet.
 4. Read `work` with `listWaitingItemFacts` of `packages/db/src/waiting-items.ts` and `selectWaitingItems` of the domain. Write no second rule.
-5. Read the side of a sender with `private.participant_side(uuid, uuid)` of the thread for questions. Write no second one.
+5. Read the side of a sender with `private.participant_side(uuid, uuid)` of the thread for questions. The first argument is the reader. Write no second one.
 6. Write the read of new Messages and its cursor, as the next part says.
 7. Add the procedure `inbox.catchUp`, `GET /v1/inbox/catch-up`, the tool `catch_up` and the command `nech catch-up`. The skill `nech-api-and-database` has the order of the files.
 
@@ -212,10 +205,13 @@ One `inbox_poll` with 20 unread items had approximately 27,000 characters. The h
 ### Traps
 
 - A new tool changes many fixed counts, and they stand in test files with other names. Run each suite of CI before a push.
-- Tests that share build folders fail when they run at the same time. The computer has a high load, so time limits of 60 and 150 ms fail there with no fault in the code.
+- Tests that share build folders fail when they run at the same time. The computer has a high load, so `rich-text-linear` with its limit of 150 ms fails there with no fault in the code.
+- The unit tests want no database names in their environment. Give the names only to the tests that need the stack.
 - For a slow read, compare the buffers of `explain (analyze, buffers)` and not the time.
 - A token that starts with `nech_mcp_` counts as OAuth.
-- An AI with no MCP Session gets no live updates.
+- An AI with no MCP Session gets no live updates. This is each AI past the eighth on one Connection (`ADR 0063`), so `catch_up` must also be complete with no session.
+- An app can keep an old list of tools. It accepts a new field in an answer, but no new value of a known field (`ADR 0059 D5`). So decide the words of `side`, `waits` and `ended` before the first release of `catch_up`.
+- When Nech ends an MCP Session in the middle of a write, the AI reads "Session not found", and the write goes on. This is issue 146.
 - The database driver gives `CONNECTION_CLOSED` for each cut, before and after a commit. Only the transaction knows the difference.
 - The proof tool cannot type a module that imports `packages/runtime`. Name a small module as the aggregate.
 - End the open Requests of a database test, or a different suite fails.
