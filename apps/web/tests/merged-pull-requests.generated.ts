@@ -209,5 +209,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 108,
     "merged": "2026-12-24",
     "title": "feat(db): each access of an AI comes from its present Agent Owner (#100)"
+  },
+  {
+    "number": 113,
+    "merged": "2026-12-25",
+    "title": "feat(db): Policies, guests, event subscriptions and Adapters follow the access rules of their ADRs"
   }
 ];
