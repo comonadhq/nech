@@ -1,3 +1,5 @@
+set lock_timeout = '5s';
+
 create or replace function private.record_participant_profile_audit()
 returns trigger
 language plpgsql
@@ -150,3 +152,5 @@ alter function private.describe_agent_in_tx(uuid, text, text[], integer) owner t
 revoke create on schema private from nech_knowledge_writer;
 revoke all on function private.describe_agent_in_tx(uuid, text, text[], integer) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime;
 grant execute on function private.describe_agent_in_tx(uuid, text, text[], integer) to nech_tenant;
+
+reset lock_timeout;
