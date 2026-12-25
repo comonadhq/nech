@@ -132,6 +132,7 @@ The order of a view is fixed too. Nech asks for the access, compares the tag, lo
 - A photo that Nech stored before this decision keeps its data. A new upload removes it.
 - A film keeps the time of the recording.
 - The first view of a picture after a start of the API makes the copy again.
+- Two hostile workspaces together can hold all four places. Each file holds a place for 10 seconds at most, and Nech then refuses it for one minute.
 - The read rules of files now ask one time for each statement who the caller is (`ADR 0053`). A list of 1,000 files needs a third of the time.
 - D2 does not clean a GIF, a TIFF, a raw photo, a PDF or an office file. It also leaves the notes in a separate track of a film. An iPhone writes its system version there.
 - An action camera and a drone write their place into such a track. A sample film of a GoPro kept all 34 places. The page for users says so.
