@@ -149,7 +149,7 @@ Nech deletes a version with the status \`quarantined\`, and the page of the file
 
 ## What Nech removes from a photo
 
-A phone writes the place and the device into each photo and film. Nech removes this before it stores the file. The picture, its colours and its rotation do not change.
+A phone writes the place and the device into each photo and film. Nech removes both before it stores the file. The picture keeps its colours and its rotation.
 
 This works for JPEG, PNG, WebP, HEIC and AVIF photos, and for MP4 and MOV films. It does not work for a GIF, a TIFF, a raw photo of a camera, a PDF or an office file. Remove such data from these files before you upload them. A phone or a camera can also write notes into a separate track of a film, and Nech does not find them there. A film keeps the time of the recording.
 

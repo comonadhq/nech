@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "files-keep-and-clean",
-  "base": "cd43027792fce390b67c3df232c8b3266b1d1f44",
+  "base": "e6f79dcde8ae548c4a076cd258354d41a31997c1",
   "scope": [
     {
-      "path": ".astack/archive/mcp-tool-hints.json",
+      "path": ".astack/archive/guest-texts-and-words.json",
       "obligation": "FILES-KEEP-01"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "FILES-KEEP-01"
     },
     {
-      "path": ".astack/proof/mcp-tool-hints.json",
+      "path": ".astack/proof/guest-texts-and-words.json",
       "obligation": "FILES-KEEP-01"
     },
     {
@@ -45,6 +45,10 @@
     },
     {
       "path": "apps/web/src/content/artefacts.ts",
+      "obligation": "FILES-KEEP-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
       "obligation": "FILES-KEEP-01"
     },
     {
