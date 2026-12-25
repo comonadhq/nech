@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { sharedFileState } from "../src/artefacts";
-import { fitPicture, pictureTag, readPictureShape } from "../src/pictures";
+import {
+  fitPicture,
+  PICTURE_FORMS,
+  pictureTag,
+  readPictureShape,
+} from "../src/pictures";
 
 const latin1 = (value: string) => Buffer.from(value, "latin1");
 const draw = (width: number, height: number) => {
@@ -96,8 +101,15 @@ describe("[control:files-picture-shape] The shape of a picture", () => {
   });
 
   test("the name of a small picture changes with the file and with the size", () => {
-    expect(pictureTag("a".repeat(64), "chat")).toBe(`${"a".repeat(64)}-1024`);
-    expect(pictureTag("a".repeat(64), "full")).toBe(`${"a".repeat(64)}-2048`);
+    const file = "a".repeat(64);
+    expect(
+      Object.values(PICTURE_FORMS).map((form) => pictureTag(file, form)),
+    ).toEqual([
+      `${file}-1024`,
+      `${file}-2048`,
+      `${file}-1024-110000`,
+      `${file}-2048-110000`,
+    ]);
   });
 });
 

@@ -4826,6 +4826,23 @@ export interface GetArtefactResponseDto {
   })[];
 }
 
+export interface ViewArtefactInputDto {
+  readonly artefactId: string;
+  readonly detail?: "normal" | "high";
+  readonly versionNumber?: number;
+}
+
+export interface ViewArtefactResponseDto {
+  readonly content: readonly ({
+    readonly text: string;
+    readonly type: "text";
+  } | {
+    readonly data: string;
+    readonly mimeType: "image/webp";
+    readonly type: "image";
+  })[];
+}
+
 export interface RevokeArtefactInputDto {
   readonly artefactId: string;
   readonly reason?: string;

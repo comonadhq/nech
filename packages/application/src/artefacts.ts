@@ -22,6 +22,7 @@ import {
   ArtefactRevoked,
   ArtefactScanFailed,
   ArtefactUnavailable,
+  canShowAsPicture,
   buildArtefactStorageObjectKey,
   computeArtefactScanRetryDelaySeconds,
   Conflict,
@@ -37,11 +38,13 @@ import {
   MAX_ARTEFACT_UPLOAD_BYTES,
   MessageUnavailable,
   PayloadTooLarge,
+  PICTURE_FORMS,
   RequestUnavailable,
   scanBytesWithLocalScanner,
   StorageUnavailable,
   Unauthenticated,
   type AdminRevokeArtefactCommand,
+  type ArtefactContent,
   type ArtefactDueWorkItem,
   type ArtefactNotAPicture,
   type ArtefactPreviewUnavailableReason,
@@ -65,11 +68,13 @@ import {
   type RevokedArtefactSnapshot,
   type ScanArtefactVersionInput,
   type ScanArtefactVersionResult,
+  type ViewArtefactQuery,
+  type ViewedArtefact,
 } from "@nech/domain";
 import { Context, Data, Effect, Layer } from "effect";
 import { ParticipantInvocation } from "./messaging";
 import {
-  createPictureView,
+  createPictureViews,
   PictureMaker,
   readStoredArtefact,
   type ShownPicture,
@@ -316,6 +321,13 @@ export interface ArtefactServiceShape {
     Unauthenticated | ArtefactDownloadTxFailure | ArtefactNotAPicture,
     ParticipantInvocation
   >;
+  readonly view: (
+    query: ViewArtefactQuery,
+  ) => Effect.Effect<
+    ViewedArtefact,
+    Unauthenticated | ArtefactDownloadTxFailure,
+    ParticipantInvocation
+  >;
   readonly revoke: (
     command: RevokeArtefactCommand,
   ) => Effect.Effect<
@@ -371,7 +383,7 @@ export const ArtefactServiceLive: Layer.Layer<
   Effect.gen(function* () {
     const uow = yield* ArtefactUnitOfWork;
     const objectStore = yield* ArtefactObjectStore;
-    const viewPicture = createPictureView(objectStore, yield* PictureMaker);
+    const pictures = createPictureViews(objectStore, yield* PictureMaker);
     let bucketEnsured = false;
 
     const ensureBucketReady = (): Effect.Effect<void, StorageUnavailable> =>
@@ -724,12 +736,84 @@ export const ArtefactServiceLive: Layer.Layer<
               recordAudit: false,
             }),
           );
-          return yield* viewPicture({
+          return yield* pictures.show({
             workspaceId: principal.workspaceId,
             resolved,
-            size: input.size,
+            form: PICTURE_FORMS[input.size],
             knownTag: input.knownTag,
           });
+        }),
+
+      view: (query) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          if (!principal.scopes.includes("artefacts:read")) {
+            return yield* Effect.fail(
+              new Forbidden({ reason: "missing artefacts:read scope" }),
+            );
+          }
+          const resolved = yield* uow.transaction(principal, (repo) =>
+            repo.resolveDownload({
+              artefactId: query.artefactId,
+              versionNumber: query.versionNumber,
+              recordAudit: true,
+            }),
+          );
+          const readContent = (): Effect.Effect<
+            ArtefactContent,
+            StorageUnavailable
+          > => {
+            if (canShowAsPicture(resolved.detectedMimeType)) {
+              return pictures
+                .copy({
+                  workspaceId: principal.workspaceId,
+                  resolved,
+                  form: PICTURE_FORMS[
+                    query.detail === "high" ? "aiHigh" : "ai"
+                  ],
+                })
+                .pipe(
+                  Effect.map(({ bytes }): ArtefactContent => ({
+                    _tag: "Picture",
+                    bytes,
+                    detail: query.detail,
+                  })),
+                  Effect.catchTag("ArtefactNotAPicture", () =>
+                    Effect.succeed<ArtefactContent>({ _tag: "DamagedPicture" }),
+                  ),
+                );
+            }
+            if (!isSafePreviewMimeType(resolved.detectedMimeType)) {
+              return Effect.succeed({ _tag: "OtherType" });
+            }
+            return readStoredArtefact(
+              objectStore,
+              resolved,
+              MAX_ARTEFACT_UPLOAD_BYTES,
+            ).pipe(
+              Effect.map((bytes): ArtefactContent => {
+                const preview = extractBoundedUtf8Preview(
+                  bytes,
+                  MAX_ARTEFACT_PREVIEW_BYTES,
+                );
+                return preview.ok
+                  ? {
+                      _tag: "Text",
+                      text: preview.value.content,
+                      truncated: preview.value.truncated,
+                    }
+                  : { _tag: "UnreadableText" };
+              }),
+            );
+          };
+          return {
+            filename: resolved.filename,
+            versionNumber: resolved.versionNumber,
+            detectedMimeType: resolved.detectedMimeType,
+            sizeBytes: resolved.sizeBytes,
+            content: yield* readContent(),
+          };
         }),
 
       revoke: (command) =>

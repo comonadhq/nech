@@ -27,7 +27,11 @@ describe("[control:files-picture-maker] The child process that makes a small pic
     const note = Buffer.from("\xff\xe1\0\x0eExif\0\0PLACE!", "latin1");
     const bytes = Buffer.concat([jpeg.subarray(0, 2), note, jpeg.subarray(2)]);
     const picture = await Effect.runPromise(
-      maker.make({ tag: "a", bytes, longestSide: 640 }),
+      maker.make({
+        tag: "a",
+        bytes,
+        form: { longestSide: 640, maxBytes: null },
+      }),
     );
     expect(await new Bun.Image(picture).metadata()).toEqual({
       width: 640,
@@ -43,7 +47,7 @@ describe("[control:files-picture-maker] The child process that makes a small pic
       createPictureMaker().make({
         tag: "a",
         bytes: await photo(120, 80),
-        longestSide: 1024,
+        form: { longestSide: 1024, maxBytes: null },
       }),
     );
     expect(await new Bun.Image(picture).metadata()).toMatchObject({
@@ -74,7 +78,11 @@ describe("[control:files-picture-maker] The child process that makes a small pic
     for (const bytes of [bomb, Buffer.from("no picture"), Buffer.alloc(0)]) {
       const result = await Effect.runPromise(
         Effect.result(
-          createPictureMaker().make({ tag: "a", bytes, longestSide: 1024 }),
+          createPictureMaker().make({
+            tag: "a",
+            bytes,
+            form: { longestSide: 1024, maxBytes: null },
+          }),
         ),
       );
       expect(result).toMatchObject({
@@ -84,6 +92,39 @@ describe("[control:files-picture-maker] The child process that makes a small pic
     }
   });
 
+  test("a picture for an AI stays below its limit, also when it is full of noise", async () => {
+    const pixels = 1500 * 1000 * 3;
+    const noise = Buffer.alloc(54 + pixels);
+    source(4, 4)
+      .slice(0, 54)
+      .forEach((byte, at) => noise.writeUInt8(byte, at));
+    noise.writeUInt32LE(noise.length, 2);
+    noise.writeInt32LE(1500, 18);
+    noise.writeInt32LE(1000, 22);
+    crypto.getRandomValues(noise.subarray(54, 54 + 65_536));
+    for (let at = 54 + 65_536; at < noise.length; at += 1) {
+      noise[at] = (noise[at - 65_536] ?? 0) ^ (at * 31);
+    }
+    const maker = createPictureMaker();
+    const [chat, ai] = await Promise.all(
+      [null, 110_000].map((maxBytes) =>
+        Effect.runPromise(
+          maker.make({
+            tag: String(maxBytes),
+            bytes: new Uint8Array(noise),
+            form: { longestSide: 1024, maxBytes },
+          }),
+        ),
+      ),
+    );
+    expect(chat?.length).toBeGreaterThan(110_000);
+    expect(ai?.length).toBeLessThanOrEqual(110_000);
+    const { width, height } = await new Bun.Image(
+      ai ?? new Uint8Array(),
+    ).metadata();
+    expect(width / height).toBeCloseTo(1.5, 1);
+  });
+
   test("a process that needs too long is no fault of the picture", async () => {
     const maker = createPictureMaker({ timeoutMs: 1 });
     const result = await Effect.runPromise(
@@ -91,7 +132,7 @@ describe("[control:files-picture-maker] The child process that makes a small pic
         maker.make({
           tag: "a",
           bytes: await photo(1600, 900),
-          longestSide: 640,
+          form: { longestSide: 640, maxBytes: null },
         }),
       ),
     );
@@ -107,7 +148,11 @@ describe("[control:files-picture-maker] The child process that makes a small pic
     await Effect.runPromise(
       Effect.gen(function* () {
         const fiber = yield* Effect.forkChild(
-          createPictureMaker().make({ tag: "a", bytes, longestSide: 2048 }),
+          createPictureMaker().make({
+            tag: "a",
+            bytes,
+            form: { longestSide: 2048, maxBytes: null },
+          }),
         );
         yield* Effect.sleep(5);
         yield* Fiber.interrupt(fiber);
@@ -119,14 +164,26 @@ describe("[control:files-picture-maker] The child process that makes a small pic
   test("Nech remembers the last pictures and stays below its limit", async () => {
     const bytes = await photo(300, 200);
     const one = await Effect.runPromise(
-      createPictureMaker().make({ tag: "x", bytes, longestSide: 300 }),
+      createPictureMaker().make({
+        tag: "x",
+        bytes,
+        form: { longestSide: 300, maxBytes: null },
+      }),
     );
     const maker = createPictureMaker({ maxRememberedBytes: one.length * 2 });
     for (const tag of ["a", "b"]) {
-      await Effect.runPromise(maker.make({ tag, bytes, longestSide: 300 }));
+      await Effect.runPromise(
+        maker.make({ tag, bytes, form: { longestSide: 300, maxBytes: null } }),
+      );
     }
     expect(maker.find("a")).toEqual(one);
-    await Effect.runPromise(maker.make({ tag: "c", bytes, longestSide: 300 }));
+    await Effect.runPromise(
+      maker.make({
+        tag: "c",
+        bytes,
+        form: { longestSide: 300, maxBytes: null },
+      }),
+    );
     expect(maker.find("b")).toBeUndefined();
     expect(maker.find("a")).toEqual(one);
     expect(maker.find("c")).toEqual(one);

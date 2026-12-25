@@ -3,10 +3,19 @@ import { readPhotoRotation } from "./private-file-data";
 export const PICTURE_SIZE_VALUES = ["chat", "full"] as const;
 export type PictureSize = (typeof PICTURE_SIZE_VALUES)[number];
 
-export const PICTURE_LONGEST_SIDE = {
-  chat: 1024,
-  full: 2048,
-} as const satisfies Record<PictureSize, number>;
+export interface PictureForm {
+  readonly longestSide: number;
+  readonly maxBytes: number | null;
+}
+
+const MAX_BYTES_FOR_AN_AI = 110_000;
+
+export const PICTURE_FORMS = {
+  chat: { longestSide: 1024, maxBytes: null },
+  full: { longestSide: 2048, maxBytes: null },
+  ai: { longestSide: 1024, maxBytes: MAX_BYTES_FOR_AN_AI },
+  aiHigh: { longestSide: 2048, maxBytes: MAX_BYTES_FOR_AN_AI },
+} as const satisfies Record<PictureSize | "ai" | "aiHigh", PictureForm>;
 
 export const MAX_PICTURE_POINTS = 50_000_000;
 export const SHOWN_PICTURE_MIME_TYPE = "image/webp" as const;
@@ -32,8 +41,12 @@ export function canShowAsPicture(detectedMimeType: string): boolean {
   return PICTURE_MIME_TYPES.has(detectedMimeType);
 }
 
-export function pictureTag(sha256: string, size: PictureSize): string {
-  return `${sha256}-${PICTURE_LONGEST_SIDE[size]}`;
+export function pictureTag(
+  sha256: string,
+  { longestSide, maxBytes }: PictureForm,
+): string {
+  const limit = maxBytes === null ? "" : `-${maxBytes}`;
+  return `${sha256}-${longestSide}${limit}`;
 }
 
 export function fitPicture(

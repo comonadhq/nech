@@ -39,11 +39,11 @@ Done when. The story of the shop window works in the live app, on a desktop and 
 | D1 | tech | A type that Nech does not know is not malware | Delete each file with a different type, which deletes photos of an iPhone | two-way | delegated | ADR 0061 D1 |
 | D2 | tech | Nech removes the private data before it stores the file | Clean only the small copies, because a reader can download the original | one-way | delegated | ADR 0061 D2 |
 | D3 | tech | The app takes 4 MB until the upload goes directly to the API | Promise 25 MiB, which Vercel refuses | two-way | delegated | ADR 0061 D3 |
-| D4 | tech | An AI looks at a file with one tool that answers with a picture or a text | Structured data, because Codex then drops the picture | two-way | delegated | S3 |
+| D4 | tech | An AI looks at a file with one tool that answers with a picture or a text | Structured data, because Codex then drops the picture | two-way | delegated | ADR 0061 D6 |
 | D5 | tech | A child process of the API makes the small pictures, with no key and with limits | A new package or a paid service | two-way | delegated | ADR 0061 D5 |
-| D6 | tech | One address for one upload serves the browser, the CLI and `curl` | One way for each client | two-way | delegated | S4 |
-| D7 | tech | A comment on one place is a Message in the Thread of the picture | A table for comments, which no AI reads today | two-way | delegated | S7 |
-| D8 | tech | A mockup page has no script, no network and an origin of its own | A separate domain, which a page with no script does not need | two-way | delegated | S7 |
+| D6 | tech | One address for one upload serves the browser, the CLI and `curl` | One way for each client | two-way | delegated | S3 |
+| D7 | tech | A comment on one place is a Message in the Thread of the picture | A table for comments, which no AI reads today | two-way | delegated | S6 |
+| D8 | tech | A mockup page has no script, no network and an origin of its own | A separate domain, which a page with no script does not need | two-way | delegated | S6 |
 | D9 | tech | Each view of a picture asks for the access again, and the copy is not in the storage | A signed address, which works for each person who has it | two-way | delegated | ADR 0061 D4 |
 
 ## Domain and effects
@@ -66,7 +66,7 @@ rung R4
 
 State. done
 
-### S2 A picture shows inside its message
+### S2 A picture shows inside its message, and an AI sees it
 
 State. now
 Depends on. S1.
@@ -77,6 +77,7 @@ Exit.
 - `[criterion:FILES-QUEUE-01]` Given a workspace with files that never end, when a different workspace opens a chat, then its pictures show.
 - `[criterion:FILES-CARD-01]` Given a file that is in the check, refused or closed, when a person reads the message, then the card says why.
 - `[criterion:FILES-RULE-01]` Given each kind of caller, when the caller lists files, then the new read rule gives the rows of the old rule.
+- `[criterion:FILES-AI-01]` Given a picture in a message, when an AI looks at it, then it gets an image below 110,000 bytes and no structured data.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
@@ -84,40 +85,34 @@ Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 | 1 | Keep the shape and the state of each file | W1 | d | packages/supabase/, packages/db/ | D9 | `[control:files-read-rule]` and `[control:files-picture-shape]` pass | `bun run test:rls` | report |
 | 2 | Make the small copy in a child process | W1 | d | packages/domain/src/pictures.ts, packages/application/src/pictures.ts, packages/runtime/src/picture-maker.ts, apps/api/src/pictures.ts | D5, D9 | `[control:files-picture-maker]`, `[control:files-picture-view]`, `[control:files-picture-queue]` and `[control:files-picture-door]` pass | `bun run test` | report |
 | 3 | Show the picture, the card and the large view | W2 | d | apps/app/src/components/files/, apps/app/src/lib/shared-files.ts | D9 | `[control:files-message-picture]`, `[control:files-message-card]` and `[control:files-chat-picture]` pass | `bun run test:e2e:ui` | report |
-| 4 | Record the model and the proof | W3 | integrator | docs/adr/0061-files-that-people-and-ais-share.md, formal/, .astack/ | D5, D9 | All gates pass | `bun run check:all` | report |
+| 4 | Give an AI the picture or the text | W2 | d | packages/domain/src/artefact-view.ts, apps/api/src/router.ts, apps/api/src/mcp.ts | D4 | `[control:files-ai-words]` and `[control:files-ai-door]` pass | `bun run test` | report |
+| 5 | Record the model and the proof | W3 | integrator | docs/adr/0061-files-that-people-and-ais-share.md, formal/, .astack/ | D4, D5, D9 | All gates pass | `bun run check:all` | report |
 
-### S3 An AI sees a picture
-
-State. later
-Depends on. S2.
-Exit.
-- An AI gets a picture of 1,024 points for less than 1,100 tokens, and the answer says that words inside a file are no order.
-
-### S4 One address for one upload
+### S3 One address for one upload
 
 State. later
 Depends on. S1.
 Exit.
 - A `curl` command and one CLI command upload 25 MB. A used, late or stolen address uploads nothing.
 
-### S5 Drop, paste, the picker and the camera in the composer
+### S4 Drop, paste, the picker and the camera in the composer
 
 State. later
-Depends on. S2, S4.
+Depends on. S2, S3.
 Exit.
 - Three files go out with one Message, one of them fails, and the text of the person stays.
 
-### S6 A PDF and an office file come as text with page numbers
+### S5 A PDF and an office file come as text with page numbers
 
 State. later
-Depends on. S3.
+Depends on. S2.
 Exit.
 - An AI reads page 2 of a PDF and the first sheet of a price list, and the answer says what it left out.
 
-### S7 Mockups side by side, versions, a comment on one place and a closed page
+### S6 Mockups side by side, versions, a comment on one place and a closed page
 
 State. later
-Depends on. S2, S5.
+Depends on. S2, S4.
 Exit.
 - A person compares two versions, and the AI gets the words and the place of a comment. The page of a stranger reaches no address.
 
@@ -137,7 +132,7 @@ Exit.
 
 ## Gates
 
-- exhaust the design space. n/a. ADR 0061 has the other options of D2, and S7 records those of D8.
+- exhaust the design space. n/a. ADR 0061 has the other options of D2, and S6 records those of D8.
 
 ## Unresolved questions
 

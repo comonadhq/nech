@@ -7707,6 +7707,38 @@ export const REFERENCE = {
                                   "sha256": {
                                     "type": "string",
                                     "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "checking",
+                                      "ready",
+                                      "wrong_type",
+                                      "program",
+                                      "virus",
+                                      "check_failed",
+                                      "revoked"
+                                    ]
+                                  },
+                                  "picture": {
+                                    "type": "object",
+                                    "properties": {
+                                      "width": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 50000000
+                                      },
+                                      "height": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 50000000
+                                      }
+                                    },
+                                    "required": [
+                                      "width",
+                                      "height"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
@@ -7973,6 +8005,38 @@ export const REFERENCE = {
                                 "sha256": {
                                   "type": "string",
                                   "pattern": "^[0-9a-f]{64}$"
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "checking",
+                                    "ready",
+                                    "wrong_type",
+                                    "program",
+                                    "virus",
+                                    "check_failed",
+                                    "revoked"
+                                  ]
+                                },
+                                "picture": {
+                                  "type": "object",
+                                  "properties": {
+                                    "width": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 50000000
+                                    },
+                                    "height": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 50000000
+                                    }
+                                  },
+                                  "required": [
+                                    "width",
+                                    "height"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
@@ -8743,6 +8807,38 @@ export const REFERENCE = {
                                             "sha256": {
                                               "type": "string",
                                               "pattern": "^[0-9a-f]{64}$"
+                                            },
+                                            "state": {
+                                              "type": "string",
+                                              "enum": [
+                                                "checking",
+                                                "ready",
+                                                "wrong_type",
+                                                "program",
+                                                "virus",
+                                                "check_failed",
+                                                "revoked"
+                                              ]
+                                            },
+                                            "picture": {
+                                              "type": "object",
+                                              "properties": {
+                                                "width": {
+                                                  "type": "integer",
+                                                  "minimum": 1,
+                                                  "maximum": 50000000
+                                                },
+                                                "height": {
+                                                  "type": "integer",
+                                                  "minimum": 1,
+                                                  "maximum": 50000000
+                                                }
+                                              },
+                                              "required": [
+                                                "width",
+                                                "height"
+                                              ],
+                                              "additionalProperties": false
                                             }
                                           },
                                           "required": [
@@ -9009,6 +9105,38 @@ export const REFERENCE = {
                                           "sha256": {
                                             "type": "string",
                                             "pattern": "^[0-9a-f]{64}$"
+                                          },
+                                          "state": {
+                                            "type": "string",
+                                            "enum": [
+                                              "checking",
+                                              "ready",
+                                              "wrong_type",
+                                              "program",
+                                              "virus",
+                                              "check_failed",
+                                              "revoked"
+                                            ]
+                                          },
+                                          "picture": {
+                                            "type": "object",
+                                            "properties": {
+                                              "width": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 50000000
+                                              },
+                                              "height": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 50000000
+                                              }
+                                            },
+                                            "required": [
+                                              "width",
+                                              "height"
+                                            ],
+                                            "additionalProperties": false
                                           }
                                         },
                                         "required": [
@@ -10121,6 +10249,38 @@ export const REFERENCE = {
                                           "sha256": {
                                             "type": "string",
                                             "pattern": "^[0-9a-f]{64}$"
+                                          },
+                                          "state": {
+                                            "type": "string",
+                                            "enum": [
+                                              "checking",
+                                              "ready",
+                                              "wrong_type",
+                                              "program",
+                                              "virus",
+                                              "check_failed",
+                                              "revoked"
+                                            ]
+                                          },
+                                          "picture": {
+                                            "type": "object",
+                                            "properties": {
+                                              "width": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 50000000
+                                              },
+                                              "height": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 50000000
+                                              }
+                                            },
+                                            "required": [
+                                              "width",
+                                              "height"
+                                            ],
+                                            "additionalProperties": false
                                           }
                                         },
                                         "required": [
@@ -10387,6 +10547,38 @@ export const REFERENCE = {
                                         "sha256": {
                                           "type": "string",
                                           "pattern": "^[0-9a-f]{64}$"
+                                        },
+                                        "state": {
+                                          "type": "string",
+                                          "enum": [
+                                            "checking",
+                                            "ready",
+                                            "wrong_type",
+                                            "program",
+                                            "virus",
+                                            "check_failed",
+                                            "revoked"
+                                          ]
+                                        },
+                                        "picture": {
+                                          "type": "object",
+                                          "properties": {
+                                            "width": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 50000000
+                                            },
+                                            "height": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 50000000
+                                            }
+                                          },
+                                          "required": [
+                                            "width",
+                                            "height"
+                                          ],
+                                          "additionalProperties": false
                                         }
                                       },
                                       "required": [
@@ -11379,6 +11571,38 @@ export const REFERENCE = {
                                             "sha256": {
                                               "type": "string",
                                               "pattern": "^[0-9a-f]{64}$"
+                                            },
+                                            "state": {
+                                              "type": "string",
+                                              "enum": [
+                                                "checking",
+                                                "ready",
+                                                "wrong_type",
+                                                "program",
+                                                "virus",
+                                                "check_failed",
+                                                "revoked"
+                                              ]
+                                            },
+                                            "picture": {
+                                              "type": "object",
+                                              "properties": {
+                                                "width": {
+                                                  "type": "integer",
+                                                  "minimum": 1,
+                                                  "maximum": 50000000
+                                                },
+                                                "height": {
+                                                  "type": "integer",
+                                                  "minimum": 1,
+                                                  "maximum": 50000000
+                                                }
+                                              },
+                                              "required": [
+                                                "width",
+                                                "height"
+                                              ],
+                                              "additionalProperties": false
                                             }
                                           },
                                           "required": [
@@ -11645,6 +11869,38 @@ export const REFERENCE = {
                                           "sha256": {
                                             "type": "string",
                                             "pattern": "^[0-9a-f]{64}$"
+                                          },
+                                          "state": {
+                                            "type": "string",
+                                            "enum": [
+                                              "checking",
+                                              "ready",
+                                              "wrong_type",
+                                              "program",
+                                              "virus",
+                                              "check_failed",
+                                              "revoked"
+                                            ]
+                                          },
+                                          "picture": {
+                                            "type": "object",
+                                            "properties": {
+                                              "width": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 50000000
+                                              },
+                                              "height": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 50000000
+                                              }
+                                            },
+                                            "required": [
+                                              "width",
+                                              "height"
+                                            ],
+                                            "additionalProperties": false
                                           }
                                         },
                                         "required": [
@@ -12589,6 +12845,38 @@ export const REFERENCE = {
                                   "sha256": {
                                     "type": "string",
                                     "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "checking",
+                                      "ready",
+                                      "wrong_type",
+                                      "program",
+                                      "virus",
+                                      "check_failed",
+                                      "revoked"
+                                    ]
+                                  },
+                                  "picture": {
+                                    "type": "object",
+                                    "properties": {
+                                      "width": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 50000000
+                                      },
+                                      "height": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 50000000
+                                      }
+                                    },
+                                    "required": [
+                                      "width",
+                                      "height"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
@@ -12855,6 +13143,38 @@ export const REFERENCE = {
                                 "sha256": {
                                   "type": "string",
                                   "pattern": "^[0-9a-f]{64}$"
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "checking",
+                                    "ready",
+                                    "wrong_type",
+                                    "program",
+                                    "virus",
+                                    "check_failed",
+                                    "revoked"
+                                  ]
+                                },
+                                "picture": {
+                                  "type": "object",
+                                  "properties": {
+                                    "width": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 50000000
+                                    },
+                                    "height": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 50000000
+                                    }
+                                  },
+                                  "required": [
+                                    "width",
+                                    "height"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
@@ -13150,6 +13470,38 @@ export const REFERENCE = {
                                         "sha256": {
                                           "type": "string",
                                           "pattern": "^[0-9a-f]{64}$"
+                                        },
+                                        "state": {
+                                          "type": "string",
+                                          "enum": [
+                                            "checking",
+                                            "ready",
+                                            "wrong_type",
+                                            "program",
+                                            "virus",
+                                            "check_failed",
+                                            "revoked"
+                                          ]
+                                        },
+                                        "picture": {
+                                          "type": "object",
+                                          "properties": {
+                                            "width": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 50000000
+                                            },
+                                            "height": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 50000000
+                                            }
+                                          },
+                                          "required": [
+                                            "width",
+                                            "height"
+                                          ],
+                                          "additionalProperties": false
                                         }
                                       },
                                       "required": [
@@ -13416,6 +13768,38 @@ export const REFERENCE = {
                                       "sha256": {
                                         "type": "string",
                                         "pattern": "^[0-9a-f]{64}$"
+                                      },
+                                      "state": {
+                                        "type": "string",
+                                        "enum": [
+                                          "checking",
+                                          "ready",
+                                          "wrong_type",
+                                          "program",
+                                          "virus",
+                                          "check_failed",
+                                          "revoked"
+                                        ]
+                                      },
+                                      "picture": {
+                                        "type": "object",
+                                        "properties": {
+                                          "width": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 50000000
+                                          },
+                                          "height": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 50000000
+                                          }
+                                        },
+                                        "required": [
+                                          "width",
+                                          "height"
+                                        ],
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [
@@ -14017,6 +14401,38 @@ export const REFERENCE = {
                                         "sha256": {
                                           "type": "string",
                                           "pattern": "^[0-9a-f]{64}$"
+                                        },
+                                        "state": {
+                                          "type": "string",
+                                          "enum": [
+                                            "checking",
+                                            "ready",
+                                            "wrong_type",
+                                            "program",
+                                            "virus",
+                                            "check_failed",
+                                            "revoked"
+                                          ]
+                                        },
+                                        "picture": {
+                                          "type": "object",
+                                          "properties": {
+                                            "width": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 50000000
+                                            },
+                                            "height": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 50000000
+                                            }
+                                          },
+                                          "required": [
+                                            "width",
+                                            "height"
+                                          ],
+                                          "additionalProperties": false
                                         }
                                       },
                                       "required": [
@@ -14283,6 +14699,38 @@ export const REFERENCE = {
                                       "sha256": {
                                         "type": "string",
                                         "pattern": "^[0-9a-f]{64}$"
+                                      },
+                                      "state": {
+                                        "type": "string",
+                                        "enum": [
+                                          "checking",
+                                          "ready",
+                                          "wrong_type",
+                                          "program",
+                                          "virus",
+                                          "check_failed",
+                                          "revoked"
+                                        ]
+                                      },
+                                      "picture": {
+                                        "type": "object",
+                                        "properties": {
+                                          "width": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 50000000
+                                          },
+                                          "height": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 50000000
+                                          }
+                                        },
+                                        "required": [
+                                          "width",
+                                          "height"
+                                        ],
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [
@@ -17305,6 +17753,38 @@ export const REFERENCE = {
                                             "sha256": {
                                               "type": "string",
                                               "pattern": "^[0-9a-f]{64}$"
+                                            },
+                                            "state": {
+                                              "type": "string",
+                                              "enum": [
+                                                "checking",
+                                                "ready",
+                                                "wrong_type",
+                                                "program",
+                                                "virus",
+                                                "check_failed",
+                                                "revoked"
+                                              ]
+                                            },
+                                            "picture": {
+                                              "type": "object",
+                                              "properties": {
+                                                "width": {
+                                                  "type": "integer",
+                                                  "minimum": 1,
+                                                  "maximum": 50000000
+                                                },
+                                                "height": {
+                                                  "type": "integer",
+                                                  "minimum": 1,
+                                                  "maximum": 50000000
+                                                }
+                                              },
+                                              "required": [
+                                                "width",
+                                                "height"
+                                              ],
+                                              "additionalProperties": false
                                             }
                                           },
                                           "required": [
@@ -17571,6 +18051,38 @@ export const REFERENCE = {
                                           "sha256": {
                                             "type": "string",
                                             "pattern": "^[0-9a-f]{64}$"
+                                          },
+                                          "state": {
+                                            "type": "string",
+                                            "enum": [
+                                              "checking",
+                                              "ready",
+                                              "wrong_type",
+                                              "program",
+                                              "virus",
+                                              "check_failed",
+                                              "revoked"
+                                            ]
+                                          },
+                                          "picture": {
+                                            "type": "object",
+                                            "properties": {
+                                              "width": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 50000000
+                                              },
+                                              "height": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 50000000
+                                              }
+                                            },
+                                            "required": [
+                                              "width",
+                                              "height"
+                                            ],
+                                            "additionalProperties": false
                                           }
                                         },
                                         "required": [
@@ -23725,6 +24237,38 @@ export const REFERENCE = {
                                                 "sha256": {
                                                   "type": "string",
                                                   "pattern": "^[0-9a-f]{64}$"
+                                                },
+                                                "state": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "checking",
+                                                    "ready",
+                                                    "wrong_type",
+                                                    "program",
+                                                    "virus",
+                                                    "check_failed",
+                                                    "revoked"
+                                                  ]
+                                                },
+                                                "picture": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "width": {
+                                                      "type": "integer",
+                                                      "minimum": 1,
+                                                      "maximum": 50000000
+                                                    },
+                                                    "height": {
+                                                      "type": "integer",
+                                                      "minimum": 1,
+                                                      "maximum": 50000000
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "width",
+                                                    "height"
+                                                  ],
+                                                  "additionalProperties": false
                                                 }
                                               },
                                               "required": [
@@ -23991,6 +24535,38 @@ export const REFERENCE = {
                                               "sha256": {
                                                 "type": "string",
                                                 "pattern": "^[0-9a-f]{64}$"
+                                              },
+                                              "state": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "checking",
+                                                  "ready",
+                                                  "wrong_type",
+                                                  "program",
+                                                  "virus",
+                                                  "check_failed",
+                                                  "revoked"
+                                                ]
+                                              },
+                                              "picture": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "width": {
+                                                    "type": "integer",
+                                                    "minimum": 1,
+                                                    "maximum": 50000000
+                                                  },
+                                                  "height": {
+                                                    "type": "integer",
+                                                    "minimum": 1,
+                                                    "maximum": 50000000
+                                                  }
+                                                },
+                                                "required": [
+                                                  "width",
+                                                  "height"
+                                                ],
+                                                "additionalProperties": false
                                               }
                                             },
                                             "required": [
@@ -35515,6 +36091,154 @@ export const REFERENCE = {
           }
         }
       },
+      "/v1/artefacts/view": {
+        "get": {
+          "operationId": "artefacts.view",
+          "description": "See a picture or read a text file that somebody shared. Give the artefactId of an artefact_ref block in a message. A picture comes as an image, at most 1024 points wide or high. With detail \"high\" it has at most 2048 points, for small text. A text file comes with its first 64 KiB",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "artefactId",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "detail",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "normal",
+                  "high"
+                ]
+              }
+            },
+            {
+              "name": "versionNumber",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
+            }
+          ],
+          "x-nech-scope": "artefacts:read",
+          "x-nech-mcp-tool": "view_artefact",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "ViewArtefactResponse",
+                    "type": "object",
+                    "properties": {
+                      "content": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "text"
+                                  ]
+                                },
+                                "text": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "text"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "image"
+                                  ]
+                                },
+                                "data": {
+                                  "type": "string"
+                                },
+                                "mimeType": {
+                                  "type": "string",
+                                  "enum": [
+                                    "image/webp"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "data",
+                                "mimeType"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "content"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "403": {
+              "description": "Forbidden"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
       "/v1/artefacts/revoke": {
         "post": {
           "operationId": "artefacts.revoke",
@@ -37464,6 +38188,38 @@ export const REFERENCE = {
                                             "sha256": {
                                               "type": "string",
                                               "pattern": "^[0-9a-f]{64}$"
+                                            },
+                                            "state": {
+                                              "type": "string",
+                                              "enum": [
+                                                "checking",
+                                                "ready",
+                                                "wrong_type",
+                                                "program",
+                                                "virus",
+                                                "check_failed",
+                                                "revoked"
+                                              ]
+                                            },
+                                            "picture": {
+                                              "type": "object",
+                                              "properties": {
+                                                "width": {
+                                                  "type": "integer",
+                                                  "minimum": 1,
+                                                  "maximum": 50000000
+                                                },
+                                                "height": {
+                                                  "type": "integer",
+                                                  "minimum": 1,
+                                                  "maximum": 50000000
+                                                }
+                                              },
+                                              "required": [
+                                                "width",
+                                                "height"
+                                              ],
+                                              "additionalProperties": false
                                             }
                                           },
                                           "required": [
@@ -37730,6 +38486,38 @@ export const REFERENCE = {
                                           "sha256": {
                                             "type": "string",
                                             "pattern": "^[0-9a-f]{64}$"
+                                          },
+                                          "state": {
+                                            "type": "string",
+                                            "enum": [
+                                              "checking",
+                                              "ready",
+                                              "wrong_type",
+                                              "program",
+                                              "virus",
+                                              "check_failed",
+                                              "revoked"
+                                            ]
+                                          },
+                                          "picture": {
+                                            "type": "object",
+                                            "properties": {
+                                              "width": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 50000000
+                                              },
+                                              "height": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 50000000
+                                              }
+                                            },
+                                            "required": [
+                                              "width",
+                                              "height"
+                                            ],
+                                            "additionalProperties": false
                                           }
                                         },
                                         "required": [
@@ -38807,6 +39595,38 @@ export const REFERENCE = {
                                                 "sha256": {
                                                   "type": "string",
                                                   "pattern": "^[0-9a-f]{64}$"
+                                                },
+                                                "state": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "checking",
+                                                    "ready",
+                                                    "wrong_type",
+                                                    "program",
+                                                    "virus",
+                                                    "check_failed",
+                                                    "revoked"
+                                                  ]
+                                                },
+                                                "picture": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "width": {
+                                                      "type": "integer",
+                                                      "minimum": 1,
+                                                      "maximum": 50000000
+                                                    },
+                                                    "height": {
+                                                      "type": "integer",
+                                                      "minimum": 1,
+                                                      "maximum": 50000000
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "width",
+                                                    "height"
+                                                  ],
+                                                  "additionalProperties": false
                                                 }
                                               },
                                               "required": [
@@ -39073,6 +39893,38 @@ export const REFERENCE = {
                                               "sha256": {
                                                 "type": "string",
                                                 "pattern": "^[0-9a-f]{64}$"
+                                              },
+                                              "state": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "checking",
+                                                  "ready",
+                                                  "wrong_type",
+                                                  "program",
+                                                  "virus",
+                                                  "check_failed",
+                                                  "revoked"
+                                                ]
+                                              },
+                                              "picture": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "width": {
+                                                    "type": "integer",
+                                                    "minimum": 1,
+                                                    "maximum": 50000000
+                                                  },
+                                                  "height": {
+                                                    "type": "integer",
+                                                    "minimum": 1,
+                                                    "maximum": 50000000
+                                                  }
+                                                },
+                                                "required": [
+                                                  "width",
+                                                  "height"
+                                                ],
+                                                "additionalProperties": false
                                               }
                                             },
                                             "required": [
@@ -57909,6 +58761,38 @@ export const REFERENCE = {
                                             "sha256": {
                                               "type": "string",
                                               "pattern": "^[0-9a-f]{64}$"
+                                            },
+                                            "state": {
+                                              "type": "string",
+                                              "enum": [
+                                                "checking",
+                                                "ready",
+                                                "wrong_type",
+                                                "program",
+                                                "virus",
+                                                "check_failed",
+                                                "revoked"
+                                              ]
+                                            },
+                                            "picture": {
+                                              "type": "object",
+                                              "properties": {
+                                                "width": {
+                                                  "type": "integer",
+                                                  "minimum": 1,
+                                                  "maximum": 50000000
+                                                },
+                                                "height": {
+                                                  "type": "integer",
+                                                  "minimum": 1,
+                                                  "maximum": 50000000
+                                                }
+                                              },
+                                              "required": [
+                                                "width",
+                                                "height"
+                                              ],
+                                              "additionalProperties": false
                                             }
                                           },
                                           "required": [
@@ -58175,6 +59059,38 @@ export const REFERENCE = {
                                           "sha256": {
                                             "type": "string",
                                             "pattern": "^[0-9a-f]{64}$"
+                                          },
+                                          "state": {
+                                            "type": "string",
+                                            "enum": [
+                                              "checking",
+                                              "ready",
+                                              "wrong_type",
+                                              "program",
+                                              "virus",
+                                              "check_failed",
+                                              "revoked"
+                                            ]
+                                          },
+                                          "picture": {
+                                            "type": "object",
+                                            "properties": {
+                                              "width": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 50000000
+                                              },
+                                              "height": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 50000000
+                                              }
+                                            },
+                                            "required": [
+                                              "width",
+                                              "height"
+                                            ],
+                                            "additionalProperties": false
                                           }
                                         },
                                         "required": [
@@ -59298,6 +60214,38 @@ export const REFERENCE = {
                                           "sha256": {
                                             "type": "string",
                                             "pattern": "^[0-9a-f]{64}$"
+                                          },
+                                          "state": {
+                                            "type": "string",
+                                            "enum": [
+                                              "checking",
+                                              "ready",
+                                              "wrong_type",
+                                              "program",
+                                              "virus",
+                                              "check_failed",
+                                              "revoked"
+                                            ]
+                                          },
+                                          "picture": {
+                                            "type": "object",
+                                            "properties": {
+                                              "width": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 50000000
+                                              },
+                                              "height": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 50000000
+                                              }
+                                            },
+                                            "required": [
+                                              "width",
+                                              "height"
+                                            ],
+                                            "additionalProperties": false
                                           }
                                         },
                                         "required": [
@@ -59564,6 +60512,38 @@ export const REFERENCE = {
                                         "sha256": {
                                           "type": "string",
                                           "pattern": "^[0-9a-f]{64}$"
+                                        },
+                                        "state": {
+                                          "type": "string",
+                                          "enum": [
+                                            "checking",
+                                            "ready",
+                                            "wrong_type",
+                                            "program",
+                                            "virus",
+                                            "check_failed",
+                                            "revoked"
+                                          ]
+                                        },
+                                        "picture": {
+                                          "type": "object",
+                                          "properties": {
+                                            "width": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 50000000
+                                            },
+                                            "height": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 50000000
+                                            }
+                                          },
+                                          "required": [
+                                            "width",
+                                            "height"
+                                          ],
+                                          "additionalProperties": false
                                         }
                                       },
                                       "required": [
@@ -60556,6 +61536,38 @@ export const REFERENCE = {
                                             "sha256": {
                                               "type": "string",
                                               "pattern": "^[0-9a-f]{64}$"
+                                            },
+                                            "state": {
+                                              "type": "string",
+                                              "enum": [
+                                                "checking",
+                                                "ready",
+                                                "wrong_type",
+                                                "program",
+                                                "virus",
+                                                "check_failed",
+                                                "revoked"
+                                              ]
+                                            },
+                                            "picture": {
+                                              "type": "object",
+                                              "properties": {
+                                                "width": {
+                                                  "type": "integer",
+                                                  "minimum": 1,
+                                                  "maximum": 50000000
+                                                },
+                                                "height": {
+                                                  "type": "integer",
+                                                  "minimum": 1,
+                                                  "maximum": 50000000
+                                                }
+                                              },
+                                              "required": [
+                                                "width",
+                                                "height"
+                                              ],
+                                              "additionalProperties": false
                                             }
                                           },
                                           "required": [
@@ -60822,6 +61834,38 @@ export const REFERENCE = {
                                           "sha256": {
                                             "type": "string",
                                             "pattern": "^[0-9a-f]{64}$"
+                                          },
+                                          "state": {
+                                            "type": "string",
+                                            "enum": [
+                                              "checking",
+                                              "ready",
+                                              "wrong_type",
+                                              "program",
+                                              "virus",
+                                              "check_failed",
+                                              "revoked"
+                                            ]
+                                          },
+                                          "picture": {
+                                            "type": "object",
+                                            "properties": {
+                                              "width": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 50000000
+                                              },
+                                              "height": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 50000000
+                                              }
+                                            },
+                                            "required": [
+                                              "width",
+                                              "height"
+                                            ],
+                                            "additionalProperties": false
                                           }
                                         },
                                         "required": [
@@ -61772,6 +62816,38 @@ export const REFERENCE = {
                                   "sha256": {
                                     "type": "string",
                                     "pattern": "^[0-9a-f]{64}$"
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "checking",
+                                      "ready",
+                                      "wrong_type",
+                                      "program",
+                                      "virus",
+                                      "check_failed",
+                                      "revoked"
+                                    ]
+                                  },
+                                  "picture": {
+                                    "type": "object",
+                                    "properties": {
+                                      "width": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 50000000
+                                      },
+                                      "height": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 50000000
+                                      }
+                                    },
+                                    "required": [
+                                      "width",
+                                      "height"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
@@ -62038,6 +63114,38 @@ export const REFERENCE = {
                                 "sha256": {
                                   "type": "string",
                                   "pattern": "^[0-9a-f]{64}$"
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "checking",
+                                    "ready",
+                                    "wrong_type",
+                                    "program",
+                                    "virus",
+                                    "check_failed",
+                                    "revoked"
+                                  ]
+                                },
+                                "picture": {
+                                  "type": "object",
+                                  "properties": {
+                                    "width": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 50000000
+                                    },
+                                    "height": {
+                                      "type": "integer",
+                                      "minimum": 1,
+                                      "maximum": 50000000
+                                    }
+                                  },
+                                  "required": [
+                                    "width",
+                                    "height"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
@@ -62333,6 +63441,38 @@ export const REFERENCE = {
                                         "sha256": {
                                           "type": "string",
                                           "pattern": "^[0-9a-f]{64}$"
+                                        },
+                                        "state": {
+                                          "type": "string",
+                                          "enum": [
+                                            "checking",
+                                            "ready",
+                                            "wrong_type",
+                                            "program",
+                                            "virus",
+                                            "check_failed",
+                                            "revoked"
+                                          ]
+                                        },
+                                        "picture": {
+                                          "type": "object",
+                                          "properties": {
+                                            "width": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 50000000
+                                            },
+                                            "height": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 50000000
+                                            }
+                                          },
+                                          "required": [
+                                            "width",
+                                            "height"
+                                          ],
+                                          "additionalProperties": false
                                         }
                                       },
                                       "required": [
@@ -62599,6 +63739,38 @@ export const REFERENCE = {
                                       "sha256": {
                                         "type": "string",
                                         "pattern": "^[0-9a-f]{64}$"
+                                      },
+                                      "state": {
+                                        "type": "string",
+                                        "enum": [
+                                          "checking",
+                                          "ready",
+                                          "wrong_type",
+                                          "program",
+                                          "virus",
+                                          "check_failed",
+                                          "revoked"
+                                        ]
+                                      },
+                                      "picture": {
+                                        "type": "object",
+                                        "properties": {
+                                          "width": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 50000000
+                                          },
+                                          "height": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 50000000
+                                          }
+                                        },
+                                        "required": [
+                                          "width",
+                                          "height"
+                                        ],
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [
@@ -64545,6 +65717,38 @@ export const REFERENCE = {
                                         "sha256": {
                                           "type": "string",
                                           "pattern": "^[0-9a-f]{64}$"
+                                        },
+                                        "state": {
+                                          "type": "string",
+                                          "enum": [
+                                            "checking",
+                                            "ready",
+                                            "wrong_type",
+                                            "program",
+                                            "virus",
+                                            "check_failed",
+                                            "revoked"
+                                          ]
+                                        },
+                                        "picture": {
+                                          "type": "object",
+                                          "properties": {
+                                            "width": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 50000000
+                                            },
+                                            "height": {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 50000000
+                                            }
+                                          },
+                                          "required": [
+                                            "width",
+                                            "height"
+                                          ],
+                                          "additionalProperties": false
                                         }
                                       },
                                       "required": [
@@ -64811,6 +66015,38 @@ export const REFERENCE = {
                                       "sha256": {
                                         "type": "string",
                                         "pattern": "^[0-9a-f]{64}$"
+                                      },
+                                      "state": {
+                                        "type": "string",
+                                        "enum": [
+                                          "checking",
+                                          "ready",
+                                          "wrong_type",
+                                          "program",
+                                          "virus",
+                                          "check_failed",
+                                          "revoked"
+                                        ]
+                                      },
+                                      "picture": {
+                                        "type": "object",
+                                        "properties": {
+                                          "width": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 50000000
+                                          },
+                                          "height": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 50000000
+                                          }
+                                        },
+                                        "required": [
+                                          "width",
+                                          "height"
+                                        ],
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [
@@ -67237,6 +68473,39 @@ export const REFERENCE = {
           },
           "includeContent": {
             "type": "boolean"
+          }
+        },
+        "required": [
+          "artefactId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "view_artefact",
+      "description": "See a picture or read a text file that somebody shared. Give the artefactId of an artefact_ref block in a message. A picture comes as an image, at most 1024 points wide or high. With detail \"high\" it has at most 2048 points, for small text. A text file comes with its first 64 KiB",
+      "scope": [
+        "artefacts:read"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "ViewArtefactInput",
+        "properties": {
+          "artefactId": {
+            "type": "string"
+          },
+          "versionNumber": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "high"
+            ]
           }
         },
         "required": [

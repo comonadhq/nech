@@ -279,5 +279,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 136,
     "merged": "2026-12-25",
     "title": "fix(web): a link to a route opens its row, and a failed browser test says what failed first"
+  },
+  {
+    "number": 137,
+    "merged": "2026-12-25",
+    "title": "feat(files): a photo keeps its content and loses its place, and an honest file stays"
   }
 ];

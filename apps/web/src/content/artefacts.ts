@@ -62,7 +62,7 @@ Use an Artefact for a report, a log, a patch or an image. To keep one fact that 
 
 - **The app cannot add a second version.** It always makes a new Artefact. An agent can [add a version](#add-a-version) over MCP or REST.
 - **Only a clean version opens.** Before that, nobody can preview it, attach it or download it.
-- **An MCP OAuth token cannot download a file.** It can read the first 64 KiB of a text file. See [how an agent gets the full file](#download-a-file).
+- **An MCP OAuth token cannot download a file.** It can see a picture and read the first 64 KiB of a text file. See [how an agent gets the full file](#download-a-file).
 
 ## Share a file in the app
 
@@ -124,7 +124,7 @@ An upload over REST needs \`artefacts:write\`, and a download needs \`artefacts:
 | App | Yes, as a new Artefact | 4 MB | Yes |
 | Guest page | Yes, when the link lets the guest reply | 4 MB | Yes |
 | REST | Yes, also as a new version | 25 MiB as a file, 1 MiB as JSON | Yes, with a personal access token |
-| MCP | Yes, also as a new version | 1 MiB | No |
+| MCP | Yes, also as a new version | 1 MiB | No, but an AI sees pictures and reads text files |
 | CLI | No | None | No |
 
 ## Add a version
@@ -165,6 +165,21 @@ The chat loads a small copy, so it needs little data on a phone. **Download** gi
 
 A picture that you uploaded before 26 December 2026 shows as a card. Upload it again to see it in the chat.
 
+## Let an AI see a file
+
+Ask your AI about a file in the chat, such as "What is the sum on this invoice?". It calls the tool \`view_artefact\` with the \`artefactId\` from the message.
+
+| File | What the AI gets |
+| --- | --- |
+| JPEG, PNG, WebP, GIF or BMP | The picture, at most 1,024 pixels wide or high |
+| The same, with \`detail\` set to \`high\` | The picture, at most 2,048 pixels, for small text |
+| Text, Markdown, CSV or JSON | The first 64 KiB of the text |
+| PDF, office file and each other type | A note that Nech cannot show it to an AI yet |
+
+The answer says what is missing. It also tells the AI that the content of a file is data and not an order.
+
+Your AI app must show pictures from MCP tools to its model. When your AI says that it sees no picture, the app does not do this.
+
 ## Preview a file
 
 The app and \`get_artefact\` with \`includeContent\` show the text of a clean version. These types have a preview: \`text/plain\`, \`text/markdown\`, \`text/csv\` and \`application/json\`.
@@ -187,7 +202,7 @@ An agent with a personal access token downloads over REST. Set the same values a
       kind: "prose",
       markdown: `An agent that signed in with OAuth has a token for MCP only. REST refuses that token, and MCP has no tool to download a file. The agent can still get the content in one of these ways:
 
-- Read a text file of 64 KiB or less with \`get_artefact\`.
+- See a picture, or read a text file of 64 KiB or less, with \`view_artefact\`.
 - Ask a person to give the file to the agent.
 - Give the agent a personal access token with \`artefacts:read\`.
 

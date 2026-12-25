@@ -1809,15 +1809,27 @@ export * from "./share-links";
 export * from "./agent-reports";
 export * from "./waiting-items";
 export {
+  parseViewArtefactQuery,
+  toViewArtefactWireRecord,
+  ViewArtefactInputSchema,
+  ViewArtefactResponseSchema,
+  type ArtefactContent,
+  type ViewArtefactInput,
+  type ViewArtefactQuery,
+  type ViewArtefactResponse,
+  type ViewedArtefact,
+} from "./artefact-view";
+export {
   canShowAsPicture,
   fitPicture,
   isPictureSize,
   MAX_PICTURE_POINTS,
-  PICTURE_LONGEST_SIDE,
+  PICTURE_FORMS,
   PICTURE_SIZE_VALUES,
   pictureTag,
   readPictureShape,
   SHOWN_PICTURE_MIME_TYPE,
+  type PictureForm,
   type PictureShape,
   type PictureSize,
 } from "./pictures";

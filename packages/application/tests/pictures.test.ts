@@ -6,14 +6,18 @@ import {
   parseWorkspaceId,
   type WorkspaceId,
 } from "@nech/auth";
-import { ArtefactNotAPicture, StorageUnavailable } from "@nech/domain";
+import {
+  ArtefactNotAPicture,
+  PICTURE_FORMS,
+  StorageUnavailable,
+} from "@nech/domain";
 import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import type {
   ArtefactObjectStoreService,
   ResolvedArtefactDownload,
 } from "../src/artefacts";
-import { createPictureView, type PictureMakerService } from "../src/pictures";
+import { createPictureViews, type PictureMakerService } from "../src/pictures";
 
 const png = (width: number, height: number) => {
   const bytes = Buffer.alloc(40);
@@ -57,8 +61,8 @@ function setUp(
   };
   const maker: PictureMakerService = {
     find: (tag) => made.get(tag),
-    make: ({ tag, longestSide }) =>
-      Effect.sync(() => calls.push(`make ${longestSide}`)).pipe(
+    make: ({ tag, form }) =>
+      Effect.sync(() => calls.push(`make ${form.longestSide}`)).pipe(
         Effect.andThen(draw(tag)),
         Effect.tap((picture) => Effect.sync(() => made.set(tag, picture))),
       ),
@@ -80,19 +84,24 @@ function setUp(
     };
   };
   const resolved = fileOf(bytes);
-  const viewPicture = createPictureView(objectStore, maker);
+  const pictures = createPictureViews(objectStore, maker);
   return {
     calls,
     fileOf,
     resolved,
     sha256: resolved.sha256,
-    viewPicture,
+    viewPicture: pictures.show,
     view: (
       file: ResolvedArtefactDownload,
       size: "chat" | "full",
       knownTag: string | null,
     ) =>
-      viewPicture({ workspaceId: WORKSPACE, resolved: file, size, knownTag }),
+      pictures.show({
+        workspaceId: WORKSPACE,
+        resolved: file,
+        form: PICTURE_FORMS[size],
+        knownTag,
+      }),
   };
 }
 
@@ -204,7 +213,7 @@ describe("[control:files-picture-queue] The work for the pictures of many worksp
       viewPicture({
         workspaceId,
         resolved: fileOf(bytes),
-        size: "chat",
+        form: PICTURE_FORMS.chat,
         knownTag: null,
       });
     await Effect.runPromise(
@@ -266,7 +275,7 @@ describe("[control:files-picture-queue] The work for the pictures of many worksp
             viewPicture({
               workspaceId: index % 2 === 0 ? WORKSPACE : HOSTILE_WORKSPACE,
               resolved: fileOf(bytes),
-              size: "chat",
+              form: PICTURE_FORMS.chat,
               knownTag: null,
             }),
           { concurrency: "unbounded" },

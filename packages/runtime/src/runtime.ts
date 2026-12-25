@@ -219,6 +219,7 @@ import {
   type FindAgentsResponse,
   type FindKnowledgeSourcesResponse,
   type GetArtefactResponse,
+  type ViewArtefactResponse,
   type GetChannelInstructionsResponse,
   type GetHandoffExportResponse,
   type GetHandoffResponse,
@@ -399,6 +400,8 @@ import {
   decodeFindAgentsInput,
   decodeFindKnowledgeSourcesInput,
   decodeGetArtefactInput,
+  decodeViewArtefactInput,
+  encodeViewArtefact,
   decodeGetChannelInstructionsInput,
   decodeGetHandoffExportInput,
   decodeGetHandoffInput,
@@ -1985,6 +1988,11 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     },
     options?: RunInvocationOptions,
   ) => Promise<Result<DownloadedArtefactPayload, ArtefactOperationFailure>>;
+  readonly runViewArtefact: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ViewArtefactResponse, ArtefactOperationFailure>>;
   readonly runShowPicture: (
     principal: ParticipantPrincipal,
     input: {
@@ -4525,6 +4533,24 @@ export function createProcessRuntime(
         principal,
         program,
         "artefact download interrupted or failed",
+        options,
+      );
+    },
+
+    runViewArtefact: (principal, rawInput, options) => {
+      const program = decodeViewArtefactInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const artefacts = yield* ArtefactService;
+            return yield* artefacts.view(query);
+          }),
+        ),
+        Effect.flatMap(encodeViewArtefact),
+      );
+      return runTenant(
+        principal,
+        program,
+        "artefact view interrupted or failed",
         options,
       );
     },

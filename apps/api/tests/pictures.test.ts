@@ -7,6 +7,8 @@ import {
 } from "../../../packages/db/tests/b17-schema-counts.test";
 import { signHumanTestJwt } from "../../../packages/db/tests/test-env";
 import { createBunApiFetchHandler } from "../src/main";
+import { record } from "./b17-connect-routes.test";
+import { rpc } from "./b18-mcp-sessions.test";
 import { complianceApi } from "./b23-doors.test";
 
 const PLACE = "51.5074N 0.1278W";
@@ -191,6 +193,95 @@ test("[control:files-picture-door] a revoked picture, a text, a guest outside th
       expect(await revoked.json()).toMatchObject({
         error: { code: "ARTEFACT_REVOKED" },
       });
+    } finally {
+      await api.runtime.dispose();
+    }
+  }));
+
+test("[control:files-ai-door] an AI sees the picture and reads the text over MCP, with no structured data", () =>
+  fixture(async (f) => {
+    const api = complianceApi(f);
+    const mcp = async (method: string, params: Record<string, unknown>) => {
+      const answer = await api.request("/mcp", "POST", rpc(method, params));
+      expect(answer.status).toBe(200);
+      return record(record(await answer.json()).result);
+    };
+    const look = (args: Record<string, unknown>) =>
+      mcp("tools/call", { name: "view_artefact", arguments: args });
+    try {
+      const { tools } = await mcp("tools/list", {});
+      if (!Array.isArray(tools)) throw new Error("expected a list of tools");
+      const listed = tools.map(record);
+      const tool = listed.find(({ name }) => name === "view_artefact");
+      expect(tool).toMatchObject({
+        title: "Look at a file",
+        annotations: { readOnlyHint: true, destructiveHint: false },
+      });
+      expect(
+        listed
+          .filter(({ outputSchema }) => outputSchema === undefined)
+          .map(({ name }) => name),
+      ).toEqual(["view_artefact"]);
+
+      const { artefactId, versionId } = await sharePhoto(f, api);
+      const early = await look({ artefactId });
+      expect(early.isError).toBe(true);
+      expect(JSON.stringify(early.content)).toContain("ARTEFACT_NOT_READY");
+      await endScan(f, versionId);
+
+      const seen = await look({ artefactId });
+      expect(Object.keys(seen)).toEqual(["content"]);
+      const [words, picture] = Array.isArray(seen.content)
+        ? seen.content.map(record)
+        : [];
+      expect(words).toEqual({
+        type: "text",
+        text: expect.stringContaining("Shown at 1024 x 683 points."),
+      });
+      expect(picture).toMatchObject({ type: "image", mimeType: "image/webp" });
+      const bytes = Buffer.from(String(picture?.data), "base64");
+      expect(bytes.length).toBeLessThanOrEqual(110_000);
+      expect(bytes.includes(PLACE)).toBe(false);
+      expect(await new Bun.Image(new Uint8Array(bytes)).metadata()).toEqual({
+        width: 1024,
+        height: 683,
+        format: "webp",
+      });
+      const large = await look({ artefactId, detail: "high" });
+      expect(JSON.stringify(large.content)).toContain("2048 x 1365");
+
+      const rest = await api.request(
+        `/v1/artefacts/view?artefactId=${artefactId}`,
+      );
+      expect(await rest.json()).toEqual(seen);
+
+      const [reads] =
+        await f.admin`select count(*)::integer as count from public.audit_events where workspace_id = ${f.ws} and event_type = 'artefact.downloaded'`;
+      expect(reads?.count).toBe(3);
+
+      const text = await api.request("/v1/artefacts", "POST", {
+        conversationId: f.conv,
+        title: "Prices",
+        filename: "prices.csv",
+        mimeType: "text/csv",
+        encoding: "utf8",
+        content: "chair;240",
+        idempotencyKey: randomUUID(),
+      });
+      const published = await text.json();
+      await endScan(f, published.version.id);
+      const read = await look({ artefactId: published.artefact.id });
+      expect(read.content).toMatchObject([
+        { type: "text" },
+        { type: "text", text: "chair;240" },
+      ]);
+
+      await f.admin`update public.conversation_members set revoked_at = now(), removal_reason = 'voluntary_leave' where conversation_id = ${f.conv} and participant_id = ${f.owner}`;
+      const afterwards = await look({ artefactId });
+      expect(afterwards.isError).toBe(true);
+      expect(JSON.stringify(afterwards.content)).toContain(
+        "ARTEFACT_UNAVAILABLE",
+      );
     } finally {
       await api.runtime.dispose();
     }

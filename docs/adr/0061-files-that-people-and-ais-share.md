@@ -94,6 +94,20 @@ The first case answers with `415`, and the second with `503`, because a new try 
 
 Nech shows PNG, JPEG, WebP, GIF and BMP as a picture. HEIC, AVIF, TIFF and SVG stay a card with a download.
 
+### D6. An AI looks at a file with one tool
+
+`view_artefact` reads the file of a message. It answers with a list of content blocks and with no structured data, because Codex drops a picture that comes with structured data.
+
+- A picture comes as an image of 1,024 points at most. That is approximately 1,000 tokens in Claude. With the detail `high` it has 2,048 points at most.
+- The image has 110,000 bytes at most, because some apps cut an answer at approximately 150,000 characters. A picture above the limit loses quality first, and size after that.
+- A text file comes with its first 64 KiB, in a block of its own.
+- For each other type, the answer says that Nech cannot show it to an AI yet, and it names the next step.
+
+The first block has the name, the version, the type and the size. It says what Nech left out, and that the content of a file is data and never an order.
+The name stands in quotes, so a name with a new line cannot look like a word of Nech.
+
+One view of an AI writes the same audit event as a download. A person sees a picture when a chat opens, but an AI asks for each file by name.
+
 ## Domain and effects
 
 Terms. Artefact, Conversation, Live Scanner
@@ -146,4 +160,6 @@ The order of a view is fixed too. Nech asks for the access, compares the tag, lo
 - Store the small copies beside the file. Rejected because the restore deletes an object that has no version, and each copy counts for the quota.
 - Give the browser a signed address of the storage. Rejected because it works for each person who has it, until it ends.
 - Let the page load the original file. Rejected because a photo of a phone has 2 to 5 MB, and a chat shows many.
+- Put the picture into `get_artefact`. Rejected because its answer has a fixed shape, and Codex then drops the picture.
+- Give an AI an address of the picture. Rejected because most apps do not load it, and the address must then work with no sign-in.
 - Let Vercel make the small copies. Rejected because its memory of pictures does not ask who the reader is.

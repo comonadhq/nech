@@ -3,11 +3,10 @@ import {
   ArtefactNotAPicture,
   canShowAsPicture,
   MAX_ARTEFACT_UPLOAD_BYTES,
-  PICTURE_LONGEST_SIDE,
   pictureTag,
   readPictureShape,
   StorageUnavailable,
-  type PictureSize,
+  type PictureForm,
 } from "@nech/domain";
 import { Clock, Context, Effect, Semaphore } from "effect";
 import type {
@@ -22,7 +21,7 @@ export interface PictureMakerService {
   readonly make: (input: {
     readonly tag: string;
     readonly bytes: Uint8Array;
-    readonly longestSide: number;
+    readonly form: PictureForm;
   }) => Effect.Effect<Uint8Array, PictureFailure>;
 }
 
@@ -31,13 +30,14 @@ export class PictureMaker extends Context.Service<
   PictureMakerService
 >()("@nech/application/PictureMaker") {}
 
+export interface PictureCopy {
+  readonly _tag: "Picture";
+  readonly tag: string;
+  readonly bytes: Uint8Array;
+}
+
 export type ShownPicture =
-  | { readonly _tag: "Unchanged"; readonly tag: string }
-  | {
-      readonly _tag: "Picture";
-      readonly tag: string;
-      readonly bytes: Uint8Array;
-    };
+  { readonly _tag: "Unchanged"; readonly tag: string } | PictureCopy;
 
 const PICTURES_AT_THE_SAME_TIME = 4;
 const PICTURES_OF_ONE_WORKSPACE = 2;
@@ -161,14 +161,22 @@ function createFailureMemory() {
 export interface PictureView {
   readonly workspaceId: WorkspaceId;
   readonly resolved: ResolvedArtefactDownload;
-  readonly size: PictureSize;
-  readonly knownTag: string | null;
+  readonly form: PictureForm;
 }
 
-export function createPictureView(
+export interface PictureViews {
+  readonly copy: (
+    view: PictureView,
+  ) => Effect.Effect<PictureCopy, PictureFailure>;
+  readonly show: (
+    view: PictureView & { readonly knownTag: string | null },
+  ) => Effect.Effect<ShownPicture, PictureFailure>;
+}
+
+export function createPictureViews(
   objectStore: ArtefactObjectStoreService,
   maker: PictureMakerService,
-): (view: PictureView) => Effect.Effect<ShownPicture, PictureFailure> {
+): PictureViews {
   const places = Semaphore.makeUnsafe(PICTURES_AT_THE_SAME_TIME);
   const placeOfLarge = Semaphore.makeUnsafe(1);
   const inWorkspace = createQueues(
@@ -178,12 +186,11 @@ export function createPictureView(
   const oneForTag = createQueues(1, Number.POSITIVE_INFINITY);
   const failures = createFailureMemory();
 
-  return ({ workspaceId, resolved, size, knownTag }) => {
+  const copy: PictureViews["copy"] = ({ workspaceId, resolved, form }) => {
     if (!canShowAsPicture(resolved.detectedMimeType)) {
       return Effect.fail(notAPicture());
     }
-    const tag = pictureTag(resolved.sha256, size);
-    if (tag === knownTag) return Effect.succeed({ _tag: "Unchanged", tag });
+    const tag = pictureTag(resolved.sha256, form);
 
     const make = Effect.gen(function* () {
       const bytes = yield* readStoredArtefact(
@@ -195,7 +202,7 @@ export function createPictureView(
       const made =
         shape === null
           ? Effect.fail(notAPicture())
-          : maker.make({ tag, bytes, longestSide: PICTURE_LONGEST_SIDE[size] });
+          : maker.make({ tag, bytes, form });
       const isLarge =
         shape !== null && shape.width * shape.height > LARGE_PICTURE_POINTS;
       return yield* (isLarge ? placeOfLarge.withPermits(1)(made) : made).pipe(
@@ -213,6 +220,17 @@ export function createPictureView(
       found !== undefined
         ? Effect.succeed(found)
         : inWorkspace(workspaceId, oneForTag(tag, findOrMake))
-    ).pipe(Effect.map((bytes) => ({ _tag: "Picture", tag, bytes }) as const));
+    ).pipe(Effect.map((bytes) => ({ _tag: "Picture", tag, bytes })));
+  };
+
+  return {
+    copy,
+    show: ({ knownTag, ...view }) => {
+      const tag = pictureTag(view.resolved.sha256, view.form);
+      return tag === knownTag &&
+        canShowAsPicture(view.resolved.detectedMimeType)
+        ? Effect.succeed({ _tag: "Unchanged", tag })
+        : copy(view);
+    },
   };
 }
