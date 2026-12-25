@@ -26,15 +26,12 @@ import {
   computeArtefactScanRetryDelaySeconds,
   Conflict,
   ConversationUnavailable,
-  extractBoundedUtf8Preview,
   Forbidden,
   IdempotencyConflict,
   InvalidInput,
   isSafePreviewMimeType,
   LOCAL_MALWARE_SCANNER_ENGINE,
-  MAX_ARTEFACT_PREVIEW_BYTES,
   MAX_ARTEFACT_STORAGE_BYTES,
-  MAX_ARTEFACT_UPLOAD_BYTES,
   MessageUnavailable,
   PayloadTooLarge,
   RequestUnavailable,
@@ -64,7 +61,13 @@ import {
   type ScanArtefactVersionResult,
 } from "@nech/domain";
 import { Context, Data, Effect, Layer } from "effect";
+import { provesThatNothingWasSaved } from "./commit-proof";
 import { ParticipantInvocation } from "./messaging";
+import {
+  openStoredFile,
+  readStoredText,
+  type StoredFileBody,
+} from "./stored-file";
 
 export type ArtefactMutationTxFailure =
   | InvalidInput
@@ -225,7 +228,7 @@ export interface DownloadedArtefactPayload {
   readonly detectedMimeType: string;
   readonly sizeBytes: number;
   readonly sha256: string;
-  readonly bytes: Uint8Array;
+  readonly body: StoredFileBody;
 }
 
 export interface ArtefactRepository {
@@ -473,7 +476,13 @@ export const ArtefactServiceLive: Layer.Layer<
                     idempotencyKey: command.idempotencyKey,
                   }),
                 )
-                .pipe(Effect.onError(() => cleanupOrphanBestEffort(objectKey)));
+                .pipe(
+                  Effect.onError((cause) =>
+                    provesThatNothingWasSaved(cause)
+                      ? cleanupOrphanBestEffort(objectKey)
+                      : Effect.void,
+                  ),
+                );
 
               if (published.replayed && published.version.id !== versionId) {
                 yield* cleanupOrphanBestEffort(objectKey);
@@ -612,42 +621,33 @@ export const ArtefactServiceLive: Layer.Layer<
           }
 
           const resolved = resolvedResult.success;
-          const fetched = yield* Effect.result(
-            objectStore.getObject(
-              resolved.storageBucket,
-              resolved.storageObjectKey,
-              MAX_ARTEFACT_UPLOAD_BYTES,
-            ),
+          const read = yield* Effect.result(
+            readStoredText(objectStore, resolved),
           );
-          if (fetched._tag === "Failure") {
+          if (read._tag === "Failure") {
             return unavailablePreview("storage_unavailable");
           }
-
-          const bytes = fetched.success.bytes;
-          if (
-            bytes.length !== resolved.sizeBytes ||
-            computeSha256Hex(bytes) !== resolved.sha256
-          ) {
-            return unavailablePreview("integrity_mismatch");
+          const stored = read.success;
+          switch (stored._tag) {
+            case "Changed":
+              return unavailablePreview("integrity_mismatch");
+            case "NotUtf8":
+              return unavailablePreview("invalid_utf8");
+            case "Text":
+              return {
+                artefact: meta.artefact,
+                versions: meta.versions,
+                content: stored.text,
+                contentEncoding: "utf8",
+                contentTruncated: stored.truncated,
+                contentVersionNumber: resolved.versionNumber,
+                previewUnavailableReason: null,
+              };
+            default: {
+              const unhandled: never = stored;
+              return unhandled;
+            }
           }
-
-          const preview = extractBoundedUtf8Preview(
-            bytes,
-            MAX_ARTEFACT_PREVIEW_BYTES,
-          );
-          if (!preview.ok) {
-            return unavailablePreview("invalid_utf8");
-          }
-
-          return {
-            artefact: meta.artefact,
-            versions: meta.versions,
-            content: preview.value.content,
-            contentEncoding: "utf8",
-            contentTruncated: preview.value.truncated,
-            contentVersionNumber: resolved.versionNumber,
-            previewUnavailableReason: null,
-          };
         }),
 
       download: (input) =>
@@ -668,47 +668,7 @@ export const ArtefactServiceLive: Layer.Layer<
             }),
           );
 
-          const fetched = yield* objectStore
-            .getObject(
-              resolved.storageBucket,
-              resolved.storageObjectKey,
-              MAX_ARTEFACT_STORAGE_BYTES,
-            )
-            .pipe(
-              Effect.mapError((error) => {
-                switch (error._tag) {
-                  case "ObjectNotFound":
-                    return new StorageUnavailable({
-                      reason: "stored artefact blob is missing",
-                    });
-                  case "ObjectTooLarge":
-                    return new StorageUnavailable({
-                      reason: "stored artefact blob exceeds download cap",
-                    });
-                  case "ObjectAlreadyExists":
-                  case "StorageUnavailable":
-                    return new StorageUnavailable({
-                      reason: "stored artefact blob is unavailable",
-                    });
-                  default: {
-                    const unhandled: never = error;
-                    return unhandled;
-                  }
-                }
-              }),
-            );
-
-          if (
-            fetched.bytes.length !== resolved.sizeBytes ||
-            computeSha256Hex(fetched.bytes) !== resolved.sha256
-          ) {
-            return yield* Effect.fail(
-              new StorageUnavailable({
-                reason: "stored artefact integrity verification failed",
-              }),
-            );
-          }
-
+          const body = yield* openStoredFile(objectStore, resolved);
           return {
             artefactId: resolved.artefactId,
             versionId: resolved.versionId,
@@ -717,7 +677,7 @@ export const ArtefactServiceLive: Layer.Layer<
             detectedMimeType: resolved.detectedMimeType,
             sizeBytes: resolved.sizeBytes,
             sha256: resolved.sha256,
-            bytes: fetched.bytes,
+            body,
           };
         }),
 

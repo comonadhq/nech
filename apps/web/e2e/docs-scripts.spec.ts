@@ -53,6 +53,44 @@ const openRecipe = (page: Page) =>
     .getByRole("tablist", { name: "Self-made agent transports" })
     .getByRole("tab", { selected: true });
 
+const shownPart = (page: Page, address: string) =>
+  page.locator(address).filter({ visible: true });
+
+async function holdFrames(page: Page): Promise<() => Promise<void>> {
+  await page.addInitScript(() => {
+    const held: FrameRequestCallback[] = [];
+    const nextFrame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) => held.push(callback);
+    Reflect.set(window, "__nechShowRows", () => {
+      window.requestAnimationFrame = nextFrame;
+      held.splice(0).forEach((callback) => nextFrame(callback));
+    });
+  });
+  return () =>
+    page.evaluate(() => {
+      const show: unknown = Reflect.get(window, "__nechShowRows");
+      if (typeof show === "function") show();
+    });
+}
+
+test.describe("a reader without scripts", () => {
+  test.use({ javaScriptEnabled: false });
+
+  for (const address of [
+    "/docs/agents/custom#recipe-rest",
+    "/docs/api/handoffs#post-v1-handoffs",
+  ])
+    test(`[control:docs-one-copy] sees one copy of the part at ${address}`, async ({
+      page,
+    }) => {
+      await page.goto(address);
+      const part = new URL(page.url()).hash;
+      await expect(page.locator(part)).toHaveCount(2);
+      await expect(shownPart(page, part)).toHaveCount(1);
+      await expect(shownPart(page, part)).toBeInViewport();
+    });
+});
+
 test.describe("[control:docs-scripts]", () => {
   test("a page of this suite reaches no address outside this machine", async ({
     page,
@@ -111,7 +149,7 @@ test.describe("[control:docs-scripts]", () => {
       });
     });
     await page.goto("/docs/api/messages#post-v1-messages");
-    const row = page.locator("#post-v1-messages");
+    const row = shownPart(page, "#post-v1-messages");
     await expect(row.getByRole("button", { name: /^POST/ })).toHaveAttribute(
       "aria-expanded",
       "true",
@@ -148,16 +186,85 @@ test.describe("[control:docs-scripts]", () => {
     ).toBeVisible();
   });
 
+  for (const [way, address] of [
+    ["the address of a route", "#post-v1-handoffs"],
+    ["a press on a route", ""],
+  ] as const)
+    test(`[control:docs-first-row] ${way} opens its row, also when the scripts are ready before the rows`, async ({
+      page,
+    }) => {
+      const showRows = await holdFrames(page);
+      await page.goto(`/docs/api/handoffs${address}`, {
+        waitUntil: "networkidle",
+      });
+      const row = shownPart(page, "#post-v1-handoffs");
+      await expect(row).toBeVisible();
+      await expect(row.getByRole("button")).toHaveCount(0);
+      if (address === "") await row.click();
+      await showRows();
+      await expect(row.getByRole("button", { name: /^POST/ })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      await expect(
+        page.locator('.docs-directory [aria-expanded="true"]'),
+      ).toHaveCount(1);
+    });
+
+  test("[control:docs-first-press] a press opens its row, also when React makes the rows again before they work", async ({
+    page,
+  }) => {
+    await page.goto("/docs/mcp", { waitUntil: "networkidle" });
+    const scripts = Promise.withResolvers<void>();
+    await page.route("**/*.js", async (route) => {
+      await scripts.promise;
+      await route.continue();
+    });
+    const asked = page.waitForRequest("**/*.js");
+    const pressed = await page
+      .getByRole("button", { name: /^whoami / })
+      .elementHandle();
+    await pressed?.click();
+    await asked;
+    await pressed?.evaluate((button) => {
+      button.prepend("a different text ");
+    });
+    scripts.resolve();
+    await expect(
+      page.getByRole("button", { name: /^whoami / }),
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(await pressed?.evaluate((button) => button.isConnected)).toBe(false);
+  });
+
   test("an open route with its longest part open stays shorter than two windows", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 720 });
     await page.goto("/docs/api/handoffs#post-v1-handoffs");
-    const row = page.locator("#post-v1-handoffs");
+    const row = shownPart(page, "#post-v1-handoffs");
     await row.getByRole("button", { name: /^Responses / }).click();
     await expect(row.locator("pre").last()).toBeVisible();
     const { height } = (await row.boundingBox()) ?? { height: Infinity };
     expect(height).toBeLessThan(2 * 720);
+  });
+
+  test("[control:docs-one-copy] a reader sees one copy of a part while React keeps a second one ready, and two seen copies fail", async ({
+    page,
+  }) => {
+    const showRows = await holdFrames(page);
+    await page.goto("/docs/agents/custom#recipe-rest", {
+      waitUntil: "networkidle",
+    });
+    const heading = shownPart(page, "#recipe-rest");
+    await expect(page.locator("#recipe-rest")).toHaveCount(2);
+    await expect(heading).toHaveText("REST API");
+    await showRows();
+    await expect(page.locator("#recipe-rest")).toHaveCount(1);
+    await expect(heading).toHaveText("REST API");
+    await heading.evaluate((seen) => seen.after(seen.cloneNode(true)));
+    await expect(heading.textContent()).rejects.toThrow(
+      "strict mode violation",
+    );
   });
 
   for (const [address, tab] of [
@@ -169,7 +276,7 @@ test.describe("[control:docs-scripts]", () => {
       page,
     }) => {
       await page.goto(`/docs/agents/custom${address}`);
-      const heading = page.locator(address);
+      const heading = shownPart(page, address);
       await expect(heading).toHaveText(tab);
       await expect(heading).toBeInViewport();
       await expect(
@@ -191,7 +298,7 @@ test.describe("[control:docs-scripts]", () => {
       location.hash = "recipe-webhook";
     });
     await expect(openRecipe(page)).toHaveText("Standard Webhooks");
-    await expect(page.locator("#recipe-webhook")).toBeInViewport();
+    await expect(shownPart(page, "#recipe-webhook")).toBeInViewport();
   });
 
   for (const address of ["#recipe-rest", "#recipe-cli"])
@@ -199,10 +306,10 @@ test.describe("[control:docs-scripts]", () => {
       page,
     }) => {
       await page.goto(`/docs/agents/custom${address}`);
-      await expect(page.locator(address)).toBeInViewport();
+      await expect(shownPart(page, address)).toBeInViewport();
       await page.evaluate(() => scrollTo(0, 2000));
       await page.reload({ waitUntil: "networkidle" });
-      await expect(page.locator(address)).toBeVisible();
+      await expect(shownPart(page, address)).toBeVisible();
       expect(await page.evaluate(() => scrollY)).toBe(2000);
     });
 

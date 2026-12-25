@@ -6,6 +6,7 @@ const TOOLS_THAT_GIVE_AN_AI_A_SECRET = [
   "get_contact",
   "set_contact_domain",
   "set_contact_webhook",
+  "workspaces_create_invite",
 ];
 
 test("[control:secret-tools-known] no other tool gives an AI a secret, because the flag does not hide a tool", () => {

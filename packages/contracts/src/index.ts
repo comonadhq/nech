@@ -492,6 +492,7 @@ export * from "./participant-access";
 export * from "./workspace-export-access";
 export * from "./ai-setup-guide";
 export * from "./ai-topics";
+export * from "./ai-apps";
 export {
   findReportTag,
   MAX_REPORT_NEXT_ACTION_CODE_POINTS,
@@ -503,4 +504,8 @@ export {
   type AgentReportPullRequest,
   type AgentReportSummary,
 } from "./agent-report";
+export {
+  COMMIT_OUTCOME_UNKNOWN,
+  isCommitOutcomeUnknown,
+} from "./commit-outcome";
 export * from "./waiting-items";

@@ -61,3 +61,5 @@
 | [0058](./0058-only-the-roles-that-need-it-make-temporary-objects.md)                   | Only the roles that need it can make temporary objects                                                        | Accepted |
 | [0059](./0059-each-mcp-tool-says-what-it-does.md)                                      | Each MCP tool says if it reads, adds, changes or opens                                                        | Accepted |
 | [0060](./0060-a-person-saves-what-others-can-ask-their-ai.md)                          | A person saves what others can ask their AI                                                                   | Accepted |
+| [0061](./0061-files-that-people-and-ais-share.md)                                      | Files that people and AIs share keep their content and lose their private data                                | Accepted |
+| [0063](./0063-a-person-can-run-more-than-eight-ai-on-one-connection.md)                | A person can run more than eight AI on one Connection                                                         | Accepted |

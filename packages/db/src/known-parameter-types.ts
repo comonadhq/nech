@@ -9,8 +9,11 @@ const CAN_CHANGE_THE_MEANING_OF_A_NAME =
 
 export type KnownTypesEvent = "known" | "new" | "forgotten";
 
+export type StatementTimer = () => () => void;
+
 export interface KnownParameterTypesOptions {
   readonly limit?: number;
+  readonly onStatement?: StatementTimer | undefined;
   readonly onEvent?: ((event: KnownTypesEvent) => void) | undefined;
 }
 
@@ -35,7 +38,11 @@ export function parseKnownParameterTypesSwitch(
 
 export function withKnownParameterTypes(
   client: Sql,
-  { limit = DEFAULT_LIMIT, onEvent }: KnownParameterTypesOptions = {},
+  {
+    limit = DEFAULT_LIMIT,
+    onEvent,
+    onStatement,
+  }: KnownParameterTypesOptions = {},
 ): Sql {
   const typesByText = new Map<string, readonly number[]>();
 
@@ -63,11 +70,12 @@ export function withKnownParameterTypes(
       options?: postgres.UnsafeQueryOptions,
     ) {
       if (CAN_CHANGE_THE_MEANING_OF_A_NAME.test(text)) names.areFixed = false;
+      const ended = onStatement?.();
       if (values.length === 0) {
         const plain = runner.unsafe(text, values, options);
         void plain.then(
-          () => undefined,
-          () => undefined,
+          () => ended?.(),
+          () => ended?.(),
         );
         return plain;
       }
@@ -78,9 +86,10 @@ export function withKnownParameterTypes(
         const asked = runner.unsafe(text, values, options);
         void asked.then(
           (result) => {
+            ended?.();
             if (names.areFixed) remember(text, result.statement.types);
           },
-          () => undefined,
+          () => ended?.(),
         );
         return asked;
       }
@@ -93,8 +102,9 @@ export function withKnownParameterTypes(
         options,
       );
       void typed.then(
-        () => undefined,
+        () => ended?.(),
         () => {
+          ended?.();
           if (typesByText.delete(text)) onEvent?.("forgotten");
         },
       );

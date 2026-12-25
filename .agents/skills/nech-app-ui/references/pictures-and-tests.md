@@ -55,10 +55,10 @@ bun test ./apps/app/tests/return-url.test.ts ./apps/app/tests/b21-navigation.tes
 
 ## Browser tests
 
-They need a local stack, and the runner uses the ports 3700 to 3702. On a shared machine, make sure that they are free. Do not use a stack of a different session.
+They need a [local stack](../../../../docs/agents/finish-a-change.md#local-stack), and the runner uses three ports from 3700. It stops when nobody names the stack, or when one of these ports is in use. `NECH_E2E_FIRST_PORT=3730` gives it different ports. Do not use a stack of a different session.
 
 ```sh
-bun run test:e2e:ui --part=app-1 --shard=1/1 home-reports
+bun run with-stack bun run test:e2e:ui --part=app-1 --shard=1/1 home-reports
 ```
 
 The last word is the name of the spec file. Without `--part`, the runner also builds and tests the website. After a visible change, run `theme-navigation` and `b01-mobile` too. They look at the pages in their lists, and Home is not there. For Home, run `home-reports`.
@@ -74,3 +74,12 @@ When you write a browser test:
 - Call `assertZeroAxeViolations` for each new state, in both themes and at both widths.
 
 A red browser test is often a race in the test and not a fault of the page. Prove which one it is before you change either.
+
+CI keeps the files of each failed browser test for 7 days: the trace, the last picture and the text of the page. Read `error-context.md` first, because it needs no browser.
+
+```sh
+gh run download <run> --repo comonadhq/nech --pattern 'failed-browser-tests-*' --dir .scratch/failed
+bunx --no-install playwright show-trace <path of the trace.zip>
+```
+
+Close a browser context only with `closeContext` of the harness. Another close in a `finally` hides the first error of the test.

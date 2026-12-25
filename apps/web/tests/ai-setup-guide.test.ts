@@ -119,9 +119,12 @@ test("[control:b18-vendor-menus] the ChatGPT, Claude and Claude Code guides give
   expect(stepsText("chatgpt")).toContain("Create as a plugin");
   expect(stepsText("chatgpt")).not.toContain("Apps & Connectors");
   expect(chatgpt.prerequisites.join("\n")).not.toContain("Developer Mode");
+  expect(stepsText("claude")).toContain("modal=add-custom-connector");
   expect(stepsText("claude")).toContain(
-    "Customize > Connectors, select Add, and select Add custom connector",
+    "press “Add”, and then “Add custom connector”",
   );
-  expect(stepsText("claude")).not.toContain("Settings > Connectors > Add");
+  for (const slug of ["claude", "chatgpt", "grok", "muse"] as const) {
+    expect(stepsText(slug), slug).toContain("Read on 25 December 2026: [");
+  }
   expect(stepsText("claude-code")).toContain("`claude mcp login nech`");
 });

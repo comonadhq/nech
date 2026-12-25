@@ -23,6 +23,7 @@ import {
 } from "@nech/ui";
 import { RefreshCw } from "lucide-react";
 import * as React from "react";
+import { fileStateWords } from "../../lib/file-words";
 import { artefactScanTone, formatByteSize } from "../../lib/m4-client-model";
 import type { M4ConversationOption } from "../../lib/m4-page-context";
 import type { ArtefactListFilter } from "./artefacts-model";
@@ -147,6 +148,11 @@ export function ArtefactsListCard({
                   const isRevoked =
                     item.revokedAt !== null ||
                     item.latestVersion?.revokedAt !== null;
+                  const state = fileStateWords({
+                    scanStatus,
+                    scanVerdict: item.latestVersion?.scanVerdict ?? null,
+                    revoked: isRevoked,
+                  });
                   return (
                     <li key={item.id}>
                       <Button
@@ -162,7 +168,7 @@ export function ArtefactsListCard({
                             {item.title}
                           </span>
                           <Badge tone={artefactScanTone(scanStatus, isRevoked)}>
-                            {isRevoked ? "revoked" : scanStatus}
+                            {state.label}
                           </Badge>
                         </span>
                         {item.latestVersion !== null ? (
