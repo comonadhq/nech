@@ -14,12 +14,11 @@ import { AI_SETUP_FAILURES } from "@nech/contracts";
 import { expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
+import { stackSetting } from "../../../tooling/stack-settings";
 
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
-const ADMIN_DB_URL =
-  process.env.NECH_E2E_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
+const ADMIN_DB_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
 
 function makePkce(): { readonly verifier: string; readonly challenge: string } {
   const verifier = randomBytes(32).toString("base64url");
@@ -42,6 +41,7 @@ async function signInForm(
 test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Deliveries UI", () => {
   const admin = postgres(ADMIN_DB_URL, { max: 2, prepare: false });
   const createdUserIds: string[] = [];
+  const createdClientIds: string[] = [];
   let callbackServer: http.Server;
   let callbackPort = 0;
 
@@ -105,6 +105,11 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
   test.afterAll(async () => {
     await new Promise<void>((resolve) => callbackServer.close(() => resolve()));
     await Promise.all(createdUserIds.map((id) => deleteSupabaseUser(id)));
+    for (const id of createdClientIds) {
+      await admin`delete from private.oauth_authorization_codes where client_id = ${id}::uuid`;
+      await admin`delete from private.oauth_refresh_tokens where client_id = ${id}::uuid`;
+      await admin`delete from private.oauth_clients where id = ${id}::uuid`;
+    }
     await admin.end({ timeout: 5 });
   });
 
@@ -948,6 +953,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
     if (cimdRowId === undefined) {
       throw new Error("failed to seed cached CIMD row for Playwright E2E");
     }
+    createdClientIds.push(cimdRowId);
 
     const mismatchCtx = await browser.newContext();
     const mismatchPage = await mismatchCtx.newPage();
@@ -973,7 +979,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       );
       await assertZeroAxeViolations(mismatchPage, "oauth-cimd-mismatch");
     } finally {
-      await mismatchCtx.close();
+      await closeContext(mismatchCtx);
     }
 
     const cimdCtx = await browser.newContext();
@@ -1113,10 +1119,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       });
       expect(postRevokeMcp.status).toBe(401);
     } finally {
-      await cimdCtx.close();
-      await admin`delete from private.oauth_authorization_codes where client_id = ${cimdRowId}::uuid`;
-      await admin`delete from private.oauth_refresh_tokens where client_id = ${cimdRowId}::uuid`;
-      await admin`delete from private.oauth_clients where id = ${cimdRowId}::uuid`;
+      await closeContext(cimdCtx);
     }
   });
 });

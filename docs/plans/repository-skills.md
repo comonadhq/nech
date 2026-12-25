@@ -100,7 +100,6 @@ Proof. `bun run check`
 - On Windows, git writes the link as a normal file when the setting for links is off. The test then fails and says how to repair it.
 - A skill can be wrong although each name in it exists. The person who changes a rule of the product changes the skill in the same pull request.
 - The parts of `@nech/ui` do not have all sizes of the space system yet. The skill says that a person changes the part and not the view.
-- The owner did not confirm the everyday words yet. The skill gives the questions that find them.
 
 ## Gates
 

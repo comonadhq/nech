@@ -48,16 +48,11 @@ import {
   signHumanTestJwt,
 } from "../../../packages/db/tests/test-env";
 import { createWorkerRuntime, type WorkerProcessRuntime } from "../src";
+import { stackSetting } from "../../../tooling/stack-settings";
 
-const ADMIN_URL =
-  process.env.NECH_TEST_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-const RUNTIME_URL =
-  process.env.NECH_TEST_RUNTIME_DB_URL ??
-  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
-const WORKER_URL =
-  process.env.NECH_TEST_WORKER_DB_URL ??
-  "postgresql://nech_worker_runtime:nech_local_worker_runtime@127.0.0.1:55322/postgres";
+const ADMIN_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
+const RUNTIME_URL = stackSetting("NECH_TEST_RUNTIME_DB_URL");
+const WORKER_URL = stackSetting("NECH_TEST_WORKER_DB_URL");
 
 type ReceiverAction =
   | { readonly kind: "ok"; readonly body?: string }
