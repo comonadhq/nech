@@ -1,10 +1,14 @@
 {
   "version": 1,
   "change": "mcp-tool-hints",
-  "base": "98d3de7021713beff7de92ea493b0e5ffec7573e",
+  "base": "41a6297268d08781ff3c03ed68dcee9e35066342",
   "scope": [
     {
-      "path": ".astack/archive/lists-beside-frame.json",
+      "path": ".agents/skills/nech-api-and-database/references/door.md",
+      "obligation": "HINTS-LIST-01"
+    },
+    {
+      "path": ".astack/archive/repository-skills.json",
       "obligation": "HINTS-LIST-01"
     },
     {
@@ -12,11 +16,11 @@
       "obligation": "HINTS-LIST-01"
     },
     {
-      "path": ".astack/proof/lists-beside-frame.json",
+      "path": ".astack/proof/mcp-tool-hints.json",
       "obligation": "HINTS-LIST-01"
     },
     {
-      "path": ".astack/proof/mcp-tool-hints.json",
+      "path": ".astack/proof/repository-skills.json",
       "obligation": "HINTS-LIST-01"
     },
     {
