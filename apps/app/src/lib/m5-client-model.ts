@@ -990,7 +990,7 @@ export const parseListPendingAnswersResponse = parser(
           readers: array(answerReader),
           mayPermitWorkspace: bool,
           blockedBy: nullable(
-            oneOf("chat_archived", "agent_left", "asker_left"),
+            oneOf("chat_archived", "agent_left", "asker_left", "file_gone"),
           ),
           seenKey: string,
           waitsSince: timestamp,

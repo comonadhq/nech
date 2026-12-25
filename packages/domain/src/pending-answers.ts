@@ -105,7 +105,7 @@ export const PendingMessageSchema = Schema.Struct({
   newerTextAt: Schema.NullOr(IsoUtcTimestampSchema),
   readers: Schema.Array(AnswerReaderSchema),
   mayPermitWorkspace: Schema.Boolean,
-  blockedBy: Schema.NullOr(Schema.Literals(ANSWER_BLOCKERS)),
+  blockedBy: Schema.NullOr(Schema.Literals([...ANSWER_BLOCKERS, "file_gone"])),
   seenKey: Schema.String,
   waitsSince: IsoUtcTimestampSchema,
 });

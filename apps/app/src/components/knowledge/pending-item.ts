@@ -33,6 +33,7 @@ export interface PendingWords {
   readonly afterTheChange: string;
   readonly sendLabel: string;
   readonly newerText: string | null;
+  readonly blocker: string | null;
   readonly noLongerWaits: string;
   readonly afterRefusal: (lastRefusal: string | null) => string;
   readonly result: (decided: Parameters<typeof resultText>[0]) => string;
@@ -88,10 +89,19 @@ function messageRefusalText(
   }
 }
 
+const messageBlockerText = ({
+  blockedBy,
+  agent,
+  asker,
+}: PendingMessage): string | null =>
+  blockedBy === "file_gone"
+    ? `A file of this message is not here any more, so the message cannot go out. Ask ${agentOf({ agent })} to send it again.`
+    : blockerText({ blockedBy, agent, asker });
+
 function messageWords(item: PendingMessage): PendingWords {
   const agent = agentOf(item);
   const to = nameOf(item.asker);
-  const blocker = blockerText(item);
+  const blocker = messageBlockerText(item);
   const nobody = "After “Do not send”, nobody gets a message.";
   return {
     place: `In ${chatOf(item.chat)}`,
@@ -106,6 +116,7 @@ function messageWords(item: PendingMessage): PendingWords {
         : "This text goes out with the files below.",
     sendLabel: "Send message",
     newerText: newerTextOf(item),
+    blocker,
     noLongerWaits:
       "This message does not wait any more. Its time ended, or you decided it in a different window.",
     afterRefusal: () => (blocker === null ? nobody : `${blocker} ${nobody}`),
@@ -143,6 +154,7 @@ function answerWords(item: PendingAnswer): PendingWords {
     afterTheChange: "Only this text goes out, with no source.",
     sendLabel: "Send answer",
     newerText: null,
+    blocker: blockerText(item),
     noLongerWaits:
       "This answer does not wait any more. The question ended, or you decided it in a different window.",
     afterRefusal: (lastRefusal) => afterRefusalText(item, lastRefusal),

@@ -41,6 +41,10 @@ alter table private.pending_answers
   add constraint pending_answers_reply_to_fkey foreign key (workspace_id, reply_to_participant_id)
     references public.participants (workspace_id, id) on delete cascade;
 
+create index if not exists pending_answers_refused_text_idx
+  on private.pending_answers (workspace_id, conversation_id, agent_participant_id, answer_hash)
+  where status = 'refused';
+
 create unique index if not exists pending_messages_waiting_key
   on private.pending_answers (workspace_id, agent_participant_id, conversation_id, thread_root_message_id)
   nulls not distinct
@@ -446,27 +450,23 @@ begin
     end if;
   end loop;
 
-  select * into v_outsider from private.find_outsider_of_reply(
-    v_message.id, v_message.conversation_id, v_message.sender_participant_id, v_message.sequence,
-    v_message.thread_root_message_id, v_message.causation_id, v_mentioned);
-  if v_outsider.participant_id is null then
-    return new;
-  end if;
   if exists (
-    select 1
-      from private.pending_answers pa
-      left join public.knowledge_requests kr
-        on kr.workspace_id = pa.workspace_id
-       and kr.id = pa.knowledge_request_id
+    select 1 from private.pending_answers pa
      where pa.workspace_id = v_message.workspace_id
        and pa.conversation_id = v_message.conversation_id
        and pa.agent_participant_id = v_message.sender_participant_id
-       and coalesce(pa.reply_to_participant_id, kr.requester_participant_id) = v_outsider.participant_id
        and pa.status = 'refused'
        and pa.decided_at > pg_catalog.clock_timestamp() - interval '7 days'
        and pa.answer_hash = private.hash_message_text(v_message.blocks)
   ) then
     raise exception 'message_was_refused' using errcode = 'NB403';
+  end if;
+
+  select * into v_outsider from private.find_outsider_of_reply(
+    v_message.id, v_message.conversation_id, v_message.sender_participant_id, v_message.sequence,
+    v_message.thread_root_message_id, v_message.causation_id, v_mentioned);
+  if v_outsider.participant_id is null then
+    return new;
   end if;
   if exists (
     select 1 from private.unpermitted_message_audience(
@@ -952,6 +952,23 @@ as $$
       where ct.workspace_id = p.workspace_id and ct.participant_id = p.id and ct.status = 'active')
 $$;
 
+create or replace function private.pending_message_blocker(p_pending_answer_id uuid)
+returns text
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  select coalesce(
+      private.pending_answer_blocker(pa.conversation_id, pa.agent_participant_id, pa.reply_to_participant_id),
+      case when pg_catalog.cardinality(pa.artefact_version_ids) <> (
+        select count(*) from private.describe_artefact_versions(pa.artefact_version_ids)
+      ) then 'file_gone' end)
+    from private.pending_answers pa
+   where pa.workspace_id = private.current_workspace_id()
+     and pa.id = p_pending_answer_id
+$$;
+
 create or replace function private.list_pending_messages_in_tx(p_limit integer)
 returns table (
   pending_answer_id uuid,
@@ -1037,7 +1054,7 @@ begin
              order by (p.id = v_pending.reply_to_participant_id) desc, p.display_name, p.id
           ),
           v_is_member_reader and v_guest_ids = '{}'::uuid[],
-          private.pending_answer_blocker(c.id, v_pending.agent_participant_id, v_pending.reply_to_participant_id),
+          private.pending_message_blocker(v_pending.id),
           private.pending_answer_seen_key(v_pending.id, v_pending.payload_hash, v_is_member_reader, v_guest_ids),
           v_pending.created_at
         from public.conversations c
@@ -1098,6 +1115,7 @@ declare
   v_blocker text;
   v_is_member_reader boolean;
   v_guest_ids uuid[];
+  v_files jsonb := '[]'::jsonb;
   v_blocks jsonb;
   v_core record;
 begin
@@ -1183,8 +1201,19 @@ begin
     into v_is_member_reader, v_guest_ids
     from private.message_audience(v_pending.agent_participant_id, v_pending.conversation_id,
       v_pending.thread_root_message_id, v_pending.reply_to_participant_id) q;
-  v_blocker := private.pending_answer_blocker(
-    v_pending.conversation_id, v_agent.id, v_pending.reply_to_participant_id);
+  if pg_catalog.cardinality(v_pending.artefact_version_ids) > 0 then
+    select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+          'type', 'artefact_ref', 'artefactId', v.artefact_id, 'versionId', v.version_id,
+          'versionNumber', v.version_number, 'filename', v.filename,
+          'detectedMimeType', v.detected_mime_type, 'sizeBytes', v.size_bytes, 'sha256', v.sha256)
+        order by pg_catalog.array_position(v_pending.artefact_version_ids, v.version_id)), '[]'::jsonb)
+      into v_files
+      from private.lock_and_verify_clean_artefact_versions_in_tx(
+        v_pending.artefact_version_ids, v_pending.conversation_id) v;
+  end if;
+  v_blocker := coalesce(private.pending_message_blocker(v_pending.id),
+    case when pg_catalog.jsonb_array_length(v_files) <> pg_catalog.cardinality(v_pending.artefact_version_ids)
+      then 'file_gone' end);
   v_now := pg_catalog.clock_timestamp();
   outcome := case
     when v_pending.status in ('sent', 'changed', 'refused') then 'already_decided'
@@ -1229,16 +1258,7 @@ begin
   if v_status <> 'refused' then
     v_blocks := pg_catalog.jsonb_build_array(
       pg_catalog.jsonb_build_object('type', 'text', 'text', coalesce(v_answer, v_pending.answer)))
-      || coalesce((
-        select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
-            'type', 'artefact_ref', 'artefactId', v.artefact_id, 'versionId', v.version_id,
-            'versionNumber', v.version_number, 'filename', v.filename,
-            'detectedMimeType', v.detected_mime_type, 'sizeBytes', v.size_bytes, 'sha256', v.sha256)
-          order by pg_catalog.array_position(v_pending.artefact_version_ids, v.version_id))
-          from private.lock_and_verify_clean_artefact_versions_in_tx(
-            v_pending.artefact_version_ids, v_pending.conversation_id) v
-         where pg_catalog.cardinality(v_pending.artefact_version_ids) > 0
-      ), '[]'::jsonb);
+      || v_files;
     select * into strict v_core
       from private.append_message_core_with_refs_in_tx(
         v_pending.conversation_id, v_pending.agent_participant_id, message_id,
@@ -1267,6 +1287,7 @@ alter function private.refuse_message_in_place_of_answer() owner to nech_knowled
 alter function private.append_or_hold_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text) owner to nech_knowledge_writer;
 alter function private.end_pending_answers_of_agent() owner to nech_knowledge_writer;
 alter function private.find_inline_mentions(uuid, jsonb) owner to nech_knowledge_writer;
+alter function private.pending_message_blocker(uuid) owner to nech_knowledge_writer;
 alter function private.list_pending_messages_in_tx(integer) owner to nech_knowledge_writer;
 alter function private.decide_pending_message_in_tx(uuid, text, text, text, text, text) owner to nech_knowledge_writer;
 alter function private.text_of_message(jsonb) owner to nech_knowledge_writer;
@@ -1289,6 +1310,7 @@ revoke all on function
   private.append_or_hold_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text),
   private.end_pending_answers_of_agent(),
   private.find_inline_mentions(uuid, jsonb),
+  private.pending_message_blocker(uuid),
   private.list_pending_messages_in_tx(integer),
   private.decide_pending_message_in_tx(uuid, text, text, text, text, text),
   private.text_of_message(jsonb),

@@ -4,9 +4,11 @@ import {
   authenticateBearerToken,
   authenticateHumanJwt,
   generateParticipantToken,
+  parseArtefactVersionId,
   parseConversationId,
   parseIdempotencyKey,
   parseParticipantId,
+  type ArtefactVersionId,
   type ConversationId,
   type IdempotencyKey,
   type KnowledgeRequestId,
@@ -70,7 +72,7 @@ async function office(f: Fixture) {
     const token = generateParticipantToken();
     await f.admin`insert into public.participants (id, workspace_id, kind, role, display_name, owner_participant_id) values (${id}, ${f.ws}, 'agent', 'member', 'Claude', ${owner.id})`;
     await f.admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values (${connection}, ${f.ws}, ${id}, 'mcp', 'claude')`;
-    await f.admin`insert into private.credentials (workspace_id, participant_id, connection_id, principal_kind, token_prefix, token_hash, scopes) values (${f.ws}, ${id}, ${connection}, 'machine', 'nech_pat_', ${token.tokenHash}, ${["messages:read", "messages:send", "knowledge:read", "knowledge:write"]})`;
+    await f.admin`insert into private.credentials (workspace_id, participant_id, connection_id, principal_kind, token_prefix, token_hash, scopes) values (${f.ws}, ${id}, ${connection}, 'machine', 'nech_pat_', ${token.tokenHash}, ${["messages:read", "messages:send", "artefacts:read", "knowledge:read", "knowledge:write"]})`;
     return {
       id,
       principal: must(
@@ -129,6 +131,7 @@ const say = (
     readonly cause?: MessageId;
     readonly mentions?: readonly ParticipantId[];
     readonly idempotencyKey?: IdempotencyKey;
+    readonly files?: readonly ArtefactVersionId[];
   } = {},
 ) =>
   withRlsTransaction(f.db, by.principal, (tx) =>
@@ -141,6 +144,7 @@ const say = (
         : { threadRootMessageId: options.thread }),
       ...(options.cause === undefined ? {} : { causationId: options.cause }),
       mentionParticipantIds: [...(options.mentions ?? [])],
+      artefactVersionIds: [...(options.files ?? [])],
     }),
   );
 
@@ -455,6 +459,47 @@ test("[control:pending-message-edit] an edit cannot put a new text before a gues
     expect(await edit(report)).toBe("edited");
   }));
 
+test("[control:pending-message-files] a file waits with its message, and a message whose file is gone cannot go out", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat, guest } = await office(f);
+    const bob = await person();
+    const claude = await ai(bob);
+    const room = await chat(alice, claude);
+    const dana = await guest(room);
+    const source = await idOf(say(f, claude, room, { text: "The plan" }));
+    const artefact = randomUUID();
+    const version = must(parseArtefactVersionId(randomUUID()));
+    await f.admin`insert into public.artefacts (id, workspace_id, conversation_id, created_by_participant_id, title, latest_version_number, source_message_id)
+      values (${artefact}, ${f.ws}, ${room}, ${claude.id}, 'Plan', 1, ${source})`;
+    await f.admin`insert into public.artefact_versions (id, workspace_id, conversation_id, artefact_id, version_number, uploaded_by_participant_id, filename, declared_mime_type, detected_mime_type, size_bytes, sha256, storage_bucket, storage_object_key, scan_status, scanned_at, idempotency_key, payload_hash)
+      values (${version}, ${f.ws}, ${room}, ${artefact}, 1, ${claude.id}, 'plan.md', 'text/markdown', 'text/markdown', 128, ${"a".repeat(64)}, 'artefacts', ${[f.ws, artefact, version].join("/")}, 'clean', now(), ${randomUUID()}, ${"b".repeat(64)})`;
+    const send = () =>
+      fateOf(say(f, claude, room, { mentions: [dana.id], files: [version] }));
+    const filesSent = async () => {
+      const [row] = await f.admin<{ readonly count: number }[]>`
+        select count(*)::int as count from public.messages
+         where conversation_id = ${room} and position(${version} in blocks::text) > 0`;
+      return row?.count;
+    };
+
+    expect(await send()).toBe("waits");
+    const first = await onlyWaiting(f, bob);
+    expect(first.filenames).toEqual(["plan.md"]);
+    expect(await filesSent()).toBe(0);
+    expect(await decide(f, bob, first)).toBe("sent");
+    expect(await filesSent()).toBe(1);
+
+    expect(await send()).toBe("waits");
+    await f.admin`update public.artefacts set revoked_at = now(), revoked_by_participant_id = ${alice.id} where id = ${artefact}`;
+    const second = await onlyWaiting(f, bob);
+    expect(second.blockedBy).toBe("file_gone");
+    expect(await decide(f, bob, second)).toBe("Conflict");
+    expect(await decide(f, bob, second, { decision: "refuse" })).toBe(
+      "refused",
+    );
+    expect(await filesSent()).toBe(1);
+  }));
+
 test("[control:pending-message-refused] a refused text stays refused for this guest, also with a later permission", () =>
   fixture(async (f) => {
     const { alice, ai, chat, guest } = await office(f);
@@ -476,6 +521,8 @@ test("[control:pending-message-refused] a refused text stays refused for this gu
     ).toBe("sent");
     expect(await reply("She is back on Tuesday.")).toBe("sent");
     expect(await reply(` ${SECRET}\n`)).toBe("Forbidden");
+    await idOf(say(f, alice, room, { text: "Hello" }));
+    expect(await fateOf(say(f, claude, room))).toBe("Forbidden");
     expect(await textsIn(f, room)).toBe(0);
   }));
 

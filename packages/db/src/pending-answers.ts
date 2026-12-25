@@ -389,7 +389,7 @@ export interface PendingMessageRecord {
   readonly newerTextAt: Date | null;
   readonly readerParticipantIds: readonly ParticipantId[];
   readonly mayPermitWorkspace: boolean;
-  readonly blockedBy: AnswerBlockerRecord | null;
+  readonly blockedBy: AnswerBlockerRecord | "file_gone" | null;
   readonly seenKey: string;
   readonly waitsSince: Date;
 }
@@ -428,7 +428,7 @@ function readPendingMessage(row: unknown): PendingMessageRecord | undefined {
     expiresAt === undefined ||
     readerParticipantIds === undefined ||
     typeof row.may_permit_workspace !== "boolean" ||
-    !isBlockerOrNull(row.blocked_by) ||
+    !(isBlockerOrNull(row.blocked_by) || row.blocked_by === "file_gone") ||
     typeof row.seen_key !== "string" ||
     waitsSince === undefined
   )
@@ -535,6 +535,8 @@ function refuseDecision(outcome: unknown): {
       return refuse("Conflict", "the conversation is archived");
     case "asker_left":
       return refuse("Conflict", "the asker is no longer in this conversation");
+    case "file_gone":
+      return refuse("Conflict", "a file of this message is no longer here");
     case "stale_view":
       return refuse(
         "Conflict",

@@ -1138,9 +1138,10 @@ test("[control:pending-answer-after-end] a held text does not go out as a messag
     const refused = await ask(f, bob, claude, room);
     await answer(f, claude, refused.id);
     await decideNow({ decision: "refuse" });
-    expect(await reasonOf(say(f, claude, room, { mentions: [alice.id] }))).toBe(
-      "sent",
-    );
+    const toAlice = (text: string) =>
+      reasonOf(say(f, claude, room, { text, mentions: [alice.id] }));
+    expect(await toAlice(SECRET)).toContain("did not send this text");
+    expect(await toAlice("Bob has a question.")).toBe("sent");
   }));
 
 test("[control:pending-answer-replay] a repeated call tells the AI what its person did with the text", () =>

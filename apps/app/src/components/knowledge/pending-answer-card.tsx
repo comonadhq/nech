@@ -14,7 +14,6 @@ import { Check, TextField } from "../workspace-chrome";
 import { PendingAnswerFacts } from "./pending-answer-facts";
 import {
   agentOf,
-  blockerText,
   countCharacters,
   limitsOf,
   MAX_ANSWER_CHARACTERS,
@@ -57,7 +56,7 @@ export function PendingAnswerCard({
   const agentName = agentOf(item);
   const limits = pending.kind === "answer" ? limitsOf(pending.item) : null;
   const inChat = reachInChat(item, workspace.name);
-  const blocker = blockerText(item);
+  const { blocker } = words;
   const hasNewReaders = readKey !== item.seenKey;
   const length = countCharacters(draft ?? "");
   const draftWithMarks = draft === null ? null : showHiddenCharacters(draft);
