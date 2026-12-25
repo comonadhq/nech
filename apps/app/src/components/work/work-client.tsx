@@ -9,6 +9,11 @@ import {
 } from "@nech/ui";
 import * as React from "react";
 import type { WorkNames, WorkRows as Windows } from "../../lib/work-address";
+import {
+  describeNotDecided,
+  type NotDecidedItem,
+} from "../../lib/decision-news";
+import { findWorkRow } from "../../lib/work-order";
 import { formatWorkParty, type WorkRowReader } from "../../lib/work-row";
 import type {
   WorkGroupDto,
@@ -23,17 +28,24 @@ import { useMayUseKeys } from "../list-page/use-may-use-keys";
 import { useRowKeys } from "../list-page/use-row-keys";
 import { useStateForKey } from "../list-page/use-state-for-key";
 import { useNow } from "../use-now";
+import { useDecisionStores, useUnknownResults } from "../home/decision-store";
 import { useHeldWork } from "./use-held-work";
 import { useWork } from "./use-work";
 import { useWorkAddress } from "./use-work-address";
 import { WorkBar, WorkFilterLine } from "./work-header";
 import { WORK_COLUMNS, WorkRows } from "./work-rows";
+import { WorkItemPane } from "./work-item";
 import { WorkEmpty, WorkFailed, WorkLoading } from "./work-states";
 
 const ROWS_AT_START = 50;
 const MOST_ROWS = 1_000;
 const PHONE_BELOW_PX = 512;
 const NO_WINDOWS: Windows = { finished: 0, closed: 0 };
+
+type News =
+  | { readonly kind: "done"; readonly text: string }
+  | { readonly kind: "not_decided"; readonly item: NotDecidedItem };
+const NO_NEWS: News = { kind: "done", text: "" };
 
 function usePageWidth(): readonly [
   number | null,
@@ -150,8 +162,52 @@ export function WorkClient({
   function showMore({ group, rows }: WorkGroupDto) {
     changeWindow(group, Math.min(MOST_ROWS, rows.length + ROWS_AT_START));
   }
-  const openRow = ({ kind, itemId }: WorkRowDto) =>
+  const stores = useDecisionStores();
+  const store = stores.find(view.workspace.id, view.viewer.participantId);
+  const unknownResults = useUnknownResults(store);
+  const [news, setNews] = React.useState(NO_NEWS);
+  const latestOpenId = React.useRef(openId);
+  React.useLayoutEffect(() => {
+    latestOpenId.current = openId;
+  });
+  const workspaceId = view.workspace.id;
+  React.useEffect(
+    () =>
+      stores.tellOnHome({
+        workspaceId,
+        show: (item) => {
+          if (latestOpenId.current !== item.itemId)
+            setNews({ kind: "not_decided", item });
+        },
+      }),
+    [stores, workspaceId],
+  );
+  React.useEffect(() => {
+    if (openId !== null) stores.forgetNotDecided(openId);
+  }, [stores, openId]);
+  function openRow(
+    { kind, itemId }: WorkRowDto,
+    { detail }: { readonly detail: number },
+  ) {
+    if (detail > 0) focus.openWithOnePress();
+    setNews(NO_NEWS);
     address.open({ kind, itemId });
+  }
+  const isWaitingForViewer =
+    filters.show === "waiting" && filters.who === view.viewer.participantId;
+  function showAfter(itemId: string, text: string) {
+    setNews({ kind: "done", text });
+    if (!isWaitingForViewer || latestOpenId.current !== itemId) return;
+    const waiting = held.groups.flatMap(({ rows }) => rows);
+    const place = waiting.findIndex((row) => row.itemId === itemId);
+    const next = waiting[place + 1] ?? waiting[place - 1];
+    if (next === undefined) return;
+    focus.readNextRow();
+    focus.keepOnNextMove();
+    address.moveOpenTo({ kind: next.kind, itemId: next.itemId });
+  }
+  const newsText =
+    news.kind === "done" ? news.text : describeNotDecided(news.item, false);
 
   const filterProps = {
     filters,
@@ -168,9 +224,64 @@ export function WorkClient({
         : `${held.changes} tasks changed.`;
   const failure = page === undefined ? "" : work.error;
 
+  function renderNoticeAction(): React.ReactNode {
+    const [label, onPress] =
+      news.kind === "not_decided"
+        ? ([
+            "Open",
+            () => {
+              const { itemId, href } = news.item;
+              setNews(NO_NEWS);
+              address.open({
+                kind: href.includes("handoffId") ? "handoff" : "request",
+                itemId,
+              });
+            },
+          ] as const)
+        : failure !== ""
+          ? (["Try again", () => void work.refresh()] as const)
+          : held.changes > 0
+            ? (["Show", held.takeNewOrder] as const)
+            : [null, () => undefined];
+    return label === null ? null : (
+      <CompactButton variant="inverse" onClick={onPress}>
+        {label}
+      </CompactButton>
+    );
+  }
+
   return (
     <div ref={measurePage} className="h-full">
       <ListPage
+        pane={
+          openItem === null || address.isClosing ? null : (
+            <WorkItemPane
+              key={openItem.itemId}
+              open={openItem}
+              row={findWorkRow(held.groups, openItem.itemId)}
+              view={view}
+              names={names}
+              nowMs={reader.nowMs}
+              store={store}
+              headingRef={focus.headingRef}
+              mayUseKeys={mayUseKeys}
+              onClose={address.goToList}
+              onDone={(text) => showAfter(openItem.itemId, text)}
+              onNotDecided={(notDecided) =>
+                stores.tellNotDecided({
+                  ...notDecided,
+                  workspaceId,
+                  itemId: openItem.itemId,
+                  href: address.hrefOf(openItem),
+                })
+              }
+              onChanged={async () => {
+                await work.refresh();
+                held.takeNewOrder();
+              }}
+            />
+          )
+        }
         bar={
           <WorkBar
             {...filterProps}
@@ -190,23 +301,10 @@ export function WorkClient({
         }
         notice={
           <NoticeLine
-            text={[failure, changesText]
+            text={[newsText, failure, changesText]
               .filter((part) => part !== "")
               .join(" ")}
-            action={
-              failure !== "" ? (
-                <CompactButton
-                  variant="inverse"
-                  onClick={() => void work.refresh()}
-                >
-                  Try again
-                </CompactButton>
-              ) : (
-                <CompactButton variant="inverse" onClick={held.takeNewOrder}>
-                  Show
-                </CompactButton>
-              )
-            }
+            action={renderNoticeAction()}
           />
         }
       >
@@ -234,6 +332,7 @@ export function WorkClient({
               activeId={openId}
               hrefOf={({ kind, itemId }) => address.hrefOf({ kind, itemId })}
               openGroups={openGroups}
+              unknownResults={unknownResults}
               isReading={work.isReading && work.isOfOtherFilters}
               hasMoreOpenItems={page.hasMoreOpenItems}
               onToggleGroup={(group, isOpen) =>

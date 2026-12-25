@@ -14,7 +14,7 @@ import { listItemActions, type ItemAction } from "./item-actions";
 const DEADLINE_MARGIN_MS = 5 * 60_000;
 
 export function isDeadlineOver(
-  { deadlineMs }: ItemContent,
+  { deadlineMs }: Pick<ItemContent, "deadlineMs">,
   nowMs: number,
 ): boolean {
   return deadlineMs !== null && deadlineMs - nowMs < DEADLINE_MARGIN_MS;
@@ -33,7 +33,7 @@ export interface ItemContent {
   readonly deadlineMs: number | null;
 }
 
-function writeText(
+export function writeText(
   label: string,
   text: string | null | undefined,
 ): readonly ItemSection[] {
@@ -42,7 +42,7 @@ function writeText(
     : [{ kind: "text", label, text }];
 }
 
-function writeData(
+export function writeData(
   label: string,
   data: Readonly<Record<string, unknown>> | undefined,
 ): readonly ItemSection[] {
@@ -51,7 +51,7 @@ function writeData(
     : [{ kind: "data", label, data: describeParameters(data) }];
 }
 
-function writeList(
+export function writeList(
   label: string,
   lines: readonly string[],
 ): readonly ItemSection[] {

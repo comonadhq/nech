@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
   field,
+  press,
   test,
   webOrigin,
   type Board,
@@ -39,6 +40,7 @@ async function askFor(
     assigneeParticipantId: to.id,
     title,
     body: `Please do this: ${title}`,
+    requiresReview: true,
   });
   return field(answer.request);
 }
@@ -172,6 +174,189 @@ test("[control:b06-e2e-closed] finished and closed tasks come only when a person
   await expect(page.getByText("Van for Tuesday")).toHaveCount(0);
 });
 
+const pane = (page: Page) => page.locator("[data-slot=side-pane]");
+const paneButton = (page: Page, name: string) =>
+  pane(page).getByRole("button", { name, exact: true });
+const steps = (page: Page) => page.getByTestId("work-steps").locator("li");
+
+test("[control:b06-e2e-accept] a person reads a task, accepts it and sends the result, and the list shows each step at once", async ({
+  page,
+  board,
+}) => {
+  await seedWork(board);
+  await board.alice.login(page);
+  await openWork(page, board);
+  await row(page, "Van for Tuesday").getByTestId("work-row").click();
+  await expect(page).toHaveURL(/requestId=/);
+  await expect(pane(page)).toContainText("Bob Member asked");
+  await expect(pane(page)).toContainText("Please do this: Van for Tuesday");
+  await expect(paneButton(page, "Decline")).toBeEnabled();
+  await press(paneButton(page, "Accept work"));
+  await expect(notice(page)).toHaveText("Accepted. Van for Tuesday");
+  await expect(rows(page, "Needs you")).toHaveCount(0);
+  await expect(rows(page, "In progress")).toHaveCount(3);
+  const result = page.getByLabel("Your result");
+  await expect(result).toBeVisible();
+  await press(paneButton(page, "Send result"));
+  await expect(page.getByTestId("work-readiness")).toHaveText(
+    'Write your text first, then select "Send result".',
+  );
+  await result.fill("The van is here at nine");
+  await press(paneButton(page, "Send result"));
+  await expect(notice(page)).toHaveText("Result sent. Van for Tuesday");
+  await expect(rows(page, "Waits for other people")).toHaveText([
+    "Van for Tuesday, waits for Bob Member",
+  ]);
+  await expect(pane(page)).toContainText("The van is here at nine");
+  await expect(steps(page)).toContainText([
+    "Bob Member asked for this",
+    "You accepted",
+    "You sent a result",
+  ]);
+  await page.goBack();
+  await expect(pane(page)).toHaveCount(0);
+  await expect(
+    row(page, "Van for Tuesday").getByTestId("work-row"),
+  ).toBeFocused();
+});
+
+test("[control:b06-e2e-send-back] a person who asked reads the result, and a send back needs to say what must change", async ({
+  page,
+  board,
+}) => {
+  const { trip } = await seedWork(board);
+  await board.bob.write("requests/respond", {
+    requestId: trip,
+    text: "Hotel Mirador, five rooms",
+  });
+  await board.alice.login(page);
+  await openWork(page, board, `?requestId=${trip}`);
+  await expect(pane(page)).toContainText("You asked");
+  await expect(pane(page)).toContainText("Hotel Mirador, five rooms");
+  await expect(paneButton(page, "Accept result")).toBeVisible();
+  await press(paneButton(page, "Send back"));
+  const change = page.getByLabel("Say what must change");
+  await expect(change).toBeFocused();
+  await expect(paneButton(page, "Accept result")).toHaveCount(0);
+  await press(paneButton(page, "Send back"));
+  await expect(page.getByTestId("work-readiness")).toHaveText(
+    'Write your text first, then select "Send back".',
+  );
+  await change.fill("Say the price too");
+  await paneButton(page, "Go back").click();
+  await expect(paneButton(page, "Accept result")).toBeVisible();
+  await press(paneButton(page, "Send back"));
+  await expect(change).toHaveValue("Say the price too");
+  await press(paneButton(page, "Send back"));
+  await expect(notice(page)).toHaveText("Sent back. Trip to the fair");
+  await expect(pane(page)).toContainText("What must change");
+  await expect(steps(page).last()).toContainText("You sent it back");
+});
+
+test("[control:b06-e2e-take] a person takes a free task, keeps it longer and gives it back", async ({
+  page,
+  board,
+}) => {
+  const { free } = await seedWork(board);
+  await board.alice.login(page);
+  await openWork(page, board, `?requestId=${free}`);
+  await expect(pane(page)).toContainText("Nobody has it yet");
+  await press(paneButton(page, "Take"));
+  await expect(notice(page)).toHaveText(
+    "You have it for one hour. Names for the spring sofa",
+  );
+  await expect(pane(page)).toContainText(/You have it for (59 min|1 h) more/);
+  await expect(page.getByLabel("Your result")).toBeVisible();
+  await press(paneButton(page, "Keep it"));
+  await expect(notice(page)).toHaveText(
+    "You have it for one more hour. Names for the spring sofa",
+  );
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Give it back" }).click();
+  await expect(
+    page.getByLabel("Reason, if you want to give one"),
+  ).toBeVisible();
+  await press(paneButton(page, "Give it back"));
+  await expect(notice(page)).toHaveText(
+    "Given back. Names for the spring sofa",
+  );
+  await expect(pane(page)).toContainText("Nobody has it yet");
+});
+
+test("[control:b06-e2e-lost-answer] after a lost answer the text stays, and a second send stores one result", async ({
+  page,
+  board,
+}) => {
+  const { text } = await seedWork(board);
+  await board.alice.login(page);
+  await openWork(page, board, `?requestId=${text}`);
+  await page.getByLabel("Your result").fill("60 words for the wall");
+  const keys: unknown[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().includes(text))
+      keys.push(request.postDataJSON().idempotencyKey);
+  });
+  await page.route(`**/requests/${text}`, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await route.abort();
+  });
+  await press(paneButton(page, "Send result"));
+  await expect(pane(page)).toContainText("The result is unknown.");
+  await expect(row(page, "Text for our stand")).toContainText(
+    "The result is unknown. Open it, and send again.",
+  );
+  await expect(page.getByLabel("Your result")).toHaveValue(
+    "60 words for the wall",
+  );
+  await page.unroute(`**/requests/${text}`);
+  await press(paneButton(page, "Send again"));
+  await expect(notice(page)).toHaveText("Result sent. Text for our stand");
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).toBe(keys[0]);
+  const [stored] =
+    await board.sql`select count(*)::int as n from public.request_responses where request_id = ${text}`;
+  expect(stored?.n).toBe(1);
+});
+
+test("[control:b06-e2e-double-click] a double click on a row opens it and presses no button, also on a phone", async ({
+  page,
+  board,
+}) => {
+  const { van } = await seedWork(board);
+  await board.alice.login(page);
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    await openWork(page, board);
+    await row(page, "Van for Tuesday").getByTestId("work-row").dblclick();
+    await expect(paneButton(page, "Accept work")).toBeVisible();
+    await page.waitForTimeout(900);
+    const [stored] =
+      await board.sql`select status from public.requests where id = ${van}`;
+    expect(stored?.status).toBe("requested");
+  }
+});
+
+test("[control:b06-e2e-next] in the view of what needs you, the next task opens after an action", async ({
+  page,
+  board,
+}) => {
+  await seedWork(board);
+  await askFor(board, "bob", "Lamp above bench four");
+  await board.alice.login(page);
+  await openWork(page, board);
+  await page.getByRole("button", { name: "2 need you" }).click();
+  await expect(page.getByTestId("work-row")).toHaveCount(2);
+  await row(page, "Lamp above bench four").getByTestId("work-row").click();
+  await press(paneButton(page, "Accept work"));
+  await expect(
+    pane(page).getByRole("heading", { name: "Van for Tuesday" }),
+  ).toBeFocused();
+  await expect(notice(page)).toHaveText("Accepted. Lamp above bench four");
+});
+
 for (const theme of ["light", "dark"] as const)
   for (const width of [1440, 1024, 390])
     test(`[control:b06-e2e-axe] Work has no accessibility finding in the ${theme} theme at ${width} px`, async ({
@@ -197,6 +382,15 @@ for (const theme of ["light", "dark"] as const)
       const viewSwitch = page.getByRole("radiogroup", {
         name: "What the page shows",
       });
+      await row(page, "Van for Tuesday").getByTestId("work-row").click();
+      await expect(paneButton(page, "Accept work")).toBeEnabled();
+      await assertZeroAxeViolations(page, `open task ${theme} ${width}`);
+      if (process.env.WORK_SHOTS !== undefined)
+        await page.screenshot({
+          path: `${process.env.WORK_SHOTS}/open-${theme}-${width}.png`,
+        });
+      await page.keyboard.press("Escape");
+      await expect(pane(page)).toHaveCount(0);
       await expect(viewSwitch.getByRole("radio")).toHaveText(
         width === 390
           ? ["Requests", "Approvals"]

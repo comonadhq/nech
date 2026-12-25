@@ -58,6 +58,7 @@ export function useWorkAddress() {
       void setUrl(write(NO_WORK_FILTERS));
     },
     open: history.open,
+    moveOpenTo: (item: OpenItem) => void setUrl(write({ open: item })),
     goToList: history.goToList,
   };
 }

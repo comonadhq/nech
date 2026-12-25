@@ -1,0 +1,82 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import * as React from "react";
+import {
+  parseGetHandoffResponse,
+  parseGetRequestStatusResponse,
+} from "../../lib/m4-client-model";
+import type { WorkAddress } from "../../lib/work-address";
+import {
+  readHandoffContent,
+  readRequestContent,
+  type NameOf,
+  type WorkContent,
+} from "../../lib/work-content";
+import { parseOpenWorkItemResponse } from "../../lib/work-doors";
+import { AccessLostError, readWorkspace } from "../list-page/read-workspace";
+import { useRefreshAt } from "../list-page/use-slow-refresh";
+import { useOptionalWorkspaceId } from "../providers";
+import { useWorkspaceEvent } from "../workspace-chrome";
+
+const FAILURE = "Unable to read this now.";
+type OpenItem = NonNullable<WorkAddress["open"]>;
+
+export function useWorkItem(
+  workspaceSlug: string,
+  { kind, itemId }: OpenItem,
+  nameOf: NameOf,
+) {
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
+  const { data, error, refetch, dataUpdatedAt } = useQuery({
+    queryKey: ["work-item", workspaceScope, kind, itemId],
+    retry: false,
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      const read = { workspaceSlug, failure: FAILURE, signal };
+      const [opened, detail] = await Promise.all([
+        readWorkspace({
+          ...read,
+          path: `work/${kind}/${itemId}`,
+          parse: parseOpenWorkItemResponse,
+        }),
+        kind === "request"
+          ? readWorkspace({
+              ...read,
+              path: `requests/${itemId}`,
+              parse: parseGetRequestStatusResponse,
+            }).then((request) => ({ kind: "request" as const, request }))
+          : readWorkspace({
+              ...read,
+              path: `handoffs/${itemId}`,
+              parse: parseGetHandoffResponse,
+            }).then((handoff) => ({ kind: "handoff" as const, handoff })),
+      ]);
+      return { opened, detail };
+    },
+  });
+  const refresh = React.useCallback(async () => {
+    await refetch();
+  }, [refetch]);
+  useWorkspaceEvent(["requests", "handoffs"], () => void refresh());
+  const hasAccess = !(error instanceof AccessLostError);
+  const opened = hasAccess ? data?.opened : undefined;
+  const ends = [
+    opened?.item.request?.expiresAt,
+    opened?.item.request?.leaseExpiresAt,
+  ]
+    .flatMap((at) => (at === null || at === undefined ? [] : [Date.parse(at)]))
+    .filter((atMs) => atMs > dataUpdatedAt);
+  useRefreshAt(
+    ends.length === 0 ? null : Math.min(...ends),
+    dataUpdatedAt,
+    React.useCallback(() => void refresh(), [refresh]),
+  );
+  const content: WorkContent | undefined = React.useMemo(() => {
+    if (data === undefined || !hasAccess) return undefined;
+    return data.detail.kind === "request"
+      ? readRequestContent(data.detail.request, nameOf)
+      : readHandoffContent(data.detail.handoff, nameOf);
+  }, [data, hasAccess, nameOf]);
+  return { opened, content, error, hasAccess, refresh };
+}

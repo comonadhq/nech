@@ -63,6 +63,6 @@ export function useHeldWork({
   );
   return {
     ...shown,
-    takeNewOrder: () => changeHeld(() => latest ?? null),
+    takeNewOrder: () => changeHeld(() => null),
   };
 }

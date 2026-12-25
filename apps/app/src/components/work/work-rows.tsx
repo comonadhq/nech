@@ -44,6 +44,8 @@ export const WORK_COLUMNS = [
   { id: "action", label: "", width: "7rem", from: "wide" },
 ] as const satisfies readonly ListColumn[];
 
+const UNKNOWN_RESULT = "The result is unknown. Open it, and send again.";
+
 const HINT_ICONS = {
   ends: Clock,
   passed_on: Redo2,
@@ -113,16 +115,19 @@ function WorkListRow({
   reader,
   href,
   isCurrent,
+  hasUnknownResult,
   onOpen,
 }: {
   readonly row: WorkRowDto;
   readonly reader: WorkRowReader;
   readonly href: string;
   readonly isCurrent: boolean;
-  readonly onOpen: () => void;
+  readonly hasUnknownResult: boolean;
+  readonly onOpen: (event: { readonly detail: number }) => void;
 }): React.JSX.Element {
   const view = describeWorkRow(row, reader);
-  const { starter, holder, hint, quietText, isForViewer } = view;
+  const { starter, holder, hint, isForViewer } = view;
+  const quietText = hasUnknownResult ? UNKNOWN_RESULT : view.quietText;
   const isDone = row.group === "finished" || row.group === "closed";
   const needMark = isForViewer ? (
     <StateMark state="need" className="h-3 w-3" />
@@ -139,7 +144,7 @@ function WorkListRow({
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey) return;
             event.preventDefault();
-            onOpen();
+            onOpen(event);
           }}
         />
       }
@@ -149,7 +154,7 @@ function WorkListRow({
       quietText={quietText}
       aside={hint === null ? undefined : <Hint hint={hint} />}
       narrowNote={
-        isForViewer && quietText !== null ? (
+        (isForViewer || hasUnknownResult) && quietText !== null ? (
           <>
             <span className="min-w-0 flex-1 truncate [unicode-bidi:plaintext]">
               {quietText}
@@ -222,6 +227,7 @@ export function WorkRows({
   openGroups,
   isReading,
   hasMoreOpenItems,
+  unknownResults,
   onToggleGroup,
   onShowMore,
   onOpen,
@@ -233,9 +239,13 @@ export function WorkRows({
   readonly openGroups: ReadonlySet<WorkGroupId>;
   readonly isReading: boolean;
   readonly hasMoreOpenItems: boolean;
+  readonly unknownResults: ReadonlySet<string>;
   readonly onToggleGroup: (group: WorkGroupId, isOpen: boolean) => void;
   readonly onShowMore: (group: WorkGroupDto) => void;
-  readonly onOpen: (row: WorkRowDto) => void;
+  readonly onOpen: (
+    row: WorkRowDto,
+    event: { readonly detail: number },
+  ) => void;
 }): React.JSX.Element {
   return (
     <>
@@ -293,7 +303,8 @@ export function WorkRows({
                     reader={reader}
                     href={hrefOf(row)}
                     isCurrent={row.itemId === activeId}
-                    onOpen={() => onOpen(row)}
+                    hasUnknownResult={unknownResults.has(row.itemId)}
+                    onOpen={(event) => onOpen(row, event)}
                   />
                 ))
               : null}

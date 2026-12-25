@@ -47,7 +47,7 @@ import {
 } from "../list-page/detail-states";
 import { AccessLostError, readWorkspace } from "../list-page/read-workspace";
 
-interface UnsentAction {
+export interface UnsentAction {
   readonly action: ItemAction;
   readonly body: Readonly<Record<string, string | number>>;
   readonly key: string;
