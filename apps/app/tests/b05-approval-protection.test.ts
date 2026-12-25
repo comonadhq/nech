@@ -243,15 +243,34 @@ describe("the place of the buttons", () => {
 
 describe("a person who types", () => {
   test("[control:b05-typing-is-no-shortcut] a letter that is no shortcut turns the shortcuts off for a time", () => {
-    expect(["w", "é", "7", "?", "N"].map(isOtherLetter)).toEqual(
+    const press = (key: string, code = "") => isOtherLetter({ key, code });
+    expect(["w", "é", "7", "?", "N"].map((key) => press(key))).toEqual(
       Array.from({ length: 5 }, () => true),
     );
     expect(
-      ["a", "D", "j", "K", " ", "Enter", "Tab"].map(isOtherLetter),
+      ["a", "D", "j", "K", " ", "Enter", "Tab"].map((key) => press(key)),
     ).toEqual(Array.from({ length: 7 }, () => false));
     expect(isStillTyping(null, 5_000)).toBe(false);
     expect(isStillTyping(5_000, 6_499)).toBe(true);
     expect(isStillTyping(5_000, 6_500)).toBe(false);
+  });
+
+  test("[control:b05-keys-in-each-alphabet] on a keyboard with a different alphabet, the place of the key decides", () => {
+    const shortcuts = [
+      ["ф", "KeyA"],
+      ["В", "KeyD"],
+      ["ξ", "KeyJ"],
+      ["ל", "KeyK"],
+    ] as const;
+    const others = [
+      ["ц", "KeyW"],
+      ["q", "KeyA"],
+      ["é", "Digit2"],
+    ] as const;
+    const isOther = ([key, code]: readonly [string, string]) =>
+      isOtherLetter({ key, code });
+    expect(shortcuts.map(isOther)).toEqual([false, false, false, false]);
+    expect(others.map(isOther)).toEqual([true, true, true]);
   });
 });
 

@@ -30,7 +30,7 @@ export function useMayUseKeys(): () => boolean {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === " " && findShortcutButton() !== null)
         event.preventDefault();
-      if (event.type !== "keydown" || !isOtherLetter(event.key)) return;
+      if (event.type !== "keydown" || !isOtherLetter(event)) return;
       otherLetterAt.current = performance.now();
       findShortcutButton()?.blur();
     };

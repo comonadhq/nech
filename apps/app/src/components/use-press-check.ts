@@ -104,7 +104,7 @@ export function usePressCheck(isActive: boolean): PressCheck {
       const isTyped = isInField(event.target);
       if (!isTyped && SCROLL_KEYS.has(event.key)) noteScroll();
       if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (isTyped ? !isLetter(event.key) : !isOtherLetter(event.key)) return;
+      if (isTyped ? !isLetter(event.key) : !isOtherLetter(event)) return;
       letterAt.current = performance.now();
       const { activeElement } = document;
       if (
