@@ -135,7 +135,7 @@ test("[control:files-picture-door] a member gets a small picture with no place, 
     }
   }));
 
-test("[control:files-picture-door] a revoked picture, a text, a guest outside the window and a wrong address show nothing", () =>
+test("[control:files-picture-refusal] a revoked picture, a text, a guest outside the window and a wrong address show nothing", () =>
   fixture(async (f) => {
     const api = complianceApi(f);
     try {
@@ -361,7 +361,7 @@ test("[control:files-ai-refusal] an AI reads in plain words why it cannot see a 
     }
   }));
 
-test("[control:files-picture-door] a picture and the view of an AI may wait one minute, and no other read of a file may", () => {
+test("[control:files-picture-wait] a picture and the view of an AI may wait one minute, and no other read of a file may", () => {
   const waits: number[] = [];
   const handle = createBunApiFetchHandler(new Hono());
   const target = {

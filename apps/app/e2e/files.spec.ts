@@ -300,7 +300,7 @@ test.describe("Pictures inside a message", () => {
     await closeContext(desktop);
   });
 
-  test("[control:files-chat-picture] a picture that does not load keeps its place, and one that goes away says so", async ({
+  test("[control:files-picture-failure] a picture that does not load keeps its place, and one that goes away says so", async ({
     browser,
   }) => {
     const messageId = await send("The sign from the street", [

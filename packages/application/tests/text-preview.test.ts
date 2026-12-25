@@ -8,7 +8,7 @@ import { Effect } from "effect";
 import type { ArtefactObjectStoreService } from "../src/artefacts";
 import { createTextPreviews } from "../src/text-preview";
 
-test("[control:files-ai-limit] sixty calls for a large text hold two copies of it at most", async () => {
+test("[control:files-ai-texts] sixty calls for a large text hold two copies of it at most", async () => {
   const bytes = new TextEncoder().encode("chair;240\n".repeat(20_000));
   const refuse = () => Effect.die("no other call is expected");
   let held = 0;
