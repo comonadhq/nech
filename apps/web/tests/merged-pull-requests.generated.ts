@@ -254,5 +254,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 129,
     "merged": "2026-12-25",
     "title": "docs(agents): any agent finds the rules for the app, the texts, the public pages and the backend"
+  },
+  {
+    "number": 131,
+    "merged": "2026-12-25",
+    "title": "feat(api): each MCP tool says if it reads, adds, changes or opens"
   }
 ];

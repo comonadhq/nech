@@ -255,6 +255,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/known-parameter-types.json",
       ".astack/archive/lists-beside-frame.json",
       ".astack/archive/repository-skills.json",
+      ".astack/archive/mcp-tool-hints.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }

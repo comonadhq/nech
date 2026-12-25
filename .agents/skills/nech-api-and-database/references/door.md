@@ -29,6 +29,22 @@
 
 A door that returns a secret has `secretResponse: true`. This flag does not hide the tool. Only the access `human` or `workspace-admin` keeps a secret away from an AI. `tests/secret-tools.test.ts` has the few tools that give one, and a new one is a decision of a person.
 
+## Say what a tool does
+
+Each door with an MCP tool has a `title` in its `mcp` metadata. A client shows it to a person before a call.
+A door that is not a `GET` also has `writes`. The compiler refuses a door without it, and a `GET` that has it. `ADR 0059` has the reasons.
+
+| `writes`  | The tool                                                                                     |
+| --------- | -------------------------------------------------------------------------------------------- |
+| `adds`    | Adds a record or a next step, and nothing of before is lost                                  |
+| `changes` | Replaces, ends or decides something, or gives or takes access. Take it when you are not sure |
+| `opens`   | Makes a link or an address for somebody outside Nech                                         |
+
+A tool that can do two things has the stronger effect. Then change `apps/api/tests/mcp-tool-hints.test.ts`:
+
+- For `adds` or `opens`, add the name to the reviewed list.
+- For a `GET`, add a call to the read test. It compares all tables of a Workspace before and after.
+
 ## Traps
 
 - **A missing `.meta` gives no error.** The procedure then works over tRPC only, and nothing examines the access of the caller. Make sure that the number of doors went up by one.
