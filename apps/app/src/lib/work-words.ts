@@ -1,5 +1,6 @@
 import type { ReadWorkResponseDto } from "@nech/contracts";
 
+export type WorkPageDto = ReadWorkResponseDto;
 export type WorkGroupDto = ReadWorkResponseDto["groups"][number];
 export type WorkGroupId = WorkGroupDto["group"];
 export type WorkRowDto = WorkGroupDto["rows"][number];
@@ -26,8 +27,8 @@ export const WORK_KIND_WORDS = {
 } as const satisfies Readonly<Record<WorkRowDto["kind"], string>>;
 
 export const ROW_BUTTON_WORDS = {
-  claim: "Take",
-  accept: "Accept",
+  claim: null,
+  accept: "Decide",
   provide_input: "Answer",
   provide_clarification: "Answer",
   respond: "Write result",
@@ -42,7 +43,7 @@ export const ROW_BUTTON_WORDS = {
   renew_lease: "Keep it",
   release: "Give it back",
   admin_cancel: "End it",
-} as const satisfies Readonly<Record<WorkActionId, string>>;
+} as const satisfies Readonly<Record<WorkActionId, string | null>>;
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;

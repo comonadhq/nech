@@ -86,6 +86,34 @@ const read = (item: WorkRowDto) =>
   });
 
 describe("a row of Work", () => {
+  test("[control:b06-row-button] a button of a row says what opens, and never an action that a press does not do", () => {
+    const button = (nextAction: WorkRowDto["nextAction"]) =>
+      read(row({ nextAction })).button;
+    expect(
+      (
+        [
+          "accept",
+          "provide_input",
+          "provide_clarification",
+          "respond",
+          "return_result",
+          "complete",
+          "claim",
+          null,
+        ] as const
+      ).map(button),
+    ).toEqual([
+      "Decide",
+      "Answer",
+      "Answer",
+      "Write result",
+      "Write result",
+      "Check",
+      null,
+      null,
+    ]);
+  });
+
   test("[control:b06-row-names] the own AI has one name, and the AI of a different person keeps the name of its person", () => {
     const own = read(row());
     expect([own.starter, own.holder]).toEqual([
