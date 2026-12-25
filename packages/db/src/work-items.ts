@@ -700,7 +700,7 @@ export async function readWorkItemInTx(
             }
           : { _tag: "HandoffUnavailable", reason: "handoff is unavailable" },
     };
-  const places = await loadHomePlacesInTx(tx, principal);
+  const places = await loadHomePlacesInTx(tx, principal, row.conversationId);
   if (!places.ok) return places;
   const placed = await placeRowsInTx(
     tx,

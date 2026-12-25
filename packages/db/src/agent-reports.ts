@@ -167,6 +167,7 @@ const storedMessageColumns = sql.raw(`
 async function loadReadableConversationsInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
+  onlyId: ConversationId | undefined,
 ): Promise<
   StorageResult<ReadonlyMap<ConversationId, AgentReportConversationRecord>>
 > {
@@ -198,6 +199,9 @@ async function loadReadableConversationsInTx(
         eq(conversationMembers.workspaceId, principal.workspaceId),
         eq(conversationMembers.participantId, principal.participantId),
         isNull(conversationMembers.revokedAt),
+        onlyId === undefined
+          ? undefined
+          : eq(conversationMembers.conversationId, onlyId),
       ),
     );
   const byId = new Map<ConversationId, AgentReportConversationRecord>();
@@ -602,8 +606,13 @@ export interface HomePlaces {
 export async function loadHomePlacesInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
+  onlyConversationId?: ConversationId,
 ): Promise<StorageResult<HomePlaces>> {
-  const conversations = await loadReadableConversationsInTx(tx, principal);
+  const conversations = await loadReadableConversationsInTx(
+    tx,
+    principal,
+    onlyConversationId,
+  );
   if (!conversations.ok) return conversations;
   const ais = await loadAisInTx(tx, principal);
   if (!ais.ok) return ais;

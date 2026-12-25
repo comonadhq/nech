@@ -39,7 +39,8 @@ The API goes live before the page. So the page treats `line`, `openCounts` and `
 
 ## Known limits of the server part
 
-- **Many chats:** the access rule of `conversation_members` takes approximately 1.4 ms for each row. With 1,000 open items in 200 chats, the list took 0.6 seconds and more on a busy machine. In 20 chats it took 0.22 seconds. A rule that asks one time for each statement, as in ADR 0056, can repair this. It needs its own change.
+- **Many chats:** the list and Home read all chats of a person with `loadReadableConversationsInTx`. When the database has no statistics for a new workspace, this read compares each chat with each other one. It took 4.5 seconds for 80 chats, and 0.12 seconds with statistics. The limit is 5 seconds. An open item reads only its own chat, in 2 milliseconds.
+- **The membership of the sides:** the access rule of `conversation_members` takes approximately 1.4 milliseconds for each row. Rules that ask one time for each statement, as in ADR 0056, can repair both points. They need their own change.
 - **Many rows:** a call can ask for 1,000 rows in each group. By calculation this takes approximately 2.4 seconds. The page asks for 50 rows and adds more only after a press.
 - **No limit of calls:** a signed-in person has no budget for reads, as at each other door for people. So a live page must wait between two reads, as D6 of the plan says.
 - **Not proven yet:** no browser test and no person used the three doors. The first page finds what the data does not have.
