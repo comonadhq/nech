@@ -1666,6 +1666,52 @@ begin
 end;
 $$;
 
+create or replace function private.end_pending_answers_of_agent()
+returns trigger
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_claim text := pg_catalog.current_setting('nech.workspace_id', true);
+  v_question_id uuid;
+begin
+  if old.owner_participant_id is null or new.owner_participant_id is not distinct from old.owner_participant_id then
+    return null;
+  end if;
+  perform pg_catalog.set_config('nech.workspace_id', new.workspace_id::text, true);
+  for v_question_id in
+    select kr.id
+      from public.knowledge_requests kr
+     where kr.workspace_id = new.workspace_id
+       and kr.id in (
+         select pa.knowledge_request_id
+           from private.pending_answers pa
+          where pa.workspace_id = new.workspace_id
+            and pa.agent_participant_id = new.id
+            and pa.status = 'waiting'
+       )
+     order by kr.id
+     for no key update
+  loop
+    update private.pending_answers pa
+       set status = 'ended',
+           answer = null, note = null, sources = '[]'::jsonb, uncertainties = '{}'::text[],
+           decided_at = pg_catalog.clock_timestamp()
+     where pa.workspace_id = new.workspace_id
+       and pa.knowledge_request_id = v_question_id
+       and pa.status = 'waiting';
+    update public.knowledge_requests kr
+       set waiting_for_person_since = null, updated_at = pg_catalog.clock_timestamp()
+     where kr.workspace_id = new.workspace_id
+       and kr.id = v_question_id;
+  end loop;
+  perform pg_catalog.set_config('nech.workspace_id', coalesce(v_workspace_claim, ''), true);
+  return null;
+end;
+$$;
+
 create or replace function private.notify_answer_waits()
 returns trigger
 language plpgsql
@@ -1947,6 +1993,7 @@ alter function private.list_pending_answers_in_tx(integer) owner to nech_knowled
 alter function private.list_answer_permissions_in_tx(uuid) owner to nech_knowledge_writer;
 alter function private.end_answer_permission_in_tx(uuid) owner to nech_knowledge_writer;
 alter function private.end_pending_answer_with_question() owner to nech_knowledge_writer;
+alter function private.end_pending_answers_of_agent() owner to nech_knowledge_writer;
 alter function private.refuse_message_in_place_of_answer() owner to nech_knowledge_writer;
 alter function private.describe_artefact_versions(uuid[]) owner to nech_artefact_writer;
 alter function private.record_pending_answer_audit() owner to nech_audit_writer;
@@ -1968,6 +2015,7 @@ revoke all on function
   private.list_answer_permissions_in_tx(uuid),
   private.end_answer_permission_in_tx(uuid),
   private.end_pending_answer_with_question(),
+  private.end_pending_answers_of_agent(),
   private.notify_answer_waits(),
   private.refuse_message_in_place_of_answer(),
   private.describe_artefact_versions(uuid[]),
@@ -1987,6 +2035,11 @@ drop trigger if exists knowledge_requests_end_pending_answer on public.knowledge
 create trigger knowledge_requests_end_pending_answer
   after update of status, question on public.knowledge_requests
   for each row execute function private.end_pending_answer_with_question();
+
+drop trigger if exists participants_end_pending_answers on public.participants;
+create trigger participants_end_pending_answers
+  after update of owner_participant_id on public.participants
+  for each row execute function private.end_pending_answers_of_agent();
 
 drop trigger if exists knowledge_requests_notify_answer_waits on public.knowledge_requests;
 create trigger knowledge_requests_notify_answer_waits

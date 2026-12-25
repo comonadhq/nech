@@ -44,6 +44,9 @@ The answer of a person, and the answer of an External Contact, never wait.
 The functions that list and decide serve only the person who may act as the AI (`ADR 0044 D1`).
 For an agent, this is the Agent Owner. For a service, it is an owner or admin of the Workspace.
 An admin cannot read or decide the Pending Answer of an AI that belongs to a different person.
+The text waits for one person, and nobody inherits it.
+When the AI gets a different Agent Owner, a trigger on `participants` removes the text. The question stays open, so the AI can answer again.
+An AI with no Agent Owner is the exception: its first Agent Owner sees the text, because it waited for nobody before.
 
 The Knowledge Request keeps the state `open` and gets the time when the wait started.
 Its record then has `waitsForPerson`. The field is absent in each other case, because an older web app refuses a new state or field.

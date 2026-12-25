@@ -3,9 +3,9 @@ EXTENDS Naturals, FiniteSets
 
 CONSTANTS Guests
 
-VARIABLES asker, readers, owner, permitted, answer, seen, sent, sentTo, sentFor, decidedBy
+VARIABLES asker, readers, owner, permitted, answer, waitsFor, seen, sent, sentTo, sentFor, decidedBy
 
-vars == <<asker, readers, owner, permitted, answer, seen, sent, sentTo, sentFor, decidedBy>>
+vars == <<asker, readers, owner, permitted, answer, waitsFor, seen, sent, sentTo, sentFor, decidedBy>>
 
 People == {"ada", "bob"}
 
@@ -21,6 +21,7 @@ Init ==
   /\ owner = "ada"
   /\ permitted = {}
   /\ answer = "none"
+  /\ waitsFor = "nobody"
   /\ seen = [person \in People |-> {}]
   /\ sent = 0
   /\ sentTo = {}
@@ -30,6 +31,7 @@ Init ==
 Answer ==
   /\ answer = "none"
   /\ answer' = IF Waits THEN "waiting" ELSE "out"
+  /\ waitsFor' = IF Waits THEN owner ELSE "nobody"
   /\ sent' = IF Waits THEN sent ELSE sent + 1
   /\ sentTo' = IF Waits THEN sentTo ELSE Audience
   /\ sentFor' = IF Waits THEN sentFor ELSE owner
@@ -39,23 +41,26 @@ Look(person) ==
   /\ answer = "waiting"
   /\ person = owner
   /\ seen' = [seen EXCEPT ![person] = Audience]
-  /\ UNCHANGED <<asker, readers, owner, permitted, answer, sent, sentTo, sentFor, decidedBy>>
+  /\ UNCHANGED <<asker, readers, owner, permitted, answer, waitsFor, sent, sentTo, sentFor, decidedBy>>
 
 Join(guest) ==
   /\ guest \notin readers
   /\ readers' = readers \cup {guest}
-  /\ UNCHANGED <<asker, owner, permitted, answer, seen, sent, sentTo, sentFor, decidedBy>>
+  /\ UNCHANGED <<asker, owner, permitted, answer, waitsFor, seen, sent, sentTo, sentFor, decidedBy>>
 
 GiveAway ==
   /\ owner = "ada"
   /\ owner' = "bob"
-  /\ UNCHANGED <<asker, readers, permitted, answer, seen, sent, sentTo, sentFor, decidedBy>>
+  /\ answer' = IF answer = "waiting" THEN "none" ELSE answer
+  /\ waitsFor' = "nobody"
+  /\ UNCHANGED <<asker, readers, permitted, seen, sent, sentTo, sentFor, decidedBy>>
 
 Send(person, always) ==
   /\ answer = "waiting"
   /\ person = owner
   /\ seen[person] = Audience
   /\ answer' = "out"
+  /\ waitsFor' = "nobody"
   /\ sent' = sent + 1
   /\ sentTo' = Audience
   /\ sentFor' = owner
@@ -69,6 +74,7 @@ Refuse(person) ==
   /\ answer = "waiting"
   /\ person = owner
   /\ answer' = "refused"
+  /\ waitsFor' = "nobody"
   /\ sentFor' = owner
   /\ decidedBy' = person
   /\ UNCHANGED <<asker, readers, owner, permitted, seen, sent, sentTo>>
@@ -81,12 +87,12 @@ AskAgain ==
   /\ sentTo' = {}
   /\ sentFor' = "none"
   /\ decidedBy' = "none"
-  /\ UNCHANGED <<asker, readers, owner, permitted>>
+  /\ UNCHANGED <<asker, readers, owner, permitted, waitsFor>>
 
 EndPermission ==
   /\ answer = "none"
   /\ permitted' = {}
-  /\ UNCHANGED <<asker, readers, owner, answer, seen, sent, sentTo, sentFor, decidedBy>>
+  /\ UNCHANGED <<asker, readers, owner, answer, waitsFor, seen, sent, sentTo, sentFor, decidedBy>>
 
 Next ==
   \/ Answer
@@ -106,12 +112,15 @@ TypeOK ==
   /\ answer \in {"none", "waiting", "out", "refused"}
   /\ sentTo \subseteq (Guests \cup {"member"})
   /\ decidedBy \in People \cup {"none"}
+  /\ waitsFor \in People \cup {"nobody"}
 
 NoTextBeforeAYes ==
   (sent > 0 /\ decidedBy = "none") =>
     \A reader \in sentTo : <<sentFor, reader>> \in permitted
 
 OnlyThePersonDecides == decidedBy # "none" => decidedBy = sentFor
+
+NobodyInheritsAText == answer = "waiting" => waitsFor = owner
 
 AYesCoversWhatThePersonSaw ==
   (sent > 0 /\ decidedBy # "none") => sentTo = seen[decidedBy]

@@ -14,6 +14,7 @@ import {
   type ParticipantPrincipal,
 } from "@nech/auth";
 import {
+  adminUpdateParticipantProfile,
   answerKnowledgeRequest,
   appendMessage,
   askKnowledge,
@@ -74,10 +75,14 @@ async function circle(f: Fixture) {
     kind: "agent" | "service" = "agent",
   ) {
     const id = must(parseParticipantId(randomUUID()));
-    const connection = randomUUID();
-    const token = generateParticipantToken();
     await f.admin`insert into public.participants (id, workspace_id, kind, role, display_name, owner_participant_id) values (${id}, ${f.ws}, ${kind}, 'member', 'Claude', null)`;
     await f.admin`update public.participants set owner_participant_id = ${owner?.id ?? null} where id = ${id}`;
+    return await connect(id);
+  }
+
+  async function connect(id: ParticipantId) {
+    const connection = randomUUID();
+    const token = generateParticipantToken();
     await f.admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values (${connection}, ${f.ws}, ${id}, 'mcp', 'claude')`;
     await f.admin`insert into private.credentials (workspace_id, participant_id, connection_id, principal_kind, token_prefix, token_hash, scopes) values (${f.ws}, ${id}, ${connection}, 'machine', 'nech_pat_', ${token.tokenHash}, ${["messages:read", "messages:send", "knowledge:read", "knowledge:write"]})`;
     const principal = must(
@@ -108,7 +113,7 @@ async function circle(f: Fixture) {
     } satisfies Somebody;
   }
 
-  return { alice, person, ai, chat, join, guest };
+  return { alice, person, ai, connect, chat, join, guest };
 }
 
 async function ask(
@@ -197,6 +202,40 @@ const decide = (
       ...input,
     }),
   );
+
+const giveTo = (
+  f: Fixture,
+  by: Somebody,
+  agent: Somebody,
+  owner: Somebody | null,
+) =>
+  adminUpdateParticipantProfile(f.db, by.principal, {
+    participantId: agent.id,
+    setHandle: false,
+    handle: null,
+    setDescription: false,
+    description: null,
+    setCapabilities: false,
+    capabilities: null,
+    setKnowledgeDomains: false,
+    knowledgeDomains: null,
+    expectedRevision: null,
+    setOwnerParticipantId: true,
+    ownerParticipantId: owner?.id ?? null,
+  });
+
+async function placeOf(f: Fixture, id: KnowledgeRequestId) {
+  const [question] = await f.admin<
+    { readonly status: string; readonly since: Date | null }[]
+  >`
+    select status, waiting_for_person_since as since from public.knowledge_requests where id = ${id}`;
+  if (question === undefined) throw new Error("no question");
+  const answers = await f.admin<
+    { readonly status: string; readonly answer: string | null }[]
+  >`
+    select status, answer from private.pending_answers where knowledge_request_id = ${id} order by created_at`;
+  return { ...question, answers: [...answers] };
+}
 
 const tagOf = (
   result:
@@ -877,4 +916,38 @@ test("[control:pending-answer-wider] a wider permission counts also when a small
     }
     const elsewhere = await ask(f, bob, claude, other);
     expect(await answer(f, claude, elsewhere.id)).toBe("Answered");
+  }));
+
+test("[control:pending-answer-new-owner] nobody inherits a waiting text, and the AI can answer again under its new person", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, connect, chat } = await circle(f);
+    const ada = await person("admin");
+    const bob = await person();
+    const carol = await person();
+    const claude = await ai(carol);
+    const room = await chat(alice, ada, bob, carol, claude);
+    const question = await ask(f, bob, claude, room);
+    await answer(f, claude, question.id);
+    must(await giveTo(f, ada, claude, ada));
+    expect(await waiting(f, ada)).toEqual([]);
+    expect(await waiting(f, carol)).toEqual([]);
+    expect(await placeOf(f, question.id)).toEqual({
+      status: "open",
+      since: null,
+      answers: [{ status: "ended", answer: null }],
+    });
+    const again = await connect(claude.id);
+    expect(await answer(f, again, question.id)).toBe("WaitsForPerson");
+    expect((await onlyWaiting(f, ada)).answer).toBe(SECRET);
+
+    const nobodys = await ai(null);
+    const other = await chat(alice, ada, bob, carol, nobodys);
+    await answer(f, nobodys, (await ask(f, bob, nobodys, other)).id);
+    must(await giveTo(f, ada, nobodys, carol));
+    expect((await onlyWaiting(f, carol)).answer).toBe(SECRET);
+    must(await giveTo(f, ada, nobodys, null));
+    must(await giveTo(f, ada, nobodys, ada));
+    expect(
+      (await waiting(f, ada)).map((item) => item.agentParticipantId),
+    ).toEqual([claude.id]);
   }));
