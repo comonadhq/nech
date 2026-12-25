@@ -5,6 +5,17 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "everything-that-waits-for-you",
+        label: "New",
+        title: "Decide everything that waits for you on Home",
+        text: "Needs you now also has the approvals, requests, handoffs and questions that wait for you, and the menu shows how many. You decide each one there, and then the next one opens.",
+        points: [
+          "An approval shows all that it permits before its buttons, with each parameter in full.",
+          "When you ask a question about an approval, it comes back to you with the answer.",
+        ],
+        pullRequest: 130,
+      },
+      {
         id: "why-a-guest-chat-is-closed",
         label: "Better",
         title: "A guest reads why a chat is closed and who can help",

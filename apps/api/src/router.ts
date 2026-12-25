@@ -1053,7 +1053,7 @@ export function createAppRouter() {
           access: "human",
           rest: { method: "GET", path: "/v1/reports", status: 200 },
           description:
-            "List the tasks that AI Participants report in the Conversations of the signed-in person, one row for each Thread, with the count of each group",
+            "List the tasks that AI Participants report in the Conversations of the signed-in person, one row for each Thread, with the count of each group. With includeWaiting, also list the Approvals, Requests, Handoffs and Knowledge Requests that wait for this person",
           contract: {
             inputJsonSchema: listAgentReportsContract.inputJsonSchema,
             outputJsonSchema: listAgentReportsContract.outputJsonSchema,
@@ -1984,7 +1984,7 @@ export function createAppRouter() {
             title: "Ask a person for an Approval",
             writes: "adds",
             description:
-              "Request human approval for an action and its exact parameters",
+              "Request human approval for an action and its exact parameters. People read each parameter, so never put a secret there. When the approver asks a question, answer in the thread of that message",
           },
           rest: { method: "POST", path: "/v1/approvals", status: 201 },
           contract: {

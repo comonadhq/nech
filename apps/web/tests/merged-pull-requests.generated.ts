@@ -259,5 +259,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 131,
     "merged": "2026-12-25",
     "title": "feat(api): each MCP tool says if it reads, adds, changes or opens"
+  },
+  {
+    "number": 133,
+    "merged": "2026-12-25",
+    "title": "fix(app): a guest reads in plain words why a chat is closed and what to do next"
   }
 ];
