@@ -1,7 +1,7 @@
 {
   "version": 1,
   "change": "app-redesign-b06",
-  "base": "f91129a2b42867dda266da246cee6f7be180d334",
+  "base": "def54ab86983c98e02af2002997931d471def39d",
   "scope": [
     {
       "path": ".astack/app-redesign-b06-links.json",
@@ -60,11 +60,19 @@
       "obligation": "WORK-ACCESS-01"
     },
     {
+      "path": "apps/web/e2e/page-frame.spec.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
       "path": "apps/web/src/content/page-dates.generated.ts",
       "obligation": "WORK-LIST-01"
     },
     {
       "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
       "obligation": "WORK-LIST-01"
     },
     {
@@ -252,11 +260,27 @@
       "obligation": "WORK-LIST-01"
     },
     {
-      "path": "packages/supabase/supabase/migrations/20270112000100_work_read_rules.sql",
+      "path": "packages/supabase/supabase/migrations/20270112000100_work_read_rule_requests.sql",
       "obligation": "WORK-RULES-01"
     },
     {
-      "path": "packages/supabase/supabase/schemas/99z_work_read_rules.sql",
+      "path": "packages/supabase/supabase/migrations/20270112000200_work_read_rule_request_transitions.sql",
+      "obligation": "WORK-RULES-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270112000300_work_read_rule_handoffs.sql",
+      "obligation": "WORK-RULES-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99z1_work_read_rule_requests.sql",
+      "obligation": "WORK-RULES-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99z2_work_read_rule_request_transitions.sql",
+      "obligation": "WORK-RULES-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99z3_work_read_rule_handoffs.sql",
       "obligation": "WORK-RULES-01"
     },
     {
