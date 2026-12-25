@@ -55,6 +55,7 @@ law  L3 CRR1 an empty or broken setting never opens a row   check: prop conversa
 law  L4 CRR1 an access that ends stops the next statement   check: prop conversation-read-end
 law  L5 CRR2 each kind of caller reads the rows that the test names   check: prop conversation-read-same
 law  L6 CRR3 a read of two chats asks one time for the list and never for a manager   check: prop conversation-read-once
+law  L7 CRR3 the read of Home asks three times in a new Workspace with no statistics   check: prop conversation-read-new-workspace
 rung R4
 ```
 
@@ -69,6 +70,7 @@ Exit.
 - `[criterion:CHATS-END-01]` Given an open transaction, when a different session ends an access, then the next statement does not read its rows.
 - `[criterion:CHATS-NULL-01]` Given a caller, when one `nech.*` setting is empty or broken, then the caller reads no new row.
 - `[criterion:CHATS-ONCE-01]` Given a read of two chats, when it runs, then it asks one time for the list and never for a manager.
+- `[criterion:CHATS-NEW-01]` Given 60 chats in a new Workspace with no statistics, when Home reads them, then it asks one time for each table.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 Baseline. The statements of a frame take 84 ms with 12 Channels and 121 ms with 40.
 

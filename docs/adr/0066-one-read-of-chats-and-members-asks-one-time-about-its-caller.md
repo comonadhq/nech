@@ -14,6 +14,9 @@ The read rules of `conversations`, `channels` and `conversation_members` asked `
 `conversation_members` had a second rule, for the own row and for managers. PostgreSQL asked this rule first, so each row also asked `private.can_manage_channel`.
 `ADR 0053 D3` left these rules as they were, because no page had this problem then.
 
+A new Workspace has no statistics in PostgreSQL. The read of Home then compares each chat of the person with each other one, and the old rules asked again for each comparison.
+With 80 chats this read took 4.7 seconds. With 300 chats it was not complete after 45, and the limit of a statement is 5. So a new Workspace that gets many chats fast could lose its Home.
+
 ## Decisions
 
 ### D1. The three read rules compare each row with the list of ADR 0053
@@ -68,6 +71,8 @@ None. `docs/plans/conversation-read-rules.md` holds the executable domain block,
 - 14,080 writes of 20 callers had the same result with both rules. An independent reader compared 9,031 random writes and 1,941 random reads, and found only the two differences of D3.
 - On one development machine, a frame with 12 Channels goes from 108 to 67 milliseconds. With 40 Channels it goes from 138 to 71.
 - A small read now also loads the list. The new index on the Workspace and the participant keeps this cheap (D5).
+- In a new Workspace with no statistics, the read of Home asks 3 times and not 3,810 times for 60 chats. It takes 9 milliseconds with 80 chats, 0.2 seconds with 300 and 0.7 with 1,000. PostgreSQL still compares each chat with each other one, and each comparison is cheap now. A test counts the questions.
+- The list of Work with 1,000 open items in 200 chats goes from 1.5 to 0.12 seconds.
 - With 200,000 memberships, a read of one chat goes from 1 to 3 milliseconds. A read of all chats of a person goes from 287 to 5.
 - Each row of a member outside the list still asks one time about a manager, for each kind of caller. The list of open work has one such statement. The number is never higher than before.
 - When the live number shows that the managers cost too much, one more step is possible. A manager outside the list is always an owner or an admin of the Workspace, and the Channel is public. The rule can then ask `private.is_workspace_admin()` one time for each statement, with no new function. This change does not do it, because the frame has no such row.

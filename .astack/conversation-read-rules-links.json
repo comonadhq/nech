@@ -23,6 +23,10 @@
     {
       "criterion": "CHATS-ONCE-01",
       "controls": ["conversation-read-once", "conversation-read-policy"]
+    },
+    {
+      "criterion": "CHATS-NEW-01",
+      "controls": ["conversation-read-new-workspace"]
     }
   ],
   "exemptions": []

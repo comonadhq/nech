@@ -195,6 +195,36 @@ async function readWithBothRules(
   };
 }
 
+async function countQuestions(
+  tx: TransactionSql,
+  caller: Caller,
+  read: () => PromiseLike<{ readonly length: number }>,
+) {
+  const count = async () =>
+    new Map(
+      (
+        await tx<{ name: string; calls: number }[]>`
+          select funcname as name, calls::int from pg_stat_xact_user_functions
+          where funcname in ('is_conversation_member', 'member_conversation_ids', 'can_manage_channel')`
+      ).map(({ name, calls }) => [name, calls]),
+    );
+  await becomeCaller(tx, caller);
+  await tx`set local track_functions = 'all'`;
+  const before = await count();
+  await tx`set local role nech_tenant`;
+  const { length: rows } = await read();
+  await tx`reset role`;
+  const after = await count();
+  const times = (name: string) =>
+    (after.get(name) ?? 0) - (before.get(name) ?? 0);
+  return {
+    rows,
+    list: times("member_conversation_ids"),
+    member: times("is_conversation_member"),
+    manager: times("can_manage_channel"),
+  };
+}
+
 const mapReads = (
   reads: Reads<readonly string[]>,
   change: (row: string) => string,
@@ -561,14 +591,6 @@ describe("the rules that decide which Conversations, Channels and members a call
   });
 
   test("[control:conversation-read-once] the number of questions about the caller does not grow with the rows", async () => {
-    const countQuestions = async (tx: TransactionSql) =>
-      new Map(
-        (
-          await tx<{ name: string; calls: number }[]>`
-            select funcname as name, calls::int from pg_stat_xact_user_functions
-            where funcname in ('is_conversation_member', 'member_conversation_ids', 'can_manage_channel')`
-        ).map(({ name, calls }) => [name, calls]),
-      );
     const chats = [home.general, home.group];
     const rowsOf: Reads<number> = {
       conversations: 2,
@@ -576,36 +598,57 @@ describe("the rules that decide which Conversations, Channels and members a call
       conversation_members: everyoneIn("general", "group").length,
     };
     for (const table of TABLES) {
-      const asked = await admin.begin(async (tx) => {
-        await becomeCaller(tx, home.alice.caller);
-        await tx`set local track_functions = 'all'`;
-        const before = await countQuestions(tx);
-        await tx`set local role nech_tenant`;
-        const rows = await tx.unsafe(
-          `select 1 from public.${table} where ${table === "conversations" ? "id" : "conversation_id"} = any($1)`,
-          [chats],
-        );
-        expect({ table, rows: rows.length }).toEqual({
-          table,
-          rows: rowsOf[table],
-        });
-        await tx`reset role`;
-        const after = await countQuestions(tx);
-        const times = (name: string) =>
-          (after.get(name) ?? 0) - (before.get(name) ?? 0);
-        return {
-          list: times("member_conversation_ids"),
-          member: times("is_conversation_member"),
-          manager: times("can_manage_channel"),
-        };
-      });
+      const asked = await admin.begin((tx) =>
+        countQuestions(tx, home.alice.caller, () =>
+          tx.unsafe(
+            `select 1 from public.${table} where ${table === "conversations" ? "id" : "conversation_id"} = any($1)`,
+            [chats],
+          ),
+        ),
+      );
       expect({ table, ...asked }).toEqual({
         table,
+        rows: rowsOf[table],
         list: 1,
         member: 0,
         manager: 0,
       });
     }
+  });
+
+  test("[control:conversation-read-new-workspace] in a new Workspace with no statistics, the read of Home asks one time for each of its three tables", async () => {
+    const chats = 60;
+    const undone = new Error("undo the new chats");
+    let asked: unknown;
+    await admin
+      .begin(async (tx) => {
+        const { ws, bob } = await buildWorkspace(tx);
+        await tx`delete from public.conversation_members where participant_id = ${bob.id}`;
+        await tx`
+          with made as (
+            insert into public.conversations (workspace_id, kind, created_by_participant_id)
+            select ${ws}, 'public_channel', ${bob.id} from generate_series(1, ${chats}) returning id
+          ), named as (
+            insert into public.channels (conversation_id, workspace_id, slug, name)
+            select id, ${ws}, 'chat-' || id, 'chat' from made returning conversation_id
+          )
+          insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+          select ${ws}, id, ${bob.id}, 'member' from made`;
+        asked = await countQuestions(
+          tx,
+          bob.caller,
+          () => tx`
+            select c.id, ch.slug from public.conversation_members cm
+            join public.conversations c on c.workspace_id = cm.workspace_id and c.id = cm.conversation_id
+            left join public.channels ch on ch.workspace_id = c.workspace_id and ch.conversation_id = c.id
+            where cm.workspace_id = ${ws} and cm.participant_id = ${bob.id} and cm.revoked_at is null`,
+        );
+        throw undone;
+      })
+      .catch((error: unknown) => {
+        if (error !== undone) throw error;
+      });
+    expect(asked).toEqual({ rows: chats, list: 3, member: 0, manager: 0 });
   });
 
   test("[control:conversation-read-end] an access that ends stops the read in the next statement of an open transaction", async () => {
