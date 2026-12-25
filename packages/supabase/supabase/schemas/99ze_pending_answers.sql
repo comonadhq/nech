@@ -1677,7 +1677,8 @@ declare
   v_workspace_claim text := pg_catalog.current_setting('nech.workspace_id', true);
   v_question_id uuid;
 begin
-  if old.owner_participant_id is null or new.owner_participant_id is not distinct from old.owner_participant_id then
+  if (old.owner_participant_id is null or new.owner_participant_id is not distinct from old.owner_participant_id)
+     and (old.revoked_at is not null or new.revoked_at is null) then
     return null;
   end if;
   perform pg_catalog.set_config('nech.workspace_id', new.workspace_id::text, true);
@@ -1702,10 +1703,14 @@ begin
      where pa.workspace_id = new.workspace_id
        and pa.knowledge_request_id = v_question_id
        and pa.status = 'waiting';
-    update public.knowledge_requests kr
-       set waiting_for_person_since = null, updated_at = pg_catalog.clock_timestamp()
-     where kr.workspace_id = new.workspace_id
-       and kr.id = v_question_id;
+    begin
+      update public.knowledge_requests kr
+         set waiting_for_person_since = null, updated_at = pg_catalog.clock_timestamp()
+       where kr.workspace_id = new.workspace_id
+         and kr.id = v_question_id;
+    exception when sqlstate 'NB402' then
+      null;
+    end;
   end loop;
   perform pg_catalog.set_config('nech.workspace_id', coalesce(v_workspace_claim, ''), true);
   return null;
@@ -2038,7 +2043,7 @@ create trigger knowledge_requests_end_pending_answer
 
 drop trigger if exists participants_end_pending_answers on public.participants;
 create trigger participants_end_pending_answers
-  after update of owner_participant_id on public.participants
+  after update of owner_participant_id, revoked_at on public.participants
   for each row execute function private.end_pending_answers_of_agent();
 
 drop trigger if exists knowledge_requests_notify_answer_waits on public.knowledge_requests;

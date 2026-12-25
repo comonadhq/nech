@@ -27,6 +27,7 @@ import {
   getKnowledgeRequest,
   listAnswerPermissionsInTx,
   listPendingAnswersInTx,
+  revokeAgentParticipantInTx,
   withRlsTransaction,
   type DecidePendingAnswerRecord,
   type KnowledgeOutcomeRecord,
@@ -950,4 +951,40 @@ test("[control:pending-answer-new-owner] nobody inherits a waiting text, and the
     expect(
       (await waiting(f, ada)).map((item) => item.agentParticipantId),
     ).toEqual([claude.id]);
+  }));
+
+test("[control:pending-answer-removed] a waiting text goes away with its AI, also in a read-only Workspace", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await circle(f);
+    const bob = await person();
+    const remove = async (agent: Somebody) =>
+      must(
+        await withRlsTransaction(f.db, alice.principal, (tx) =>
+          revokeAgentParticipantInTx(tx, {
+            workspaceId: alice.principal.workspaceId,
+            actorParticipantId: alice.id,
+            participantId: agent.id,
+          }),
+        ),
+      ).outcome;
+    const waits = async () => {
+      const claude = await ai(alice);
+      const room = await chat(alice, bob, claude);
+      const question = await ask(f, bob, claude, room);
+      await answer(f, claude, question.id);
+      return { claude, question };
+    };
+    const first = await waits();
+    const second = await waits();
+    expect(await remove(first.claude)).toBe("revoked");
+    expect(await placeOf(f, first.question.id)).toEqual({
+      status: "open",
+      since: null,
+      answers: [{ status: "ended", answer: null }],
+    });
+    await f.admin`update public.workspaces set deletion_scheduled_at = now(), deletion_due_at = now() + interval '7 days', deletion_requested_by_participant_id = ${alice.id} where id = ${f.ws}`;
+    expect(await remove(second.claude)).toBe("revoked");
+    expect((await placeOf(f, second.question.id)).answers).toEqual([
+      { status: "ended", answer: null },
+    ]);
   }));

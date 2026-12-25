@@ -46,6 +46,7 @@ For an agent, this is the Agent Owner. For a service, it is an owner or admin of
 An admin cannot read or decide the Pending Answer of an AI that belongs to a different person.
 The text waits for one person, and nobody inherits it.
 When the AI gets a different Agent Owner, a trigger on `participants` removes the text. The question stays open, so the AI can answer again.
+The same trigger removes the text when an admin removes the AI. In a read-only Workspace, the question then still says that it waits, and nobody can read the text.
 An AI with no Agent Owner is the exception: its first Agent Owner sees the text, because it waited for nobody before.
 
 The Knowledge Request keeps the state `open` and gets the time when the wait started.
