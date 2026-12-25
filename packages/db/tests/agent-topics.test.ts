@@ -49,7 +49,7 @@ test("[control:ai-topics-owner] the person of an AI saves what others can ask it
     );
     const save = (
       principal: ParticipantPrincipal,
-      description: string,
+      description: string | null,
       knowledgeDomains: readonly string[],
       expectedRevision: number,
     ) =>
@@ -112,6 +112,12 @@ test("[control:ai-topics-owner] the person of an AI saves what others can ask it
       must(await save(f.human, "An owner of the Workspace wrote this.", [], 1)),
     ).toMatchObject({ knowledgeDomains: [], profileRevision: 2 });
 
+    expect(must(await save(mia.principal, null, [], 2))).toMatchObject({
+      description: null,
+      knowledgeDomains: [],
+      profileRevision: 3,
+    });
+
     const audit = await f.admin<
       { actor: string; via_owner: boolean; via_admin: boolean }[]
     >`select actor_participant_id as actor, (metadata->>'via_owner')::boolean as via_owner, (metadata->>'via_admin')::boolean as via_admin
@@ -121,6 +127,7 @@ test("[control:ai-topics-owner] the person of an AI saves what others can ask it
     expect([...audit]).toEqual([
       { actor: mia.id, via_owner: true, via_admin: false },
       { actor: f.owner, via_owner: false, via_admin: true },
+      { actor: mia.id, via_owner: true, via_admin: false },
     ]);
   }));
 

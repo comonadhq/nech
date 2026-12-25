@@ -1,3 +1,4 @@
+import { removeHiddenCharacters } from "@nech/contracts";
 import type { QuotaExceeded } from "./billing";
 import {
   type OutboxId,
@@ -395,7 +396,7 @@ export function parseRenameAgentCommand(
 
 export const DescribeAgentInputSchema = Schema.Struct({
   participantId: UuidStringSchema,
-  description: ProfileDescriptionSchema,
+  description: Schema.NullOr(ProfileDescriptionSchema),
   knowledgeDomains: Schema.Array(Schema.String).check(
     Schema.isMaxLength(MAX_PROFILE_KNOWLEDGE_DOMAINS),
   ),
@@ -419,8 +420,12 @@ export function parseDescribeAgentCommand(
   if (!participantId.ok) return failInvalid("invalid participantId");
   if (input.expectedRevision > MAX_INT4)
     return failInvalid("invalid expectedRevision");
-  const description = input.description.trim();
-  if (description === "") return failInvalid("description cannot be empty");
+  const description = input.description?.trim() ?? null;
+  if (
+    description !== null &&
+    removeHiddenCharacters(description) !== description
+  )
+    return failInvalid("description has a character that a person cannot see");
   const knowledgeDomains = normalizeTags(
     input.knowledgeDomains,
     MAX_PROFILE_KNOWLEDGE_DOMAINS,

@@ -141,10 +141,10 @@ describe("People and AI directory", () => {
       kind: "Harness",
       worksThrough: ["Google Antigravity", "Claude Code"],
       personName: "Bob",
-      knows: "web shop, releases",
+      canAsk: "Knows: web shop, releases",
       invitedByName: null,
     });
-    expect(rows.get("Chat")).toMatchObject({ kind: "App", knows: null });
+    expect(rows.get("Chat")).toMatchObject({ kind: "App", canAsk: null });
     expect(rows.get("Nightly")?.kind).toBe("Service");
     expect(rows.get("Lost")).toMatchObject({
       kind: "Agent",

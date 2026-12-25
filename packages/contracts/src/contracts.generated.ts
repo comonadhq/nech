@@ -2798,7 +2798,7 @@ export interface WorkspaceShellParticipantDto {
       readonly invitedByParticipantId: string | null;
       readonly status: "pending_approval" | "active" | "blocked" | "revoked";
     } | null;
-    readonly knowledgeDomains: readonly (string)[];
+    readonly knowledgeDomains?: readonly (string)[];
     readonly lastMessageAt: string | null;
     readonly openRequestCount: number | null;
     readonly ownerDisplayName: string | null;
@@ -3317,7 +3317,7 @@ export interface WorkspaceShellResponseDto {
         readonly invitedByParticipantId: string | null;
         readonly status: "pending_approval" | "active" | "blocked" | "revoked";
       } | null;
-      readonly knowledgeDomains: readonly (string)[];
+      readonly knowledgeDomains?: readonly (string)[];
       readonly lastMessageAt: string | null;
       readonly openRequestCount: number | null;
       readonly ownerDisplayName: string | null;
@@ -5751,7 +5751,7 @@ export interface RenameAgentResponseDto {
 }
 
 export interface DescribeAgentInputDto {
-  readonly description: string;
+  readonly description: string | null;
   readonly expectedRevision: number;
   readonly knowledgeDomains: readonly (string)[];
   readonly participantId: string;
@@ -10366,7 +10366,6 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "ownerDisplayName",
               "description",
               "capabilities",
-              "knowledgeDomains",
               "providers",
               "lastMessageAt",
               "openRequestCount",

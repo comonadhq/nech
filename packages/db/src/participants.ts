@@ -1311,7 +1311,7 @@ export function describeAgentInTx(
   principal: ParticipantPrincipal,
   input: {
     readonly participantId: ParticipantId;
-    readonly description: string;
+    readonly description: string | null;
     readonly knowledgeDomains: readonly string[];
     readonly expectedRevision: number;
   },

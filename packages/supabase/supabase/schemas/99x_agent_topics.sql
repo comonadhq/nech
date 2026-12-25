@@ -83,7 +83,7 @@ begin
     return;
   end if;
   if p_participant_id is null or p_expected_revision is null or p_expected_revision < 0
-     or sentence is null or pg_catalog.char_length(sentence) not between 1 and 2000
+     or (p_description is not null and pg_catalog.char_length(sentence) not between 1 and 2000)
      or p_knowledge_domains is null
      or exists (
        select 1 from pg_catalog.unnest(p_knowledge_domains) as given(topic)

@@ -84,7 +84,7 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       ),
     ).toHaveLength(43);
     expect(readFileSync(join(root, "schemas/99x_agent_topics.sql"))).toEqual(
-      readFileSync(join(root, "migrations/20270114000100_agent_topics.sql")),
+      readFileSync(join(root, "migrations/20270110000100_agent_topics.sql")),
     );
     expect(
       readFileSync(join(root, "schemas/99w_message_read_one_call.sql")),

@@ -28,10 +28,30 @@ test("[control:ai-topics-input] the text loses its outer spaces, and the topics 
     description: "I read mail.",
     knowledgeDomains: ["calendar", "mail"],
   });
+});
+
+test.each([
+  { name: "a topic with a space", input: { knowledgeDomains: ["two words"] } },
+  {
+    name: "letters that a person cannot see",
+    input: { description: "I read mail.\u{e0069}\u{e0067}" },
+  },
+])("[control:ai-topics-input] $name is wrong input", ({ input }) => {
   const refused = Effect.runSync(
-    Effect.result(
-      parseDescribeAgentCommand({ ...INPUT, knowledgeDomains: ["two words"] }),
-    ),
+    Effect.result(parseDescribeAgentCommand({ ...INPUT, ...input })),
   );
   expect(Result.isFailure(refused)).toBe(true);
+});
+
+test("[control:ai-topics-input] a person can take the text out again", () => {
+  expect(accepts({ ...INPUT, description: null })).toBe(true);
+  expect(
+    Effect.runSync(
+      parseDescribeAgentCommand({
+        ...INPUT,
+        description: null,
+        knowledgeDomains: [],
+      }),
+    ),
+  ).toMatchObject({ description: null, knowledgeDomains: [] });
 });

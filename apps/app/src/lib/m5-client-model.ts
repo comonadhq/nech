@@ -290,7 +290,7 @@ export const parseRenameAgentBody = parser(
 );
 export const parseDescribeAgentBody = parser(
   exact<Omit<Dto.DescribeAgentInputDto, "participantId">>({
-    description: nonBlank(500),
+    description: nullable(nonBlank(500)),
     knowledgeDomains: array(tag, 32),
     expectedRevision: nonNegative,
   }),

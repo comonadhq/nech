@@ -71,7 +71,7 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
       keepAdapterAccount !== "20270107000100_adapter_account.sql" ||
       readOncePerStatement !== "20270108000100_message_read_rule.sql" ||
       readWithOneCall !== "20270109000100_message_read_one_call.sql" ||
-      describeAgents !== "20270114000100_agent_topics.sql"
+      describeAgents !== "20270110000100_agent_topics.sql"
     )
       throw new Error(
         "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), event subscription access (39), Adapter account (40), Message read rule (41), Message read in one call (42), and agent topics (43) migrations",
