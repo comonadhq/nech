@@ -16,6 +16,16 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 130,
       },
       {
+        id: "tools-say-what-they-do",
+        label: "Better",
+        title: "Your AI app knows which Nech tools only read",
+        text: "Each Nech tool now has a title in plain words and says if it reads, adds or changes something. So an app such as ChatGPT or Claude can ask you less often when your AI only looks.",
+        points: [
+          "If you connected your app before today, refresh the Nech connection one time.",
+        ],
+        pullRequest: 131,
+      },
+      {
         id: "pages-open-faster-when-many-people-start",
         label: "Better",
         title:

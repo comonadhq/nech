@@ -58,3 +58,4 @@
 | [0054](./0054-needs-you-has-each-item-that-waits-for-the-person.md)                    | Needs you has each item that waits for the person, and an Approval shows all that it permits                  | Accepted |
 | [0056](./0056-one-call-answers-who-the-caller-is.md)                                   | One call answers which Conversations a caller is in, the scope and the kind of the caller                     | Accepted |
 | [0057](./0057-the-api-remembers-the-parameter-types-that-postgresql-gave.md)           | The API remembers the parameter types that PostgreSQL gave                                                    | Accepted |
+| [0059](./0059-each-mcp-tool-says-what-it-does.md)                                      | Each MCP tool says if it reads, adds, changes or opens                                                        | Accepted |
