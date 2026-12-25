@@ -149,6 +149,7 @@ export interface AgentReportPage {
 
 export interface AgentReportListing extends AgentReportPage {
   readonly hasOlderReports: boolean;
+  readonly isReadOnly: boolean;
 }
 
 function resolveNeed(
@@ -398,6 +399,7 @@ export const WaitingItemSchema = Schema.Struct({
   isPeerGone: Schema.Boolean,
   question: Schema.NullOr(Schema.String),
   answer: Schema.NullOr(Schema.String),
+  isAnswerCut: Schema.Boolean,
 });
 
 export const ListAgentReportsInputSchema = Schema.Struct({
@@ -423,6 +425,7 @@ export const ListAgentReportsResponseSchema = Schema.Struct({
   observedAt: IsoUtcTimestampSchema,
   reports: Schema.Array(AgentReportSchema),
   waiting: Schema.optionalKey(Schema.Array(WaitingItemSchema)),
+  isReadOnly: Schema.optionalKey(Schema.Boolean),
   counts: Schema.Struct({
     needs_you: CountSchema,
     in_progress: CountSchema,
@@ -536,6 +539,7 @@ export function parseAgentReportQuery(
 export function toListAgentReportsWireRecord({
   includesWaiting,
   waiting,
+  isReadOnly,
   ...page
 }: AgentReportListing): ListAgentReportsResponse {
   return {
@@ -553,6 +557,7 @@ export function toListAgentReportsWireRecord({
             newestAt: item.newestAt.toISOString(),
             closesAt: item.closesAt?.toISOString() ?? null,
           })),
+          isReadOnly,
         }
       : {}),
     nextCursor:

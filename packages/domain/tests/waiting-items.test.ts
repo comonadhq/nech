@@ -72,9 +72,11 @@ function approval(over: Partial<WaitingItemFacts> = {}): WaitingItemFacts {
     asked: alice,
     waitsSince: minutes(-5),
     closesAt: minutes(30),
-    isPeerGone: false,
+    goneSide: null,
+    isClaimed: false,
     question: null,
     answer: null,
+    isAnswerCut: false,
     ...over,
   };
 }
@@ -142,6 +144,7 @@ describe("waiting items", () => {
         isPeerGone: false,
         question: null,
         answer: null,
+        isAnswerCut: false,
       },
     ]);
     expect(selectWaitingItems([approval()], asCodex)).toEqual([]);
@@ -169,7 +172,7 @@ describe("waiting items", () => {
           approval({
             ...handoff,
             itemId: uuid(2),
-            isPeerGone: true,
+            goneSide: "asker",
             conversation: { ...conversation(10), kind: "dm" },
           }),
           approval({ itemId: uuid(3), closesAt: NOW }),
@@ -254,6 +257,7 @@ describe("waiting items", () => {
       toListAgentReportsWireRecord({
         ...pageAgentReports([], query({ includeWaiting }), asAlice, items(1)),
         hasOlderReports: false,
+        isReadOnly: true,
       });
     expect(Object.keys(wire(false)).toSorted()).toEqual([
       "ais",
@@ -265,6 +269,7 @@ describe("waiting items", () => {
       "reports",
     ]);
     expect(wire(false).counts.needs_you).toBe(0);
+    expect(wire(true).isReadOnly).toBe(true);
     expect(wire(true).waiting).toEqual([
       {
         itemId: uuid(5000),
@@ -280,6 +285,7 @@ describe("waiting items", () => {
         isPeerGone: false,
         question: null,
         answer: null,
+        isAnswerCut: false,
       },
     ]);
   });

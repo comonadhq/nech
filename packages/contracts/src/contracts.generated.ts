@@ -1821,6 +1821,7 @@ export interface WaitingItemDto {
     readonly participantId: string;
     readonly primaryProvider: string | null;
   };
+  readonly isAnswerCut: boolean;
   readonly isPeerGone: boolean;
   readonly itemId: string;
   readonly kind: "approval" | "request" | "handoff" | "knowledge_request";
@@ -1865,6 +1866,7 @@ export interface ListAgentReportsResponseDto {
     readonly quiet: number;
   };
   readonly hasOlderReports: boolean;
+  readonly isReadOnly?: boolean;
   readonly nextCursor: string | null;
   readonly observedAt: string;
   readonly reports: readonly ({
@@ -1915,6 +1917,7 @@ export interface ListAgentReportsResponseDto {
       readonly participantId: string;
       readonly primaryProvider: string | null;
     };
+    readonly isAnswerCut: boolean;
     readonly isPeerGone: boolean;
     readonly itemId: string;
     readonly kind: "approval" | "request" | "handoff" | "knowledge_request";

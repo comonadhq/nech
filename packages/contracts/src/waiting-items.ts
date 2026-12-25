@@ -23,6 +23,16 @@ export const WAITING_STATUSES = [
   "returned",
 ] as const satisfies readonly WaitingStatus[];
 
+const QUESTION_STATUSES: ReadonlySet<string> = new Set<WaitingStatus>([
+  "clarification_requested",
+  "needs_input",
+  "needs_clarification",
+]);
+
+export function isQuestionStatus(status: string): boolean {
+  return QUESTION_STATUSES.has(status);
+}
+
 export interface WaitingState {
   readonly kind: WaitingKind;
   readonly status: string;
@@ -34,7 +44,8 @@ export interface WaitingFacts extends WaitingState {
   readonly askedParticipantId: string | null;
   readonly closesAtMs: number | null;
   readonly isArchived: boolean;
-  readonly isPeerGone: boolean;
+  readonly goneSide: WaitingSide | null;
+  readonly isClaimed: boolean;
   readonly isDirectChat: boolean;
 }
 
@@ -59,16 +70,18 @@ export function findWaitingSide({
 
 export function resolveWaitingSide(item: WaitingFacts): WaitingSide | null {
   const side = findWaitingSide(item);
-  const canAskerAnswer = !item.isArchived && !item.isPeerGone;
-  return item.kind === "approval" && side === "asker" && !canAskerAnswer
-    ? "asked"
-    : side;
+  if (side === null || !isQuestionStatus(item.status)) return side;
+  if (side === "asker" && item.isClaimed) return side;
+  const isClosedForRequester =
+    item.kind === "approval" && side === "asker" && item.isArchived;
+  if (item.goneSide !== side && !isClosedForRequester) return side;
+  return side === "asker" ? "asked" : "asker";
 }
 
 function acceptsActions({
   kind,
   isArchived,
-  isPeerGone,
+  goneSide,
   isDirectChat,
 }: WaitingFacts): boolean {
   switch (kind) {
@@ -78,7 +91,7 @@ function acceptsActions({
       return !isArchived;
     case "handoff":
     case "knowledge_request":
-      return !isArchived && !(isDirectChat && isPeerGone);
+      return !isArchived && !(isDirectChat && goneSide !== null);
     default: {
       const unhandled: never = kind;
       return unhandled;

@@ -47,14 +47,17 @@ export interface WaitingItemFacts {
   readonly asked: WaitingParty;
   readonly waitsSince: Date;
   readonly closesAt: Date | null;
-  readonly isPeerGone: boolean;
+  readonly goneSide: WaitingSide | null;
+  readonly isClaimed: boolean;
   readonly question: string | null;
   readonly answer: string | null;
+  readonly isAnswerCut: boolean;
 }
 
 export interface WaitingItemsSnapshot {
   readonly facts: readonly WaitingItemFacts[];
   readonly hasMoreItems: boolean;
+  readonly isReadOnly: boolean;
 }
 
 export interface WaitingItem {
@@ -71,6 +74,7 @@ export interface WaitingItem {
   readonly isPeerGone: boolean;
   readonly question: string | null;
   readonly answer: string | null;
+  readonly isAnswerCut: boolean;
 }
 
 export function selectWaitingItems(
@@ -86,7 +90,8 @@ export function selectWaitingItems(
       askedParticipantId: item.asked.participantId,
       closesAtMs: item.closesAt?.getTime() ?? null,
       isArchived: item.conversation.archived,
-      isPeerGone: item.isPeerGone,
+      goneSide: item.goneSide,
+      isClaimed: item.isClaimed,
       isDirectChat: item.conversation.kind === "dm",
     };
     const side = resolveWaitingSide(facts);
@@ -107,9 +112,10 @@ export function selectWaitingItems(
         originMessageId: item.originMessageId,
         newestAt: item.waitsSince,
         closesAt: item.closesAt,
-        isPeerGone: item.isPeerGone,
+        isPeerGone: item.goneSide !== null,
         question: item.question,
         answer: item.answer,
+        isAnswerCut: item.isAnswerCut,
       },
     ];
   });

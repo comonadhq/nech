@@ -158,6 +158,7 @@ describe("waiting item facts", () => {
     readonly conversationId?: string;
     readonly isDue?: boolean;
     readonly leaseSeconds?: number;
+    readonly isPool?: boolean;
   }): Promise<void> {
     const id = randomUUID();
     const isTerminal = [
@@ -167,7 +168,10 @@ describe("waiting item facts", () => {
       "cancelled",
       "expired",
     ].includes(input.status);
-    const isPool = input.asked === null || input.leaseSeconds !== undefined;
+    const isPool =
+      input.isPool === true ||
+      input.asked === null ||
+      input.leaseSeconds !== undefined;
     await admin`insert into public.requests
       (id, workspace_id, conversation_id, requester_participant_id, assignee_participant_id, title, body, input, requires_review, status, awaiting,
        correlation_id, expires_at, transition_count, create_idempotency_key, create_payload_hash, created_at, terminal_at, claimable, claim_lease_expires_at)
@@ -495,6 +499,187 @@ describe("waiting item facts", () => {
     expect(await titles(bob, "stuck.")).toEqual([]);
   });
 
+  test("[control:b05-blocked-guest] a guest that an admin blocked counts as gone, as the server decides it", async () => {
+    const guest = person();
+    const contact = randomUUID();
+    await admin`insert into public.participants (id, workspace_id, kind, role, display_name, handle) values
+      (${guest}, ${ws}, 'external_contact', 'contact', 'Guest', null)`;
+    await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes, status, created_by_participant_id, hard_expires_at)
+      values (${contact}, ${ws}, ${guest}, 'guest@example.test', array['messages:read']::text[], 'active', ${dave}, '2099-01-01')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence)
+      values (${ws}, ${general}, ${guest}, 'member', 'authorised', 0)`;
+    await approval({
+      title: "guest.approval",
+      status: "clarification_requested",
+      asker: guest,
+    });
+    await request({
+      title: "guest.answer",
+      status: "needs_input",
+      awaiting: "requester",
+      asker: alice,
+      asked: guest,
+    });
+    await request({
+      title: "guest.question",
+      status: "needs_input",
+      awaiting: "requester",
+      asker: guest,
+    });
+    const read = async () => {
+      const principal = principals.get(alice);
+      if (principal === undefined) throw new Error("no principal");
+      const { facts } = must(await listWaitingItemFacts(db, principal));
+      return facts
+        .filter(({ title }) => title.startsWith("guest."))
+        .map(({ title, goneSide }) => `${title} ${goneSide}`)
+        .toSorted();
+    };
+    expect(await titles(alice, "guest.")).toEqual(["guest.answer"]);
+    expect(await read()).toEqual([
+      "guest.answer null",
+      "guest.approval null",
+      "guest.question null",
+    ]);
+    await admin`update public.contacts set status = 'blocked', blocked_at = now(), blocked_by_participant_id = ${dave} where id = ${contact}`;
+    expect(await titles(alice, "guest.")).toEqual([
+      "guest.answer",
+      "guest.approval",
+      "guest.question",
+    ]);
+    expect(await read()).toEqual([
+      "guest.answer asked",
+      "guest.approval asker",
+      "guest.question asker",
+    ]);
+  });
+
+  test("[control:b05-question-comes-back] a question to a side that left gives a Request and a Handoff back to the person who asked", async () => {
+    await request({
+      title: "back.request",
+      status: "needs_input",
+      awaiting: "requester",
+      asker: gone,
+    });
+    await request({
+      title: "back.claimed",
+      status: "needs_input",
+      awaiting: "requester",
+      asker: gone,
+      isPool: true,
+    });
+    await handoff({
+      title: "back.handoff",
+      status: "needs_clarification",
+      asker: gone,
+    });
+    await handoff({
+      title: "back.waits",
+      status: "needs_clarification",
+      asker: bob,
+    });
+    expect(await titles(alice, "back.")).toEqual([
+      "back.handoff",
+      "back.request",
+    ]);
+    expect(await titles(bob, "back.")).toEqual(["back.waits"]);
+  });
+
+  test("[control:b05-whole-answer] the answer is each Message of the requester after the question, and a cut answer says so", async () => {
+    const ask = async (title: string, replies: readonly string[]) => {
+      const id = await approval({
+        title,
+        status: "clarification_requested",
+        asker: codex,
+      });
+      const common = { conversationId: general, approvalId: id } as const;
+      const origin = await message({
+        ...common,
+        sender: codex,
+        kind: "approval_request",
+      });
+      const asked = await message({
+        ...common,
+        sender: alice,
+        kind: "approval_response",
+        text: "Is the backup ready?",
+      });
+      for (const [index, text] of replies.entries())
+        await message({
+          conversationId: general,
+          sender: codex,
+          text,
+          ...(index % 2 === 0
+            ? { root: origin }
+            : { root: origin, causation: asked }),
+        });
+    };
+    await ask("whole.two", ["No, do not approve.", "[CI] The checks passed."]);
+    await ask("whole.long", [`${"y".repeat(2_500)} the backup failed`]);
+    await ask(
+      "whole.many",
+      ["1", "2", "3", "4", "5", "6"].map((n) => `Part ${n}`),
+    );
+    const principal = principals.get(alice);
+    if (principal === undefined) throw new Error("no principal");
+    const { facts } = must(await listWaitingItemFacts(db, principal));
+    const talk = (title: string) => {
+      const item = facts.find((fact) => fact.title === title);
+      return [item?.answer, item?.isAnswerCut];
+    };
+    expect(talk("whole.two")).toEqual([
+      "No, do not approve.\n\n[CI] The checks passed.",
+      false,
+    ]);
+    expect(talk("whole.long")).toEqual(["y".repeat(2_000), true]);
+    expect(talk("whole.many")).toEqual([
+      ["1", "2", "3", "4", "5"].map((n) => `Part ${n}`).join("\n\n"),
+      true,
+    ]);
+  });
+
+  test("[control:b05-read-only] the read says that the Workspace is read-only exactly when the database refuses a write", async () => {
+    const principal = principals.get(alice);
+    if (principal === undefined) throw new Error("no principal");
+    const isRefused = async () => {
+      const [row] = await admin<{ readonly writable: boolean }[]>`
+        select private.is_workspace_writable(w.id) and w.deletion_scheduled_at is null as writable
+        from public.workspaces w where w.id = ${ws}`;
+      return row?.writable === false;
+    };
+    const read = async () =>
+      must(await listWaitingItemFacts(db, principal)).isReadOnly;
+    const stored =
+      await admin`select plan from public.billing_subscriptions where workspace_id = ${ws}`;
+    expect(stored).toHaveLength(1);
+    const seen: (readonly [string, boolean])[] = [];
+    const past = new Date(Date.now() - 1_000);
+    const future = new Date(Date.now() + 86_400_000);
+    for (const [label, status, trialEndsAt, graceEndsAt] of [
+      ["trial", "trialing", future, null],
+      ["trial over", "trialing", past, null],
+      ["late", "past_due", null, future],
+      ["late, grace over", "past_due", null, past],
+      ["ended", "canceled", null, null],
+      ["active", "active", null, null],
+    ] as const) {
+      await admin`alter table public.billing_subscriptions disable trigger user`;
+      await admin`update public.billing_subscriptions set plan = 'team', status = ${status}, trial_ends_at = ${trialEndsAt}, grace_ends_at = ${graceEndsAt}, canceled_at = ${status === "canceled" ? past : null} where workspace_id = ${ws}`;
+      await admin`alter table public.billing_subscriptions enable trigger user`;
+      const isReadOnly = await read();
+      expect(isReadOnly).toBe(await isRefused());
+      seen.push([label, isReadOnly]);
+    }
+    expect(seen).toEqual([
+      ["trial", false],
+      ["trial over", true],
+      ["late", false],
+      ["late, grace over", true],
+      ["ended", true],
+      ["active", false],
+    ]);
+  });
+
   test("[control:b05-item-talk] the question, the answer and the counterpart that left come with the item, and the newest event gives its time", async () => {
     const at = (minutes: number) => new Date(Date.now() - minutes * 60_000);
     const id = await approval({
@@ -547,24 +732,24 @@ describe("waiting item facts", () => {
       return [
         item?.question,
         item?.answer,
-        item?.isPeerGone,
+        item?.goneSide,
         item?.waitsSince.getTime(),
       ];
     };
     expect(talk("talk.approval")).toEqual([
       "Is the backup ready?",
       "Yes, from 09:00",
-      false,
+      null,
       answeredAt.getTime(),
     ]);
-    expect(talk("talk.request").slice(0, 3)).toEqual([null, null, true]);
+    expect(talk("talk.request").slice(0, 3)).toEqual([null, null, "asked"]);
     const { updated_at: storedAt } = (
       await admin`select updated_at from public.requests where workspace_id = ${ws} and title = 'talk.submitted'`
     )[0] ?? { updated_at: null };
     expect(talk("talk.submitted")).toEqual([
       null,
       null,
-      false,
+      null,
       storedAt instanceof Date ? storedAt.getTime() : null,
     ]);
   });
@@ -585,7 +770,7 @@ describe("waiting item facts", () => {
     expect(facts.at(-1)?.title).toBe("limit.500");
   }, 20_000);
 
-  test("[control:b05-read-calls] the items add the same 6 statements to the read of Home, for a few items and for 500", async () => {
+  test("[control:b05-read-calls] the items add the same 7 statements to the read of Home, for a few items and for 500", async () => {
     const readHome = async (participantId: string, includeWaiting: boolean) => {
       const principal = principals.get(participantId);
       if (principal === undefined) throw new Error("no principal");
@@ -614,7 +799,7 @@ describe("waiting item facts", () => {
     expect(few.items).toBeLessThan(100);
     expect(many.items).toBe(MAX_WAITING_ITEMS_PER_KIND);
     expect(many.statements).toBe(few.statements);
-    expect(few.statements - none.statements).toBe(6);
+    expect(few.statements - none.statements).toBe(7);
   }, 20_000);
 
   test("[control:b05-item-access] a person who left the Conversation loses its items at once", async () => {
@@ -660,7 +845,9 @@ describe("waiting item facts", () => {
         turn: "asker",
         title: "deploy.production",
         originMessageId: origin,
-        isPeerGone: false,
+        goneSide: null,
+        isClaimed: false,
+        isAnswerCut: false,
         asker: {
           participantId: codex,
           displayName: "Codex",

@@ -53,7 +53,8 @@ function facts(over: Partial<WaitingFacts>): WaitingFacts {
     askedParticipantId: ASKED,
     closesAtMs: null,
     isArchived: false,
-    isPeerGone: false,
+    goneSide: null,
+    isClaimed: false,
     isDirectChat: false,
     ...over,
   };
@@ -121,24 +122,42 @@ describe("who must act", () => {
         (kind) => waitsFor({ kind, status: open[kind], ...over }).length > 0,
       );
     expect(stillOpen({ isArchived: true })).toEqual(["approval"]);
-    expect(stillOpen({ isPeerGone: true })).toEqual([...kinds]);
-    expect(stillOpen({ isPeerGone: true, isDirectChat: true })).toEqual([
+    expect(stillOpen({ goneSide: "asker" })).toEqual([...kinds]);
+    expect(stillOpen({ goneSide: "asker", isDirectChat: true })).toEqual([
       "approval",
       "request",
     ]);
   });
 
-  test("[control:b05-no-answer-possible] an Approval waits for its approver again when nobody can answer the question", () => {
-    const asked = { status: "clarification_requested", turn: "asker" } as const;
-    expect(waitsFor(asked)).toEqual([ASKER]);
-    expect(waitsFor({ ...asked, isArchived: true })).toEqual([ASKED]);
-    expect(waitsFor({ ...asked, isPeerGone: true })).toEqual([ASKED]);
+  test("[control:b05-no-answer-possible] an item waits again for the person who asked when nobody can answer the question", () => {
+    const approval = {
+      status: "clarification_requested",
+      turn: "asker",
+    } as const;
+    const request = { kind: "request", status: "needs_input" } as const;
+    const handoff = { kind: "handoff", status: "needs_clarification" } as const;
+    const cases: readonly (readonly [Partial<WaitingFacts>, string])[] = [
+      [approval, ASKER],
+      [{ ...approval, isArchived: true }, ASKED],
+      [{ ...approval, goneSide: "asker" }, ASKED],
+      [{ ...approval, goneSide: "asked" }, ASKER],
+      [{ ...approval, turn: "asked", goneSide: "asked" }, ASKER],
+      [{ ...request, turn: "asker" }, ASKER],
+      [{ ...request, turn: "asker", goneSide: "asker" }, ASKED],
+      [{ ...request, turn: "asked", goneSide: "asked" }, ASKER],
+      [handoff, ASKER],
+      [{ ...handoff, goneSide: "asker" }, ASKED],
+      [{ ...handoff, goneSide: "asked" }, ASKER],
+    ];
+    expect(cases.map(([over]) => waitsFor(over))).toEqual(
+      cases.map(([, person]) => [person]),
+    );
     expect(
       waitsFor({
-        kind: "request",
-        status: "needs_input",
+        ...request,
         turn: "asker",
-        isPeerGone: true,
+        goneSide: "asker",
+        isClaimed: true,
       }),
     ).toEqual([ASKER]);
   });

@@ -347,6 +347,7 @@ export function listAgentReports(
         selectWaitingItems(items.facts, viewer),
       ),
       hasOlderReports: tasks.hasOlderReports || items.hasMoreItems,
+      isReadOnly: items.isReadOnly,
     };
   });
 }
