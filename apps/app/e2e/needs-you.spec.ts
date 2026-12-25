@@ -719,9 +719,20 @@ test("[control:b22-e2e-double-click-place] the late clicks of a double click lea
   }
   await expect(title).toHaveText("delete.backups");
   await expect(title).toBeFocused();
-  for (const _late of ["second", "third"]) {
-    await page.mouse.click(...middle);
-    await page.clock.runFor(150);
+  const noteLabel = page.getByText(/^Note or question for/);
+  for (let look = 0; look < 100 && !(await noteLabel.isVisible()); look += 1) {
+    await page.waitForTimeout(20);
+    await page.clock.runFor(1);
+  }
+  const label = await noteLabel.boundingBox();
+  if (label === null) throw new Error("Expected the label of the note");
+  for (const [x, y] of [
+    middle,
+    middle,
+    [label.x + 10, label.y + label.height / 2] as const,
+  ]) {
+    await page.mouse.click(x, y, { clickCount: 2 });
+    await page.clock.runFor(100);
     await expect(title).toBeFocused();
   }
   await page.clock.resume();

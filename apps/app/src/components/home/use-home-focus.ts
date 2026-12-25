@@ -15,6 +15,13 @@ function keepFocusInPlace(event: Event): void {
   event.preventDefault();
 }
 
+function ignoreLabelClick(event: Event): void {
+  if (!(event.target instanceof Element)) return;
+  if (event.target.closest("label") === null) return;
+  event.preventDefault();
+  event.stopPropagation();
+}
+
 function focusThroughLateClicks(target: HTMLElement): () => void {
   const pane = target.closest("article");
   const takeBack = ({ relatedTarget }: FocusEvent) => {
@@ -27,10 +34,12 @@ function focusThroughLateClicks(target: HTMLElement): () => void {
   const stop = () => {
     clearTimeout(timer);
     pane?.removeEventListener("mousedown", keepFocusInPlace);
+    pane?.removeEventListener("click", ignoreLabelClick, true);
     target.removeEventListener("blur", takeBack);
   };
   const timer = setTimeout(stop, READY_AFTER_MS);
   pane?.addEventListener("mousedown", keepFocusInPlace);
+  pane?.addEventListener("click", ignoreLabelClick, true);
   target.addEventListener("blur", takeBack);
   target.focus();
   return stop;
