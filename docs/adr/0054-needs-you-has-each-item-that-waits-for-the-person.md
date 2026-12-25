@@ -80,8 +80,10 @@ The keys do nothing while a list or a menu is open, and for 1.5 s after a differ
 ### D7. Only a confirmed answer removes a row
 
 A confirmed decision removes the row and lowers each count at once. Then the next row opens, and the focus goes to its title.
-An unknown answer keeps the row and the text, and "Send again" uses the same key. One store on Home keeps the text, the key and the result of each item. A person can therefore open a different row and come back.
-The store forgets a result when the server shows a newer state of the item.
+An unknown answer keeps the row and the text, and "Send again" uses the same key. One store above the pages keeps the text, the key and the result of each item, for each person and Workspace. A person can therefore open a different row or a different page and come back. A reload and a sign-out clear it.
+The store forgets a result when the server shows a newer state of the item. It keeps the text, so a person never loses words because the other side was faster.
+When the person left Home, a refused or unknown answer shows as a notice with a link to the item.
+A pane that opens again never shows a state from before, and its buttons are off after a failed read. The server cannot see which result was on the screen.
 A stale or refused answer keeps the row and says why. Each answer from 400 to 499 is a refusal, except 408 and 429.
 From the first press or the first letter on, live data does not take the row away.
 The pane never changes its item by itself. When the row leaves the list, the pane keeps it without buttons and offers "Show the next one". An AI can therefore not put a different Approval under the hand of a person.
@@ -106,7 +108,8 @@ None. `docs/plans/app-redesign/B05.md` holds the executable domain block for `B0
 - The access rule of the database runs for each item. In a test on a machine with a load of 30 to 50, 100 waiting items added about 0.17 s, and 1,000 items added about 1.1 s.
 - One pass finds the answers to all questions. 250 open questions in one Channel with 20,000 later Messages took 1.2 s together with 750 other items.
 - Decisions by email and Telegram do not have the protection of D5 and D6.
-- An item whose recipient left before an answer is in Needs you of nobody. Its sender can cancel it on its page. An Approval, a Request and a question expire, and a Handoff stays open.
+- An item whose recipient left before an answer is in Needs you of nobody. Its sender can cancel it on its page. An Approval, a Request and a question expire, and a Handoff stays open. In a direct chat, only an owner or an admin can cancel such a Handoff.
+- When only the API goes back to a release from before this decision, it refuses `includeWaiting`. The app then reads one more time without it, so Home shows the tasks and no items.
 - A requester who left a Channel can come back and use an Approval. The card says so. Only a removed requester cannot use it.
 
 ## Alternatives considered

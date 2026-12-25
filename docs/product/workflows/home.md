@@ -30,7 +30,7 @@ These items are in Needs you only for the person who must act:
 - When the other person or AI left, or an admin blocked the guest, an item stays only while you can still do something with it. The pane then offers fewer choices.
 - When you asked a question and nobody can answer it any more, the item comes back to you.
 - In a read-only Workspace the items stay. Home says so, and the pane shows only the actions that end an item, such as "Decline".
-- An item that you sent is not in Needs you when its recipient left. You can still cancel it on its page.
+- An item that you sent is not in Needs you when its recipient left. You can still cancel it on its page. Only an owner or an admin can cancel a Handoff in a direct chat with an AI that left.
 - Proposed Memory Records and pending External Contacts are not here.
 
 A task of an AI is in one of four groups:
@@ -77,7 +77,8 @@ Result: from opening Nech to the decision, the person needs 2 steps. A long text
 Edge: the buttons work 0.7 seconds after the Approval shows, so a double click cannot decide the next one.
 Edge: a press on a button that moved in the last 0.7 seconds sends nothing. The page says "The page moved. Select again." A scroll by the person is not a move.
 Edge: when a person types and no field has the focus, no letter goes to a button.
-Edge: with an unknown result, the row and the note stay. "Send again" uses the same key, so the server stores one decision.
+Edge: with an unknown result, the row and the note stay. "Send again" uses the same key, so the server stores one decision. For a long text, the person first shows all of it again.
+Edge: a note over 2,000 characters stops before the send, and the page says the limit.
 Edge: when somebody or the time was faster, the row stays and the pane says so.
 Edge: after a question, the row goes away. It comes back with the answer when the requester answers in the Thread.
 Edge: until the answer, the page Approvals says who it waits for, such as "Waits for an answer from CoCode". The approver can still decide there.
@@ -92,7 +93,11 @@ Edge: the pane shows the first 5 Messages of the answer. When the answer is long
 3. When the server confirms, the next row opens.
 
 Edge: "Open the full page" has all functions of the item.
-Edge: a failure keeps the text, and an unknown result has "Send again" with the same key. The text also stays while the person looks at a different row. The row says that its result is unknown.
+Edge: a failure keeps the text, and an unknown result has "Send again" with the same key. The row says that its result is unknown.
+Edge: the text and the unknown result stay while the person looks at a different row or page. A reload or a sign-out clears them.
+Edge: a notice comes when the server refuses a decision after the person left Home, or when no answer comes. "Open" goes to the item.
+Edge: when the other side ends the item while the person writes, the text stays in its field to copy.
+Edge: after a failed refresh the buttons wait, because the pane can show an old state.
 Edge: when the item changes while the pane is open, the pane says so, and the buttons wait again.
 Edge: a text over the limit of the server stops before the send, and the page says the limit.
 Edge: "Accept the Request" sends no text. When the person wrote one, the page says so and sends nothing.
