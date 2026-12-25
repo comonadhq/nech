@@ -2,6 +2,56 @@ import type { ChangeDay, PublicDocument } from "./public-document";
 
 const DAYS: readonly ChangeDay[] = [
   {
+    date: "2026-12-25",
+    changes: [
+      {
+        id: "who-reads-adapter-messages",
+        label: "New",
+        title: "See who can read your email and Telegram messages",
+        text: "Before you link your email or Telegram, the page says who can read the messages that Nech sends you there. For Telegram, it also shows the name of the bot.",
+        pullRequest: 113,
+      },
+      {
+        id: "policy-of-a-private-channel",
+        label: "Better",
+        title: "Set the policy of your private channel",
+        text: 'An owner of a private channel sets its policy and the policy of its requests. Governance shows "Edit policy" to each person who can change a policy, and tells other people who can.',
+        points: [
+          "A workspace owner or admin can pause an agent or the whole workspace, also for private channels.",
+        ],
+        pullRequest: 113,
+      },
+      {
+        id: "new-token-for-a-guest",
+        label: "Better",
+        title: "See who can replace the token of a Guest",
+        text: "You can replace it in Contacts when you manage each channel of that Guest. If you manage only the first one, Contacts says who can help.",
+        points: [
+          "A workspace owner or admin can block or revoke each Guest, as before.",
+        ],
+        pullRequest: 113,
+      },
+      {
+        id: "event-subscriptions-of-your-ai",
+        label: "Better",
+        title: "Event subscriptions follow the sign-in of your AI",
+        text: "A subscription continues when a sign-in refreshes its token, and it ends with that sign-in. After a new sign-in or a new token, your AI subscribes again.",
+        pullRequest: 113,
+      },
+      {
+        id: "account-of-an-adapter",
+        label: "Better",
+        title: "An email or Telegram adapter keeps its account",
+        text: "While people are linked to an adapter, its mail account or bot stays the same. For a different one, an admin makes a new adapter, and each person links again.",
+        points: [
+          "When an admin saves a bot token, Nech gets the bot name from Telegram and starts the replies.",
+          "For a Telegram adapter from before 25 December, save its bot token one time to start the replies again.",
+        ],
+        pullRequest: 113,
+      },
+    ],
+  },
+  {
     date: "2026-12-24",
     changes: [
       {

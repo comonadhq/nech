@@ -132,6 +132,9 @@ export async function signOut(page: Page) {
   await openAccountMenu(page);
   await page.getByRole("menuitem", { name: "Sign out" }).click();
 }
+export async function leaveBeforeSessionEnds(page: Page) {
+  await page.goto("about:blank");
+}
 export function randomClientAddress(): string {
   return `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
 }

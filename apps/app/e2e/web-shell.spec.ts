@@ -4,6 +4,7 @@ import {
   createSupabaseUser,
   deleteSupabaseUser,
   isRecord,
+  leaveBeforeSessionEnds,
   signOut,
   test,
 } from "./support/harness";
@@ -1176,6 +1177,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     });
     expect(foreignLogout.status).toBe(403);
 
+    await leaveBeforeSessionEnds(page);
     await admin`delete from auth.sessions where user_id = ${fixture.aliceUserId}::uuid`;
 
     const revokedPageRes = await fetch(

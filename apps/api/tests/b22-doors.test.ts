@@ -7,9 +7,9 @@ const doors = listProjectedDoors(createAppRouter());
 test("[control:b22-door-counts] door totals and billing migration", () => {
   expect(doors).toHaveLength(162);
   expect(doors.filter((d) => "mcp" in d.meta)).toHaveLength(92);
-  expect(doors.filter((d) => d.meta.access === "human")).toHaveLength(39);
+  expect(doors.filter((d) => d.meta.access === "human")).toHaveLength(43);
   expect(doors.filter((d) => d.meta.access === "workspace-admin")).toHaveLength(
-    31,
+    27,
   );
   expect(API_ERROR_CODES).toHaveLength(43);
   const migrations = readdirSync(

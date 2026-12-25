@@ -903,10 +903,10 @@ export function buildOpenApiDocument(
               "Conflict, version conflict, or idempotency conflict",
               hasConflictUnion,
             ),
-            ...(door.procedurePath === "contacts.revoke"
-              ? { "413": connectErrors["413"] }
-              : {}),
             "429": apiErrorResponse("Rate limited", hasConflictUnion),
+            ...(door.procedurePath.startsWith("contacts.")
+              ? { "413": connectErrors["413"], "429": connectErrors["429"] }
+              : {}),
             "503": apiErrorResponse("Storage unavailable", hasConflictUnion),
           },
         };

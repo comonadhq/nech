@@ -717,9 +717,9 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
     expect(doors.filter((door) => "mcp" in door.meta)).toHaveLength(92);
     expect(
       doors.filter((door) => door.meta.access === "workspace-admin"),
-    ).toHaveLength(31);
+    ).toHaveLength(27);
     expect(doors.filter((door) => door.meta.access === "human")).toHaveLength(
-      39,
+      43,
     );
 
     dnsCalls.length = 0;
