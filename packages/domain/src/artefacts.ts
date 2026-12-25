@@ -31,6 +31,7 @@ import {
   Unauthenticated,
   UuidStringSchema,
 } from "./messaging";
+import { isFilmWithNoBrand, removePrivateFileData } from "./private-file-data";
 import type { RequestUnavailable } from "./requests";
 
 export const ARTEFACT_BUCKET = "artefacts" as const;
@@ -766,6 +767,8 @@ export function detectExecutableKind(bytes: Uint8Array): ExecutableKind | null {
 
 const HTML_LEADING_TAG_PATTERN =
   /^(?:<!doctype\s+html\b|<html[\s>/]|<head[\s>/]|<body[\s>/]|<script[\s>/]|<iframe[\s>/]|<style[\s>/]|<meta[\s>/]|<object[\s>/]|<embed[\s>/])/i;
+const XHTML_LEADING_TAG_PATTERN =
+  /^(?:<!doctype\s+html\b|<(?:\w+:)?html[\s>/])/i;
 const SVG_LEADING_TAG_PATTERN = /^(?:<!doctype\s+svg\b|<svg(?:[\s>/]|$))/i;
 const SVG_INNER_TAG_PATTERN = /<svg(?:[\s>/]|$)/i;
 const MAX_LEADING_MARKUP_COMMENTS = 64;
@@ -796,6 +799,89 @@ function isValidJsonText(input: string): boolean {
   } catch {
     return false;
   }
+}
+
+const HEIC_BRANDS: ReadonlySet<string> = new Set([
+  "heic",
+  "heix",
+  "heim",
+  "heis",
+  "hevc",
+  "hevx",
+  "hevm",
+  "hevs",
+  "avci",
+  "mif1",
+  "mif2",
+  "msf1",
+]);
+const AVIF_BRANDS: ReadonlySet<string> = new Set(["avif", "avis"]);
+const FILM_BRAND_PATTERN =
+  /^(?:iso[0-9a-m]|mp4[0-9v]|avc1|M4V.|dash|MSNV|3g[2p]\w|f4v )$/;
+const MAX_BRAND_BYTES = 256;
+
+function asciiAt(bytes: Uint8Array, offset: number, length: number): string {
+  return String.fromCharCode(...bytes.subarray(offset, offset + length));
+}
+
+function detectBrandedMime(bytes: Uint8Array): string | null {
+  if (isFilmWithNoBrand(bytes)) return "video/quicktime";
+  if (bytes[0] !== 0 || asciiAt(bytes, 4, 4) !== "ftyp") return null;
+  const majorBrand = asciiAt(bytes, 8, 4);
+  const listEnd = (bytes[2] ?? 0) * 256 + (bytes[3] ?? 0);
+  const otherBrands = asciiAt(
+    bytes,
+    16,
+    Math.max(0, Math.min(listEnd - 16, MAX_BRAND_BYTES)),
+  );
+  const brands = [majorBrand, ...(otherBrands.match(/.{4}/gs) ?? [])];
+  if (majorBrand === "qt  ") return "video/quicktime";
+  if (majorBrand === "crx ") return "image/x-canon-cr3";
+  if (majorBrand.startsWith("M4A") || majorBrand.startsWith("M4B")) {
+    return "audio/mp4";
+  }
+  if (brands.some((brand) => AVIF_BRANDS.has(brand))) return "image/avif";
+  if (brands.some((brand) => HEIC_BRANDS.has(brand))) return "image/heic";
+  return brands.some((brand) => FILM_BRAND_PATTERN.test(brand))
+    ? "video/mp4"
+    : "application/octet-stream";
+}
+
+function isMp3Frame(bytes: Uint8Array): boolean {
+  const [sync, version, rate] = bytes;
+  return (
+    sync === 0xff &&
+    version !== undefined &&
+    rate !== undefined &&
+    (version & 0xe6) === 0xe2 &&
+    rate >> 4 !== 0xf &&
+    ((rate >> 2) & 3) !== 3
+  );
+}
+
+function detectMediaMime(bytes: Uint8Array): string | null {
+  const start = asciiAt(bytes, 0, 4);
+  if (start === "RIFF" && asciiAt(bytes, 8, 4) === "WAVE") return "audio/wav";
+  if (start === "II*\0" || start === "MM\0*") return "image/tiff";
+  if (start.startsWith("BM") && asciiAt(bytes, 6, 4) === "\0\0\0\0") {
+    return "image/bmp";
+  }
+  const isMp3Title = start.startsWith("ID3") && (bytes[3] ?? 0xff) < 0x10;
+  if (isMp3Title || isMp3Frame(bytes)) return "audio/mpeg";
+  return detectBrandedMime(bytes);
+}
+
+const PDF_START_SEARCH_BYTES = 1024;
+
+function hasLatePdfStart(
+  bytes: Uint8Array,
+  declaredMimeType: string | undefined,
+): boolean {
+  const head = asciiAt(bytes, 0, PDF_START_SEARCH_BYTES);
+  const before = head.slice(0, Math.max(0, head.indexOf("%PDF-")));
+  return declaredMimeType === "application/pdf"
+    ? head.includes("%PDF-") && !before.includes("<")
+    : /^(?:\xef\xbb\xbf)?\s*%PDF-/.test(head);
 }
 
 export function detectMimeFromBytes(
@@ -846,6 +932,9 @@ export function detectMimeFromBytes(
   if (startsWithBytes(bytes, [0x1f, 0x8b, 0x08])) {
     return "application/gzip";
   }
+  const mediaMime = detectMediaMime(bytes);
+  if (mediaMime !== null) return mediaMime;
+  if (hasLatePdfStart(bytes, declaredMimeType)) return "application/pdf";
 
   if (hasBinaryControlByte(bytes, bytes.length)) {
     return "application/octet-stream";
@@ -884,6 +973,7 @@ export function detectMimeFromBytes(
       ) {
         return "image/svg+xml";
       }
+      if (XHTML_LEADING_TAG_PATTERN.test(afterXmlSample)) return "text/html";
     } else if (SVG_INNER_TAG_PATTERN.test(sample)) {
       return "image/svg+xml";
     }
@@ -927,6 +1017,31 @@ export function detectMimeFromBytes(
   return "text/plain";
 }
 
+const PROGRAM_MIMES: ReadonlySet<string> = new Set([
+  "application/x-elf",
+  "application/x-mach-binary",
+  "application/vnd.microsoft.portable-executable",
+]);
+const PAGE_MIMES: ReadonlySet<string> = new Set([
+  "text/html",
+  "application/xhtml+xml",
+  "image/svg+xml",
+]);
+const PICTURES_WITH_A_FIXED_START: ReadonlySet<string> = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/gif",
+  "image/webp",
+]);
+const OTHER_MIMES_WITH_A_FIXED_START: ReadonlySet<string> = new Set([
+  "application/pdf",
+  "application/zip",
+  "application/gzip",
+]);
+const TEXT_OR_UNKNOWN_PATTERN =
+  /^(?:text\/|application\/(?:json|xml|octet-stream)$)/;
+
 export function isDeclaredMimeCompatible(
   declaredMimeType: string,
   detectedMimeType: string,
@@ -939,47 +1054,19 @@ export function isDeclaredMimeCompatible(
   const declared = normalizedDeclared.value;
   const detected = normalizedDetected.value;
 
-  if (
-    detected === "application/x-elf" ||
-    detected === "application/x-mach-binary" ||
-    detected === "application/vnd.microsoft.portable-executable"
-  ) {
-    return false;
-  }
-  if (declared === "application/octet-stream") {
+  if (PROGRAM_MIMES.has(detected)) return false;
+  if (declared === "application/octet-stream" || declared === detected) {
     return true;
   }
-  if (declared === detected) {
-    return true;
+  if (PAGE_MIMES.has(detected)) return PAGE_MIMES.has(declared);
+  if (PICTURES_WITH_A_FIXED_START.has(declared)) {
+    return detected.startsWith("image/");
   }
-  if (
-    detected === "text/markdown" &&
-    (declared === "text/x-markdown" || declared === "text/plain")
-  ) {
-    return true;
+  if (OTHER_MIMES_WITH_A_FIXED_START.has(declared)) return false;
+  if (declared.startsWith("text/") || declared === "application/json") {
+    return TEXT_OR_UNKNOWN_PATTERN.test(detected);
   }
-  if (
-    detected === "text/plain" &&
-    (declared === "text/markdown" ||
-      declared === "text/x-markdown" ||
-      declared === "text/csv")
-  ) {
-    return true;
-  }
-  if (
-    detected === "application/xml" &&
-    (declared === "text/xml" || declared === "application/xml")
-  ) {
-    return true;
-  }
-  if (
-    detected === "application/zip" &&
-    (declared === "application/x-zip-compressed" ||
-      declared.startsWith("application/vnd.openxmlformats-officedocument."))
-  ) {
-    return true;
-  }
-  return false;
+  return true;
 }
 
 export interface MalwareScanInput {
@@ -1763,18 +1850,23 @@ export function buildPublishArtefactCommand(
     );
   }
 
-  const sha256 = computeSha256Hex(bytes);
   if (metadata.expectedSha256 !== undefined) {
     const parsedExpected = validateExpectedSha256(metadata.expectedSha256);
     if (!parsedExpected.ok) {
       return failInvalid(parsedExpected.error);
     }
-    if (parsedExpected.value !== sha256) {
+    if (parsedExpected.value !== computeSha256Hex(bytes)) {
       return failInvalid("expectedSha256 does not match uploaded content");
     }
   }
 
   const detectedMimeType = detectMimeFromBytes(bytes, declaredMimeType);
+  const shared = removePrivateFileData(bytes, detectedMimeType);
+  if (shared.kind === "unreadable") {
+    return failInvalid(
+      "Nech cannot remove the private data from this file, because it cannot read the structure. Save the file again and upload it",
+    );
+  }
 
   return Effect.succeed({
     _tag: "PublishArtefactCommand",
@@ -1788,9 +1880,9 @@ export function buildPublishArtefactCommand(
     filename: filename.value,
     declaredMimeType,
     detectedMimeType,
-    sizeBytes: bytes.length,
-    sha256,
-    bytes,
+    sizeBytes: shared.bytes.length,
+    sha256: computeSha256Hex(shared.bytes),
+    bytes: shared.bytes,
     idempotencyKey: idempotencyKey.value,
   });
 }

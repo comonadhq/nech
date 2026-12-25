@@ -54,6 +54,13 @@ The rule that an AI asks its person before it answers a different company belong
 The server decides each call as before, with the scopes, the policies and the state. It never reads a hint.
 A client can ignore the hints.
 
+### D5. The answer format in the list is open, and our own check is strict
+
+An app can keep its list until somebody refreshes it, and the official MCP client refuses an answer with a field outside that list. So the answer formats in the list permit unknown fields at each depth.
+The API still checks each answer against its closed contract before it sends it, because an unknown field there is a fault of ours. The input formats, REST and the API reference stay closed.
+
+This does not help a copy from before this decision. Such an app needs one refresh. A new value of a known field still fails in an old copy. Examples are a new status, and `null` in a field that was always a text.
+
 ## Domain and effects
 
 Terms. Message, Request, Handoff, Memory Record, Artefact, Participant, External Contact, Audit Event
@@ -70,6 +77,8 @@ None. `docs/plans/ai-listens.md` holds the executable domain block, and `formal/
 
 ## Alternatives considered
 
+- Closed answer formats, as before. Rejected because the first new field made an app refuse the complete answer, although Nech did the work.
+- No answer formats in the list. Rejected because the client then checks no field, and a model does not know what it gets.
 - Free hints for each tool. Rejected because they can contradict each other, for example read only and destructive.
 - Only `readOnlyHint`. Rejected because the default then marks each Message as destructive.
 - `idempotentHint` for each call with an `idempotencyKey`. Not now, because no vendor page that we read asks for it.

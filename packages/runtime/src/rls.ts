@@ -176,6 +176,7 @@ import {
   adminCancelHandoffInTx,
   adminCancelRequestInTx,
   adminRevokeArtefactInTx,
+  describeAgentInTx,
   renameAgentInTx,
   adminUpdateParticipantInTx,
   answerKnowledgeRequestInTx,
@@ -2316,7 +2317,15 @@ export function makeArtefactObjectStoreService(
   return {
     openObjectStream: (bucket, key, sizeBytes, signal) =>
       Effect.tryPromise({
-        try: () => client.openObjectStream(bucket, key, sizeBytes, signal),
+        try: (interrupted) =>
+          client.openObjectStream(
+            bucket,
+            key,
+            sizeBytes,
+            signal === undefined
+              ? interrupted
+              : AbortSignal.any([signal, interrupted]),
+          ),
         catch: mapThrown,
       }).pipe(
         Effect.flatMap((result) =>
@@ -2766,6 +2775,11 @@ function createParticipantProfileRepositoryScope(
     renameAgent: (command) =>
       runDbCall(
         () => renameAgentInTx(rlsTx, principal, command),
+        mapParticipantMutationFailure,
+      ),
+    describeAgent: (command) =>
+      runDbCall(
+        () => describeAgentInTx(rlsTx, principal, command),
         mapParticipantMutationFailure,
       ),
     adminUpdateParticipantProfile: (command) =>

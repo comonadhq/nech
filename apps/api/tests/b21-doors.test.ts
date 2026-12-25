@@ -33,6 +33,7 @@ test("[control:b21-door-counts] the pre-billing doors retain their access and MC
       !d.procedurePath.startsWith("billing.") &&
       !d.procedurePath.startsWith("oversight.") &&
       d.procedurePath !== "participants.renameAgent" &&
+      d.procedurePath !== "participants.describeAgent" &&
       d.procedurePath !== "participants.revokeAgent",
   );
   expect(legacy).toHaveLength(138);
@@ -52,7 +53,8 @@ test("[control:b21-openapi-secret] only secret responses carry the OpenAPI flag"
   const expected = doors
     .filter((d) => "secretResponse" in d.meta && d.meta.secretResponse === true)
     .map((d) => d.procedurePath);
-  expect(expected).toHaveLength(12);
+  expect(expected).toHaveLength(13);
+  expect(expected).toContain("workspaces.createInvite");
   expect(flagged.sort()).toEqual(expected.sort());
   const humanSecretDoors = new Set([
     "adapters.createLinkCode",

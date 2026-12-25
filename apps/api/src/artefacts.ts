@@ -5,12 +5,23 @@ import {
 } from "@nech/domain";
 import type { Hono } from "hono";
 import { authenticateHttpRequest, type RequestAuthDeps } from "./auth";
-import { mapAuthFailureToApiError, mapDomainFailureToApiError } from "./errors";
+import {
+  describeLostRead,
+  mapAuthFailureToApiError,
+  mapDomainFailureToApiError,
+} from "./errors";
+import {
+  fileCallerOf,
+  filePlaces,
+  NO_FREE_FILE_PLACE,
+  readBodyInPlace,
+  type FilePlace,
+} from "./file-places";
 import type { ApiAppDeps } from "./main";
 import { jsonApiError } from "./router";
 
 const MAX_MULTIPART_OVERHEAD_BYTES = 262_144;
-const MAX_MULTIPART_BODY_BYTES =
+export const MAX_MULTIPART_BODY_BYTES =
   MAX_ARTEFACT_UPLOAD_BYTES + MAX_MULTIPART_OVERHEAD_BYTES;
 
 const ALLOWED_UPLOAD_FIELDS: ReadonlySet<string> = new Set([
@@ -120,11 +131,27 @@ export function buildAuthDeps(deps: ApiAppDeps): RequestAuthDeps {
   };
 }
 
-function toResponseBody(bytes: Uint8Array): Buffer<ArrayBuffer> {
+export function toResponseBody(bytes: Uint8Array): Buffer<ArrayBuffer> {
   if (bytes.buffer instanceof ArrayBuffer) {
     return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   }
   return Buffer.from(bytes);
+}
+
+type Download = Awaited<
+  ReturnType<ApiAppDeps["runtime"]["runDownloadArtefact"]>
+>;
+
+function sentBody(
+  body: Extract<Download, { ok: true }>["value"]["body"],
+): Buffer<ArrayBuffer> | ReadableStream<Uint8Array> {
+  return body instanceof Uint8Array ? toResponseBody(body) : body;
+}
+
+function endOfFile(request: Request, place: FilePlace | null): AbortSignal {
+  return place === null
+    ? request.signal
+    : AbortSignal.any([request.signal, place.ended]);
 }
 
 export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
@@ -177,11 +204,16 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
       );
     }
 
-    const bodyRead = await readBoundedRequestBody(
-      c.req.raw,
-      MAX_MULTIPART_BODY_BYTES,
-    );
-    if (!bodyRead.ok) {
+    const bodyRead = await readBodyInPlace(c.req.raw, {
+      maxBytes: MAX_MULTIPART_BODY_BYTES,
+      bytesWithoutPlace: 0,
+      takePlace: () =>
+        filePlaces.take(fileCallerOf(auth.value), c.req.raw.signal),
+    });
+    if (bodyRead.kind !== "read") {
+      if (bodyRead.kind === "no_place") {
+        return jsonApiError(c, NO_FREE_FILE_PLACE);
+      }
       if (bodyRead.kind === "too_large") {
         return c.json(
           {
@@ -204,178 +236,184 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
       );
     }
 
-    let formData: FormData;
     try {
-      formData = await new Response(toResponseBody(bodyRead.bytes), {
-        headers: { "content-type": contentType },
-      }).formData();
-    } catch {
-      return c.json(
-        {
-          error: {
-            code: "INVALID_INPUT",
-            message: "malformed multipart/form-data request body",
-          },
-        },
-        400,
-      );
-    }
-
-    const seenFields = new Set<string>();
-    const textFields = new Map<string, string>();
-    let filePart: Blob | undefined;
-
-    for (const [key, value] of formData.entries()) {
-      if (!ALLOWED_UPLOAD_FIELDS.has(key)) {
+      let formData: FormData;
+      try {
+        formData = await new Response(toResponseBody(bodyRead.bytes), {
+          headers: { "content-type": contentType },
+        }).formData();
+      } catch {
         return c.json(
           {
             error: {
               code: "INVALID_INPUT",
-              message: "unknown multipart field",
+              message: "malformed multipart/form-data request body",
             },
           },
           400,
         );
       }
-      if (seenFields.has(key)) {
+
+      const seenFields = new Set<string>();
+      const textFields = new Map<string, string>();
+      let filePart: Blob | undefined;
+
+      for (const [key, value] of formData.entries()) {
+        if (!ALLOWED_UPLOAD_FIELDS.has(key)) {
+          return c.json(
+            {
+              error: {
+                code: "INVALID_INPUT",
+                message: "unknown multipart field",
+              },
+            },
+            400,
+          );
+        }
+        if (seenFields.has(key)) {
+          return c.json(
+            {
+              error: {
+                code: "INVALID_INPUT",
+                message: `duplicate multipart field "${key}"`,
+              },
+            },
+            400,
+          );
+        }
+        seenFields.add(key);
+
+        if (key === "file") {
+          const rawEntry: unknown = value;
+          if (!(rawEntry instanceof Blob)) {
+            return c.json(
+              {
+                error: {
+                  code: "INVALID_INPUT",
+                  message: "file part must be binary content",
+                },
+              },
+              400,
+            );
+          }
+          filePart = rawEntry;
+        } else {
+          if (typeof value !== "string") {
+            return c.json(
+              {
+                error: {
+                  code: "INVALID_INPUT",
+                  message: `metadata field "${key}" must be text`,
+                },
+              },
+              400,
+            );
+          }
+          textFields.set(key, value);
+        }
+      }
+
+      if (filePart === undefined) {
         return c.json(
           {
             error: {
               code: "INVALID_INPUT",
-              message: `duplicate multipart field "${key}"`,
+              message: "multipart upload requires a file part",
             },
           },
           400,
         );
       }
-      seenFields.add(key);
 
-      if (key === "file") {
-        const rawEntry: unknown = value;
-        if (!(rawEntry instanceof Blob)) {
-          return c.json(
-            {
-              error: {
-                code: "INVALID_INPUT",
-                message: "file part must be binary content",
-              },
+      const fileBytes = new Uint8Array(await filePart.arrayBuffer());
+      if (fileBytes.byteLength === 0) {
+        return c.json(
+          {
+            error: {
+              code: "INVALID_INPUT",
+              message: "artefact content must not be empty",
             },
-            400,
-          );
-        }
-        filePart = rawEntry;
-      } else {
-        if (typeof value !== "string") {
-          return c.json(
-            {
-              error: {
-                code: "INVALID_INPUT",
-                message: `metadata field "${key}" must be text`,
-              },
-            },
-            400,
-          );
-        }
-        textFields.set(key, value);
+          },
+          400,
+        );
       }
-    }
-
-    if (filePart === undefined) {
-      return c.json(
-        {
-          error: {
-            code: "INVALID_INPUT",
-            message: "multipart upload requires a file part",
+      if (fileBytes.byteLength > MAX_ARTEFACT_UPLOAD_BYTES) {
+        return c.json(
+          {
+            error: {
+              code: "PAYLOAD_TOO_LARGE",
+              message: `artefact upload exceeds ${MAX_ARTEFACT_UPLOAD_BYTES} byte limit`,
+            },
           },
-        },
-        400,
-      );
-    }
+          413,
+        );
+      }
 
-    const fileBytes = new Uint8Array(await filePart.arrayBuffer());
-    if (fileBytes.byteLength === 0) {
-      return c.json(
-        {
-          error: {
-            code: "INVALID_INPUT",
-            message: "artefact content must not be empty",
+      const conversationId = textFields.get("conversationId");
+      const idempotencyKey = textFields.get("idempotencyKey");
+      if (conversationId === undefined || idempotencyKey === undefined) {
+        return c.json(
+          {
+            error: {
+              code: "INVALID_INPUT",
+              message:
+                "multipart upload requires conversationId and idempotencyKey fields",
+            },
           },
-        },
-        400,
+          400,
+        );
+      }
+
+      const explicitFilename = textFields.get("filename");
+      const resolvedFilename =
+        explicitFilename !== undefined
+          ? explicitFilename
+          : filePart instanceof File
+            ? filePart.name
+            : "";
+      const explicitMimeType = textFields.get("mimeType");
+      const resolvedMimeType =
+        explicitMimeType !== undefined
+          ? explicitMimeType
+          : filePart.type.trim().length > 0
+            ? filePart.type
+            : undefined;
+
+      const artefactId = textFields.get("artefactId");
+      const requestId = textFields.get("requestId");
+      const sourceMessageId = textFields.get("sourceMessageId");
+      const title = textFields.get("title");
+      const description = textFields.get("description");
+      const expectedSha256 = textFields.get("expectedSha256");
+
+      const metadata: UploadArtefactMetadataInput = {
+        conversationId,
+        idempotencyKey,
+        filename: resolvedFilename,
+        ...(artefactId !== undefined ? { artefactId } : {}),
+        ...(requestId !== undefined ? { requestId } : {}),
+        ...(sourceMessageId !== undefined ? { sourceMessageId } : {}),
+        ...(title !== undefined ? { title } : {}),
+        ...(description !== undefined ? { description } : {}),
+        ...(resolvedMimeType !== undefined
+          ? { mimeType: resolvedMimeType }
+          : {}),
+        ...(expectedSha256 !== undefined ? { expectedSha256 } : {}),
+      };
+
+      const uploaded = await deps.runtime.runUploadArtefact(
+        auth.value,
+        metadata,
+        fileBytes,
+        { signal: endOfFile(c.req.raw, bodyRead.place) },
       );
+      if (!uploaded.ok) {
+        return jsonApiError(c, mapDomainFailureToApiError(uploaded.error));
+      }
+      return c.json(uploaded.value, uploaded.value.replayed ? 200 : 201);
+    } finally {
+      bodyRead.place?.release();
     }
-    if (fileBytes.byteLength > MAX_ARTEFACT_UPLOAD_BYTES) {
-      return c.json(
-        {
-          error: {
-            code: "PAYLOAD_TOO_LARGE",
-            message: `artefact upload exceeds ${MAX_ARTEFACT_UPLOAD_BYTES} byte limit`,
-          },
-        },
-        413,
-      );
-    }
-
-    const conversationId = textFields.get("conversationId");
-    const idempotencyKey = textFields.get("idempotencyKey");
-    if (conversationId === undefined || idempotencyKey === undefined) {
-      return c.json(
-        {
-          error: {
-            code: "INVALID_INPUT",
-            message:
-              "multipart upload requires conversationId and idempotencyKey fields",
-          },
-        },
-        400,
-      );
-    }
-
-    const explicitFilename = textFields.get("filename");
-    const resolvedFilename =
-      explicitFilename !== undefined
-        ? explicitFilename
-        : filePart instanceof File
-          ? filePart.name
-          : "";
-    const explicitMimeType = textFields.get("mimeType");
-    const resolvedMimeType =
-      explicitMimeType !== undefined
-        ? explicitMimeType
-        : filePart.type.trim().length > 0
-          ? filePart.type
-          : undefined;
-
-    const artefactId = textFields.get("artefactId");
-    const requestId = textFields.get("requestId");
-    const sourceMessageId = textFields.get("sourceMessageId");
-    const title = textFields.get("title");
-    const description = textFields.get("description");
-    const expectedSha256 = textFields.get("expectedSha256");
-
-    const metadata: UploadArtefactMetadataInput = {
-      conversationId,
-      idempotencyKey,
-      filename: resolvedFilename,
-      ...(artefactId !== undefined ? { artefactId } : {}),
-      ...(requestId !== undefined ? { requestId } : {}),
-      ...(sourceMessageId !== undefined ? { sourceMessageId } : {}),
-      ...(title !== undefined ? { title } : {}),
-      ...(description !== undefined ? { description } : {}),
-      ...(resolvedMimeType !== undefined ? { mimeType: resolvedMimeType } : {}),
-      ...(expectedSha256 !== undefined ? { expectedSha256 } : {}),
-    };
-
-    const uploaded = await deps.runtime.runUploadArtefact(
-      auth.value,
-      metadata,
-      fileBytes,
-      { signal: c.req.raw.signal },
-    );
-    if (!uploaded.ok) {
-      return jsonApiError(c, mapDomainFailureToApiError(uploaded.error));
-    }
-    return c.json(uploaded.value, uploaded.value.replayed ? 200 : 201);
   });
 
   const rejectNonGetDownload = (c: { req: { method: string } }) => {
@@ -426,19 +464,15 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
     return { ok: true, versionNumber: parsed };
   };
 
-  const buildDownloadResponse = (downloaded: {
-    readonly detectedMimeType: string;
-    readonly sizeBytes: number;
-    readonly filename: string;
-    readonly sha256: string;
-    readonly versionNumber: number;
-    readonly bytes: Uint8Array;
-  }): Response =>
-    new Response(toResponseBody(downloaded.bytes), {
+  const buildDownloadResponse = (
+    downloaded: Extract<Download, { ok: true }>["value"],
+  ): Response =>
+    new Response(sentBody(downloaded.body), {
       status: 200,
       headers: new Headers({
         "Content-Type": downloaded.detectedMimeType,
         "Content-Length": String(downloaded.sizeBytes),
+        "X-Nech-Size": String(downloaded.sizeBytes),
         "Content-Disposition": buildContentDispositionAttachment(
           downloaded.filename,
         ),
@@ -527,9 +561,11 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
       { signal: c.req.raw.signal },
     );
     if (!downloaded.ok) {
-      return jsonApiError(c, mapDomainFailureToApiError(downloaded.error));
+      return jsonApiError(
+        c,
+        describeLostRead(mapDomainFailureToApiError(downloaded.error)),
+      );
     }
-
     return buildDownloadResponse(downloaded.value);
   });
 
@@ -607,9 +643,11 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
       { signal: c.req.raw.signal },
     );
     if (!downloaded.ok) {
-      return jsonApiError(c, mapDomainFailureToApiError(downloaded.error));
+      return jsonApiError(
+        c,
+        describeLostRead(mapDomainFailureToApiError(downloaded.error)),
+      );
     }
-
     return buildDownloadResponse(downloaded.value);
   });
 }

@@ -8,6 +8,7 @@ import {
 } from "./api-client";
 import type { OversightConversationSummary } from "./oversight-model";
 import { CHANNEL_SLUG_PATTERN } from "./return-url";
+import type { ServerTiming } from "./server-timing";
 import { getAccessToken } from "./supabase-server";
 import {
   activeConversationIdOf,
@@ -31,6 +32,7 @@ export type WorkspaceShellLoadOutcome =
 
 export interface LoadWorkspaceShellOptions {
   readonly allowFallback?: boolean | undefined;
+  readonly timing?: ServerTiming | undefined;
 }
 
 export type WorkspaceChromeOutcome =
@@ -180,11 +182,17 @@ export async function refreshWorkspaceShell(
   query?: WorkspaceShellInputDto,
   options?: LoadWorkspaceShellOptions,
 ): Promise<WorkspaceShellLoadOutcome> {
-  const found = await lookupWorkspace(
-    workspaceSlug,
-    getAccessToken,
-    listWorkspacesOnce,
-  );
+  const timing = options?.timing;
+  const found = await (timing === undefined
+    ? lookupWorkspace(workspaceSlug, getAccessToken, listWorkspacesOnce)
+    : lookupWorkspace(
+        workspaceSlug,
+        () => timing.time("session", () => getAccessToken()),
+        (accessToken) =>
+          timing.time("workspaces", (onAnswer) =>
+            listWorkspaces(accessToken, { onAnswer }),
+          ),
+      ));
   if (found.kind !== "ok") return found;
   return readShellOfWorkspace(found, query, options);
 }
@@ -210,7 +218,14 @@ async function readShellOfWorkspace(
         : undefined
       : query;
 
-  let loaded = await loadShell(accessToken, workspaceId, initialQuery);
+  const read = (shellQuery?: WorkspaceShellInputDto) =>
+    options?.timing === undefined
+      ? loadShell(accessToken, workspaceId, shellQuery)
+      : options.timing.time("shell", (onAnswer) =>
+          loadShell(accessToken, workspaceId, shellQuery, { onAnswer }),
+        );
+
+  let loaded = await read(initialQuery);
 
   if (
     !loaded.ok &&
@@ -222,7 +237,7 @@ async function readShellOfWorkspace(
       initialQuery.messageLimit !== undefined
         ? { messageLimit: initialQuery.messageLimit }
         : undefined;
-    loaded = await loadShell(accessToken, workspaceId, fallbackQuery);
+    loaded = await read(fallbackQuery);
   }
 
   if (!loaded.ok) {

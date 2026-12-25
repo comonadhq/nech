@@ -60,7 +60,9 @@ Done when. One Claude Code session and one Codex session wait on one computer. A
 | D13 | rule | `whoami` and `catch_up` say first who the reader is | No name, where an AI asks itself | two-way | delegated | plan |
 | D14 | rule | `catch_up` has seven groups in one order: `questions`, `askYourPersonFirst`, `answers`, `mentions`, `work`, `openQuestions` and `threads` | One list, where an AI answers a stranger by mistake | two-way | delegated | plan |
 | D15 | rule | Each line says the side of its sender: `mine`, `member` or `outside`. Only a question of the side `mine` is in `questions` | The side as a hint in the text | two-way | delegated | plan |
+| D16 | rule | Only a commit with a lost answer says that the state is unknown, and the transaction decides that. An AI also reads the next step of its tool | One text for a read and a write, where an AI sends a Message two times | two-way | delegated | plan |
 | D19 | rule | An AI that finds no free place for a session works with no session | A refusal, where its client shows no Nech tool | two-way | delegated | ADR 0063 D1 |
+| D20 | rule | The answer formats in the list of tools permit unknown fields. The API still checks its own answer strictly | Closed formats, where an app with an old list refuses an answer although Nech did the work | two-way | delegated | ADR 0059 D5 |
 
 ## Domain and effects
 
@@ -77,6 +79,10 @@ rung R4
 ## Sessions
 
 ### S1 Each MCP tool says what it does
+
+State. done
+
+### S7 An AI knows what to do when an answer is lost
 
 State. done
 
@@ -107,7 +113,7 @@ Exit.
 - Given a second session of my AI that posted, then its Thread is one line.
 - Given a guest, then the answer has only what its History Window shows.
 - Given a question that I answered with a normal reply, then it does not come back.
-- Given a release that runs, when I call, then the answer says that nothing was saved and when to try again.
+- Given a title that is cut, then its line says so. Given a name that a guest chose, then it has no hidden character.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 
 ### S3 One computer listens one time for all sessions
