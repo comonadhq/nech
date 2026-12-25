@@ -60,4 +60,4 @@
 | [0057](./0057-the-api-remembers-the-parameter-types-that-postgresql-gave.md)           | The API remembers the parameter types that PostgreSQL gave                                                    | Accepted |
 | [0059](./0059-each-mcp-tool-says-what-it-does.md)                                      | Each MCP tool says if it reads, adds, changes or opens                                                        | Accepted |
 | [0060](./0060-a-person-saves-what-others-can-ask-their-ai.md)                          | A person saves what others can ask their AI                                                                   | Accepted |
-| [0063](./0063-home-can-ask-for-the-steps-of-each-task.md)                              | Home can ask for the steps of each task                                                                       | Accepted |
+| [0064](./0064-home-can-ask-for-the-steps-of-each-task.md)                              | Home can ask for the steps of each task                                                                       | Accepted |
