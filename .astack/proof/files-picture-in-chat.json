@@ -1,14 +1,14 @@
 {
   "version": 1,
   "change": "files-picture-in-chat",
-  "base": "60a2cbdd0d0dce3383ccac498ff85732be36ade5",
+  "base": "fd4948fe7e754cd0cd59f101e56697da5140e60a",
   "scope": [
     {
       "path": ".agents/skills/nech-api-and-database/references/migration.md",
       "obligation": "FILES-PLACE-01"
     },
     {
-      "path": ".astack/archive/draw-once.json",
+      "path": ".astack/archive/app-redesign-b06.json",
       "obligation": "FILES-QUEUE-01"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "FILES-QUEUE-01"
     },
     {
-      "path": ".astack/proof/draw-once.json",
+      "path": ".astack/proof/app-redesign-b06.json",
       "obligation": "FILES-QUEUE-01"
     },
     {
