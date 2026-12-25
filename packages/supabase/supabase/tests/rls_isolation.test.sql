@@ -1,6 +1,6 @@
 begin;
 
-select plan(1123);
+select plan(1125);
 
 select is(
   (
@@ -356,6 +356,8 @@ select is((select p.proacl::text from pg_proc p
   '[control:guest-token-managers] only the tenant and the owner execute can_replace_contact_credential');
 select is((select p.provolatile::text from pg_proc p where p.oid = 'private.member_conversation_ids()'::regprocedure), 'v',
   'member_conversation_ids reads the memberships of the moment when a statement asks');
+select is((select p.provolatile::text from pg_proc p where p.oid = 'private.member_conversation_ids_without_window(text)'::regprocedure), 'v',
+  'member_conversation_ids_without_window reads the caller of the moment when a statement asks');
 select is(has_function_privilege('nech_runtime','private.create_connection_in_tx(uuid,text,text,text,text,text,text,text)','execute'),false,
   'runtime cannot execute the defaulted connection RPC');
 select is((select count(*)::integer from pg_proc p where p.pronamespace = 'private'::regnamespace
@@ -7932,6 +7934,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.contact_scopes_allow_message(uuid, uuid, uuid, uuid, text[], text[])'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_connect_writer,nech_delivery_writer,nech_mcp_events_writer}'::text[]),
     ('private.contact_has_message_scopes(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer}'::text[]),
     ('private.member_conversation_ids()'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_tenant}'::text[]),
+    ('private.member_conversation_ids_without_window(text)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_tenant}'::text[]),
     ('private.is_message_in_member_window(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant,nech_request_writer,nech_artefact_writer,nech_handoff_writer,nech_knowledge_writer,nech_connect_writer,nech_governance_writer,nech_mcp_events_writer}'::text[]),
     ('private.is_message_visible_to_principal(uuid, uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant,nech_auth_helper,nech_request_writer,nech_artefact_writer,nech_handoff_writer,nech_knowledge_writer,nech_governance_writer}'::text[]),
     ('private.contact_can_receive_wake(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_connect_writer', true, '{nech_connect_writer,nech_delivery_writer,nech_governance_writer}'::text[]),

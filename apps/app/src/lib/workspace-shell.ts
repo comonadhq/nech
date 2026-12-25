@@ -45,8 +45,11 @@ export type WorkspaceChromeOutcome =
         readonly conversations: readonly OversightConversationSummary[];
       };
     };
+const listWorkspacesOnce = cache((accessToken: string) =>
+  listWorkspaces(accessToken),
+);
 export const loadWorkspaceChrome = cache((workspaceSlug: string) =>
-  lookupWorkspaceChrome(workspaceSlug, getAccessToken, listWorkspaces),
+  lookupWorkspaceChrome(workspaceSlug, getAccessToken, listWorkspacesOnce),
 );
 interface WorkspaceAccess {
   readonly accessToken: string;
@@ -167,17 +170,10 @@ export async function loadWorkspaceShell(
   query?: WorkspaceShellInputDto,
   options?: LoadWorkspaceShellOptions,
 ): Promise<WorkspaceShellLoadOutcome> {
-  const chrome = await loadWorkspaceChrome(workspaceSlug);
-  if (chrome.kind !== "ok") return chrome;
-  return readShellOfWorkspace(
-    {
-      accessToken: chrome.accessToken,
-      workspaceId: chrome.view.workspace.id,
-      memberships: chrome.view.memberships,
-    },
-    query,
-    options,
-  );
+  const layoutFrame = loadWorkspaceChrome(workspaceSlug);
+  const pageFrame = refreshWorkspaceShell(workspaceSlug, query, options);
+  const chrome = await layoutFrame;
+  return chrome.kind === "ok" ? pageFrame : chrome;
 }
 
 export async function refreshWorkspaceShell(
@@ -188,7 +184,7 @@ export async function refreshWorkspaceShell(
   const found = await lookupWorkspace(
     workspaceSlug,
     getAccessToken,
-    listWorkspaces,
+    listWorkspacesOnce,
   );
   if (found.kind !== "ok") return found;
   return readShellOfWorkspace(found, query, options);

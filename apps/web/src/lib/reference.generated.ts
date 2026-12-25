@@ -14892,6 +14892,16 @@ export const REFERENCE = {
                             "title": {
                               "type": "string"
                             },
+                            "about": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "from": {
                               "type": "object",
                               "properties": {
@@ -15065,6 +15075,7 @@ export const REFERENCE = {
                             "status",
                             "side",
                             "title",
+                            "about",
                             "from",
                             "conversation",
                             "originMessageId",
