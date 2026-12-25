@@ -322,11 +322,10 @@ function throwMcpEventsFailure(
         code: "UNAUTHENTICATED",
         message: error.reason,
       });
-    case "StorageUnavailable":
-      throw rpcError(-32603, "storage temporarily unavailable", {
-        code: "STORAGE_UNAVAILABLE",
-        message: "storage temporarily unavailable",
-      });
+    case "StorageUnavailable": {
+      const spec = mapDomainFailureToApiError(error);
+      throw rpcError(-32603, spec.message, toApiErrorDto(spec));
+    }
     default: {
       const unhandled: never = error;
       return unhandled;

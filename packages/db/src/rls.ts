@@ -32,6 +32,7 @@ import {
   type WorkerRequestLookupRow,
   type WorkspaceId,
 } from "@nech/auth";
+import { COMMIT_OUTCOME_UNKNOWN } from "@nech/contracts";
 import { sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres, { type Sql } from "postgres";
@@ -178,6 +179,32 @@ export function getInternalRlsClient(rlsDb: RlsDb): Sql | undefined {
   return rlsHandles.get(rlsDb)?.client;
 }
 
+const LOST_CONNECTION_CODES: ReadonlySet<unknown> = new Set([
+  "CONNECTION_CLOSED",
+  "CONNECTION_DESTROYED",
+  "CONNECTION_ENDED",
+  "ECONNRESET",
+  "EPIPE",
+  "57P01",
+  "57P02",
+  "57P03",
+]);
+
+function lostTheConnection(error: unknown): boolean {
+  if (!isRecord(error)) return false;
+  return (
+    LOST_CONNECTION_CODES.has(error.code) ||
+    (typeof error.code === "string" && /^08\w{3}$/.test(error.code)) ||
+    lostTheConnection(error.cause)
+  );
+}
+
+export function describeWriteFailure(error: unknown): string {
+  return lostTheConnection(error)
+    ? COMMIT_OUTCOME_UNKNOWN
+    : errorMessage(error);
+}
+
 function parseBackendPid(value: unknown): number {
   if (typeof value === "number") return value;
   if (typeof value === "string") return Number.parseInt(value, 10);
@@ -288,6 +315,7 @@ export async function withRlsTransaction<T, E>(
   }
   const binding = toRlsBinding(principal);
   let rolledBack: { readonly error: E } | undefined;
+  let isCommitSent = false;
 
   try {
     const txConfig =
@@ -342,6 +370,7 @@ export async function withRlsTransaction<T, E>(
         rolledBack = { error: result.error };
         throw new RollbackSentinel();
       }
+      isCommitSent = options?.accessMode !== "read only";
       return result.value;
     }, txConfig);
     return { ok: true, value };
@@ -355,7 +384,9 @@ export async function withRlsTransaction<T, E>(
       ok: false,
       error: {
         _tag: "StorageUnavailable",
-        reason: errorMessage(error),
+        reason: isCommitSent
+          ? describeWriteFailure(error)
+          : errorMessage(error),
       },
     };
   }

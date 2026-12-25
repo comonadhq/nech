@@ -5,6 +5,7 @@ import { createProcessRuntime, createRlsProcessLayer } from "@nech/runtime";
 import {
   RUNTIME_URL,
   createTestHumanJwtVerifier,
+  signHumanTestJwt,
 } from "../../../packages/db/tests/test-env";
 import { createApiApp } from "../src/main";
 import {
@@ -15,7 +16,9 @@ import {
 } from "./b17-connect-routes.test";
 import { rpc } from "./b18-mcp-sessions.test";
 
-function cutAfterCommitOf(statement: string) {
+type SavedBy = "commit" | "statement";
+
+function cutAfter(statement: string, savedBy: SavedBy) {
   const database = new URL(RUNTIME_URL);
   let state: "wait" | "in transaction" | "cut" | "through" = "wait";
   const proxy = Bun.listen<{ upstream: Promise<Bun.Socket<undefined>> }>({
@@ -29,7 +32,11 @@ function cutAfterCommitOf(statement: string) {
             port: Number(database.port),
             socket: {
               data(_upstream, bytes) {
-                if (state === "cut") {
+                const isAnswerOfStatement =
+                  savedBy === "statement" &&
+                  state === "in transaction" &&
+                  /SELECT \d/.test(new TextDecoder().decode(bytes));
+                if (state === "cut" || isAnswerOfStatement) {
                   state = "through";
                   client.end();
                 } else client.write(new Uint8Array(bytes));
@@ -46,7 +53,11 @@ function cutAfterCommitOf(statement: string) {
         const text = new TextDecoder().decode(copy);
         if (state === "wait" && text.includes(statement))
           state = "in transaction";
-        else if (state === "in transaction" && /\bcommit\b/i.test(text))
+        else if (
+          savedBy === "commit" &&
+          state === "in transaction" &&
+          /\bcommit\b/i.test(text)
+        )
           state = "cut";
         (await client.data.upstream).write(copy);
       },
@@ -73,9 +84,10 @@ async function withLostCommit(
     request: (path: string, token: string, body: unknown) => Promise<Response>,
     f: ConnectFixture,
   ) => Promise<void>,
+  savedBy: SavedBy = "commit",
 ) {
   await withConnect(async (f) => {
-    const wire = cutAfterCommitOf(statement);
+    const wire = cutAfter(statement, savedBy);
     const db = createRlsDb({ connectionString: wire.url, max: 2 });
     const runtime = createProcessRuntime(createRlsProcessLayer(db));
     const app = createApiApp({
@@ -110,6 +122,17 @@ async function toolError(response: Response) {
   const { result } = record(await response.json());
   const [content] = Array(record(result).content).flat();
   return record(record(JSON.parse(field(content, "text"))).error);
+}
+
+async function callAsAi(
+  request: (path: string, token: string, body: unknown) => Promise<Response>,
+  token: string,
+  name: string,
+  args: Record<string, unknown>,
+) {
+  return toolError(
+    await request("/mcp", token, rpc("tools/call", { name, arguments: args })),
+  );
 }
 
 const UNKNOWN =
@@ -178,4 +201,113 @@ test("[control:lost-commit-redeem] after a lost answer to an Invitation, the sam
     const again = await request(path, f.human, redeem);
     expect(again.status).toBe(200);
     expect(record(await again.json()).status).toBe("already_redeemed");
+  }));
+
+test("[control:lost-commit-answer] a tool whose input has two forms with a key gives the advice to repeat", () =>
+  withLostCommit("answer_knowledge_request_in_tx", async (request, f) => {
+    const guest = await f.join();
+    const asked = await f.request(
+      "/v1/knowledge/requests",
+      guest.token,
+      "POST",
+      {
+        conversationId: f.channel,
+        recipientParticipantId: f.owner,
+        question: "When does the export run?",
+        purpose: "Plan the release",
+        idempotencyKey: randomUUID(),
+      },
+    );
+    const answer = {
+      knowledgeRequestId: field(record(await asked.json()).request, "id"),
+      outcome: "unknown",
+      idempotencyKey: randomUUID(),
+    };
+    const lost = await callAsAi(
+      request,
+      f.human,
+      "answer_knowledge_request",
+      answer,
+    );
+    expect(lost.message).toBe(
+      `${UNKNOWN} Send the same call again with the same idempotencyKey.`,
+    );
+    const again = await request(
+      "/v1/knowledge/requests/answer",
+      f.human,
+      answer,
+    );
+    expect(record(await again.json()).replayed).toBe(true);
+  }));
+
+test("[control:lost-commit-secret] a lost link tells an AI to end the first one", () =>
+  withLostCommit("workspace_invites", async (request, f) => {
+    const lost = await callAsAi(request, f.human, "workspaces_create_invite", {
+      role: "member",
+    });
+    expect(lost.message).toBe(
+      `${UNKNOWN} Read the present state. The first answer had a secret, and it is lost. So end the first one if it is there, and then call again.`,
+    );
+  }));
+
+test("[control:lost-commit-workspace] a person whose new Workspace lost its answer reads that the state is unknown", () =>
+  withLostCommit("create_workspace_for_human", async (request, f) => {
+    const slug = "second-" + randomUUID().slice(0, 8);
+    const answer = await request("/v1/me/workspaces", f.human, {
+      name: "Second",
+      slug,
+    });
+    expect(answer.status).toBe(503);
+    expect(await answer.json()).toEqual({
+      error: { code: "STORAGE_UNAVAILABLE", message: UNKNOWN },
+    });
+    const saved =
+      await f.admin`select 1 from public.workspaces where slug = ${slug}`;
+    expect(saved).toHaveLength(1);
+  }));
+
+test("[control:lost-statement-invite] a person who joined with an invite and lost the answer reads that the state is unknown", () =>
+  withLostCommit(
+    "redeem_workspace_invite",
+    async (request, f) => {
+      const invite = record(
+        await (
+          await f.request("/v1/workspace-invites", f.human, "POST", {
+            role: "member",
+          })
+        ).json(),
+      );
+      const user = randomUUID();
+      const answer = await request(
+        "/v1/invites/redeem",
+        signHumanTestJwt(user),
+        { token: field(invite, "rawToken") },
+      );
+      expect(answer.status).toBe(503);
+      expect(await answer.json()).toEqual({
+        error: { code: "STORAGE_UNAVAILABLE", message: UNKNOWN },
+      });
+      const joined =
+        await f.admin`select 1 from public.participants where workspace_id = ${f.ws} and user_id = ${user}`;
+      expect(joined).toHaveLength(1);
+    },
+    "statement",
+  ));
+
+test("[control:refused-write] a call that PostgreSQL refuses gives no advice to repeat it", () =>
+  withConnect(async (f) => {
+    const refused = await callAsAi(
+      async (path, token, body) => f.request(path, token, "POST", body),
+      f.human,
+      "messages_send",
+      {
+        conversationId: f.channel,
+        idempotencyKey: randomUUID(),
+        blocks: [{ type: "text", text: "a\u0000b" }],
+      },
+    );
+    expect(refused).toEqual({
+      code: "STORAGE_UNAVAILABLE",
+      message: "storage temporarily unavailable",
+    });
   }));

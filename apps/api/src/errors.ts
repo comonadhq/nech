@@ -9,6 +9,7 @@ import {
   retryAfterSeconds,
 } from "@nech/domain";
 import type { AuthFailure } from "@nech/auth";
+import { isCommitOutcomeUnknown } from "@nech/contracts";
 import type {
   ApiErrorCode,
   ApiErrorDto,
@@ -31,6 +32,9 @@ import type {
 } from "@nech/domain";
 import { isRecord, redactSecrets } from "@nech/runtime";
 import { TRPCError } from "@trpc/server";
+import { UNKNOWN_OUTCOME } from "./lost-answer";
+
+export const STORAGE_UNAVAILABLE_TEXT = "storage temporarily unavailable";
 
 export type TrpcErrorCode = TRPCError["code"];
 
@@ -464,12 +468,19 @@ export function mapDomainFailureToApiError(
       };
     case "StorageUnavailable":
       if (error.quota) return mapDomainFailureToApiError(error.quota);
+      if (isCommitOutcomeUnknown(error.reason))
+        return {
+          code: "STORAGE_UNAVAILABLE",
+          message: UNKNOWN_OUTCOME,
+          httpStatus: 503,
+          trpcCode: "INTERNAL_SERVER_ERROR",
+          isOutcomeUnknown: true,
+        };
       return {
         code: "STORAGE_UNAVAILABLE",
-        message: "storage temporarily unavailable",
+        message: STORAGE_UNAVAILABLE_TEXT,
         httpStatus: 503,
         trpcCode: "INTERNAL_SERVER_ERROR",
-        isOutcomeUnknown: true,
       };
     default: {
       const unhandled: never = error;

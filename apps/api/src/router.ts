@@ -174,11 +174,12 @@ import type { Context } from "hono";
 import {
   extractApiErrorSpec,
   mapDomainFailureToApiError,
+  STORAGE_UNAVAILABLE_TEXT,
   toApiErrorDto,
   toTrpcError,
   type ApiErrorSpec,
 } from "./errors";
-import { describeLostAnswer } from "./lost-answer";
+import { describeLostAnswer, type NextStep } from "./lost-answer";
 import { MCP_WRITE_EFFECTS, type McpWriteEffect } from "./mcp-tool-effect";
 
 export const REST_METHODS = ["GET", "POST", "PATCH", "DELETE"] as const;
@@ -215,14 +216,20 @@ interface McpToolText {
 
 interface McpReadDoorMeta {
   readonly rest: ProcedureRestMeta & { readonly method: "GET" };
-  readonly mcp: McpToolText & { readonly writes?: undefined };
+  readonly mcp: McpToolText & {
+    readonly writes?: undefined;
+    readonly refusesRepeat?: undefined;
+  };
 }
 
 interface McpWriteDoorMeta {
   readonly rest: ProcedureRestMeta & {
     readonly method: Exclude<RestMethod, "GET">;
   };
-  readonly mcp: McpToolText & { readonly writes: McpWriteEffect };
+  readonly mcp: McpToolText & {
+    readonly writes: McpWriteEffect;
+    readonly refusesRepeat?: true;
+  };
 }
 
 type McpDoorMeta = McpReadDoorMeta | McpWriteDoorMeta;
@@ -415,9 +422,23 @@ function assertAuthorized(
   return ctx.auth.principal;
 }
 
-function takesIdempotencyKey(meta: ProcedureMeta | undefined): boolean {
-  const properties = meta?.contract.inputJsonSchema.properties;
-  return isRecord(properties) && Object.hasOwn(properties, "idempotencyKey");
+function takesIdempotencyKey(schema: unknown): boolean {
+  if (!isRecord(schema)) return false;
+  if (Array.isArray(schema.anyOf))
+    return schema.anyOf.every(takesIdempotencyKey);
+  return (
+    isRecord(schema.properties) &&
+    Object.hasOwn(schema.properties, "idempotencyKey")
+  );
+}
+
+function nextStepAfterLostAnswer(meta: ProcedureMeta | undefined): NextStep {
+  if (meta === undefined) return "look";
+  if ("mcp" in meta && meta.mcp.refusesRepeat === true) return "look";
+  if (takesIdempotencyKey(meta.contract.inputJsonSchema)) return "repeat";
+  return "secretResponse" in meta && meta.secretResponse === true
+    ? "replace"
+    : "look";
 }
 
 const authorizedProcedure = t.procedure.use(
@@ -431,15 +452,15 @@ const authorizedProcedure = t.procedure.use(
         principal,
       },
     });
-    if (result.ok || type !== "mutation") return result;
+    if (result.ok) return result;
     const spec = extractApiErrorSpec(result.error);
     if (spec.isOutcomeUnknown !== true) return result;
+    if (type === "query")
+      throw toTrpcError({ ...spec, message: STORAGE_UNAVAILABLE_TEXT });
+    if (ctx.doorTransport !== "mcp") return result;
     throw toTrpcError({
       ...spec,
-      message: describeLostAnswer({
-        isAi: ctx.doorTransport === "mcp",
-        hasIdempotencyKey: takesIdempotencyKey(meta),
-      }),
+      message: describeLostAnswer(nextStepAfterLostAnswer(meta)),
     });
   },
 );
@@ -2076,6 +2097,7 @@ export function createAppRouter() {
             name: "approvals_consume",
             title: "Use an approval",
             writes: "changes",
+            refusesRepeat: true,
             description:
               "Consume an approved action once with the original parameters and artefact",
           },

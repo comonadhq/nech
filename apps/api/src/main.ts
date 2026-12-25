@@ -463,7 +463,9 @@ export function createApiApp(deps: ApiAppDeps): Hono {
           error: {
             code: "STORAGE_UNAVAILABLE",
             message:
-              "Nech restarts for a release and did not start this call. Send the same call again after 1 second.",
+              c.req.path === "/mcp"
+                ? "Nech restarts for a release and did not start this call. Send the same call again after 1 second."
+                : "Nech restarts for a release. Nothing was saved. Try again after 1 second.",
           },
         },
         503,
