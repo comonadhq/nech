@@ -77,11 +77,13 @@ function ReportRow({
   row,
   view,
   nowMs,
+  isInNeedsYou,
   hasUnknownResult,
   isSelected,
   onOpen,
 }: {
   readonly row: HomeRow;
+  readonly isInNeedsYou: boolean;
   readonly view: WorkspaceShellView;
   readonly nowMs: number;
   readonly hasUnknownResult: boolean;
@@ -89,7 +91,7 @@ function ReportRow({
   readonly onOpen: () => void;
 }): React.JSX.Element {
   const { title, badge, party, conversation, next } = viewRow(row, nowMs);
-  const wasDone = row.group === "needs_you" && !needsViewer(row);
+  const wasDone = isInNeedsYou && !needsViewer(row);
   return (
     <li>
       <Button
@@ -239,6 +241,7 @@ export function ReportList({
                   row={row}
                   view={view}
                   nowMs={nowMs}
+                  isInNeedsYou={id === "needs_you"}
                   hasUnknownResult={unknownResults.has(row.id)}
                   isSelected={row.id === activeId}
                   onOpen={() => onOpen(row)}

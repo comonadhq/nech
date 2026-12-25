@@ -80,6 +80,7 @@ import {
   ItemDecision,
   type ItemDraft,
 } from "../src/components/home/item-decision";
+import { ReportList } from "../src/components/home/report-list";
 import {
   KnowledgeAnswerForm,
   type KnowledgeDraft,
@@ -1453,6 +1454,53 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       await page.unmount();
     });
   }, 20_000);
+
+  test("[control:b05-answered-task] a task that no longer needs the person says so while its row stays in Needs you", () => {
+    const { item } = makeWaitingRequest(CONV_ID);
+    const { conversation, from } = item;
+    const show = (group: "needs_you" | "in_progress") =>
+      renderWithProviders(
+        React.createElement(ReportList, {
+          sections: [
+            {
+              group: "needs_you",
+              rows: [
+                {
+                  kind: "task",
+                  id: CONV_ID,
+                  group,
+                  newestAt: item.newestAt,
+                  report: {
+                    rootMessageId: CONV_ID,
+                    ai: { ...from, kind: "agent" },
+                    conversation,
+                    title: "Refunds",
+                    pullRequest: null,
+                    stage: "QUESTION",
+                    group,
+                    need: group === "needs_you" ? "question" : null,
+                    nextAction: "Which rule?",
+                    nextActionIsLabelled: true,
+                    startedAt: item.newestAt,
+                    newestAt: item.newestAt,
+                  },
+                },
+              ],
+            },
+          ],
+          counts: { needs_you: 0, in_progress: 1, quiet: 0, finished: 0 },
+          hasFilter: false,
+          view: SAMPLE_SHELL_VIEW,
+          nowMs: Date.now(),
+          unknownResults: new Set<string>(),
+          mayUseKeys: () => false,
+          activeId: null,
+          onOpen: () => {},
+        }),
+      );
+    expect(show("needs_you")).not.toContain("No longer needs you");
+    expect(show("in_progress")).toContain("No longer needs you");
+  });
 
   test("[control:b05-answer-is-meant] the answer to a question waits like each other decision, and an unknown result keeps its key", async () => {
     await withMountedDom(async (dom) => {
