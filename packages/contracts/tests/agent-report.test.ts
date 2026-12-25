@@ -4,6 +4,8 @@ import {
   DEFAULT_WORKSPACE_ORIGINS,
   parseRichMessageBlocks,
   readAgentReport,
+  readReportTag,
+  REPORT_TAGS,
   summarizeAgentReport,
   WORKFLOW_STATUS_TAGS,
 } from "@nech/contracts";
@@ -67,6 +69,54 @@ describe("agent report reader", () => {
     expect(step("[STEP] Meet at 10:30")[1]).toBe("Meet at 10:30");
     expect(step("[STEP]")[1]).toBeNull();
     expect(step("[PLAN] Offers: two came in")[1]).toBeNull();
+  });
+
+  test("[control:b22-short-way] the short way to read a tag gives the same answer as the full parser", () => {
+    const pieces = [
+      ...REPORT_TAGS.map((tag) => `[${tag}]`),
+      " ",
+      "\n",
+      "\n\n",
+      "Offers",
+      "Offers: two",
+      "10:30",
+      "x".repeat(21),
+      "**",
+      "_",
+      "`",
+      "~~",
+      "- ",
+      "> ",
+      "# ",
+      "    ",
+      "| a | b |\n|---|---|",
+      "https://nech.ai",
+      "(https://nech.ai)",
+      ":",
+      "：",
+      "–",
+      "&amp;",
+      "\\",
+      "予約",
+      "@[nech:p:70c4c489-8978-49eb-9ca0-a699c96aeeb4]",
+      "\u202E",
+      "Next action: pay",
+    ];
+    let seed = 11;
+    const pick = () => {
+      seed = (seed * 48_271) % 2_147_483_647;
+      return pieces[seed % pieces.length] ?? "";
+    };
+    let tagged = 0;
+    for (let run = 0; run < 20_000; run += 1) {
+      const start =
+        run % 2 === 0 ? `[${REPORT_TAGS[run % REPORT_TAGS.length]}] ` : "";
+      const text = start + Array.from({ length: 1 + (run % 5) }, pick).join("");
+      const { tag, stepName } = summarize(text);
+      expect([text, readReportTag(text)]).toEqual([text, { tag, stepName }]);
+      if (tag !== null) tagged += 1;
+    }
+    expect(tagged).toBeGreaterThan(9_000);
   });
 
   test("[control:b02-report-title] takes the title from the line of the tag, and else from the next line without a label", () => {

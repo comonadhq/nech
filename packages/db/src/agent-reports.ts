@@ -10,9 +10,9 @@ import {
 } from "@nech/auth";
 import {
   summarizeAgentReport,
-  WORKFLOW_STATUS_TAGS,
+  REPORT_TAGS,
   type AgentReportSummary,
-  type WorkflowStatusTag,
+  type ReportTag,
 } from "@nech/contracts";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -41,7 +41,7 @@ export const MAX_CHECKED_ROOTS = 1_500;
 const MAX_CHECKED_MENTIONS = 200;
 const MAX_CHECKED_REPLIES_PER_ROOT = 100;
 export const MAX_CHECKED_REPLIES = 3_000;
-const TAG_TEXT_PATTERN = `\\[(${WORKFLOW_STATUS_TAGS.join("|")})\\]`;
+const TAG_TEXT_PATTERN = `\\[(${REPORT_TAGS.join("|")})\\]`;
 const RAW_MENTION_TEXT = "nech:p:";
 
 export interface AgentReportAiRecord {
@@ -68,7 +68,7 @@ export interface AgentReportMessageRecord extends AgentReportSummary {
 }
 
 type TaggedReportMessageRecord = AgentReportMessageRecord & {
-  readonly tag: WorkflowStatusTag;
+  readonly tag: ReportTag;
 };
 
 export interface AgentReportFactsRecord {

@@ -2,6 +2,7 @@ import { parseRichMessageBlocks, type RichTextDocument } from "./rich-text";
 import {
   DEFAULT_WORKSPACE_ORIGINS,
   formatSmartLinkLabel,
+  REPORT_TAGS,
   type ExternalHref,
   type RichBlock,
   type RichInline,
@@ -403,6 +404,26 @@ function flattenFact(fact: AgentReportFact): string {
   return stripDisallowedPreviewChars(parts.join(" "))
     .replace(/\s+/g, " ")
     .trim();
+}
+
+const LEADING_TAG = new RegExp(
+  `^\\[(${REPORT_TAGS.join("|")})\\](?=[ \\t\\n]|$)([^\\n]*)`,
+);
+const PERHAPS_MARKUP = /[^\p{L}\p{N} ,.:;()'"%+/=–—：-]|:\/\//u;
+
+export function readReportTag(
+  text: string,
+): Pick<AgentReportSummary, "tag" | "stepName"> {
+  const [, leading, line = ""] = LEADING_TAG.exec(text) ?? [];
+  const tag = REPORT_TAGS.find((known) => known === leading);
+  if (tag !== undefined && tag !== "STEP") return { tag, stepName: null };
+  if (tag === "STEP" && line.trim() !== "" && !PERHAPS_MARKUP.test(line))
+    return {
+      tag,
+      stepName: readStepName(tag, toTitle([{ kind: "text", text: line }])),
+    };
+  const report = summarizeAgentReport({ blocks: [{ type: "text", text }] });
+  return { tag: report.tag, stepName: report.stepName };
 }
 
 export function summarizeAgentReport(input: {

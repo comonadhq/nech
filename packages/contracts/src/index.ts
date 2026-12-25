@@ -499,6 +499,7 @@ export {
   MAX_REPORT_NEXT_ACTION_CODE_POINTS,
   MAX_REPORT_TITLE_CODE_POINTS,
   readAgentReport,
+  readReportTag,
   REPORT_GAP_MS,
   summarizeAgentReport,
   type AgentReportContent,
