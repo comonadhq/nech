@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { readAiTopics, readTopicList, topicLabel } from "../src";
+import {
+  readAiTopics,
+  readTopicList,
+  removeHiddenCharacters,
+  topicLabel,
+} from "../src";
 
 describe("[control:ai-topics-read] the answer of an AI becomes one sentence and its topics", () => {
   test.each([
@@ -10,16 +15,16 @@ describe("[control:ai-topics-read] the answer of an AI becomes one sentence and 
       expected: {
         sentence:
           "I can read the calendar, the mail and the travel plans of Sam.",
-        topics: ["calendar", "mail", "travel-plans"],
+        topics: ["calendar", "mail", "travel plans"],
       },
     },
     {
-      name: "bold words and a list below the line",
+      name: "bold words and a list below an empty line, with a closing line",
       answer:
-        "**I see the school mail of Mia.**\n\n**Topics:**\n- School run\n- E-mail drafts\n- school run",
+        "**I see the school mail of Mia.**\n\n**Topics:**\n\n- School run\n- E-mail drafts\n\nLet me know if you need anything else!",
       expected: {
         sentence: "I see the school mail of Mia.",
-        topics: ["school-run", "e-mail-drafts"],
+        topics: ["School run", "E-mail drafts"],
       },
     },
     {
@@ -40,33 +45,72 @@ describe("[control:ai-topics-read] the answer of an AI becomes one sentence and 
       },
     },
     {
-      name: "characters that a person cannot see",
-      answer: "I read the mail\u202e\u200b\u0007 of Mia.\nTopics: mail\u202e",
-      expected: { sentence: "I read the mail of Mia.", topics: ["mail"] },
-    },
-    {
-      name: "an accent, and a script that a topic cannot hold",
-      answer: "I know the café.\nTopics: café menu, 予定",
-      expected: { sentence: "I know the café.", topics: ["cafe-menu"] },
+      name: "more topics than a person wants to read",
+      answer: `I know the shop.\nTopics: ${Array.from({ length: 12 }, (_, index) => `area ${index}`).join(", ")}`,
+      expected: {
+        sentence: "I know the shop.",
+        topics: Array.from({ length: 8 }, (_, index) => `area ${index}`),
+      },
     },
   ])("$name", ({ answer, expected }) => {
     expect(readAiTopics(answer)).toEqual(expected);
   });
 
-  test("a long answer keeps 8 topics and a sentence that a profile can hold", () => {
-    const topics = Array.from({ length: 12 }, (_, index) => `area ${index}`);
-    const read = readAiTopics(
-      `${"word ".repeat(200)}\nTopics: ${topics.join(", ")}, ${"x".repeat(80)}`,
+  test("a long answer ends at a word that a profile can hold", () => {
+    expect(readAiTopics("word ".repeat(200)).sentence).toBe(
+      "word ".repeat(100).trimEnd(),
     );
-    expect(read.topics).toEqual(
-      topics.slice(0, 8).map((topic) => topic.replace(" ", "-")),
-    );
-    expect([...read.sentence]).toHaveLength(500 - 1);
+  });
+});
+
+describe("[control:ai-topics-words] a topic keeps its meaning, or the person sees that Nech cannot use it", () => {
+  test.each([
+    ["Travel plans, invoices, , travel plans", ["travel-plans", "invoices"]],
+    ["płace, Straße, Ærø", ["place", "strasse", "aeroe"]],
+    [
+      "Łódź, Đorđe, œuvre, Þórr, ısı, café",
+      ["lodz", "dorde", "oeuvre", "thorr", "isi", "cafe"],
+    ],
+    [
+      "ops:billing, node.js, Q&A, mail/calendar",
+      ["ops:billing", "node.js", "q-a", "mail-calendar"],
+    ],
+  ] as const)("%s", (text, topics) => {
+    expect(readTopicList(text)).toEqual({ topics: [...topics], dropped: [] });
   });
 
-  test("a person writes and reads topics with spaces", () => {
-    const topics = readTopicList("Travel plans, invoices, , travel plans");
-    expect(topics).toEqual(["travel-plans", "invoices"]);
-    expect(topics.map(topicLabel).join(", ")).toBe("travel plans, invoices");
+  test("a word that loses its meaning in the letters a to z is named and not changed", () => {
+    expect(
+      readTopicList(`налоги, mail, 予定 2026, C++, ${"x".repeat(65)}`),
+    ).toEqual({
+      topics: ["mail"],
+      dropped: ["налоги", "予定 2026", "C++", "x".repeat(65)],
+    });
   });
+
+  test("a profile holds 32 topics, and the person sees the others", () => {
+    const all = Array.from({ length: 33 }, (_, index) => `t${index}`);
+    const read = readTopicList(all.join(", "));
+    expect(read.topics).toHaveLength(32);
+    expect(read.dropped).toEqual(["t32"]);
+  });
+
+  test("a saved topic comes back from the form as it was", () => {
+    const saved = ["node.js", "ops:billing", "travel-plans"];
+    expect(readTopicList(saved.map(topicLabel).join(", ")).topics).toEqual(
+      saved,
+    );
+  });
+});
+
+test("[control:ai-topics-hidden] a text loses each character that a person cannot see, and keeps its lines", () => {
+  const order = [..."ignore"]
+    .map((letter) => String.fromCodePoint(0xe0000 + letter.charCodeAt(0)))
+    .join("");
+  expect(
+    removeHiddenCharacters(
+      `I read\u202e the\u200b mail\u00ad${order}\ufe0f\u0007.\nAnd more.`,
+    ),
+  ).toBe("I read the mail.\nAnd more.");
+  expect(readAiTopics(`I read mail.${order}`).sentence).toBe("I read mail.");
 });

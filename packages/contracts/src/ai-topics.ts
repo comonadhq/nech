@@ -1,23 +1,73 @@
-export const MAX_AI_TOPICS = 8;
 export const MAX_AI_SENTENCE_CODE_POINTS = 500;
+const MAX_TOPICS_IN_AN_ANSWER = 8;
+const MAX_TOPICS_IN_A_PROFILE = 32;
 const MAX_TOPIC_LENGTH = 64;
 
 const HIDDEN_CHARACTERS =
-  /[\p{Bidi_Control}\u200b\u2060\ufeff]|(?![\t\n\r])\p{Cc}/gu;
+  /\p{Default_Ignorable_Code_Point}|\p{Bidi_Control}|(?![\t\n\r])\p{Cc}/gu;
 const TOPICS_HEADING = /(^|[.!?]\s+)[\s>*_#-]*topics[*_\s]*:[*_]*/gim;
+const LETTERS_WITH_A_USUAL_FORM: Readonly<Record<string, string>> = {
+  ł: "l",
+  ß: "ss",
+  ø: "oe",
+  æ: "ae",
+  đ: "d",
+  ð: "d",
+  ı: "i",
+  œ: "oe",
+  þ: "th",
+};
 
 export interface AiTopics {
   readonly sentence: string;
   readonly topics: readonly string[];
 }
 
-function toTopic(text: string): string {
+export interface TopicList {
+  readonly topics: readonly string[];
+  readonly dropped: readonly string[];
+}
+
+export function removeHiddenCharacters(text: string): string {
+  return text.replace(HIDDEN_CHARACTERS, "");
+}
+
+function splitTopics(text: string): readonly string[] {
   return text
+    .split(/[,;\n]/)
+    .map((part) => part.replace(/^[\s>*_#•-]+|[\s*_.!]+$/g, ""))
+    .filter((part) => part !== "");
+}
+
+function toTopic(word: string): string | null {
+  const topic = word
+    .toLowerCase()
+    .replace(
+      /[łßøæđðıœþ]/g,
+      (letter) => LETTERS_WITH_A_USUAL_FORM[letter] ?? "",
+    )
     .normalize("NFKD")
     .replace(/\p{M}+/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
+    .replace(/[\s&/'’"“”()–—-]+/g, "-")
+    .replace(/^[._:-]+|[._:-]+$/g, "");
+  return /^[a-z0-9._:-]+$/.test(topic) && topic.length <= MAX_TOPIC_LENGTH
+    ? topic
+    : null;
+}
+
+export function readTopicList(text: string): TopicList {
+  const topics = new Set<string>();
+  const dropped: string[] = [];
+  for (const word of splitTopics(removeHiddenCharacters(text))) {
+    const topic = toTopic(word);
+    if (topic !== null && topics.has(topic)) continue;
+    if (topic === null || topics.size === MAX_TOPICS_IN_A_PROFILE) {
+      dropped.push(word);
+    } else {
+      topics.add(topic);
+    }
+  }
+  return { topics: [...topics], dropped };
 }
 
 function toSentence(text: string): string {
@@ -25,27 +75,26 @@ function toSentence(text: string): string {
     .replace(/\*\*|__/g, "")
     .replace(/\s+/g, " ")
     .trim();
-  return [...plain].slice(0, MAX_AI_SENTENCE_CODE_POINTS).join("").trimEnd();
-}
-
-export function readTopicList(text: string): readonly string[] {
-  const topics = text
-    .split(/[,;\n]/)
-    .map(toTopic)
-    .filter((topic) => topic !== "" && topic.length <= MAX_TOPIC_LENGTH);
-  return [...new Set(topics)].slice(0, MAX_AI_TOPICS);
+  const codePoints = [...plain];
+  if (codePoints.length <= MAX_AI_SENTENCE_CODE_POINTS) return plain;
+  const start = codePoints.slice(0, MAX_AI_SENTENCE_CODE_POINTS + 1).join("");
+  return start.slice(0, start.lastIndexOf(" ")).trimEnd();
 }
 
 export function readAiTopics(text: string): AiTopics {
-  const answer = text.replace(HIDDEN_CHARACTERS, "");
+  const answer = removeHiddenCharacters(text);
   const heading = [...answer.matchAll(TOPICS_HEADING)].at(-1);
   if (heading === undefined) {
     return { sentence: toSentence(answer), topics: [] };
   }
   const [matched, sentenceEnd = ""] = heading;
+  const [list = ""] = answer
+    .slice(heading.index + matched.length)
+    .trimStart()
+    .split(/\n\s*\n/);
   return {
     sentence: toSentence(answer.slice(0, heading.index) + sentenceEnd),
-    topics: readTopicList(answer.slice(heading.index + matched.length)),
+    topics: splitTopics(list).slice(0, MAX_TOPICS_IN_AN_ANSWER),
   };
 }
 
