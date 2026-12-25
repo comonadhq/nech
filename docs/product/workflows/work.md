@@ -152,7 +152,7 @@ Failure paths:
 - A badge then says `virus found`, `program file`, `wrong file type` or `check failed`. The detail card says the reason. For a wrong type or a failed check, it also says the next step.
 - The API refuses a photo or a film with private data when it cannot read the structure. The answer says to save the file again.
 
-Nech removes the place, the device and the notes before it stores a photo (JPEG, PNG, WebP, HEIC, AVIF) or a film (MP4, MOV). The size and the hash belong to the clean file.
+Nech removes the place, the device and the notes before it stores a photo (JPEG, PNG, WebP, HEIC, AVIF) or a film (MP4, MOV). The size and the hash belong to the clean file. A film of an action camera or a drone can still show its place.
 
 The app always creates a new Artefact. Only the API can add a version to an Artefact.
 

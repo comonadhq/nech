@@ -22,6 +22,7 @@ const DAYS: readonly ChangeDay[] = [
         text: "A phone writes the place and the device into each photo and film. Nech now removes this before it stores the file, and the picture stays the same.",
         points: [
           "This works for JPEG, PNG, WebP, HEIC and AVIF photos, and for MP4 and MOV films.",
+          "A film of an action camera or a drone can still show its place.",
         ],
         pullRequest: 137,
       },

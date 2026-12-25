@@ -88,6 +88,7 @@ The order of the effects is fixed. Nech compares the hash of the sender, removes
 - A photo that Nech stored before this decision keeps its data. A new upload removes it.
 - A film keeps the time of the recording.
 - D2 does not clean a GIF, a TIFF, a raw photo, a PDF or an office file. It also leaves the notes in a separate track of a film. An iPhone writes its system version there.
+- An action camera and a drone write their place into such a track. A sample film of a GoPro kept all 34 places. The page for users says so.
 
 ## Alternatives considered
 
