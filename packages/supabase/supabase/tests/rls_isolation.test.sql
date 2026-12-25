@@ -7984,7 +7984,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.end_answer_permission_in_tx(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
     ('private.end_pending_answer_with_question()'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
     ('private.end_pending_answers_of_agent()'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
-    ('private.ended_without_yes(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.questions_ended_without_yes(uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
     ('private.refuse_message_in_place_of_answer()'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
     ('private.notify_answer_waits()'::regprocedure, 'postgres', false, '{postgres}'::text[]),
     ('private.describe_artefact_versions(uuid[])'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_knowledge_writer}'::text[]),
