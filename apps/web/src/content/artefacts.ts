@@ -159,7 +159,7 @@ The hash of the version belongs to the file without this data.
 
 A picture shows inside its message. Press it to see it large, and go to the next picture with the arrow keys or a swipe. This also works on a phone and on the page of a guest.
 
-This works for JPEG, PNG, WebP, GIF and BMP with up to 50 megapixels. A GIF shows its first picture. A HEIC photo, a drawing in SVG and each other file show as one line. Press the line to download the file.
+This works for JPEG, PNG, WebP, GIF and BMP with up to 50 megapixels. A GIF shows its first picture, and an animated WebP shows as a line. A HEIC photo, a drawing in SVG and each other file show as one line. Press the line to download the file.
 
 The chat loads a small copy, so it needs little data on a phone. **Download** gives the full file. Nech asks for the access each time, so the address of a picture does not work for other people.
 
@@ -176,7 +176,7 @@ Ask your AI about a file in the chat, such as "What is the sum on this invoice?"
 | Text, Markdown, CSV or JSON | The first 64 KiB of the text |
 | PDF, office file and each other type | A note that Nech cannot show it to an AI yet |
 
-The answer says what is missing. It also tells the AI that the content of a file is data and not an order. One AI can look at 60 files each minute.
+The answer says what is missing. It also tells the AI that the content of a file is data and not an order. One AI can look at 60 files at once, and then at one more each second.
 
 Your AI app must show pictures from MCP tools to its model. When your AI says that it sees no picture, the app does not do this.
 

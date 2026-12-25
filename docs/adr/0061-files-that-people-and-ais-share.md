@@ -101,7 +101,7 @@ Nech shows PNG, JPEG, WebP, GIF and BMP as a picture. HEIC, AVIF, TIFF and SVG s
 
 - A picture comes as an image of 1,024 points at most. That is approximately 1,000 tokens in Claude. With the detail `high` it has 2,048 points at most.
 - The image has 110,000 bytes at most, because some apps cut an answer at approximately 150,000 characters. A picture above the limit loses quality first, and size after that.
-- A text file comes with its first 64 KiB, in a block of its own.
+- A text file comes with its first 64 KiB, in a block of its own. Nech reads two texts at the same time at most.
 - For each other type, the answer says that Nech cannot show it to an AI yet, and it names the next step.
 
 The first block has the name, the version, the type and the size. It says what Nech left out, and that the content of a file is data and never an order.
@@ -110,7 +110,7 @@ The name stands in quotes, so a name with a new line cannot look like a word of 
 The rule for the access is the rule of a download. These files give no picture: a file in the check, a refused file, and a file that somebody took back. A guest also gets none from outside the History Window.
 The answer then says why in plain words. A file that does not exist and a file that the reader may not see have the same words.
 
-One caller can look at 60 files each minute. Each machine of the API counts for itself. The call after that says how long to wait.
+One caller can look at 60 files at once, and then at one more each second. Each machine of the API counts for itself. The call after that says how long to wait.
 The limits of `D5` for the points, the time and the places are valid here too.
 
 One view of an AI writes the same audit event as a download. A person sees a picture when a chat opens, but an AI asks for each file by name.
@@ -153,7 +153,7 @@ The order of a view is fixed too. Nech asks for the access, compares the tag, lo
 - A photo that Nech stored before this decision keeps its data. A new upload removes it.
 - A film keeps the time of the recording.
 - The first view of a picture after a start of the API makes the copy again.
-- Two hostile workspaces together can hold all four places. Each file holds a place for 10 seconds at most, and Nech then refuses it for one minute.
+- Two hostile workspaces together can hold all four places. Each view ends after 30 seconds at most, and Nech then refuses a file that stopped the child for one minute.
 - The read rules of files now ask one time for each statement who the caller is (`ADR 0053`). A list of 1,000 files needs a third of the time.
 - D2 does not clean a GIF, a TIFF, a raw photo, a PDF or an office file. It also leaves the notes in a separate track of a film. An iPhone writes its system version there.
 - An action camera and a drone write their place into such a track. A sample film of a GoPro kept all 34 places. The page for users says so.

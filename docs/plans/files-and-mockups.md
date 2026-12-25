@@ -77,7 +77,7 @@ Exit.
 - `[criterion:FILES-QUEUE-01]` Given a workspace with files that never end, when a different workspace opens a chat, then its pictures show.
 - `[criterion:FILES-CARD-01]` Given a file that is in the check, refused or closed, when a person reads the message, then the card says why.
 - `[criterion:FILES-RULE-01]` Given each kind of caller, when the caller lists files, then the new read rule gives the rows of the old rule.
-- `[criterion:FILES-AI-01]` Given a file in a message, when an AI looks at it, then it gets an image below 110,000 bytes, or plain words why not.
+- `[criterion:FILES-AI-01]` Given a file in a message, when an AI looks at it, then it gets an image below 110,000 bytes, or the reason.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
