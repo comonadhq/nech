@@ -30,6 +30,23 @@ export function SourceList({
   );
 }
 
+export function nameSource(source: Source): string {
+  switch (source.kind) {
+    case "url":
+      return source.url;
+    case "message":
+      return source.messageId;
+    case "artefact_version":
+      return source.artefactVersionId;
+    case "knowledge_request":
+      return source.knowledgeRequestId;
+    default: {
+      const unhandled: never = source;
+      return unhandled;
+    }
+  }
+}
+
 export function SourceEditor({
   value,
   onChange,
@@ -62,18 +79,11 @@ export function SourceEditor({
       <legend>Sources</legend>
       {value.map((item, index) => (
         <div className="flex flex-wrap items-center gap-2 text-sm" key={index}>
-          <span className="break-all">
-            {item.kind === "url"
-              ? item.url
-              : item.kind === "message"
-                ? item.messageId
-                : item.kind === "artefact_version"
-                  ? item.artefactVersionId
-                  : item.knowledgeRequestId}
-          </span>
+          <span className="break-all">{nameSource(item)}</span>
           <Button
             type="button"
             size="sm"
+            className="max-sm:min-h-10"
             variant="ghost"
             onClick={() => onChange(value.filter((_, i) => i !== index))}
           >
@@ -83,6 +93,7 @@ export function SourceEditor({
             <Button
               type="button"
               size="sm"
+              className="max-sm:min-h-10"
               variant="ghost"
               onClick={() =>
                 onChange([
@@ -103,10 +114,10 @@ export function SourceEditor({
         value={kind}
         onChange={setKind}
         options={[
-          "url",
-          "message",
-          "artefact_version",
-          ...(memory ? ["knowledge_request"] : []),
+          { id: "url", label: "Web address" },
+          { id: "message", label: "Message" },
+          { id: "artefact_version", label: "File version" },
+          ...(memory ? [{ id: "knowledge_request", label: "Question" }] : []),
         ]}
       />
       <TextField
@@ -118,6 +129,7 @@ export function SourceEditor({
         type="button"
         variant="secondary"
         size="sm"
+        className="max-sm:min-h-10"
         disabled={!valid || value.length >= 20}
         onClick={add}
       >

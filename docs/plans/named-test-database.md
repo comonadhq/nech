@@ -30,6 +30,7 @@ Done when. Each kind of run stops with no address, and CI passes with the docume
 - In. The documents and the skills that name these values.
 - Out. The ports of the first local stack.
 - Out. `apps/api` and `apps/worker`. They already stop with no address.
+- Out. The default sign-in address of a local `apps/app`. The app stops with no key, and a ticket has the rest.
 
 ## Decisions
 
@@ -38,7 +39,9 @@ Done when. Each kind of run stops with no address, and CI passes with the docume
 | D1 | tech | A missing setting stops the run with a text that names it and the command | A warning, which nobody reads in a long log. A question to the person, which stops an agent | two-way | delegated | plan |
 | D2 | tech | `bun run with-stack` reads the stack and starts the run with all values. CI uses the same command | A file with the values, which goes stale when the stack changes. Addresses in the workflow, which nobody tests on a machine | two-way | delegated | plan |
 | D3 | tech | The command refuses a setting that names a different stack | The setting wins, or the command wins. Both can mix two stacks | two-way | delegated | plan |
-| D4 | tech | The browser run stops when one of its ports is in use | A free port for each run. The addresses of the app are in its build | two-way | delegated | plan |
+| D4 | tech | The browser run holds its three ports from its start. One setting gives it different ports | One look before the build, which misses a second run that starts at that time. Free ports by themselves, which nobody can find again | two-way | delegated | plan |
+| D5 | tech | With more than one stack, the command stops and lists them | The stack of the checkout, which is the shared one on a busy machine | two-way | delegated | plan |
+| D6 | tech | A test reads only its own names. `SUPABASE_URL` and the names of the app give no value to it | The old names as a second source, which can name a different stack than the database | two-way | delegated | plan |
 
 ## Domain and effects
 
@@ -59,16 +62,16 @@ rung R4
 State. now
 Depends on. None.
 Exit.
-- `[criterion:NAMED-STACK-01]` Given no setting, when a run starts, then it stops before its first write and names the missing setting.
+- `[criterion:NAMED-STACK-01]` Given no setting, when a run starts, then it stops before its first connection and names what is missing.
 - `[criterion:NAMED-STACK-02]` Given one running stack, when a person starts a run with the documented command, then the run gets each value of that stack.
 - `[criterion:NAMED-STACK-03]` Given two stacks, when two runs start, then no run writes to the stack of the other one.
 Proof. `bun run with-stack bun run check:all`
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Replace each default with a stop | W1 | d | tooling/stack-settings.ts, packages/, apps/api/tests/, apps/worker/tests/, apps/app/e2e/ | D1 | `[control:stack-run-stops]` and `[control:stack-no-default]` pass | `bun test ./tests/named-stack.test.ts` | report |
-| 2 | Write the command, and use it in CI | W1 | d | tooling/with-stack.ts, tooling/pgtap.ts, .github/workflows/check.yml | D2, D3 | `[control:stack-one-command]`, `[control:stack-no-mix]` and `[control:stack-in-ci]` pass | `bun test ./tests/named-stack.test.ts` | report |
-| 3 | Guard the ports of the browser run | W1 | d | tooling/run-web-e2e.ts | D4 | `[control:stack-own-ports]` passes | `bun test ./tests/named-stack.test.ts` | report |
+| 1 | Replace each default with a stop | W1 | d | tooling/stack-settings.ts, packages/, apps/api/tests/, apps/worker/tests/, apps/app/e2e/ | D1, D6 | `[control:stack-run-stops]`, `[control:stack-stops-first]` and `[control:stack-no-default]` pass | `bun test ./tests/named-stack.test.ts` | report |
+| 2 | Write the command, and use it in CI | W1 | d | tooling/with-stack.ts, tooling/pgtap.ts, .github/workflows/check.yml | D2, D3, D5 | `[control:stack-one-command]`, `[control:stack-choice]`, `[control:stack-no-mix]`, `[control:stack-pgtap]` and `[control:stack-in-ci]` pass | `bun test ./tests/named-stack.test.ts` | report |
+| 3 | Guard the ports of the browser run | W1 | d | tooling/run-web-e2e.ts | D4 | `[control:stack-own-ports]` and `[control:stack-other-ports]` pass | `bun test ./tests/named-stack.test.ts` | report |
 | 4 | Correct the documents and the skills | W2 | integrator | docs/agents/finish-a-change.md, .agents/skills/ | D2 | Each named command exists | `bun test ./tests/repository-skills.test.ts` | report |
 
 ## Proof
@@ -76,6 +79,7 @@ Proof. `bun run with-stack bun run check:all`
 - A record of the connections shows that a run with no setting tries no database port.
 - A run with the values of a different stack tries only the ports of that stack.
 - The jobs `rls` and `web-e2e` of CI pass with the command.
+- One run of CI has two stacks and tests only the second one, on different ports. The first one has the same rows before and after.
 
 ## Premises
 

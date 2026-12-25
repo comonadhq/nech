@@ -10,13 +10,11 @@ const BROWSER = [
   "NECH_E2E_SUPABASE_ANON_KEY",
   "NECH_E2E_SUPABASE_SERVICE_ROLE_KEY",
 ] as const;
-const BROWSER_DATABASE = ["NECH_E2E_ADMIN_DB_URL"] as const;
 const GROUPS = [
   DATABASES,
   FILE_STORE,
   SIGN_IN,
-  BROWSER,
-  BROWSER_DATABASE,
+  [...BROWSER, ...DATABASES],
 ] as const;
 
 export const STACK_SETTINGS = [

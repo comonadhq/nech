@@ -144,7 +144,7 @@ function readStatus(workdir: string): unknown {
   const text = status.stdout.toString();
   if (status.exitCode !== 0 || !text.includes("{"))
     throw new Error(
-      `No stack runs for ${workdir}. Start it with bun run supabase:start.\n${status.stderr.toString().trim()}`,
+      `No stack runs for ${workdir}. Start it with ${workdir === DEFAULT_WORKDIR ? "bun run supabase:start" : `supabase start --workdir ${workdir}`}.\n${status.stderr.toString().trim()}`,
     );
   return JSON.parse(text.slice(text.indexOf("{")));
 }

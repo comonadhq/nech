@@ -14,7 +14,7 @@ import { stackSetting } from "../../../tooling/stack-settings";
 
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
-const ADMIN_DB_URL = stackSetting("NECH_E2E_ADMIN_DB_URL");
+const ADMIN_DB_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
 
 test.describe("B11/S1 request feed badges, immutability controls, and 10-scope PAT UI", () => {
   const admin = postgres(ADMIN_DB_URL, { max: 2, prepare: false });

@@ -175,7 +175,6 @@ export interface BrowserStack {
   readonly apiUrl: string;
   readonly anonKey: string;
   readonly serviceRoleKey: string;
-  readonly adminUrl: string;
   readonly runtimeUrl: string;
   readonly workerUrl: string;
 }
@@ -185,7 +184,6 @@ export function readBrowserStack(env: Environment): BrowserStack {
     apiUrl: stackSetting("NECH_E2E_SUPABASE_URL", env),
     anonKey: stackSetting("NECH_E2E_SUPABASE_ANON_KEY", env),
     serviceRoleKey: stackSetting("NECH_E2E_SUPABASE_SERVICE_ROLE_KEY", env),
-    adminUrl: stackSetting("NECH_TEST_ADMIN_DB_URL", env),
     runtimeUrl: stackSetting("NECH_TEST_RUNTIME_DB_URL", env),
     workerUrl: stackSetting("NECH_TEST_WORKER_DB_URL", env),
   };
@@ -632,9 +630,7 @@ async function main(): Promise<number> {
             NECH_E2E_SUPABASE_URL: supa.apiUrl,
             NECH_E2E_SUPABASE_ANON_KEY: supa.anonKey,
             NECH_E2E_SUPABASE_SERVICE_ROLE_KEY: supa.serviceRoleKey,
-            NECH_E2E_ADMIN_DB_URL: supa.adminUrl,
             NECH_E2E_STRIPE_WEBHOOK_SECRET: stripeWebhookSecret,
-            NECH_E2E_WORKER_DB_URL: workerDbUrl,
           },
         },
       );

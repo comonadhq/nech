@@ -32,13 +32,17 @@ export async function GET(
     request.signal,
   );
   if (!resolved.ok) return resolved.response;
-  return relayApiResult(
-    await readWorkspaceData(
+  const read = (query: typeof input) =>
+    readWorkspaceData(
       resolved,
       request.signal,
       "/v1/reports",
-      buildListQuery(input),
+      buildListQuery(query),
       parseListAgentReportsResponse,
-    ),
-  );
+    );
+  const { includeWaiting, ...tasksOnly } = input;
+  const result = await read(input);
+  const isPerhapsAnOlderApi =
+    includeWaiting === true && !result.ok && result.status === 400;
+  return relayApiResult(isPerhapsAnOlderApi ? await read(tasksOnly) : result);
 }

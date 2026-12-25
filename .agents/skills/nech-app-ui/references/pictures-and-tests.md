@@ -55,7 +55,7 @@ bun test ./apps/app/tests/return-url.test.ts ./apps/app/tests/b21-navigation.tes
 
 ## Browser tests
 
-They need a [local stack](../../../../docs/agents/finish-a-change.md#local-stack), and the runner uses the ports 3700 to 3702. It stops when nobody names the stack, or when one of these ports is in use. Do not use a stack of a different session.
+They need a [local stack](../../../../docs/agents/finish-a-change.md#local-stack), and the runner uses three ports from 3700. It stops when nobody names the stack, or when one of these ports is in use. `NECH_E2E_FIRST_PORT=3730` gives it different ports. Do not use a stack of a different session.
 
 ```sh
 bun run with-stack bun run test:e2e:ui --part=app-1 --shard=1/1 home-reports

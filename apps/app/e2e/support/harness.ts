@@ -5,7 +5,12 @@ import {
 } from "../../src/lib/contacts-model";
 import { EXPECTED_PERSON_ID_HEADER } from "../../src/lib/tab-person";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type BrowserContext, type Page } from "@playwright/test";
+import {
+  expect,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 export function isRecord(
   value: unknown,
 ): value is Readonly<Record<string, unknown>> {
@@ -108,6 +113,13 @@ export function field(value: unknown, key = "id") {
 export async function choose(page: Page, label: string, option: string) {
   await page.getByRole("combobox", { name: label, exact: true }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
+}
+export const PLACE_IS_STEADY_MS = 900;
+export async function press(button: Locator): Promise<void> {
+  await expect(button).toBeEnabled();
+  await button.scrollIntoViewIfNeeded();
+  await button.page().waitForTimeout(PLACE_IS_STEADY_MS);
+  await button.click();
 }
 export async function openWorkspacePage(
   page: Page,
@@ -331,7 +343,7 @@ export const test = base.extend<{
   },
   board: async ({ baseURL }, use) => {
     expect(baseURL).toBe(webOrigin);
-    const sql = postgres(stackSetting("NECH_E2E_ADMIN_DB_URL"), {
+    const sql = postgres(stackSetting("NECH_TEST_ADMIN_DB_URL"), {
       max: 2,
       prepare: false,
     });

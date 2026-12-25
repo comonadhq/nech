@@ -45,7 +45,7 @@ These steps are the same for each kind of change. The [repository skills](../../
 
 ## Local stack
 
-A run that writes to a database needs the addresses of its stack. With no address it stops before its first write, and its text names each missing setting. `bun run with-stack <command>` reads a running stack and gives all of them to the command.
+A run that uses a local database needs the addresses of its stack. With no address it stops before its first connection, and its text names what is missing. `bun run with-stack <command>` reads a running stack and gives all values to the command. It prints the project and the port of the stack. When more than one stack of Nech runs, it stops and lists them with their folders.
 
 | You have                                | Command                                                       |
 | --------------------------------------- | ------------------------------------------------------------- |
@@ -54,8 +54,8 @@ A run that writes to a database needs the addresses of its stack. With no addres
 | Your own script                         | It sets the names in `tooling/stack-settings.ts`              |
 
 - All checkouts of a machine share the first stack, on the ports from 55320. Two sessions on it see the rows and the migrations of each other. Do not reset or stop a stack that you did not start.
-- For your own stack, copy `packages/supabase` to a folder outside the repository. Give it a different `project_id` and different ports in `supabase/config.toml`, and start it with `supabase start --workdir <folder>`.
-- The browser run uses the ports 3700 to 3702. It stops when one of them is in use, because it would test the server of a different run.
+- For your own stack, copy `packages/supabase` to a folder outside the repository. In its `supabase/config.toml`, set `project_id` to `nech-<your name>` and give it different ports. Start it with `supabase start --workdir <folder>`. When your branch gets a new migration, copy it there too.
+- The browser run uses three ports, from 3700. For two runs at the same time, use two checkouts with two stacks. Give one of them different ports with `NECH_E2E_FIRST_PORT=3730`. A run holds its ports from its start, and it stops when one of them is in use.
 
 ## The record of the change
 

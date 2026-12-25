@@ -1,139 +1,277 @@
 "use client";
 
-import { Alert, Button } from "@nech/ui";
-import { useMutation } from "@tanstack/react-query";
+import {
+  Button,
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
+} from "@nech/ui";
+import { ChevronDown } from "lucide-react";
 import * as React from "react";
+import { mayDecide } from "../../lib/decision-guard";
+import type { ItemMemory } from "../../lib/item-memory";
 import {
   isAmbiguousSubmissionStatus,
   resolveSubmissionKey,
   type PendingSubmissionKey,
 } from "../../lib/m4-client-model";
+import { DecisionNotice } from "../decision-notice";
+import { useDecisionGuard } from "../use-decision-guard";
+import { useItemDraft } from "../use-item-draft";
+import { usePressCheck } from "../use-press-check";
 import { Choice, TextField } from "../workspace-chrome";
 import { submitKnowledgeAnswer } from "./knowledge-api";
 import {
   buildKnowledgeAnswerPayload,
+  findAnswerProblem,
   isKnowledgeAnswerOutcome,
   KNOWLEDGE_OUTCOMES,
+  OUTCOME_WORDS,
   outcomeCarriesContent,
-  type KnowledgeAnswerOutcome,
-  type Source,
+  type KnowledgeAnswerFormInput,
 } from "./knowledge-model";
-import { SourceEditor } from "./source-controls";
+import { nameSource, SourceEditor } from "./source-controls";
+
+export interface KnowledgeDraft extends KnowledgeAnswerFormInput {
+  readonly pending: PendingSubmissionKey | null;
+  readonly isSending: boolean;
+  readonly isUnknown: boolean;
+  readonly refusal: string | null;
+}
+
+const EMPTY_DRAFT: KnowledgeDraft = {
+  outcome: "answered",
+  answer: "",
+  note: "",
+  asOfDate: "",
+  sources: [],
+  uncertaintiesText: "",
+  pending: null,
+  isSending: false,
+  isUnknown: false,
+  refusal: null,
+};
+
+const UNKNOWN_RESULT = "The result is unknown. Open it, and send again.";
+
+function listUnsentDetails({
+  note,
+  uncertaintiesText,
+  sources,
+}: KnowledgeDraft): readonly (readonly [string, string])[] {
+  return (
+    [
+      ["Note", note],
+      ["Uncertainties", uncertaintiesText],
+      ["Sources", sources.map(nameSource).join("\n")],
+    ] as const
+  ).filter(([, text]) => text.trim() !== "");
+}
 
 export function KnowledgeAnswerForm({
   workspaceSlug,
   knowledgeRequestId,
+  memory,
+  foldsDetails = false,
+  isClosed = false,
   onSaved,
+  onNotSaved,
 }: {
   readonly workspaceSlug: string;
   readonly knowledgeRequestId: string;
+  readonly memory?: ItemMemory<KnowledgeDraft>;
+  readonly foldsDetails?: boolean;
+  readonly isClosed?: boolean;
   readonly onSaved: () => void;
-}): React.JSX.Element {
-  const [outcome, setOutcome] =
-    React.useState<KnowledgeAnswerOutcome>("answered");
-  const [answer, setAnswer] = React.useState("");
-  const [note, setNote] = React.useState("");
-  const [asOfAt, setAsOfAt] = React.useState("");
-  const [sources, setSources] = React.useState<readonly Source[]>([]);
-  const [uncertaintiesText, setUncertaintiesText] = React.useState("");
-  const [errorMessage, setErrorMessage] = React.useState("");
-  const pendingKeyRef = React.useRef<PendingSubmissionKey | null>(null);
+  readonly onNotSaved?: (reason: string) => void;
+}): React.JSX.Element | null {
+  const { draft, read, write } = useItemDraft(
+    memory,
+    knowledgeRequestId,
+    EMPTY_DRAFT,
+  );
+  const change = (next: Partial<KnowledgeAnswerFormInput>) =>
+    write({ ...read(), ...next, refusal: null });
+  const carriesContent = outcomeCarriesContent(draft.outcome);
+  const isLocked = !isClosed && (draft.isSending || draft.isUnknown);
+  const { guard, tellGuard } = useDecisionGuard(knowledgeRequestId);
+  const isReady = mayDecide(guard, knowledgeRequestId);
+  const wasSending = React.useRef(draft.isSending);
+  React.useLayoutEffect(() => {
+    if (wasSending.current && !draft.isSending) tellGuard("answered");
+    wasSending.current = draft.isSending;
+  }, [draft.isSending, tellGuard]);
+  const press = usePressCheck(!isClosed);
+  const readinessId = React.useId();
 
-  const carriesContent = outcomeCarriesContent(outcome);
+  async function send() {
+    const now = read();
+    if (now.isSending || !isReady) return;
+    const payload = buildKnowledgeAnswerPayload(now);
+    const pending = resolveSubmissionKey(
+      now.pending,
+      JSON.stringify(payload),
+      () => crypto.randomUUID(),
+    );
+    write({
+      ...now,
+      pending,
+      isSending: true,
+      isUnknown: false,
+      refusal: null,
+    });
+    const result = await submitKnowledgeAnswer({
+      workspaceSlug,
+      knowledgeRequestId,
+      payload,
+      idempotencyKey: pending.key,
+    });
+    if (result.ok) {
+      write(EMPTY_DRAFT);
+      onSaved();
+      return;
+    }
+    const isUnknown = isAmbiguousSubmissionStatus(result.status);
+    write({
+      ...read(),
+      pending: isUnknown ? pending : null,
+      isSending: false,
+      isUnknown,
+      refusal: isUnknown ? null : result.message,
+    });
+    onNotSaved?.(isUnknown ? UNKNOWN_RESULT : result.message);
+  }
 
-  const answerMutation = useMutation({
-    mutationFn: async () => {
-      const payload = buildKnowledgeAnswerPayload({
-        outcome,
-        answer,
-        note,
-        asOfAt,
-        sources,
-        uncertaintiesText,
-      });
-      const submission = resolveSubmissionKey(
-        pendingKeyRef.current,
-        JSON.stringify(payload),
-        () => crypto.randomUUID(),
-      );
-      pendingKeyRef.current = submission;
-      const result = await submitKnowledgeAnswer({
-        workspaceSlug,
-        knowledgeRequestId,
-        payload,
-        idempotencyKey: submission.key,
-      });
-      if (result.ok) {
-        pendingKeyRef.current = null;
-        return result;
-      }
-      if (!isAmbiguousSubmissionStatus(result.status)) {
-        pendingKeyRef.current = null;
-      }
-      return result;
-    },
-    onMutate: () => {
-      setErrorMessage("");
-    },
-    onSuccess: (result) => {
-      if (result.ok) {
-        onSaved();
-        return;
-      }
-      setErrorMessage(result.message);
-    },
-  });
-
+  const details = (
+    <div className="space-y-3">
+      <TextField
+        label="Note"
+        value={draft.note}
+        onChange={(note) => change({ note })}
+      />
+      <TextField
+        label="True on this date"
+        isDate
+        value={draft.asOfDate}
+        onChange={(asOfDate) => change({ asOfDate })}
+      />
+      <TextField
+        label="Uncertainties (one per line)"
+        multiline
+        value={draft.uncertaintiesText}
+        onChange={(uncertaintiesText) => change({ uncertaintiesText })}
+      />
+      <SourceEditor
+        value={draft.sources}
+        onChange={(sources) => change({ sources })}
+      />
+    </div>
+  );
+  const unsentDetails = listUnsentDetails(draft);
+  if (isClosed && draft.answer.trim() === "" && unsentDetails.length === 0)
+    return null;
   return (
     <div className="space-y-3">
-      <Choice
-        label="Outcome"
-        value={outcome}
-        options={KNOWLEDGE_OUTCOMES}
-        onChange={(value) => {
-          if (!isKnowledgeAnswerOutcome(value)) return;
-          setOutcome(value);
-          if (!outcomeCarriesContent(value)) {
-            setAnswer("");
-            setNote("");
-            setAsOfAt("");
-            setSources([]);
-            setUncertaintiesText("");
-          }
-        }}
-      />
-      {carriesContent ? (
-        <>
-          <TextField
-            label="Answer"
-            value={answer}
-            multiline
-            onChange={setAnswer}
+      <fieldset disabled={isLocked} className="space-y-3">
+        <legend className="sr-only">Your answer</legend>
+        {isClosed ? null : (
+          <Choice
+            label="Outcome"
+            value={draft.outcome}
+            disabled={isLocked}
+            options={KNOWLEDGE_OUTCOMES.map((id) => ({
+              id,
+              label: OUTCOME_WORDS[id],
+            }))}
+            onChange={(outcome) => {
+              if (!isKnowledgeAnswerOutcome(outcome)) return;
+              write(
+                outcomeCarriesContent(outcome)
+                  ? { ...read(), outcome, refusal: null }
+                  : { ...EMPTY_DRAFT, outcome },
+              );
+            }}
           />
-          <TextField label="Note" value={note} onChange={setNote} />
-          <TextField
-            label="As of (UTC ISO timestamp)"
-            value={asOfAt}
-            onChange={setAsOfAt}
+        )}
+        {carriesContent ? (
+          <>
+            <TextField
+              label="Answer"
+              value={draft.answer}
+              multiline
+              isReadOnly={isClosed}
+              onChange={(answer) => change({ answer })}
+            />
+            {isClosed ? (
+              unsentDetails.map(([label, text]) => (
+                <TextField
+                  key={label}
+                  label={label}
+                  value={text}
+                  multiline
+                  isReadOnly
+                  onChange={() => {}}
+                />
+              ))
+            ) : foldsDetails ? (
+              <Collapsible>
+                <CollapsibleTrigger className="min-h-10 w-auto justify-start gap-1.5 text-ink-secondary">
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                  Add a note, a date or a source
+                </CollapsibleTrigger>
+                <CollapsiblePanel>{details}</CollapsiblePanel>
+              </Collapsible>
+            ) : (
+              details
+            )}
+          </>
+        ) : null}
+      </fieldset>
+      {isClosed ? null : (
+        <div ref={press.placeRef} className="space-y-3">
+          <Button
+            size="lg"
+            aria-describedby={readinessId}
+            disabled={
+              isLocked ||
+              !isReady ||
+              (carriesContent && draft.answer.trim() === "")
+            }
+            onClick={(event) => {
+              if (!press.isMeant(event)) return;
+              const problem = findAnswerProblem(
+                draft,
+                new Date().toISOString().slice(0, 10),
+              );
+              press.setHint(problem);
+              if (problem === null) void send();
+            }}
+          >
+            Send answer
+          </Button>
+          <p
+            ref={press.readinessRef}
+            id={readinessId}
+            tabIndex={-1}
+            aria-live="polite"
+            className="text-xs text-ink-secondary"
+          >
+            {draft.isSending
+              ? "Your answer is on its way."
+              : draft.isUnknown
+                ? "Send again first."
+                : press.hint}
+          </p>
+          <DecisionNotice
+            isUnknown={draft.isUnknown}
+            refusal={draft.refusal}
+            canSend={!draft.isSending && isReady}
+            onSendAgain={(event) => {
+              if (press.isMeant(event)) void send();
+            }}
           />
-          <TextField
-            label="Uncertainties (one per line)"
-            multiline
-            value={uncertaintiesText}
-            onChange={setUncertaintiesText}
-          />
-          <SourceEditor value={sources} onChange={setSources} />
-        </>
-      ) : null}
-      <Button
-        disabled={
-          answerMutation.isPending || (carriesContent && !answer.trim())
-        }
-        onClick={() => void answerMutation.mutateAsync()}
-      >
-        Send answer
-      </Button>
-      {errorMessage ? <Alert tone="danger">{errorMessage}</Alert> : null}
+        </div>
+      )}
     </div>
   );
 }

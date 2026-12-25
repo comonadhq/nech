@@ -8,7 +8,7 @@
       "obligation": "BROWSER-FILES-01"
     },
     {
-      "path": ".astack/archive/guest-texts-and-words.json",
+      "path": ".astack/archive/app-redesign-b05.json",
       "obligation": "BROWSER-FILES-01"
     },
     {
@@ -16,11 +16,11 @@
       "obligation": "BROWSER-FILES-01"
     },
     {
-      "path": ".astack/proof/browser-test-report.json",
+      "path": ".astack/proof/app-redesign-b05.json",
       "obligation": "BROWSER-FILES-01"
     },
     {
-      "path": ".astack/proof/guest-texts-and-words.json",
+      "path": ".astack/proof/browser-test-report.json",
       "obligation": "BROWSER-FILES-01"
     },
     {

@@ -640,7 +640,7 @@ describe("B05 Memory, Knowledge, Agents, and Conversation Panels", () => {
         outcome,
         answer: "Should vanish",
         note: "Private note",
-        asOfAt: "2026-12-19T10:00:00Z",
+        asOfDate: "2026-12-19",
         sources: [{ kind: "url", url: "https://nech.ai" }],
         uncertaintiesText: "Line one",
       });
@@ -652,7 +652,7 @@ describe("B05 Memory, Knowledge, Agents, and Conversation Panels", () => {
       outcome: "answered",
       answer: "All green",
       note: "Checked live",
-      asOfAt: "2026-12-19T10:00:00Z",
+      asOfDate: "2026-12-19",
       sources: [{ kind: "url", url: "https://nech.ai" }],
       uncertaintiesText: "One\n\nTwo",
     });
@@ -661,7 +661,7 @@ describe("B05 Memory, Knowledge, Agents, and Conversation Panels", () => {
       outcome: "answered",
       answer: "All green",
       note: "Checked live",
-      asOfAt: "2026-12-19T10:00:00Z",
+      asOfAt: "2026-12-19T00:00:00.000Z",
       sources: [{ kind: "url", url: "https://nech.ai" }],
       uncertainties: ["One", "Two"],
     });

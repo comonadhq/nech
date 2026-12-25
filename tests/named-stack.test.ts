@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { firstPortOf, holdPorts } from "../tooling/run-web-e2e";
 import { STACK_SETTINGS, stackSetting } from "../tooling/stack-settings";
@@ -11,8 +12,13 @@ import {
 } from "../tooling/with-stack";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
-const A_DEFAULT_STACK =
-  /\?\?\s*\(?\s*["'`][a-z]+:\/\/[^"'`]*(?:127\.0\.0\.1|localhost):5532\d/;
+const THE_FIRST_STACK =
+  /["'`](?:postgres(?:ql)?:\/\/[^"'`\s]*:5532\d|https?:\/\/[^"'`\s/]*:5532\d(?!\d|\/auth\/v1))/;
+const TESTS_OF_AN_ADDRESS = [
+  "packages/runtime/tests/b23-residency.test.ts",
+  "packages/runtime/tests/storage-client.test.ts",
+  "tests/named-stack.test.ts",
+];
 const A_RUN_THAT_WRITES =
   /\b(?:test:rls|test:db|test:pgtap|test:e2e:ui|parity:doors|probe:providers|check:all)\b/;
 const RUNS = [
@@ -43,9 +49,7 @@ const USERS_OF_THE_FILE_STORE = [
 ];
 const ENV_WITH_NO_STACK = {
   ...process.env,
-  ...Object.fromEntries(
-    [...STACK_SETTINGS, "NECH_E2E_ADMIN_DB_URL"].map((name) => [name, ""]),
-  ),
+  ...Object.fromEntries(STACK_SETTINGS.map((name) => [name, ""])),
   SUPABASE_URL: "http://127.0.0.1:1",
   SUPABASE_SERVICE_ROLE_KEY: "a key of a different stack",
   NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:1",
@@ -114,23 +118,51 @@ describe("a run that writes to a local stack", () => {
     60_000,
   );
 
-  test("[control:stack-no-default] no test and no tool has the address of a local stack as a default", () => {
+  test("[control:stack-no-default] no test and no tool types the address of the first stack", () => {
     const files = [
-      ...new Bun.Glob("{apps,packages}/*/{tests,e2e}/**/*.ts").scanSync(
-        REPO_ROOT,
-      ),
-      ...new Bun.Glob("tooling/**/*.ts").scanSync(REPO_ROOT),
-    ].filter((file) => !file.includes("node_modules"));
-    expect(files.length).toBeGreaterThan(300);
-    expect(files.filter((file) => A_DEFAULT_STACK.test(read(file)))).toEqual(
-      [],
-    );
+      "{apps,packages}/*/{tests,e2e}/**/*.ts",
+      "packages/sdk/*/tests/**/*.ts",
+      "{tests,tooling}/**/*.ts",
+    ].flatMap((pattern) => [
+      ...new Bun.Glob(pattern).scanSync({ cwd: REPO_ROOT }),
+    ]);
+    expect(files.length).toBeGreaterThan(400);
+    expect(
+      files.filter((file) => THE_FIRST_STACK.test(read(file))).toSorted(),
+    ).toEqual(TESTS_OF_AN_ADDRESS);
     expect(
       files.filter((file) => /"supabase",\s*"status"/.test(read(file))),
     ).toEqual(["tooling/with-stack.ts"]);
-    expect(
-      'process.env.X ??\n  "postgresql://postgres:postgres@127.0.0.1:55322/postgres"',
-    ).toMatch(A_DEFAULT_STACK);
+  });
+
+  test.each([
+    'const LOCAL = "postgresql://postgres:postgres@127.0.0.1:55322/postgres";',
+    'process.env.X || "postgres://localhost:55322/postgres"',
+    'const { URL = "http://127.0.0.1:55321" } = process.env;',
+    '"http://localhost:55321/rest/v1"',
+  ])("the look for a typed address finds %s", (text) => {
+    expect(text).toMatch(THE_FIRST_STACK);
+  });
+
+  test("[control:stack-pgtap] the pgTAP suite runs only on a local stack, asks nothing, and is red when its tool stops", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "pgtap-"));
+    const tool = join(folder, "supabase");
+    writeFileSync(tool, `#!/bin/sh\necho "$@"\nkill -9 $$\n`, { mode: 0o755 });
+    const pathWithTool = { PATH: `${folder}:${process.env.PATH ?? ""}` };
+    const local = await outcomeOf("bun tooling/pgtap.ts", {
+      ...pathWithTool,
+      NECH_TEST_ADMIN_DB_URL: "postgresql://postgres@127.0.0.1:56322/postgres",
+    });
+    const hosted = await outcomeOf("bun tooling/pgtap.ts", {
+      ...pathWithTool,
+      NECH_TEST_ADMIN_DB_URL: "postgresql://postgres@db.example.com/postgres",
+    });
+    rmSync(folder, { recursive: true });
+    expect(local.text).toContain("127.0.0.1:56322/postgres --yes --workdir");
+    expect(local.exitCode).toBeGreaterThan(0);
+    expect(hosted.text).toContain("names the host db.example.com");
+    expect(hosted.text).not.toContain("--yes");
+    expect(hosted.exitCode).toBeGreaterThan(0);
   });
 
   test("[control:stack-in-ci] each job of a workflow names its stack", () => {
