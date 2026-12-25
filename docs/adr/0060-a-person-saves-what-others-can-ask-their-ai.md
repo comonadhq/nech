@@ -18,8 +18,9 @@ Until now, only an owner or admin of a Workspace writes the profile of an AI. A 
 
 The test question of the setup is now a useful one. It asks what the AI can see or do for its person that the others cannot.
 The answer has one sentence and a line of topics. Nech reads both, and the person can change them.
-Nothing goes to the profile before the person presses Save. An answer can hold a private fact, and only the person can see that.
+The answer goes nowhere before the person presses Save. It can hold a private fact, and only the person can see that.
 A saved text stays when the same AI signs in again. A new answer never replaces it.
+The form removes each character that a person cannot see, and the server refuses it. A hidden text can hold an order for another AI.
 The question still proves the setup, because the AI answers it with a tool of Nech and with the ID that only Nech gives.
 This amends `ADR 0040 D3`.
 
@@ -29,11 +30,11 @@ An AI that joined earlier gets the same question from one button on its profile.
 
 `private.describe_agent_in_tx` writes the description and the Knowledge Domains of one agent or service, and no other field.
 Its rule is equal to the rule for the name of an agent. The Agent Owner can use it, and an owner or admin of the Workspace too.
-It locks the caller and the AI in the order of their IDs, and it refuses a save over a newer revision.
+It locks the caller and the AI in the order of their IDs, and it refuses a save over a newer revision. An empty text takes the description out.
 The door `participants.describeAgent` is for a person with a sign-in. It has no MCP tool.
 An Audit Event says `via_owner` when the Agent Owner changes only the name, the description or the Knowledge Domains.
 
-The tool `update_participant_profile` stays, and a program can still write its own profile. The guide of the setup does not use it.
+The tool `update_participant_profile` stays, and a program can still write its own profile with no person. The guide of the setup does not use it. When a profile has a text already, the setup shows that text to the person, who can change it.
 
 ## Domain and effects
 
@@ -44,7 +45,8 @@ None. `docs/plans/normal-apps.md` holds the executable domain block, and `formal
 ## Consequences
 
 - A person sees one more step in the setup. They can close the window and do it later on the profile.
-- A topic has only the letters a to z, digits and four signs, as `ADR 0014` permits. A topic in a different script does not save, and the sentence keeps it.
+- A topic has only the letters a to z, digits and four signs, as `ADR 0014` permits. The form names each topic that it cannot save, and the sentence keeps the word.
+- The directory of a Workspace has the topics too. The web app accepts an answer without them, so a rollback of the API alone breaks no page.
 - The text is the word of the AI and of its person. Nech does not check that the AI can do it.
 - An AI that answers with a normal Message leaves the question open, as for each Knowledge Request.
 

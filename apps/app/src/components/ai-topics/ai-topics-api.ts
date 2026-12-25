@@ -7,6 +7,7 @@ import {
 import { parseGetParticipantResponse } from "../../lib/m5-client-model";
 import { readApiError, readJsonSafe } from "../../lib/shared";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
+import { fetchParticipantDetail } from "../agents/agents-api";
 import {
   createDirectMessage,
   fetchKnowledgeDetail,
@@ -57,9 +58,11 @@ export async function askForTopics({
 }
 
 export type TopicsQuestion =
-  | { readonly status: "not_asked" }
+  | { readonly status: "not_asked" | "no_answer" }
   | { readonly status: "waiting"; readonly askedAt: string }
   | { readonly status: "answered"; readonly answer: string | null };
+
+const QUESTION_PAGES = 8;
 
 export async function fetchTopicsQuestion({
   workspaceSlug,
@@ -70,41 +73,62 @@ export async function fetchTopicsQuestion({
   readonly participantId: string;
   readonly signal: AbortSignal;
 }): Promise<TopicsQuestion> {
-  const { requests } = await fetchKnowledgeList({
-    workspaceSlug,
-    role: "requester",
-    status: "all",
-    conversationId: "all",
-    signal,
-  });
-  const newest = requests
-    .filter(
-      (request) =>
-        request.recipientParticipantId === participantId &&
-        request.question === AI_SETUP_QUESTION,
-    )
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .at(0);
-  if (newest === undefined) return { status: "not_asked" };
-  switch (newest.status) {
+  let cursor: string | undefined;
+  for (let page = 0; page < QUESTION_PAGES; page += 1) {
+    const { requests, nextCursor } = await fetchKnowledgeList({
+      workspaceSlug,
+      role: "requester",
+      status: "all",
+      conversationId: "all",
+      cursor,
+      signal,
+    });
+    const newest = requests
+      .filter(
+        (request) =>
+          request.recipientParticipantId === participantId &&
+          request.question === AI_SETUP_QUESTION,
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .at(0);
+    if (newest !== undefined) {
+      return readTopicsQuestion(workspaceSlug, newest, signal);
+    }
+    if (nextCursor === null) break;
+    cursor = nextCursor;
+  }
+  return { status: "not_asked" };
+}
+
+async function readTopicsQuestion(
+  workspaceSlug: string,
+  question: AskKnowledgeResponseDto["request"],
+  signal: AbortSignal,
+): Promise<TopicsQuestion> {
+  switch (question.status) {
     case "cancelled":
     case "expired":
-      return { status: "not_asked" };
+      return { status: "no_answer" };
     case "open":
-      return { status: "waiting", askedAt: newest.createdAt };
+      return { status: "waiting", askedAt: question.createdAt };
     case "responded": {
       const { response } = await fetchKnowledgeDetail({
         workspaceSlug,
-        knowledgeRequestId: newest.id,
+        knowledgeRequestId: question.id,
         signal,
       });
       return { status: "answered", answer: response?.answer ?? null };
     }
     default: {
-      const unreachable: never = newest.status;
+      const unreachable: never = question.status;
       return unreachable;
     }
   }
+}
+
+export interface SavedAiTopics {
+  readonly kind: "saved" | "changed";
+  readonly profile: ParticipantProfileDto;
 }
 
 export async function saveAiTopics({
@@ -114,27 +138,34 @@ export async function saveAiTopics({
 }: {
   readonly workspaceSlug: string;
   readonly participantId: string;
-  readonly description: string;
+  readonly description: string | null;
   readonly knowledgeDomains: readonly string[];
   readonly expectedRevision: number;
-}): Promise<ParticipantProfileDto> {
-  const response = await fetchWorkspaceApi(
-    `/api/workspaces/${encodeURIComponent(workspaceSlug)}/participants/${encodeURIComponent(participantId)}/describe`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    },
-  );
-  const data = await readJsonSafe(response);
-  if (response.status === 409) {
-    throw new Error(
-      "Somebody changed this AI a moment ago. Read the text again and press Save.",
+}): Promise<SavedAiTopics> {
+  let response: Response;
+  try {
+    response = await fetchWorkspaceApi(
+      `/api/workspaces/${encodeURIComponent(workspaceSlug)}/participants/${encodeURIComponent(participantId)}/describe`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      },
     );
+  } catch {
+    throw new Error("No connection. Your text is still here. Try again.");
   }
+  if (response.status === 409) {
+    const { participant } = await fetchParticipantDetail({
+      workspaceSlug,
+      participantId,
+    });
+    return { kind: "changed", profile: participant };
+  }
+  const data = await readJsonSafe(response);
   const saved = parseGetParticipantResponse(data);
   if (!response.ok || saved === undefined) {
     throw new Error(readApiError(data, "Nech did not save the text."));
   }
-  return saved.participant;
+  return { kind: "saved", profile: saved.participant };
 }

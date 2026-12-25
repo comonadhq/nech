@@ -175,7 +175,7 @@ The owner does each live script. No text of a live Workspace goes into git.
 ## Risks
 
 - The pages of the vendors disagree and change each month. So each step shows the day of its check.
-- A topic holds only the letters a to z and digits. A topic in a different script does not save, and the sentence keeps it.
+- A topic holds only the letters a to z and digits. The form names a topic in a different script before Save, and the sentence keeps the word.
 - An app can answer with a normal Message. The session of `ask` makes such a reply count as the answer.
 
 ## Gates

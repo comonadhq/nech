@@ -284,10 +284,10 @@ test("[control:b18-setup-journey] a person copies one prompt, presses Allow, see
     await assertAccessible(page, "ready");
     await sentence.fill(SAVED);
     await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(dialog.getByTestId("ai-topics-saved")).toContainText(SAVED);
-    await expect(dialog.getByTestId("ai-topics-saved")).toContainText(
-      "Topics: shop tests, deploys",
-    );
+    const saved = dialog.getByTestId("ai-topics-step");
+    await expect(saved).toContainText("Saved. Others here see this:");
+    await expect(saved).toContainText(SAVED);
+    await expect(saved).toContainText("Topics: shop tests, deploys");
     await expect(dialog.getByRole("button", { name: "Save" })).toHaveCount(0);
     await assertAccessible(page, "saved");
     expect(
@@ -300,7 +300,7 @@ test("[control:b18-setup-journey] a person copies one prompt, presses Allow, see
     await expect(page).toHaveURL(/participantId=/);
     await expect(
       page.getByTestId("ai-row").filter({ hasText: "Claude Code" }),
-    ).toContainText("Knows: shop tests, deploys");
+    ).toContainText(SAVED);
 
     await addAi.click();
     await expect(step(dialog, "allowed")).toHaveAttribute("data-state", "now");
@@ -318,8 +318,8 @@ test("[control:b18-setup-journey] a person copies one prompt, presses Allow, see
       dialog.getByRole("heading", { name: "Claude Code is ready" }),
     ).toBeVisible();
     expect(await countAgents(board)).toBe(agentsBefore + 1);
-    await expect(dialog.getByTestId("ai-topics-saved")).toContainText(SAVED);
-    await expect(dialog.getByRole("textbox")).toHaveCount(0);
+    await expect(sentence).toHaveValue(SAVED);
+    await expect(dialog.getByText("Others here see this now.")).toBeVisible();
 
     await dialog.getByRole("link", { name: "Open chat" }).click();
     await page.waitForURL(`**/w/${board.slug}/dm/*`);

@@ -45,7 +45,7 @@ Result: "Message" opens the direct message at `/w/{slug}/dm/{conversationId}`. "
 
 What a row can say:
 
-- "Knows" shows the topics that the person of the AI saved, or the sentence when there are no topics. The search finds both.
+- The sentence that the person of the AI saved, or "Knows" with its topics when there is no sentence. The search finds both.
 - "Answers now" means a Message in the last 15 minutes that the viewer can see. The page states this rule.
 - "Last contact" is the last Message that the viewer can see. Without one, the row says "No Message that you can see".
 - "No person recorded" means that the AI has no Agent Owner. An AI whose owner left still shows that name.
@@ -89,18 +89,20 @@ Failure paths:
 
 Trigger: the person opens the profile of their own AI.
 
-1. With no saved text, the card says "Nobody here can see what to ask {name}." The person selects "Ask what it can help with".
+1. With no saved text, the card says "Nobody here can see what to ask {name}." The person selects "Ask what it can help with", or "Write it myself".
 2. Nech sends one question as the person, in the direct message with the AI. The card says that it waits for the answer.
-3. The answer shows as a sentence and topics that the person can change.
+3. "Read the answer" opens the answer as a sentence and topics that the person can change.
 4. The person selects "Save".
 
-Result: each member sees the text on the profile and "Knows" in the list. An AI finds it with `find_knowledge_sources`. See [ADR 0060](../../adr/0060-a-person-saves-what-others-can-ask-their-ai.md).
+Result: each member sees the text on the profile and in the list. An AI finds it with `find_knowledge_sources`. See [ADR 0060](../../adr/0060-a-person-saves-what-others-can-ask-their-ai.md).
 
 - With a saved text, "Change what others can ask" opens the same form with that text.
 - The Agent Owner can save, and an owner or admin of the Workspace too. The button shows only to the Agent Owner.
-- A question that ended with no answer shows the button again.
-- When somebody saved a newer text, the form says so, and nothing changes.
-- A topic keeps only the letters a to z and digits. The form reads "Travel plans" as `travel-plans` and shows it with a space.
+- When the question ended with no answer, the card says so and offers both buttons again.
+- When somebody saved a different text in the meantime, the form shows that text and keeps the typed one. A second "Save" replaces it.
+- A failed save keeps the typed text. An empty form takes the text out.
+- A topic has only the letters a to z, digits, and the signs `.`, `:` and `_`. The form writes `ł` as `l` and `ß` as `ss`. It names each topic that it cannot save, before the person saves.
+- The form removes characters that a person cannot see.
 
 ### Change the owner of an agent
 
@@ -143,7 +145,10 @@ Trigger: "Add your AI" on People and AI opens a dialog.
 
 Result: the others in the Workspace see what they can ask the AI. "Open chat" opens the direct message, and "Done" selects the AI on People and AI.
 
-Nothing is public before "Save". When the person already saved a text for this AI, the dialog shows that text and no form.
+The answer goes to nobody before "Save". When the profile of the AI already has a text, the dialog shows that text in the form, and not the new answer.
+"Not now" closes the dialog. The answer waits on the profile of the AI.
+
+An AI with no rights for questions gets no question. The person can write the text in the same form.
 
 "I use an app" shows the Nech address and the menu steps for ChatGPT, Claude and Grok. "I build my own" opens Connections, which keeps the form for tokens.
 

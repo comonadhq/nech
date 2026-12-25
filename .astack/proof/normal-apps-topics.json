@@ -292,7 +292,7 @@
       "obligation": "TOPICS-OWN-01"
     },
     {
-      "path": "packages/supabase/supabase/migrations/20270114000100_agent_topics.sql",
+      "path": "packages/supabase/supabase/migrations/20270110000100_agent_topics.sql",
       "obligation": "TOPICS-OWN-01"
     },
     {

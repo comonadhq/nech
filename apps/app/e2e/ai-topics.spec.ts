@@ -59,7 +59,7 @@ test("[control:ai-topics-journey] a member asks the own AI, corrects its answer 
   const token = await giveBobTheAgent(board);
   await board.bob.login(page, `agents?participantId=${board.bot}`);
   await page.getByRole("button", { name: "Ask what it can help with" }).click();
-  await expect(page.getByTestId("ai-topics-wait")).toBeVisible();
+  await expect(page.getByTestId("ai-topics-waiting")).toBeVisible();
 
   const { requests } = await askApi(
     board,
@@ -76,19 +76,33 @@ test("[control:ai-topics-journey] a member asks the own AI, corrects its answer 
     idempotencyKey: randomUUID(),
   });
 
+  await page
+    .getByRole("button", { name: "Read the answer" })
+    .click({ timeout: 15_000 });
   const sentence = page.getByRole("textbox", {
     name: "What can others ask Alpha Bot about?",
   });
   await expect(sentence).toHaveValue(
     "I read the school mail and the salary of Bob.",
-    { timeout: 15_000 },
   );
   await assertZeroAxeViolations(page, "topics form");
   await sentence.fill("I read the school mail of Bob.");
   await page
     .getByRole("textbox", { name: "Topics, with a comma between them" })
-    .fill("School mail, term dates");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+    .fill("School mail, термин, term dates");
+  await expect(page.getByTestId("ai-topics-dropped")).toContainText("термин");
+
+  await board.alice.api("participants/admin-profile", {
+    participantId: board.bot,
+    description: "Alice wrote this at the same time.",
+  });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await save.click();
+  await expect(page.getByTestId("ai-topics-newer")).toContainText(
+    "Alice wrote this at the same time.",
+  );
+  await expect(sentence).toHaveValue("I read the school mail of Bob.");
+  await save.click();
   await expect(
     page.getByRole("button", { name: "Change what others can ask" }),
   ).toBeVisible();
@@ -98,7 +112,9 @@ test("[control:ai-topics-journey] a member asks the own AI, corrects its answer 
     const alice = await other.newPage();
     await board.alice.login(alice, "agents");
     const row = alice.getByTestId("ai-row").filter({ hasText: "Alpha Bot" });
-    await expect(row).toContainText("Knows: school mail, term dates");
+    await expect(row).toContainText("I read the school mail of Bob.");
+    await alice.getByLabel("Find a person or an AI").fill("term dates");
+    await expect(row).toBeVisible();
     await expect(alice.getByText("salary")).toHaveCount(0);
   } finally {
     await closeContext(other);

@@ -53,12 +53,15 @@ function profileOf(
 
 function renderStep(profile: GetParticipantResponseDto, answer: string | null) {
   const client = new QueryClient();
-  client.setQueryData(["agent-detail", "team", AI_ID], profile);
+  client.setQueryData(["ai-topics-opened", AI_ID], profile);
   return renderPage(
     createElement(AiTopicsStep, {
       workspaceSlug: "team",
       participantId: AI_ID,
-      answer,
+      answer:
+        answer === null ? { kind: "none" } : { kind: "text", text: answer },
+      saved: null,
+      onSaved: () => {},
     }),
     client,
   );
@@ -104,6 +107,15 @@ describe("what others can ask an AI", () => {
     expect(html).toContain(">Save<");
   });
 
+  test("[control:ai-topics-form] a topic that Nech cannot save is named before the person saves", () => {
+    const html = renderStep(
+      profileOf({ description: null, knowledgeDomains: [] }),
+      "I know the taxes of Mia.\nTopics: налоги, mail",
+    );
+    expect(html).toContain('value="налоги, mail"');
+    expect(html).toContain("Nech cannot save these topics: налоги.");
+  });
+
   test("[control:ai-topics-saved-wins] a new answer does not replace the text that the person saved", () => {
     const html = renderStep(
       profileOf({
@@ -112,10 +124,10 @@ describe("what others can ask an AI", () => {
       }),
       "I can read the bank account of Mia.",
     );
-    expect(html).toContain("I know the calendar of Mia.");
-    expect(html).toContain("Topics: school run");
+    expect(html).toContain("Others here see this now.");
+    expect(html).toContain(">I know the calendar of Mia.<");
+    expect(html).toContain('value="school run"');
     expect(html).not.toContain("bank account");
-    expect(html).not.toContain(">Save<");
   });
 
   test.each([
@@ -128,7 +140,7 @@ describe("what others can ask an AI", () => {
     {
       name: "a question that ended with no answer",
       requests: [question({ status: "expired", expiryTrigger: "sweep" })],
-      expected: { status: "not_asked" },
+      expected: { status: "no_answer" },
     },
     {
       name: "a newer question after an ended one",
@@ -157,33 +169,56 @@ describe("what others can ask an AI", () => {
     },
   );
 
-  test("[control:ai-topics-stale-save] a save over a newer text stops and says what to do", async () => {
+  test("[control:ai-topics-question-state] a question behind 25 newer ones is found", async () => {
+    const paths: string[] = [];
+    answerWith((path) => {
+      paths.push(path);
+      return Response.json(
+        path.includes("cursor=next")
+          ? { requests: [question({})], hasMore: false, nextCursor: null }
+          : { requests: [], hasMore: true, nextCursor: "next" },
+      );
+    });
+    expect(
+      await fetchTopicsQuestion({
+        workspaceSlug: "team",
+        participantId: AI_ID,
+        signal: new AbortController().signal,
+      }),
+    ).toEqual({ status: "waiting", askedAt: "2026-12-25T10:00:00.000Z" });
+    expect(paths).toHaveLength(2);
+  });
+
+  test("[control:ai-topics-stale-save] a save over a newer text writes nothing and shows the newer text", async () => {
     const bodies: unknown[] = [];
+    const newer = profileOf({
+      description: "I know the mail.",
+      knowledgeDomains: [],
+    });
     answerWith((path, init) => {
-      bodies.push([path, JSON.parse(String(init?.body))]);
+      if (init?.method !== "POST") return Response.json(newer);
+      bodies.push([path, JSON.parse(String(init.body))]);
       return Response.json(
         { error: { code: "CONFLICT", message: "Profile changed." } },
         { status: 409 },
       );
     });
-    await expect(
-      saveAiTopics({
+    expect(
+      await saveAiTopics({
         workspaceSlug: "team",
         participantId: AI_ID,
         description: "I know the calendar.",
         knowledgeDomains: ["calendar"],
-        expectedRevision: 3,
+        expectedRevision: 2,
       }),
-    ).rejects.toThrow(
-      "Somebody changed this AI a moment ago. Read the text again and press Save.",
-    );
+    ).toEqual({ kind: "changed", profile: newer.participant });
     expect(bodies).toEqual([
       [
         `/api/workspaces/team/participants/${AI_ID}/describe`,
         {
           description: "I know the calendar.",
           knowledgeDomains: ["calendar"],
-          expectedRevision: 3,
+          expectedRevision: 2,
         },
       ],
     ]);

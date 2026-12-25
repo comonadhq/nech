@@ -154,7 +154,7 @@ export function resolveAiSetupProgress(facts: AiSetupFacts): AiSetupProgress {
 export function buildAiSetupQuestionKey(
   approval: Pick<ClientApproval, "connectionId" | "approvedAt">,
 ): string {
-  return `ai-setup:${approval.connectionId}:${approval.approvedAt}`;
+  return `ai-setup-topics:${approval.connectionId}:${approval.approvedAt}`;
 }
 
 export interface AiSetupFailure {
