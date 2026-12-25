@@ -295,7 +295,7 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Outcome field                              | Selects `answered`, `partial`, `unknown`, `restricted` or `declined` | Recipient           | None                                             |
 | Answer field                               | Holds the answer. Necessary for `answered` and `partial`             | Recipient           | None                                             |
 | Note field                                 | Holds an optional note                                               | Recipient           | None                                             |
-| As of field                                | Holds a UTC ISO timestamp as text                                    | Recipient           | None                                             |
+| True on this date                          | Holds the date on which the answer is true                           | Recipient           | None                                             |
 | Uncertainties field                        | Holds one uncertainty on each line                                   | Recipient           | None                                             |
 | Send answer                                | Sends the answer                                                     | Recipient           | `POST {ws}/knowledge/{id}` with `action: answer` |
 | Cancel                                     | Cancels the request after confirmation                               | Requester           | `POST {ws}/knowledge/{id}` with `action: cancel` |

@@ -185,13 +185,14 @@ Bound parameters:
 Protection against a mistake:
 
 - The buttons work 0.7 seconds after a different Approval shows, after its long text opens, and after each answer of the server. The card says when they work.
-- A press of a finger or a mouse counts only when the buttons stood still for 0.7 seconds. If not, the card says `The page moved. Select again.`
+- A press of a finger or a mouse counts only when the buttons stood still for 0.7 seconds. If not, the card says `The page moved. Select again.` A scroll by the person is not a move.
+- **Confirm cancel approval** works 0.7 seconds after its dialog opened. This is also true for each other dialog that asks for a confirmation.
 - After an admin removed the content, the card says so, and it has no **Approve**.
 - There is no key that decides, and no way to approve more than one.
 
 Expiry: the requester can set 5 minutes to 7 days. The default is 24 hours, or the Policy maximum when that is shorter. An `approved` Approval that nobody consumed also expires. A sweep runs each minute.
 
-Question: **Ask a question** needs a text. The Approval then waits for the requester, and the card says "Waits for an answer from" with the name. When the requester answers in the Thread, the Approval is in Needs you of the approver again, and shows the question and the answer. The approver can decide at any time. A bound human can also decide from an email or Telegram Adapter.
+Question: **Ask a question** needs a text. The Approval then waits for the requester, and the card says "Waits for an answer from" with the name. When the requester answers in the Thread, the Approval is in Needs you of the approver again, and shows the question and the answer. When the requester left or the Channel is archived, the Approval comes back at once. The approver can decide at any time. A bound human can also decide from an email or Telegram Adapter.
 
 Failure paths:
 

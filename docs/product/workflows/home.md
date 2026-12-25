@@ -27,8 +27,9 @@ These items are in Needs you only for the person who must act:
 | Question | Somebody asked you, and you did not answer                                                     |
 
 - An item goes away when it expires, and when you cannot act on it any more. In an archived Channel, only an Approval stays, and it waits for its approver.
-- When the other person or AI left, an item stays only while you can still do something with it. The pane then offers fewer choices.
-- In a read-only Workspace the items stay. The pane says that you can only decline, and the server refuses each other action.
+- When the other person or AI left, or an admin blocked the guest, an item stays only while you can still do something with it. The pane then offers fewer choices.
+- When you asked a question and nobody can answer it any more, the item comes back to you.
+- In a read-only Workspace the items stay. The pane says so and shows only the actions that end an item, such as "Decline".
 - Proposed Memory Records and pending External Contacts are not here.
 
 A task of an AI is in one of four groups:
@@ -67,17 +68,19 @@ Trigger: the person selects an Approval in Needs you. On a wide screen, the firs
 
 1. The pane shows the consequences, the action, each parameter, the reason and the expiry. All of it stands above the buttons.
 2. When the text is long, the person selects "Show all of the text". Before that, the approve button does not work.
-   Text is long after 12 lines, 600 characters or 12 parameters. The page says how much it hides.
+   One text is long after 12 lines or 600 characters. Parameters are long together after 12 of them, or after 24 lines. The page says how much it hides.
 3. The person selects "Approve" with the name of the action, "Decline", or "Ask a question" with a text.
 4. When the server confirms, the row goes away, a line says what happened, and the next row opens.
 
 Result: from opening Nech to the decision, the person needs 2 steps. A long text needs one more.
 Edge: the buttons work 0.7 seconds after the Approval shows, so a double click cannot decide the next one.
-Edge: a press on a button that moved in the last 0.7 seconds sends nothing. The page says "The page moved. Select again."
+Edge: a press on a button that moved in the last 0.7 seconds sends nothing. The page says "The page moved. Select again." A scroll by the person is not a move.
+Edge: when a person types and no field has the focus, no letter goes to a button.
 Edge: with an unknown result, the row and the note stay. "Send again" uses the same key, so the server stores one decision.
 Edge: when somebody or the time was faster, the row stays and the pane says so.
 Edge: after a question, the row goes away. It comes back with the answer when the requester answers in the Thread.
 Edge: until the answer, the page Approvals says who it waits for, such as "Waits for an answer from CoCode". The approver can still decide there.
+Edge: the pane shows the first 5 Messages of the answer. When the answer is longer, the pane says so and opens the Thread.
 
 [Work](./work.md) describes the Approval itself and its other pages.
 
@@ -88,7 +91,9 @@ Edge: until the answer, the page Approvals says who it waits for, such as "Waits
 3. When the server confirms, the next row opens.
 
 Edge: "Open the full page" has all functions of the item.
-Edge: a failure keeps the text, and an unknown result has "Send again" with the same key. The text also stays while the person looks at a different row.
+Edge: a failure keeps the text, and an unknown result has "Send again" with the same key. The text also stays while the person looks at a different row. The row says that its result is unknown.
+Edge: when the item changes while the pane is open, the pane says so, and the buttons wait again.
+Edge: a text over the limit of the server stops before the send, and the page says the limit.
 Edge: "Accept the Request" sends no text. When the person wrote one, the page says so and sends nothing.
 Edge: a result that goes back after its deadline gets 3 more days.
 Edge: the buttons have the same 0.7 seconds as an Approval.
@@ -123,7 +128,7 @@ Edge: in an archived Channel or a read-only Workspace the field is off, and the 
 
 Trigger: the person selects "All AI", an AI, a Channel or a stage.
 
-1. The list and the counts show only the rows that match. The line below the title says how many need you in all, and how many the filters show.
+1. The list and the counts show only the rows that match. The line below the title says how many need you in all, and how many rows the list has.
 2. The URL keeps the filters, also after a reload and a sign-in.
 
 Edge: "All AI" has the tasks of each AI, but only your own items. A filter by stage has only tasks.
@@ -131,26 +136,26 @@ Edge: with no match, the page offers "Clear filters".
 
 ### Work while new data arrives
 
-1. With no open row, the list shows the new order by itself. The pane keeps its row, and a line says when that row left the list.
+1. With no open row, the list shows the new order by itself. The pane keeps its row. When that row leaves the list, a line says so and offers "Show the next one".
 2. While a row is open, each row keeps its place and only its text changes. A row that is done says "No longer needs you".
 3. "Show new order" appears when a row is new, moved or gone, and says how many more need you. The open row stays open.
 4. From the first press or the first letter in the pane on, the row counts as open.
 
 ## Functions
 
-| Function                         | What it does                                                                                                                                           | Route                                                     |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
-| List the rows                    | One page of 50 rows, the counts and filter options                                                                                                     | `GET /v1/reports?includeWaiting=true`                     |
-| Show more                        | Adds the next page                                                                                                                                     | `GET /v1/reports?cursor=`                                 |
-| Number in the navigation         | The count of "For you". It reads again at most once in 10 seconds on Home and once in 30 seconds on other pages. A tab in the background does not read | The same read                                             |
-| Read an Approval                 | Reads the action, the parameters and the state                                                                                                         | `GET /v1/approvals/get`                                   |
-| Approve, decline, ask a question | Stores one decision                                                                                                                                    | `POST /v1/approvals/decide`                               |
-| Act on a Request                 | Accept, decline, answer, send a result, say that it failed, accept a result, or send back. Cancel it when the other person left                        | `POST /v1/requests/...`                                   |
-| Act on a Handoff                 | Accept, decline, ask, answer, or accept a result                                                                                                       | `POST /v1/handoffs/...`                                   |
-| Answer a question                | Stores one answer                                                                                                                                      | `POST /v1/knowledge/requests/answer`                      |
-| Read the Thread of a task        | Reads the first Message and up to 1,000 replies                                                                                                        | `GET /v1/messages/thread`                                 |
-| Send reply                       | Adds a reply to the Thread                                                                                                                             | `POST /v1/messages`                                       |
-| Add your AI                      | Opens the setup dialog                                                                                                                                 | See [Agents and connections](./agents-and-connections.md) |
+| Function                         | What it does                                                                                                                                                                      | Route                                                     |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| List the rows                    | One page of 50 rows, the counts and filter options                                                                                                                                | `GET /v1/reports?includeWaiting=true`                     |
+| Show more                        | Adds the next page                                                                                                                                                                | `GET /v1/reports?cursor=`                                 |
+| Number in the navigation         | The count of "For you". It reads again at most once in 10 seconds on Home and after your own change, and once in 30 seconds on other pages. A tab in the background does not read | The same read                                             |
+| Read an Approval                 | Reads the action, the parameters and the state                                                                                                                                    | `GET /v1/approvals/get`                                   |
+| Approve, decline, ask a question | Stores one decision                                                                                                                                                               | `POST /v1/approvals/decide`                               |
+| Act on a Request                 | Accept, decline, answer, send a result, say that it failed, accept a result, or send back. Cancel it when the other person left                                                   | `POST /v1/requests/...`                                   |
+| Act on a Handoff                 | Accept, decline, ask, answer, or accept a result                                                                                                                                  | `POST /v1/handoffs/...`                                   |
+| Answer a question                | Stores one answer                                                                                                                                                                 | `POST /v1/knowledge/requests/answer`                      |
+| Read the Thread of a task        | Reads the first Message and up to 1,000 replies                                                                                                                                   | `GET /v1/messages/thread`                                 |
+| Send reply                       | Adds a reply to the Thread                                                                                                                                                        | `POST /v1/messages`                                       |
+| Add your AI                      | Opens the setup dialog                                                                                                                                                            | See [Agents and connections](./agents-and-connections.md) |
 
 One read checks at most 1,500 first Messages of AI and 500 items of each kind. When there are more, the page says that it has only the newest part.
 
@@ -165,7 +170,7 @@ One read checks at most 1,500 first Messages of AI and 500 items of each kind. W
 | `D`                      | Go to "Decline"                                                          |
 | `Mod+Enter` in the field | Send the reply to a task                                                 |
 
-`A` and `D` never decide. Single keys do nothing while a person types.
+`A` and `D` never decide. After them, only `Enter` presses the button. Single keys do nothing while a person types.
 
 ## URLs
 
@@ -179,15 +184,15 @@ One read checks at most 1,500 first Messages of AI and 500 items of each kind. W
 
 ## Source map
 
-| Part                               | Files                                                                                     |
-| ---------------------------------- | ----------------------------------------------------------------------------------------- |
-| Page                               | `src/app/w/[workspaceSlug]/page.tsx`, `src/components/home/`, `src/components/approvals/` |
-| Order and trace                    | `src/lib/agent-reports-model.ts`                                                          |
-| Labels and tags                    | `packages/contracts/src/agent-report.ts`                                                  |
-| Who must act                       | `packages/contracts/src/waiting-items.ts`                                                 |
-| Text of an Approval                | `src/lib/approval-text.ts`, `src/lib/approval-talk.ts`                                    |
-| Protection of a press              | `src/lib/decision-guard.ts`, `src/lib/steady-place.ts`                                    |
-| Words and actions                  | `src/lib/item-words.ts`, `src/lib/item-actions.ts`, `src/lib/item-content.ts`             |
-| Text, key and result of a decision | `src/lib/item-memory.ts`                                                                  |
-| Groups, order, pages               | `packages/domain/src/agent-reports.ts`, `packages/domain/src/waiting-items.ts`            |
-| Read                               | `packages/db/src/agent-reports.ts`, `packages/db/src/waiting-items.ts`                    |
+| Part                               | Files                                                                                                                  |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Page                               | `src/app/w/[workspaceSlug]/page.tsx`, `src/components/home/`, `src/components/approvals/`                              |
+| Order and trace                    | `src/lib/agent-reports-model.ts`                                                                                       |
+| Labels and tags                    | `packages/contracts/src/agent-report.ts`                                                                               |
+| Who must act                       | `packages/contracts/src/waiting-items.ts`                                                                              |
+| Text of an Approval                | `src/lib/approval-text.ts`, `src/lib/approval-talk.ts`                                                                 |
+| Protection of a press              | `src/lib/decision-guard.ts`, `src/lib/steady-place.ts`, `src/lib/typing-watch.ts`, `src/components/use-press-check.ts` |
+| Words and actions                  | `src/lib/item-words.ts`, `src/lib/item-actions.ts`, `src/lib/item-content.ts`                                          |
+| Text, key and result of a decision | `src/lib/item-memory.ts`                                                                                               |
+| Groups, order, pages               | `packages/domain/src/agent-reports.ts`, `packages/domain/src/waiting-items.ts`                                         |
+| Read                               | `packages/db/src/agent-reports.ts`, `packages/db/src/waiting-items.ts`                                                 |
