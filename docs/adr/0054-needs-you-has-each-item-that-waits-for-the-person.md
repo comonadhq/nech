@@ -61,6 +61,7 @@ One read has at most 500 items of each kind, and Home says when there are more.
 The action, the consequences, each parameter, the reason and the expiry stand above the buttons. The hash and the IDs are one step away.
 The app says whose words the consequences are, such as "What happens, in the words of Codex". The AI chooses them, and only the action and the parameters bind it.
 On Home, the buttons stand in the fixed foot of the pane, and the text moves above them. **Approve** works after the end of the text was on the screen one time, and "Show the rest" goes there.
+A notice has its own line between the text and the foot, so it never hides the end of the text.
 Text of more than 12 lines or 600 characters is folded, and so are more than 12 parameters or 24 lines of parameters. The page says how much is hidden. **Approve** works only after the person opened all of it.
 The parameters stand in a box of their own, because an AI chooses their names. A name such as "Reason" cannot look like a fact of Nech.
 Control characters, invisible characters and characters that turn the text show as their number, such as `[U+202E]`. A text that reads like a number or `true` stands in quotes.

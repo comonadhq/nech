@@ -513,6 +513,8 @@ test.describe("list parts of @nech/ui", () => {
       await page.setContent(partsPage(form, true));
       const notice = await boxOf(page.locator('[data-slot="notice-line"]'));
       expect(notice.y + notice.height).toBe(noticeBottom);
+      const text = await boxOf(page.locator('[data-slot="side-pane-body"]'));
+      expect(text.y + text.height).toBe(notice.y);
     }
     await page.setViewportSize({ width: 390, height: 400 });
     const end = page

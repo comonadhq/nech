@@ -24,7 +24,7 @@ const LIST_WITH_PANE = cn(
 );
 
 const PANE = cn(
-  "z-20 row-span-3 row-start-1 grid min-h-0 min-w-0 border-edge bg-surface",
+  "z-20 row-start-1 row-end-5 grid min-h-0 min-w-0 border-edge bg-surface",
   "@max-[40rem]/page:col-start-1 @max-[40rem]/page:grid-rows-subgrid",
   "@min-[40rem]/page:col-start-2 @min-[40rem]/page:border-l",
   "@min-[40rem]/page:@max-[60rem]/page:mt-(--nech-size-page-bar) @min-[40rem]/page:@max-[60rem]/page:shadow-dialog",
@@ -47,7 +47,7 @@ export function ListPage({
       <div
         className={cn(
           NOTICE_ROOM,
-          "grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto]",
+          "grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto_auto]",
           isPaneOpen
             ? "@min-[40rem]/page:grid-cols-[minmax(0,1fr)_var(--nech-size-pane)]"
             : null,
@@ -56,7 +56,7 @@ export function ListPage({
         <div
           data-slot="list-column"
           className={cn(
-            "@container/list col-start-1 row-span-3 row-start-1 flex min-h-0 min-w-0 flex-col",
+            "@container/list col-start-1 row-span-4 row-start-1 flex min-h-0 min-w-0 flex-col",
             isPaneOpen ? LIST_WITH_PANE : null,
           )}
         >
@@ -83,7 +83,7 @@ export function ListPage({
         ) : null}
         <div
           data-slot="list-notice"
-          className="z-30 col-start-1 row-start-2 min-w-0 self-end"
+          className="z-30 col-start-1 row-start-3 min-w-0"
         >
           {notice}
         </div>

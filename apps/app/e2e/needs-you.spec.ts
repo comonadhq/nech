@@ -113,6 +113,29 @@ async function endPlan(board: Board) {
   });
 }
 
+const LAST_WORDS = "It also deletes the live data.";
+const NOT_SHORT = {
+  ...BACKUPS,
+  reason: `${"This line only fills the place on a small screen.\n".repeat(9)}${LAST_WORDS}`,
+};
+
+function hasLastWordsOnTop(page: Page): Promise<boolean> {
+  return page
+    .getByTestId("approval-text")
+    .getByText(LAST_WORDS)
+    .evaluate((element) => {
+      const words = document.createRange();
+      words.selectNodeContents(element);
+      const last = [...words.getClientRects()].at(-1);
+      return (
+        last !== undefined &&
+        [last.top + 1, last.bottom - 1].every((y) =>
+          element.contains(document.elementFromPoint(last.left + 2, y)),
+        )
+      );
+    });
+}
+
 test("[control:b05-e2e-each-kind] each person finds exactly the items that wait for them, and the number in the navigation is the number of rows", async ({
   page,
   browser,
@@ -643,6 +666,36 @@ test("[control:b22-e2e-rest] Approve works only after the end of the text was on
   await press(approve(page));
   await expect(homeNotice(page)).toContainText("Approved deploy.production.");
   expect(await countDecisions(board, approval.id)).toBe(1);
+});
+
+test("[control:b22-e2e-notice-place] on a phone the notice of the last decision never lies on the text of the next one", async ({
+  page,
+  board,
+}) => {
+  await requestApproval(board, NOT_SHORT);
+  await requestApproval(board, DEPLOY);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await board.alice.login(page);
+  await openHome(page, board);
+  await row(page, DEPLOY.consequences).click();
+  await press(approve(page));
+  await expect(paneTitle(page)).toHaveText(BACKUPS.action);
+  await expect(homeNotice(page)).toContainText("Approved deploy.production.");
+  await expect(readiness(page)).toHaveText("There is more text below.");
+  const foot = await approve(page, BACKUPS.action).boundingBox();
+  await page.mouse.move(195, 300);
+  for (
+    let turn = 0;
+    turn < 80 && (await approve(page, BACKUPS.action).isDisabled());
+    turn += 1
+  ) {
+    await page.mouse.wheel(0, 12);
+    await page.waitForTimeout(30);
+  }
+  await expect(approve(page, BACKUPS.action)).toBeEnabled();
+  await expect(homeNotice(page)).toContainText("Approved deploy.production.");
+  expect(await hasLastWordsOnTop(page)).toBe(true);
+  expect(await approve(page, BACKUPS.action).boundingBox()).toEqual(foot);
 });
 
 test("[control:b05-e2e-careful-press] a person who scrolls to the end of the text with the wheel can approve soon after", async ({
