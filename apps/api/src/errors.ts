@@ -489,6 +489,12 @@ export function mapDomainFailureToApiError(
   }
 }
 
+export function describeLostRead(spec: ApiErrorSpec): ApiErrorSpec {
+  return spec.isOutcomeUnknown === true
+    ? { ...spec, message: STORAGE_UNAVAILABLE_TEXT }
+    : spec;
+}
+
 export function toTrpcError(spec: ApiErrorSpec): TRPCError {
   return new TRPCError({
     code: spec.trpcCode,

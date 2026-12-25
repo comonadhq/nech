@@ -5,7 +5,11 @@ import {
 } from "@nech/domain";
 import type { Hono } from "hono";
 import { authenticateHttpRequest, type RequestAuthDeps } from "./auth";
-import { mapAuthFailureToApiError, mapDomainFailureToApiError } from "./errors";
+import {
+  describeLostRead,
+  mapAuthFailureToApiError,
+  mapDomainFailureToApiError,
+} from "./errors";
 import type { ApiAppDeps } from "./main";
 import { jsonApiError } from "./router";
 
@@ -527,7 +531,10 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
       { signal: c.req.raw.signal },
     );
     if (!downloaded.ok) {
-      return jsonApiError(c, mapDomainFailureToApiError(downloaded.error));
+      return jsonApiError(
+        c,
+        describeLostRead(mapDomainFailureToApiError(downloaded.error)),
+      );
     }
 
     return buildDownloadResponse(downloaded.value);
@@ -607,7 +614,10 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
       { signal: c.req.raw.signal },
     );
     if (!downloaded.ok) {
-      return jsonApiError(c, mapDomainFailureToApiError(downloaded.error));
+      return jsonApiError(
+        c,
+        describeLostRead(mapDomainFailureToApiError(downloaded.error)),
+      );
     }
 
     return buildDownloadResponse(downloaded.value);

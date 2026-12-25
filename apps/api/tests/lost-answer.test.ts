@@ -301,6 +301,32 @@ test("[control:lost-statement-invite] a person who joined with an invite and los
     "statement",
   ));
 
+test("[control:lost-commit-adapter] a change of an Adapter that lost its answer also says that the state is unknown", () =>
+  withLostCommit("set_adapter_in_tx", async (request, f) => {
+    const answer = await request("/v1/adapters", f.human, {
+      adapterId: null,
+      kind: "telegram",
+      expectedVersion: 0,
+      settings: { displayName: "First", telegramBotUsername: "one_bot" },
+    });
+    expect(await answer.json()).toEqual({
+      error: { code: "STORAGE_UNAVAILABLE", message: UNKNOWN },
+    });
+  }));
+
+test("[control:lost-read] a read of the events that lost its answer says nothing about a change", () =>
+  withLostCommit(
+    "get_caller_mcp_event_payload_mode_in_tx",
+    async (request, f) => {
+      const answer = record(
+        await (await request("/mcp", f.human, rpc("events/list"))).json(),
+      );
+      expect(record(answer.error).message).toBe(
+        "storage temporarily unavailable",
+      );
+    },
+  ));
+
 test("[control:refused-write] a call that PostgreSQL refuses gives no advice to repeat it", () =>
   withConnect(async (f) => {
     const refused = await callAsAi(

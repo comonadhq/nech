@@ -172,9 +172,9 @@ import {
 import { initTRPC } from "@trpc/server";
 import type { Context } from "hono";
 import {
+  describeLostRead,
   extractApiErrorSpec,
   mapDomainFailureToApiError,
-  STORAGE_UNAVAILABLE_TEXT,
   toApiErrorDto,
   toTrpcError,
   type ApiErrorSpec,
@@ -458,8 +458,7 @@ const authorizedProcedure = t.procedure.use(
     if (result.ok) return result;
     const spec = extractApiErrorSpec(result.error);
     if (spec.isOutcomeUnknown !== true) return result;
-    if (type === "query")
-      throw toTrpcError({ ...spec, message: STORAGE_UNAVAILABLE_TEXT });
+    if (type === "query") throw toTrpcError(describeLostRead(spec));
     if (ctx.doorTransport !== "mcp") return result;
     throw toTrpcError({
       ...spec,
