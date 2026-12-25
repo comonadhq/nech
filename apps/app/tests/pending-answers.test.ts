@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import { AnswerPermissions } from "../src/components/agents/answer-permissions";
 import {
+  afterRefusalText,
   blockerText,
   countCharacters,
   decisionText,
@@ -241,6 +242,12 @@ describe("answers that need a yes", () => {
       "Claude is not in this chat any more, so its answer cannot go out.",
       "Dana Reed (guest) is not in this chat any more and cannot read an answer.",
     ]);
+    expect(afterRefusalText(ITEM, null)).toBe(
+      "After “Do not send”, Dana Reed (guest) reads that you keep the answer, and the question ends.",
+    );
+    expect(afterRefusalText(ITEM, "POLICY_BUDGET_EXCEEDED")).toBe(
+      "After “Do not send”, nobody gets a message, and the question stays open.",
+    );
     const html = showAnswers([{ ...ITEM, blockedBy: "chat_archived" }]);
     expect(html).toContain("This chat is archived, so no answer can go out.");
     expect(html).not.toContain("Always answer");
@@ -270,7 +277,9 @@ describe("answers that need a yes", () => {
     );
     expect(
       resultText({ ...decided, status: "refused", messageId: null }, DANA),
-    ).toBe("You did not send the answer. Nobody got a message about it.");
+    ).toBe(
+      "You did not send the answer. Nobody got a message about it, and the question stays open.",
+    );
     expect(refusalText("INVALID_TRANSITION", 409)).toBe(
       "This answer did not wait any more, so your press sent nothing.",
     );

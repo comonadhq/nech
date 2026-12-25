@@ -13,6 +13,7 @@ import { useDecisionGuard } from "../use-decision-guard";
 import { usePressCheck } from "../use-press-check";
 import { Check, TextField } from "../workspace-chrome";
 import {
+  afterRefusalText,
   agentOf,
   blockerText,
   chatOf,
@@ -99,7 +100,10 @@ export function PendingAnswerCard({
   const [readKey, setReadKey] = React.useState(item.seenKey);
   const [unsent, setUnsent] =
     React.useState<DecidePendingAnswerInputDto | null>(null);
-  const [refusal, setRefusal] = React.useState<string | null>(null);
+  const [refused, setRefused] = React.useState<{
+    readonly code: string | null;
+    readonly text: string;
+  } | null>(null);
   const [result, setResult] = React.useState<string | null>(null);
   const resultRef = React.useRef<HTMLDivElement>(null);
   const titleId = React.useId();
@@ -133,7 +137,7 @@ export function PendingAnswerCard({
     mutationFn: (body: DecidePendingAnswerInputDto) =>
       submitAnswerDecision(workspace.slug, body),
     onMutate: () => {
-      setRefusal(null);
+      setRefused(null);
       setUnsent(null);
     },
     onSuccess: (outcome, body) => {
@@ -142,7 +146,7 @@ export function PendingAnswerCard({
       if (isAmbiguousSubmissionStatus(outcome.status)) return setUnsent(body);
       const reason = refusalText(outcome.code, outcome.status);
       if (outcome.code === "INVALID_TRANSITION") return finish(reason);
-      setRefusal(reason);
+      setRefused({ code: outcome.code, text: reason });
       if (outcome.code === "CONFLICT") onStale();
     },
   });
@@ -266,8 +270,7 @@ export function PendingAnswerCard({
               </Button>
             </div>
             <p className="text-sm text-ink-muted">
-              {blocker ??
-                `After “Do not send”, ${nameOf(item.asker)} reads that you keep the answer, and the question ends.`}
+              {afterRefusalText(item, refused?.code ?? null)}
             </p>
             {always === undefined ? null : (
               <p className="text-sm text-ink-muted">
@@ -291,7 +294,7 @@ export function PendingAnswerCard({
             </p>
             <DecisionNotice
               isUnknown={unsent !== null}
-              refusal={refusal}
+              refusal={refused?.text ?? null}
               canSend={isReady && !sending.isPending}
               onSendAgain={(event) => {
                 if (unsent !== null && press.isMeant(event))

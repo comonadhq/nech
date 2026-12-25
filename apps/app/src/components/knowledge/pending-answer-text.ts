@@ -185,7 +185,7 @@ export function resultText(
       return `You sent your own text to ${nameOf(asker)}.`;
     case "refused":
       return messageId === null
-        ? "You did not send the answer. Nobody got a message about it."
+        ? "You did not send the answer. Nobody got a message about it, and the question stays open."
         : `You did not send the answer. ${nameOf(asker)} can read that.`;
     default: {
       const unhandled: never = status;
@@ -215,6 +215,19 @@ export function blockerText({
   }
 }
 
+export function afterRefusalText(
+  item: Pick<PendingAnswer, "blockedBy" | "asker" | "agent">,
+  lastRefusal: string | null,
+): string {
+  const nobody =
+    "After “Do not send”, nobody gets a message, and the question stays open.";
+  const blocker = blockerText(item);
+  if (blocker !== null) return `${blocker} ${nobody}`;
+  return lastRefusal === "POLICY_BUDGET_EXCEEDED"
+    ? nobody
+    : `After “Do not send”, ${nameOf(item.asker)} reads that you keep the answer, and the question ends.`;
+}
+
 export function refusalText(
   code: string | null,
   status: number | null,
@@ -227,7 +240,7 @@ export function refusalText(
     case "QUOTA_EXCEEDED":
       return "This Workspace is read-only now, so Nech can neither send nor refuse this answer. The text stays private.";
     case "POLICY_BUDGET_EXCEEDED":
-      return "This talk between AIs reached its limit of automatic messages, so the answer cannot go out. You can write to the asker yourself, or not send it.";
+      return "This talk between AIs reached its limit of automatic messages, so the answer cannot go out. You can write to the asker yourself.";
     default:
       return describeRefusal(status);
   }
