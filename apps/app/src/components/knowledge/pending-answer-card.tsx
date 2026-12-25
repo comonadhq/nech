@@ -25,6 +25,7 @@ import {
   reachInChat,
   reachInWorkspace,
   readersOf,
+  realTextOf,
   refusalText,
   resultText,
   sourceTitle,
@@ -117,6 +118,7 @@ export function PendingAnswerCard({
   const blocker = blockerText(item);
   const hasNewReaders = readKey !== item.seenKey;
   const length = countCharacters(draft ?? "");
+  const draftWithMarks = draft === null ? null : showHiddenCharacters(draft);
   const isTooLong = length > MAX_ANSWER_CHARACTERS;
 
   const choiceId = `${item.id}:${readKey}:${item.seenKey}`;
@@ -207,6 +209,17 @@ export function PendingAnswerCard({
           <p className="text-sm text-ink-muted">
             Only this text goes out, with no source.
           </p>
+          {draftWithMarks === draft ? null : (
+            <div className="space-y-1">
+              <p className="text-sm">
+                This text has characters that nobody can see. Here they show
+                their number:
+              </p>
+              <p className="border-l-2 border-edge pl-3 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
+                {draftWithMarks}
+              </p>
+            </div>
+          )}
         </div>
       )}
       {limits === null || draft !== null ? null : (
@@ -255,7 +268,9 @@ export function PendingAnswerCard({
                   draft === null ? "Change it" : "Undo the change",
                 )}
                 disabled={isLocked}
-                onClick={() => setDraft(draft === null ? text : null)}
+                onClick={() =>
+                  setDraft(draft === null ? realTextOf(item) : null)
+                }
               >
                 {draft === null ? "Change it" : "Undo the change"}
               </Button>

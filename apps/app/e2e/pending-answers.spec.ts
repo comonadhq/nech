@@ -71,7 +71,7 @@ test("[control:pending-answer-journey] a guest reads an answer only after the pe
     dana,
     claude,
     chairs,
-    "On 6 February.",
+    "On 6\u200B February.",
     [{ kind: "message", messageId: plan }],
   );
   expect(await answerOf(dana, first)).toMatchObject({
@@ -81,7 +81,7 @@ test("[control:pending-answer-journey] a guest reads an answer only after the pe
 
   const item = card(page, chairs);
   await expect(item).toContainText("Dana Reed (guest) asks Claude in #General");
-  await expect(item).toContainText("On 6 February.");
+  await expect(item).toContainText("On 6[U+200B] February.");
   await expect(item.locator("blockquote")).toHaveText(
     "Acme, 40 chairs: at Acme on 6 February.",
   );
@@ -89,9 +89,11 @@ test("[control:pending-answer-journey] a guest reads an answer only after the pe
   await readiness.focus();
   await expect(readiness).toBeFocused();
   await item.getByRole("button", { name: "Change it" }).click();
-  await item
-    .getByLabel("Your text in place of the text of Claude")
-    .fill("They arrive in the first week of February.");
+  const field = item.getByLabel("Your text in place of the text of Claude");
+  await expect(field).toHaveValue("On 6\u200B February.");
+  await expect(item).toContainText("On 6[U+200B] February.");
+  await field.fill("They arrive in the first week of February.");
+  await expect(item).not.toContainText("[U+200B]");
   await guestAi(board, "Eli Hall", { historyMode: "authorised" });
   const send = item.getByRole("button", { name: "Send answer" });
   await expect(item).toContainText(

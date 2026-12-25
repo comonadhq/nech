@@ -181,15 +181,17 @@ export function hiddenSourcesOf({
 export const countCharacters = (text: string): number =>
   Array.from(text.trim()).length;
 
-export function textThatGoesOut({
+type AnswerText = Pick<PendingAnswer, "answer" | "note" | "uncertainties">;
+
+export const realTextOf = ({
   answer,
   note,
   uncertainties,
-}: Pick<PendingAnswer, "answer" | "note" | "uncertainties">): string {
-  return showHiddenCharacters(
-    [answer, ...(note === null ? [] : [note]), ...uncertainties].join("\n\n"),
-  );
-}
+}: AnswerText): string =>
+  [answer, ...(note === null ? [] : [note]), ...uncertainties].join("\n\n");
+
+export const textThatGoesOut = (item: AnswerText): string =>
+  showHiddenCharacters(realTextOf(item));
 
 export const tryAgainText = (
   decision: DecidePendingAnswerInputDto["decision"],

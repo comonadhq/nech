@@ -17,6 +17,7 @@ import {
   permissionText,
   reachInChat,
   readersOf,
+  realTextOf,
   refusalText,
   resultText,
   textThatGoesOut,
@@ -235,6 +236,15 @@ describe("answers that need a yes", () => {
       "On 6[U+200B] February.",
     );
     expect(showAnswers([hidden])).toContain("On 6[U+200B] February.");
+    const code = {
+      answer: "all:\n\tgo build",
+      note: "a\r\nb",
+      uncertainties: [],
+    };
+    expect(realTextOf(code)).toBe("all:\n\tgo build\n\na\r\nb");
+    expect(textThatGoesOut(code)).toBe(
+      "all:\n[U+0009]go build\n\na[U+000D]\nb",
+    );
   });
 
   test("[control:pending-answer-blocked] the card says why an answer cannot go out and offers no lasting yes", () => {
