@@ -71,7 +71,7 @@ These rules hold on Home, on the page Approvals and on the card in a chat.
 ### D6. A press counts only on something that the person can have read
 
 The buttons work 0.7 s after a different Approval shows, after its long text opens, and after an answer of the server. Live data of the same Approval does not start this time again.
-A press in this time sends nothing. The page says when the buttons work, and a screen reader hears it.
+A press in this time sends nothing. The buttons show if they work, and a screen reader hears it. A line of text comes only when the person must do something first.
 After a decision, the focus goes to the title of the next item. A click on the place of the last press does not move it in this time, because the late click of a double click can land in the note of that item. A click on a different place works at once.
 A press of a finger or a mouse also counts only when the buttons stood still for 0.7 s. A Message that comes in, or a warning, can push a different button under the finger.
 A scroll by the person does not start this time again. A scroll that the page makes does. The app knows the person by the wheel, the finger, a scroll key or the scroll bar. The content must also keep its height, because a new Message can move a chat during that scroll.

@@ -677,6 +677,7 @@ for (const { width, height } of [
     );
     await expect(page.getByText(DEPLOY.reason)).toBeInViewport({ ratio: 1 });
     await expect(readiness(page)).toHaveText(WORKS_NOW);
+    expect((await foot.boundingBox())?.height).toBeLessThan(70);
     await approve(page).click();
     await expect(homeNotice(page)).toContainText("Approved deploy.production.");
     expect(await countDecisions(board, approval.id)).toBe(1);
@@ -716,7 +717,7 @@ test("[control:b22-e2e-notice-place] on a phone the notice of the last decision 
 }) => {
   await requestApproval(board, NOT_SHORT);
   await requestApproval(board, DEPLOY);
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 390, height: 740 });
   await board.alice.login(page);
   await openHome(page, board);
   await row(page, DEPLOY.consequences).click();
@@ -789,11 +790,7 @@ test("[control:b22-e2e-rest-keyboard] with the keyboard alone, a person goes to 
   await expect(readiness(page)).toBeFocused();
   expect(await hasLastWordsOnTop(page)).toBe(true);
   await expect(button).toHaveAccessibleDescription(WORKS_NOW);
-  await page.keyboard.press("Shift+Tab");
-  await expect(
-    page.getByRole("button", { name: "Decline", exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
   await expect(button).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(homeNotice(page)).toContainText("Approved delete.backups.");

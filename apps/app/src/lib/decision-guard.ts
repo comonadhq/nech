@@ -1,5 +1,16 @@
 export const READY_AFTER_MS = 700;
 
+const BUTTONS_WAIT = "The buttons work in a moment.";
+const BUTTONS_WORK = "The buttons work now.";
+
+export function describeButtons(doWork: boolean): string {
+  return doWork ? BUTTONS_WORK : BUTTONS_WAIT;
+}
+
+export function doButtonsShow(words: string): boolean {
+  return words === BUTTONS_WORK || words === BUTTONS_WAIT;
+}
+
 export interface DecisionGuard {
   readonly itemId: string | null;
   readonly turn: number;
@@ -46,10 +57,18 @@ export function mayDecide(guard: DecisionGuard, itemId: string): boolean {
   return guard.itemId === itemId && guard.isReady;
 }
 
+export function isWholeTextOpen(
+  guard: DecisionGuard,
+  itemId: string,
+  text: { readonly isLong: boolean },
+): boolean {
+  return !text.isLong || (guard.itemId === itemId && guard.isTextOpen);
+}
+
 export function mayApprove(
   guard: DecisionGuard,
   itemId: string,
   text: { readonly isLong: boolean },
 ): boolean {
-  return mayDecide(guard, itemId) && (guard.isTextOpen || !text.isLong);
+  return mayDecide(guard, itemId) && isWholeTextOpen(guard, itemId, text);
 }

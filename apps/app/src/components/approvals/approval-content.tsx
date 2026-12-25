@@ -109,7 +109,11 @@ export function ApprovalContent({
     cancel: open?.cancel === true,
   };
   const press = usePressCheck(controls.decline || unresolved !== null);
-  const { isSeen, endRef, showEnd } = useSeenEnd(
+  const {
+    place: endPlace,
+    endRef,
+    showEnd,
+  } = useSeenEnd(
     frame !== undefined && view?.kind === "loaded",
     `${view?.kind === "loaded" ? view.card.approvalId : ""} ${guard.isTextOpen}`,
   );
@@ -152,7 +156,8 @@ export function ApprovalContent({
       controls={controls}
       guard={guard}
       draft={draft}
-      isEndSeen={isSeen}
+      endPlace={endPlace}
+      isInFoot={frame !== undefined}
       isQuiet={place === "chat" && !hasFocus}
       hasReadFailed={hasReadFailed}
       press={press}

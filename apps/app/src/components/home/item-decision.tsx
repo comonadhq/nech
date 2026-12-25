@@ -5,7 +5,11 @@ import { Alert, AlertDescription, Button, Label, Textarea } from "@nech/ui";
 import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { showHiddenCharacters } from "../../lib/approval-text";
-import { mayDecide } from "../../lib/decision-guard";
+import {
+  describeButtons,
+  doButtonsShow,
+  mayDecide,
+} from "../../lib/decision-guard";
 import type { NotDecided } from "../../lib/decision-news";
 import {
   buildItemActionBody,
@@ -246,6 +250,16 @@ export function ItemDecision({
     isDeadlineOver(content, nowMs) &&
     actions.some(({ renewsDeadline }) => renewsDeadline);
   const canPress = !isBusy && isReady && unresolved === null;
+  const readiness = isBusy
+    ? "Your decision is on its way."
+    : unresolved !== null
+      ? "Send again first."
+      : (press.hint ??
+        (draft.refusal !== null
+          ? "Not done. The reason is below."
+          : isReady || error === null
+            ? describeButtons(isReady)
+            : "The buttons work after the next refresh."));
   return (
     <div className="space-y-4 [overflow-wrap:anywhere]">
       {content.sections.map((section) => (
@@ -327,20 +341,13 @@ export function ItemDecision({
               tabIndex={-1}
               aria-live="polite"
               data-testid="item-readiness"
-              className="text-xs text-ink-secondary"
+              className="relative min-h-4 text-xs text-ink-secondary"
             >
-              {isBusy
-                ? "Your decision is on its way."
-                : unresolved !== null
-                  ? "Send again first."
-                  : (press.hint ??
-                    (draft.refusal !== null
-                      ? "Not done. The reason is below."
-                      : isReady
-                        ? "The buttons work now."
-                        : error === null
-                          ? "The buttons work in a moment."
-                          : "The buttons work after the next refresh."))}
+              <span
+                className={doButtonsShow(readiness) ? "sr-only" : undefined}
+              >
+                {readiness}
+              </span>
             </p>
           </>
         )}

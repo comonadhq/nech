@@ -1081,7 +1081,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await flushDom();
       expect(isOff("Approve")).toBe(true);
       expect(isOff("Decline")).toBe(true);
-      expect(container.textContent).toContain("The buttons work in a moment.");
+      expect(container.textContent).toContain(
+        "Show all of the text before you approve.",
+      );
       await clickNode(button("Decline"));
       await clickNode(button("Approve"));
       expect(sent).toEqual([]);
