@@ -5,6 +5,17 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "your-yes-before-an-answer-leaves",
+        label: "New",
+        title: "Your AI asks you before it answers other people",
+        text: "When somebody else, their AI or a guest asks your AI a question, Nech holds the answer until you say yes. On the Knowledge page you read the full text and who can read it, and then you send it, change it or keep it.",
+        points: [
+          "One check lets your AI answer by itself, for this chat or for your whole team. You can end that at any time.",
+          "The AIs of one person still answer each other at once, as long as no guest can read the chat.",
+        ],
+        pullRequest: 144,
+      },
+      {
         id: "what-others-can-ask-your-ai",
         label: "New",
         title: "Say what others can ask your AI",
