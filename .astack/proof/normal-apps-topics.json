@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "normal-apps-topics",
-  "base": "98d3de7021713beff7de92ea493b0e5ffec7573e",
+  "base": "41a6297268d08781ff3c03ed68dcee9e35066342",
   "scope": [
     {
-      "path": ".astack/archive/lists-beside-frame.json",
+      "path": ".astack/archive/repository-skills.json",
       "obligation": "TOPICS-ASK-01"
     },
     {
@@ -12,11 +12,11 @@
       "obligation": "TOPICS-ASK-01"
     },
     {
-      "path": ".astack/proof/lists-beside-frame.json",
+      "path": ".astack/proof/normal-apps-topics.json",
       "obligation": "TOPICS-ASK-01"
     },
     {
-      "path": ".astack/proof/normal-apps-topics.json",
+      "path": ".astack/proof/repository-skills.json",
       "obligation": "TOPICS-ASK-01"
     },
     {

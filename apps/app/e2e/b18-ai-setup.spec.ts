@@ -287,7 +287,7 @@ test("[control:b18-setup-journey] a person copies one prompt, presses Allow, see
     const saved = dialog.getByTestId("ai-topics-step");
     await expect(saved).toContainText("Saved. Others here see this:");
     await expect(saved).toContainText(SAVED);
-    await expect(saved).toContainText("Topics: shop tests, deploys");
+    await expect(saved).toContainText("Topics: deploys, shop tests");
     await expect(dialog.getByRole("button", { name: "Save" })).toHaveCount(0);
     await assertAccessible(page, "saved");
     expect(

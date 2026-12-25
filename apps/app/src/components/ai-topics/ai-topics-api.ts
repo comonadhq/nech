@@ -153,7 +153,9 @@ export async function saveAiTopics({
       },
     );
   } catch {
-    throw new Error("No connection. Your text is still here. Try again.");
+    throw new Error(
+      "No answer from the server. Your text is still here. Check your connection and try again.",
+    );
   }
   if (response.status === 409) {
     const { participant } = await fetchParticipantDetail({
@@ -165,7 +167,9 @@ export async function saveAiTopics({
   const data = await readJsonSafe(response);
   const saved = parseGetParticipantResponse(data);
   if (!response.ok || saved === undefined) {
-    throw new Error(readApiError(data, "Nech did not save the text."));
+    throw new Error(
+      readApiError(data, "Nech could not save your text. Try again."),
+    );
   }
   return { kind: "saved", profile: saved.participant };
 }
