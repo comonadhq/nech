@@ -53,8 +53,37 @@ interface Waiting {
   readonly serve: () => void;
 }
 
+export function createMemoryCleaning({
+  usedBytes = () => process.memoryUsage.rss(),
+  clean = () => Bun.gc(true),
+  limitBytes = 400_000_000,
+  pauseMs = 1_000,
+}: {
+  readonly usedBytes?: () => number;
+  readonly clean?: () => void;
+  readonly limitBytes?: number;
+  readonly pauseMs?: number;
+} = {}): () => void {
+  let isPlanned = false;
+  let lastCleaning = Number.NEGATIVE_INFINITY;
+  return () => {
+    if (isPlanned) return;
+    isPlanned = true;
+    setTimeout(
+      () => {
+        isPlanned = false;
+        if (usedBytes() <= limitBytes) return;
+        lastCleaning = performance.now();
+        clean();
+      },
+      Math.max(0, lastCleaning + pauseMs - performance.now()),
+    );
+  };
+}
+
 export function createFilePlaces(
   limits: FilePlaceLimits = FILE_PLACE_LIMITS,
+  onRelease: () => void = () => undefined,
 ): FilePlaces {
   const held = new Set<FileCaller>();
   const queue = new Set<Waiting>();
@@ -80,6 +109,7 @@ export function createFilePlaces(
     const release = (): void => {
       if (!held.delete(holder)) return;
       clearTimeout(timer);
+      onRelease();
       for (const waiting of queue) {
         if (isFreeFor(waiting.caller)) waiting.serve();
       }
@@ -120,7 +150,10 @@ export function createFilePlaces(
   };
 }
 
-export const filePlaces = createFilePlaces();
+export const filePlaces = createFilePlaces(
+  FILE_PLACE_LIMITS,
+  createMemoryCleaning(),
+);
 
 export function fileCallerOf(principal: {
   readonly workspaceId: string;

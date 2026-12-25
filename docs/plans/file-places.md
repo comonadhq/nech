@@ -39,6 +39,7 @@ Done when. Sixty downloads at the same moment get their file, and sixty uploads 
 | D2 | rule | A call waits for 30 seconds at most and holds its place for 120 seconds at most | No end, so a slow sender keeps the place. A shorter time, which cuts the upload of a person with a slow line | two-way | delegated | plan |
 | D3 | tech | The call takes the place before it reads the body. A JSON text below 256 KiB needs no place | A place for each request, which slows down each small message | two-way | delegated | plan |
 | D4 | tech | The API reads a file above 1 MiB two times in parts. The first read checks the hash, and the second one goes to the reader | One read with the check at its end, which lets a changed file start. A place for each download, which a slow phone loses | two-way | delegated | plan |
+| D5 | tech | The API gives memory back after a large file, above a limit and at most one time each second. The memory of a file that is done comes back late, and three files then take the space of many | Fewer places alone, which help little. A cleaning after each file, which slows down each small call | two-way | delegated | plan |
 
 ## Domain and effects
 
