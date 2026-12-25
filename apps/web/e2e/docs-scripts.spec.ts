@@ -48,6 +48,11 @@ function rowHeights(page: Page, selector: string): Promise<readonly number[]> {
     );
 }
 
+const openRecipe = (page: Page) =>
+  page
+    .getByRole("tablist", { name: "Self-made agent transports" })
+    .getByRole("tab", { selected: true });
+
 test.describe("[control:docs-scripts]", () => {
   test("a page of this suite reaches no address outside this machine", async ({
     page,
@@ -170,6 +175,35 @@ test.describe("[control:docs-scripts]", () => {
       await expect(
         page.getByRole("tab", { name: tab, exact: true }),
       ).toHaveAttribute("aria-selected", "true");
+    });
+
+  test("a recipe that the reader chooses stays open after the address changed, and the address of another recipe opens that one", async ({
+    page,
+  }) => {
+    await page.goto("/docs/agents/custom#recipe-cli");
+    await expect(openRecipe(page)).toHaveText("@nech/cli");
+    await page.getByRole("link", { name: "Go to the steps" }).click();
+    const chosen = page.getByRole("tab", { name: "Streamable HTTP MCP" });
+    await chosen.click();
+    await expect(openRecipe(page)).toHaveText("Streamable HTTP MCP");
+    await expect(chosen).toBeFocused();
+    await page.evaluate(() => {
+      location.hash = "recipe-webhook";
+    });
+    await expect(openRecipe(page)).toHaveText("Standard Webhooks");
+    await expect(page.locator("#recipe-webhook")).toBeInViewport();
+  });
+
+  for (const address of ["#recipe-rest", "#recipe-cli"])
+    test(`a reload of ${address} leaves the reader at the same place`, async ({
+      page,
+    }) => {
+      await page.goto(`/docs/agents/custom${address}`);
+      await expect(page.locator(address)).toBeInViewport();
+      await page.evaluate(() => scrollTo(0, 2000));
+      await page.reload({ waitUntil: "networkidle" });
+      await expect(page.locator(address)).toBeVisible();
+      expect(await page.evaluate(() => scrollY)).toBe(2000);
     });
 
   test("one press opens a row once, also when it comes while the page gets ready", async ({

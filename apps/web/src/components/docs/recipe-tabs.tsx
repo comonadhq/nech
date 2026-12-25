@@ -1,7 +1,8 @@
 "use client";
 
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@nech/ui";
-import { useEffect, useReducer, useSyncExternalStore } from "react";
+import { useEffect, useReducer, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   recipeSamples,
   SELF_MADE_RECIPE_GROUPS,
@@ -56,34 +57,39 @@ function RecipePanel({
   );
 }
 
-const neverChanges = () => () => {};
-
-function useRecipeInAddress(): string | undefined {
-  const address = useSyncExternalStore(
-    neverChanges,
-    () => location.hash,
-    () => "",
-  );
+function recipeInAddress(): string | undefined {
   return SELF_MADE_RECIPE_GROUPS.find(
-    ({ id }) => address === `#${recipeId(id)}`,
+    ({ id }) => location.hash === `#${recipeId(id)}`,
   )?.id;
 }
 
 export function RecipeTabs() {
-  const named = useRecipeInAddress();
+  const [openId, openRecipe] = useState<string>("rest");
   const [tabChanges, countTabChange] = useReducer(
     (count: number) => count + 1,
     0,
   );
   useEffect(() => {
-    if (named !== undefined)
-      document.getElementById(recipeId(named))?.scrollIntoView();
-  }, [named]);
+    const openNamed = (scrollsToRecipe: boolean) => {
+      const id = recipeInAddress();
+      if (id === undefined) return;
+      flushSync(() => openRecipe(id));
+      if (scrollsToRecipe)
+        document.getElementById(recipeId(id))?.scrollIntoView();
+    };
+    queueMicrotask(() => openNamed(scrollY === 0));
+    const onAddress = () => openNamed(true);
+    window.addEventListener("hashchange", onAddress);
+    return () => window.removeEventListener("hashchange", onAddress);
+  }, []);
   return (
     <Tabs
-      key={named}
-      defaultValue={named ?? "rest"}
-      onValueChange={countTabChange}
+      value={openId}
+      onValueChange={(id) => {
+        if (id === null) return;
+        openRecipe(id);
+        countTabChange();
+      }}
       data-testid="self-made-transport-tabs"
     >
       <TabsList
