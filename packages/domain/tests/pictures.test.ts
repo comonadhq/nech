@@ -100,6 +100,28 @@ describe("[control:files-picture-shape] The shape of a picture", () => {
     });
   });
 
+  test("a JPEG with loose bytes between its parts has its shape, as in a browser", () => {
+    const loose = Buffer.concat([
+      Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 1, 0, 0]),
+      Buffer.from([0xff, 0xc0, 0, 11, 8, 0, 80, 0, 100, 1, 1, 0x11, 0]),
+    ]);
+    expect(readPictureShape(loose, "image/jpeg")).toEqual({
+      width: 100,
+      height: 80,
+    });
+  });
+
+  test("an animated WebP is no picture, because Nech cannot open it", () => {
+    const webp = Buffer.alloc(30);
+    webp.write("RIFF\x16\0\0\0WEBPVP8X\x0a\0\0\0", 0, "latin1");
+    expect(readPictureShape(webp, "image/webp")).toEqual({
+      width: 1,
+      height: 1,
+    });
+    webp.writeUInt8(0x02, 20);
+    expect(readPictureShape(webp, "image/webp")).toBeNull();
+  });
+
   test("the name of a small picture changes with the file and with the size", () => {
     const file = "a".repeat(64);
     expect(

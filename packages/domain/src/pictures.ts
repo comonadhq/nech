@@ -63,7 +63,10 @@ export function fitPicture(
 function jpegShape(bytes: Buffer): PictureShape | null {
   let at = 2;
   while (at + 9 <= bytes.length) {
-    if (bytes[at] !== 0xff) return null;
+    if (bytes[at] !== 0xff) {
+      at += 1;
+      continue;
+    }
     const marker = bytes[at + 1] ?? 0;
     if (marker === 0xff) {
       at += 1;
@@ -86,10 +89,14 @@ function jpegShape(bytes: Buffer): PictureShape | null {
   return null;
 }
 
+const WEBP_ANIMATION_FLAG = 0x02;
+
 function webpShape(bytes: Buffer): PictureShape | null {
   if (bytes.length < 30) return null;
   const first = bytes.toString("latin1", 12, 16);
   if (first === "VP8X") {
+    const isAnimated = (bytes.readUInt8(20) & WEBP_ANIMATION_FLAG) !== 0;
+    if (isAnimated) return null;
     return {
       width: bytes.readUIntLE(24, 3) + 1,
       height: bytes.readUIntLE(27, 3) + 1,
