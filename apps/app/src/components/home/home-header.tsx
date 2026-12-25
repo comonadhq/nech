@@ -29,7 +29,7 @@ import {
   type HomePage,
   type ReportFilters,
 } from "../../lib/agent-reports-model";
-import { formatSenderName } from "../../lib/sender-person";
+import { namePartyFor } from "../../lib/sender-person";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { Choice } from "../workspace-chrome";
 import { formatReportConversation } from "./report-conversation";
@@ -44,14 +44,6 @@ export interface HomeFilterProps {
   readonly choices:
     Pick<ListAgentReportsResponseDto, "ais" | "conversations"> | undefined;
   readonly onChange: (next: Partial<ReportFilters>) => void;
-}
-
-function nameAi(ai: ListAgentReportsResponseDto["ais"][number]): string {
-  return formatSenderName({
-    senderDisplayName: ai.displayName,
-    senderKind: ai.kind,
-    senderOwnerDisplayName: ai.ownerDisplayName,
-  });
 }
 
 function WhoseSwitch({
@@ -100,7 +92,7 @@ function FilterPopover({
             { id: EVERY, label: "Every AI" },
             ...(choices?.ais ?? []).map((ai) => ({
               id: ai.participantId,
-              label: nameAi(ai),
+              label: namePartyFor(view.viewer.participantId, ai),
             })),
           ]}
           onChange={(ai) => onChange({ ai: ai === EVERY ? null : ai })}
@@ -159,15 +151,17 @@ export function HomeBar({
   needs,
   counts,
   onAddAi,
+  onAsk,
   ...filter
 }: HomeFilterProps & {
   readonly titleRef: React.Ref<HTMLHeadingElement>;
   readonly needs: number | null;
   readonly counts: HomePage["counts"] | undefined;
   readonly onAddAi: (() => void) | null;
+  readonly onAsk: (() => void) | null;
 }): React.JSX.Element {
   const base = `/w/${filter.view.workspace.slug}`;
-  const more = (
+  const makeMore = (hasAsk: boolean) => (
     <Menu>
       <MenuTrigger
         render={
@@ -177,6 +171,9 @@ export function HomeBar({
         }
       />
       <MenuContent>
+        {hasAsk && onAsk !== null ? (
+          <MenuItem onSelect={onAsk}>Ask a question</MenuItem>
+        ) : null}
         <MenuItem render={<Link href={`${base}/approvals`} />}>
           All approvals
         </MenuItem>
@@ -210,7 +207,16 @@ export function HomeBar({
           </>
         )
       }
-      actions={more}
+      actions={
+        <>
+          {onAsk === null ? null : (
+            <CompactButton variant="secondary" onClick={onAsk}>
+              Ask
+            </CompactButton>
+          )}
+          {makeMore(false)}
+        </>
+      }
       narrowActions={
         <>
           <FilterPopover
@@ -230,7 +236,7 @@ export function HomeBar({
               />
             }
           />
-          {more}
+          {makeMore(true)}
         </>
       }
     />
@@ -255,7 +261,10 @@ export function HomeFilterLine({
       ? []
       : [
           {
-            label: ai === undefined ? "One AI" : nameAi(ai),
+            label:
+              ai === undefined
+                ? "One AI"
+                : namePartyFor(view.viewer.participantId, ai),
             off: { ai: null },
           },
         ]),

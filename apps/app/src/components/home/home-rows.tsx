@@ -26,7 +26,7 @@ import {
   type ReportGroup,
 } from "../../lib/agent-reports-model";
 import type { HomeLayout } from "../../lib/home-layout";
-import { formatSenderName } from "../../lib/sender-person";
+import { namePartyFor, type OwnedParty } from "../../lib/sender-person";
 import { formatUtcDateTime } from "../../lib/shared";
 import {
   buildItemBand,
@@ -65,12 +65,9 @@ const TASK_VERBS: Readonly<
 
 interface RowView {
   readonly title: string;
-  readonly party: {
+  readonly party: OwnedParty & {
     readonly participantId: string;
-    readonly displayName: string;
-    readonly kind: "human" | AgentReportDto["ai"]["kind"];
     readonly primaryProvider: string | null;
-    readonly ownerDisplayName: string | null;
   };
   readonly place: string;
   readonly next: string | null;
@@ -112,9 +109,9 @@ function viewRow(
     };
   }
   const { item } = row;
-  const { kindWord, next } = describeItem(item, nowMs);
+  const { title, kindWord, next } = describeItem(item, nowMs);
   return {
-    title: item.title,
+    title,
     party: item.from,
     place: formatReportConversation(item.conversation, view),
     next,
@@ -153,11 +150,7 @@ function HomeListRow({
   const isOneLine = group === "finished";
   const { title, party, place, next, verb, band, bandState, bandWords } =
     React.useMemo(() => viewRow(row, view, nowMs), [row, view, nowMs]);
-  const name = formatSenderName({
-    senderDisplayName: party.displayName,
-    senderKind: party.kind,
-    senderOwnerDisplayName: party.ownerDisplayName,
-  });
+  const name = namePartyFor(view.viewer.participantId, party);
   const age = formatAge(nowMs - Date.parse(row.newestAt));
   const news = hasUnknownResult
     ? "The result is unknown. Open it, and send again."

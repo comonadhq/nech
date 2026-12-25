@@ -57,9 +57,11 @@ Trigger: a person opens Nech, or selects Home. The navigation shows on each page
 1. The view "For you" opens. It has each item that waits for you, the tasks of your own AI, and each task of another AI whose newest Message mentions you.
    For another AI, the view looks at your newest 200 Mentions of the last 30 days. "All AI" also shows older ones.
 2. Each group shows its count. In each group the newest row is on top.
-3. A row of an item shows its title, its kind, who sent it, the Conversation, the time, what you can do and when it expires. A new Approval shows its consequences there.
-   A row of a task shows the task, the AI with its person, the Conversation, the time and the next action.
-4. On a wide screen, each row has a line of the last 24 hours. A point is a report, with the name of its step. The line ends at the time of now.
+3. A row of an item shows its title, its kind, who sent it, the Conversation, the time, what you can do and when it expires.
+   The title of an Approval is its consequences. The open item has the exact action, because the person approves exactly this.
+   A row of a task shows the task, the AI, the Conversation, the time and the next action. An AI of somebody else also has the name of its person.
+4. "Ask" at the right of the bar opens the form for a question. On a phone, it is "Ask a question" in the menu "More".
+5. On a wide screen, each row has a line of the last 24 hours. A point is a report, with the name of its step. The line ends at the time of now.
    The line is dashed where the AI wrote nothing for 6 hours or more. A screen reader gets the same steps and silences in words.
 
 Result: the person knows what waits for them.

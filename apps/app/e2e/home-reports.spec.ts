@@ -11,6 +11,7 @@ import {
   clearHomeFilters,
   filterHome,
   homeGroup as group,
+  homeNotice,
   homeRow as row,
   homeRowLink as rowLink,
   paneTitle,
@@ -126,7 +127,9 @@ test("[control:b02-home-groups] Home is the first screen, with one row for each 
   await expect(group(page, "needs_you")).toContainText("Bob needs Alice");
   await expect(group(page, "needs_you")).toContainText("Choose an index");
   await expect(group(page, "in_progress")).toContainText("Make search fast");
-  await expect(group(page, "in_progress")).toContainText("Codex, Alice Owner");
+  await expect(group(page, "in_progress")).toContainText("Codex");
+  await expect(group(page, "in_progress")).not.toContainText("Alice Owner");
+  await expect(group(page, "needs_you")).toContainText("Claude, Bob Member");
   await expect(group(page, "in_progress")).toContainText(
     "wait for the last check",
   );
@@ -422,6 +425,57 @@ test("[control:b02-home-empty] a Workspace without reports says what makes a tas
   await expect(page.getByRole("dialog")).toBeVisible();
 });
 
+for (const { width, opener } of [
+  { width: 1280, opener: "Ask" },
+  { width: 390, opener: "More" },
+])
+  test(`[control:b22-e2e-ask] at ${width} px a person asks a question from Home, and the focus comes back`, async ({
+    page,
+    board,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await board.alice.login(page);
+    await openHome(page, board);
+    const button = page.getByRole("button", { name: opener, exact: true });
+    const openDialog = async () => {
+      await button.click();
+      if (opener === "More")
+        await page.getByRole("menuitem", { name: "Ask a question" }).click();
+    };
+    const dialog = page.getByRole("dialog", { name: "Ask question" });
+    await openDialog();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(button).toBeFocused();
+    await openDialog();
+    await dialog.getByRole("combobox", { name: "Recipient" }).fill("Bob");
+    await page.getByRole("option", { name: /Bob Member/ }).click();
+    await dialog.getByLabel("Question", { exact: true }).fill("Which bank?");
+    await dialog.getByLabel("Purpose").fill("The invoice");
+    await dialog.getByRole("button", { name: "Send question" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(homeNotice(page)).toHaveText(
+      "Question sent. The answer comes to All questions.",
+    );
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "All questions" }).click();
+    await expect(page.getByText("Which bank?").first()).toBeVisible();
+  });
+
+test("[control:b22-e2e-one-home] on a phone the word Home stands one time, and the bar above has the Workspace", async ({
+  page,
+  board,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await board.alice.login(page);
+  await openHome(page, board);
+  await expect(page.getByTestId("mobile-shell-bar")).toHaveText("Board");
+  await expect(
+    page.getByText("Home", { exact: true }).filter({ visible: true }),
+  ).toHaveCount(1);
+});
+
 for (const theme of ["light", "dark"] as const) {
   for (const width of [1440, 390]) {
     test(`[control:b02-home-axe] Home has no accessibility finding in the ${theme} theme at ${width} px`, async ({
@@ -619,7 +673,7 @@ test("[control:b22-e2e-band] a silence of 6 hours is a dashed line, and a screen
   await expect(
     rowLink(page, "Insurance for the workshop"),
   ).toHaveAccessibleDescription(
-    "Which offer do you want? Claude, Alice Owner. #general. Started 20 h ago. Offers, 2 times, 17 h ago. Then nothing for 15 h. Question 2 h ago. Waits for you.",
+    "Which offer do you want? Claude. #general. Started 20 h ago. Offers, 2 times, 17 h ago. Then nothing for 15 h. Question 2 h ago. Waits for you.",
   );
 });
 

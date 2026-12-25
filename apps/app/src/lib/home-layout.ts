@@ -25,7 +25,7 @@ export interface HomeLayout {
 
 function widthOfTitle(hasPane: boolean, hasWho: boolean): number {
   if (hasPane) return 308;
-  return hasWho ? 352 : 272;
+  return hasWho ? 352 : 296;
 }
 
 export function layoutHome(pageWidth: number, hasPane: boolean): HomeLayout {

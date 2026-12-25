@@ -195,11 +195,8 @@ export function WaitingDetail({
       facts={
         <>
           <PaneParty
-            participantId={item.from.participantId}
-            displayName={item.from.displayName}
-            kind={item.from.kind}
-            primaryProvider={item.from.primaryProvider}
-            ownerDisplayName={item.from.ownerDisplayName}
+            party={item.from}
+            viewerParticipantId={viewerParticipantId}
           />
           <span className="[overflow-wrap:anywhere]">
             {formatReportConversation(item.conversation, view)}

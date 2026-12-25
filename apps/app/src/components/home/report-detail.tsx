@@ -15,7 +15,7 @@ import {
 } from "../../lib/agent-reports-model";
 import type { ItemMemory } from "../../lib/item-memory";
 import { formatLastContact } from "../../lib/people-directory-model";
-import { formatSenderName } from "../../lib/sender-person";
+import { formatSenderName, namePartyFor } from "../../lib/sender-person";
 import { formatUtcDateTime } from "../../lib/shared";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { indexMentionParticipants } from "../rich-message/rich-inline";
@@ -37,10 +37,17 @@ function titleOfGroup(group: AgentReportDto["group"]): string {
   return REPORT_GROUPS.find(({ id }) => id === group)?.title ?? "Task";
 }
 
-function describeStep(step: TraceStep): string {
+function describeStep(
+  step: TraceStep,
+  ai: AgentReportDto["ai"],
+  viewerParticipantId: string,
+): string {
   if (step.kind === "stage")
     return step.count === 1 ? step.title : `${step.title}, ${step.count} times`;
-  const name = formatSenderName(step.last);
+  const name =
+    step.last.senderParticipantId === ai.participantId
+      ? namePartyFor(viewerParticipantId, ai)
+      : formatSenderName(step.last);
   return step.count === 1
     ? `Reply from ${name}`
     : `${step.count} replies from ${name}`;
@@ -122,11 +129,8 @@ export function ReportDetail({
       facts={
         <>
           <PaneParty
-            participantId={report.ai.participantId}
-            displayName={report.ai.displayName}
-            kind={report.ai.kind}
-            primaryProvider={report.ai.primaryProvider}
-            ownerDisplayName={report.ai.ownerDisplayName}
+            party={report.ai}
+            viewerParticipantId={view.viewer.participantId}
             harness={root?.senderHarness ?? null}
           />
           <span className="[overflow-wrap:anywhere]">
@@ -294,7 +298,7 @@ export function ReportDetail({
                       )}
                       className="min-w-0 underline-offset-2 hover:underline [overflow-wrap:anywhere]"
                     >
-                      {describeStep(step)}
+                      {describeStep(step, report.ai, view.viewer.participantId)}
                     </Link>
                     <time
                       dateTime={step.last.postedAt}

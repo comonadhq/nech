@@ -5,7 +5,7 @@ test.each([
   ["1440 px with the menu", 1208, false, ["who", "band", "action"], 432],
   ["1440 px with an open item", 1208, true, ["band"], 336],
   ["1024 px with an open item above the list", 760, true, [], 0],
-  ["1024 px with the menu", 792, false, ["band", "action"], 288],
+  ["1024 px with the menu", 792, false, ["band", "action"], 264],
   ["a very wide screen", 2000, false, ["who", "band", "action"], 720],
   ["a small window", 560, false, ["action"], 0],
   ["a phone", 390, false, ["action"], 0],

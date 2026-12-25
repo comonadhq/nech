@@ -12,6 +12,7 @@ import { layoutHome } from "../../lib/home-layout";
 import { formatClock, listTicks } from "../../lib/time-band";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { AiSetupDialog } from "../ai-setup/ai-setup-dialog";
+import { AskQuestion } from "../knowledge/ask-question-dialog";
 import { useNow } from "../use-now";
 import { useDecisionStores, useUnknownResults } from "./decision-store";
 import { HomeBar, HomeFilterLine } from "./home-header";
@@ -103,6 +104,7 @@ export function HomeClient({
   const mayUseKeys = useMayUseKeys();
   const allNeeds = useNeedsYouCount();
   const [addAiOpen, setAddAiOpen] = React.useState(false);
+  const [isAsking, setIsAsking] = React.useState(false);
   const ownNowMs = useNow();
   const knownPage = useLastKnown(firstPage);
   const observedAtMs =
@@ -177,6 +179,8 @@ export function HomeClient({
   );
   const canAddAi = view.viewer.role !== "contact";
   const addAi = canAddAi ? () => setAddAiOpen(true) : null;
+  const ask =
+    view.viewer.canSend && !isReadOnly ? () => setIsAsking(true) : null;
   const shownNowMs = nowMs ?? observedAtMs;
   const layout =
     pageWidth === null ? NO_LAYOUT : layoutHome(pageWidth, openId !== null);
@@ -246,6 +250,7 @@ export function HomeClient({
             }
             counts={firstPage?.counts}
             onAddAi={addAi}
+            onAsk={ask}
           />
         }
         filterLine={
@@ -355,6 +360,18 @@ export function HomeClient({
           )}
         </div>
       </ListPage>
+      {isAsking ? (
+        <AskQuestion
+          view={view}
+          onCreated={() =>
+            changeNews(() => ({
+              text: "Question sent. The answer comes to All questions.",
+              refusedId: null,
+            }))
+          }
+          onClose={() => setIsAsking(false)}
+        />
+      ) : null}
       {canAddAi ? (
         <AiSetupDialog
           open={addAiOpen}
