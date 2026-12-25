@@ -843,10 +843,15 @@ export async function handleStatelessMcpRequest(
   options?: McpRequestOptions,
 ): Promise<Response> {
   const input = await prepareMcpRequest(rawRequest, ctx, options);
-  const response =
-    input instanceof Response
-      ? input
-      : await runRequestTransport(input, { doors });
-  applyMcpCorsHeaders(response.headers);
-  return response;
+  if (input instanceof Response) {
+    applyMcpCorsHeaders(input.headers);
+    return input;
+  }
+  try {
+    const response = await runRequestTransport(input, { doors });
+    applyMcpCorsHeaders(response.headers);
+    return response;
+  } finally {
+    input.place?.release();
+  }
 }

@@ -285,6 +285,18 @@ test("[control:file-places-doors] each door for a file gives its place back, als
         413,
       );
 
+      const call = JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "publish_artefact",
+          arguments: JSON.parse(json("b".repeat(600_000))),
+        },
+      });
+      await answers(await api.post("/mcp", call, type), 200);
+      await answers(await api.post("/mcp", "x".repeat(600_000), type), 400);
+
       api.breakStore();
       await answers(await api.get(download), 503);
       await answers(await api.get(detail), 200);

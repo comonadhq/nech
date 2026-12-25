@@ -1340,6 +1340,7 @@ function needsTimeForFiles(request: Request): boolean {
     /^\/v1\/(?:oversight\/)?artefacts\/(?:upload|detail|[^/]+\/download)$/.test(
       pathname,
     ) ||
+    request.headers.has("transfer-encoding") ||
     Number(request.headers.get("content-length")) > JSON_BYTES_WITHOUT_PLACE
   );
 }
