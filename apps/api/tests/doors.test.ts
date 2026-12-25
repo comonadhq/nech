@@ -409,7 +409,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(() => parseApiPort("abc")).toThrow();
   });
 
-  test("REST, tRPC and MCP answer a storage outage with the same code, and MCP adds the next step", async () => {
+  test("REST, tRPC and MCP answer a storage outage with the same error", async () => {
     const failingRuntime: NechProcessRuntime = {
       ...processRuntime,
       runPostMessage: async () => ({
@@ -471,8 +471,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(await restOutage.json()).toEqual({
       error: {
         code: "STORAGE_UNAVAILABLE",
-        message:
-          "The database did not answer. Nech does not know if the change was saved.",
+        message: "storage temporarily unavailable",
       },
     });
     const trpcOutageJson: unknown = await trpcOutage.json();
@@ -482,8 +481,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
           httpStatus: 503,
           apiError: {
             code: "STORAGE_UNAVAILABLE",
-            message:
-              "The database did not answer. Nech does not know if the change was saved.",
+            message: "storage temporarily unavailable",
           },
         },
       },
@@ -498,8 +496,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
             text: JSON.stringify({
               error: {
                 code: "STORAGE_UNAVAILABLE",
-                message:
-                  "The database did not answer. Nech does not know if the change was saved. Send the same call again with the same idempotencyKey.",
+                message: "storage temporarily unavailable",
               },
             }),
           },
@@ -603,8 +600,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
           text: JSON.stringify({
             error: {
               code: "STORAGE_UNAVAILABLE",
-              message:
-                "The database did not answer. Nech does not know if the change was saved. Send the same call again with the same idempotencyKey.",
+              message: "storage temporarily unavailable",
             },
           }),
         },

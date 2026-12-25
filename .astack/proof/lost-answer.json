@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "lost-answer",
-  "base": "cd43027792fce390b67c3df232c8b3266b1d1f44",
+  "base": "e6f79dcde8ae548c4a076cd258354d41a31997c1",
   "scope": [
     {
-      "path": ".astack/archive/mcp-tool-hints.json",
+      "path": ".astack/archive/guest-texts-and-words.json",
       "obligation": "LOST-WRITE-01"
     },
     {
@@ -12,11 +12,11 @@
       "obligation": "LOST-WRITE-01"
     },
     {
-      "path": ".astack/proof/lost-answer.json",
+      "path": ".astack/proof/guest-texts-and-words.json",
       "obligation": "LOST-WRITE-01"
     },
     {
-      "path": ".astack/proof/mcp-tool-hints.json",
+      "path": ".astack/proof/lost-answer.json",
       "obligation": "LOST-WRITE-01"
     },
     {
@@ -50,10 +50,6 @@
     {
       "path": "apps/api/tests/b24-readiness.test.ts",
       "obligation": "LOST-RELEASE-01"
-    },
-    {
-      "path": "apps/api/tests/doors.test.ts",
-      "obligation": "LOST-WRITE-01"
     },
     {
       "path": "apps/api/tests/lost-answer.test.ts",
@@ -117,6 +113,10 @@
     },
     {
       "path": "tests/gates.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "tests/secret-tools.test.ts",
       "obligation": "LOST-WRITE-01"
     }
   ],

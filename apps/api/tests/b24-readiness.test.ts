@@ -120,24 +120,29 @@ test("[control:lost-release] drain refuses new traffic while an admitted respons
     const drained = startDrain(drain, 5000).then(() => {
       drainedSettled = true;
     });
-    const refused = await app.request("/openapi.json");
-    expect([
-      refused.status,
-      refused.headers.get("Retry-After"),
-      refused.headers.get("Connection"),
-      await refused.json(),
-    ]).toEqual([
-      503,
-      "1",
-      "close",
-      {
-        error: {
-          code: "STORAGE_UNAVAILABLE",
-          message:
-            "Nech restarts for a release and did not start this call. Send the same call again after 1 second.",
-        },
-      },
-    ]);
+    for (const [path, message] of [
+      [
+        "/openapi.json",
+        "Nech restarts for a release. Nothing was saved. Try again after 1 second.",
+      ],
+      [
+        "/mcp",
+        "Nech restarts for a release and did not start this call. Send the same call again after 1 second.",
+      ],
+    ] as const) {
+      const refused = await app.request(path);
+      expect([
+        refused.status,
+        refused.headers.get("Retry-After"),
+        refused.headers.get("Connection"),
+        await refused.json(),
+      ]).toEqual([
+        503,
+        "1",
+        "close",
+        { error: { code: "STORAGE_UNAVAILABLE", message } },
+      ]);
+    }
     const health = await app.request("/health");
     expect([health.status, await health.json()]).toEqual([200, { ok: true }]);
     expect((await app.request("/ready")).status).toBe(503);
