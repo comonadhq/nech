@@ -254,7 +254,12 @@ as $$
 $$;
 
 create or replace function private.find_outsider_of_reply(
-  p_message public.messages,
+  p_message_id uuid,
+  p_conversation_id uuid,
+  p_agent_participant_id uuid,
+  p_sequence bigint,
+  p_thread_root_message_id uuid,
+  p_causation_id uuid,
   p_mentioned_participant_id uuid
 )
 returns table (participant_id uuid, message_id uuid, reason text)
@@ -265,23 +270,24 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
+  v_workspace_id uuid := private.current_workspace_id();
   v_mentioned uuid[];
   v_askers uuid[];
   v_last public.messages%rowtype;
 begin
   select pg_catalog.array_agg(mm.mentioned_participant_id) into v_mentioned
     from public.message_mentions mm
-   where mm.workspace_id = p_message.workspace_id
-     and mm.message_id = p_message.id;
+   where mm.workspace_id = v_workspace_id
+     and mm.message_id = p_message_id;
   v_mentioned := coalesce(v_mentioned, '{}'::uuid[])
     || case when p_mentioned_participant_id is null then '{}'::uuid[] else array[p_mentioned_participant_id] end;
 
-  if p_message.thread_root_message_id is null then
+  if p_thread_root_message_id is null then
     select said.* into v_last
       from public.messages said
-     where said.workspace_id = p_message.workspace_id
-       and said.conversation_id = p_message.conversation_id
-       and said.sequence < p_message.sequence
+     where said.workspace_id = v_workspace_id
+       and said.conversation_id = p_conversation_id
+       and said.sequence < p_sequence
        and (said.thread_root_message_id is null or said.broadcast_to_channel)
      order by said.sequence desc
      limit 1;
@@ -293,30 +299,30 @@ begin
         (select said.sender_participant_id as participant_id, said.id as message_id, 'answers'::text as reason, 1 as rank
            from public.messages said
            join public.participants g on g.id = said.sender_participant_id and g.kind = 'external_contact'
-          where said.workspace_id = p_message.workspace_id
-            and said.conversation_id = p_message.conversation_id
-            and said.id = p_message.causation_id)
+          where said.workspace_id = v_workspace_id
+            and said.conversation_id = p_conversation_id
+            and said.id = p_causation_id)
         union all
         (select said.sender_participant_id, said.id, 'thread', 2
            from public.messages said
            join public.participants g on g.id = said.sender_participant_id and g.kind = 'external_contact'
-          where said.workspace_id = p_message.workspace_id
-            and said.conversation_id = p_message.conversation_id
-            and said.thread_root_message_id = p_message.thread_root_message_id
-            and said.sequence < p_message.sequence
+          where said.workspace_id = v_workspace_id
+            and said.conversation_id = p_conversation_id
+            and said.thread_root_message_id = p_thread_root_message_id
+            and said.sequence < p_sequence
           order by said.sequence desc
           limit 1)
         union all
         (select said.sender_participant_id, said.id, 'thread', 3
            from public.messages said
            join public.participants g on g.id = said.sender_participant_id and g.kind = 'external_contact'
-          where said.workspace_id = p_message.workspace_id
-            and said.conversation_id = p_message.conversation_id
-            and said.id = p_message.thread_root_message_id)
+          where said.workspace_id = v_workspace_id
+            and said.conversation_id = p_conversation_id
+            and said.id = p_thread_root_message_id)
         union all
         (select g.id, null::uuid, 'mentions', 4
            from public.participants g
-          where g.workspace_id = p_message.workspace_id
+          where g.workspace_id = v_workspace_id
             and g.id = any(v_mentioned)
             and g.kind = 'external_contact'
           order by g.id
@@ -324,7 +330,7 @@ begin
         union all
         (select g.id, v_last.id, 'next', 5
            from public.participants g
-          where g.workspace_id = p_message.workspace_id
+          where g.workspace_id = v_workspace_id
             and g.id = v_last.sender_participant_id
             and g.kind = 'external_contact')
         union all
@@ -333,11 +339,11 @@ begin
            join public.knowledge_requests kr
              on kr.workspace_id = place.workspace_id
             and kr.id = place.knowledge_request_id
-            and kr.recipient_participant_id = p_message.sender_participant_id
+            and kr.recipient_participant_id = p_agent_participant_id
             and least(kr.terminal_at, kr.expires_at) <= pg_catalog.clock_timestamp()
-          where place.workspace_id = p_message.workspace_id
-            and place.conversation_id = p_message.conversation_id
-            and place.id in (p_message.thread_root_message_id, p_message.causation_id)
+          where place.workspace_id = v_workspace_id
+            and place.conversation_id = p_conversation_id
+            and place.id in (p_thread_root_message_id, p_causation_id)
           order by kr.created_at desc
           limit 1)
       ) found
@@ -353,9 +359,9 @@ begin
       join public.conversation_members cm
         on cm.workspace_id = c.workspace_id
        and cm.conversation_id = c.id
-       and cm.participant_id <> p_message.sender_participant_id
-     where c.workspace_id = p_message.workspace_id
-       and c.id = p_message.conversation_id
+       and cm.participant_id <> p_agent_participant_id
+     where c.workspace_id = v_workspace_id
+       and c.id = p_conversation_id
        and c.kind = 'dm'
   );
   if v_askers = '{}'::uuid[] then
@@ -364,7 +370,7 @@ begin
   return query
     select a.participant_id, a.message_id, 'no_answer'::text
       from private.find_asker_without_answer(
-        p_message.sender_participant_id, p_message.conversation_id, v_askers) a;
+        p_agent_participant_id, p_conversation_id, v_askers) a;
 end;
 $$;
 
@@ -440,7 +446,9 @@ begin
     end if;
   end loop;
 
-  select * into v_outsider from private.find_outsider_of_reply(v_message, v_mentioned);
+  select * into v_outsider from private.find_outsider_of_reply(
+    v_message.id, v_message.conversation_id, v_message.sender_participant_id, v_message.sequence,
+    v_message.thread_root_message_id, v_message.causation_id, v_mentioned);
   if v_outsider.participant_id is null then
     return new;
   end if;
@@ -866,6 +874,9 @@ security definer
 set search_path = ''
 as $$
 begin
+  if new.role <> 'guest' then
+    return null;
+  end if;
   insert into private.answer_permissions (
     workspace_id, agent_participant_id, audience, conversation_id, guest_participant_id, granted_by_participant_id
   )
@@ -901,6 +912,9 @@ security definer
 set search_path = ''
 as $$
 begin
+  if new.knowledge_request_id is not null then
+    return null;
+  end if;
   perform pg_catalog.pg_notify('nech_realtime', pg_catalog.jsonb_build_object(
       't', 'pending_message.updated', 'w', new.workspace_id, 'p', person.id)::text)
     from public.participants ai
@@ -1248,7 +1262,7 @@ alter function private.unpermitted_answer_audience(uuid) owner to nech_knowledge
 alter function private.message_audience(uuid, uuid, uuid, uuid) owner to nech_knowledge_writer;
 alter function private.unpermitted_message_audience(uuid, uuid, uuid, uuid) owner to nech_knowledge_writer;
 alter function private.find_asker_without_answer(uuid, uuid, uuid[]) owner to nech_knowledge_writer;
-alter function private.find_outsider_of_reply(public.messages, uuid) owner to nech_knowledge_writer;
+alter function private.find_outsider_of_reply(uuid, uuid, uuid, bigint, uuid, uuid, uuid) owner to nech_knowledge_writer;
 alter function private.refuse_message_in_place_of_answer() owner to nech_knowledge_writer;
 alter function private.append_or_hold_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text) owner to nech_knowledge_writer;
 alter function private.end_pending_answers_of_agent() owner to nech_knowledge_writer;
@@ -1270,7 +1284,7 @@ revoke all on function
   private.message_audience(uuid, uuid, uuid, uuid),
   private.unpermitted_message_audience(uuid, uuid, uuid, uuid),
   private.find_asker_without_answer(uuid, uuid, uuid[]),
-  private.find_outsider_of_reply(public.messages, uuid),
+  private.find_outsider_of_reply(uuid, uuid, uuid, bigint, uuid, uuid, uuid),
   private.refuse_message_in_place_of_answer(),
   private.append_or_hold_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text),
   private.end_pending_answers_of_agent(),
@@ -1293,7 +1307,7 @@ create policy pending_answers_due_for_worker on private.pending_answers
     private.current_workspace_id() is null
     and status = 'waiting'
     and knowledge_request_id is null
-    and expires_at <= pg_catalog.clock_timestamp()
+    and expires_at <= clock_timestamp()
   );
 
 drop policy if exists invitations_select_knowledge_writer on public.invitations;
@@ -1304,18 +1318,17 @@ create policy invitations_select_knowledge_writer on public.invitations
 drop trigger if exists conversation_members_permit_ais on public.conversation_members;
 create trigger conversation_members_permit_ais
   after insert on public.conversation_members
-  for each row when (new.role = 'guest')
+  for each row
   execute function private.permit_ais_for_new_guest();
 
 drop trigger if exists pending_answers_notify_message on private.pending_answers;
 create trigger pending_answers_notify_message
   after insert or update of status, newer_text_at on private.pending_answers
-  for each row when (new.knowledge_request_id is null)
+  for each row
   execute function private.notify_pending_message();
 
-grant select (workspace_id, id, conversation_id, created_by_participant_id, ais_answer_alone)
-  on public.invitations to nech_knowledge_writer;
-grant update (ais_answer_alone) on public.invitations to nech_connect_writer;
+grant select (workspace_id, id, conversation_id, created_by_participant_id, ais_answer_alone) on table public.invitations to nech_knowledge_writer;
+grant update (ais_answer_alone) on table public.invitations to nech_connect_writer;
 grant execute on function private.end_due_pending_messages_for_worker(integer) to nech_worker_runtime;
 grant execute on function private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text) to nech_knowledge_writer;
 grant execute on function private.extract_inline_mention_tokens(jsonb, integer) to nech_knowledge_writer;

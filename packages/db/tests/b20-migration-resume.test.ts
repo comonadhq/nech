@@ -72,6 +72,7 @@ const MIGRATION_VERSIONS = [
   "20270109000100",
   "20270110000100",
   "20270116000100",
+  "20270117000100",
 ];
 
 function copyMigrations(includes: (version: string) => boolean): void {

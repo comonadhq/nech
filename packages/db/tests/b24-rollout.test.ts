@@ -28,27 +28,28 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(44);
-    const addMetadata = files.at(-20);
-    const validateMetadata = files.at(-19);
-    const addCimd = files.at(-18);
-    const validateCimd = files.at(-17);
-    const addWorkspaceIdentity = files.at(-16);
-    const addSenderHarness = files.at(-15);
-    const validateSenderHarness = files.at(-14);
-    const addChatExperience = files.at(-13);
-    const addClientApprovals = files.at(-12);
-    const restrictConsent = files.at(-11);
-    const restrictExports = files.at(-10);
-    const endForeignAccess = files.at(-9);
-    const decideChannelPolicy = files.at(-8);
-    const replaceGuestToken = files.at(-7);
-    const limitEventSubscriptions = files.at(-6);
-    const keepAdapterAccount = files.at(-5);
-    const readOncePerStatement = files.at(-4);
-    const readWithOneCall = files.at(-3);
-    const describeAgents = files.at(-2);
-    const holdOutsideAnswers = files.at(-1);
+    expect(files).toHaveLength(45);
+    const addMetadata = files.at(-21);
+    const validateMetadata = files.at(-20);
+    const addCimd = files.at(-19);
+    const validateCimd = files.at(-18);
+    const addWorkspaceIdentity = files.at(-17);
+    const addSenderHarness = files.at(-16);
+    const validateSenderHarness = files.at(-15);
+    const addChatExperience = files.at(-14);
+    const addClientApprovals = files.at(-13);
+    const restrictConsent = files.at(-12);
+    const restrictExports = files.at(-11);
+    const endForeignAccess = files.at(-10);
+    const decideChannelPolicy = files.at(-9);
+    const replaceGuestToken = files.at(-8);
+    const limitEventSubscriptions = files.at(-7);
+    const keepAdapterAccount = files.at(-6);
+    const readOncePerStatement = files.at(-5);
+    const readWithOneCall = files.at(-4);
+    const describeAgents = files.at(-3);
+    const holdOutsideAnswers = files.at(-2);
+    const holdOutsideMessages = files.at(-1);
     if (
       addMetadata !== "20261226000100_mcp_connection_metadata.sql" ||
       validateMetadata !==
@@ -73,12 +74,13 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
       readOncePerStatement !== "20270108000100_message_read_rule.sql" ||
       readWithOneCall !== "20270109000100_message_read_one_call.sql" ||
       describeAgents !== "20270110000100_agent_topics.sql" ||
-      holdOutsideAnswers !== "20270116000100_pending_answers.sql"
+      holdOutsideAnswers !== "20270116000100_pending_answers.sql" ||
+      holdOutsideMessages !== "20270117000100_pending_messages.sql"
     )
       throw new Error(
-        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), event subscription access (39), Adapter account (40), Message read rule (41), Message read in one call (42), agent topics (43), and Pending Answers (44) migrations",
+        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), event subscription access (39), Adapter account (40), Message read rule (41), Message read in one call (42), agent topics (43), Pending Answers (44), and waiting Messages (45) migrations",
       );
-    for (const file of files.slice(0, -20)) await apply(file);
+    for (const file of files.slice(0, -21)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();
     const creatorUserId = crypto.randomUUID();
@@ -178,6 +180,7 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
     await apply(readWithOneCall);
     await apply(describeAgents);
     await apply(holdOutsideAnswers);
+    await apply(holdOutsideMessages);
     expect([
       ...(await db`select id,created_slug,created_name from public.workspaces where id=${workspaceId}`),
     ]).toEqual([
