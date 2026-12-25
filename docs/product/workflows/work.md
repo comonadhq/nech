@@ -138,7 +138,7 @@ Failure paths: the export shows `failed` with an error reason. The worker tries 
 ### Upload an Artefact
 
 1. Open **Artefacts** in the sidebar. Select a conversation. Choose or drop one file. Enter a title.
-2. Select **Upload artefact**. The maximum size is 25 MiB.
+2. Select **Upload artefact**. The maximum size is 4 MB. REST takes 25 MiB.
 3. The Artefact shows version 1 with the scan status `pending`, then `scanning`.
 4. After the status `clean`, members of the conversation can download the version.
 
@@ -147,8 +147,12 @@ Result: a clean Artefact that members can attach to messages and Handoffs.
 Failure paths:
 
 - The title label says `(optional)`, but the API refuses a new Artefact with no title. The answer is `title is required when creating a new artefact`.
-- A larger file gets `artefact upload exceeds 25 MiB limit`.
-- The scan ends as `quarantined` for malware or an executable, or as `scan_failed` after a maximum of 5 attempts. The app has no action to scan again.
+- The form refuses a larger file and says its size and the limit.
+- The scan ends as `quarantined` or, after a maximum of 5 attempts, as `scan_failed`. The app has no action to scan again.
+- A badge then says `virus found`, `program file`, `wrong file type` or `check failed`. The detail card says the reason. For a wrong type or a failed check, it also says the next step.
+- The API refuses a photo or a film with private data when it cannot read the structure. The answer says to save the file again.
+
+Nech removes the place, the device and the notes before it stores a photo (JPEG, PNG, WebP, HEIC, AVIF) or a film (MP4, MOV). The size and the hash belong to the clean file.
 
 The app always creates a new Artefact. Only the API can add a version to an Artefact.
 
@@ -461,13 +465,13 @@ Export statuses are `pending`, `exporting`, `ready` and `failed`.
 
 ### Artefact scan statuses
 
-| Status        | Meaning                        | Download              |
-| ------------- | ------------------------------ | --------------------- |
-| `pending`     | Waits for a scan or a retry    | No                    |
-| `scanning`    | A worker has the scan lease    | No                    |
-| `clean`       | No threat found                | Yes, when not revoked |
-| `quarantined` | Malware or an executable found | No                    |
-| `scan_failed` | The scan did not succeed       | No                    |
+| Status        | Meaning                                     | Download              |
+| ------------- | ------------------------------------------- | --------------------- |
+| `pending`     | Waits for a scan or a retry                 | No                    |
+| `scanning`    | A worker has the scan lease                 | No                    |
+| `clean`       | No threat found                             | Yes, when not revoked |
+| `quarantined` | Malware, an executable or a wrong file type | No                    |
+| `scan_failed` | The scan did not succeed                    | No                    |
 
 Revocation is a separate flag on the Artefact and on each version.
 

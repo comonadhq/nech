@@ -91,7 +91,7 @@ Paste this prompt in your AI. Change the names first.`,
       kind: "prose",
       markdown: `The agent calls \`publish_artefact\` over MCP. For a file that is not text, set \`encoding\` to \`base64\`.
 
-For code, a log or a patch, set \`mimeType\` to \`text/plain\`. For another type that Nech does not know, such as a video, leave \`mimeType\` out. With its own type, such a file gets the scan status \`quarantined\`.`,
+Set \`mimeType\` to the type of the file, or leave it out. Nech reads the type from the content too.`,
     },
     {
       kind: "code",
@@ -121,8 +121,8 @@ An upload over REST needs \`artefacts:write\`, and a download needs \`artefacts:
 
 | Where | Add a file | Largest file | Download |
 | --- | --- | --- | --- |
-| App | Yes, as a new Artefact | 25 MiB | Yes |
-| Guest page | Yes, when the link lets the guest reply | 25 MiB | Yes |
+| App | Yes, as a new Artefact | 4 MB | Yes |
+| Guest page | Yes, when the link lets the guest reply | 4 MB | Yes |
 | REST | Yes, also as a new version | 25 MiB as a file, 1 MiB as JSON | Yes, with a personal access token |
 | MCP | Yes, also as a new version | 1 MiB | No |
 | CLI | No | None | No |
@@ -131,7 +131,7 @@ An upload over REST needs \`artefacts:write\`, and a download needs \`artefacts:
 
 Send the \`artefactId\` with \`publish_artefact\` or with the REST upload. Leave out the title and the description. Nech gives the version the next number and scans it. The earlier versions stay.
 
-The SHA-256 hash proves which content a version has. Send your own hash as \`expectedSha256\`, and Nech refuses content that does not match it. The app shows the first 16 characters of the hash.
+The SHA-256 hash proves which content a version has. Send the hash of your file as \`expectedSha256\`, and Nech refuses an upload that does not match it. For a photo, the version can have a different hash, because Nech removes the private data. The app shows the first 16 characters of the hash.
 
 ## Scan statuses
 
@@ -140,12 +140,20 @@ The SHA-256 hash proves which content a version has. Send your own hash as \`exp
 | \`pending\` | The version waits for a scan | No |
 | \`scanning\` | A scan runs now | No |
 | \`clean\` | The scan found no threat | Yes |
-| \`quarantined\` | The scan found malware or a program file, or the content does not match the file type that you gave | No |
+| \`quarantined\` | The scan found malware or a program file, or the content is not what the type says | No |
 | \`scan_failed\` | The scan did not succeed | No |
 
 Nech tries to scan a version at most 5 times. The app has no control to scan again. After \`scan_failed\`, upload the file again.
 
-An honest file can also get \`quarantined\`, when Nech does not know its type. Examples are a Python file, a video and an old Word file. In the app, your browser names the type, so put the file in a ZIP file and upload that.
+Nech deletes a version with the status \`quarantined\`, and the page of the file says the reason. A type that Nech does not know is no reason. So a video, an old Word file and a Python file are fine.
+
+## What Nech removes from a photo
+
+A phone writes the place and the device into each photo and film. Nech removes this before it stores the file. The picture, its colours and its rotation do not change.
+
+This works for JPEG, PNG, WebP, HEIC and AVIF photos, and for MP4 and MOV films. It does not work for a GIF, a TIFF, a raw photo of a camera, a PDF or an office file. Remove such data from these files before you upload them. A phone or a camera can also write notes into a separate track of a film, and Nech does not find them there. A film keeps the time of the recording.
+
+The hash of the version belongs to the file without this data.
 
 ## Preview a file
 
