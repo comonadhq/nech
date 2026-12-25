@@ -11,6 +11,7 @@ export interface FileCaller {
 
 export interface FilePlace {
   readonly ended: AbortSignal;
+  readonly startWork: (bytes: number) => Promise<boolean>;
   readonly release: () => void;
 }
 
@@ -90,7 +91,11 @@ export function createFilePlaces(
       end.abort();
       release();
     }, limits.longestHoldMs);
-    return { ended: end.signal, release };
+    return {
+      ended: end.signal,
+      startWork: () => Promise.resolve(true),
+      release,
+    };
   };
 
   return {
@@ -133,15 +138,20 @@ export async function takePlaceAndMemory(
 ): Promise<FilePlace | null> {
   const place = await places.take(caller, signal);
   if (place === null) return null;
-  const releaseMemory = await shares.take(memoryOfUpload(bytes), signal);
-  if (releaseMemory === null) {
+  const share = await shares.take(bytes, signal);
+  if (share === null) {
     place.release();
     return null;
   }
   return {
     ended: place.ended,
+    startWork: (allBytes) =>
+      share.growTo(
+        memoryOfUpload(allBytes),
+        AbortSignal.any([signal, place.ended]),
+      ),
     release: () => {
-      releaseMemory();
+      share.release();
       place.release();
     },
   };
@@ -208,6 +218,9 @@ export async function readBodyInPlace(
       if (place === null) return stop("no_place");
     }
     parts.push(part);
+  }
+  if (place !== null && !(await place.startWork(length))) {
+    return stop("no_place");
   }
   return { kind: "read", bytes: Buffer.concat(parts, length), place };
 }

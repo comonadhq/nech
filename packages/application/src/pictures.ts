@@ -2,7 +2,9 @@ import { computeSha256Hex, type WorkspaceId } from "@nech/auth";
 import {
   ArtefactNotAPicture,
   canShowAsPicture,
+  kindOfPicture,
   MAX_ARTEFACT_UPLOAD_BYTES,
+  memoryOfPicture,
   pictureTag,
   readPictureShape,
   StorageUnavailable,
@@ -19,11 +21,7 @@ export type PictureFailure = ArtefactNotAPicture | StorageUnavailable;
 
 export interface PictureMakerService {
   readonly withMemory: <A, E, R>(
-    picture: {
-      readonly bytes: number;
-      readonly points: number;
-      readonly mimeType: string;
-    },
+    bytes: number,
     work: Effect.Effect<A, E, R>,
   ) => Effect.Effect<A, E | StorageUnavailable, R>;
   readonly find: (key: string) => Uint8Array | undefined;
@@ -204,7 +202,7 @@ export function createPictureViews(
     const tag = pictureTag(resolved.sha256, form);
     const key = `${workspaceId}/${tag}`;
 
-    const makeUpTo = (permittedPoints: number) =>
+    const makeWithin = (memoryBytes: number) =>
       Effect.gen(function* () {
         const bytes = yield* readStoredArtefact(
           objectStore,
@@ -212,9 +210,13 @@ export function createPictureViews(
           MAX_ARTEFACT_UPLOAD_BYTES,
         );
         const shape = readPictureShape(bytes, resolved.detectedMimeType);
-        const points = shape === null ? 0 : shape.width * shape.height;
-        if (points > permittedPoints) {
-          return { _tag: "NeedsMoreMemory", points } as const;
+        const neededBytes = memoryOfPicture({
+          fileBytes: resolved.sizeBytes,
+          points: shape === null ? 0 : shape.width * shape.height,
+          kind: kindOfPicture(resolved.detectedMimeType, bytes),
+        });
+        if (neededBytes > memoryBytes) {
+          return { _tag: "NeedsMoreMemory", neededBytes } as const;
         }
         const made =
           shape === null
@@ -224,26 +226,26 @@ export function createPictureViews(
           Effect.tapError((failure) => failures.remember(key, failure)),
         );
         return { _tag: "Made", picture } as const;
-      }).pipe((work) =>
-        maker.withMemory(
-          {
-            bytes: resolved.sizeBytes,
-            points: permittedPoints,
-            mimeType: resolved.detectedMimeType,
-          },
-          work,
-        ),
-      );
+      }).pipe((work) => maker.withMemory(memoryBytes, work));
     const findOrMake = Effect.gen(function* () {
       const found = maker.find(key);
       if (found !== undefined) return found;
       yield* failures.refuseAgain(key);
       const small = yield* places.withPermits(1)(
-        makeUpTo(LARGE_PICTURE_POINTS),
+        makeWithin(
+          memoryOfPicture({
+            fileBytes: resolved.sizeBytes,
+            points: Math.min(
+              resolved.picturePoints ?? LARGE_PICTURE_POINTS,
+              LARGE_PICTURE_POINTS,
+            ),
+            kind: kindOfPicture(resolved.detectedMimeType),
+          }),
+        ),
       );
       if (small._tag === "Made") return small.picture;
       const large = yield* placeOfLarge.withPermits(1)(
-        places.withPermits(1)(makeUpTo(small.points)),
+        places.withPermits(1)(makeWithin(small.neededBytes)),
       );
       return large._tag === "Made"
         ? large.picture

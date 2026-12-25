@@ -229,6 +229,7 @@ export interface ResolvedArtefactDownload {
   readonly detectedMimeType: string;
   readonly sizeBytes: number;
   readonly sha256: string;
+  readonly picturePoints: number | null;
 }
 
 export interface GetArtefactMetaSnapshot {

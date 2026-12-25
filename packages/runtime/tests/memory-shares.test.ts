@@ -1,29 +1,70 @@
 import { describe, expect, test } from "bun:test";
+import { memoryOfPicture } from "@nech/domain";
 import {
   createMemoryCleaning,
   createMemoryShares,
-  memoryOfPicture,
   memoryOfUpload,
 } from "../src/memory-shares";
 
 const MILLION = 1_000_000;
 
 describe("[control:memory-shares] The memory for uploads and pictures together", () => {
-  test("three large uploads and an AI picture fit, and a photo of 48 million points then waits", () => {
+  test("an AI picture fits beside three large uploads, and each picture fits alone", () => {
     const uploads = 3 * memoryOfUpload(26_214_400);
     const drawing = memoryOfPicture({
-      bytes: 3 * MILLION,
+      fileBytes: 3 * MILLION,
       points: 1.6 * MILLION,
-      mimeType: "image/png",
+      kind: "drawing",
     });
-    const photo = memoryOfPicture({
-      bytes: 12 * MILLION,
+    const progressive = memoryOfPicture({
+      fileBytes: 6 * MILLION,
       points: 48 * MILLION,
-      mimeType: "image/jpeg",
+      kind: "progressive",
     });
     expect(uploads + drawing).toBeLessThanOrEqual(500 * MILLION);
-    expect(uploads + photo).toBeGreaterThan(500 * MILLION);
-    expect(photo).toBeLessThanOrEqual(500 * MILLION);
+    expect(progressive).toBeLessThanOrEqual(500 * MILLION);
+  });
+
+  test("two uploads that only started leave room for a photo of 48 million points", () => {
+    const started = 2 * 26_214_400;
+    const photo = memoryOfPicture({
+      fileBytes: 12 * MILLION,
+      points: 48 * MILLION,
+      kind: "photo",
+    });
+    expect(started + photo).toBeLessThanOrEqual(500 * MILLION);
+  });
+
+  test("a share grows before new work starts, and gives back all that it holds", async () => {
+    const shares = createMemoryShares({ limitBytes: 100 });
+    const upload = await shares.take(10);
+    const picture = await shares.take(80);
+    let hasStarted = false;
+    const next = shares.take(20).then((share) => {
+      hasStarted = true;
+      return share;
+    });
+    const grown = upload?.growTo(50);
+    await Bun.sleep(5);
+    picture?.release();
+    expect(await grown).toBe(true);
+    await Bun.sleep(5);
+    expect(hasStarted).toBe(true);
+    (await next)?.release();
+    const tooMuch = shares.take(51);
+    upload?.release();
+    expect(await tooMuch).not.toBeNull();
+  });
+
+  test("a share that ends while it grows takes nothing with it", async () => {
+    const shares = createMemoryShares({ limitBytes: 100 });
+    const upload = await shares.take(10);
+    const picture = await shares.take(80);
+    const grown = upload?.growTo(50);
+    upload?.release();
+    expect(await grown).toBe(false);
+    picture?.release();
+    expect(await shares.take(100)).not.toBeNull();
   });
 
   test("two hundred pieces of work never hold more than the limit, and each one gets its turn", async () => {
@@ -34,13 +75,13 @@ describe("[control:memory-shares] The memory for uploads and pictures together",
     await Promise.all(
       Array.from({ length: 200 }, async (_, index) => {
         const bytes = 10 + ((index * 37) % 91);
-        const release = await shares.take(bytes);
-        if (release === null) return;
+        const share = await shares.take(bytes);
+        if (share === null) return;
         held += bytes;
         most = Math.max(most, held);
         await Bun.sleep(index % 3);
         held -= bytes;
-        release();
+        share.release();
         done += 1;
       }),
     );
@@ -53,17 +94,17 @@ describe("[control:memory-shares] The memory for uploads and pictures together",
     const shares = createMemoryShares({ limitBytes: 100 });
     const order: string[] = [];
     const first = await shares.take(60);
-    const large = shares.take(80).then((release) => {
+    const large = shares.take(80).then((share) => {
       order.push("large");
-      return release;
+      return share;
     });
-    const small = shares.take(10).then((release) => {
+    const small = shares.take(10).then((share) => {
       order.push("small");
-      return release;
+      return share;
     });
     await Bun.sleep(5);
     expect(order).toEqual([]);
-    first?.();
+    first?.release();
     await Promise.all([large, small]);
     expect(order).toEqual(["large", "small"]);
   });
@@ -82,8 +123,8 @@ describe("[control:memory-shares] The memory for uploads and pictures together",
     expect(small).not.toBeNull();
     expect(await large).toBeNull();
     expect(performance.now() - started).toBeGreaterThanOrEqual(89);
-    slow?.();
-    small?.();
+    slow?.release();
+    small?.release();
     expect(await shares.take(100)).not.toBeNull();
   });
 
@@ -102,15 +143,15 @@ describe("[control:memory-shares] The memory for uploads and pictures together",
     const small = shares.take(30);
     breakOff.abort();
     expect(await large).toBeNull();
-    (await small)?.();
-    first?.();
-    first?.();
+    (await small)?.release();
+    first?.release();
+    first?.release();
     expect(releases).toBe(2);
     expect(await shares.take(10, breakOff.signal)).toBeNull();
     const all = await shares.take(1_000);
     expect(all).not.toBeNull();
     const next = shares.take(1);
-    all?.();
+    all?.release();
     expect(await next).not.toBeNull();
   });
 });
@@ -125,11 +166,11 @@ test("the next work starts after the cleaning, because the memory comes back onl
   });
   let hasStarted = false;
   const first = await shares.take(80);
-  const next = shares.take(80).then((release) => {
+  const next = shares.take(80).then((share) => {
     hasStarted = true;
-    return release;
+    return share;
   });
-  first?.();
+  first?.release();
   await Bun.sleep(5);
   expect(hasStarted).toBe(false);
   cleaned.shift()?.();
@@ -146,6 +187,7 @@ test("below the limit the memory comes back at once, and above it with the next 
       cleanedAt.push(performance.now());
     },
     limitBytes: 100,
+    stepBytes: 0,
     pauseMs: 60,
   });
   const release = (number: number) =>
@@ -164,6 +206,7 @@ test("below the limit the memory comes back at once, and above it with the next 
   expect(back).toEqual([1, 2, 3]);
   expect(cleanedAt).toHaveLength(1);
 
+  usedBytes = 102;
   release(4);
   await Bun.sleep(20);
   expect(back).toEqual([1, 2, 3]);
@@ -172,4 +215,31 @@ test("below the limit the memory comes back at once, and above it with the next 
   expect(cleanedAt).toHaveLength(2);
   const [first = 0, second = 0] = cleanedAt;
   expect(second - first).toBeGreaterThanOrEqual(59);
+});
+
+test("a cleaning that frees nothing does not run again until the process needs more", async () => {
+  let usedBytes = 120;
+  let cleanings = 0;
+  const afterCleaning = createMemoryCleaning({
+    usedBytes: () => usedBytes,
+    clean: () => {
+      cleanings += 1;
+    },
+    limitBytes: 100,
+    stepBytes: 50,
+    pauseMs: 1,
+  });
+  const release = async () => {
+    afterCleaning(() => undefined);
+    await Bun.sleep(10);
+    return cleanings;
+  };
+  expect(await release()).toBe(1);
+  expect(await release()).toBe(1);
+  usedBytes = 171;
+  expect(await release()).toBe(2);
+  usedBytes = 90;
+  expect(await release()).toBe(2);
+  usedBytes = 101;
+  expect(await release()).toBe(3);
 });

@@ -139,6 +139,7 @@ export interface ResolvedArtefactDownloadRecord {
   readonly detectedMimeType: string;
   readonly sizeBytes: number;
   readonly sha256: string;
+  readonly picturePoints: number | null;
 }
 
 export interface ArtefactListCursorRecord {
@@ -685,12 +686,13 @@ export async function resolveArtefactDownloadInTx(
 ): Promise<Result<ResolvedArtefactDownloadRecord, ArtefactDbFailure>> {
   try {
     const rows = await tx.execute(sql`
-      select *
+      select file.*, version.picture_width::float8 * version.picture_height as picture_points
       from private.resolve_artefact_download_in_tx(
         ${input.artefactId}::uuid,
         ${input.versionNumber}::integer,
         ${input.recordAudit}::boolean
-      )
+      ) as file
+      left join public.artefact_versions as version on version.id = file.version_id
     `);
     const first = rows[0];
     if (!isRecord(first) || typeof first.outcome !== "string") {
@@ -746,6 +748,10 @@ export async function resolveArtefactDownloadInTx(
             detectedMimeType: first.detected_mime_type,
             sizeBytes: sizeBytes.value,
             sha256: first.sha256,
+            picturePoints:
+              typeof first.picture_points === "number"
+                ? first.picture_points
+                : null,
           },
         };
       }

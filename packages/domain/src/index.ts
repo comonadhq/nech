@@ -1828,6 +1828,8 @@ export {
   PICTURE_FORMS,
   PICTURE_SIZE_VALUES,
   pictureTag,
+  kindOfPicture,
+  memoryOfPicture,
   readPictureShape,
   SHOWN_PICTURE_MIME_TYPE,
   type PictureForm,

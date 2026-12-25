@@ -1,6 +1,7 @@
 import { deflateSync } from "node:zlib";
 import { describe, expect, test } from "bun:test";
 import { Effect, Fiber } from "effect";
+import { createMemoryShares } from "../src/memory-shares";
 import { createPictureMaker } from "../src/picture-maker";
 
 const source = (width: number, height: number) => {
@@ -45,27 +46,11 @@ describe("[control:files-picture-maker] The child process that makes a small pic
     expect(picture.length).toBeLessThan(jpeg.length);
   });
 
-  test("a picture waits for its memory, gives it back when it fails, and says when there is none", async () => {
-    const taken: number[] = [];
-    let releases = 0;
-    let isFull = false;
-    const maker = createPictureMaker({
-      shares: {
-        take: (bytes) => {
-          taken.push(bytes);
-          return Promise.resolve(isFull ? null : () => void (releases += 1));
-        },
-      },
-    });
+  test("a picture gives its memory back when it is done, fails or finds none", async () => {
+    const shares = createMemoryShares({ limitBytes: 100, longestWaitMs: 20 });
+    const maker = createPictureMaker({ shares });
     const run = <A, E>(work: Effect.Effect<A, E>) =>
-      Effect.runPromise(
-        Effect.result(
-          maker.withMemory(
-            { bytes: 1_000, points: 100, mimeType: "image/png" },
-            work,
-          ),
-        ),
-      );
+      Effect.runPromise(Effect.result(maker.withMemory(80, work)));
     expect(await run(Effect.succeed("picture"))).toMatchObject({
       _tag: "Success",
       success: "picture",
@@ -74,14 +59,36 @@ describe("[control:files-picture-maker] The child process that makes a small pic
       _tag: "Failure",
       failure: "broken",
     });
-    expect(releases).toBe(2);
-    isFull = true;
+    const all = await shares.take(100);
     expect(await run(Effect.die("must not start"))).toMatchObject({
       _tag: "Failure",
       failure: { _tag: "StorageUnavailable" },
     });
-    expect(releases).toBe(2);
-    expect(taken).toEqual([85_002_500, 85_002_500, 85_002_500]);
+    all?.release();
+    expect(await shares.take(100)).not.toBeNull();
+  });
+
+  test("a reader who leaves frees the queue at once, at each moment of the wait", async () => {
+    const shares = createMemoryShares({ limitBytes: 100 });
+    const maker = createPictureMaker({ shares });
+    const first = await shares.take(60);
+    const reader = Effect.runFork(maker.withMemory(80, Effect.never));
+    await Bun.sleep(5);
+    const started = performance.now();
+    const other = shares.take(30);
+    await Effect.runPromise(Fiber.interrupt(reader));
+    (await other)?.release();
+    expect(performance.now() - started).toBeLessThan(1_000);
+    first?.release();
+    for (let round = 0; round < 300; round += 1) {
+      const holder = await shares.take(100);
+      const leaves = Effect.runFork(maker.withMemory(100, Effect.never));
+      await Promise.resolve();
+      holder?.release();
+      for (let step = 0; step < round % 7; step += 1) await Promise.resolve();
+      await Effect.runPromise(Fiber.interrupt(leaves));
+    }
+    expect(await shares.take(100)).not.toBeNull();
   });
 
   test("a file that opens larger than its head says shows no picture", async () => {

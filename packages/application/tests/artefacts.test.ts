@@ -307,6 +307,7 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
           detectedMimeType: storedMeta.version.detectedMimeType,
           sizeBytes: storedMeta.version.sizeBytes,
           sha256: storedMeta.version.sha256,
+          picturePoints: null,
         }),
       listArtefacts: () =>
         Effect.succeed({ artefacts: [], hasMore: false, nextCursor: null }),

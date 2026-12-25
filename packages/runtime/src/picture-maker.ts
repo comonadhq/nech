@@ -12,11 +12,7 @@ import {
   type PictureShape,
 } from "@nech/domain";
 import { Effect, Layer } from "effect";
-import {
-  memoryOfPicture,
-  memoryShares,
-  type MemoryShares,
-} from "./memory-shares";
+import { memoryShares, type MemoryShares } from "./memory-shares";
 
 const CHILD = fileURLToPath(new URL("./picture-child.ts", import.meta.url));
 const PICTURE_TIMEOUT_MS = 10_000;
@@ -94,23 +90,30 @@ export function createPictureMaker({
   };
 
   return {
-    withMemory: (picture, work) =>
+    withMemory: <A, E, R>(bytes: number, work: Effect.Effect<A, E, R>) =>
       Effect.acquireUseRelease(
-        Effect.promise((signal) =>
-          shares.take(memoryOfPicture(picture), signal),
-        ).pipe(
-          Effect.flatMap((release) =>
-            release === null
-              ? Effect.fail(
-                  new StorageUnavailable({
-                    reason: "the API works on other files at this moment",
-                  }),
-                )
-              : Effect.succeed(release),
+        Effect.sync(() => {
+          const gone = new AbortController();
+          return { gone, taken: shares.take(bytes, gone.signal) };
+        }),
+        ({ taken }) =>
+          Effect.promise(() => taken).pipe(
+            Effect.flatMap(
+              (share): Effect.Effect<A, E | StorageUnavailable, R> =>
+                share === null
+                  ? Effect.fail(
+                      new StorageUnavailable({
+                        reason: "the API works on other files at this moment",
+                      }),
+                    )
+                  : work,
+            ),
           ),
-        ),
-        () => work,
-        (release) => Effect.sync(release),
+        ({ gone, taken }) =>
+          Effect.promise(async () => {
+            gone.abort();
+            (await taken)?.release();
+          }),
       ),
     find: (key) => {
       const picture = pictures.get(key);

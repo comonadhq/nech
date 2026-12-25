@@ -60,7 +60,15 @@ export function fitPicture(
   };
 }
 
-function jpegShape(bytes: Buffer): PictureShape | null {
+interface JpegFrame extends PictureShape {
+  readonly isProgressive: boolean;
+}
+
+const PROGRESSIVE_FRAMES: ReadonlySet<number> = new Set([
+  0xc2, 0xc6, 0xca, 0xce,
+]);
+
+function jpegFrame(bytes: Buffer): JpegFrame | null {
   let at = 2;
   while (at + 9 <= bytes.length) {
     if (bytes[at] !== 0xff) {
@@ -82,6 +90,7 @@ function jpegShape(bytes: Buffer): PictureShape | null {
       return {
         width: bytes.readUInt16BE(at + 7),
         height: bytes.readUInt16BE(at + 5),
+        isProgressive: PROGRESSIVE_FRAMES.has(marker),
       };
     }
     at += 2 + Math.max(2, bytes.readUInt16BE(at + 2));
@@ -117,8 +126,10 @@ function webpShape(bytes: Buffer): PictureShape | null {
 
 function storedShape(bytes: Buffer, mimeType: string): PictureShape | null {
   switch (mimeType) {
-    case "image/jpeg":
-      return jpegShape(bytes);
+    case "image/jpeg": {
+      const frame = jpegFrame(bytes);
+      return frame && { width: frame.width, height: frame.height };
+    }
     case "image/png":
       return bytes.length < 24
         ? null
@@ -154,4 +165,38 @@ export function readPictureShape(
   return rotation !== null && rotation >= 5
     ? { width: shape.height, height: shape.width }
     : shape;
+}
+
+const PICTURE_PROCESS_BYTES = 85_000_000;
+const COPIES_OF_A_PICTURE_FILE = 2;
+const BYTES_OF_A_POINT = { photo: 3, drawing: 5, progressive: 8 } as const;
+
+export function memoryOfPicture({
+  fileBytes,
+  points,
+  kind,
+}: {
+  readonly fileBytes: number;
+  readonly points: number;
+  readonly kind: keyof typeof BYTES_OF_A_POINT;
+}): number {
+  return (
+    PICTURE_PROCESS_BYTES +
+    fileBytes * COPIES_OF_A_PICTURE_FILE +
+    points * BYTES_OF_A_POINT[kind]
+  );
+}
+
+export function kindOfPicture(
+  detectedMimeType: string,
+  bytes?: Uint8Array,
+): keyof typeof BYTES_OF_A_POINT {
+  if (detectedMimeType !== "image/jpeg") return "drawing";
+  const frame =
+    bytes === undefined
+      ? null
+      : jpegFrame(
+          Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+        );
+  return frame?.isProgressive === true ? "progressive" : "photo";
 }

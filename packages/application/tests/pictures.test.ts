@@ -60,10 +60,10 @@ function setUp(
           : Effect.succeed({ bytes: found, contentType: null });
       }),
   };
-  const asked: { readonly bytes: number; readonly points: number }[] = [];
+  const asked: number[] = [];
   const maker: PictureMakerService = {
-    withMemory: ({ bytes, points }, work) => {
-      asked.push({ bytes, points });
+    withMemory: (bytes, work) => {
+      asked.push(bytes);
       return work;
     },
     find: (key) => made.get(key),
@@ -87,6 +87,7 @@ function setUp(
       detectedMimeType,
       sizeBytes: content.length,
       sha256,
+      picturePoints: null,
     };
   };
   const resolved = fileOf(bytes);
@@ -297,16 +298,25 @@ describe("[control:files-picture-queue] The work for the pictures of many worksp
     expect(calls).toEqual(["read", "make 1024", "read", "make 1024"]);
   });
 
-  test("a picture asks for the memory of its points, and a large one asks two times", async () => {
-    const small = png(4_000, 3_000);
-    const { asked, fileOf, resolved, view } = setUp(png(7_000, 7_000));
-    await Effect.runPromise(view(fileOf(small), "chat", null));
-    await Effect.runPromise(view(resolved, "chat", null));
-    expect(asked).toEqual([
-      { bytes: small.length, points: 13_000_000 },
-      { bytes: resolved.sizeBytes, points: 13_000_000 },
-      { bytes: resolved.sizeBytes, points: 49_000_000 },
+  test("a picture asks for the memory that it needs, and asks again only when it needs more", async () => {
+    const progressive = Buffer.from([
+      0xff, 0xd8, 0xff, 0xc2, 0, 11, 8, 0x07, 0xd0, 0x07, 0xd0, 1, 0, 0,
     ]);
+    const cases = [
+      { bytes: png(100, 100), type: "image/png", points: 10_000 },
+      { bytes: png(4_000, 3_000), type: "image/png", points: null },
+      { bytes: png(7_000, 7_000), type: "image/png", points: 49_000_000 },
+      { bytes: progressive, type: "image/jpeg", points: 4_000_000 },
+    ];
+    const memory = [];
+    for (const { bytes, type, points } of cases) {
+      const { asked, resolved, view } = setUp(bytes, type);
+      await Effect.runPromise(
+        view({ ...resolved, picturePoints: points }, "chat", null),
+      );
+      memory.push(asked.map((each) => Math.round(each / 1_000_000)));
+    }
+    expect(memory).toEqual([[85], [150], [150, 330], [97, 117]]);
   });
 
   test("large pictures that wait leave the places to the small ones", async () => {

@@ -58,7 +58,7 @@ inv  FPC4 SharedPicture: uploads and pictures share one limit of memory, and nei
 law  L6 FPC1 a reader who lost the access gets no picture and no tag   check: prop files-picture-door
 law  L7 FPC2 a workspace whose files never end does not stop the others   check: prop files-picture-queue
 law  L8 FPC3 the check, the picture and the failure have one box   check: prop files-message-picture
-law  L9 FPC4 two hundred pieces of work stay inside the limit, and each one gets its turn   check: prop memory-shares
+law  L9 FPC4 work stays inside the limit, and each piece gets its turn or a refusal after 10 seconds   check: prop memory-shares
 rung R4
 ```
 

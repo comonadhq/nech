@@ -109,34 +109,65 @@ describe("[control:file-places] The places for files in memory", () => {
   });
 });
 
-test("a call with a place and no memory gives the place back", async () => {
+test("an upload takes one copy while it reads, grows when it is complete, and gives all back", async () => {
   const alice = caller("w", "alice");
   const places = createFilePlaces();
-  const asked: number[] = [];
-  let isFull = true;
-  let releases = 0;
+  const steps: string[] = [];
+  let room = { start: false, growth: false };
   const shares: MemoryShares = {
     take: (bytes) => {
-      asked.push(bytes);
-      return Promise.resolve(isFull ? null : () => void (releases += 1));
+      steps.push(`take ${bytes}`);
+      return Promise.resolve(
+        room.start
+          ? {
+              release: () => void steps.push("release"),
+              growTo: (all) => {
+                steps.push(`grow to ${all}`);
+                return Promise.resolve(room.growth);
+              },
+            }
+          : null,
+      );
     },
   };
-  const takeBoth = () =>
-    takePlaceAndMemory(
-      alice,
-      1_000,
-      new AbortController().signal,
-      places,
-      shares,
+  const read = async () => {
+    const body = await readBodyInPlace(
+      new Request("http://api/", {
+        method: "POST",
+        body: "x".repeat(1_000),
+        headers: { "content-length": "1000" },
+      }),
+      {
+        maxBytes: 5_000,
+        bytesWithoutPlace: 0,
+        takePlace: (bytes) =>
+          takePlaceAndMemory(
+            alice,
+            bytes,
+            new AbortController().signal,
+            places,
+            shares,
+          ),
+      },
     );
-  expect(await takeBoth()).toBeNull();
-  expect(await isFree(places, alice)).toBe(true);
-  isFull = false;
-  const both = await takeBoth();
-  expect(await isFree(places, alice)).toBe(false);
-  both?.release();
-  expect(await isFree(places, alice)).toBe(true);
-  expect({ asked, releases }).toEqual({ asked: [5_000, 5_000], releases: 1 });
+    if (body.kind === "read") body.place?.release();
+    expect(await isFree(places, alice)).toBe(true);
+    return body.kind;
+  };
+  expect(await read()).toBe("no_place");
+  room = { start: true, growth: false };
+  expect(await read()).toBe("no_place");
+  room = { start: true, growth: true };
+  expect(await read()).toBe("read");
+  expect(steps).toEqual([
+    "take 1000",
+    "take 1000",
+    "grow to 5000",
+    "release",
+    "take 1000",
+    "grow to 5000",
+    "release",
+  ]);
 });
 
 describe("[control:file-places-body] The body of a request", () => {
