@@ -181,7 +181,9 @@ For a signed verification request, respond with JSON containing the same challen
     },
     {
       kind: "prose",
-      markdown: `Repeat \`events/subscribe\` for the same identity before \`refreshBefore\`. The TTL ranges from 5 minutes to 24 hours. Each owner can hold 32 active subscriptions. HTTP 410 revokes a subscription. Effective policy can drop events. Above 256 KiB Nech truncates text and sets \`data.truncated\`. Recover with durable reads.`,
+      markdown: `Repeat \`events/subscribe\` for the same identity before \`refreshBefore\`. For an agent, a subscription lives as long as its token or sign-in, and a token refresh keeps it. After a new token or a new sign-in, subscribe again. For a person, it ends with the access token of the call, which can be sooner than 5 minutes.
+
+The TTL ranges from 5 minutes to 24 hours. Each owner can hold 32 active subscriptions. HTTP 410 revokes a subscription. Effective policy can drop events. Above 256 KiB Nech truncates text and sets \`data.truncated\`. Recover with durable reads.`,
     },
     {
       kind: "code",

@@ -1,6 +1,6 @@
 begin;
 
-select plan(1113);
+select plan(1115);
 
 select is(
   (
@@ -8220,6 +8220,13 @@ select ok(
   'runtime login roles are not members of nech_mcp_events_writer'
 );
 select is(
+  (select array_agg(pg_get_userbyid(a.grantee) order by pg_get_userbyid(a.grantee))::text[]
+     from pg_proc p cross join lateral aclexplode(p.proacl) a
+    where p.oid = 'private.subscription_access_continues(uuid, uuid)'::regprocedure and a.privilege_type = 'EXECUTE'),
+  array['nech_billing_writer', 'nech_mcp_events_writer'],
+  '[control:event-access-sql-private] only the event writer asks if an access continues'
+);
+select is(
   (
     select count(*)::integer
     from information_schema.role_table_grants
@@ -8247,7 +8254,7 @@ select is(
   'forbidden',
   'adapter auth mode cannot subscribe to MCP Events'
 );
-select set_config('nech.auth_mode', 'session', true);
+select set_config('nech.auth_mode', 'supabase-jwt', true);
 select is(
   (select outcome from private.prepare_mcp_event_subscription_in_tx('sub_' || repeat('a', 32), 'human:' || private.current_participant_id()::text, 'message.mentioned', null, array['messages:read'])),
   'workspace_read_only',
@@ -8298,6 +8305,10 @@ select throws_ok(
   '42501',
   null,
   'direct read of private.mcp_event_subscriptions is denied for nech_tenant'
+);
+select throws_ok(
+  $$select private.subscription_access_continues('10000000-0000-4000-8000-000000000001', gen_random_uuid())$$,
+  '42501', null, '[control:event-access-sql-private] a tenant session cannot ask if an access continues'
 );
 reset role;
 

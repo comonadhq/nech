@@ -189,7 +189,7 @@ Trigger: the person selects a Connection.
 4. Later, the person selects "Rotate". The old token stays valid for 24 hours by default.
 5. The person selects "Revoke" to end a token, or "Revoke family" to end an MCP OAuth token family.
 
-Result: the credential list refreshes with the new status.
+Result: the credential list refreshes with the new status. The event subscriptions of an ended token or token family end with it. After "Rotate", they end with the old token, and the client subscribes again with the new token.
 
 Failure paths:
 

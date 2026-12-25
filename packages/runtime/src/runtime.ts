@@ -5434,9 +5434,20 @@ export function createProcessRuntime(
         }
 
         const commitNowMs = mcpEventsNowMs();
-        const expiresAt = new Date(commitNowMs + parsed.value.grantedTtlMs);
+        const signInEndsAt =
+          principal.kind === "human" ? principal.jwtExpiresAt : undefined;
+        const lifeMs = Math.min(
+          parsed.value.grantedTtlMs,
+          (signInEndsAt?.getTime() ?? Infinity) - commitNowMs,
+        );
+        if (lifeMs <= 0) {
+          return yield* Effect.fail(
+            new Unauthenticated({ reason: "the sign-in ended, sign in again" }),
+          );
+        }
+        const expiresAt = new Date(commitNowMs + lifeMs);
         const refreshBefore = new Date(
-          computeMcpRefreshBeforeMs(commitNowMs, parsed.value.grantedTtlMs),
+          computeMcpRefreshBeforeMs(commitNowMs, lifeMs),
         );
         const upserted = yield* Effect.tryPromise({
           try: () =>
