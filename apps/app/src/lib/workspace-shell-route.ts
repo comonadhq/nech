@@ -7,6 +7,7 @@ import {
   jsonError,
   parseExpectedWorkspaceHeader,
 } from "./route-helpers";
+import { startServerTiming } from "./server-timing";
 import { refreshWorkspaceShell } from "./workspace-shell";
 
 export interface WorkspaceShellRouteDeps {
@@ -18,6 +19,7 @@ export async function handleWorkspaceShellGet(
   workspaceSlug: string,
   deps: WorkspaceShellRouteDeps = {},
 ): Promise<NextResponse> {
+  const timing = startServerTiming(request.headers);
   const expectedHeader = request.headers.get(EXPECTED_WORKSPACE_ID_HEADER);
   const headerSyntax = parseExpectedWorkspaceHeader(expectedHeader);
   if (!headerSyntax.ok) {
@@ -53,6 +55,7 @@ export async function handleWorkspaceShellGet(
   const loadShell = deps.loadShell ?? refreshWorkspaceShell;
   const outcome = await loadShell(workspaceSlug, query, {
     allowFallback: !strict && query?.conversationId === undefined,
+    timing,
   });
 
   switch (outcome.kind) {
@@ -70,7 +73,7 @@ export async function handleWorkspaceShellGet(
       }
       return NextResponse.json(outcome.view, {
         status: 200,
-        headers: NO_STORE_HEADERS,
+        headers: { ...NO_STORE_HEADERS, "Server-Timing": timing.header() },
       });
     }
     case "unauthenticated":

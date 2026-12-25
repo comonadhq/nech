@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/browser-test-report.md"],
+  "tests": [
+    "tests/e2e-failure-report.test.ts",
+    "apps/web/e2e/docs-scripts.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "BROWSER-REPORT-01",
+      "controls": ["e2e-first-error", "e2e-one-close"]
+    },
+    {
+      "criterion": "BROWSER-FILES-01",
+      "controls": ["e2e-failure-files"]
+    },
+    {
+      "criterion": "DOCS-FIRST-USE-01",
+      "controls": ["docs-first-row", "docs-first-press", "docs-scripts"]
+    }
+  ],
+  "exemptions": []
+}

@@ -18,6 +18,7 @@ import {
 } from "@nech/ui";
 import { Download, ShieldOff } from "lucide-react";
 import * as React from "react";
+import { fileStateWords } from "../../lib/file-words";
 import { artefactScanTone, formatByteSize } from "../../lib/m4-client-model";
 import { formatUtcDateTime } from "../../lib/shared";
 import { canDownloadArtefactVersion } from "./artefacts-model";
@@ -137,6 +138,11 @@ export function ArtefactDetailCard({
                   {activeDetail.versions.map((ver) => {
                     const verRevoked =
                       art.revokedAt !== null || ver.revokedAt !== null;
+                    const state = fileStateWords({
+                      scanStatus: ver.scanStatus,
+                      scanVerdict: ver.scanVerdict,
+                      revoked: verRevoked,
+                    });
                     const canDownload = canDownloadArtefactVersion({
                       artefactRevoked: art.revokedAt !== null,
                       versionRevoked: ver.revokedAt !== null,
@@ -158,9 +164,12 @@ export function ArtefactDetailCard({
                             tone={artefactScanTone(ver.scanStatus, verRevoked)}
                             data-testid="artefact-version-status"
                           >
-                            {verRevoked ? "revoked" : ver.scanStatus}
+                            {state.label}
                           </Badge>
                         </div>
+                        {state.reason !== null ? (
+                          <p className="text-sm text-ink">{state.reason}</p>
+                        ) : null}
                         <p className="text-ink-muted">
                           {ver.detectedMimeType} ·{" "}
                           {formatByteSize(ver.sizeBytes)} · SHA-256:{" "}

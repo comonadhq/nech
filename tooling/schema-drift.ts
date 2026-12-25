@@ -4,6 +4,7 @@ import { getTableConfig, PgDialect, type PgTable } from "drizzle-orm/pg-core";
 import postgres from "postgres";
 import { publicSchema } from "../packages/db/src/schema/workspaces";
 import type { Result } from "./result";
+import { stackSetting } from "./stack-settings";
 import {
   renderWorkspaceBlockedTermsBody,
   WORKSPACE_BLOCKED_TERMS_FUNCTION_SIGNATURE,
@@ -2753,10 +2754,7 @@ export async function checkSchemaDrift(
 
 async function main(args: readonly string[]): Promise<number> {
   const liveFlag = args.includes("--live");
-  const liveUrl = liveFlag
-    ? (process.env.NECH_DRIFT_DB_URL ??
-      "postgresql://postgres:postgres@127.0.0.1:55322/postgres")
-    : process.env.NECH_DRIFT_DB_URL;
+  const liveUrl = liveFlag ? stackSetting("NECH_TEST_ADMIN_DB_URL") : undefined;
 
   const verdict = await checkSchemaDrift(
     liveUrl !== undefined ? { liveConnectionString: liveUrl } : {},

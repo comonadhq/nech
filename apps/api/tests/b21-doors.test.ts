@@ -53,7 +53,8 @@ test("[control:b21-openapi-secret] only secret responses carry the OpenAPI flag"
   const expected = doors
     .filter((d) => "secretResponse" in d.meta && d.meta.secretResponse === true)
     .map((d) => d.procedurePath);
-  expect(expected).toHaveLength(12);
+  expect(expected).toHaveLength(13);
+  expect(expected).toContain("workspaces.createInvite");
   expect(flagged.sort()).toEqual(expected.sort());
   const humanSecretDoors = new Set([
     "adapters.createLinkCode",

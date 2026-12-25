@@ -85,9 +85,10 @@
     "test:db": "bun test ./packages/db/tests",
     "test:e2e:ui": "bun tooling/run-web-e2e.ts",
     "test:pack": "bun tooling/sdk-pack-smoke.ts",
-    "test:pgtap": "bun run --cwd packages/supabase test:pgtap",
+    "test:pgtap": "bun tooling/pgtap.ts",
     "test:rls": "bun tooling/gates.ts \"pgtap=bun run test:pgtap\" \"db=bun run test:db\" \"runtime=bun test ./packages/runtime/tests\" \"api=bun test ./apps/api/tests\" \"worker=bun test ./apps/worker/tests\" \"parity-doors=bun run parity:doors\" \"probe-providers=bun run probe:providers\" \"schema-drift-live=bun tooling/schema-drift.ts --live\"",
-    "typecheck": "bunx --no-install tsc --noEmit"
+    "typecheck": "bunx --no-install tsc --noEmit",
+    "with-stack": "bun tooling/with-stack.ts"
   },
   "overrides": {
     "sharp": "file:./tooling/stubs/sharp"

@@ -698,36 +698,30 @@ export function WorkspaceShellClient({
             value="threads"
             className="mt-0 flex min-h-0 flex-1 flex-row"
           >
-            {isMobile ? (
-              <>
+            <Resizable orientation="horizontal" className="min-h-0 flex-1">
+              <ResizablePanel
+                id="workspace-feed-panel"
+                minSize={35}
+                className="flex min-h-0 flex-col"
+              >
                 {feedAndComposer}
-                {threadDrawerNode}
-              </>
-            ) : (
-              <Resizable orientation="horizontal" className="min-h-0 flex-1">
-                <ResizablePanel
-                  id="workspace-feed-panel"
-                  minSize={35}
-                  className="flex min-h-0 flex-col"
-                >
-                  {feedAndComposer}
-                </ResizablePanel>
-                {showThreadPanel ? (
-                  <>
-                    <ResizableHandle aria-label="Resize thread panel" />
-                    <ResizablePanel
-                      id="workspace-thread-panel"
-                      defaultSize={40}
-                      minSize={25}
-                      maxSize={55}
-                      className="flex min-h-0 flex-col border-l border-edge"
-                    >
-                      {threadDrawerNode}
-                    </ResizablePanel>
-                  </>
-                ) : null}
-              </Resizable>
-            )}
+              </ResizablePanel>
+              {showThreadPanel && !isMobile ? (
+                <>
+                  <ResizableHandle aria-label="Resize thread panel" />
+                  <ResizablePanel
+                    id="workspace-thread-panel"
+                    defaultSize={40}
+                    minSize={25}
+                    maxSize={55}
+                    className="flex min-h-0 flex-col border-l border-edge"
+                  >
+                    {threadDrawerNode}
+                  </ResizablePanel>
+                </>
+              ) : null}
+            </Resizable>
+            {isMobile ? threadDrawerNode : null}
           </TabsPanel>
 
           {activeConvId ? (

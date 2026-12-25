@@ -4,7 +4,11 @@ import { join, resolve, sep } from "node:path";
 import type { PlaywrightTestConfig } from "@playwright/test";
 import appConfig from "../apps/app/playwright.config";
 import websiteConfig from "../apps/web/playwright.config";
-import { E2E_PARTS, planE2eRun } from "../tooling/run-web-e2e";
+import {
+  E2E_PARTS,
+  nextStartCommand,
+  planE2eRun,
+} from "../tooling/run-web-e2e";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 const PLAYWRIGHT_TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
@@ -75,10 +79,24 @@ describe("the parts of the browser suite", () => {
     expect(job).toContain(`part: [${E2E_PARTS.join(", ")}]`);
     expect(job).toContain("fail-fast: false");
     expect(job).toContain(
-      "run: bun run test:e2e:ui --part=${{ matrix.part }}\n",
+      "run: bun run with-stack bun run test:e2e:ui --part=${{ matrix.part }}\n",
     );
     expect(job).toContain("timeout-minutes: 25");
     expect(job).not.toContain("continue-on-error");
+  });
+
+  test("[control:e2e-connection-stays] the servers of a browser run keep an idle connection open for longer than the CI job", () => {
+    const workflow = readFileSync(
+      join(REPO_ROOT, ".github", "workflows", "check.yml"),
+      "utf8",
+    );
+    const jobMinutes = Number(
+      /\n {2}web-e2e:\n[\s\S]*?timeout-minutes: (\d+)\n/.exec(workflow)?.[1],
+    );
+    const command = nextStartCommand(3700);
+    const openMs = Number(command[command.indexOf("--keepAliveTimeout") + 1]);
+    expect(jobMinutes).toBeGreaterThan(0);
+    expect(openMs).toBeGreaterThan(jobMinutes * 60_000);
   });
 
   test("[control:e2e-webkit-in-ci] CI installs WebKit in each part that runs a WebKit project, and in no other part", () => {
