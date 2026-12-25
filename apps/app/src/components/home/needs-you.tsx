@@ -7,12 +7,7 @@ import { findNextExpiryMs } from "../../lib/agent-reports-model";
 import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 import { NeedsYouCountProvider } from "./needs-you-count";
-import {
-  FOR_YOU,
-  readablePages,
-  refreshReports,
-  useReportsQuery,
-} from "./use-agent-reports";
+import { FOR_YOU, refreshReports, useReportsQuery } from "./use-agent-reports";
 
 const SHORT_GAP_MS = 10_000;
 const LONG_GAP_MS = 30_000;
@@ -33,7 +28,7 @@ export function NeedsYouProvider({
 }): React.JSX.Element {
   const queryClient = useQueryClient();
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
-  const query = useReportsQuery(workspaceSlug, FOR_YOU);
+  const { query, pages } = useReportsQuery(workspaceSlug, FOR_YOU);
   const isHome = usePathname() === `/w/${workspaceSlug}`;
 
   const read = React.useRef({ endedAt: 0, isHome });
@@ -98,7 +93,6 @@ export function NeedsYouProvider({
     [queryClient, refreshSoon],
   );
 
-  const pages = readablePages(query);
   const nextExpiryMs = pages === undefined ? null : findNextExpiryMs(pages);
   const { dataUpdatedAt } = query;
   React.useEffect(() => {

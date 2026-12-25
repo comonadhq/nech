@@ -20,6 +20,7 @@ import {
 import type { KnownItem } from "../../lib/approval-talk";
 import { parseListAgentReportsResponse } from "../../lib/m5-client-model";
 import { useOptionalWorkspaceId } from "../providers";
+import { useWorkspaceChrome } from "../workspace-chrome";
 import { AccessLostError, readWorkspace } from "./read-workspace";
 
 const REFRESH_INTERVAL_MS = 5 * 60_000;
@@ -79,12 +80,25 @@ function reportsQuery(
 }
 
 export function useReportsQuery(workspaceSlug: string, filters: ReportFilters) {
+  const chrome = useWorkspaceChrome();
+  const isRemoved =
+    chrome.status === "ready" && chrome.realtimeStatus === "revoked";
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
-  const enabled = useIsTabVisible();
-  return useInfiniteQuery({
+  const isTabVisible = useIsTabVisible();
+  const query = useInfiniteQuery({
     ...reportsQuery(workspaceSlug, workspaceScope, filters),
-    enabled,
+    enabled: isTabVisible && !isRemoved,
   });
+  const isLost = isRemoved || query.error instanceof AccessLostError;
+  return {
+    query,
+    pages: isLost ? undefined : query.data?.pages,
+    failure: isRemoved
+      ? "You cannot read this Workspace any more."
+      : query.isError
+        ? query.error.message
+        : "",
+  };
 }
 
 export function refreshReports(
@@ -94,16 +108,6 @@ export function refreshReports(
   return queryClient.invalidateQueries({
     queryKey: ["agent-reports", workspaceScope],
   });
-}
-
-export function readablePages({
-  data,
-  error,
-}: {
-  readonly data: InfiniteData<HomePage> | undefined;
-  readonly error: Error | null;
-}): readonly HomePage[] | undefined {
-  return error instanceof AccessLostError ? undefined : data?.pages;
 }
 
 export interface KnownReports {
@@ -169,8 +173,7 @@ export async function forgetDecidedItem(
 export function useAgentReports(workspaceSlug: string, filters: ReportFilters) {
   const queryClient = useQueryClient();
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
-  const query = useReportsQuery(workspaceSlug, filters);
-  const pages = readablePages(query);
+  const { query, pages, failure } = useReportsQuery(workspaceSlug, filters);
   const rows = React.useMemo(
     () => (pages === undefined ? undefined : mergeHomePages(pages)),
     [pages],
@@ -182,7 +185,7 @@ export function useAgentReports(workspaceSlug: string, filters: ReportFilters) {
     isComplete: pages?.at(-1)?.nextCursor === null,
     pageCount: pages?.length ?? 0,
     rows,
-    error: query.isError ? query.error.message : "",
+    error: failure,
     hasMore: query.hasNextPage,
     loadingMore: query.isFetchingNextPage,
     loadMore: query.fetchNextPage,

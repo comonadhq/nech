@@ -719,6 +719,41 @@ test("[control:b05-e2e-back-to-list] on a phone a lost answer shows in the list,
   );
 });
 
+test("[control:b05-e2e-removed-person] a person who loses the Workspace sees no item any more, and the page stops to read", async ({
+  page,
+  board,
+}) => {
+  const request = await board.alice.write("requests", {
+    conversationId: board.general,
+    assigneeParticipantId: board.bob.id,
+    title: "Order new chairs",
+    body: "Six chairs",
+  });
+  await board.bob.login(page);
+  await openHome(page, board);
+  await expect(pane(page)).toContainText("Six chairs");
+  await page.waitForTimeout(10_500);
+  await board.sql`update public.participants set revoked_at = clock_timestamp() where id = ${board.bob.id}`;
+  await expect(page.getByTestId("realtime-revoked-alert")).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(pane(page)).toHaveCount(0);
+  await expect(row(page, "Order new chairs")).toHaveCount(0);
+  await expect(navCount(page)).toHaveCount(0);
+  await expect(
+    page.getByText("You cannot read this Workspace any more."),
+  ).toBeVisible();
+  const late: string[] = [];
+  page.on("request", (sent) => {
+    if (sent.url().includes("/reports?")) late.push(sent.url());
+  });
+  await board.alice.write("requests/cancel", {
+    requestId: field(request.request),
+  });
+  await page.waitForTimeout(11_000);
+  expect(late).toEqual([]);
+});
+
 test("[control:b05-e2e-unknown] after a lost answer the row stays, and a second send stores one decision", async ({
   page,
   board,

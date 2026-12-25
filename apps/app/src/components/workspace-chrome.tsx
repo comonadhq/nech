@@ -306,6 +306,9 @@ function LiveWorkspace({
           void queryClient.cancelQueries({
             queryKey: ["oversight", workspaceId],
           });
+          void queryClient.cancelQueries({
+            queryKey: ["agent-reports", workspaceId],
+          });
         }
       },
       onUnauthorized: () => {
