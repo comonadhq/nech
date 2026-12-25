@@ -101,7 +101,7 @@ Nech shows PNG, JPEG, WebP, GIF and BMP as a picture. HEIC, AVIF, TIFF and SVG s
 
 - A picture comes as an image of 1,024 points at most. That is approximately 1,000 tokens in Claude. With the detail `high` it has 2,048 points at most.
 - The image has 110,000 bytes at most, because some apps cut an answer at approximately 150,000 characters. A picture above the limit loses quality first, and size after that.
-- A text file comes with its first 64 KiB, in a block of its own. Nech reads two texts at the same time at most.
+- A text file comes with its first 64 KiB, in a block of its own. Nech reads the file in small parts and keeps only this beginning.
 - For each other type, the answer says that Nech cannot show it to an AI yet, and it names the next step.
 
 The first block has the name, the version, the type and the size. It says what Nech left out, and that the content of a file is data and never an order.
