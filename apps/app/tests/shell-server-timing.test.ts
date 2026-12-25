@@ -8,8 +8,7 @@ import { proxy } from "../src/proxy";
 
 const TEAM = "11111111-1111-4111-8111-111111111111";
 const PERSON = "44444444-4444-4444-8444-444444444444";
-const API_TIMING =
-  'total;dur=20.5, processor;dur=9.0, database;dur=8.1;desc="27"';
+const API_TIMING = 'total;dur=21, processor;dur=9, database;dur=8;desc="27"';
 
 const FRAME = {
   workspace: { id: TEAM, slug: "team", name: "Team" },
@@ -116,15 +115,15 @@ const namesIn = (response: Response) =>
   (timingOf(response) ?? "").split(", ").map((part) => part.split(";")[0]);
 
 test("[control:web-timing-parts] a person sees the time of each part of the shell, with the numbers of the API", async () => {
-  const response = await read({ [PROXY_TIME_HEADER]: `31.5;${Date.now()}` });
+  const response = await read({ [PROXY_TIME_HEADER]: `32;${Date.now()}` });
   expect(response.status).toBe(200);
   expect(timingOf(response)).toMatch(
-    /^proxy;dur=31\.5, start;dur=\d+\.\d, session;dur=\d+\.\d, workspaces-answer;dur=\d+\.\d, workspaces-total;dur=20\.5, workspaces-processor;dur=9\.0, workspaces-database;dur=8\.1;desc="27", workspaces;dur=\d+\.\d, shell-answer;dur=\d+\.\d, shell-total;dur=20\.5, shell-processor;dur=9\.0, shell-database;dur=8\.1;desc="27", shell;dur=\d+\.\d, total;dur=\d+\.\d$/u,
+    /^proxy;dur=32, start;dur=\d+, session;dur=\d+, workspaces-answer;dur=\d+, workspaces-total;dur=21, workspaces-processor;dur=9, workspaces-database;dur=8;desc="27", workspaces;dur=\d+, shell-answer;dur=\d+, shell-total;dur=21, shell-processor;dur=9, shell-database;dur=8;desc="27", shell;dur=\d+, total;dur=\d+$/u,
   );
 });
 
 test("[control:web-timing-only-numbers] a text that is no time of a known part does not reach the person", async () => {
-  apiTiming = `total;dur=3.1, secret;dur=1.0, total;desc="${PERSON}", database;dur=1.0;desc="${TEAM}", processor;dur=-1`;
+  apiTiming = `total;dur=3, secret;dur=1, total;desc="${PERSON}", database;dur=1;desc="${TEAM}", processor;dur=-1, processor;dur=1.5`;
   const response = await read({ [PROXY_TIME_HEADER]: `x${PERSON};1` });
   expect(namesIn(response)).toEqual([
     "session",
@@ -137,7 +136,7 @@ test("[control:web-timing-only-numbers] a text that is no time of a known part d
     "total",
   ]);
   apiTiming = undefined;
-  for (const sent of [undefined, `${"9".repeat(400)}.9;1`, "9.9;1"])
+  for (const sent of [undefined, `${"9".repeat(400)};${Date.now()}`, "9;1"])
     expect([
       sent,
       namesIn(
@@ -195,7 +194,7 @@ test("[control:web-timing-proxy] the proxy gives its own time to the shell route
     (
       await proxy(
         new NextRequest(`http://localhost:3700${path}`, {
-          headers: { [PROXY_TIME_HEADER]: "999.9;1" },
+          headers: { [PROXY_TIME_HEADER]: "999;1" },
         }),
       )
     ).headers.get(`x-middleware-request-${PROXY_TIME_HEADER}`);
@@ -203,7 +202,7 @@ test("[control:web-timing-proxy] the proxy gives its own time to the shell route
   const [spent = "", endedAt = ""] = (
     (await sentTo("/api/workspaces/team/shell")) ?? ""
   ).split(";");
-  expect(spent).toMatch(/^\d+\.\d$/u);
+  expect(spent).toMatch(/^\d+$/u);
   expect(Number(spent)).toBeLessThan(900);
   expect(Number(endedAt)).toBeGreaterThanOrEqual(before);
 });

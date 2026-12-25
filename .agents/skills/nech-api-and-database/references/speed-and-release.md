@@ -2,7 +2,7 @@
 
 ## Find the time before you change a query
 
-**Start with the live parts.** `GET /api/workspaces/<slug>/shell` answers with the header `Server-Timing`, for a signed-in person. The network view of a browser shows it. All numbers are milliseconds.
+**Start with the live parts.** `GET /api/workspaces/<slug>/shell` answers with the header `Server-Timing`, for a signed-in person. The network view of a browser shows it. All numbers are whole milliseconds.
 
 | Part                                            | What it holds                                                                  |
 | ----------------------------------------------- | ------------------------------------------------------------------------------ |

@@ -1,10 +1,10 @@
 export const PROXY_TIME_HEADER = "x-nech-proxy-time";
 
-const PROXY_TIME = /^(\d{1,6}\.\d);(\d{13})$/u;
-const API_PART = /^(?:total|processor|database);dur=\d+\.\d(?:;desc="\d+")?$/u;
+const PROXY_TIME = /^(\d{1,6});(\d{13})$/u;
+const API_PART = /^(?:total|processor|database);dur=\d+(?:;desc="\d+")?$/u;
 
 export const proxyTimeSince = (startedAt: number): string =>
-  `${(performance.now() - startedAt).toFixed(1)};${Date.now()}`;
+  `${Math.round(performance.now() - startedAt)};${Date.now()}`;
 
 export interface ServerTiming {
   readonly time: <T>(
@@ -18,7 +18,7 @@ export function startServerTiming(request: Headers): ServerTiming {
   const startedAt = performance.now();
   const parts: string[] = [];
   const add = (name: string, ms: number) => {
-    parts.push(`${name};dur=${ms.toFixed(1)}`);
+    parts.push(`${name};dur=${Math.round(ms)}`);
   };
 
   const [, spent, endedAt] =

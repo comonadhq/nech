@@ -33,7 +33,7 @@ const personToken = signHumanTestJwt(person);
 const SHELL = "/v1/workspace-shell";
 const WORKSPACES = "/v1/me/workspaces";
 const FORM =
-  /^total;dur=\d+\.\d, processor;dur=\d+\.\d, database;dur=\d+\.\d;desc="(\d+)"$/u;
+  /^total;dur=\d+, processor;dur=\d+, database;dur=\d+;desc="(\d+)"$/u;
 
 const read = (path: string, token = personToken, id = workspace) =>
   app.request(path, {

@@ -32,12 +32,12 @@ export const sendServerTiming: MiddlewareHandler = async (c, next) => {
   c.header(
     "Server-Timing",
     [
-      `total;dur=${(performance.now() - startedAt).toFixed(1)}`,
-      `processor;dur=${((processor.user + processor.system) / 1000).toFixed(1)}`,
+      `total;dur=${Math.round(performance.now() - startedAt)}`,
+      `processor;dur=${Math.round((processor.user + processor.system) / 1000)}`,
       ...(statements.count === 0
         ? []
         : [
-            `database;dur=${statements.waitedMs.toFixed(1)};desc="${statements.count}"`,
+            `database;dur=${Math.round(statements.waitedMs)};desc="${statements.count}"`,
           ]),
     ].join(", "),
   );
