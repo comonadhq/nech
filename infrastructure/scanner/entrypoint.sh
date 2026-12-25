@@ -24,7 +24,9 @@ server=$!
 
 trap 'kill "$server" "$clamd" 2>/dev/null; exit 0' TERM INT
 
-code=0
-wait -n "$clamd" "$server" || code=$?
-echo "clamd or the HTTP server ended with code $code, so the scanner stops and Fly starts it again" >&2
+while kill -0 "$clamd" 2>/dev/null && kill -0 "$server" 2>/dev/null; do
+  sleep 2 &
+  wait "$!" || true
+done
+echo "clamd or the HTTP server ended, so the scanner stops and Fly starts it again" >&2
 exit 1
