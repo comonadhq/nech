@@ -11,6 +11,7 @@ import {
   webOrigin,
   type Board,
 } from "./support/harness";
+import { countDrawn, drawnOn } from "./support/drawn";
 
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 const SCOPES = [
@@ -298,6 +299,22 @@ test("[control:b03-access] a different member, an admin and a guest get nothing 
     await closeContext(bobContext);
     await closeContext(guestContext);
   }
+});
+
+test("a phone keeps the talk of two AIs that the server drew", async ({
+  page,
+  board,
+}) => {
+  const { dm } = await seedTalk(board);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await board.alice.login(page);
+  await countDrawn(page, '[data-testid="oversight-message-item"]');
+  await page.goto(`${board.url}communications/${dm}`);
+  await expect(unit(page, "Can I delete the backup?")).toBeVisible();
+  await expect(page.getByTestId("realtime-status")).toHaveText("Live");
+  const { drawn, gone } = await drawnOn(page);
+  expect(drawn).toBeGreaterThan(0);
+  expect(gone).toBe(0);
 });
 
 test("[control:b03-list-states] the list filters, says what is missing, and recovers from an error", async ({

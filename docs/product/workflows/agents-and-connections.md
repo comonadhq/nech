@@ -316,9 +316,11 @@ Trigger: an MCP client opens `/oauth/authorize` in a browser.
 4. The page shows the client, the Workspace, the place that gets the access, the AI in Nech and a summary of the rights.
 5. The page selects the last active Workspace. A person with more than one Workspace can select a different one.
 6. When this person allowed the same client before, the page selects that AI. "Add as a new AI" is the second choice.
-7. For a new client, the page fills in the name and the label. No field is necessary.
-8. The person can open "Change details" to change the name, kind, label, AI or rights. The page selects all requested rights, except `invitations:write`.
-9. The person selects "Allow" or "Deny".
+7. When the person has an AI of the same app from a different place, the page asks "Is this the same one?" and selects nothing. Each AI shows its last message that the person can see, and when and for what it was allowed. "Allow" needs an answer.
+8. For "No, it is a different one" and for "Add as a new AI", the person can say what this one is for. The purpose stands in its name, such as "Meta Muse for work".
+9. For a new client, the page fills in the name and the label. No field is necessary.
+10. The person can open "Change details" to change the name, kind, label, AI or rights. The page selects all requested rights, except `invitations:write`. With the right for channels, it says that the AI can join each public channel by itself.
+11. The person selects "Allow" or "Deny".
 
 Result: the browser returns to the redirect address of the client. "Allow" creates the AI or uses the selected one, and returns the authorization result. "Deny" returns `access_denied` with the next step in words for the AI.
 
@@ -334,7 +336,7 @@ Failure paths:
 - When the AI gets a different owner while the page is open, "Allow" changes nothing. The page says who can allow a client.
 - An invalid request with no safe redirect shows an error page and the next step.
 - When the plan limit is full, the page says so and opens "Change details", where the person can select an existing AI.
-- When Nech cannot read the earlier approvals, the page says so. "Allow" then adds a new AI.
+- When Nech cannot read the earlier approvals, the page says so. It still asks the question when it knows an AI of that app. Without such an AI, "Allow" adds a new one.
 - An empty name or no right shows the missing choice and opens "Change details".
 - An expired or missing cookie asks the person to start the sign-in again from the AI.
 - A different request from another tab gives a `409` message that asks for a page refresh.

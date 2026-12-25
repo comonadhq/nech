@@ -12,6 +12,13 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 141,
       },
       {
+        id: "which-one-of-two-equal-ais",
+        label: "Better",
+        title: "Tell two AIs of one app apart",
+        text: 'When an app that you know asks to join from a new place, Nech asks "Is this the same one?". For a second one, say what it is for, and its name shows it, such as "Meta Muse for work".',
+        pullRequest: 155,
+      },
+      {
         id: "steps-for-the-ai-app-that-you-have",
         label: "New",
         title: "See the steps for the AI app that you have",
@@ -38,6 +45,13 @@ const DAYS: readonly ChangeDay[] = [
           "An AI app that keeps an older list of tools goes on to work when an answer gets a new detail.",
         ],
         pullRequest: 138,
+      },
+      {
+        id: "a-page-is-drawn-once",
+        label: "Better",
+        title: "Chats and long lists open in one step",
+        text: "The app built each chat and each long list two times when you opened the page. Now it builds them one time, on the desktop and on a phone.",
+        pullRequest: 156,
       },
       {
         id: "a-link-to-a-route-opens-it",

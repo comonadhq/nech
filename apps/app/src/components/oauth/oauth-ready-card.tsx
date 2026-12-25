@@ -13,13 +13,6 @@ import {
   Collapsible,
   CollapsiblePanel,
   CollapsibleTrigger,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectLabel,
-  SelectList,
-  SelectTrigger,
-  SelectValue,
 } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
 import { ChevronDown, ShieldCheck, ShieldX } from "lucide-react";
@@ -27,9 +20,9 @@ import * as React from "react";
 import { inferOAuthProviderSlug } from "../../lib/agent-onboarding-model";
 import type { ParticipantScopeDto } from "../../lib/connections-model";
 import {
+  appName,
   listExistingAis,
   suggestAiName,
-  summarizeOAuthRights,
   type OAuthWorkspaceOption,
 } from "../../lib/oauth-consent-model";
 import { useOptionalQueryClient } from "../providers";
@@ -46,11 +39,17 @@ import {
   OAuthDestinationFact,
   OAuthFact,
   OAuthFactList,
+  OAuthRightsFact,
 } from "./oauth-facts";
 import { OAuthIdentityChoice } from "./oauth-identity-choice";
 import { OAuthNoWorkspaceCard } from "./oauth-no-workspace-card";
+import {
+  OAuthSameAppChoice,
+  type SameAppAnswer,
+} from "./oauth-same-app-choice";
 import { OAuthScopesFieldset } from "./oauth-scopes-fieldset";
 import { OAuthTargetSelector } from "./oauth-target-selector";
+import { OAuthWorkspaceSelect } from "./oauth-workspace-select";
 
 type ReadyState = Extract<OAuthConsentState, { readonly kind: "ready" }>;
 
@@ -78,6 +77,8 @@ export function OAuthReadyCard({
   const [workspace, setWorkspace] = React.useState(state.workspaces[0] ?? null);
   const [target, setTarget] = React.useState(() => preselectAi(workspace));
   const [editedName, setEditedName] = React.useState<string | null>(null);
+  const [answeredSameApp, setAnsweredSameApp] = React.useState(false);
+  const [purpose, setPurpose] = React.useState("");
   const [participantKind, setParticipantKind] = React.useState<
     "agent" | "service"
   >("agent");
@@ -94,10 +95,19 @@ export function OAuthReadyCard({
   const existingAis = workspace === null ? [] : listExistingAis(workspace);
   const offered =
     existingAis.find((ai) => ai.connectionId === target.connectionId) ?? null;
-  const displayName = editedName ?? suggestAiName(summary, existingAis);
+  const sameApp = workspace?.sameApp ?? [];
+  const mustAnswer = sameApp.length > 0 && !answeredSameApp;
+  const sameAppAnswer: SameAppAnswer = mustAnswer
+    ? { kind: "open" }
+    : target.mode === "existing" && offered !== null
+      ? { kind: "existing", ai: offered }
+      : { kind: "second" };
+  const displayName =
+    editedName ?? suggestAiName(summary, workspace?.takenNames ?? [], purpose);
   const canCreateService =
     workspace?.role === "owner" || workspace?.role === "admin";
   const kind = canCreateService ? participantKind : "agent";
+  const newAi = { name: displayName, provider, kind } as const;
 
   const decisionMutation = useMutation(
     {
@@ -140,7 +150,24 @@ export function OAuthReadyCard({
       state.workspaces.find((item) => item.workspaceId === workspaceId) ?? null;
     setWorkspace(next);
     setTarget(preselectAi(next));
+    setAnsweredSameApp(false);
+    setPurpose("");
     setFailure(null);
+  }
+
+  function selectConnection(connectionId: string | null): void {
+    setAnsweredSameApp(true);
+    setFailure(null);
+    setTarget((current) =>
+      connectionId === null
+        ? { ...current, mode: "create" }
+        : { mode: "existing", connectionId },
+    );
+  }
+
+  function changePurpose(next: string): void {
+    setPurpose(next);
+    setEditedName(null);
   }
 
   function toggleScope(scope: ParticipantScopeDto, checked: boolean): void {
@@ -153,6 +180,13 @@ export function OAuthReadyCard({
 
   function handleSubmit(decision: "approve" | "deny"): void {
     if (submitting) return;
+    if (decision === "approve" && mustAnswer) {
+      setFailure({
+        title: "One choice is missing",
+        nextStep: `Say if this is the ${appName(summary)} that you already have.`,
+      });
+      return;
+    }
     const sourceDraft =
       state.source === "inline"
         ? ({ source: "inline", rawParams: state.rawParams } as const)
@@ -214,35 +248,12 @@ export function OAuthReadyCard({
       </CardHeader>
       <CardContent className="space-y-4">
         {state.workspaces.length > 1 ? (
-          <Select
-            value={workspace.workspaceId}
-            onValueChange={(value) => {
-              if (typeof value === "string") handleWorkspaceChange(value);
-            }}
-          >
-            <SelectLabel className="mb-1.5 block text-sm font-medium text-ink">
-              Workspace
-            </SelectLabel>
-            <SelectTrigger disabled={submitting}>
-              <SelectValue placeholder="Select a Workspace" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectList>
-                {state.workspaces.map((item) => {
-                  const label = `${item.workspaceName} (/${item.workspaceSlug} · ${item.role})`;
-                  return (
-                    <SelectItem
-                      key={item.workspaceId}
-                      value={item.workspaceId}
-                      label={label}
-                    >
-                      {label}
-                    </SelectItem>
-                  );
-                })}
-              </SelectList>
-            </SelectContent>
-          </Select>
+          <OAuthWorkspaceSelect
+            workspaces={state.workspaces}
+            selectedId={workspace.workspaceId}
+            submitting={submitting}
+            onSelect={handleWorkspaceChange}
+          />
         ) : null}
 
         <OAuthFactList>
@@ -252,38 +263,47 @@ export function OAuthReadyCard({
           ) : null}
           <OAuthDestinationFact redirectUri={summary.redirectUri} />
           <OAuthFact label="AI in Nech">
-            <OAuthIdentityChoice
-              offered={offered}
-              newAi={{ name: displayName, provider, kind }}
-              mode={target.mode}
-              onModeChange={(mode) =>
-                setTarget((current) => ({ ...current, mode }))
-              }
-              workspaceSlug={workspace.workspaceSlug}
-              submitting={submitting}
-            />
+            {sameApp.length > 0 ? (
+              <OAuthSameAppChoice
+                app={appName(summary)}
+                ais={sameApp}
+                answer={sameAppAnswer}
+                onAnswer={selectConnection}
+                newAi={newAi}
+                purpose={purpose}
+                onPurposeChange={changePurpose}
+                workspaceSlug={workspace.workspaceSlug}
+                submitting={submitting}
+              />
+            ) : (
+              <OAuthIdentityChoice
+                offered={offered}
+                newAi={newAi}
+                purpose={purpose}
+                onPurposeChange={changePurpose}
+                mode={target.mode}
+                onModeChange={(mode) =>
+                  setTarget((current) => ({ ...current, mode }))
+                }
+                workspaceSlug={workspace.workspaceSlug}
+                submitting={submitting}
+              />
+            )}
           </OAuthFact>
-          <OAuthFact label="Rights">
-            <span data-testid="oauth-rights" className="font-normal">
-              {summarizeOAuthRights(selectedScopes)}
-            </span>
-            {summary.scopes.includes("invitations:write") &&
-            !selectedScopes.includes("invitations:write") ? (
-              <span className="block text-xs font-normal text-warning">
-                The client also asks to create Share Links for people outside.
-                That right is off.
-              </span>
-            ) : null}
-          </OAuthFact>
+          <OAuthRightsFact
+            requested={summary.scopes}
+            selected={selectedScopes}
+          />
         </OAuthFactList>
 
         {workspace.earlier.kind === "unknown" ? (
           <Alert tone="info">
             <AlertDescription>
-              Nech cannot look for an AI that you connected before.
-              {target.mode === "create"
-                ? " If you press Allow now, Nech adds a new AI."
-                : ""}
+              {sameApp.length > 0
+                ? "Nech cannot show when you allowed these AIs."
+                : target.mode === "create"
+                  ? "Nech cannot look for an AI that you connected before. If you press Allow now, Nech adds a new AI."
+                  : "Nech cannot look for an AI that you connected before."}
             </AlertDescription>
           </Alert>
         ) : null}
@@ -307,13 +327,7 @@ export function OAuthReadyCard({
               selectedConnectionId={
                 target.mode === "existing" ? target.connectionId : null
               }
-              onSelectConnection={(connectionId) =>
-                setTarget((current) =>
-                  connectionId === null
-                    ? { ...current, mode: "create" }
-                    : { mode: "existing", connectionId },
-                )
-              }
+              onSelectConnection={selectConnection}
               displayName={displayName}
               onDisplayNameChange={setEditedName}
               participantKind={kind}
