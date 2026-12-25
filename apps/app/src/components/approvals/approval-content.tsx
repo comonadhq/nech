@@ -38,6 +38,17 @@ import { ApprovalTextView } from "./approval-text-view";
 const BUTTON_CLASS =
   "h-auto min-h-10 whitespace-normal [overflow-wrap:anywhere]";
 
+function maySendAgain(
+  { approvalId }: ApprovalCardState,
+  text: ApprovalText,
+  guard: DecisionGuard,
+  { unresolved }: DecisionDraft,
+): boolean {
+  return unresolved?.decision === "approve"
+    ? mayApprove(guard, approvalId, text) && !text.isRemoved
+    : mayDecide(guard, approvalId);
+}
+
 function describeReadiness(
   card: ApprovalCardState,
   text: ApprovalText,
@@ -46,7 +57,13 @@ function describeReadiness(
 ): string {
   if (draft.sending !== null || draft.isCancelling)
     return "Your decision is on its way.";
-  if (draft.unresolved !== null) return "Send again, or check the state first.";
+  if (draft.unresolved !== null)
+    return maySendAgain(card, text, guard, draft) ||
+      !mayDecide(guard, card.approvalId)
+      ? "Send again, or check the state first."
+      : text.isRemoved
+        ? "Check the state first."
+        : "Show all of the text first. Then send again.";
   if (draft.notice?.kind === "refused") return "Not done. The reason is below.";
   if (!mayDecide(guard, card.approvalId))
     return "The buttons work in a moment.";
@@ -333,7 +350,7 @@ export function ApprovalContent({
           isUnknown={unresolved !== null}
           refusal={notice?.kind === "refused" ? notice.text : null}
           otherNews={notice?.text ?? null}
-          canSend={isReady && !isBusy}
+          canSend={maySendAgain(card, text, guard, draft) && !isBusy}
           onSendAgain={(event) => {
             if (press.isMeant(event)) sendAgain();
           }}

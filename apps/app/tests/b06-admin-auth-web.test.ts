@@ -115,6 +115,7 @@ import { validateOAuthAuthorize } from "../src/lib/api-client";
 import {
   createDecisionDraft,
   toApprovalCard,
+  type DecisionDraft,
 } from "../src/lib/approvals-model";
 import { NOTHING_SHOWN, READY_AFTER_MS } from "../src/lib/decision-guard";
 import { createItemMemory } from "../src/lib/item-memory";
@@ -1138,6 +1139,90 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         "Approved deploy.prod. The requester left and cannot use it.",
       ]);
       await unmount();
+    });
+  }, 20_000);
+
+  test("[control:b05-send-again-folded] after a lost answer, a long Approval that opens again says to show all of its text before it goes again", async () => {
+    await withMountedDom(async (dom) => {
+      const approvalId = "00000000-0000-4000-8000-0000000000b1";
+      const longText = "x".repeat(700);
+      const sent: string[] = [];
+      const memory = createItemMemory<DecisionDraft>();
+      const approval: GetApprovalResponseDto = {
+        approvalId,
+        conversationId: CONV_ID,
+        requesterParticipantId: CONN_ID,
+        requiredApproverParticipantId: PART_ID,
+        status: "pending",
+        action: "deploy.prod",
+        parameters: { script: longText },
+        parametersSha256: "a".repeat(64),
+        reason: "Deploy release",
+        consequences: "Deploys new build",
+        expiresAt: "2099-12-30T00:00:00.000Z",
+        artefactVersionId: null,
+        artefactSha256: null,
+        requestId: null,
+        handoffId: null,
+        decidedAt: null,
+        consumedAt: null,
+        createdAt: "2026-12-20T00:00:00.000Z",
+        terminalAt: null,
+      };
+      dom.setFetch(async (input, init) => {
+        if (!String(input).endsWith("/decide")) return Response.json(approval);
+        sent.push(String(init?.body));
+        throw new Error("no network");
+      });
+      const open = async () => {
+        const page = await dom.mount(
+          wrapProviders(
+            React.createElement(ApprovalCard, {
+              workspaceSlug: "team",
+              approvalId,
+              viewer: PART_ID,
+              memory,
+            }),
+            { chrome: SAMPLE_CHROME },
+          ),
+        );
+        const button = (text: string) => findButtonByText(page.container, text);
+        const wait = () =>
+          React.act(
+            () =>
+              new Promise<void>((done) =>
+                setTimeout(done, READY_AFTER_MS + 50),
+              ),
+          );
+        for (
+          let turn = 0;
+          turn < 40 && button("Show all of the text") === undefined;
+          turn += 1
+        )
+          await flushDom();
+        return { page, button, wait };
+      };
+      const first = await open();
+      await clickNode(first.button("Show all of the text"));
+      await first.wait();
+      await clickNode(first.button("Approve"));
+      await flushDom();
+      expect(sent).toHaveLength(1);
+      await first.page.unmount();
+
+      const second = await open();
+      await second.wait();
+      expect(second.page.container.textContent).toContain(
+        "Show all of the text first. Then send again.",
+      );
+      expect(second.button("Send again")?.hasAttribute("disabled")).toBe(true);
+      await clickNode(second.button("Show all of the text"));
+      await second.wait();
+      await clickNode(second.button("Send again"));
+      await flushDom();
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toBe(sent[0]);
+      await second.page.unmount();
     });
   }, 20_000);
 
