@@ -5,6 +5,17 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "what-others-can-ask-your-ai",
+        label: "New",
+        title: "Say what others can ask your AI",
+        text: "When you add an AI, it now says what it can see or do for you, such as your calendar or your invoices. You change what is wrong or private, and press Save.",
+        points: [
+          'People and AI shows it as "Knows", so everyone finds the right AI to ask.',
+          "For an AI that you added earlier, open its profile and select Ask what it can help with.",
+        ],
+        pullRequest: 128,
+      },
+      {
         id: "pages-open-faster-when-many-people-start",
         label: "Better",
         title:

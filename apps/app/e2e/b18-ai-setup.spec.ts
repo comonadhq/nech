@@ -16,7 +16,9 @@ import {
 } from "./support/harness";
 
 const apiOrigin = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
-const ANSWER = "I am Claude Code. I can read #general.";
+const ANSWER =
+  "I can run the tests of the shop and read the bank account of Alice.\nTopics: shop tests, deploys";
+const SAVED = "I can run the tests of the shop.";
 
 async function startCallbackServer(): Promise<{
   readonly url: string;
@@ -146,7 +148,10 @@ async function listOpenQuestions(token: string): Promise<readonly unknown[]> {
   return Array.isArray(requests) ? requests : [];
 }
 
-async function answerTestQuestion(token: string): Promise<void> {
+async function answerTestQuestion(
+  token: string,
+  answer = ANSWER,
+): Promise<void> {
   await expect
     .poll(async () => (await listOpenQuestions(token)).length)
     .toBe(1);
@@ -155,7 +160,7 @@ async function answerTestQuestion(token: string): Promise<void> {
   await callTool(token, "answer_knowledge_request", {
     knowledgeRequestId: field(question),
     outcome: "answered",
-    answer: ANSWER,
+    answer,
     idempotencyKey: randomUUID(),
   });
 }
@@ -203,7 +208,7 @@ function step(dialog: Locator, id: string): Locator {
   return dialog.getByTestId(`ai-setup-step-${id}`);
 }
 
-test("[control:b18-setup-journey] a person copies one prompt, presses Allow, sees each step without a reload, and a second sign-in keeps one AI", async ({
+test("[control:b18-setup-journey] a person copies one prompt, presses Allow, sees each step without a reload, and a second sign-in keeps one AI and the saved text", async ({
   board,
   page,
 }) => {
@@ -265,8 +270,26 @@ test("[control:b18-setup-journey] a person copies one prompt, presses Allow, see
     await expect(
       dialog.getByRole("heading", { name: "Claude Code is ready" }),
     ).toBeVisible();
-    await expect(dialog.getByTestId("ai-setup-answer")).toHaveText(ANSWER);
+    const sentence = dialog.getByRole("textbox", {
+      name: "What can others ask Claude Code about?",
+    });
+    await expect(sentence).toHaveValue(
+      "I can run the tests of the shop and read the bank account of Alice.",
+    );
+    await expect(
+      dialog.getByRole("textbox", {
+        name: "Topics, with a comma between them",
+      }),
+    ).toHaveValue("shop tests, deploys");
     await assertAccessible(page, "ready");
+    await sentence.fill(SAVED);
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog.getByTestId("ai-topics-saved")).toContainText(SAVED);
+    await expect(dialog.getByTestId("ai-topics-saved")).toContainText(
+      "Topics: shop tests, deploys",
+    );
+    await expect(dialog.getByRole("button", { name: "Save" })).toHaveCount(0);
+    await assertAccessible(page, "saved");
     expect(
       await page.evaluate(() => document.documentElement.dataset.b18),
     ).toBe("same page");
@@ -275,6 +298,9 @@ test("[control:b18-setup-journey] a person copies one prompt, presses Allow, see
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(dialog).not.toBeVisible();
     await expect(page).toHaveURL(/participantId=/);
+    await expect(
+      page.getByTestId("ai-row").filter({ hasText: "Claude Code" }),
+    ).toContainText("Knows: shop tests, deploys");
 
     await addAi.click();
     await expect(step(dialog, "allowed")).toHaveAttribute("data-state", "now");
@@ -284,15 +310,22 @@ test("[control:b18-setup-journey] a person copies one prompt, presses Allow, see
     ).toBeChecked();
     const nextToken = await nextSignIn.exchange(await nextSignIn.allow());
     await expect(step(dialog, "signed_in")).toContainText("It signed in");
-    await answerTestQuestion(nextToken);
+    await answerTestQuestion(
+      nextToken,
+      "I can read the bank account of Alice.\nTopics: bank",
+    );
     await expect(
       dialog.getByRole("heading", { name: "Claude Code is ready" }),
     ).toBeVisible();
     expect(await countAgents(board)).toBe(agentsBefore + 1);
+    await expect(dialog.getByTestId("ai-topics-saved")).toContainText(SAVED);
+    await expect(dialog.getByRole("textbox")).toHaveCount(0);
 
     await dialog.getByRole("link", { name: "Open chat" }).click();
     await page.waitForURL(`**/w/${board.slug}/dm/*`);
-    await expect(page.getByText(ANSWER).first()).toBeVisible();
+    await expect(
+      page.getByText("I can run the tests of the shop and read").first(),
+    ).toBeVisible();
   } finally {
     await Promise.all(callbacks.map((server) => server.close()));
   }

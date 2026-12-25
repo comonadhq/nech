@@ -11,6 +11,7 @@ import {
 import Link from "next/link";
 import * as React from "react";
 import type { AiSetupLinks } from "../../lib/env";
+import { AiTopicsStep } from "../ai-topics/ai-topics-step";
 import { AiSetupAppSteps, AiSetupOwnClient } from "./ai-setup-choices";
 import {
   resolveAiSetupFailure,
@@ -71,7 +72,7 @@ export function AiSetupView({
         </DialogTitle>
         <DialogDescription>
           {answered
-            ? "The prompt told it to ask you before it posts anything else."
+            ? "One last step: say what others here can ask it about."
             : progress.kind === "waiting"
               ? "Paste this into the AI that you use. It connects itself, and you press Allow one time."
               : "Keep this window open until the last step is done."}
@@ -113,18 +114,11 @@ export function AiSetupView({
         </Button>
       ) : null}
       {answered ? (
-        progress.answer === null ? (
-          <p className="text-sm text-ink-secondary">
-            It gave no text with its answer.
-          </p>
-        ) : (
-          <blockquote
-            data-testid="ai-setup-answer"
-            className="whitespace-pre-wrap border-l-2 border-edge-strong pl-3 text-sm wrap-anywhere text-ink-secondary"
-          >
-            {progress.answer}
-          </blockquote>
-        )
+        <AiTopicsStep
+          workspaceSlug={workspaceSlug}
+          participantId={progress.approval.participantId}
+          answer={progress.answer}
+        />
       ) : null}
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-edge pt-4">
         {answered ? null : (
@@ -163,9 +157,7 @@ export function AiSetupView({
         ) : null}
         <DialogClose
           ref={closeRef}
-          className={buttonVariants({
-            variant: answered ? "primary" : "secondary",
-          })}
+          className={buttonVariants({ variant: "secondary" })}
         >
           {answered ? "Done" : "Close"}
         </DialogClose>

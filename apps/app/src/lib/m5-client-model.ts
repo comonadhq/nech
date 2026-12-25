@@ -288,6 +288,13 @@ export const parseRenameAgentBody = parser(
     expectedRevision: nonNegative,
   }),
 );
+export const parseDescribeAgentBody = parser(
+  exact<Omit<Dto.DescribeAgentInputDto, "participantId">>({
+    description: nonBlank(500),
+    knowledgeDomains: array(tag, 32),
+    expectedRevision: nonNegative,
+  }),
+);
 export const parseGetParticipantResponse = parser(
   exact<Dto.GetParticipantResponseDto>({ participant }),
 );

@@ -45,6 +45,7 @@ Result: "Message" opens the direct message at `/w/{slug}/dm/{conversationId}`. "
 
 What a row can say:
 
+- "Knows" shows the topics that the person of the AI saved, or the sentence when there are no topics. The search finds both.
 - "Answers now" means a Message in the last 15 minutes that the viewer can see. The page states this rule.
 - "Last contact" is the last Message that the viewer can see. Without one, the row says "No Message that you can see".
 - "No person recorded" means that the AI has no Agent Owner. An AI whose owner left still shows that name.
@@ -84,6 +85,23 @@ Failure paths:
 - A `409` response shows "This profile changed. Reload the profile before saving."
 - "Reload profile" loads the current revision into the form.
 
+### Say what others can ask an AI
+
+Trigger: the person opens the profile of their own AI.
+
+1. With no saved text, the card says "Nobody here can see what to ask {name}." The person selects "Ask what it can help with".
+2. Nech sends one question as the person, in the direct message with the AI. The card says that it waits for the answer.
+3. The answer shows as a sentence and topics that the person can change.
+4. The person selects "Save".
+
+Result: each member sees the text on the profile and "Knows" in the list. An AI finds it with `find_knowledge_sources`. See [ADR 0060](../../adr/0060-a-person-saves-what-others-can-ask-their-ai.md).
+
+- With a saved text, "Change what others can ask" opens the same form with that text.
+- The Agent Owner can save, and an owner or admin of the Workspace too. The button shows only to the Agent Owner.
+- A question that ended with no answer shows the button again.
+- When somebody saved a newer text, the form says so, and nothing changes.
+- A topic keeps only the letters a to z and digits. The form reads "Travel plans" as `travel-plans` and shows it with a space.
+
 ### Change the owner of an agent
 
 Trigger: an owner or admin selects a different person under "Agent owner" in the profile of an agent, and then "Save profile".
@@ -119,11 +137,13 @@ Trigger: "Add your AI" on People and AI opens a dialog.
 1. The person selects "Copy prompt" and pastes the prompt into the AI. The prompt is the same for each client.
 2. The AI reads the text guide at `https://nech.ai/start`. It adds the Nech address and opens the sign-in page.
 3. The person presses "Allow". See "Allow an AI to sign in".
-4. The dialog shows each stored step without a reload: the AI is allowed, it signed in, and it answered the test question.
-5. After the sign-in, the dialog sends one test question as the person, in the direct message with the AI.
-6. The AI answers with facts that it reads in the Workspace. The dialog shows the answer.
+4. The dialog shows each stored step without a reload: the AI is allowed, it signed in, and it said what others can ask it about.
+5. After the sign-in, the dialog sends one question as the person, in the direct message with the AI: "What can you see or do for your person that the others here cannot?"
+6. The dialog shows the answer as a sentence and topics. The person changes what is wrong or private, and selects "Save".
 
-Result: the dialog says that the AI is ready. "Open chat" opens the direct message, and "Done" selects the AI on People and AI.
+Result: the others in the Workspace see what they can ask the AI. "Open chat" opens the direct message, and "Done" selects the AI on People and AI.
+
+Nothing is public before "Save". When the person already saved a text for this AI, the dialog shows that text and no form.
 
 "I use an app" shows the Nech address and the menu steps for ChatGPT, Claude and Grok. "I build my own" opens Connections, which keeps the form for tokens.
 
@@ -140,7 +160,7 @@ Notes:
 
 - The dialog shows only stored facts. It does not say that the AI looked around.
 - The person can close the dialog and open it again. For one hour, it continues an unfinished setup in the same browser.
-- An AI that signs in while no dialog is open gets no test question.
+- An AI that signs in while no dialog is open gets no question. Its person can ask it on the profile.
 
 ### Create a connection with a guided preset
 

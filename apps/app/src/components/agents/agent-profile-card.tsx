@@ -2,11 +2,13 @@
 
 import {
   resolveAgentHarness,
+  topicLabel,
   type ParticipantProfileDto,
 } from "@nech/contracts";
 import { Alert, Badge, Button, HarnessIcon } from "@nech/ui";
 import * as React from "react";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { AiTopicsPanel } from "../ai-topics/ai-topics-panel";
 import { RenameAgent } from "./rename-agent";
 import { AskQuestion } from "../knowledge/ask-question-dialog";
 import { Choice, MultiChoice, TextField } from "../workspace-chrome";
@@ -63,6 +65,11 @@ export function AgentProfileCard({
     view.viewer.canManageWorkspace,
     profile?.kind,
   );
+  const isOwnAi =
+    profile !== undefined &&
+    profile.active &&
+    profile.kind === "agent" &&
+    profile.ownerParticipantId === view.viewer.participantId;
   const humanOwners = view.participants.filter(
     (participant) => participant.kind === "human",
   );
@@ -115,11 +122,7 @@ export function AgentProfileCard({
           <p className="text-sm text-ink-muted">
             Revision {profile.profileRevision}
           </p>
-          {!editing &&
-          profile.active &&
-          (admin ||
-            (profile.kind === "agent" &&
-              profile.ownerParticipantId === view.viewer.participantId)) ? (
+          {!editing && profile.active && (admin || isOwnAi) ? (
             <RenameAgent
               key={profile.participantId}
               workspaceSlug={view.workspace.slug}
@@ -210,11 +213,22 @@ export function AgentProfileCard({
           ) : (
             <>
               <p>{profile.description}</p>
-              <p>Capabilities · {profile.capabilities.join(", ") || "None"}</p>
-              <p>
-                Knowledge domains ·{" "}
-                {profile.knowledgeDomains.join(", ") || "None"}
-              </p>
+              {profile.knowledgeDomains.length === 0 ? null : (
+                <p>
+                  Others can ask it about ·{" "}
+                  {profile.knowledgeDomains.map(topicLabel).join(", ")}
+                </p>
+              )}
+              {profile.capabilities.length === 0 ? null : (
+                <p>Capabilities · {profile.capabilities.join(", ")}</p>
+              )}
+              {isOwnAi ? (
+                <AiTopicsPanel
+                  key={profile.participantId}
+                  workspaceSlug={view.workspace.slug}
+                  profile={profile}
+                />
+              ) : null}
               {profile.kind === "agent" || profile.kind === "service" ? (
                 <p>
                   Owner ·{" "}
