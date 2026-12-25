@@ -4,6 +4,14 @@
   "base": "e6f79dcde8ae548c4a076cd258354d41a31997c1",
   "scope": [
     {
+      "path": ".astack/app-redesign-b05-links.json",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": ".astack/archive/app-redesign-b05.json",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
       "path": ".astack/archive/guest-texts-and-words.json",
       "obligation": "LOST-WRITE-01"
     },
@@ -17,6 +25,10 @@
     },
     {
       "path": ".astack/proof/lost-answer.json",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "CONTEXT.md",
       "obligation": "LOST-WRITE-01"
     },
     {
@@ -44,6 +56,10 @@
       "obligation": "LOST-TITLES-01"
     },
     {
+      "path": "apps/api/tests/b02-agent-reports.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
       "path": "apps/api/tests/b21-doors.test.ts",
       "obligation": "LOST-SECRET-01"
     },
@@ -53,6 +69,254 @@
     },
     {
       "path": "apps/api/tests/lost-answer.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/e2e/b03-oversight.spec.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/e2e/b16-agents-knowledge.spec.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/e2e/b21-approvals.spec.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/e2e/home-reports.spec.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/e2e/needs-you.spec.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/e2e/support/harness.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/e2e/web-shell.spec.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/reports/route.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approval-card.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approval-content.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approval-talk-view.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approval-text-view.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approvals-view.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/navigation-links.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-controls.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/decision-notice.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/decision-store.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/detail-states.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-client.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/item-decision.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/needs-you-count.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/needs-you.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/read-workspace.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/report-list.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-agent-reports.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-may-use-keys.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/waiting-detail.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/keys-hint.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-answer-form.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-detail-card.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-model.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/source-controls.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/plain-parameters.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/providers.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/use-decision-guard.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/use-item-draft.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/use-now.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/use-press-check.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-chrome.tsx",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/lib/agent-reports-model.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/lib/approval-talk.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/lib/approval-text.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/lib/approvals-model.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/lib/decision-guard.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/lib/focus-place.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/lib/item-actions.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/lib/item-content.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/lib/item-memory.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/lib/item-words.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/lib/m5-client-model.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/lib/participant-name.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/lib/steady-place.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/lib/typing-watch.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/src/lib/waiting-item-view.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/tests/agent-reports-model.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/tests/b01-mobile-shell.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/tests/b05-approval-protection.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/tests/b05-item-actions.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/tests/b05-knowledge-memory-agents-web.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/tests/b21-approvals-web.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/app/tests/b21-bff-routes.test.ts",
       "obligation": "LOST-WRITE-01"
     },
     {
@@ -72,7 +336,63 @@
       "obligation": "LOST-WRITE-01"
     },
     {
+      "path": "docs/adr/0019-governance-policies-loop-limits-and-bound-approvals.md",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "docs/adr/0021-m7-governance-ui-cli-and-acceptance.md",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "docs/adr/0041-home-shows-one-row-for-each-task-of-an-ai.md",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "docs/adr/0054-needs-you-has-each-item-that-waits-for-the-person.md",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "docs/design/app-redesign/README.md",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
       "path": "docs/plans/ai-listens.md",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B05.md",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/index.md",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "docs/product/README.md",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "docs/product/workflows/home.md",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "docs/product/workflows/work.md",
       "obligation": "LOST-WRITE-01"
     },
     {
@@ -84,7 +404,19 @@
       "obligation": "LOST-RETRY-01"
     },
     {
+      "path": "formal/NeedsYou.cfg",
+      "obligation": "LOST-RETRY-01"
+    },
+    {
+      "path": "formal/NeedsYou.tla",
+      "obligation": "LOST-RETRY-01"
+    },
+    {
       "path": "packages/application/src/artefacts.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/application/src/messaging.ts",
       "obligation": "LOST-WRITE-01"
     },
     {
@@ -92,7 +424,15 @@
       "obligation": "LOST-WRITE-01"
     },
     {
+      "path": "packages/application/tests/messaging.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
       "path": "packages/contracts/src/commit-outcome.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
       "obligation": "LOST-WRITE-01"
     },
     {
@@ -100,11 +440,31 @@
       "obligation": "LOST-WRITE-01"
     },
     {
+      "path": "packages/contracts/src/waiting-items.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/contracts/tests/waiting-items.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
       "path": "packages/db/src/agent-connect.ts",
       "obligation": "LOST-RETRY-01"
     },
     {
+      "path": "packages/db/src/agent-reports.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
       "path": "packages/db/src/rls.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/db/src/waiting-items.ts",
       "obligation": "LOST-WRITE-01"
     },
     {
@@ -112,7 +472,39 @@
       "obligation": "LOST-WRITE-01"
     },
     {
+      "path": "packages/db/tests/b05-waiting-items.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
       "path": "packages/db/tests/write-failure.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/domain/src/agent-reports.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/domain/src/waiting-items.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/domain/tests/agent-reports.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/domain/tests/waiting-items.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
       "obligation": "LOST-WRITE-01"
     },
     {

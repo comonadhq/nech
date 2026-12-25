@@ -37,6 +37,7 @@ import {
 } from "../lib/workspace-shell-model";
 import { WorkspaceChromeShell } from "./chrome/mobile-shell-bar";
 import { fetchOversightSidebarData } from "./chrome/workspace-data-hooks";
+import { NeedsYouProvider } from "./home/needs-you";
 import { useClearUnsent, WorkspaceIdentityProvider } from "./providers";
 
 export {
@@ -305,6 +306,9 @@ function LiveWorkspace({
           void queryClient.cancelQueries({
             queryKey: ["oversight", workspaceId],
           });
+          void queryClient.cancelQueries({
+            queryKey: ["agent-reports", workspaceId],
+          });
         }
       },
       onUnauthorized: () => {
@@ -362,17 +366,19 @@ function LiveWorkspace({
           listeners,
         }}
       >
-        <WorkspaceChromeShell
-          workspaceSlug={workspaceSlug}
-          view={view}
-          hasOwnedAgents={hasOwnedAgents}
-          agentDms={agentDms}
-          realtimeStatus={realtimeStatus}
-          signingOut={signingOut}
-          onSignOut={handleSignOut}
-        >
-          {children}
-        </WorkspaceChromeShell>
+        <NeedsYouProvider workspaceSlug={workspaceSlug}>
+          <WorkspaceChromeShell
+            workspaceSlug={workspaceSlug}
+            view={view}
+            hasOwnedAgents={hasOwnedAgents}
+            agentDms={agentDms}
+            realtimeStatus={realtimeStatus}
+            signingOut={signingOut}
+            onSignOut={handleSignOut}
+          >
+            {children}
+          </WorkspaceChromeShell>
+        </NeedsYouProvider>
       </WorkspaceChromeProvider>
     </WorkspaceIdentityProvider>
   );

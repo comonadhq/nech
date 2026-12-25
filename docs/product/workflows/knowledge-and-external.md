@@ -40,7 +40,7 @@ Failure paths:
 
 ### Answer a Knowledge Request
 
-Trigger: the recipient opens an open request from the Knowledge page, the Knowledge tab, or a knowledge card in a message.
+Trigger: the recipient opens an open request from [Home](./home.md), the Knowledge page, the Knowledge tab, or a knowledge card in a message.
 
 1. The recipient selects an outcome.
 2. For `answered` or `partial`, the recipient enters an answer. A note, an "as of" time, uncertainties and sources are optional.
@@ -295,20 +295,20 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Outcome field                              | Selects `answered`, `partial`, `unknown`, `restricted` or `declined` | Recipient           | None                                             |
 | Answer field                               | Holds the answer. Necessary for `answered` and `partial`             | Recipient           | None                                             |
 | Note field                                 | Holds an optional note                                               | Recipient           | None                                             |
-| As of field                                | Holds a UTC ISO timestamp as text                                    | Recipient           | None                                             |
+| True on this date                          | Holds the date on which the answer is true                           | Recipient           | None                                             |
 | Uncertainties field                        | Holds one uncertainty on each line                                   | Recipient           | None                                             |
 | Send answer                                | Sends the answer                                                     | Recipient           | `POST {ws}/knowledge/{id}` with `action: answer` |
 | Cancel                                     | Cancels the request after confirmation                               | Requester           | `POST {ws}/knowledge/{id}` with `action: cancel` |
 
 ### Source editor
 
-| Function                | What it does                                                                           | Who    | Route or endpoint |
-| ----------------------- | -------------------------------------------------------------------------------------- | ------ | ----------------- |
-| Source type             | Selects `url`, `message` or `artefact_version`. Memory also offers `knowledge_request` | Author | None              |
-| Source URL or Source ID | Accepts an `https://` URL or a UUID                                                    | Author | None              |
-| Add source              | Adds the source. The limit is 20                                                       | Author | None              |
-| Remove source           | Removes one source                                                                     | Author | None              |
-| Move up                 | Moves a source up one position                                                         | Author | None              |
+| Function                | What it does                                                                      | Who    | Route or endpoint |
+| ----------------------- | --------------------------------------------------------------------------------- | ------ | ----------------- |
+| Source type             | Selects "Web address", "Message" or "File version". Memory also offers "Question" | Author | None              |
+| Source URL or Source ID | Accepts an `https://` URL or a UUID                                               | Author | None              |
+| Add source              | Adds the source. The limit is 20                                                  | Author | None              |
+| Remove source           | Removes one source                                                                | Author | None              |
+| Move up                 | Moves a source up one position                                                    | Author | None              |
 
 ### Ask question dialog
 

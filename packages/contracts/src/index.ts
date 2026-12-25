@@ -229,6 +229,7 @@ export {
   type ListMessageRevisionsInputDto,
   type ListMessageRevisionsResponseDto,
   type AgentReportDto,
+  type WaitingItemDto,
   type ListAgentReportsInputDto,
   type ListAgentReportsResponseDto,
   type ListMessagesInputDto,
@@ -503,3 +504,4 @@ export {
   COMMIT_OUTCOME_UNKNOWN,
   isCommitOutcomeUnknown,
 } from "./commit-outcome";
+export * from "./waiting-items";

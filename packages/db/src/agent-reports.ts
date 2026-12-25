@@ -101,9 +101,9 @@ function toPgBigintArrayLiteral(values: readonly bigint[]): string {
   return `{${values.join(",")}}`;
 }
 
-type StorageResult<T> = Result<T, StorageFailure>;
+export type StorageResult<T> = Result<T, StorageFailure>;
 
-function corrupt(what: string): { ok: false; error: StorageFailure } {
+export function corrupt(what: string): { ok: false; error: StorageFailure } {
   return {
     ok: false,
     error: { _tag: "StorageUnavailable", reason: `corrupt ${what} row` },
@@ -537,10 +537,33 @@ async function loadMessagesThatMentionViewerInTx(
   return new Set(rows.map(({ messageId }) => messageId));
 }
 
+export interface HomePlaces {
+  readonly conversations: ReadonlyMap<
+    ConversationId,
+    AgentReportConversationRecord
+  >;
+  readonly ais: ReadonlyMap<ParticipantId, AgentReportAiRecord>;
+}
+
+export async function loadHomePlacesInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+): Promise<StorageResult<HomePlaces>> {
+  const conversations = await loadReadableConversationsInTx(tx, principal);
+  if (!conversations.ok) return conversations;
+  const ais = await loadAisInTx(tx, principal);
+  if (!ais.ok) return ais;
+  return {
+    ok: true,
+    value: { conversations: conversations.value, ais: ais.value },
+  };
+}
+
 export async function listAgentReportFactsInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   audience: "mine" | "all",
+  places: HomePlaces,
 ): Promise<Result<AgentReportFactsPage, MessageQueryFailure | StorageFailure>> {
   await tx.execute(sql`set local statement_timeout = '5s'`);
   const scopeRows = await tx.execute(
@@ -557,18 +580,14 @@ export async function listAgentReportFactsInTx(
       error: { _tag: "Forbidden", reason: "missing messages:read scope" },
     };
 
-  const readable = await loadReadableConversationsInTx(tx, principal);
-  if (!readable.ok) return readable;
-  const ais = await loadAisInTx(tx, principal);
-  if (!ais.ok) return ais;
-
+  const { conversations: readable, ais } = places;
   const isMine = (ai: AgentReportAiRecord) =>
     ai.ownerParticipantId === principal.participantId;
-  const everyAi = [...ais.value.values()];
+  const everyAi = [...ais.values()];
   const listed = await loadRootsInTx(
     tx,
     principal,
-    [...readable.value.keys()],
+    [...readable.keys()],
     everyAi
       .filter((ai) => audience === "all" || isMine(ai))
       .map((ai) => ai.participantId),
@@ -656,8 +675,8 @@ export async function listAgentReportFactsInTx(
   const facts: AgentReportFactsRecord[] = [];
   for (const stored of roots) {
     const root = rootSummaries.value.get(stored.messageId);
-    const conversation = readable.value.get(stored.conversationId);
-    const ai = ais.value.get(stored.senderParticipantId);
+    const conversation = readable.get(stored.conversationId);
+    const ai = ais.get(stored.senderParticipantId);
     if (!hasTag(root) || conversation === undefined || ai === undefined)
       return corrupt("report root");
     const newest = newestReplyByRoot.get(stored.messageId) ?? root;
@@ -686,7 +705,12 @@ export async function listAgentReportFacts(
   return withRlsTransaction(
     rlsDb,
     principal,
-    (tx) => listAgentReportFactsInTx(tx, principal, audience),
+    async (tx) => {
+      const places = await loadHomePlacesInTx(tx, principal);
+      return places.ok
+        ? listAgentReportFactsInTx(tx, principal, audience, places.value)
+        : places;
+    },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
 }
