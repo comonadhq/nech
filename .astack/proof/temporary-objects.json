@@ -1,14 +1,14 @@
 {
   "version": 1,
   "change": "temporary-objects",
-  "base": "edab7f2d655e0887978ca61c5041252d9f84c421",
+  "base": "e27b44661c77aa5aeb6bb09bf541fa092101a3c8",
   "scope": [
     {
-      "path": ".astack/archive/normal-apps-topics.json",
+      "path": ".astack/archive/list-parts.json",
       "obligation": "TEMP-ROLES-01"
     },
     {
-      "path": ".astack/proof/normal-apps-topics.json",
+      "path": ".astack/proof/list-parts.json",
       "obligation": "TEMP-ROLES-01"
     },
     {
@@ -104,7 +104,15 @@
       "obligation": "TEMP-ROLES-01"
     },
     {
+      "path": "tests/e2e-parts.test.ts",
+      "obligation": "TEMP-ROLES-01"
+    },
+    {
       "path": "tests/gates.test.ts",
+      "obligation": "TEMP-ROLES-01"
+    },
+    {
+      "path": "tooling/run-web-e2e.ts",
       "obligation": "TEMP-ROLES-01"
     },
     {
