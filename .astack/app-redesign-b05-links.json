@@ -11,6 +11,7 @@
     "apps/app/tests/agent-reports-model.test.ts",
     "apps/app/tests/b21-approvals-web.test.ts",
     "apps/app/tests/b06-admin-auth-web.test.ts",
+    "apps/app/tests/b21-bff-routes.test.ts",
     "apps/app/e2e/needs-you.spec.ts"
   ],
   "links": [
@@ -47,6 +48,8 @@
     {
       "criterion": "WAIT-COUNT-01",
       "controls": [
+        "b05-answered-task",
+        "b05-older-api",
         "b05-pages-equal-list",
         "b05-opt-in",
         "b05-item-filters",
@@ -65,6 +68,9 @@
     {
       "criterion": "WAIT-APPROVAL-01",
       "controls": [
+        "b05-newest-result",
+        "b05-keys-in-each-alphabet",
+        "b05-e2e-long-name",
         "b05-no-blind-approval",
         "b05-all-parameters",
         "b05-hidden-characters",
@@ -94,6 +100,12 @@
     {
       "criterion": "WAIT-SAFE-01",
       "controls": [
+        "b05-text-after-change",
+        "b05-answer-after-end",
+        "b05-send-again-folded",
+        "b05-note-limit",
+        "b05-e2e-text-on-other-page",
+        "b05-e2e-refused-elsewhere",
         "b05-row-after-confirmation",
         "b05-pane-keeps-text",
         "b05-answer-is-meant",
@@ -272,6 +284,16 @@
       "control": "b18-allow-page-limit",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b21-web-bff-governance",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b21-bff-routes.test.ts."
+    },
+    {
+      "control": "b21-web-bff-secrets",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b21-bff-routes.test.ts."
     }
   ]
 }

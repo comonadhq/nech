@@ -1,14 +1,14 @@
 {
   "version": 1,
   "change": "app-redesign-b05",
-  "base": "98d3de7021713beff7de92ea493b0e5ffec7573e",
+  "base": "41a6297268d08781ff3c03ed68dcee9e35066342",
   "scope": [
     {
       "path": ".astack/app-redesign-b05-links.json",
       "obligation": "WAIT-SAFE-01"
     },
     {
-      "path": ".astack/archive/lists-beside-frame.json",
+      "path": ".astack/archive/repository-skills.json",
       "obligation": "WAIT-SAFE-01"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "WAIT-SAFE-01"
     },
     {
-      "path": ".astack/proof/lists-beside-frame.json",
+      "path": ".astack/proof/repository-skills.json",
       "obligation": "WAIT-SAFE-01"
     },
     {
@@ -60,6 +60,10 @@
       "obligation": "WAIT-SAFE-01"
     },
     {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/reports/route.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
       "path": "apps/app/src/components/approvals/approval-card.tsx",
       "obligation": "WAIT-APPROVAL-01"
     },
@@ -89,6 +93,10 @@
     },
     {
       "path": "apps/app/src/components/decision-notice.tsx",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/decision-store.tsx",
       "obligation": "WAIT-SAFE-01"
     },
     {
@@ -154,6 +162,10 @@
     {
       "path": "apps/app/src/components/plain-parameters.tsx",
       "obligation": "WAIT-APPROVAL-01"
+    },
+    {
+      "path": "apps/app/src/components/providers.tsx",
+      "obligation": "WAIT-SAFE-01"
     },
     {
       "path": "apps/app/src/components/use-decision-guard.ts",
@@ -240,6 +252,10 @@
       "obligation": "WAIT-COUNT-01"
     },
     {
+      "path": "apps/app/tests/b01-mobile-shell.test.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
       "path": "apps/app/tests/b05-approval-protection.test.ts",
       "obligation": "WAIT-APPROVAL-01"
     },
@@ -258,6 +274,10 @@
     {
       "path": "apps/app/tests/b21-approvals-web.test.ts",
       "obligation": "WAIT-APPROVAL-01"
+    },
+    {
+      "path": "apps/app/tests/b21-bff-routes.test.ts",
+      "obligation": "WAIT-SAFE-01"
     },
     {
       "path": "apps/web/src/content/changelog.ts",
