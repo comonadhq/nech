@@ -40,9 +40,9 @@ Done when. A planted failure in CI gives a report with its step, and the files h
 
 ```domain
 context Platform
-agg  BrowserTest @ apps/app/e2e/support/harness.ts: closeContext
-inv  BTR1 BrowserTest: the report names each failure, and a failed step stands before a failed close
-inv  BTR2 BrowserTest: CI keeps only the files of failed tests, and for 7 days
+agg  BrowserRun @ tooling/run-web-e2e.ts: E2ePlan
+inv  BTR1 BrowserRun: the report names each failure, and a failed step stands before a failed close
+inv  BTR2 BrowserRun: CI keeps only the files of failed tests, and for 7 days
 law  L1 BTR1 the first error of a test stays when the close fails   check: prop e2e-first-error
 law  L2 BTR2 the step in the workflow has these limits   check: prop e2e-failure-files
 rung R4

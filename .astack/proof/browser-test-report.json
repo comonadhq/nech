@@ -1,0 +1,241 @@
+{
+  "version": 1,
+  "change": "browser-test-report",
+  "base": "e6f79dcde8ae548c4a076cd258354d41a31997c1",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-app-ui/references/pictures-and-tests.md",
+      "obligation": "BROWSER-FILES-01"
+    },
+    {
+      "path": ".astack/archive/guest-texts-and-words.json",
+      "obligation": "BROWSER-FILES-01"
+    },
+    {
+      "path": ".astack/browser-test-report-links.json",
+      "obligation": "BROWSER-FILES-01"
+    },
+    {
+      "path": ".astack/proof/browser-test-report.json",
+      "obligation": "BROWSER-FILES-01"
+    },
+    {
+      "path": ".astack/proof/guest-texts-and-words.json",
+      "obligation": "BROWSER-FILES-01"
+    },
+    {
+      "path": ".github/workflows/check.yml",
+      "obligation": "BROWSER-FILES-01"
+    },
+    {
+      "path": "apps/app/e2e/b10-oauth-connections.spec.ts",
+      "obligation": "BROWSER-REPORT-01"
+    },
+    {
+      "path": "apps/app/e2e/rich-messages.spec.ts",
+      "obligation": "BROWSER-REPORT-01"
+    },
+    {
+      "path": "apps/app/e2e/support/harness.ts",
+      "obligation": "BROWSER-REPORT-01"
+    },
+    {
+      "path": "apps/web/tests/changelog.test.ts",
+      "obligation": "BROWSER-FILES-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "BROWSER-FILES-01"
+    },
+    {
+      "path": "docs/plans/browser-test-report.md",
+      "obligation": "BROWSER-FILES-01"
+    },
+    {
+      "path": "docs/plans/repository-skills.md",
+      "obligation": "BROWSER-FILES-01"
+    },
+    {
+      "path": "formal/BrowserTestReport.cfg",
+      "obligation": "BROWSER-REPORT-01"
+    },
+    {
+      "path": "formal/BrowserTestReport.tla",
+      "obligation": "BROWSER-REPORT-01"
+    },
+    {
+      "path": "tests/e2e-failure-report.test.ts",
+      "obligation": "BROWSER-REPORT-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "BROWSER-FILES-01"
+    }
+  ],
+  "domain": {
+    "context": "Platform",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/browser-test-report.md",
+    "aggregate": {
+      "path": "tooling/run-web-e2e.ts",
+      "symbol": "E2ePlan"
+    },
+    "terms": ["Workspace", "Channel"],
+    "invariants": [
+      {
+        "name": "A failed step stays the first error of its test",
+        "modelRef": "FirstErrorStays"
+      },
+      {
+        "name": "The report names each failed close",
+        "modelRef": "FailedCloseIsNamed"
+      },
+      {
+        "name": "A failed close does not reach the next test",
+        "modelRef": "GoodTestIsGreen"
+      },
+      {
+        "name": "CI keeps only the files of failed tests",
+        "modelRef": "FilesOnlyOfFailedTests"
+      },
+      {
+        "name": "The files go away after seven days",
+        "modelRef": "FilesGoAway"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/browser-test-report-links.json",
+      "criteria": ["BROWSER-REPORT-01", "BROWSER-FILES-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0021-m7-governance-ui-cli-and-acceptance.md",
+        "decision": "D7"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "When the close of a browser context failed, and where its error waits until the test ends.",
+    "callersKnow": [
+      "A browser test closes a context with closeContext, and this call never throws.",
+      "The test is red when a close failed or did not end, and the report names the line of that close."
+    ],
+    "deletionTest": "Without the function, each finally block of about 60 tests replaces the first error with its own.",
+    "alternatives": [
+      {
+        "name": "A time limit for the close",
+        "rejectedBecause": "It guesses a number, and an error of the close still replaces the first one."
+      },
+      {
+        "name": "A close that drops its error",
+        "rejectedBecause": "A test whose browser is broken then looks good."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/e2e/support/harness.ts",
+          "symbol": "closeContext"
+        },
+        "modelAction": "CloseContext"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/e2e/support/harness.ts",
+          "symbol": "test"
+        },
+        "modelAction": "ReportTest"
+      },
+      {
+        "concrete": {
+          "path": "tooling/run-web-e2e.ts",
+          "symbol": "planE2eRun"
+        },
+        "modelAction": "RunStep"
+      }
+    ],
+    "omitted": [
+      "The model has no time limit of a test. A step that waits for the limit counts as failed.",
+      "The unit tests do not run the end of a real test, because their CI job has no browser. Planted faults with the real Playwright examined it."
+    ]
+  },
+  "model": {
+    "module": "formal/BrowserTestReport.tla",
+    "config": "formal/BrowserTestReport.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Any number of tests one after the other, each result of a step and of a close, and seven days."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "FirstErrorStays",
+      "FailedCloseIsNamed",
+      "GoodTestIsGreen",
+      "FilesOnlyOfFailedTests",
+      "FilesGoAway"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/BrowserTestReport.tla",
+      "action": "ReportTest",
+      "original": "IF step = \"failed\" THEN",
+      "replacement": "IF step = \"failed\" /\\ ~kept THEN",
+      "defect": "N01: A close that replaces the first error",
+      "expect": {
+        "kind": "invariant",
+        "name": "FirstErrorStays"
+      }
+    },
+    {
+      "file": "formal/BrowserTestReport.tla",
+      "action": "StartTest",
+      "original": "/\\ kept' = FALSE",
+      "replacement": "/\\ kept' = kept",
+      "defect": "N02: A failed close that reaches the next test",
+      "expect": {
+        "kind": "invariant",
+        "name": "GoodTestIsGreen"
+      }
+    },
+    {
+      "file": "formal/BrowserTestReport.tla",
+      "action": "CloseContext",
+      "original": "/\\ kept' = (kept \\/ result = \"failed\")",
+      "replacement": "/\\ kept' = kept",
+      "defect": "N03: A close that drops its error",
+      "expect": {
+        "kind": "invariant",
+        "name": "FailedCloseIsNamed"
+      }
+    },
+    {
+      "file": "formal/BrowserTestReport.tla",
+      "action": "SaveFiles",
+      "original": "/\\ files' = (report # <<>>)",
+      "replacement": "/\\ files' = TRUE",
+      "defect": "N04: Files of a green test",
+      "expect": {
+        "kind": "invariant",
+        "name": "FilesOnlyOfFailedTests"
+      }
+    },
+    {
+      "file": "formal/BrowserTestReport.tla",
+      "action": "NextDay",
+      "original": "/\\ files' = (age' < KeepDays)",
+      "replacement": "/\\ files' = files",
+      "defect": "N05: Files that stay for ever",
+      "expect": {
+        "kind": "invariant",
+        "name": "FilesGoAway"
+      }
+    }
+  ],
+  "limits": [
+    "The record does not name the cause of the stop in issue 135.",
+    "GitHub deletes the files. The unit test proves only the number of days in the workflow."
+  ]
+}
