@@ -486,3 +486,25 @@ test("[control:b22-e2e-search-in-cached-list] a link finds its task on a later p
     "The task far below",
   );
 });
+
+test("[control:b22-e2e-filter-keeps-row] a new filter keeps the open task and the text of the person when the task is in both lists", async ({
+  page,
+  board,
+}) => {
+  await seedTasks(board);
+  await board.alice.login(page);
+  await openHome(page, board);
+  await chooseAudience(page, "All AI");
+  await expect(row(page, "Bob private plan")).toBeVisible();
+  await chooseAudience(page, "For you");
+  await expect(row(page, "Bob private plan")).toHaveCount(0);
+  await row(page, "Translate help").click();
+  const title = page.getByTestId("report-title");
+  await expect(title).toHaveText("Translate help");
+  const steer = page.getByLabel("Steer Codex");
+  await steer.fill("Use the second plan");
+  await chooseAudience(page, "All AI");
+  await expect(row(page, "Bob private plan")).toBeVisible();
+  await expect(title).toHaveText("Translate help");
+  await expect(steer).toHaveValue("Use the second plan");
+});

@@ -40,7 +40,12 @@ export function useHomeRows({
     viewKey,
     null,
   );
-  const [kept, changeKept] = useStateForKey<HomeRow | null>(viewKey, null);
+  const [kept, setKept] = React.useState<HomeRow | null>(null);
+  const [keptView, setKeptView] = React.useState(viewKey);
+  if (keptView !== viewKey) {
+    setKeptView(viewKey);
+    setKept(latest?.find((row) => row.id === kept?.id) ?? null);
+  }
   const shown = React.useMemo(
     () =>
       held === null
@@ -52,9 +57,8 @@ export function useHomeRows({
   const activeId = openId ?? kept?.id ?? rows[0]?.id ?? null;
   const isPaneShown = openId !== null || hasRoomForPane;
   const live = latest?.find((row) => row.id === activeId);
-  if (isPaneShown && live !== undefined && live !== kept)
-    changeKept(() => live);
-  if (!isPaneShown && kept !== null) changeKept(() => null);
+  if (isPaneShown && live !== undefined && live !== kept) setKept(live);
+  if (!isPaneShown && kept !== null) setKept(null);
   const listed = rows.find((row) => row.id === activeId);
   const active =
     listed ?? (kept !== null && kept.id === activeId ? kept : undefined);
@@ -79,8 +83,8 @@ export function useHomeRows({
     hasLeftTheList:
       openId === null && kept !== null && listed === undefined && isComplete,
     takeNewOrder: () => changeHeld(() => null),
-    showInPane: (row) => changeKept(() => row),
-    leavePane: (id) => changeKept((row) => (row?.id === id ? null : row)),
+    showInPane: setKept,
+    leavePane: (id) => setKept((row) => (row?.id === id ? null : row)),
     dropRow: (id) =>
       changeHeld(
         (sections) =>
