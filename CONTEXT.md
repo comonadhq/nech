@@ -70,6 +70,11 @@ An Approval, Request, Handoff or Knowledge Request that waits for one person now
 _Avoid_: Inbox item, to-do
 _Code_: `WaitingItem`
 
+**Work Item**:
+A Request or a Handoff as Work shows it: in one of six groups, with the person who has it and the person who must act.
+_Avoid_: Work card
+_Code_: `WorkItem`
+
 **Mention**:
 A server-validated reference inside a message pointing to a specific participant in the same workspace.
 _Avoid_: At-tag, ping

@@ -1,0 +1,434 @@
+{
+  "version": 1,
+  "change": "app-redesign-b06",
+  "base": "1a2986bb2f8cae37fe99a9d29a91678e71309d53",
+  "scope": [
+    {
+      "path": ".astack/app-redesign-b06-links.json",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": ".astack/archive/app-redesign-b05.json",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": ".astack/archive/known-parameter-types.json",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b05.json",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b06.json",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": ".astack/proof/known-parameter-types.json",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "apps/api/src/parity.ts",
+      "obligation": "WORK-ACCESS-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "WORK-ACCESS-01"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "WORK-ACCESS-01"
+    },
+    {
+      "path": "apps/api/tests/b06-work.test.ts",
+      "obligation": "WORK-ACCESS-01"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "WORK-ACCESS-01"
+    },
+    {
+      "path": "apps/api/tests/b17-acceptance.test.ts",
+      "obligation": "WORK-ACCESS-01"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "WORK-ACCESS-01"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "WORK-ACCESS-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "WORK-ACCESS-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "docs/adr/0055-one-list-of-requests-and-handoffs.md",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B06.md",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "formal/WorkList.cfg",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "formal/WorkList.tla",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/application/src/index.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/application/src/messaging.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/application/src/work.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/application/tests/messaging.test.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/contracts/src/waiting-items.ts",
+      "obligation": "WORK-HOME-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/db/src/waiting-items.ts",
+      "obligation": "WORK-HOME-01"
+    },
+    {
+      "path": "packages/db/src/work-items.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/b06-work-actions.test.ts",
+      "obligation": "WORK-ACTION-01"
+    },
+    {
+      "path": "packages/db/tests/b06-work-items.test.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/work-world.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/domain/src/agent-reports.ts",
+      "obligation": "WORK-ACCESS-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/domain/src/work-actions.ts",
+      "obligation": "WORK-ACTION-01"
+    },
+    {
+      "path": "packages/domain/src/work-doors.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/domain/src/work-items.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/domain/tests/work-actions.test.ts",
+      "obligation": "WORK-ACTION-01"
+    },
+    {
+      "path": "packages/domain/tests/work-items.test.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "WORK-ACCESS-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B06.md",
+    "aggregate": {
+      "path": "packages/domain/src/work-items.ts",
+      "symbol": "WorkItem"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Message",
+      "Work Item",
+      "Waiting Item",
+      "Request",
+      "Handoff",
+      "Claim Lease",
+      "Capability",
+      "External Contact",
+      "History Window"
+    ],
+    "invariants": [
+      {
+        "name": "A person outside the chat gets no row and no count",
+        "modelRef": "OnlyMembersSeeItems"
+      },
+      {
+        "name": "The count of each group equals the items that the person can read",
+        "modelRef": "CountsEqualItems"
+      },
+      {
+        "name": "A window has the newest items of its group",
+        "modelRef": "WindowHasTheNewest"
+      },
+      {
+        "name": "The renewal of a Claim Lease does not move an item",
+        "modelRef": "RenewalKeepsThePlace"
+      },
+      {
+        "name": "Only a completed item is Done",
+        "modelRef": "OnlyCompletedIsDone"
+      },
+      {
+        "name": "The server accepts each action that it offered for the present state",
+        "modelRef": "OfferIsAccepted"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/app-redesign-b06-links.json",
+      "criteria": [
+        "WORK-LIST-01",
+        "WORK-ACCESS-01",
+        "WORK-ACTION-01",
+        "WORK-RULES-01",
+        "WORK-HOME-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0055-one-list-of-requests-and-handoffs.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0055-one-list-of-requests-and-handoffs.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0055-one-list-of-requests-and-handoffs.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0055-one-list-of-requests-and-handoffs.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0055-one-list-of-requests-and-handoffs.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0055-one-list-of-requests-and-handoffs.md",
+        "decision": "D6"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How two kinds of work become one ordered list, and which facts of the database decide about an action.",
+    "callersKnow": [
+      "One call gives each window again. There is no cursor.",
+      "The allowed actions stand first, the most useful one at the start.",
+      "SQL decides again when the person presses."
+    ],
+    "deletionTest": "Without the door, a page must join two lists with two cursors and has no exact count, and it must repeat the rules of the server for each button.",
+    "alternatives": [
+      {
+        "name": "A merge of the two present lists in the browser",
+        "rejectedBecause": "The two lists have no counts, and a page after the first one can miss a row."
+      },
+      {
+        "name": "A table of buttons in the app",
+        "rejectedBecause": "The app shows 13 kinds of buttons today that the server refuses."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/work-items.ts",
+          "symbol": "readWorkInTx"
+        },
+        "modelAction": "ReadPage"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/work-doors.ts",
+          "symbol": "openWorkItem"
+        },
+        "modelAction": "OpenItem"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/requests.ts",
+          "symbol": "transitionRequestInTx"
+        },
+        "modelAction": "Press"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/requests.ts",
+          "symbol": "renewRequestLeaseInTx"
+        },
+        "modelAction": "RenewLease"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/conversations.ts",
+          "symbol": "leaveConversationInTx"
+        },
+        "modelAction": "LeaveChat"
+      }
+    ],
+    "omitted": [
+      "The model has one chat and Requests only. The tests have both kinds, four chats and each filter.",
+      "Archived chats, deadlines, leases, Capabilities and the Read-Only Lock are not in the model. A database test compares them with SQL.",
+      "The read rules of the database have their own model from ADR 0056."
+    ]
+  },
+  "model": {
+    "module": "formal/WorkList.tla",
+    "config": "formal/WorkList.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two items, three people, one row for each group and three changes of state."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "OnlyMembersSeeItems",
+      "CountsEqualItems",
+      "WindowHasTheNewest",
+      "RenewalKeepsThePlace",
+      "OnlyCompletedIsDone",
+      "OfferIsAccepted"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/WorkList.tla",
+      "action": "ReadPage",
+      "original": "counts |-> [g \\in Groups |-> IF person \\in members THEN Cardinality(InGroup(g)) ELSE 0]",
+      "replacement": "counts |-> [g \\in Groups |-> Cardinality(InGroup(g))]",
+      "defect": "N01: Counts that a person outside the chat can see",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyMembersSeeItems"
+      }
+    },
+    {
+      "file": "formal/WorkList.tla",
+      "action": "ReadPage",
+      "original": "THEN Cardinality(InGroup(g)) ELSE 0",
+      "replacement": "THEN Cardinality(Newest(g)) ELSE 0",
+      "defect": "N02: A count of the shown rows only",
+      "expect": {
+        "kind": "invariant",
+        "name": "CountsEqualItems"
+      }
+    },
+    {
+      "file": "formal/WorkList.tla",
+      "action": "ReadPage",
+      "original": "IF person \\in members THEN Newest(g) ELSE {}",
+      "replacement": "IF person \\in members THEN {i \\in InGroup(g) : Cardinality({j \\in InGroup(g) : IsNewer(i, j)}) < Window} ELSE {}",
+      "defect": "N03: A window with the oldest items",
+      "expect": {
+        "kind": "invariant",
+        "name": "WindowHasTheNewest"
+      }
+    },
+    {
+      "file": "formal/WorkList.tla",
+      "action": "RenewLease",
+      "original": "changedAt' = changedAt",
+      "replacement": "changedAt' = [changedAt EXCEPT ![item] = clock + 1]",
+      "defect": "N04: A renewal that counts as a change",
+      "expect": {
+        "kind": "invariant",
+        "name": "RenewalKeepsThePlace"
+      }
+    },
+    {
+      "file": "formal/WorkList.tla",
+      "action": "OpenItem",
+      "original": "actions |-> Allowed(person, status[item])",
+      "replacement": "actions |-> Actions",
+      "defect": "N05: Each button for each person",
+      "expect": {
+        "kind": "invariant",
+        "name": "OfferIsAccepted"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the order and the access of one list, and not the time of a read.",
+    "The test compares the actions for 4 people and one changed fact at a time. Two changed facts together are not in it.",
+    "The page and its live data are not part of this change."
+  ]
+}

@@ -74,7 +74,7 @@ They have no MCP tool, no CLI command and no scope for an AI, as the page frame.
 
 ## Domain and effects
 
-Terms. Workspace, Participant, Conversation, Request, Handoff, External Contact, History Window
+Terms. Workspace, Participant, Conversation, Message, Work Item, Waiting Item, Request, Handoff, Claim Lease, Capability, External Contact, History Window
 
 None. `docs/plans/app-redesign/B06.md` holds the executable domain block.
 

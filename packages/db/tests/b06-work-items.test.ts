@@ -154,7 +154,7 @@ describe("one list of Requests and Handoffs", () => {
     await admin.end({ timeout: 5 });
   });
 
-  test("[control:b06-one-group] each readable item is in exactly one group, and each count is the number of its items", async () => {
+  test("[control:b06-one-group-read] each readable item is in exactly one group, and each count is the number of its items", async () => {
     const expected = new Map<WorkGroup, string[]>(
       WORK_GROUPS.map((group) => [group, []]),
     );
@@ -208,7 +208,7 @@ describe("one list of Requests and Handoffs", () => {
     }
   });
 
-  test("[control:b06-window-is-prefix] after changes, each window is the start of the ordered group", async () => {
+  test("[control:b06-window-is-prefix-read] after changes, each window is the start of the ordered group", async () => {
     const at = (minutesAgo: number, millis = 0) =>
       new Date(Date.UTC(2026, 11, 25, 12) - minutesAgo * MINUTE + millis);
     const ids: string[] = [];
