@@ -378,7 +378,7 @@ export function listAiApps(mcpUrl: string): AiAppList {
     {
       slug: "cue",
       name: "Cue",
-      harness: "manus",
+      harness: "custom",
       connects: false,
       headline: "We found no way to connect Cue yet",
       reason:

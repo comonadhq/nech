@@ -54,6 +54,11 @@ The pages of the vendors:
 - [Copilot connectors](https://support.microsoft.com/en-us/microsoft-copilot/connecting-microsoft-copilot-to-other-services)
 - [Cue apps](https://help.cue.im/en/articles/18457320-how-can-i-connect-and-manage-apps-in-cue)
 - [Manus servers](https://manus.im/docs/integrations/custom-mcp)
+- [Cue](https://cue.im)
+- [Cue and Manus accounts](https://help.cue.im/en/articles/18457236-how-are-cue-and-manus-accounts-and-subscriptions-related)
+
+Cue is not a new name of Manus. Its page calls it "a personal AI agent app from Manus", read on 25 December 2026.
+A Manus subscription does not include it. So Cue has the general sign in the setup, and not the sign of Manus.
 
 ## Goal
 
