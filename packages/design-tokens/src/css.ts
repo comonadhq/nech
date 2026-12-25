@@ -1,6 +1,7 @@
 import {
   darkColorTokens,
   designTokens,
+  TALL_WINDOW_MEDIA_QUERY,
   TOUCH_MEDIA_QUERY,
   touchSizeTokens,
 } from "./tokens";
@@ -68,6 +69,12 @@ export function renderDesignTokensCss(): string {
     "",
     "@custom-variant touch {",
     `  @media ${TOUCH_MEDIA_QUERY} {`,
+    "    @slot;",
+    "  }",
+    "}",
+    "",
+    "@custom-variant tall {",
+    `  @media ${TALL_WINDOW_MEDIA_QUERY} {`,
     "    @slot;",
     "  }",
     "}",

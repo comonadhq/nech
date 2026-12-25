@@ -155,6 +155,7 @@ export function AskQuestion({
   return (
     <Dialog
       open
+      closeOnOutsidePress={question.trim() === "" && purpose.trim() === ""}
       onOpenChange={(value) => {
         if (!value) onClose();
       }}

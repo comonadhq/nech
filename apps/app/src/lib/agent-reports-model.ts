@@ -16,12 +16,34 @@ export type ReportGroup = AgentReportDto["group"];
 export const REPORT_GROUPS = [
   { id: "needs_you", title: "Needs you" },
   { id: "in_progress", title: "In progress" },
-  { id: "quiet", title: "No news for a day" },
+  { id: "quiet", title: "Silent" },
   { id: "finished", title: "Finished" },
 ] as const satisfies readonly {
   readonly id: ReportGroup;
   readonly title: string;
 }[];
+
+export const NEED_WORDS = {
+  viewer: {
+    title: "Needs you",
+    state: "needs you",
+    over: "No longer needs you",
+  },
+  person: {
+    title: "Waits for a person",
+    state: "waits for a person",
+    over: "No longer waits for a person",
+  },
+} as const;
+
+export function findWhoIsNeeded(
+  { need, ai }: AgentReportDto,
+  viewerParticipantId: string,
+): keyof typeof NEED_WORDS {
+  return need === "mention" || ai.ownerParticipantId === viewerParticipantId
+    ? "viewer"
+    : "person";
+}
 
 export const STAGE_LABELS: Readonly<Record<WorkflowStatusTag, string>> = {
   START: "Started",
@@ -284,6 +306,7 @@ export function buildReportsQuery(
   const query = new URLSearchParams({
     audience: filters.whose,
     includeWaiting: "true",
+    includeSteps: "true",
   });
   if (filters.ai !== null) query.set("aiParticipantId", filters.ai);
   if (filters.conversation !== null)

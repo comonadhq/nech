@@ -4,6 +4,10 @@ import { toast } from "@nech/ui";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import type { DecisionDraft } from "../../lib/approvals-model";
+import {
+  describeNotDecided,
+  type NotDecidedItem,
+} from "../../lib/decision-news";
 import { createItemMemory, type ItemMemory } from "../../lib/item-memory";
 import type { KnowledgeDraft } from "../knowledge/knowledge-answer-form";
 import type { ItemDraft } from "./item-decision";
@@ -12,18 +16,19 @@ export interface DecisionStore {
   readonly approvals: ItemMemory<DecisionDraft>;
   readonly items: ItemMemory<ItemDraft>;
   readonly questions: ItemMemory<KnowledgeDraft>;
+  readonly replies: ItemMemory<string>;
 }
 
-export interface NotDecided {
-  readonly itemId: string;
-  readonly text: string;
-  readonly href: string;
+interface OpenHome {
+  readonly workspaceId: string;
+  readonly show: (item: NotDecidedItem) => void;
 }
 
 interface DecisionStores {
   readonly find: (workspaceId: string, participantId: string) => DecisionStore;
   readonly clear: () => void;
-  readonly tellNotDecided: (news: NotDecided) => void;
+  readonly tellNotDecided: (item: NotDecidedItem) => void;
+  readonly tellOnHome: (home: OpenHome) => () => void;
   readonly forgetNotDecided: (itemId: string) => void;
 }
 
@@ -32,6 +37,7 @@ export function createDecisionStore(): DecisionStore {
     approvals: createItemMemory(),
     items: createItemMemory(),
     questions: createItemMemory(),
+    replies: createItemMemory(),
   };
 }
 
@@ -48,6 +54,8 @@ export function DecisionStoresProvider({
   const [stores] = React.useState((): DecisionStores => {
     const byPerson = new Map<string, DecisionStore>();
     const toastId = (itemId: string) => `not-decided:${itemId}`;
+    const inToasts = new Map<string, NotDecidedItem>();
+    let openHome: OpenHome | null = null;
     return {
       find: (workspaceId, participantId) => {
         const key = `${workspaceId}:${participantId}`;
@@ -56,15 +64,37 @@ export function DecisionStoresProvider({
         return store;
       },
       clear: () => byPerson.clear(),
-      tellNotDecided: ({ itemId, text, href }) => {
-        toast.error(text, {
+      tellNotDecided: (item) => {
+        const { itemId, href } = item;
+        if (openHome?.workspaceId === item.workspaceId) {
+          openHome.show(item);
+          return;
+        }
+        inToasts.set(itemId, item);
+        toast.error(describeNotDecided(item, false), {
           id: toastId(itemId),
           duration: Infinity,
           action: {
             label: "Open",
             onAction: () => routerRef.current.push(href),
           },
+          onDismiss: () => {
+            inToasts.delete(itemId);
+          },
         });
+      },
+      tellOnHome: (home) => {
+        openHome = home;
+        const items = [...inToasts.values()].filter(
+          ({ workspaceId }) => workspaceId === home.workspaceId,
+        );
+        for (const item of items) {
+          toast.dismiss(toastId(item.itemId));
+          home.show(item);
+        }
+        return () => {
+          if (openHome === home) openHome = null;
+        };
       },
       forgetNotDecided: (itemId) => {
         toast.dismiss(toastId(itemId));
