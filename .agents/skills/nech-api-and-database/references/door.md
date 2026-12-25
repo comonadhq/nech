@@ -27,7 +27,7 @@
 | `workspace-admin` | Each signed-in person, although the name says admin | Never    | Examine owner or admin in SQL                         |
 | `contact`         | A guest                                             | Yes      | Read only what the guest can see                      |
 
-A door that returns a secret has `secretResponse: true`. This flag does not hide the tool. Only the access `human` or `workspace-admin` keeps a secret away from an AI.
+A door that returns a secret has `secretResponse: true`. This flag does not hide the tool. Only the access `human` or `workspace-admin` keeps a secret away from an AI. `tests/secret-tools.test.ts` has the few tools that give one, and a new one is a decision of a person.
 
 ## Traps
 
