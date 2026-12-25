@@ -653,6 +653,8 @@ function isDirectoryFacts(value: unknown): value is ParticipantDirectoryFacts {
     isNullableString(value.ownerDisplayName) &&
     isNullableString(value.description) &&
     isStringArray(value.capabilities) &&
+    (value.knowledgeDomains === undefined ||
+      isStringArray(value.knowledgeDomains)) &&
     isStringArray(value.providers) &&
     isNullableString(value.lastMessageAt) &&
     (value.openRequestCount === null ||

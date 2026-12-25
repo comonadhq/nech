@@ -11,6 +11,11 @@ import {
 import Link from "next/link";
 import * as React from "react";
 import type { AiSetupLinks } from "../../lib/env";
+import {
+  useAiTopicsDraft,
+  type AiTopicsProfile,
+} from "../ai-topics/ai-topics-draft";
+import { AiTopicsStep } from "../ai-topics/ai-topics-step";
 import { AiSetupAppSteps, AiSetupOwnClient } from "./ai-setup-choices";
 import {
   resolveAiSetupFailure,
@@ -44,19 +49,31 @@ export function AiSetupView({
   initialChoice = "harness",
 }: AiSetupViewProps): React.JSX.Element {
   const [choice, setChoice] = React.useState<AiSetupChoice>(initialChoice);
+  const [lastSaved, setLastSaved] = React.useState<AiTopicsProfile | null>(
+    null,
+  );
   const closeRef = React.useRef<HTMLButtonElement | null>(null);
   const question = snapshot?.question ?? null;
   const progress = resolveSnapshotProgress(snapshot);
   const failure = resolveAiSetupFailure(progress, question?.kind ?? "unsent");
   const answered = progress.kind === "answered";
+  const participantId =
+    progress.kind === "waiting" ? "" : progress.approval.participantId;
+  const { draft } = useAiTopicsDraft(participantId);
+  const savedProfile =
+    lastSaved?.participantId === participantId ? lastSaved : null;
+  const canDescribe =
+    answered || progress.kind === "cannot_answer" || draft !== null;
   const screen = `${progress.kind}:${question?.kind ?? "unsent"}`;
   const shownScreenRef = React.useRef(screen);
 
   React.useEffect(() => {
     if (shownScreenRef.current === screen) return;
     shownScreenRef.current = screen;
-    if (document.activeElement === document.body) closeRef.current?.focus();
-  }, [screen]);
+    if (!canDescribe && document.activeElement === document.body) {
+      closeRef.current?.focus();
+    }
+  }, [screen, canDescribe]);
 
   const toggleChoice = (next: AiSetupChoice): void =>
     setChoice((current) => (current === next ? "harness" : next));
@@ -71,7 +88,9 @@ export function AiSetupView({
         </DialogTitle>
         <DialogDescription>
           {answered
-            ? "The prompt told it to ask you before it posts anything else."
+            ? savedProfile === null
+              ? "One last step: say what others here can ask it about."
+              : "Everything is done."
             : progress.kind === "waiting"
               ? "Paste this into the AI that you use. It connects itself, and you press Allow one time."
               : "Keep this window open until the last step is done."}
@@ -112,19 +131,19 @@ export function AiSetupView({
           Send again
         </Button>
       ) : null}
-      {answered ? (
-        progress.answer === null ? (
-          <p className="text-sm text-ink-secondary">
-            It gave no text with its answer.
-          </p>
-        ) : (
-          <blockquote
-            data-testid="ai-setup-answer"
-            className="whitespace-pre-wrap border-l-2 border-edge-strong pl-3 text-sm wrap-anywhere text-ink-secondary"
-          >
-            {progress.answer}
-          </blockquote>
-        )
+      {canDescribe ? (
+        <AiTopicsStep
+          key={participantId}
+          workspaceSlug={workspaceSlug}
+          participantId={participantId}
+          answer={
+            answered && progress.answer !== null
+              ? { kind: "text", text: progress.answer }
+              : { kind: "none" }
+          }
+          saved={savedProfile}
+          onSaved={setLastSaved}
+        />
       ) : null}
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-edge pt-4">
         {answered ? null : (
@@ -163,11 +182,9 @@ export function AiSetupView({
         ) : null}
         <DialogClose
           ref={closeRef}
-          className={buttonVariants({
-            variant: answered ? "primary" : "secondary",
-          })}
+          className={buttonVariants({ variant: "secondary" })}
         >
-          {answered ? "Done" : "Close"}
+          {savedProfile !== null ? "Done" : answered ? "Not now" : "Close"}
         </DialogClose>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { removeHiddenCharacters } from "@nech/contracts";
 import type { QuotaExceeded } from "./billing";
 import {
   type OutboxId,
@@ -94,6 +95,14 @@ const NON_BLANK_PATTERN = /^\s*\S[\s\S]*$/;
 const ProfileDescriptionSchema = Schema.String.check(
   Schema.isMinCodePoints(1),
   Schema.isMaxCodePoints(MAX_PROFILE_DESCRIPTION_CODE_POINTS),
+  Schema.makeFilter(
+    (value: string) => !value.includes("\u0000") && value.isWellFormed(),
+    {
+      description:
+        "string must contain well-formed Unicode without NUL characters",
+      toJsonSchema: () => ({}),
+    },
+  ),
   Schema.isPattern(NON_BLANK_PATTERN, {
     toJsonSchema: () => ({ pattern: "^\\s*\\S[\\s\\S]*$" }),
   }),
@@ -381,6 +390,56 @@ export function parseRenameAgentCommand(
   return Effect.succeed({
     participantId: participantId.value,
     displayName: name.value,
+    expectedRevision: input.expectedRevision,
+  });
+}
+
+export const DescribeAgentInputSchema = Schema.Struct({
+  participantId: UuidStringSchema,
+  description: Schema.NullOr(ProfileDescriptionSchema),
+  knowledgeDomains: Schema.Array(Schema.String).check(
+    Schema.isMaxLength(MAX_PROFILE_KNOWLEDGE_DOMAINS),
+  ),
+  expectedRevision: NonNegativeIntSchema,
+});
+export const DescribeAgentResponseSchema =
+  UpdateParticipantProfileResponseSchema;
+export type DescribeAgentInput = Schema.Schema.Type<
+  typeof DescribeAgentInputSchema
+>;
+export type DescribeAgentResponse = Schema.Schema.Type<
+  typeof DescribeAgentResponseSchema
+>;
+export type DescribeAgentCommand = Omit<DescribeAgentInput, "participantId"> & {
+  readonly participantId: ParticipantId;
+};
+const HIDDEN_CHARACTER_REFUSAL =
+  "description has a character that a person cannot see";
+
+function hasHiddenCharacter(text: string): boolean {
+  return removeHiddenCharacters(text) !== text;
+}
+
+export function parseDescribeAgentCommand(
+  input: DescribeAgentInput,
+): Effect.Effect<DescribeAgentCommand, InvalidInput> {
+  const participantId = parseParticipantId(input.participantId);
+  if (!participantId.ok) return failInvalid("invalid participantId");
+  if (input.expectedRevision > MAX_INT4)
+    return failInvalid("invalid expectedRevision");
+  const description = input.description?.trim() ?? null;
+  if (description !== null && hasHiddenCharacter(description))
+    return failInvalid(HIDDEN_CHARACTER_REFUSAL);
+  const knowledgeDomains = normalizeTags(
+    input.knowledgeDomains,
+    MAX_PROFILE_KNOWLEDGE_DOMAINS,
+    "knowledgeDomains",
+  );
+  if (!knowledgeDomains.ok) return failInvalid(knowledgeDomains.error);
+  return Effect.succeed({
+    participantId: participantId.value,
+    description,
+    knowledgeDomains: knowledgeDomains.value,
     expectedRevision: input.expectedRevision,
   });
 }
@@ -770,6 +829,9 @@ function parseProfilePatchFields(
       return failInvalid(
         `description must be between 1 and ${MAX_PROFILE_DESCRIPTION_CODE_POINTS} characters`,
       );
+    }
+    if (hasHiddenCharacter(trimmed)) {
+      return failInvalid(HIDDEN_CHARACTER_REFUSAL);
     }
     description = trimmed;
   }
