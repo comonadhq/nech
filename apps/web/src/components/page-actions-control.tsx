@@ -79,8 +79,16 @@ const SPOKEN = {
 } as const;
 
 export function PageActionsControl(page: PageActionsProps) {
-  const [answer, setAnswer] = useState<CopyAnswer | "opening">();
-  const [copy] = useState(() => pageCopier(page.markdown, setAnswer));
+  const [copyAnswer, setCopyAnswer] = useState<CopyAnswer>();
+  const [menuAnswer, setMenuAnswer] = useState<"opening" | "failed">();
+  const answer = menuAnswer ?? copyAnswer;
+  const [copy] = useState((): CopyPage => {
+    const copyPage = pageCopier(page.markdown, setCopyAnswer);
+    return (textOf) => {
+      setMenuAnswer(undefined);
+      return copyPage(textOf);
+    };
+  });
   const region = useRef<HTMLDivElement>(null);
   const buttons = useMemo(
     () => <PageActionsButtons {...page} copy={copy} />,
@@ -117,12 +125,11 @@ export function PageActionsControl(page: PageActionsProps) {
           void copy();
           return;
         }
-        const slow = setTimeout(setAnswer, SLOW_AFTER_MS, "opening");
+        const slow = setTimeout(setMenuAnswer, SLOW_AFTER_MS, "opening");
         loadButtons()
           .then(
-            () =>
-              setAnswer((shown) => (shown === "opening" ? undefined : shown)),
-            () => setAnswer("failed"),
+            () => setMenuAnswer(undefined),
+            () => setMenuAnswer("failed"),
           )
           .finally(() => clearTimeout(slow));
       },

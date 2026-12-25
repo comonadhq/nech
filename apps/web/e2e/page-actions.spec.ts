@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { pagePrompt } from "../src/lib/public-page/page-prompt";
 
 const PATH = "/docs/security";
+const COPIED_MS = 2_400;
 const ONE_PAGE_OF_EACH_TYPE = [
   "/about",
   "/support",
@@ -214,6 +215,37 @@ test.describe("the control of a page", () => {
     expect(await clipboardText(page)).toBe(await readMarkdown(page));
     await menuButton(page).click();
     await expect(failure(page)).toBeVisible();
+    await page.waitForTimeout(COPIED_MS + 200);
+    await expect(failure(page)).toBeVisible();
+    await copyLink(page).click();
+    await seeCopied(page);
+  });
+
+  test("a menu that opens while a copy runs leaves the answer of the copy as it was", async ({
+    page,
+  }) => {
+    await openPage(page);
+    const [slowMenu, slowRead] = [
+      Promise.withResolvers<void>(),
+      Promise.withResolvers<void>(),
+    ];
+    await page.route("**/_next/static/**", async (route) => {
+      await slowMenu.promise;
+      await route.continue();
+    });
+    await page.route("**/*.md", async (route) => {
+      await slowRead.promise;
+      await route.continue();
+    });
+    await copyLink(page).click();
+    await expect(answer(page)).toHaveText("Copying");
+    await menuButton(page).click();
+    await expect(answer(page)).toHaveText("Opening the menu");
+    slowMenu.resolve();
+    await expect(items(page).first()).toBeVisible();
+    await expect(answer(page)).toHaveText("Copying");
+    slowRead.resolve();
+    await expect(answer(page)).toHaveText("Copied");
   });
 
   test("the menu of a docs page names two assistants and their new tabs, and the menu of a legal page does not", async ({
