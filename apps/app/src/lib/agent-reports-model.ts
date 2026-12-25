@@ -190,6 +190,8 @@ export function findNextExpiryMs(pages: readonly HomePage[]): number | null {
 export type TraceStep =
   | {
       readonly kind: "stage";
+      readonly tag: ReportTag;
+      readonly name: string | null;
       readonly title: string;
       readonly count: number;
       readonly last: WebConversationMessage;
@@ -211,7 +213,7 @@ export function foldReportTrace(
   const steps: TraceStep[] = [];
   for (const { message, documents } of messages) {
     if (message.status === "deleted") continue;
-    const { tag, stepName } = readAgentReport(documents);
+    const { tag, stepName: name } = readAgentReport(documents);
     const previous = steps.at(-1);
     if (tag === null) {
       const continues =
@@ -225,12 +227,16 @@ export function foldReportTrace(
       });
       continue;
     }
-    const title = nameStep(tag, stepName);
-    const repeats = previous?.kind === "stage" && previous.title === title;
+    const repeats =
+      previous?.kind === "stage" &&
+      previous.tag === tag &&
+      previous.name === name;
     if (repeats) steps.pop();
     steps.push({
       kind: "stage",
-      title,
+      tag,
+      name,
+      title: nameStep(tag, name),
       count: repeats ? previous.count + 1 : 1,
       last: message,
     });

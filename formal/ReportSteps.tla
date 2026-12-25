@@ -11,7 +11,8 @@ Fixed == {"START", "CI", "DONE"}
 Final == {"DONE"}
 Named == {"offers"}
 Talk == {"ai talk", "person talk"}
-Replies == {"CI", "DONE"} \cup Named \cup Talk
+OfPeople == {"person done"}
+Replies == {"CI", "DONE"} \cup Named \cup Talk \cup OfPeople
 Message == [kind : Replies \cup {"START"}, at : 0..MaxClock]
 Step == [kind : Fixed \cup Named, rounds : 1..(MaxReplies + 1), first : 0..MaxClock, last : 0..MaxClock]
 Silence == [from : 0..MaxClock, to : 0..MaxClock]
@@ -19,9 +20,11 @@ Root == [kind |-> "START", at |-> 0]
 Nobody == MaxClock + 1
 
 IsReport(message) == message.kind \notin Talk
-IsFixed(message) == message.kind \in Fixed
-IsActive(message) == message.kind # "person talk"
-NewestKind(messages) == messages[Len(messages)].kind
+IsOfPerson(message) == message.kind \in OfPeople
+TagOf(message) == IF IsOfPerson(message) THEN "DONE" ELSE message.kind
+IsFixed(message) == TagOf(message) \in Fixed
+IsActive(message) == message.kind # "person talk" /\ ~IsOfPerson(message)
+NewestKind(messages) == TagOf(messages[Len(messages)])
 Newest(messages, count) == SubSeq(messages, IF Len(messages) > count THEN Len(messages) - count + 1 ELSE 1, Len(messages))
 RepliesOf(messages) == SubSeq(messages, 2, Len(messages))
 
@@ -92,16 +95,16 @@ TakeMessage ==
   /\ LET message == read[next]
          count == Len(steps)
          isLate == IsActive(message) /\ activeAt # Nobody /\ message.at - activeAt >= Gap
-         isSame == isOpen /\ ~isLate /\ steps[count].kind = message.kind
+         isSame == isOpen /\ ~isLate /\ ~IsOfPerson(message) /\ steps[count].kind = message.kind
      IN
        /\ silences' = IF isLate THEN Append(silences, [from |-> activeAt, to |-> message.at]) ELSE silences
        /\ activeAt' = IF IsActive(message) THEN message.at ELSE activeAt
-       /\ isOpen' = (IF IsReport(message) THEN TRUE ELSE isOpen /\ ~isLate)
+       /\ isOpen' = (IF IsReport(message) THEN ~IsOfPerson(message) ELSE isOpen /\ ~isLate)
        /\ steps' =
             IF ~IsReport(message) THEN steps
             ELSE IF isSame
               THEN [steps EXCEPT ![count] = [steps[count] EXCEPT !.rounds = steps[count].rounds + 1, !.last = message.at]]
-              ELSE Append(steps, [kind |-> message.kind, rounds |-> 1, first |-> message.at, last |-> message.at])
+              ELSE Append(steps, [kind |-> TagOf(message), rounds |-> 1, first |-> message.at, last |-> message.at])
   /\ next' = next + 1
   /\ UNCHANGED <<clock, thread, seen, read, stage, isComplete, phase>>
 
@@ -111,6 +114,10 @@ Answer ==
   /\ phase' = "answered"
   /\ UNCHANGED <<clock, thread, seen, read, next, steps, silences, activeAt, isOpen, stage, isComplete>>
 
+Rest ==
+  /\ phase = "answered"
+  /\ UNCHANGED vars
+
 Next ==
   \/ Wait
   \/ \E kind \in Replies : Post(kind)
@@ -118,6 +125,7 @@ Next ==
   \/ ReadStage
   \/ TakeMessage
   \/ Answer
+  \/ Rest
 
 Spec == Init /\ [][Next]_vars
 
@@ -140,7 +148,7 @@ TypeOK ==
 EachReportIsInOneStep ==
   IsAnswered =>
     LET reports == SelectSeq(<<Root>> \o read, IsReport)
-    IN Unfold(steps) = [n \in 1..Len(reports) |-> reports[n].kind]
+    IN Unfold(steps) = [n \in 1..Len(reports) |-> TagOf(reports[n])]
 
 EachSilenceOfTheAiIsNamed ==
   IsAnswered => silences = LongSilences(SelectSeq(Known, IsActive))
@@ -148,7 +156,7 @@ EachSilenceOfTheAiIsNamed ==
 NoStepHidesASilence ==
   IsAnswered =>
     \A n \in 1..Len(steps) : \A k \in 1..Len(silences) :
-      ~(silences[k].from < steps[n].last /\ silences[k].to > steps[n].first)
+      steps[n].first < steps[n].last => ~(silences[k].from < steps[n].last /\ silences[k].to > steps[n].first)
 
 TheStageIsNeverANamedStep == stage \in Fixed
 

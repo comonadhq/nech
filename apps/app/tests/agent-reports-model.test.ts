@@ -342,7 +342,10 @@ describe("agent reports on Home", () => {
       message(10, "[STEP] Offers: two"),
       message(11, "[STEP] Booked"),
       message(12, `[STEP] ${"x".repeat(21)}`),
-      message(13, "[MERGED] Done"),
+      message(13, "[STEP] Step: again"),
+      message(14, "[REVIEW] Last"),
+      message(15, "[STEP] Review: the plan"),
+      message(16, "[MERGED] Done"),
     ]);
     expect(
       steps.map((step) => [
@@ -358,7 +361,10 @@ describe("agent reports on Home", () => {
       ["Offers", 2, "10"],
       ["Booked", 1, "11"],
       ["Step", 1, "12"],
-      ["Merged", 1, "13"],
+      ["Step", 1, "13"],
+      ["Review", 1, "14"],
+      ["Review", 1, "15"],
+      ["Merged", 1, "16"],
     ]);
   });
 

@@ -1,6 +1,9 @@
 import {
   findReportStart,
   isMarkClosed,
+  mayStartUnusually,
+  readPlainName,
+  STEP_NAME_END,
   type ReportStart,
 } from "./report-start";
 import { parseRichMessageBlocks, type RichTextDocument } from "./rich-text";
@@ -284,14 +287,18 @@ const HIDDEN_CHARACTERS = /[\p{Default_Ignorable_Code_Point}\u2800\s]/gu;
 
 const NAMES_A_PERSON = /(?:^|[\s(])@\S|nech:p:/u;
 
+function isStepName(name: string): boolean {
+  return (
+    name.replace(HIDDEN_CHARACTERS, "") !== "" &&
+    Array.from(name).length <= MAX_STEP_NAME_CODE_POINTS &&
+    !NAMES_A_PERSON.test(name)
+  );
+}
+
 function readStepName(tag: ReportTag | null, title: string): string | null {
   if (tag !== "STEP") return null;
   const name = title.split(STEP_NAME_END)[0]?.trim() ?? "";
-  return name.replace(HIDDEN_CHARACTERS, "") !== "" &&
-    Array.from(name).length <= MAX_STEP_NAME_CODE_POINTS &&
-    !NAMES_A_PERSON.test(name)
-    ? name
-    : null;
+  return isStepName(name) ? name : null;
 }
 
 function findPullRequestInInlines(
@@ -420,23 +427,13 @@ function flattenFact(fact: AgentReportFact): string {
 
 export const REPORT_START_CHARACTERS = 300;
 
-const STEP_NAME_END = /:(?=\s|$)|：/u;
-const SIMPLE_NAME =
-  /^(?:[\p{L}\p{N} .,;:!?()'"%/+=#$€£-]|(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}])|`[\p{L}\p{N}.,;:!?()'"%/+=#$€£-](?:[\p{L}\p{N} .,;:!?()'"%/+=#$€£-]*[\p{L}\p{N}.,;:!?()'"%/+=#$€£-])?`)*$/u;
-
-function readSimpleName({ mark, line }: ReportStart): string | null {
-  const [first = ""] = (
-    line.startsWith(mark) ? line.slice(mark.length) : line
-  ).split(STEP_NAME_END);
-  const name = first.trim();
-  const bare =
-    mark !== "" && name.endsWith(mark) ? name.slice(0, -mark.length) : name;
-  return SIMPLE_NAME.test(bare) && !/``|\/\/|www\./iu.test(bare)
-    ? bare
-        .replace(/`/g, "")
-        .replace(/ +/g, " ")
-        .replace(/^[ :-]+/, "")
-    : null;
+function closeCutMark(text: string, start: ReportStart | null): string {
+  return start !== null &&
+    start.mark !== "" &&
+    start.end + start.line.length === text.length &&
+    Array.from(text).length === REPORT_START_CHARACTERS
+    ? `${text.trimEnd()}${start.mark}`
+    : text;
 }
 
 export function readReportTag(
@@ -444,15 +441,16 @@ export function readReportTag(
 ): Pick<AgentReportSummary, "tag" | "stepName"> {
   const text = source.replace(/\r\n?/g, "\n");
   const start = findReportStart(text);
-  if (start === null) return { tag: null, stepName: null };
-  if (isMarkClosed(start)) {
+  if (start === null && !mayStartUnusually(text))
+    return { tag: null, stepName: null };
+  if (start !== null && isMarkClosed(start)) {
     if (start.tag !== "STEP") return { tag: start.tag, stepName: null };
-    const name = readSimpleName(start);
-    if (name !== null && name !== "")
-      return { tag: start.tag, stepName: readStepName(start.tag, name) };
+    const name = readPlainName(start);
+    if (name !== null)
+      return { tag: start.tag, stepName: isStepName(name) ? name : null };
   }
   const { tag, stepName } = summarizeAgentReport({
-    blocks: [{ type: "text", text }],
+    blocks: [{ type: "text", text: closeCutMark(text, start) }],
     mentions: [],
   });
   return { tag, stepName };

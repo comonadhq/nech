@@ -25,6 +25,8 @@ import {
   type AgentReport,
   type AgentReportFacts,
   type AgentReportQuery,
+  type ReportStep,
+  type TaskAuthor,
   type TaskMessage,
 } from "@nech/domain";
 import { Effect } from "effect";
@@ -286,7 +288,7 @@ describe("the steps of a task", () => {
   ): TaskMessage => ({
     tag,
     stepName,
-    isFromAi: true,
+    author: "ai",
     postedAt: new Date(NOW.getTime() + hours * HOUR),
   });
 
@@ -324,17 +326,43 @@ describe("the steps of a task", () => {
     ]);
   });
 
-  test("[control:b22-silence] only the AI ends a silence, also without a tag, and the words of a person do not", () => {
-    const talk = (hour: number, isFromAi: boolean): TaskMessage => ({
-      ...report(hour, "START"),
-      tag: null,
-      isFromAi,
-    });
-    const silencesOf = (...between: readonly TaskMessage[]) =>
+  test("[control:b22-silence] only an AI ends a silence, also without a tag, and a person does not, also with a tag", () => {
+    const say = (
+      hour: number,
+      author: TaskAuthor,
+      tag: ReportTag | null = null,
+    ): TaskMessage => ({ ...report(hour, "START"), tag, author });
+    const foldWith = (...between: readonly TaskMessage[]) =>
       foldTaskMessages([report(0, "CI"), ...between, report(10, "CI")]);
-    expect(silencesOf(talk(5, false)).silences).toHaveLength(1);
-    expect(silencesOf(talk(5, true)).silences).toEqual([]);
-    expect(silencesOf(talk(5, true)).steps).toHaveLength(1);
+    expect(foldWith(say(5, "person")).silences).toHaveLength(1);
+    expect(foldWith(say(5, "other_ai")).silences).toHaveLength(1);
+    expect(foldWith(say(5, "ai")).silences).toEqual([]);
+    expect(foldWith(say(5, "ai")).steps).toHaveLength(1);
+    expect(foldWith(say(5, "other_ai", "REVIEW")).silences).toEqual([]);
+    const asked = foldWith(say(5, "person", "QUESTION"));
+    expect(asked.silences).toEqual([
+      { from: report(0, "CI").postedAt, to: report(10, "CI").postedAt },
+    ]);
+    expect(asked.steps.map(({ tag }) => tag)).toEqual(["CI", "QUESTION", "CI"]);
+    const same = foldWith(say(1, "person", "CI"), report(2, "CI"));
+    expect(same.steps.map(({ rounds }) => rounds)).toEqual([1, 1, 1, 1]);
+  });
+
+  test("[control:b22-clock-goes-back] a step never ends before it starts when two Messages have their times in the other order", () => {
+    const { steps, silences } = foldTaskMessages([
+      report(1, "CI"),
+      report(0.9, "CI"),
+      report(0.8, "DONE"),
+      report(6.95, "DONE"),
+    ]);
+    const at = (hours: number) => report(hours, "CI").postedAt;
+    expect(
+      steps.map(({ tag, firstAt, lastAt }) => [tag, firstAt, lastAt]),
+    ).toEqual([
+      ["CI", at(1), at(1)],
+      ["DONE", at(1), at(6.95)],
+    ]);
+    expect(silences).toEqual([]);
   });
 
   test("[control:b22-steps-equal-messages] the steps have each tagged Message one time and in its order, and each silence of the AI has its place between two steps or after the last one", () => {
@@ -343,6 +371,8 @@ describe("the steps of a task", () => {
       seed = (seed * 48_271) % 2_147_483_647;
       return seed % limit;
     };
+    const pickAuthor = (): TaskAuthor =>
+      (["ai", "ai", "other_ai", "person"] as const)[random(4)] ?? "ai";
     for (let run = 0; run < 500; run += 1) {
       let at = 0;
       const messages = Array.from({ length: random(30) }, (): TaskMessage => {
@@ -350,15 +380,20 @@ describe("the steps of a task", () => {
         const tag = REPORT_TAGS[random(REPORT_TAGS.length)] ?? "START";
         const said = report(at, tag, tag === "STEP" ? `s${random(2)}` : null);
         return random(3) === 0
-          ? { ...said, tag: null, stepName: null, isFromAi: random(2) === 0 }
-          : said;
+          ? { ...said, tag: null, stepName: null, author: pickAuthor() }
+          : { ...said, author: pickAuthor() };
       });
       const { steps, silences } = foldTaskMessages(messages);
       const tagged = messages.filter(({ tag }) => tag !== null);
       let next = 0;
+      const stepsOfPeople = new Set<ReportStep>();
       for (const step of steps) {
         const own = tagged.slice(next, next + step.rounds);
         next += step.rounds;
+        if (own.some(({ author }) => author === "person")) {
+          expect(step.rounds).toBe(1);
+          stepsOfPeople.add(step);
+        }
         expect(own.map(({ tag, stepName }) => [tag, stepName])).toEqual(
           own.map(() => [step.tag, step.name]),
         );
@@ -366,15 +401,17 @@ describe("the steps of a task", () => {
           own[0]?.postedAt ?? new Date(0),
           own.at(-1)?.postedAt ?? new Date(0),
         ]);
-        expect(
-          silences.filter(
-            ({ from, to }) => from < step.lastAt && to > step.firstAt,
-          ),
-        ).toEqual([]);
+        if (step.rounds > 1)
+          expect(
+            silences.filter(
+              ({ from, to }) => from < step.lastAt && to > step.firstAt,
+            ),
+          ).toEqual([]);
       }
       expect(next).toBe(tagged.length);
       const active = messages.filter(
-        ({ tag, isFromAi }) => tag !== null || isFromAi,
+        ({ tag, author }) =>
+          author === "ai" || (author === "other_ai" && tag !== null),
       );
       expect(silences).toEqual(
         active.flatMap(({ postedAt: to }, index) => {
@@ -391,6 +428,8 @@ describe("the steps of a task", () => {
           return (
             step.tag === last?.tag &&
             step.name === last.name &&
+            !stepsOfPeople.has(step) &&
+            !stepsOfPeople.has(last) &&
             !silences.some(
               ({ from, to }) => from >= last.lastAt && to <= step.firstAt,
             )

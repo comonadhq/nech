@@ -49,6 +49,7 @@ describe("the replies of a task", () => {
   const ws = must(parseWorkspaceId(randomUUID()));
   const [alice, bob] = [randomUUID(), randomUUID()];
   const ai = must(parseParticipantId(randomUUID()));
+  const otherAi = randomUUID();
   const [aliceUser, bobUser] = [randomUUID(), randomUUID()];
   const vault = must(parseConversationId(randomUUID()));
   let sequence = 0;
@@ -90,14 +91,12 @@ describe("the replies of a task", () => {
     return rootIds.map((id) => {
       const task = replies.get(id);
       return {
-        messages: task?.messages.map(
-          ({ tag, stepName, isFromAi, postedAt }) => [
-            toHours(postedAt),
-            isFromAi ? "ai" : "person",
-            tag,
-            stepName,
-          ],
-        ),
+        messages: task?.messages.map(({ tag, stepName, author, postedAt }) => [
+          toHours(postedAt),
+          author,
+          tag,
+          stepName,
+        ]),
         isComplete: task?.isComplete,
       };
     });
@@ -110,10 +109,11 @@ describe("the replies of a task", () => {
       (${alice}, ${ws}, 'human', 'admin', ${aliceUser}, 'Alice', 'alice'),
       (${bob}, ${ws}, 'human', 'member', ${bobUser}, 'Bob', 'bob')`;
     await admin`insert into public.participants (id, workspace_id, kind, role, display_name, handle, owner_participant_id)
-      values (${ai}, ${ws}, 'agent', 'member', 'Codex', 'codex', ${alice})`;
+      values (${ai}, ${ws}, 'agent', 'member', 'Codex', 'codex', ${alice}),
+        (${otherAi}, ${ws}, 'agent', 'member', 'Claude', 'claude', ${bob})`;
     await admin`insert into public.conversations (id, workspace_id, kind) values (${vault}, ${ws}, 'private_channel')`;
     await admin`insert into public.channels (conversation_id, workspace_id, slug, name) values (${vault}, ${ws}, 'vault', 'Vault')`;
-    for (const member of [alice, ai])
+    for (const member of [alice, ai, otherAi])
       await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence)
         values (${ws}, ${vault}, ${member}, 'member', 'authorised', 0)`;
     const sign = async (user: string) =>
@@ -134,7 +134,7 @@ describe("the replies of a task", () => {
     await admin.end();
   });
 
-  test("[control:b22-history] each reply of a task comes with its time and its tag, oldest first, and a deleted one does not", async () => {
+  test("[control:b22-history] each reply of a task comes with its time, its tag and who wrote it, oldest first, and a deleted one does not", async () => {
     const root = await say(0, ai, "[START] Offers for the trip");
     await say(1, ai, "[STEP] Offers: two came in", root);
     await say(2, alice, "Thanks", root);
@@ -142,7 +142,8 @@ describe("the replies of a task", () => {
     const gone = await say(4, ai, "[STEP] Gone", root);
     await admin`update public.messages set deleted_at = now(), deleted_by_participant_id = ${ai}, blocks = '[]'::jsonb where id = ${gone}`;
     await say(5, ai, "The word [DONE] in a sentence is no tag", root);
-    await say(6, alice, "Good", root);
+    await say(6, alice, "[QUESTION] Which hotel?", root);
+    await say(6, otherAi, "[REVIEW] I looked at it", root);
     const quiet = await say(7, ai, "[PLAN] A task with no reply");
     expect(await read(asAlice, root, quiet)).toEqual([
       {
@@ -151,7 +152,8 @@ describe("the replies of a task", () => {
           [2, "person", null, null],
           [3, "ai", "STEP", "Booked"],
           [5, "ai", null, null],
-          [6, "person", null, null],
+          [6, "person", "QUESTION", null],
+          [6, "other_ai", "REVIEW", null],
         ],
         isComplete: true,
       },

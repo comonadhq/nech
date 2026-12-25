@@ -1,4 +1,8 @@
-import { findReportStart, isMarkClosed } from "../src/report-start";
+import {
+  findReportStart,
+  isMarkClosed,
+  readPlainName,
+} from "../src/report-start";
 import { describe, expect, test } from "bun:test";
 import {
   buildProjectInstructions,
@@ -93,6 +97,15 @@ describe("agent report reader", () => {
       "https://nech.ai/x: read",
       "— Offers",
       "x".repeat(21),
+      "✈️ Flights: two",
+      "Rome – hotel: two",
+      "Don’t forget: two",
+      "Q&A: two",
+      "Offers ##",
+      "**b**",
+      "é--:: x",
+      "Offers:",
+      "Offers:: two",
     ];
     const rests = ["", "\nNext action: pay", "\n\n- **one**\n- `two`"];
     let checked = 0;
@@ -168,6 +181,54 @@ describe("agent report reader", () => {
     ).toHaveLength(5);
   });
 
+  test("[control:b22-usual-name] the name of a step needs no full parser with an emoji, a dash, an apostrophe or an ampersand", () => {
+    const plainName = (text: string) => {
+      const start = findReportStart(text);
+      return start === null ? null : readPlainName(start);
+    };
+    const names = [
+      "✈️ Flights",
+      "Rome – hotel",
+      "Don’t forget",
+      "Q&A",
+      "20 °C",
+    ];
+    for (const name of names)
+      expect([
+        plainName(`[STEP] ${name}: two`),
+        plainName(`**[STEP]** ${name}`),
+        plainName(`**[STEP] ${name}**: two`),
+      ]).toEqual([name, name, name]);
+    expect(
+      ["a **b**", "A&amp;B", "@bob", "[x](https://nech.ai)", "Offers #"].map(
+        (name) => plainName(`[STEP] ${name}`),
+      ),
+    ).toEqual([null, null, null, null, null]);
+  });
+
+  test("[control:b22-unusual-start] a tag after a tab, in a table or in a very long bold line is the same as in the parser", () => {
+    const long = `**[DONE] ${"word ".repeat(80)}ends**`;
+    const cut = Array.from(long).slice(0, 300).join("");
+    expect(summarize(long).tag).toBe("DONE");
+    expect(readReportTag(cut)).toEqual({ tag: "DONE", stepName: null });
+    for (const text of [
+      "\t[DONE] ok",
+      "    [DONE] ok",
+      "-\t[DONE] ok",
+      "- - [DONE] ok",
+      "\u00A0[DONE] ok",
+      "\uFEFF[DONE] ok",
+      "| [DONE] | ok |\n|---|---|",
+      "```\n[DONE] ok\n```",
+      "**[DONE] no end",
+    ])
+      expect([text, readReportTag(text).tag]).toEqual([
+        text,
+        summarize(text).tag,
+      ]);
+    expect(readReportTag("\t[DONE] ok").tag).toBe("DONE");
+  });
+
   test("[control:b22-no-false-tag] no text gets a tag that the parser does not see", () => {
     const pieces = [
       ...REPORT_TAGS.map((tag) => `[${tag}]`),
@@ -219,7 +280,8 @@ describe("agent report reader", () => {
       const read = readReportTag(text);
       if (read.tag === null) continue;
       tagged += 1;
-      if (summarize(text).tag !== read.tag) wrong.push(text);
+      const { tag: known, stepName } = summarize(text);
+      if (known !== read.tag || stepName !== read.stepName) wrong.push(text);
     }
     expect(wrong).toEqual([]);
     expect(tagged).toBeGreaterThan(10_000);

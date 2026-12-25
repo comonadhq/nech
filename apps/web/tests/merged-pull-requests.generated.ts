@@ -306,6 +306,11 @@ export const MERGED_PULL_REQUESTS: readonly {
     "title": "feat(app): connect the AI app that you have, with only its own steps"
   },
   {
+    "number": 143,
+    "merged": "2026-12-25",
+    "title": "feat(ui): one set of parts for each list of the app, and Codex has a sign of its own"
+  },
+  {
     "number": 148,
     "merged": "2026-12-25",
     "title": "test: a run that uses a local stack stops when nobody names the stack"
