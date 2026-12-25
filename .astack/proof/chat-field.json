@@ -212,6 +212,18 @@
       "obligation": "FIELD-KEEP-01"
     },
     {
+      "path": "apps/web/src/content/artefacts.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
       "path": "apps/web/tests/merged-pull-requests.generated.ts",
       "obligation": "FIELD-FILES-01"
     },
