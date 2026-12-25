@@ -39,6 +39,10 @@ const TEXT_PAIRS = [
   ["inkMuted", "surfaceHover"],
   ["ink", "selected"],
   ["canvas", "ink"],
+  ["outside", "outsideSubtle"],
+  ["outside", "surfaceSubtle"],
+  ["outside", "sidebar"],
+  ["ink", "person"],
 ] as const;
 
 const STATE_MARKS = [
@@ -101,7 +105,7 @@ describe("@nech/design-tokens platform-neutral tokens and CSS sheet", () => {
     expect(tooLow).toEqual([]);
   });
 
-  test("[control:state-mark-contrast] on each ground of a row, a mark has 3:1 and quiet text has 4.5:1 in both themes", () => {
+  test("[control:state-mark-contrast] on each ground of a row, a mark has 3:1 and quiet or purple text has 4.5:1 in both themes", () => {
     const tooLow = [designTokens.color, darkColorTokens].flatMap(
       (colors, theme) =>
         [colors.canvas, colors.surface].flatMap((ground) =>
@@ -111,10 +115,10 @@ describe("@nech/design-tokens platform-neutral tokens and CSS sheet", () => {
                 name: mark,
                 isTooLow: contrast(colors[mark], row) < 3,
               })),
-              {
-                name: "inkMuted",
-                isTooLow: contrast(colors.inkMuted, row) < 4.5,
-              },
+              ...(["inkMuted", "outside"] as const).map((text) => ({
+                name: text,
+                isTooLow: contrast(colors[text], row) < 4.5,
+              })),
             ])
             .filter(({ isTooLow }) => isTooLow)
             .map(({ name }) => `${theme === 0 ? "light" : "dark"} ${name}`),
@@ -132,6 +136,22 @@ describe("@nech/design-tokens platform-neutral tokens and CSS sheet", () => {
       { isLighter: true, contrast: "1.17" },
       { isLighter: true, contrast: "1.47" },
     ]);
+  });
+
+  test("[control:person-ground] the circle of a person stands out from each ground in both themes", () => {
+    const tooLow = [designTokens.color, darkColorTokens].flatMap(
+      (colors, theme) =>
+        [
+          colors.canvas,
+          colors.surface,
+          colors.sidebar,
+          blend(colors.rowCurrent, colors.surface),
+        ]
+          .map((ground) => contrast(colors.person, ground))
+          .filter((found) => found < 1.2)
+          .map((found) => `${theme === 0 ? "light" : "dark"} ${found}`),
+    );
+    expect(tooLow).toEqual([]);
   });
 
   test("[control:b01-theme-scope] dark values apply only under data-color-scheme", () => {

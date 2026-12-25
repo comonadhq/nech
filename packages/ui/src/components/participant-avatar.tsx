@@ -34,6 +34,8 @@ const HUMAN_TONE_CLASSES: Readonly<
   guest_neutral: "bg-surface-subtle text-ink-secondary border-edge",
 };
 
+const COMPACT_HUMAN_CLASS = "border-transparent bg-person text-ink";
+
 interface AvatarSizeTokens {
   readonly box: string;
   readonly squareRadius: string;
@@ -137,7 +139,9 @@ export function ParticipantAvatar({
             "relative inline-flex shrink-0 select-none items-center justify-center rounded-full border font-semibold uppercase tracking-wide",
             tokens.box,
             tokens.text,
-            HUMAN_TONE_CLASSES[spec.toneId],
+            size === "sign" || size === "row"
+              ? COMPACT_HUMAN_CLASS
+              : HUMAN_TONE_CLASSES[spec.toneId],
             className,
           )}
         >

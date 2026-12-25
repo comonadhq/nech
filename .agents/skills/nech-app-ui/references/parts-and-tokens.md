@@ -51,15 +51,19 @@ The gate does not see these faults, but they are faults:
 
 `packages/design-tokens/src/tokens.ts` holds each name with a light and a dark value.
 
-| Use                   | Names                                                    |
-| --------------------- | -------------------------------------------------------- |
-| Ground                | `canvas`, `surface`, `surface-subtle`, `surface-hover`   |
-| Text                  | `ink`, `ink-secondary`, `ink-muted`                      |
-| Line                  | `edge`, `edge-strong`                                    |
-| Action                | `accent`, `accent-hover`, `accent-subtle`                |
-| Text on a full colour | `accent-ink`, `danger-ink`                               |
-| State                 | `success`, `warning`, `danger`, each also with `-subtle` |
-| Focus                 | `focus-ring`                                             |
+| Use                          | Names                                                                        |
+| ---------------------------- | ---------------------------------------------------------------------------- |
+| Ground                       | `canvas`, `surface`, `surface-subtle`, `surface-hover`                       |
+| Text                         | `ink`, `ink-secondary`, `ink-muted`                                          |
+| Line                         | `edge`, `edge-strong`                                                        |
+| Action                       | `accent`, `accent-hover`, `accent-subtle`                                    |
+| Text on a full colour        | `accent-ink`, `danger-ink`                                                   |
+| State                        | `success`, `warning`, `danger`, each also with `-subtle`                     |
+| Focus                        | `focus-ring`                                                                 |
+| Row of a list                | `row-hover`, `row-current`, `selected`                                       |
+| Mark of a state              | `state-need`, `state-moving`, `state-done`, `state-failed`, `state-quiet`    |
+| Read by another company      | `outside`, `outside-subtle`, always with the globe sign and for nothing else |
+| Circle of a person in a list | `person`, with `ink` for its letter                                          |
 
 For a new token:
 

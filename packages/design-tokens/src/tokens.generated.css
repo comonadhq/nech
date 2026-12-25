@@ -28,6 +28,9 @@
   --nech-color-focus-ring: #2a4bf0;
   --nech-color-scrim: #1d1311;
   --nech-color-selected: #ffffff;
+  --nech-color-outside: #8f3a86;
+  --nech-color-outside-subtle: #f8ecf6;
+  --nech-color-person: #ccd8d3;
   --nech-color-row-hover: #1d13110d;
   --nech-color-row-current: #2a4bf014;
   --nech-color-state-need: #b57800;
@@ -125,6 +128,9 @@
   --nech-color-focus-ring: #9aabff;
   --nech-color-scrim: #000000;
   --nech-color-selected: #4a3b35;
+  --nech-color-outside: #d794cf;
+  --nech-color-outside-subtle: #331f30;
+  --nech-color-person: #4d4039;
   --nech-color-row-hover: #f3efe80d;
   --nech-color-row-current: #9aabff29;
   --nech-color-state-need: #f3ae1b;
@@ -178,6 +184,9 @@
     --nech-color-focus-ring: #9aabff;
     --nech-color-scrim: #000000;
     --nech-color-selected: #4a3b35;
+    --nech-color-outside: #d794cf;
+    --nech-color-outside-subtle: #331f30;
+    --nech-color-person: #4d4039;
     --nech-color-row-hover: #f3efe80d;
     --nech-color-row-current: #9aabff29;
     --nech-color-state-need: #f3ae1b;
@@ -230,6 +239,9 @@
   --color-focus-ring: var(--nech-color-focus-ring);
   --color-scrim: var(--nech-color-scrim);
   --color-selected: var(--nech-color-selected);
+  --color-outside: var(--nech-color-outside);
+  --color-outside-subtle: var(--nech-color-outside-subtle);
+  --color-person: var(--nech-color-person);
   --color-row-hover: var(--nech-color-row-hover);
   --color-row-current: var(--nech-color-row-current);
   --color-state-need: var(--nech-color-state-need);
