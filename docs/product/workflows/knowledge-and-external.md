@@ -243,7 +243,7 @@ Trigger: a redeemed Share Link opens `/guest`.
 2. If approval is pending, the page polls with a delay of 5 to 30 seconds.
 3. After approval, the page loads messages and files and opens the live event stream.
 4. The guest reads messages, sends replies, attaches files, uploads files and downloads clean files.
-5. The guest selects **End guest session** to leave.
+5. The guest selects **Leave the chat**. To come back, they need a new link.
 
 Result: messages and files appear in the channel or the pinned thread. The page reads the latest 50 channel messages, or all replies of a thread.
 
@@ -503,7 +503,7 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Session identity               | Shows the workspace, channel, guest name, handle and hard expiry | Guest        | `GET /api/guest/session`                              |
 | Guest and pinned thread badges | Mark the session type                                            | Guest        | Same                                                  |
 | Expiry countdown               | Updates each second                                              | Guest        | None                                                  |
-| End guest session              | Clears the Guest Session Cookie                                  | Guest        | `DELETE /api/guest/session`                           |
+| Leave the chat                 | Clears the Guest Session Cookie                                  | Guest        | `DELETE /api/guest/session`                           |
 | Safety notice                  | Explains untrusted content, visibility and revocation            | Guest        | None                                                  |
 | Page tools status              | Shows if the browser accepted the page tools, and how many       | Guest        | None                                                  |
 | Scope and tool badges          | List the granted scopes and registered tools                     | Guest        | None                                                  |
@@ -512,7 +512,7 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Live updates badge             | Shows a connected or syncing stream                              | Active guest | `GET /api/guest/events`                               |
 | Refresh                        | Loads messages and files again                                   | Active guest | `GET /api/guest/messages`, `GET /api/guest/artefacts` |
 | Retry now                      | Starts the session check again after a temporary failure         | Guest        | `GET /api/guest/session`                              |
-| Reload with newer session      | Reloads the page after another link replaced the session         | Guest        | `/guest`                                              |
+| Open the newer chat            | Reloads the page after another link replaced the session         | Guest        | `/guest`                                              |
 
 ### Guest messages
 

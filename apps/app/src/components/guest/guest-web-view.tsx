@@ -24,28 +24,28 @@ const TERMINAL_COPY: Readonly<
   Record<GuestTerminalReason, { readonly title: string; readonly body: string }>
 > = {
   missing: {
-    title: "No active guest session",
-    body: "Open a valid Nech Share Link (/connect/{token}) and redeem it to start a temporary guest session.",
+    title: "You are not in a chat",
+    body: "To join, open the link that you got. A link works one time. If you used yours, ask the person who sent it for a new one.",
   },
   revoked: {
-    title: "Guest access revoked",
-    body: "A channel owner or workspace admin ended this guest session. All credentials have been cleared from this browser.",
+    title: "Your access to this chat has ended",
+    body: "This happens when a manager stops or renews your access, or when you leave in another tab. To come back, ask the person who sent your link for a new one.",
   },
   blocked: {
-    title: "Guest access blocked",
-    body: "A workspace admin blocked this external contact. All credentials have been cleared from this browser.",
+    title: "An admin blocked your access",
+    body: "Only an admin can remove the block. Ask the person who sent your link what to do.",
   },
   expired: {
-    title: "Share link expired",
-    body: "This temporary Share Link reached its hard expiry deadline. Ask the channel owner for a new link if you need more time.",
+    title: "Your access time is over",
+    body: "To come back, ask the person who sent your link for a new one.",
   },
   replaced: {
-    title: "Session replaced in another tab",
-    body: "Another Share Link was redeemed in this browser, replacing the guest session bound to this tab. Close this tab or reload to switch to the newer session.",
+    title: "You opened a newer link in this browser",
+    body: "A browser holds one guest chat at a time. Open the newer chat here, or close this tab.",
   },
   logged_out: {
-    title: "Guest session ended",
-    body: "You ended this guest session and cleared the encrypted browser cookie.",
+    title: "You left the chat",
+    body: "To come back, ask the person who sent your link for a new one.",
   },
 };
 
@@ -105,7 +105,7 @@ export function GuestWebView(): React.JSX.Element {
                 onClick={() => window.location.reload()}
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Reload with newer session</span>
+                <span>Open the newer chat</span>
               </Button>
             ) : null}
           </CardContent>
