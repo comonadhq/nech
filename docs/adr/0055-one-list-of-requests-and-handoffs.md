@@ -27,6 +27,51 @@ Two questions stand in front of these cases, the list of `ADR 0053 D1` and the s
 A statement has one caller, because the API sets the caller before the statement. Each caller reads the same rows as before.
 The rules of `request_responses`, `handoff_items` and `handoff_transitions` do not change, because a page reads them for one item only.
 
+### D2. One door gives both kinds in six groups, with exact counts
+
+`GET /v1/work` reads one snapshot. It has a short row for each open item, 5,000 at most, and the numbers of the closed items.
+The rows of Done and Closed come only when a person opens them. A group shows 50 rows, and a call can ask for up to 1,000.
+One call reads each window again. A cursor below a window that moves loses rows after a change.
+With more than 5,000 open items, the read first keeps those of the viewer and of the person in the filter. The newest other items follow, and the answer says that there are more.
+
+| Group       | Request                                      | Handoff                 |
+| ----------- | -------------------------------------------- | ----------------------- |
+| Needs input | `needs_input`                                | `needs_clarification`   |
+| In review   | `submitted`                                  | `returned`              |
+| In progress | `accepted`                                   | `accepted`              |
+| Requested   | `requested`                                  | `open`                  |
+| Done        | `completed`                                  | `completed`             |
+| Closed      | `declined`, `failed`, `cancelled`, `expired` | `declined`, `cancelled` |
+
+A closed item keeps its own word and never has the word or the mark of Done.
+
+### D3. The newest change is first, and the renewal of a Claim Lease is not a change
+
+A change is a transition or the end of an item. For a claimed Request, the time comes from its last transition, because a renewal also writes `updated_at`.
+The redaction of an item by its owner also writes `updated_at`, so it moves the item to the top. This is rare, and a second time for each item is not worth it.
+The database cuts a window by the millisecond and then by the ID, as the domain function does.
+
+### D4. Who has an item and who must act are two facts
+
+The holder is who does the work: the assignee, the claimant or the recipient. Who must act comes from the rule of `ADR 0054 D1`, so Work and Home name the same items.
+When the side that must act is gone, the item waits for nobody. When the requester is gone, nobody can claim the Request.
+The list looks for the chat membership of both sides only for a question, a claim and a direct chat. An open item always looks for it.
+A filter has the ID of a person and never the word "me". A colleague who opens the same address sees the same filter, with the items that both can read.
+
+### D5. The server says what a person can do now
+
+`GET /v1/work/{kind}/{itemId}` gives each action as allowed or with the reason why not. The two state machines of the domain decide.
+The allowed actions stand first, the most useful one at the start, so a page can show two buttons and one menu.
+SQL decides again when the person presses. A database test compares both for each state, 4 people and one changed fact at a time.
+Two differences are intended. An admin who is a side gets one cancel. A claim in an archived chat has no "Extend".
+
+An item that a person cannot read gives the same answer as an item that does not exist.
+
+### D6. The three doors are for people
+
+They have no MCP tool, no CLI command and no scope for an AI, as the page frame. An AI keeps `list_requests` and `list_handoffs`.
+`GET /v1/work/chats?with=<id>` gives the open chats that the viewer and that Participant are both in. The dialog for a new item needs it.
+
 ## Domain and effects
 
 Terms. Workspace, Participant, Conversation, Request, Handoff, External Contact, History Window

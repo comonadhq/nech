@@ -1,10 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { parseConversationId, parseParticipantId } from "@nech/auth";
+import {
+  parseConversationId,
+  parseParticipantId,
+  type ParticipantId,
+} from "@nech/auth";
 import {
   HANDOFF_STATUS_VALUES,
   REQUEST_STATUS_VALUES,
   selectWaitingItems,
   selectWorkItems,
+  toWorkItem,
   WORK_GROUPS,
   type WaitingItemFacts,
   type WorkGroup,
@@ -59,7 +64,6 @@ const request = (over: Partial<WorkRequestFacts> = {}): WorkRequestFacts => ({
   leaseExpiresAt: null,
   title: "Check the numbers",
   conversation,
-  originMessageId: null,
   starter: alice,
   holder: bob,
   goneSide: null,
@@ -72,7 +76,6 @@ const handoff = (over: Partial<WorkHandoffFacts> = {}): WorkHandoffFacts => ({
   status: "open",
   title: "Move the refunds",
   conversation,
-  originMessageId: null,
   starter: alice,
   holder: bob,
   goneSide: null,
@@ -495,6 +498,29 @@ describe("limits of the numbers and of a shared filter", () => {
       asAlice,
     );
     expect(idsOf(page)).toEqual([]);
+  });
+});
+
+describe("an item whose side is gone", () => {
+  test.each<[string, WorkItemFacts, ParticipantId | null]>([
+    ["a Handoff whose recipient is gone", handoff({ goneSide: "asked" }), null],
+    [
+      "a Handoff whose sender is gone",
+      handoff({ goneSide: "asker" }),
+      bob.participantId,
+    ],
+    [
+      "a result for a requester who is gone",
+      request({ status: "submitted", goneSide: "asker" }),
+      null,
+    ],
+    [
+      "a question for a sender who is gone",
+      handoff({ status: "needs_clarification", goneSide: "asker" }),
+      bob.participantId,
+    ],
+  ])("%s waits for the person who can still act", (_name, item, expected) => {
+    expect(toWorkItem(item, NOW).waitsForParticipantId).toBe(expected);
   });
 });
 

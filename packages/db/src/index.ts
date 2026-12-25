@@ -804,3 +804,14 @@ export {
   type WaitingItemFactsPage,
   type WaitingItemFactsRecord,
 } from "./waiting-items";
+export {
+  listSharedChatsInTx,
+  MAX_OPEN_WORK_ITEMS,
+  readWorkInTx,
+  readWorkItemInTx,
+  type ReadWorkQueryRecord,
+  type WorkItemDetailRecord,
+  type WorkItemFactsRecord,
+  type WorkQueryFailure,
+  type WorkSnapshotRecord,
+} from "./work-items";

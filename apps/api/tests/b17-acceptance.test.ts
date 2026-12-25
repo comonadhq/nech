@@ -71,7 +71,7 @@ async function postedMessage(response: Response) {
 
 async function pendingDoors(f: ConnectFixture, token: string) {
   const doors = listProjectedDoors(createAppRouter());
-  expect(doors).toHaveLength(162);
+  expect(doors).toHaveLength(165);
   async function denied(path: string, method = "GET", body?: unknown) {
     f.clock.ms += 1000;
     const response = await f.request(path, token, method, body);

@@ -1,13 +1,24 @@
 import { chargeContactMessage } from "./agent-connect";
-import type { ConversationId, ParticipantPrincipal } from "@nech/auth";
+import type {
+  ConversationId,
+  ParticipantId,
+  ParticipantPrincipal,
+} from "@nech/auth";
 import {
   classifyAgentReport,
   pageAgentReports,
   selectWaitingItems,
+  type AgentReportConversation,
   type AgentReportFactsSnapshot,
   type AgentReportListing,
   type AgentReportQuery,
+  type HandoffUnavailable,
+  type RequestUnavailable,
   type WaitingItemsSnapshot,
+  type WorkItemDetail,
+  type WorkItemRef,
+  type WorkQuery,
+  type WorkSnapshot,
 } from "@nech/domain";
 import { Forbidden, InvalidInput } from "@nech/domain";
 import type {
@@ -107,6 +118,9 @@ export class ParticipantInvocation extends Context.Service<
   ParticipantInvocationService
 >()("@nech/application/ParticipantInvocation") {}
 
+export type WorkReadFailure =
+  Forbidden | RequestUnavailable | HandoffUnavailable | StorageUnavailable;
+
 export interface MessageReadScope {
   readonly loadWorkspaceShell: (
     query: LoadWorkspaceShellQuery,
@@ -130,6 +144,15 @@ export interface MessageReadScope {
     },
     MessageQueryFailure | StorageUnavailable
   >;
+  readonly readWork: (
+    query: WorkQuery,
+  ) => Effect.Effect<WorkSnapshot, WorkReadFailure>;
+  readonly readWorkItem: (
+    ref: WorkItemRef,
+  ) => Effect.Effect<WorkItemDetail, WorkReadFailure>;
+  readonly listSharedChats: (
+    participantId: ParticipantId,
+  ) => Effect.Effect<readonly AgentReportConversation[], WorkReadFailure>;
   readonly pollInbox: (
     query: InboxPollQuery,
   ) => Effect.Effect<

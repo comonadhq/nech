@@ -107,8 +107,12 @@ import {
   MemoryService,
   MemoryServiceLive,
   MemoryUnitOfWork,
+  listSharedChats,
   MessagingService,
   MessagingServiceLive,
+  readWork,
+  readWorkItem,
+  type WorkFailure,
   OAuthService,
   OAuthServiceLive,
   OAuthStore,
@@ -247,6 +251,9 @@ import {
   type ListRequestsResponse,
   type ListSigningSecretsResponse,
   type ListAgentReportsResponse,
+  type ListWorkChatsResponse,
+  type OpenWorkItemResponse,
+  type ReadWorkResponse,
   type ListMessagesResponse,
   type ListThreadMessagesResponse,
   type ListWorkspaceInvitesResponse,
@@ -417,6 +424,9 @@ import {
   decodeListMemoryVersionsInput,
   decodeListMessageRevisionsInput,
   decodeListAgentReportsInput,
+  decodeListWorkChatsInput,
+  decodeOpenWorkItemInput,
+  decodeReadWorkInput,
   decodeListMessagesInput,
   decodeListRequestsInput,
   decodeListSigningSecretsInput,
@@ -500,6 +510,9 @@ import {
   encodeListMemoryVersions,
   encodeListMessageRevisions,
   encodeListAgentReports,
+  encodeListWorkChats,
+  encodeOpenWorkItem,
+  encodeReadWork,
   encodeListMessages,
   encodeListRequests,
   encodeListSigningSecrets,
@@ -744,6 +757,9 @@ function mapVerificationEgressFailure(
     }
   }
 }
+
+export type WorkOperationFailure =
+  WorkFailure | InvalidInput | OutputEncodingFailure | QuotaExceeded;
 
 export type ProcessRuntimeServices =
   | ComplianceStore
@@ -1564,6 +1580,21 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<ListAgentReportsResponse, MessageOperationFailure>>;
+  readonly runReadWork: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ReadWorkResponse, WorkOperationFailure>>;
+  readonly runReadWorkItem: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<OpenWorkItemResponse, WorkOperationFailure>>;
+  readonly runListWorkChats: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListWorkChatsResponse, WorkOperationFailure>>;
   readonly runListMessages: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -3299,6 +3330,43 @@ export function createProcessRuntime(
         options,
       );
     },
+
+    runReadWork: (principal, rawInput, options) => {
+      const now = new Date();
+      return runTenant(
+        principal,
+        decodeReadWorkInput(rawInput).pipe(
+          Effect.flatMap((query) => readWork(query, now)),
+          Effect.flatMap(encodeReadWork),
+        ),
+        "work listing interrupted or failed",
+        options,
+      );
+    },
+
+    runReadWorkItem: (principal, rawInput, options) => {
+      const now = new Date();
+      return runTenant(
+        principal,
+        decodeOpenWorkItemInput(rawInput).pipe(
+          Effect.flatMap((ref) => readWorkItem(ref, now)),
+          Effect.flatMap(encodeOpenWorkItem),
+        ),
+        "work item read interrupted or failed",
+        options,
+      );
+    },
+
+    runListWorkChats: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        decodeListWorkChatsInput(rawInput).pipe(
+          Effect.flatMap(listSharedChats),
+          Effect.flatMap(encodeListWorkChats),
+        ),
+        "work chat listing interrupted or failed",
+        options,
+      ),
 
     runListMessages: (principal, rawInput, options) => {
       const program = decodeListMessagesInput(rawInput).pipe(

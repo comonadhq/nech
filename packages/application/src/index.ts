@@ -76,6 +76,7 @@ export {
   type IssuedStreamTicketTxResult,
   type IssueStreamTicketTxInput,
   type MessageReadScope,
+  type WorkReadFailure,
   type MessageTransactionScope,
   type MessagingServiceShape,
   type ParticipantInvocationService,
@@ -347,3 +348,9 @@ export {
   type OversightTxFailure,
   type OversightUnitOfWorkService,
 } from "./oversight";
+export {
+  listSharedChats,
+  readWork,
+  readWorkItem,
+  type WorkFailure,
+} from "./work";

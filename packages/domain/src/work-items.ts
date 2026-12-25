@@ -1,4 +1,4 @@
-import type { ConversationId, MessageId, ParticipantId } from "@nech/auth";
+import type { ConversationId, ParticipantId } from "@nech/auth";
 import {
   acceptsActions,
   isWaitingFor,
@@ -61,15 +61,14 @@ interface WorkFactsOfBothKinds {
   readonly itemId: string;
   readonly title: string;
   readonly conversation: AgentReportConversation;
-  readonly originMessageId: MessageId | null;
   readonly starter: WaitingParty;
-  readonly holder: WaitingParty | null;
   readonly goneSide: WaitingSide | null;
   readonly changedAt: Date;
 }
 
 export interface WorkRequestFacts extends WorkFactsOfBothKinds {
   readonly kind: "request";
+  readonly holder: WaitingParty | null;
   readonly status: RequestStatus;
   readonly awaiting: RequestAwaiting | null;
   readonly isClaimable: boolean;
@@ -80,6 +79,7 @@ export interface WorkRequestFacts extends WorkFactsOfBothKinds {
 
 export interface WorkHandoffFacts extends WorkFactsOfBothKinds {
   readonly kind: "handoff";
+  readonly holder: WaitingParty;
   readonly status: HandoffStatus;
 }
 
@@ -113,6 +113,10 @@ export type WorkShow =
   | { readonly by: "open" };
 
 export interface WorkQuery {
+  readonly conversationId?: ConversationId | undefined;
+  readonly holderParticipantId?: ParticipantId | undefined;
+  readonly starterParticipantId?: ParticipantId | undefined;
+  readonly kind?: WorkItemFacts["kind"] | undefined;
   readonly state?: WorkState | undefined;
   readonly show?: WorkShow | undefined;
   readonly windows: Readonly<Record<WorkGroup, number>>;
@@ -184,14 +188,23 @@ function findPersonWhoMustAct(
   observedAt: Date,
 ): ParticipantId | null {
   const facts = waitingFactsOf(item);
+  const side = resolveWaitingSide(facts);
+  if (side !== null && side === item.goneSide) return null;
   const participantId =
-    resolveWaitingSide(facts) === "asker"
+    side === "asker"
       ? item.starter.participantId
       : (item.holder?.participantId ?? null);
   return participantId !== null &&
     isWaitingFor(facts, { participantId, observedAtMs: observedAt.getTime() })
     ? participantId
     : null;
+}
+
+export function toWorkItem(item: WorkItemFacts, observedAt: Date): WorkItem {
+  return {
+    ...item,
+    waitsForParticipantId: findPersonWhoMustAct(item, observedAt),
+  };
 }
 
 function isOpenToClaim(
@@ -202,6 +215,7 @@ function isOpenToClaim(
     item.kind === "request" &&
     item.isClaimable &&
     item.status === "requested" &&
+    item.goneSide !== "asker" &&
     item.expiresAt.getTime() > observedAt.getTime() &&
     !item.conversation.archived
   );
@@ -303,16 +317,13 @@ export function selectWorkItems(
 ): WorkPage {
   const { observedAt, participantId } = viewer;
   const { show, state, windows } = query;
-  const withPersonWhoMustAct = (item: WorkItemFacts): WorkItem => ({
-    ...item,
-    waitsForParticipantId: findPersonWhoMustAct(item, observedAt),
-  });
+  const toItem = (item: WorkItemFacts) => toWorkItem(item, observedAt);
   const matches = (item: WorkItem, wanted: WorkShow | undefined) =>
     wanted === undefined || matchesShow(item, wanted, snapshot.people, viewer);
   const isInState = (item: WorkItem) =>
     state === undefined || matchesState(item, state);
 
-  const open = snapshot.open.map(withPersonWhoMustAct);
+  const open = snapshot.open.map(toItem);
   const openInState = open.filter(isInState);
   const countOf = (wanted: WorkShow) =>
     openInState.filter((item) => matches(item, wanted)).length;
@@ -323,7 +334,7 @@ export function selectWorkItems(
   );
   const shown = [
     ...openInState.filter((item) => matches(item, show)),
-    ...closed.rowsOfState.map(withPersonWhoMustAct),
+    ...closed.rowsOfState.map(toItem),
   ].sort(byNewestChange);
   return {
     observedAt,

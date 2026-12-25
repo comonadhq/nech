@@ -357,12 +357,17 @@ const ParticipantRefSchema = Schema.Struct({
   kind: Schema.Literals(AI_KINDS),
 });
 
-const ReportConversationSchema = Schema.Struct({
+export const ReportConversationSchema = Schema.Struct({
   conversationId: UuidStringSchema,
   kind: Schema.Literals(CONVERSATION_KINDS),
   channelSlug: Schema.NullOr(Schema.String),
   channelName: Schema.NullOr(Schema.String),
   archived: Schema.Boolean,
+});
+
+export const WaitingPartySchema = Schema.Struct({
+  ...participantRefFields,
+  kind: Schema.Literals(WAITING_PARTY_KINDS),
 });
 
 export const AgentReportSchema = Schema.Struct({
@@ -389,10 +394,7 @@ export const WaitingItemSchema = Schema.Struct({
   side: Schema.Literals(WAITING_SIDES),
   title: Schema.String,
   about: Schema.NullOr(Schema.String),
-  from: Schema.Struct({
-    ...participantRefFields,
-    kind: Schema.Literals(WAITING_PARTY_KINDS),
-  }),
+  from: WaitingPartySchema,
   conversation: ReportConversationSchema,
   originMessageId: Schema.NullOr(UuidStringSchema),
   newestAt: IsoUtcTimestampSchema,
@@ -420,7 +422,7 @@ export const ListAgentReportsInputSchema = Schema.Struct({
   ),
 });
 
-const CountSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+export const CountSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 export const ListAgentReportsResponseSchema = Schema.Struct({
   observedAt: IsoUtcTimestampSchema,
@@ -493,7 +495,7 @@ export function decodeAgentReportCursor(
   };
 }
 
-function optional<A, E>(
+export function parseOptional<A, E>(
   raw: string | undefined,
   parse: (raw: string) => Result<A, E>,
   reason: string,
@@ -509,17 +511,17 @@ export function parseAgentReportQuery(
   input: ListAgentReportsInput,
 ): Effect.Effect<AgentReportQuery, InvalidInput> {
   return Effect.gen(function* () {
-    const aiParticipantId = yield* optional(
+    const aiParticipantId = yield* parseOptional(
       input.aiParticipantId,
       parseParticipantId,
       "invalid participant identifier",
     );
-    const conversationId = yield* optional(
+    const conversationId = yield* parseOptional(
       input.conversationId,
       parseConversationId,
       "invalid conversation identifier",
     );
-    const cursor = yield* optional(
+    const cursor = yield* parseOptional(
       input.cursor,
       decodeAgentReportCursor,
       "invalid report cursor",
