@@ -946,7 +946,7 @@ async function attach(
   conversationId: ConversationId,
   options: { readonly only?: Somebody; readonly thread?: MessageId } = {},
 ) {
-  const message = must(
+  const message = posted(
     await say(f, by, conversationId, {
       text: "The plan",
       ...(options.thread === undefined ? {} : { thread: options.thread }),
