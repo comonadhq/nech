@@ -332,6 +332,28 @@ describe("agent report facts", () => {
     ]);
   });
 
+  test("[control:b22-stage-alone] the stage of a task does not depend on the number of other tasks that have a named step", async () => {
+    const TASKS = 60;
+    const STEPS = 60;
+    await admin.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
+        select gen_random_uuid(), ${ws}, ${vault}, ${aliceAi}, 1000000 + n * 1000, 'alone-' || n, repeat('0', 64),
+          jsonb_build_array(jsonb_build_object('type', 'text', 'text', '[START] Alone ' || n)) from generate_series(1, ${TASKS}::int) n`;
+      await tx`insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, thread_root_message_id)
+        select gen_random_uuid(), ${ws}, ${vault}, ${aliceAi}, root.sequence + step, root.idempotency_key || '-' || step, repeat('0', 64),
+          jsonb_build_array(jsonb_build_object('type', 'text', 'text', case when step = 1 then '[PR] Open' else '[STEP] Draft: ' || step end)), root.id
+        from public.messages root, generate_series(1, ${STEPS}::int) step
+        where root.workspace_id = ${ws} and root.idempotency_key like 'alone-%' and root.thread_root_message_id is null`;
+    });
+    const { byTitle } = await read(asAlice, "mine");
+    const stages = Array.from(
+      { length: TASKS },
+      (_, n) => byTitle.get(`Alone ${n + 1}`)?.latestStage,
+    );
+    expect(new Set(stages)).toEqual(new Set(["PR"]));
+  });
+
   test("[control:b02-report-mention-places] a Mention in the first Message, or two in one Thread, gives one report, and a deleted first Message gives none", async () => {
     const first = await say(
       general,
