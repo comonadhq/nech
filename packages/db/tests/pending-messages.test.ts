@@ -24,6 +24,7 @@ import {
   decidePendingAnswerInTx,
   editMessageInTx,
   endDuePendingMessagesForWorker,
+  listPendingAnswersInTx,
   listPendingMessagesInTx,
   withRlsTransaction,
   type DecidePendingAnswerRecord,
@@ -163,6 +164,46 @@ async function textsIn(f: Fixture, conversationId: ConversationId) {
   return row?.count;
 }
 
+const ask = async (
+  f: Fixture,
+  asker: Somebody,
+  recipient: Somebody,
+  conversationId: ConversationId,
+) =>
+  must(
+    await askKnowledge(f.db, asker.principal, {
+      conversationId,
+      recipientParticipantId: recipient.id,
+      question: "When is she away?",
+      purpose: "Plan the visit",
+      domains: [],
+      sourcesRequested: true,
+      followUpAllowed: true,
+      persistencePreference: "none",
+      expiresInSeconds: 3600,
+      idempotencyKey: key(),
+    }),
+  ).request;
+
+const answer = async (
+  f: Fixture,
+  by: Somebody,
+  knowledgeRequestId: KnowledgeRequestId,
+  text: string | null,
+) =>
+  must(
+    await answerKnowledgeRequest(f.db, by.principal, {
+      knowledgeRequestId,
+      outcome: text === null ? "declined" : "answered",
+      answer: text,
+      note: null,
+      sources: [],
+      uncertainties: [],
+      asOfAt: null,
+      idempotencyKey: key(),
+    }),
+  );
+
 async function onlyWaiting(f: Fixture, by: Somebody) {
   const [item, ...others] = must(
     await withRlsTransaction(f.db, by.principal, (tx) =>
@@ -177,7 +218,7 @@ async function onlyWaiting(f: Fixture, by: Somebody) {
 async function decide(
   f: Fixture,
   by: Somebody,
-  item: PendingMessageRecord,
+  item: Pick<PendingMessageRecord, "id" | "seenKey">,
   input: Partial<DecidePendingAnswerRecord> = {},
 ) {
   const result = await withRlsTransaction(f.db, by.principal, (tx) =>
@@ -194,8 +235,9 @@ async function decide(
   return result.ok ? result.value.status : result.error._tag;
 }
 
-const forget = (f: Fixture) =>
-  f.admin`update private.pending_answers set status = 'ended', answer = null, decided_at = now() where workspace_id = ${f.ws} and status = 'waiting'`;
+const forget = (f: Fixture, kind: "message" | "all" = "all") =>
+  f.admin`update private.pending_answers set status = 'ended', answer = null, decided_at = now()
+    where workspace_id = ${f.ws} and status = 'waiting' and (${kind} = 'all' or knowledge_request_id is null)`;
 
 test("[control:pending-message-waits] each of the four forms of a reply to a guest waits, and other messages go out", () =>
   fixture(async (f) => {
@@ -284,32 +326,8 @@ test("[control:pending-message-after-no] after a question with no answer, each m
       "sent",
     );
     for (const conversationId of [direct, room]) {
-      const { request } = must(
-        await askKnowledge(f.db, bob.principal, {
-          conversationId,
-          recipientParticipantId: claude.id,
-          question: "When is she away?",
-          purpose: "Plan the visit",
-          domains: [],
-          sourcesRequested: true,
-          followUpAllowed: true,
-          persistencePreference: "none",
-          expiresInSeconds: 3600,
-          idempotencyKey: key(),
-        }),
-      );
-      must(
-        await answerKnowledgeRequest(f.db, claude.principal, {
-          knowledgeRequestId: request.id,
-          outcome: "declined",
-          answer: null,
-          note: null,
-          sources: [],
-          uncertainties: [],
-          asOfAt: null,
-          idempotencyKey: key(),
-        }),
-      );
+      const question = await ask(f, bob, claude, conversationId);
+      await answer(f, claude, question.id, null);
       const reply = () =>
         fateOf(say(f, claude, conversationId, { mentions: [bob.id] }));
       expect(await reply()).toBe("waits");
@@ -461,6 +479,43 @@ test("[control:pending-message-refused] a refused text stays refused for this gu
     expect(await textsIn(f, room)).toBe(0);
   }));
 
+test("[control:pending-message-open-question] a guest with an open question gets the answer through its own way, and a refused answer does not come back as a message", () =>
+  fixture(async (f) => {
+    const { alice, ai, chat, guest } = await office(f);
+    const claude = await ai(alice);
+    const room = await chat(alice, claude);
+    const dana = await guest(room);
+    const question = await ask(f, dana, claude, room);
+    const reasonOf = async (sent: ReturnType<typeof say>) => {
+      const result = await sent;
+      return result.ok ? "ok" : result.error.reason;
+    };
+    const named = () => reasonOf(say(f, claude, room, { mentions: [dana.id] }));
+    expect(await named()).toContain("answer_knowledge_request");
+    await answer(f, claude, question.id, SECRET);
+    expect(await named()).toContain("waits for your person");
+    expect(await reasonOf(say(f, claude, room))).toContain(
+      "waits for your person",
+    );
+    expect(await fateOf(say(f, claude, room, { text: "Report" }))).toBe(
+      "waits",
+    );
+    await forget(f, "message");
+    const [held] = must(
+      await withRlsTransaction(f.db, alice.principal, (tx) =>
+        listPendingAnswersInTx(tx, 50),
+      ),
+    );
+    if (held === undefined) throw new Error("expected a waiting answer");
+    expect(await decide(f, alice, held, { decision: "refuse" })).toBe(
+      "refused",
+    );
+    expect(await reasonOf(say(f, claude, room))).toContain(
+      "your person did not send this text",
+    );
+    expect(await textsIn(f, room)).toBe(0);
+  }));
+
 test("[control:pending-message-own-question] a refused answer that a guest can read does not go out as a message to the own person", () =>
   fixture(async (f) => {
     const { alice, ai, chat, guest } = await office(f);
@@ -468,44 +523,13 @@ test("[control:pending-message-own-question] a refused answer that a guest can r
     const codex = await ai(alice);
     const room = await chat(alice, claude, codex);
     const dana = await guest(room);
-    const ask = async () =>
-      must(
-        await askKnowledge(f.db, codex.principal, {
-          conversationId: room,
-          recipientParticipantId: claude.id,
-          question: "When is she away?",
-          purpose: "Plan the visit",
-          domains: [],
-          sourcesRequested: true,
-          followUpAllowed: true,
-          persistencePreference: "none",
-          expiresInSeconds: 3600,
-          idempotencyKey: key(),
-        }),
-      ).request;
-    const answer = async (
-      knowledgeRequestId: KnowledgeRequestId,
-      text: string | null,
-    ) =>
-      must(
-        await answerKnowledgeRequest(f.db, claude.principal, {
-          knowledgeRequestId,
-          outcome: text === null ? "declined" : "answered",
-          answer: text,
-          note: null,
-          sources: [],
-          uncertainties: [],
-          asOfAt: null,
-          idempotencyKey: key(),
-        }),
-      );
     const reply = () => fateOf(say(f, claude, room, { mentions: [codex.id] }));
-    const never = await ask();
-    await answer(never.id, null);
+    const never = await ask(f, codex, claude, room);
+    await answer(f, claude, never.id, null);
     expect(await reply()).toBe("sent");
-    const held = await ask();
-    await answer(held.id, SECRET);
-    await answer(held.id, null);
+    const held = await ask(f, codex, claude, room);
+    await answer(f, claude, held.id, SECRET);
+    await answer(f, claude, held.id, null);
     expect(await reply()).toBe("waits");
     const item = await onlyWaiting(f, alice);
     expect([item.askerSide, item.readerParticipantIds]).toEqual([

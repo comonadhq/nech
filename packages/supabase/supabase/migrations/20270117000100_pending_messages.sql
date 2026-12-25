@@ -445,13 +445,17 @@ begin
     return new;
   end if;
   if exists (
-    select 1 from private.pending_answers pa
+    select 1
+      from private.pending_answers pa
+      left join public.knowledge_requests kr
+        on kr.workspace_id = pa.workspace_id
+       and kr.id = pa.knowledge_request_id
      where pa.workspace_id = v_message.workspace_id
        and pa.conversation_id = v_message.conversation_id
        and pa.agent_participant_id = v_message.sender_participant_id
-       and pa.knowledge_request_id is null
-       and pa.reply_to_participant_id = v_outsider.participant_id
+       and coalesce(pa.reply_to_participant_id, kr.requester_participant_id) = v_outsider.participant_id
        and pa.status = 'refused'
+       and pa.decided_at > pg_catalog.clock_timestamp() - interval '7 days'
        and pa.answer_hash = private.hash_message_text(v_message.blocks)
   ) then
     raise exception 'message_was_refused' using errcode = 'NB403';
@@ -506,7 +510,10 @@ declare
   v_workspace_id uuid := private.current_workspace_id();
   v_agent_id uuid := private.current_participant_id();
   v_reason text;
+  v_why text;
   v_reply_to uuid;
+  v_mentioned uuid[];
+  v_open_question text;
   v_text text;
   v_answer_hash text;
   v_earlier private.pending_answers%rowtype;
@@ -586,6 +593,37 @@ begin
       raise exception using message = v_reason, errcode = 'NB403';
     end if;
     v_reply_to := pg_catalog.split_part(v_reason, ':', 2)::uuid;
+    v_why := pg_catalog.split_part(v_reason, ':', 3);
+    v_mentioned := mention_participant_ids || private.find_inline_mentions(p_conversation_id, p_blocks);
+    if v_why = 'next' and v_reply_to = any(v_mentioned) then
+      v_why := 'mentions';
+    end if;
+    v_answer_hash := private.hash_message_text(p_blocks);
+    select 'answer_waits_for_person:' || kr.id::text || ':'
+        || case when kr.waiting_for_person_since is null then 'open' else 'waiting' end
+      into v_open_question
+      from public.knowledge_requests kr
+     where kr.workspace_id = v_workspace_id
+       and kr.conversation_id = p_conversation_id
+       and kr.recipient_participant_id = v_agent_id
+       and kr.status = 'open'
+       and kr.expires_at > pg_catalog.clock_timestamp()
+       and (
+         kr.requester_participant_id = any(v_mentioned)
+         or exists (
+           select 1 from private.pending_answers same
+            where same.workspace_id = kr.workspace_id
+              and same.knowledge_request_id = kr.id
+              and same.status = 'waiting'
+              and same.answer_hash = v_answer_hash
+         )
+       )
+       and exists (select 1 from private.unpermitted_answer_audience(kr.id))
+     order by kr.created_at desc
+     limit 1;
+    if found then
+      raise exception using message = v_open_question, errcode = 'NB403';
+    end if;
 
     perform 1
       from public.participants p
@@ -614,7 +652,6 @@ begin
     return next;
     return;
   end if;
-  v_answer_hash := private.hash_message_text(p_blocks);
   v_now := pg_catalog.clock_timestamp();
 
   update private.pending_answers pa
@@ -650,7 +687,7 @@ begin
   ) values (
     v_workspace_id, p_conversation_id, v_agent_id, 'answered', v_text, v_now,
     p_idempotency_key, p_payload_hash, v_answer_hash, v_now, v_now + interval '7 days',
-    v_reply_to, pg_catalog.split_part(v_reason, ':', 3), nullif(pg_catalog.split_part(v_reason, ':', 4), '')::uuid,
+    v_reply_to, v_why, nullif(pg_catalog.split_part(v_reason, ':', 4), '')::uuid,
     p_thread_root_message_id, p_broadcast_to_channel,
     p_causation_id, p_correlation_id, mention_participant_ids, coalesce(p_artefact_version_ids, '{}'::uuid[]),
     p_sender_harness

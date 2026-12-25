@@ -1102,24 +1102,30 @@ test("[control:pending-answer-after-end] a held text does not go out as a messag
       return result.value.waitsForPerson === true ? "waits" : "sent";
     };
     const places = [
-      ["direct", direct, () => say(f, claude, direct)],
-      ["mention", room, () => say(f, claude, room, { mentions: [bob.id] })],
+      ["direct", direct, []],
+      ["mention", room, [bob.id]],
     ] as const;
-    for (const [place, conversationId, send] of places)
+    for (const [place, conversationId, mentions] of places)
       for (const [name, end] of Object.entries(ends)) {
         const question = await ask(f, bob, claude, conversationId);
-        await answer(f, claude, question.id);
+        const text = `${SECRET} ${name}`;
+        const send = () => say(f, claude, conversationId, { text, mentions });
+        const expected =
+          name === "refused"
+            ? "your person did not send this text, so do not send it again. Ask your person what to say"
+            : "waits";
+        await answer(f, claude, question.id, { text });
         await end(question.id);
         expect([place, name, await reasonOf(send())]).toEqual([
           place,
           name,
-          "waits",
+          expected,
         ]);
         posted(await say(f, bob, conversationId, { text: "Any news?" }));
         expect([place, name, await reasonOf(send())]).toEqual([
           place,
           name,
-          "waits",
+          expected,
         ]);
         await f.admin`update private.pending_answers set status = 'ended', answer = null, decided_at = now() where workspace_id = ${f.ws} and status = 'waiting'`;
         if (name === "expired")
