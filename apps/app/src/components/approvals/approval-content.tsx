@@ -25,6 +25,7 @@ import {
   mayDecide,
   type DecisionGuard,
 } from "../../lib/decision-guard";
+import { findLimitProblem } from "../../lib/item-actions";
 import { APPROVAL_WORDS, formatExpiry } from "../../lib/item-words";
 import { nameWhoLeft, startSentence } from "../../lib/participant-name";
 import { formatUtcDateTime } from "../../lib/shared";
@@ -35,6 +36,7 @@ import { KeysHint } from "../keys-hint";
 import { ApprovalTalkView } from "./approval-talk-view";
 import { ApprovalTextView } from "./approval-text-view";
 
+const MAX_NOTE = 2_000;
 const BUTTON_CLASS =
   "h-auto min-h-10 whitespace-normal [overflow-wrap:anywhere]";
 
@@ -179,8 +181,12 @@ export function ApprovalContent({
     decision: DecisionPayload["decision"],
   ) {
     if (!press.isMeant(event)) return;
-    if (decision === "request_clarification" && note.trim() === "") {
-      press.setHint("Write your question first.");
+    const problem =
+      decision === "request_clarification" && note.trim() === ""
+        ? "Write your question first."
+        : findLimitProblem(note, MAX_NOTE);
+    if (problem !== null) {
+      press.setHint(problem);
       noteRef.current?.focus();
       return;
     }
@@ -278,7 +284,6 @@ export function ApprovalContent({
           <Textarea
             ref={noteRef}
             value={note}
-            maxLength={2000}
             readOnly={!controls.decline || isBusy || unresolved !== null}
             onChange={(event) => {
               setNote(event.target.value);

@@ -1226,6 +1226,74 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   }, 20_000);
 
+  test("[control:b05-note-limit] a note over the limit stays whole, and the page says the limit before the send", async () => {
+    await withMountedDom(async (dom) => {
+      const approvalId = "00000000-0000-4000-8000-0000000000b2";
+      const longText = "short";
+      const sent: string[] = [];
+      const approval: GetApprovalResponseDto = {
+        approvalId,
+        conversationId: CONV_ID,
+        requesterParticipantId: CONN_ID,
+        requiredApproverParticipantId: PART_ID,
+        status: "pending",
+        action: "deploy.prod",
+        parameters: { script: longText },
+        parametersSha256: "a".repeat(64),
+        reason: "Deploy release",
+        consequences: "Deploys new build",
+        expiresAt: "2099-12-30T00:00:00.000Z",
+        artefactVersionId: null,
+        artefactSha256: null,
+        requestId: null,
+        handoffId: null,
+        decidedAt: null,
+        consumedAt: null,
+        createdAt: "2026-12-20T00:00:00.000Z",
+        terminalAt: null,
+      };
+      dom.setFetch(async (input, init) => {
+        if (!String(input).endsWith("/decide")) return Response.json(approval);
+        sent.push(String(init?.body));
+        throw new Error("no network");
+      });
+      const page = await dom.mount(
+        wrapProviders(
+          React.createElement(ApprovalCard, {
+            workspaceSlug: "team",
+            approvalId,
+            viewer: PART_ID,
+          }),
+          { chrome: SAMPLE_CHROME },
+        ),
+      );
+      const field = () =>
+        walkNodes(page.container).find((node) => node.tagName === "TEXTAREA");
+      for (let turn = 0; turn < 40 && field() === undefined; turn += 1)
+        await flushDom();
+      expect(field()?.hasAttribute("maxLength")).toBe(false);
+      const wait = () =>
+        React.act(
+          () =>
+            new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+        );
+      const decline = async (note: string) => {
+        await setInputValue(field(), note);
+        await wait();
+        await clickNode(findButtonByText(page.container, "Decline"));
+        await flushDom();
+      };
+      await decline(`${"👍".repeat(2_000)}!`);
+      expect(sent).toEqual([]);
+      expect(page.container.textContent).toContain(
+        "Your text has 2,001 characters. The limit is 2,000.",
+      );
+      await decline("👍".repeat(2_000));
+      expect(sent).toHaveLength(1);
+      await page.unmount();
+    });
+  }, 20_000);
+
   test("[control:b05-row-after-confirmation] a Request keeps its row, its text and its key until the server confirms the decision", async () => {
     await withMountedDom(async (dom) => {
       const requestId = "00000000-0000-4000-8000-0000000000ac";

@@ -209,14 +209,21 @@ export function nameTextField(actions: readonly ItemAction[]): string {
     : "Note";
 }
 
+export function findLimitProblem(text: string, limit: number): string | null {
+  const length = Array.from(text.trim()).length;
+  return length > limit
+    ? `Your text has ${length.toLocaleString("en-GB")} characters. The limit is ${limit.toLocaleString("en-GB")}.`
+    : null;
+}
+
 export function findTextProblem(
   { label, textField, maxText, needsText }: ItemAction,
   text: string,
 ): string | null {
-  const length = Array.from(text.trim()).length;
-  const hasText = length > 0;
-  if (textField !== null && length > maxText)
-    return `Your text has ${length.toLocaleString("en-GB")} characters. The limit is ${maxText.toLocaleString("en-GB")}.`;
+  const hasText = text.trim() !== "";
+  const limitProblem =
+    textField === null ? null : findLimitProblem(text, maxText);
+  if (limitProblem !== null) return limitProblem;
   if (needsText && !hasText)
     return `Write your text first, then select "${label}".`;
   return textField === null && hasText
