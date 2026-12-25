@@ -170,6 +170,28 @@ async function answer(
   return result.ok ? result.value._tag : result.error._tag;
 }
 
+async function decisionOnReplay(
+  f: Fixture,
+  by: Somebody,
+  knowledgeRequestId: KnowledgeRequestId,
+  idempotencyKey: ReturnType<typeof key>,
+) {
+  const receipt = must(
+    await answerKnowledgeRequest(f.db, by.principal, {
+      knowledgeRequestId,
+      outcome: "answered",
+      answer: SECRET,
+      note: null,
+      sources: [],
+      uncertainties: [],
+      asOfAt: null,
+      idempotencyKey,
+    }),
+  );
+  if (receipt._tag !== "Answered") throw new Error(receipt._tag);
+  return [receipt.value.replayed, receipt.value.personDecision];
+}
+
 const waiting = async (f: Fixture, by: Somebody) =>
   must(
     await withRlsTransaction(f.db, by.principal, (tx) =>
@@ -1101,4 +1123,26 @@ test("[control:pending-answer-after-end] a held text does not go out as a messag
     expect(await reasonOf(say(f, claude, room, { mentions: [alice.id] }))).toBe(
       "sent",
     );
+  }));
+
+test("[control:pending-answer-replay] a repeated call tells the AI what its person did with the text", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const room = await chat(alice, bob, claude);
+    const decisions = [
+      [{}, null],
+      [{ answer: "Ask her on Monday." }, "changed"],
+      [{ decision: "refuse" }, "refused"],
+    ] as const;
+    for (const [input, expected] of decisions) {
+      const question = await ask(f, bob, claude, room);
+      const idempotencyKey = key();
+      await answer(f, claude, question.id, { idempotencyKey });
+      must(await decide(f, alice, await onlyWaiting(f, alice), input));
+      expect(
+        await decisionOnReplay(f, claude, question.id, idempotencyKey),
+      ).toEqual([true, expected]);
+    }
   }));

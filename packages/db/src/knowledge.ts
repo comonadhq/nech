@@ -238,6 +238,7 @@ export interface AnsweredKnowledgeRecord {
   readonly asOfAt: Date | null;
   readonly createdAt: Date;
   readonly replayed: boolean;
+  readonly personDecision: "changed" | "refused" | null;
 }
 
 export interface WaitingAnswerRecord {
@@ -1618,6 +1619,8 @@ export async function answerKnowledgeRequestInTx(
 
   switch (row.outcome) {
     case "ok":
+    case "person_changed":
+    case "person_refused":
       break;
     case "waits_for_person": {
       const asOfAt = parseOptionalDate(row.as_of_at);
@@ -1796,6 +1799,12 @@ export async function answerKnowledgeRequestInTx(
         asOfAt: parsedAsOfAt.value,
         createdAt: parsedCreatedAt.value,
         replayed: row.replayed,
+        personDecision:
+          row.outcome === "person_changed"
+            ? "changed"
+            : row.outcome === "person_refused"
+              ? "refused"
+              : null,
       },
     },
   };

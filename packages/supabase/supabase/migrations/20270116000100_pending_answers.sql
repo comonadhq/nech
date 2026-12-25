@@ -803,7 +803,11 @@ begin
 
     return query
       select
-        'ok'::text,
+        case v_existing_resp.person_decision
+          when 'changed' then 'person_changed'
+          when 'refused' then 'person_refused'
+          else 'ok'
+        end,
         v_kreq.id,
         v_existing_resp.id,
         v_existing_resp.outcome,

@@ -170,6 +170,41 @@ test("[control:pending-answer-tools] an AI with only the tools of Nech cannot te
     expect(record(after.data.request).waitsForPerson).toBeUndefined();
   }));
 
+test("[control:pending-answer-lost-reply] a repeated call reads what the person did with the text", () =>
+  withConnect(async (f) => {
+    const claude = await addAi(f, "Claude", f.owner);
+    const bob = await addPerson(f, "Bob");
+    const muse = await addAi(f, "Muse", bob.id);
+    const decisions = [
+      [{ answer: "Ask her on Monday." }, "sent a different text"],
+      [{ decision: "refuse" }, "did not send your text"],
+    ] as const;
+    for (const [decision, words] of decisions) {
+      const knowledgeRequestId = await ask(f, muse.token, claude.id);
+      const call = {
+        knowledgeRequestId,
+        outcome: "answered",
+        answer: SECRET,
+        idempotencyKey: randomUUID(),
+      };
+      await useTool(f, claude.token, "answer_knowledge_request", call);
+      const [item] = await listItems(f, PENDING);
+      if (item === undefined) throw new Error("expected a waiting answer");
+      expect((await decide(f, item, decision)).status).toBe(200);
+      const repeated = await useTool(
+        f,
+        claude.token,
+        "answer_knowledge_request",
+        call,
+      );
+      expect(repeated.data).toMatchObject({
+        status: "responded",
+        replayed: true,
+        nextStep: expect.stringContaining(words),
+      });
+    }
+  }));
+
 test("[control:pending-answer-a2a] the A2A door tells an AI why a message cannot take the place of its answer", () =>
   withConnect(async (f) => {
     const claude = await addAi(f, "Claude", f.owner);

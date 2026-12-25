@@ -997,6 +997,7 @@ export interface AnsweredKnowledgeSnapshot {
   readonly asOfAt: Date | null;
   readonly createdAt: Date;
   readonly replayed: boolean;
+  readonly personDecision: keyof typeof AFTER_THE_DECISION | null;
 }
 
 export interface WaitingAnswerSnapshot {
@@ -1407,6 +1408,13 @@ export function toGetKnowledgeRequestWireRecord(
   };
 }
 
+const AFTER_THE_DECISION = {
+  changed:
+    "Your person sent a different text to the asker. Read it with get_knowledge_request, and do not send your text again.",
+  refused:
+    "Your person did not send your text. Do not send it again or in a different way. Ask your person what to say.",
+} as const;
+
 export function toAnswerKnowledgeWireRecord(
   answered: AnsweredKnowledgeSnapshot,
 ): AnswerKnowledgeResponse {
@@ -1420,6 +1428,9 @@ export function toAnswerKnowledgeWireRecord(
     asOfAt: answered.asOfAt === null ? null : answered.asOfAt.toISOString(),
     createdAt: answered.createdAt.toISOString(),
     replayed: answered.replayed,
+    ...(answered.personDecision === null
+      ? {}
+      : { nextStep: AFTER_THE_DECISION[answered.personDecision] }),
   };
 }
 
