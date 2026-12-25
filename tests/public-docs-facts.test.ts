@@ -97,6 +97,7 @@ import { plainText, readDocument } from "../apps/web/src/lib/public-page/read";
 import { REFERENCE } from "../apps/web/src/lib/reference.generated";
 import cliPackage from "../packages/sdk/cli/package.json";
 import { runCli } from "../packages/sdk/cli/src/cli";
+import { APP_UPLOAD_MAX_BYTES } from "../apps/app/src/lib/file-words";
 
 const HANDOFFS = "/docs/handoffs";
 const ARTEFACTS = "/docs/artefacts";
@@ -166,6 +167,7 @@ function operationAt(path: string): RouteOperation {
 const characters = (count: number) =>
   `${count.toLocaleString("en-GB")} characters`;
 const mebibytes = (bytes: number) => `${bytes / MIB} MiB`;
+const APP_LIMIT = `${APP_UPLOAD_MAX_BYTES / 1_000_000} MB`;
 const kibibytes = (bytes: number) => `${bytes / 1024} KiB`;
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -276,8 +278,8 @@ describe("the tables of the documents pages equal the product", () => {
       ARTEFACTS,
       ["Where", "Largest file"],
       () => [
-        ["App", mebibytes(MAX_ARTEFACT_UPLOAD_BYTES)],
-        ["Guest page", mebibytes(MAX_ARTEFACT_UPLOAD_BYTES)],
+        ["App", APP_LIMIT],
+        ["Guest page", APP_LIMIT],
         [
           "REST",
           `${mebibytes(MAX_ARTEFACT_UPLOAD_BYTES)} as a file, ${mebibytes(MAX_ARTEFACT_JSON_PUBLISH_BYTES)} as JSON`,
@@ -492,14 +494,17 @@ describe("the type of a file", () => {
   const PATCH = new TextEncoder().encode("diff --git a/a.py b/a.py\n+pass\n");
   const VIDEO = Uint8Array.of(0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0, 0, 2, 0);
   const ZIP = Uint8Array.of(0x50, 0x4b, 3, 4, 20, 0);
+  const OLD_WORD_FILE = Uint8Array.of(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1);
   const NO_TYPE = "application/octet-stream";
 
   test.each([
     ["a patch as text", PATCH, "text/plain", "clean"],
-    ["a patch with its own type", PATCH, "text/x-patch", "quarantined"],
-    ["a Python file with its own type", PATCH, "text/x-python", "quarantined"],
+    ["a patch with its own type", PATCH, "text/x-patch", "clean"],
+    ["a Python file with its own type", PATCH, "text/x-python", "clean"],
     ["a video with no type", VIDEO, NO_TYPE, "clean"],
-    ["a video with its own type", VIDEO, "video/mp4", "quarantined"],
+    ["a video with its own type", VIDEO, "video/mp4", "clean"],
+    ["an old Word file", OLD_WORD_FILE, "application/msword", "clean"],
+    ["an archive with the type of a photo", ZIP, "image/jpeg", "quarantined"],
     ["a ZIP file", ZIP, "application/zip", "clean"],
   ] as const)(
     "the scan says of %s what the page says",
@@ -518,9 +523,8 @@ describe("the type of a file", () => {
   test("the page tells an agent and a person which type keeps an honest file", () => {
     const text = textOf(ARTEFACTS);
     for (const advice of [
-      "For code, a log or a patch, set `mimeType` to `text/plain`.",
-      "For another type that Nech does not know, such as a video, leave `mimeType` out.",
-      "put the file in a ZIP file",
+      "Set `mimeType` to the type of the file, or leave it out.",
+      "a video, an old Word file and a Python file are fine",
     ])
       expect(text).toContain(advice);
     const { inputSchema } =

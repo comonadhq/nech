@@ -29,6 +29,7 @@ import {
 } from "@nech/ui";
 import { Upload } from "lucide-react";
 import * as React from "react";
+import { appUploadRefusal } from "../../lib/file-words";
 import type { M4ConversationOption } from "../../lib/m4-page-context";
 import type { UploadArtefactSubmission } from "./artefacts-model";
 
@@ -86,8 +87,8 @@ export function UploadArtefactCard({
       <CardHeader>
         <CardTitle>Upload artefact</CardTitle>
         <CardDescription>
-          Files upload to private Storage and remain blocked until scanned
-          clean.
+          Nech checks each file for viruses. Then the members of the
+          conversation can open it.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -136,7 +137,10 @@ export function UploadArtefactCard({
               disabled={uploading}
               value={selectedFile ? [selectedFile] : []}
               onValueChange={(files) => {
-                setSelectedFile(files[0] ?? null);
+                const file = files[0] ?? null;
+                const refusal = file === null ? null : appUploadRefusal(file);
+                onSetUploadError(refusal);
+                setSelectedFile(refusal === null ? file : null);
               }}
             >
               <FileInputDropzone>
