@@ -619,7 +619,6 @@
     }
   ],
   "limits": [
-    "The model proves the order of one view and the places, and not the decoder.",
-    "Two hostile workspaces together can hold all four places for the time of the limit."
+    "The model proves the order of one view and the places, and not the decoder."
   ]
 }
