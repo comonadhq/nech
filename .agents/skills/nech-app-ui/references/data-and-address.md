@@ -1,0 +1,53 @@
+# Data and address
+
+## From the server to the view
+
+1. The page in `apps/app/src/app/w/[workspaceSlug]/<name>/page.tsx` runs on the server. `apps/app/src/app/w/[workspaceSlug]/requests/page.tsx` is a good example.
+2. It loads the frame with `loadWorkspaceChrome` or `loadM4WorkspaceContext`. The layout shares this read, so it costs nothing more.
+3. It answers each outcome: sign-in, not found, not available and no access. The `switch` ends with a `never` check.
+4. It gives the first data as props to a client view in `apps/app/src/components/`.
+5. The view uses `useQuery` with `initialData`, or `useServerSeededQuery` from `apps/app/src/components/providers.tsx`.
+
+The app has no Server Action, and it must not get one. The proxy examines the person of the tab only on `/api/` routes, so a Server Action writes without this check (ADR 0045 D2).
+
+A new field or flag must go through each layer: the contract, the API, `apps/app/src/lib/api-client.ts`, the route, the parser and the view. The client writes each query parameter by hand and drops an unknown one with no error.
+
+## Calls from the browser
+
+- Use `apps/app/src/lib/workspace-fetch.ts#fetchWorkspaceApi` for each call to `/api/`. It names the person of the tab. A write with a plain `fetch` gets 428 (ADR 0045 D2).
+- Put the ID of the Workspace into a query key and not the slug. A rename changes the slug.
+- Read the refusal with `readApiError`. Give a person your own text when they can cause it.
+- A new write route outside `apps/app/src/app/api/workspaces/` needs its path in `isProtectedApiPath` and in `config.matcher` of `apps/app/src/proxy.ts`. Without them, nobody makes sure that the person of the tab is the person who is signed in. The list in `apps/app/tests/tab-person.test.ts` holds only exceptions. They start or end a session, use no person, or serve a guest.
+
+## Live events
+
+- Listen with `useWorkspaceEvent` from `apps/app/src/components/workspace-chrome.tsx`. Do not open a second stream.
+- An event can arrive while the first read runs. `invalidateQueries` joins that old read. Use `apps/app/src/lib/restart-queries.ts` when the event must win.
+- Take the names of Channels, people and AI from `useWorkspaceChrome`. Add no second `useQuery` on a key of the frame. With `skipToken`, the next live event ends in an error, and the old data stays on the page.
+- Do not start a slow read again for each event. Home waits until the present read ends.
+- An open item that leaves the list stays in its pane.
+
+## Address
+
+- Use `useQueryStates` from `nuqs` with `history: "replace"`. Set `shallow: false` only when the server must read again.
+- Add each new parameter and page to `apps/app/src/lib/return-url.ts`. It removes what it does not know, so a person loses the place after a sign-in.
+- When an action must make its own step for the Back button, copy `open` and `close` from Home. `nuqs` writes late, and a person can go back before that.
+
+## A new page touches these places
+
+- the page and its view
+- `apps/app/src/lib/navigation-model.ts`, and the list for each role in `apps/app/tests/navigation-model.test.ts`
+- the title on a phone in `apps/app/src/components/chrome/mobile-shell-model.ts`
+- `apps/app/src/lib/return-url.ts` with its test
+- the lists of pages in `apps/app/e2e/b01-mobile.spec.ts` and `apps/app/e2e/theme-navigation.spec.ts`: no test tells you when you forget them
+- the document in `docs/product/workflows/`
+
+## Text that a person writes
+
+- React removes the text that a person writes before the scripts are ready. An important field takes the value of the page into the state, as `apps/app/src/components/message-composer.tsx` does.
+- Keep the text when a pane closes or a send fails.
+- For Enter, use `isSendPress` from `apps/app/src/lib/send-key.ts`. It knows a phone, an input method and the setting of the person.
+
+## The first render
+
+The first render in the browser must equal the HTML of the server. Do not read the clock, `window`, the storage or the local time zone while you render. Use `formatUtcDateTime`, or `useSyncExternalStore` with a value for the server.

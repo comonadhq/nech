@@ -2,6 +2,19 @@
 
 Read [CONTEXT.md](./CONTEXT.md), [docs/adr/README.md](./docs/adr/README.md), and the active plan under `docs/plans/` before you change code.
 
+## Skills of this repository
+
+Read the skill of your job before you change a file. Some tools show only the names, so use this table. When your tool does not load skills, open the file.
+
+| Your job                                                                                     | Skill                                                                      |
+| -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| A page, a part, a dialog, a form or a theme of the app, or `packages/ui`                     | [`nech-app-ui`](./.agents/skills/nech-app-ui/SKILL.md)                     |
+| Words for people or AI: a button, an error, an empty page, a document, a tool description    | [`nech-product-texts`](./.agents/skills/nech-product-texts/SKILL.md)       |
+| A public page of `nech.ai`, the documentation, a comparison, an update note or the changelog | [`nech-marketing-pages`](./.agents/skills/nech-marketing-pages/SKILL.md)   |
+| An API route, an MCP tool, a CLI command, a right, a limit, SQL, a migration or a slow read  | [`nech-api-and-database`](./.agents/skills/nech-api-and-database/SKILL.md) |
+
+A job can need two of them. Each one ends with [from a branch to a pull request](./docs/agents/finish-a-change.md).
+
 ## Hard rules
 
 - Root repo ships under `AGPL-3.0`, published SDK packages under `packages/sdk` ship under `MIT`, and `tooling/licenses.ts` enforces permissive-only dependencies with `sumdoor` compound SPDX rules (`ADR 0001`).
