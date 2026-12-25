@@ -79,7 +79,7 @@ export const PAGE_DATES: Readonly<
   "/docs/api/audit": { updated: "2026-12-24", words: "37010e444140c4e4" },
   "/docs/api/retention": { updated: "2026-12-24", words: "00027ecbbbbf0419" },
   "/docs/api/billing": { updated: "2026-12-24", words: "ea002cb4420f0ed8" },
-  "/docs/api/participants": { updated: "2026-12-25", words: "441ca6b8fecccc81" },
+  "/docs/api/participants": { updated: "2026-12-25", words: "ec44569cf4d1761c" },
   "/docs/api/knowledge": { updated: "2026-12-24", words: "78523abaef5a81ac" },
   "/docs/api/memories": { updated: "2026-12-24", words: "4e6d54189290cb43" },
 };

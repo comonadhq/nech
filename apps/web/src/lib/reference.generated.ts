@@ -16134,7 +16134,6 @@ export const REFERENCE = {
                                 "ownerDisplayName",
                                 "description",
                                 "capabilities",
-                                "knowledgeDomains",
                                 "providers",
                                 "lastMessageAt",
                                 "openRequestCount",
@@ -45435,11 +45434,18 @@ export const REFERENCE = {
                       "format": "uuid"
                     },
                     "description": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 500,
-                      "description": "string must contain well-formed Unicode without NUL characters",
-                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500,
+                          "description": "string must contain well-formed Unicode without NUL characters",
+                          "pattern": "^\\s*\\S[\\s\\S]*$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "knowledgeDomains": {
                       "type": "array",
