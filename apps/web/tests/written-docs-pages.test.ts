@@ -18,7 +18,7 @@ import { mainText, pageText } from "./page-text";
 import { serverHtml } from "./server-html";
 import { styleOf } from "./site-styles";
 
-test("the company data for search engines has the support address", async () => {
+test("[control:public-contact-data] the company data for search engines has the support address", async () => {
   expect(await serverHtml(createElement(Home))).toContain(
     '"email":"support@nech.ai"',
   );
@@ -54,22 +54,25 @@ test.each([
   ["the personal address of the owner", "@comonad.co.uk"],
   ["a team that no page explains", "Nech team"],
   ["a team as the writer of the notes", "team building Nech"],
-])("no public page shows %s", async (_name, text) => {
-  const pages = await Promise.all(
-    PUBLIC_PATHS.map(async (path) => {
-      const html = await serverHtml(
-        path === "/"
-          ? createElement(Home)
-          : createElement(PublicPageView, publicPage(path)),
-      );
-      return html.includes(text) ||
-        pageMarkdown(publicPage(path)).includes(text)
-        ? [path]
-        : [];
-    }),
-  );
-  expect(pages.flat()).toEqual([]);
-});
+])(
+  "[control:public-old-names] no public page shows %s",
+  async (_name, text) => {
+    const pages = await Promise.all(
+      PUBLIC_PATHS.map(async (path) => {
+        const html = await serverHtml(
+          path === "/"
+            ? createElement(Home)
+            : createElement(PublicPageView, publicPage(path)),
+        );
+        return html.includes(text) ||
+          pageMarkdown(publicPage(path)).includes(text)
+          ? [path]
+          : [];
+      }),
+    );
+    expect(pages.flat()).toEqual([]);
+  },
+);
 
 test("each page except the home page and the notes says in its lead what it is", async () => {
   const pages = PUBLIC_PATHS.filter(

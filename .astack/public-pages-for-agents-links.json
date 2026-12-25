@@ -7,6 +7,7 @@
     "apps/web/tests/guides-and-references.test.ts",
     "apps/web/tests/index-files.test.ts",
     "apps/web/tests/markdown-delivery.test.ts",
+    "apps/web/tests/marketing-legal.test.ts",
     "apps/web/tests/merged-pull-requests.test.ts",
     "apps/web/tests/notes-and-comparisons.test.ts",
     "apps/web/tests/old-words.test.ts",
@@ -18,11 +19,13 @@
     "apps/web/tests/public-page-text.test.ts",
     "apps/web/tests/public-page-view.test.ts",
     "apps/web/tests/public-pages.test.ts",
+    "apps/web/tests/written-docs-pages.test.ts",
     "apps/web/e2e/docs-scripts.spec.ts",
     "apps/web/e2e/page-actions.spec.ts",
     "apps/web/e2e/page-formats.spec.ts",
     "apps/web/e2e/page-frame.spec.ts",
     "apps/web/e2e/page-walk.spec.ts",
+    "packages/protocols/tests/resend-waitlist.test.ts",
     "tests/b24-release-smoke.test.ts",
     "tests/deploy.test.ts",
     "tests/index-now.test.ts",
@@ -165,6 +168,15 @@
       ]
     },
     {
+      "criterion": "PP-CONTACT-01",
+      "controls": [
+        "marketing-legal",
+        "public-contact-data",
+        "public-old-names",
+        "waitlist-consent-record"
+      ]
+    },
+    {
       "criterion": "PP-INDEXNOW-01",
       "controls": [
         "public-index-now",
@@ -226,6 +238,21 @@
       "control": "b18-vendor-menus",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file apps/web/tests/ai-setup-guide.test.ts."
+    },
+    {
+      "control": "waitlist-consent-plan",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/protocols/tests/resend-waitlist.test.ts."
+    },
+    {
+      "control": "waitlist-event-key",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/protocols/tests/resend-waitlist.test.ts."
+    },
+    {
+      "control": "waitlist-contact-read",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/protocols/tests/resend-waitlist.test.ts."
     },
     {
       "control": "cd-plan-logic",
