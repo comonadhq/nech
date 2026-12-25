@@ -62,7 +62,11 @@
     },
     {
       "criterion": "HOME-PLACE-01",
-      "controls": ["b22-e2e-double-click-place", "b05-e2e-no-accident"]
+      "controls": [
+        "b22-e2e-double-click-place",
+        "b22-e2e-wanted-click",
+        "b05-e2e-no-accident"
+      ]
     }
   ],
   "exemptions": []
