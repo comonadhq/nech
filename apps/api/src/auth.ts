@@ -208,7 +208,7 @@ export async function authenticateHumanBootstrapRequest(
       },
     };
   }
-  if (token.split(".").length !== 3) {
+  if (!isHumanToken(token)) {
     return {
       ok: false,
       error: {
@@ -219,6 +219,13 @@ export async function authenticateHumanBootstrapRequest(
   }
   const now = deps.now ?? (() => new Date());
   return verifyHumanJwtSession(deps.jwtVerifier, token, now);
+}
+
+const isHumanToken = (token: string) => token.split(".").length === 3;
+
+export function isHumanRequest(headers: Headers): boolean {
+  const token = parseBearerHeader(headers.get("authorization"));
+  return token !== undefined && isHumanToken(token);
 }
 
 export async function discoverHumanWorkspacesRequest(
@@ -244,7 +251,7 @@ export async function discoverHumanWorkspacesRequest(
       },
     };
   }
-  if (token.split(".").length !== 3) {
+  if (!isHumanToken(token)) {
     return {
       ok: false,
       error: {
@@ -307,7 +314,7 @@ export async function authenticateHttpRequest(
   }
 
   const now = deps.now ?? (() => new Date());
-  if (token.split(".").length === 3) {
+  if (isHumanToken(token)) {
     return authenticateHumanJwt(
       deps.jwtVerifier,
       deps.lookupStore,

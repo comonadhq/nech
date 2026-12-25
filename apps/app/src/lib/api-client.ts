@@ -263,6 +263,7 @@ async function callApi<T>(params: {
   readonly malformedMessage: string;
   readonly signal?: AbortSignal | undefined;
   readonly clientIp?: string | undefined;
+  readonly onAnswer?: ((headers: Headers) => void) | undefined;
 }): Promise<ApiCallResult<T>> {
   try {
     const url = new URL(params.path, getApiBaseUrl());
@@ -300,6 +301,7 @@ async function callApi<T>(params: {
       ...(params.signal !== undefined ? { signal: params.signal } : {}),
     });
     const raw = await readJsonSafe(response);
+    params.onAnswer?.(response.headers);
     if (!response.ok) {
       const err = parseErrorPayload(raw, response.status);
       const retryAfter = response.headers.get("Retry-After") ?? undefined;
@@ -586,7 +588,10 @@ function parseIssueStreamTicketResponse(
 
 export async function listWorkspaces(
   accessToken: string,
-  options?: { readonly signal?: AbortSignal | undefined },
+  options?: {
+    readonly signal?: AbortSignal | undefined;
+    readonly onAnswer?: ((headers: Headers) => void) | undefined;
+  },
 ): Promise<ApiCallResult<HumanWorkspacesResponseDto>> {
   return callApi({
     method: "GET",
@@ -595,6 +600,7 @@ export async function listWorkspaces(
     parse: parseHumanWorkspacesResponse,
     malformedMessage: "malformed workspace discovery response",
     signal: options?.signal,
+    onAnswer: options?.onAnswer,
   });
 }
 
@@ -668,7 +674,10 @@ export async function loadShell(
   accessToken: string,
   workspaceId: string,
   query?: WorkspaceShellInputDto,
-  options?: { readonly signal?: AbortSignal | undefined },
+  options?: {
+    readonly signal?: AbortSignal | undefined;
+    readonly onAnswer?: ((headers: Headers) => void) | undefined;
+  },
 ): Promise<ApiCallResult<WebWorkspaceShellResponse>> {
   return callApi({
     method: "GET",
@@ -688,6 +697,7 @@ export async function loadShell(
     parse: parseWorkspaceShellResponse,
     malformedMessage: "malformed workspace shell response",
     signal: options?.signal,
+    onAnswer: options?.onAnswer,
   });
 }
 
