@@ -113,7 +113,7 @@ None. `docs/plans/app-redesign/B05.md` holds the executable domain block for `B0
 - One pass finds the answers to all questions. 250 open questions in one Channel with 20,000 later Messages took 1.2 s together with 750 other items.
 - Decisions by email and Telegram do not have the protection of D5 and D6.
 - An item whose recipient left before an answer is in Needs you of nobody. Its sender can cancel it on its page. An Approval, a Request and a question expire, and a Handoff stays open. In a direct chat, only an owner or an admin can cancel such a Handoff.
-- When only the API goes back to a release from before this decision, it refuses `includeWaiting`. The app then reads one more time without it, so Home shows the tasks and no items.
+- When only the API goes back to a release from before this decision, it refuses `includeWaiting`, and Home says that it cannot load the reports. The app reads one more time only without `includeSteps`.
 - A requester who left a Channel can come back and use an Approval. The card says so. Only a removed requester cannot use it.
 
 ## Alternatives considered
