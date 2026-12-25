@@ -44,6 +44,10 @@
       "obligation": "FILE-PARTS-01"
     },
     {
+      "path": "apps/web/tests/changelog.test.ts",
+      "obligation": "FILE-PLACES-03"
+    },
+    {
       "path": "apps/web/tests/merged-pull-requests.generated.ts",
       "obligation": "FILE-PLACES-03"
     },
@@ -230,7 +234,7 @@
     }
   ],
   "limits": [
-    "The model proves the count of the places, and not the memory of the machine.",
+    "The model proves the count of the places, and not the speed of the machine.",
     "Each machine of the API counts for itself."
   ]
 }
