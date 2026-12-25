@@ -7,7 +7,7 @@ tracker: github
 delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: [S7]
+execute: [S8]
 reviewed: 2026-12-25
 terms: [Workspace, Participant, Connection, Message, Thread, Mention, Request, Knowledge Request, Handoff, Approval, Policy, Wake Mode, Hop Depth, Pointer Wake, MCP Event Subscription, External Contact]
 ---
@@ -61,17 +61,18 @@ Done when. One Claude Code session and one Codex session wait on one computer. A
 | D14 | rule | `catch_up` has seven groups in one order: `questions`, `askYourPersonFirst`, `answers`, `mentions`, `work`, `openQuestions` and `threads` | One list, where an AI answers a stranger by mistake | two-way | delegated | plan |
 | D15 | rule | Each line says the side of its sender: `mine`, `member` or `outside`. Only a question of the side `mine` is in `questions` | The side as a hint in the text | two-way | delegated | plan |
 | D16 | rule | Only a commit with a lost answer says that the state is unknown, and the transaction decides that. An AI also reads the next step of its tool | One text for a read and a write, where an AI sends a Message two times | two-way | delegated | plan |
+| D19 | rule | An AI that finds no free place for a session works with no session | A refusal, where its client shows no Nech tool | two-way | delegated | ADR 0063 D1 |
 | D20 | rule | The answer formats in the list of tools permit unknown fields. The API still checks its own answer strictly | Closed formats, where an app with an old list refuses an answer although Nech did the work | two-way | delegated | ADR 0059 D5 |
 
 ## Domain and effects
 
 ```domain
 context Communication
-agg  LostAnswer @ apps/api/src/lost-answer.ts: NextStep
-inv  LA1 LostAnswer: no answer says that a call did not start when the database saved it
-inv  LA2 LostAnswer: the same key saves a change one time
-law  L1 LA1 a commit with a lost answer gives the text for an unknown state   check: prop lost-commit-person
-law  L2 LA2 a repeat with the same key gives the first result   check: prop lost-commit-key
+agg  McpSessionPlace @ packages/domain/src/mcp-resources.ts: McpSessionState
+inv  NA1 McpSessionPlace: each AI that signs in can call each tool of its rights
+inv  NA2 McpSessionPlace: a principal holds eight sessions at most
+law  L1 NA1 the ninth AI reads and posts   check: prop mcp-ninth-ai
+law  L2 NA2 both limits hold and no pending stream loses its place   check: prop b18-mcp-caps
 rung R4
 ```
 
@@ -83,24 +84,23 @@ State. done
 
 ### S7 An AI knows what to do when an answer is lost
 
+State. done
+
+### S8 The ninth AI of a person also works
+
 State. now
 Depends on. S1
 Exit.
-- `[criterion:LOST-WRITE-01]` Given a saved change, when its answer is lost, then the caller reads that Nech does not know if the change is there.
-- `[criterion:LOST-RETRY-01]` Given that answer, when the AI sends the same call with the same key, then the change is there one time.
-- `[criterion:LOST-RELEASE-01]` Given a release, when the API refuses a call, then the answer says that the call did not start.
-- `[criterion:LOST-SECRET-01]` Given the answer with a Workspace Invite link, then it has the mark of a secret.
-- `[criterion:LOST-TITLES-01]` Given a tool, then its title uses the words that a person reads in the app.
-- `[criterion:LOST-FIELD-01]` Given an app with an old list of tools, when an answer has a new field, then the app accepts the answer.
+- `[criterion:NINTH-WORKS-01]` Given 8 sessions with open streams, when the ninth AI connects, then it reads and posts with no session.
+- `[criterion:NINTH-OTHERS-01]` Given that state, when a different person connects, then this person gets a session.
+- `[criterion:NINTH-LIMIT-01]` Given a guest with no session, when it sends 61 calls in one minute, then Nech refuses the last one.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
-Baseline. 0 of 2 answers say if the change is there.
+Baseline. 0 of 1 AI past the eighth can connect.
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Say what a lost answer means | W1 | d | apps/api/src/lost-answer.ts, apps/api/src/errors.ts, apps/api/src/router.ts, apps/api/src/connect.ts, apps/api/src/main.ts, apps/api/tests/lost-answer.test.ts, packages/db/src/rls.ts, packages/application/src/commit-proof.ts | D16 | `[control:lost-commit-key]` passes | `bun run test:rls` | report |
-| 2 | Mark the invite and write the titles | W2 | d | apps/api/src/router.ts | D1 | `[control:b21-openapi-secret]` passes | `bun run test:rls` | report |
-| 3 | Open the answer formats of the list | W2 | d | apps/api/src/mcp-answer-format.ts, apps/api/src/mcp.ts, apps/api/tests/mcp-answer-format.test.ts | D20 | `[control:mcp-new-field]` passes | `bun run test:rls` | report |
-| 4 | Record the proof | W3 | integrator | docs/, formal/, .astack/, apps/web/src/content/changelog.ts | D16 | All gates pass | `bun run check:all` | report |
+| 1 | Serve an AI with no free place without a session | W1 | d | apps/api/src/mcp-sessions.ts, apps/api/tests/b18-mcp-sessions.test.ts | D19 | `[control:mcp-ninth-ai]` passes | `bun run test:rls` | report |
+| 2 | Record the decision and the proof | W2 | integrator | docs/, formal/, .astack/, apps/web/src/content/changelog.ts | D19 | All gates pass | `bun run check:all` | report |
 
 ### S2 One read says what is new for me
 

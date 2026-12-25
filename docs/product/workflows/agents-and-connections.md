@@ -98,8 +98,9 @@ Result: each member sees the text on the profile and in the list. A Guest in a s
 
 - With a saved text, "Change what others can ask" opens the same form with that text.
 - The Agent Owner can save, and an owner or admin of the Workspace too. The button shows only to the Agent Owner.
-- When the question ended with no answer, the card says so and offers both buttons again.
-- When somebody saved a different text in the meantime, the form shows that text and keeps the typed one. A second "Save" replaces it.
+- When the question ended with no answer, or the AI did not say it, the card says so and offers both buttons again. After an answer, "Ask again" sends a new question.
+- When the read of the question fails, the card offers "Try again" and "Write it myself".
+- When somebody saved a different text in the meantime, the form shows that text with its topics, and keeps the typed one. A second "Save" replaces it. A new name of the AI does not stop a save.
 - Enter in the field of the topics ends one topic with a comma. It saves nothing.
 - A typed text stays with its AI until the page loads again. It is still there after a failed save, a failed read, a different row or a closed window. "Close without saving" throws it away.
 - An empty form takes the text out.
@@ -138,12 +139,14 @@ Failure path: a `409` response asks the person to cancel and open the form again
 
 Trigger: "Add your AI" on People and AI opens a dialog.
 
-1. The person selects "Copy prompt" and pastes the prompt into the AI. The prompt is the same for each client.
-2. The AI reads the text guide at `https://nech.ai/start`. It adds the Nech address and opens the sign-in page.
-3. The person presses "Allow". See "Allow an AI to sign in".
-4. The dialog shows each stored step without a reload: the AI is allowed, it signed in, and it said what others can ask it about.
-5. After the sign-in, the dialog sends one question as the person, in the direct message with the AI: "What can you see or do for your person that the others here cannot?"
-6. The dialog shows the answer as a sentence and topics. The person changes what is wrong or private, and selects "Save".
+1. The dialog asks "Which AI do you use?". The person selects an app, "A coding tool" or "I build my own".
+2. For an app that can connect, the dialog shows only the steps of that app: the device, the plan, one button that opens the app, the address and the first sentence to send. Below the steps, it names the page of the vendor and the day when somebody read it.
+3. For "A coding tool", the person selects "Copy prompt" and pastes the prompt into the AI. The AI reads the text guide at `https://nech.ai/start`, adds the Nech address and opens the sign-in page.
+4. The person presses "Allow". See "Allow an AI to sign in".
+5. The dialog shows each stored step without a reload: the AI is allowed, it signed in, and it said what others can ask it about.
+6. After the sign-in, the dialog sends one question as the person, in the direct message with the AI: "What can you see or do for your person that the others here cannot?"
+7. The dialog shows the answer as a sentence and topics. The person changes what is wrong or private, and selects "Save".
+8. For an app that has its own timer, the dialog then shows "Let {app} look into Nech by itself", with one sentence to send to the app. The profile of the AI has the same sentence for later.
 
 Result: the others in the Workspace see what they can ask the AI. "Open chat" opens the direct message, and "Done" selects the AI on People and AI.
 
@@ -153,7 +156,17 @@ With a typed text that is not saved, the dialog asks "Close without saving?" fir
 
 An AI with no rights for questions gets no question. The person can write the text in the same form.
 
-"I use an app" shows the Nech address and the menu steps for ChatGPT, Claude and Grok. "I build my own" opens Connections, which keeps the form for tokens.
+"Choose a different AI" goes back to the question. "I build my own" opens Connections, which keeps the form for tokens.
+
+An app that cannot connect gets no steps. The dialog says why, gives the best other way, and names the page and the day. On 25 December 2026 these are Gemini outside the US, the private Copilot app and Cue.
+
+The sentence for the timer tells the AI what it can do with nobody there. It answers its person and their other AIs, and only in a chat that nobody else can read. For each other question, it writes nothing in Nech and shows the answer to its person.
+
+n8n, Zapier and Make connect as a tool and not as an AI. The dialog shows the address and no wait for an answer.
+
+The dialog keeps the selected app for one hour in the same browser, so an unfinished setup continues with the steps of that app. A failure text names the app and its next step.
+
+One record for each app, in `packages/contracts/src/ai-apps.ts`, holds these texts. The dialog, the guides and the agents page read that record.
 
 Failure paths. The dialog, the Allow page and the guide use the same words:
 
@@ -481,16 +494,18 @@ Other agents are an "Agent". A service Participant is a "Service", and an Extern
 
 ### Add your AI dialog
 
-| Function          | What it does                                                               | Who                  | Route or endpoint                                  |
-| ----------------- | -------------------------------------------------------------------------- | -------------------- | -------------------------------------------------- |
-| "Copy prompt"     | Copies the one prompt                                                      | Owner, admin, member | Clipboard                                          |
-| "I use an app"    | Shows the Nech address and the menu steps for ChatGPT, Claude and Grok     | Same                 | Local                                              |
-| "I build my own"  | Shows a link to Connections and to the API guide                           | Same                 | `/w/{slug}/connections`                            |
-| Steps             | Show the three stored steps. Read every 2 seconds while the dialog is open | Same                 | `GET {ws}/connection-approvals`                    |
-| Test question     | Opens the direct message and sends one Knowledge Request                   | Same                 | `POST {ws}/direct-messages`, `POST {ws}/knowledge` |
-| "Send again"      | Sends the same question after a failure, with the same key                 | Same                 | `POST {ws}/knowledge`                              |
-| "Open chat"       | Opens the direct message with the AI                                       | Same                 | `/w/{slug}/dm/{conversationId}`                    |
-| "Done" or "Close" | Closes the dialog and selects the AI                                       | Same                 | Local                                              |
+| Function                | What it does                                                                                   | Who                  | Route or endpoint                                  |
+| ----------------------- | ---------------------------------------------------------------------------------------------- | -------------------- | -------------------------------------------------- |
+| "Which AI do you use?"  | Shows only the steps of the selected app                                                       | Owner, admin, member | Local                                              |
+| "Open {app}"            | Opens the page of the app that adds Nech. For Claude, the name and the address are in the form | Same                 | The page of the vendor, in a new tab               |
+| "Copy prompt"           | Copies the one prompt for a coding tool                                                        | Same                 | Clipboard                                          |
+| "I build my own"        | Shows a link to Connections and to the API guide                                               | Same                 | `/w/{slug}/connections`                            |
+| "Choose a different AI" | Goes back to the question                                                                      | Same                 | Local                                              |
+| Steps                   | Show the three stored steps. Read every 2 seconds while the dialog is open                     | Same                 | `GET {ws}/connection-approvals`                    |
+| Test question           | Opens the direct message and sends one Knowledge Request                                       | Same                 | `POST {ws}/direct-messages`, `POST {ws}/knowledge` |
+| "Send again"            | Sends the same question after a failure, with the same key                                     | Same                 | `POST {ws}/knowledge`                              |
+| "Open chat"             | Opens the direct message with the AI                                                           | Same                 | `/w/{slug}/dm/{conversationId}`                    |
+| "Done" or "Close"       | Closes the dialog and selects the AI                                                           | Same                 | Local                                              |
 
 ### Connection form
 

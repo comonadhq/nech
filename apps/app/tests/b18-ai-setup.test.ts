@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import {
   AI_SETUP_ANSWER_SCOPES,
-  AI_SETUP_APPS,
   AI_SETUP_FAILURES,
   AI_SETUP_HARNESSES,
   AI_SETUP_QUESTION,
   AI_SETUP_QUESTION_PURPOSE,
   buildAiSetupPrompt,
   buildAiSetupQuestionKey,
+  listAiApps,
   type ClientApproval,
 } from "@nech/contracts";
 import { Dialog, DialogContent } from "@nech/ui";
@@ -314,7 +314,7 @@ describe("B18 Add your AI dialog", () => {
     jest.useRealTimers();
   });
 
-  test("[control:b18-dialog-no-field] the dialog shows one prompt, each client name and no field", () => {
+  test("[control:b18-dialog-no-field] the dialog asks which AI the person uses, with no field and no prompt", () => {
     const html = renderPage(
       React.createElement(AiSetupDialog, {
         open: true,
@@ -324,28 +324,21 @@ describe("B18 Add your AI dialog", () => {
         links: LINKS,
       }),
     );
-    expect(html).toContain("Add your AI");
-    expect(html).toContain(
-      "Paste this into the AI that you use. It connects itself, and you press Allow one time.",
-    );
-    expect(html.split(buildAiSetupPrompt(LINKS))).toHaveLength(2);
-    expect(html).toContain("Copy prompt");
-    for (const harness of AI_SETUP_HARNESSES) {
-      expect(html).toContain(harness.name);
+    expect(html).toContain("Which AI do you use?");
+    for (const { name } of listAiApps(LINKS.mcpUrl)) {
+      expect(html).toContain(name);
     }
+    expect(html).not.toContain("Copy prompt");
     expect(html.match(/<(?:input|textarea|select|form)\b/g)).toBeNull();
   });
 
-  test("[control:b18-dialog-choices] an app gets the address and its steps, and an own program gets Connections and the API guide", () => {
-    const app = renderView({ initialChoice: "app" });
-    expect(app).toContain(LINKS.mcpUrl);
-    for (const item of AI_SETUP_APPS) {
-      expect(app).toContain(`href="${item.url}"`);
-      for (const step of item.steps) expect(app).toContain(step);
+  test("[control:b18-dialog-choices] a coding tool gets one prompt, and an own program gets Connections and the API guide", () => {
+    const coding = renderView({ initialChoice: "coding" });
+    expect(coding.split(buildAiSetupPrompt(LINKS))).toHaveLength(2);
+    expect(coding).toContain("Copy prompt");
+    for (const harness of AI_SETUP_HARNESSES) {
+      expect(coding).toContain(harness.name);
     }
-    expect(app.indexOf(LINKS.mcpUrl)).toBeLessThan(
-      app.indexOf(buildAiSetupPrompt(LINKS)),
-    );
     const own = renderView({ initialChoice: "own" });
     expect(own).toContain('href="/w/team/connections"');
     expect(own).toContain(`href="${LINKS.docsUrl}"`);
@@ -672,7 +665,7 @@ describe("B18 Add your AI dialog", () => {
     expect(server.questions()).toHaveLength(0);
   });
 
-  test("[control:b18-stop-texts] each stop state shows its title and next step beside the prompt", () => {
+  test("[control:b18-stop-texts] each stop state shows its title and next step, beside the prompt when a new sign-in helps", () => {
     const signedIn = makeApproval({ signedInAt: at(7) });
     const cases = [
       ["nothing_yet", makeSnapshot({ observedAt: at(60) })],
@@ -703,15 +696,18 @@ describe("B18 Add your AI dialog", () => {
       ],
     ] as const;
     for (const [id, snapshot] of cases) {
-      const html = renderView({ snapshot }).replaceAll("&quot;", '"');
+      const html = renderView({ initialChoice: "coding", snapshot }).replaceAll(
+        "&quot;",
+        '"',
+      );
       expect(html).toContain(AI_SETUP_FAILURES[id].title);
       expect(html).toContain(AI_SETUP_FAILURES[id].nextStep);
       expect(html.match(/ai-setup-failure-/g)).toHaveLength(1);
-      expect(html).toContain("Copy prompt");
+      expect(html.includes("Copy prompt")).toBe(id !== "rights_missing");
     }
-    expect(renderView({ snapshot: makeSnapshot() })).not.toContain(
-      "ai-setup-failure-",
-    );
+    expect(
+      renderView({ initialChoice: "coding", snapshot: makeSnapshot() }),
+    ).not.toContain("ai-setup-failure-");
   });
 
   test("[control:b18-send-failure] a question that Nech did not send shows its message and Send again", () => {

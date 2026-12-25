@@ -21,7 +21,7 @@ import type { ApiAppDeps } from "./main";
 import { jsonApiError } from "./router";
 
 const MAX_MULTIPART_OVERHEAD_BYTES = 262_144;
-export const MAX_MULTIPART_BODY_BYTES =
+const MAX_MULTIPART_BODY_BYTES =
   MAX_ARTEFACT_UPLOAD_BYTES + MAX_MULTIPART_OVERHEAD_BYTES;
 
 const ALLOWED_UPLOAD_FIELDS: ReadonlySet<string> = new Set([

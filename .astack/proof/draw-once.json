@@ -1,0 +1,247 @@
+{
+  "version": 1,
+  "change": "draw-once",
+  "base": "74276ae568650b09532b499f8a2565775d99c8b1",
+  "scope": [
+    {
+      "path": ".astack/archive/normal-apps-steps.json",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": ".astack/draw-once-links.json",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": ".astack/proof/draw-once.json",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": ".astack/proof/normal-apps-steps.json",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/api/src/artefacts.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/api/src/file-places.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/api/tests/file-places.test.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/app/e2e/ai-to-ai.spec.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/app/e2e/chat-feed.spec.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/app/e2e/draw-once.spec.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/app/e2e/rich-messages.spec.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/app/e2e/support/drawn.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-conversation-client.tsx",
+      "obligation": "DRAW-ONCE-03"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "DRAW-ONCE-03"
+    },
+    {
+      "path": "apps/app/src/proxy.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/app/tests/proxy-encoded-headers.test.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "docs/plans/draw-once.md",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "docs/plans/file-places.md",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "formal/DrawOnce.cfg",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "formal/DrawOnce.tla",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "packages/ui/src/components/scroll-area.tsx",
+      "obligation": "DRAW-ONCE-02"
+    },
+    {
+      "path": "packages/ui/src/components/scroll-region.tsx",
+      "obligation": "DRAW-ONCE-02"
+    },
+    {
+      "path": "packages/ui/tests/primitives.test.tsx",
+      "obligation": "DRAW-ONCE-02"
+    },
+    {
+      "path": "packages/ui/tests/scroll-parts.test.tsx",
+      "obligation": "DRAW-ONCE-02"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "DRAW-ONCE-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/draw-once.md",
+    "aggregate": {
+      "path": "packages/ui/src/components/scroll-area.tsx",
+      "symbol": "ScrollAreaProps"
+    },
+    "terms": ["Channel", "Message"],
+    "invariants": [
+      {
+        "name": "The browser keeps each Message that the server drew",
+        "modelRef": "EachMessageIsDrawnOnce"
+      },
+      {
+        "name": "The Thread stands beside the chat on the desktop and over it on a phone",
+        "modelRef": "TheThreadHasThePlaceOfItsWidth"
+      },
+      {
+        "name": "A closed Thread has no place",
+        "modelRef": "AClosedThreadHasNoPlace"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/draw-once-links.json",
+      "criteria": ["DRAW-ONCE-01", "DRAW-ONCE-02", "DRAW-ONCE-03"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0027-ui-sdk-hard-gate-and-beta-26-primitives.md",
+        "decision": "D1"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which parts a scroll area has on the server and in the browser.",
+    "callersKnow": ["A scroll area keeps what the server drew inside it."],
+    "deletionTest": "Without ScrollArea, each list must know the five parts of the UI SDK and their classes.",
+    "alternatives": [
+      {
+        "name": "A plain block on the server",
+        "rejectedBecause": "The browser must replace it, and it builds each Message again."
+      },
+      {
+        "name": "A chat with one structure for each width",
+        "rejectedBecause": "The server does not know the width, so a phone builds the chat again."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/ui/src/components/scroll-area.tsx",
+          "symbol": "ScrollArea"
+        },
+        "modelAction": "BrowserLoads"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/workspace-shell-client.tsx",
+          "symbol": "WorkspaceShellClient"
+        },
+        "modelAction": "BrowserReadsTheWidth"
+      }
+    ],
+    "omitted": [
+      "A person who changes the width of the window. A browser test holds it.",
+      "The content of a Message."
+    ]
+  },
+  "model": {
+    "module": "formal/DrawOnce.tla",
+    "config": "formal/DrawOnce.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One page with each combination of two widths and an open or a closed Thread."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "EachMessageIsDrawnOnce",
+      "TheThreadHasThePlaceOfItsWidth",
+      "AClosedThreadHasNoPlace"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/DrawOnce.tla",
+      "action": "ServerDraws",
+      "original": "area' = \"part of the UI SDK\"",
+      "replacement": "area' = \"plain block\"",
+      "defect": "N01: A server that draws a plain block",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachMessageIsDrawnOnce"
+      }
+    },
+    {
+      "file": "formal/DrawOnce.tla",
+      "action": "BrowserReadsTheWidth",
+      "original": "place' = \"panel\"",
+      "replacement": "place' = IF width = \"phone\" THEN \"no panel\" ELSE \"panel\"",
+      "defect": "N02: A chat with a different place on a phone",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachMessageIsDrawnOnce"
+      }
+    },
+    {
+      "file": "formal/DrawOnce.tla",
+      "action": "BrowserReadsTheWidth",
+      "original": "ELSE IF width = \"phone\" THEN \"over\" ELSE \"beside\"",
+      "replacement": "ELSE \"beside\"",
+      "defect": "N03: A Thread beside the chat on a phone",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheThreadHasThePlaceOfItsWidth"
+      }
+    }
+  ],
+  "limits": [
+    "The model has no real browser. The browser test counts the Messages that come into the page.",
+    "The list of a chat that a person opens from the sidebar has one drawing already, and the model leaves it out."
+  ]
+}
