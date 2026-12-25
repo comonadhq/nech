@@ -90,7 +90,7 @@ The drawings show some of these things. Leave each one out until a table has it.
 6. The parts of a result, such as "Done" and "Changed". A result is one text with files.
 7. A summary of a question or a result. The server cuts the first line, 120 characters at most.
 8. A file on the result of a passed task. For a request, the files are those of the message of the step.
-9. A longer claim. One hour is the limit, so there is no "Longer".
+9. A claim of more than one hour in one press. So `Take` has no choice of a longer time.
 
 The filter shows a number only for the items that the server already read. With more than 5,000 open items it shows none.
 
@@ -102,8 +102,22 @@ The second round of the drawings replaces the earlier ones, and D18 to D20 recor
 - The hint is one of "ends in 40 min", "passed on" and "fits you". It stands at the right of the title.
 - With an open item, the quiet word and the chat go away, and each row keeps its place.
 - On a phone, the switch between requests and approvals is in the filter. An open item is a full page.
+- `New request` and `Pass work on` are panes of 420 px beside the list, and no dialogs.
 - `New request` asks for the task, the details, who does it, the chat and the end. It says who can read the request.
 - "Who does it" is one person or AI, or "The first one who can". The needed capabilities are behind "More".
+
+## The approvals
+
+The switch has three parts: Requests, Board and Approvals. The list of approvals has three groups: Needs you, Waits for other people and Decided.
+Its columns are who asked, who decides, the answer and the chat.
+Nobody can answer an approval from the list. A press opens the full card of B05, which shows all that the approval permits.
+
+## One open question: a claim that ends too early
+
+A claim ends one hour after the last press, and the request is then free for everyone. The server can extend a claim at each time before its end, for one hour from that moment.
+The page of today has the button "Extend lease". The drawing has no place for it, because an earlier answer said that one hour is the limit.
+Without a button, a person with a longer task loses it after one hour. The recommended form is one button "Keep it" beside the time that is left.
+Ask the coordinating thread before you build the open item.
 
 ## The address
 
@@ -171,7 +185,7 @@ The second round of the drawings replaces the earlier ones, and D18 to D20 recor
 | Accept, Decline, Submit response, Ask input, Mark failed                                                       | The buttons at the foot of the open item, for the person who has the work                                                                    |
 | Provide input, Complete, Return for changes, Cancel                                                            | The same buttons for the person who asked. A return shows the deadline, and selects 3 days when less than 1 day is left                      |
 | Admin cancel                                                                                                   | Menu, also for an admin who is a side and cannot cancel                                                                                      |
-| Claim, lease length, Extend, Release, "Paused", end of the lease                                               | The same buttons: `Take` for one hour, the time that is left, "Keep it" and "Give it back"                                                   |
+| Claim, lease length, Extend, Release, "Paused", end of the lease                                               | The same buttons: `Take` for one hour, the time that is left, "Give it back", and "Keep it" after the answer to the open question            |
 | "This claim changed", Reload, "Missing capabilities", "Edit my profile"                                        | The same texts in the pane. The typed text stays                                                                                             |
 | Notices after a create, an action and an export                                                                | A line with the same verb. After "Export ZIP" the tab Exports opens                                                                          |
 | Create a Handoff: title, recipient, chat, objective, summary, expected result                                  | The pane `Pass work on`                                                                                                                      |
