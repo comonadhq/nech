@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   fitSides,
   jpegNameOf,
-  needsJpeg,
+  jpegReasonOf,
   toShownPicture,
 } from "../src/lib/shown-picture";
 
@@ -12,15 +12,27 @@ const fileOf = (name: string, type: string) => ({
 });
 
 describe("A picture that Nech cannot show", () => {
-  test("[control:chat-files-jpeg-which] a photo in the format of an iPhone needs a JPEG, and each other file stays", () => {
-    const needs = (name: string, type: string) => needsJpeg(fileOf(name, type));
-    expect(needs("IMG_1.HEIC", "image/heic")).toBe(true);
-    expect(needs("IMG_1.HEIC", "")).toBe(true);
-    expect(needs("window.avif", "image/avif")).toBe(true);
-    for (const type of ["jpeg", "png", "webp", "gif", "bmp", "svg+xml"])
-      expect(needs(`picture.${type}`, `image/${type}`)).toBe(false);
-    expect(needs("offer.pdf", "application/pdf")).toBe(false);
-    expect(needs("notes", "")).toBe(false);
+  test("[control:chat-files-jpeg-which] a photo in the format of an iPhone and a photo above the limit need a JPEG, and each other file stays", () => {
+    const reason = (name: string, type: string, size = 1) =>
+      jpegReasonOf({
+        name,
+        file: new File([new Uint8Array(size)], name, { type }),
+      });
+    expect(reason("IMG_1.HEIC", "image/heic")).toBe("format");
+    expect(reason("IMG_1.HEIC", "")).toBe("format");
+    expect(reason("window.avif", "image/avif")).toBe("format");
+    for (const type of ["jpeg", "png", "webp", "bmp"]) {
+      expect(reason(`picture.${type}`, `image/${type}`, 4_000_000)).toBeNull();
+      expect(reason(`picture.${type}`, `image/${type}`, 4_000_001)).toBe(
+        "size",
+      );
+    }
+    expect(reason("IMG_2.HEIC", "image/heic", 5_000_000)).toBe("size");
+    expect(reason("run.gif", "image/gif", 5_000_000)).toBeNull();
+    expect(reason("plan.svg", "image/svg+xml", 5_000_000)).toBeNull();
+    expect(reason("scan.tiff", "image/tiff", 60_000_001)).toBeNull();
+    expect(reason("offer.pdf", "application/pdf", 5_000_000)).toBeNull();
+    expect(reason("notes", "")).toBeNull();
   });
 
   test("[control:chat-files-jpeg-sides] the longest side has 3,000 points at most, and a small picture keeps its size", () => {

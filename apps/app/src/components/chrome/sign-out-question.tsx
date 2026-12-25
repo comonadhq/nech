@@ -12,6 +12,14 @@ import {
 import * as React from "react";
 import { useChatMemory } from "../chat-memory-provider";
 
+const LONGEST_WAIT_MS = 5_000;
+
+function endOfWait(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, LONGEST_WAIT_MS);
+  });
+}
+
 function lossWords(unsentCount: number): string {
   switch (unsentCount) {
     case 0:
@@ -74,7 +82,11 @@ export function useSignOutQuestion(signOut: () => Promise<void>): {
         isOpen={isAsking}
         unsentCount={memory.countUnsent()}
         onStay={() => setIsAsking(false)}
-        onSignOut={() => void memory.takeAllFilesBack().finally(signOut)}
+        onSignOut={() =>
+          void Promise.race([memory.takeAllFilesBack(), endOfWait()]).finally(
+            signOut,
+          )
+        }
       />
     ),
   };

@@ -161,7 +161,7 @@ The hash of the version belongs to the file without this data.
 
 A picture shows inside its message. Press it to see it large, and go to the next picture with the arrow keys or a swipe. This also works on a phone and on the page of a guest.
 
-This works for JPEG, PNG, WebP, GIF and BMP with up to 50 megapixels. A GIF shows its first picture, and an animated WebP shows as a line. A HEIC photo, a drawing in SVG and each other file show as one line. When your browser can open a HEIC photo, the app sends a JPEG of it, and it shows as a picture. Press the line to download the file.
+This works for JPEG, PNG, WebP, GIF and BMP with up to 50 megapixels. A GIF shows its first picture, and an animated WebP shows as a line. A HEIC photo, a drawing in SVG and each other file show as one line. When your browser can open a HEIC photo, the app sends a JPEG of it, and it shows as a picture. A photo above 4 MB also goes out as a smaller JPEG. Press the line to download the file.
 
 The chat loads a small copy, so it needs little data on a phone. **Download** gives the full file. Nech asks for the access each time, so the address of a picture does not work for other people.
 

@@ -125,7 +125,10 @@ Exit.
 ## Premises
 
 - Vercel refuses a body of 5 MB. Falsified if production answers with the error of our code.
-- The picker of iOS sends a JPEG. Falsified if a phone sends HEIC, and S1 then still keeps the photo.
+- The picker of iOS can send HEIC. The source of WebKit asks for the original when a field takes each file or `image/*`. The browser then draws a JPEG (ADR 0061 D7).
+- No stored photo holds the place where somebody made it, for the types of ADR 0061 D2. The control `chat-files-e2e-photo` sends two JPEG files with a place and reads both again. A drawn JPEG has no notes at all.
+- Safari can send the place. From iOS 17 on, the person decides it in the menu "options" of the photo library (WebKit bug 257534). For a new photo of the camera, iOS always removes the place (WebKit bug 263192). Nech cannot see that choice, so the server removes the place each time.
+- Proposal. Test a real photo of an iPhone with its place after the release. Tell the person about a type that Nech does not clean, such as TIFF or PDF, on its file card.
 
 ## Risks
 

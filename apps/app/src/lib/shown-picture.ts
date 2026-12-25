@@ -1,16 +1,27 @@
 import type { ChosenFile } from "./chosen-files";
+import { APP_UPLOAD_MAX_BYTES } from "./file-words";
 
 const SHOWN_TYPES = /^image\/(jpeg|png|webp|gif|bmp|svg\+xml)$/i;
+const KEPT_TYPES = /^image\/(gif|svg\+xml)$/i;
 const ENDING_OF_IPHONE = /\.hei[cf]$/i;
+const LARGEST_DRAWN_BYTES = 60_000_000;
 const LONGEST_SIDE = 3_000;
 const JPEG_QUALITY = 0.85;
 
 export type NamedFile = Pick<ChosenFile, "file" | "name">;
+export type JpegReason = "format" | "size";
 
-export function needsJpeg({ file, name }: NamedFile): boolean {
+function isPicture({ file, name }: NamedFile): boolean {
   return file.type === ""
     ? ENDING_OF_IPHONE.test(name)
-    : file.type.startsWith("image/") && !SHOWN_TYPES.test(file.type);
+    : file.type.startsWith("image/") && !KEPT_TYPES.test(file.type);
+}
+
+export function jpegReasonOf(chosen: NamedFile): JpegReason | null {
+  const { size, type } = chosen.file;
+  if (!isPicture(chosen) || size > LARGEST_DRAWN_BYTES) return null;
+  if (size > APP_UPLOAD_MAX_BYTES) return "size";
+  return SHOWN_TYPES.test(type) ? null : "format";
 }
 
 export function jpegNameOf(name: string): string {
@@ -57,7 +68,7 @@ export async function toShownPicture(
   chosen: NamedFile,
   draw: (file: File) => Promise<Blob | null> = drawAsJpeg,
 ): Promise<NamedFile> {
-  if (!needsJpeg(chosen)) return chosen;
+  if (jpegReasonOf(chosen) === null) return chosen;
   const jpeg = await draw(chosen.file);
   if (jpeg === null || jpeg.type !== "image/jpeg") return chosen;
   const name = jpegNameOf(chosen.name);

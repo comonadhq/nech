@@ -4,7 +4,7 @@ import { announce, CompactButton } from "@nech/ui";
 import { X } from "lucide-react";
 import * as React from "react";
 import type { Draft } from "../../lib/chat-memory";
-import { leftOutWords } from "../../lib/chosen-files";
+import { leftOutWords, refuseUnreadable } from "../../lib/chosen-files";
 import { FileTile } from "../files/file-tile";
 
 export function FieldFiles({
@@ -48,6 +48,9 @@ export function FieldFiles({
                   : { kind: "refused", reason: file.refusal }
               }
               onRemove={() => remove(file.id, file.name, index)}
+              onCannotShow={() =>
+                onChange({ files: refuseUnreadable(files, file.id) })
+              }
             />
           ))}
         </ul>

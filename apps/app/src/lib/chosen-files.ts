@@ -1,5 +1,6 @@
 import { removeHiddenCharacters } from "@nech/contracts";
-import { APP_UPLOAD_MAX_BYTES, fileSizeWords } from "./file-words";
+import { APP_UPLOAD_MAX_BYTES, limitWords } from "./file-words";
+import { jpegReasonOf, type NamedFile } from "./shown-picture";
 
 export const MESSAGE_FILES_MAX = 10;
 const NAME_MAX_CHARACTERS = 255;
@@ -52,11 +53,23 @@ function nameOf(file: File, isPasted: boolean, now: Date): string {
     : [...name].slice(-NAME_MAX_CHARACTERS).join("");
 }
 
-function refusalOf(file: File): string | null {
-  if (file.size === 0) return "This file is empty";
-  return file.size > APP_UPLOAD_MAX_BYTES
-    ? `${fileSizeWords(file.size)}. The limit is ${fileSizeWords(APP_UPLOAD_MAX_BYTES)}`
+function refusalOf(chosen: NamedFile): string | null {
+  const { size } = chosen.file;
+  if (size === 0) return "This file is empty";
+  return size > APP_UPLOAD_MAX_BYTES && jpegReasonOf(chosen) === null
+    ? limitWords(size)
     : null;
+}
+
+export function refuseUnreadable(
+  files: readonly ChosenFile[],
+  id: string,
+): readonly ChosenFile[] {
+  return files.map((item) =>
+    item.id === id && item.file.size > APP_UPLOAD_MAX_BYTES
+      ? { ...item, refusal: limitWords(item.file.size) }
+      : item,
+  );
 }
 
 export function filesToSend(
@@ -77,7 +90,8 @@ export function addFiles({
   let room = MESSAGE_FILES_MAX - storedCount - filesToSend(chosen).length;
   let leftOutCount = 0;
   for (const file of added) {
-    const refusal = refusalOf(file);
+    const name = nameOf(file, isPasted, now);
+    const refusal = refusalOf({ file, name });
     const hasPlace =
       refusal === null ? room > 0 : files.length < 2 * MESSAGE_FILES_MAX;
     if (!hasPlace) {
@@ -88,7 +102,7 @@ export function addFiles({
     files.push({
       id: newId(),
       file,
-      name: nameOf(file, isPasted, now),
+      name,
       refusal,
     });
   }

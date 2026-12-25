@@ -19,6 +19,10 @@ export function fileSizeWords(bytes: number): string {
   return kilobytes < 1_000 ? `${kilobytes} KB` : megabytes(bytes);
 }
 
+export function limitWords(bytes: number): string {
+  return `${fileSizeWords(bytes)}. The limit is ${fileSizeWords(APP_UPLOAD_MAX_BYTES)}`;
+}
+
 export function appUploadRefusal(file: {
   readonly name: string;
   readonly size: number;

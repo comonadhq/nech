@@ -1,5 +1,5 @@
-import { expect, type Page } from "@playwright/test";
-import { closeContext, test } from "./support/harness";
+import { expect, type Browser, type Page } from "@playwright/test";
+import { closeContext, test, type Board } from "./support/harness";
 
 const drawerOf = (page: Page) => page.getByTestId("thread-drawer");
 const replyOf = (page: Page) =>
@@ -186,6 +186,20 @@ test("[control:reply-toast-open] Open of the note shows the thread with the fail
   );
 });
 
+async function deleteFirstMessage(
+  board: Board,
+  browser: Browser,
+): Promise<void> {
+  const context = await browser.newContext();
+  const pageOfAlice = await context.newPage();
+  await board.alice.login(pageOfAlice);
+  const message = pageOfAlice.getByTestId("message-item");
+  await message.hover();
+  await message.getByRole("button", { name: "Delete" }).click();
+  await message.getByRole("button", { name: "Confirm delete" }).click();
+  await closeContext(context);
+}
+
 test("[control:reply-root-deleted] when somebody deletes the first message, the text of the reply stays readable", async ({
   board,
   browser,
@@ -195,18 +209,46 @@ test("[control:reply-root-deleted] when somebody deletes the first message, the 
   await board.bob.login(page);
   await openThread(page, "Who has the invoice?");
   await replyOf(page).fill("A long answer");
-  const context = await browser.newContext();
-  const pageOfAlice = await context.newPage();
-  await board.alice.login(pageOfAlice);
-  const message = pageOfAlice.getByTestId("message-item");
-  await message.hover();
-  await message.getByRole("button", { name: "Delete" }).click();
-  await message.getByRole("button", { name: "Confirm delete" }).click();
-  await closeContext(context);
+  await deleteFirstMessage(board, browser);
   await expect(drawerOf(page)).toContainText("The root message was deleted.");
   await expect(drawerOf(page).getByText("A long answer")).toBeVisible();
   await drawerOf(page)
-    .getByRole("button", { name: "Delete your text" })
+    .getByRole("button", { name: "Delete your reply" })
     .click();
   await expect(drawerOf(page).getByText("A long answer")).toHaveCount(0);
+});
+
+test("[control:reply-root-deleted-file] when somebody deletes the first message, a person can take a chosen file away", async ({
+  board,
+  browser,
+  page,
+}) => {
+  await board.alice.message("Who has the invoice?");
+  await board.bob.login(page);
+  await openThread(page, "Who has the invoice?");
+  const chooser = page.waitForEvent("filechooser");
+  await drawerOf(page).getByRole("button", { name: "Attach files" }).click();
+  await page.getByRole("menuitem", { name: "From this device" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "invoice.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Chair,120"),
+  });
+  await expect(drawerOf(page).getByTestId("file-tile")).toHaveCount(1);
+  await deleteFirstMessage(board, browser);
+  await expect(drawerOf(page)).toContainText("The root message was deleted.");
+  await expect(drawerOf(page).getByText("invoice.csv")).toBeVisible();
+  await drawerOf(page)
+    .getByRole("button", { name: "Delete your reply" })
+    .click();
+  await expect(drawerOf(page).getByText("invoice.csv")).toHaveCount(0);
+  const questions: string[] = [];
+  page.on("dialog", (dialog) => {
+    questions.push(dialog.type());
+    void dialog.accept();
+  });
+  await page.reload();
+  expect(questions).toEqual([]);
 });

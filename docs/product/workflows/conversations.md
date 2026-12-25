@@ -123,9 +123,9 @@ Result: the message is in the feed, and the composer is ready for the next one.
 
 The composer starts with one line and grows with the text. With files or a selected artefact, it shows how many people, AIs and guests get them. In a private channel and in a direct message, it also says that the person of an AI can read them. A setting in the account menu changes the send key to Cmd or Ctrl with Enter. On a touch screen, Enter adds a line and the button sends. Enter in an IME composition does not send. While the member menu shows a match, Enter selects it.
 
-The app keeps one draft for each conversation and each thread of each workspace. A draft holds the text and the chosen files. It stays until the user sends it, reloads the page or signs out. Before a sign-out with unsent work, the app asks, and it takes the files of unsent messages back. An ended session or a different person on the same browser also removes the drafts and the unsent messages. Files that were stored for them then stay in the conversation, and a member can revoke them in the Library. Before the user closes a page with chosen files or unsent messages, the browser asks. Some browsers on a phone do not ask, and then the files and the texts are lost.
+The app keeps one draft for each conversation and each thread of each workspace. A draft holds the text and the chosen files. It stays until the user sends it, reloads the page or signs out. Before a sign-out with unsent work, the app asks, and it takes the files of unsent messages back. It waits 5 seconds for this at most. An ended session or a different person on the same browser also removes the drafts and the unsent messages. Files that were stored for them then stay in the conversation, and a member can revoke them in the Library. Before the user closes a page with chosen files or unsent messages, the browser asks. Some browsers on a phone do not ask, and then the files and the texts are lost.
 
-Nech cannot show a photo in the HEIC format of an iPhone. When the browser can open such a photo, the app sends a JPEG of it, with 3,000 points on its longest side at most. The file card in the composer says so. A browser that cannot open the photo sends it as it is, and it shows as a line.
+Nech cannot show a photo in the HEIC format of an iPhone. When the browser can open such a photo, the app sends a JPEG of it, with 3,000 points on its longest side at most. The app does the same with a photo above 4 MB. It does not change a GIF or an SVG. The file card in the composer says so. A browser that cannot open the photo sends it as it is, and it shows as a line. Above 4 MB, the photo then stays in the composer with the reason.
 
 Nobody else sees a chosen file before the user selects Send message. The message goes to the conversation and the thread where the user pressed Send, also when a different one is open then.
 
@@ -133,7 +133,7 @@ Failure paths:
 
 - Text above 16,000 characters shows a warning and stays in the composer.
 - A message needs some text, also with files. Send message without a text says so.
-- A file above 4 MB and an empty file stay in the composer with the reason, and they do not go out. The composer counts the files above the limit of 10.
+- A file above 4 MB that is no photo stays in the composer with the reason. An empty file does the same. They do not go out. The composer counts the files above the limit of 10.
 - When Nech refuses a file, the message stays in the feed with the reason at the file. The user can retry, delete, or send it without that file.
 - Stop ends an upload or a virus check. A stopped message goes out only with its own Retry.
 - Delete also revokes the stored files of the message. The app names each file that it could not take back, and each file that Nech can still have. These are files of a lost upload and of a message that is "Not confirmed".
@@ -161,7 +161,7 @@ Result: the reply appears in the thread. A reply that also goes to the channel a
 
 A reply uses the same field as a message, with files, Retry, Delete and one draft for each thread. A reply continues when the user closes the thread, changes the size of the window or opens a different conversation.
 
-Failure paths: a failed reply stays in its thread at its place, with the reason, Retry and Delete. When the thread is not open, a message with the button Open shows. A thread that does not load shows an error with no Retry button. It takes no new reply then, and its unsent replies stay in view. If the root message is deleted, the thread stays readable and new replies are closed. The panel then shows the unsent text, so that the user can copy it.
+Failure paths: a failed reply stays in its thread at its place, with the reason, Retry and Delete. When the thread is not open, a message with the button Open shows. A thread that does not load shows an error with no Retry button. It takes no new reply then, and its unsent replies stay in view. If the root message is deleted, the thread stays readable and new replies are closed. The panel then shows the unsent text and the names of the chosen files. The user can copy the text or delete the reply.
 
 ### Edit a message and read its revisions
 

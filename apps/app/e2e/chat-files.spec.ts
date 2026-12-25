@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
-import { closeContext, assertZeroAxeViolations, test } from "./support/harness";
+import {
+  closeContext,
+  assertZeroAxeViolations,
+  test,
+  webOrigin,
+} from "./support/harness";
 
 const PIXEL =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -664,4 +669,146 @@ test("[control:chat-files-e2e-renamed] Open of the note finds the unsent message
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await page.waitForURL(/\/channels\/all-hands/);
   await expect(unsentOf(page)).toContainText("Before the rename");
+});
+
+const PLACE_MARK = Buffer.from([
+  0x87, 0xd6, 0x12, 0x00, 0x10, 0x27, 0x00, 0x00,
+]);
+
+function withPlaceAndRotation(jpeg: Buffer): Buffer {
+  const tiff = Buffer.alloc(92);
+  tiff.write("II*\0", 0, "latin1");
+  tiff.writeUInt32LE(8, 4);
+  const entry = (
+    at: number,
+    tag: number,
+    type: number,
+    count: number,
+    value: number,
+  ) => {
+    tiff.writeUInt16LE(tag, at);
+    tiff.writeUInt16LE(type, at + 2);
+    tiff.writeUInt32LE(count, at + 4);
+    tiff.writeUInt32LE(value, at + 8);
+  };
+  tiff.writeUInt16LE(2, 8);
+  entry(10, 0x0112, 3, 1, 6);
+  entry(22, 0x8825, 4, 1, 38);
+  tiff.writeUInt16LE(2, 38);
+  entry(40, 1, 2, 2, "N".charCodeAt(0));
+  entry(52, 2, 5, 3, 68);
+  for (const [index, value] of [51, 1, 30, 1].entries())
+    tiff.writeUInt32LE(value, 68 + index * 4);
+  PLACE_MARK.copy(tiff, 84);
+  const notes = Buffer.concat([Buffer.from("Exif\0\0", "latin1"), tiff]);
+  const head = Buffer.from([0xff, 0xe1, 0, 0]);
+  head.writeUInt16BE(notes.length + 2, 2);
+  return Buffer.concat([jpeg.subarray(0, 2), head, notes, jpeg.subarray(2)]);
+}
+
+async function photoOf(
+  page: Page,
+  width: number,
+  height: number,
+): Promise<Buffer> {
+  const base64 = await page.evaluate(
+    async ([w = 1, h = 1]) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const context = canvas.getContext("2d");
+      if (context === null) throw new Error("no canvas");
+      context.fillStyle = "seagreen";
+      context.fillRect(0, 0, w, h);
+      const noise = context.createImageData(w, Math.floor(h / 3));
+      for (let at = 0; at < noise.data.length; at += 1)
+        noise.data[at] = at % 4 === 3 ? 255 : Math.random() * 255;
+      context.putImageData(noise, 0, 0);
+      return canvas.toDataURL("image/jpeg", 1).split(",")[1] ?? "";
+    },
+    [width, height],
+  );
+  return withPlaceAndRotation(Buffer.from(base64, "base64"));
+}
+
+test("[control:chat-files-e2e-photo] a photo above the limit goes out smaller and upright, and no photo keeps the place where it was made", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  const large = await photoOf(page, 3600, 2400);
+  const small = await photoOf(page, 60, 40);
+  expect(large.length).toBeGreaterThan(4_000_000);
+  expect([large, small].map((photo) => photo.includes(PLACE_MARK))).toEqual([
+    true,
+    true,
+  ]);
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Attach files" }).click();
+  await page.getByRole("menuitem", { name: "From this device" }).click();
+  await (
+    await chooser
+  ).setFiles([
+    { name: "large.jpg", mimeType: "image/jpeg", buffer: large },
+    { name: "small.jpg", mimeType: "image/jpeg", buffer: small },
+  ]);
+  await expect(tilesOf(page).nth(0)).toContainText("goes out smaller, as JPEG");
+  await expect(tilesOf(page).nth(1)).not.toContainText("JPEG");
+  await composerOf(page).fill("Two photos of my phone");
+  await sendOf(page).click();
+  const message = page
+    .getByTestId("message-item")
+    .filter({ hasText: "Two photos of my phone" });
+  await expect(message.getByTestId("artefact-card")).toHaveCount(2, {
+    timeout: 30_000,
+  });
+  const stored = await board.sql<
+    { id: string; name: string; width: number; height: number; bytes: number }[]
+  >`
+    select artefact_id as id, filename as name, picture_width as width,
+      picture_height as height, size_bytes::int as bytes
+    from public.artefact_versions where workspace_id = ${board.id} order by filename`;
+  expect(
+    stored.map(({ name, width, height }) => [name, width, height]),
+  ).toEqual([
+    ["large.jpg", 2000, 3000],
+    ["small.jpg", 40, 60],
+  ]);
+  expect(stored[0]?.bytes).toBeLessThanOrEqual(4_000_000);
+  for (const { id } of stored) {
+    const file = await page.request.get(
+      `${webOrigin}${board.base}artefacts/${id}/download`,
+    );
+    expect(file.status()).toBe(200);
+    const bytes = await file.body();
+    expect(bytes.length).toBeGreaterThan(100);
+    expect(bytes.includes(PLACE_MARK)).toBe(false);
+  }
+});
+
+test("[control:chat-files-e2e-sign-out-dead] a dead connection does not hold the sign-out", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  await page.route("**/api/workspaces/*/messages", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.continue(),
+  );
+  await give(page, "drop", [
+    { name: "salaries.csv", type: "text/csv", text: "Bob,1" },
+  ]);
+  await composerOf(page).fill("Not yet");
+  await page.route("**/api/workspaces/*/artefacts?*", (route) => route.abort());
+  await sendOf(page).click();
+  await expect(tilesOf(page).first()).toHaveAttribute("data-state", "checking");
+  const asked = Promise.withResolvers<void>();
+  await page.route("**/api/workspaces/*/artefacts/*", () => asked.resolve());
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page
+    .getByTestId("sign-out-question")
+    .getByRole("button", { name: "Sign out" })
+    .click();
+  await asked.promise;
+  await page.waitForURL(/\/login/, { timeout: 12_000 });
 });

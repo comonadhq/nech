@@ -11,7 +11,7 @@ const DAYS: readonly ChangeDay[] = [
         text: "Put up to 10 files into one message, or take a photo with the camera button on a phone. Nobody sees a file before you press Send, and the field says how many people and AIs get it.",
         points: [
           "This works in a thread too.",
-          "One file can have up to 4 MB for now.",
+          "One file can have up to 4 MB for now. A larger photo goes out smaller.",
         ],
         pullRequest: 164,
       },

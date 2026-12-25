@@ -8,7 +8,7 @@ import type {
   StoredFile,
   UploadOutcome,
 } from "./file-sending";
-import type { FileScan } from "./file-words";
+import { APP_UPLOAD_MAX_BYTES, limitWords, type FileScan } from "./file-words";
 import {
   parseListArtefactsResponse,
   parsePublishArtefactResponse,
@@ -83,6 +83,8 @@ async function upload(
       reason: "This file changed after you chose it. Add it again",
     };
   const { file, name } = await toShownPicture(chosen);
+  if (file.size > APP_UPLOAD_MAX_BYTES)
+    return { kind: "refused", reason: limitWords(file.size) };
   const form = new FormData();
   form.append("file", file, name);
   form.append("title", [...name].slice(0, TITLE_MAX_CHARACTERS).join(""));
@@ -155,13 +157,15 @@ async function takeBack(
   { artefactId }: StoredFile,
 ): Promise<boolean> {
   try {
-    const response = await fetchWorkspaceApi(
+    const response = await fetchInTime(
       `${pathOf(scope)}/${encodeURIComponent(artefactId)}`,
       {
         method: "POST",
         headers: { ...headersOf(scope), "content-type": "application/json" },
         body: JSON.stringify({ action: "revoke" }),
       },
+      new AbortController().signal,
+      READ_TIMEOUT_MS,
     );
     return response.ok;
   } catch {

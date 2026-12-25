@@ -16,6 +16,8 @@
       "controls": [
         "chat-files-e2e-send",
         "chat-files-e2e-jpeg",
+        "chat-files-e2e-photo",
+        "chat-files-large-photo",
         "chat-files-order",
         "chat-files-limit",
         "chat-files-refused",
@@ -72,9 +74,11 @@
         "reply-no-thread",
         "reply-toast-open",
         "reply-root-deleted",
+        "reply-root-deleted-file",
         "reply-sent-while-away",
         "chat-files-e2e-leave",
         "chat-files-e2e-sign-out",
+        "chat-files-e2e-sign-out-dead",
         "chat-files-sign-out",
         "chat-files-signed-out"
       ]

@@ -4,6 +4,7 @@ import {
   addFiles,
   filesToSend,
   leftOutWords,
+  refuseUnreadable,
   type ChosenFile,
 } from "../src/lib/chosen-files";
 import { whoGetsFiles, whoSeesFiles, type Readers } from "../src/lib/readers";
@@ -67,6 +68,27 @@ describe("Files for one message", () => {
     expect(filesToSend(files)).toHaveLength(10);
     expect(leftOutCount).toBe(1);
     expect(add([fileOf("limit.jpg", 4_000_000)]).files[0]?.refusal).toBeNull();
+  });
+
+  test("[control:chat-files-large-photo] a photo above the limit joins, and it is refused only when the browser cannot open it", () => {
+    const photo = new File([new Uint8Array(5_200_000)], "IMG_1.jpg", {
+      type: "image/jpeg",
+    });
+    const moving = new File([new Uint8Array(5_200_000)], "run.gif", {
+      type: "image/gif",
+    });
+    const { files } = add([photo, moving, fileOf("small.jpg")]);
+    expect(files.map(({ refusal }) => refusal)).toEqual([
+      null,
+      "5.2 MB. The limit is 4 MB",
+      null,
+    ]);
+    const after = refuseUnreadable(refuseUnreadable(files, "f1"), "f3");
+    expect(after.map(({ refusal }) => refusal)).toEqual([
+      "5.2 MB. The limit is 4 MB",
+      "5.2 MB. The limit is 4 MB",
+      null,
+    ]);
   });
 
   test("[control:chat-files-said] a screen reader hears which files joined, and the reason for each one that did not", () => {

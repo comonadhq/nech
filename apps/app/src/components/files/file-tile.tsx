@@ -7,7 +7,7 @@ import type { ChosenFile } from "../../lib/chosen-files";
 import type { FileProgress } from "../../lib/file-sending";
 import { fileKindOf } from "../../lib/file-kinds";
 import { fileSizeWords } from "../../lib/file-words";
-import { needsJpeg } from "../../lib/shown-picture";
+import { jpegReasonOf, type NamedFile } from "../../lib/shown-picture";
 import { ICON_OF_SIGN } from "./file-card";
 
 export type FileTileState =
@@ -34,6 +34,22 @@ function wordsOf(state: FileTileState, size: string): string {
       return `${size}, ready`;
     default: {
       const unhandled: never = state;
+      return unhandled;
+    }
+  }
+}
+
+function jpegWords(chosen: NamedFile): string {
+  const reason = jpegReasonOf(chosen);
+  switch (reason) {
+    case null:
+      return "";
+    case "format":
+      return ", goes out as JPEG";
+    case "size":
+      return ", goes out smaller, as JPEG";
+    default: {
+      const unhandled: never = reason;
       return unhandled;
     }
   }
@@ -68,16 +84,18 @@ export function FileTile({
   file: { file, name },
   state,
   onRemove,
+  onCannotShow,
 }: {
   readonly file: ChosenFile;
   readonly state: FileTileState;
   readonly onRemove?: (() => void) | undefined;
+  readonly onCannotShow?: (() => void) | undefined;
 }): React.JSX.Element {
   const [canShow, setCanShow] = React.useState(MAY_SHOW.test(file.type));
   const isBad = state.kind === "refused" || state.kind === "failed";
   const isMoving = state.kind === "uploading" || state.kind === "checking";
   const sizeWords = `${fileSizeWords(file.size)}${
-    canShow && needsJpeg({ file, name }) ? ", goes out as JPEG" : ""
+    canShow ? jpegWords({ file, name }) : ""
   }`;
   const Sign =
     ICON_OF_SIGN[
@@ -93,7 +111,13 @@ export function FileTile({
       )}
     >
       {canShow && state.kind !== "refused" ? (
-        <SmallPicture file={file} onFailure={() => setCanShow(false)} />
+        <SmallPicture
+          file={file}
+          onFailure={() => {
+            setCanShow(false);
+            onCannotShow?.();
+          }}
+        />
       ) : (
         <span
           className={cn(

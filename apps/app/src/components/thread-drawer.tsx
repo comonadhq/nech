@@ -44,7 +44,12 @@ import { useMessageScroll } from "./feed/use-message-scroll";
 import type { Reading } from "./feed/use-reading";
 import { MessageCard } from "./message-feed";
 import { fetchThreadPage } from "./thread-page";
-import { EMPTY_DRAFT, threadScopeOf, type ChatScope } from "../lib/chat-memory";
+import {
+  EMPTY_DRAFT,
+  isEmptyDraft,
+  threadScopeOf,
+  type ChatScope,
+} from "../lib/chat-memory";
 import type { AttachableArtefactOption } from "../lib/m4-client-model";
 import {
   countRetried,
@@ -1117,18 +1122,25 @@ export function ThreadDrawer({
                 The root message was deleted. Existing replies stay readable,
                 but new replies are closed.
               </AlertDescription>
-              {draft.text === "" ? null : (
+              {isEmptyDraft(draft) ? null : (
                 <div className="mt-2 space-y-2">
-                  <p className="max-h-40 overflow-y-auto whitespace-pre-wrap text-sm text-ink select-all">
-                    {draft.text}
-                  </p>
+                  {draft.text === "" ? null : (
+                    <p className="max-h-40 overflow-y-auto whitespace-pre-wrap text-sm text-ink select-all">
+                      {draft.text}
+                    </p>
+                  )}
+                  {draft.files.length === 0 ? null : (
+                    <p className="text-sm text-ink [overflow-wrap:anywhere]">
+                      {draft.files.map(({ name }) => name).join(", ")}
+                    </p>
+                  )}
                   <Button
                     type="button"
                     size="sm"
                     variant="secondary"
                     onClick={() => memory.setDraft(threadScope, EMPTY_DRAFT)}
                   >
-                    Delete your text
+                    Delete your reply
                   </Button>
                 </div>
               )}
