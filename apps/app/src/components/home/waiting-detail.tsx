@@ -10,6 +10,7 @@ import { showHiddenCharacters } from "../../lib/approval-text";
 import type { ItemMemory } from "../../lib/item-memory";
 import { formatExpiry } from "../../lib/item-words";
 import { parseGetKnowledgeRequestResponse } from "../../lib/m5-client-model";
+import { formatUtcDateTime } from "../../lib/shared";
 import { itemPageHref, KIND_WORDS } from "../../lib/waiting-item-view";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { ApprovalCard } from "../approvals/approval-card";
@@ -113,7 +114,7 @@ function QuestionToAnswer({
         foldsDetails
         isClosed={!isOpen || isReadOnly}
         onSaved={() => onDecided(`Answer sent. ${item.title}`)}
-        onNotSaved={(reason) => onNotDecided(`${item.title}: ${reason}`)}
+        onNotSaved={(reason) => onNotDecided(`${reason} (${item.title})`)}
       />
       {error === null ? null : (
         <RefreshFailure onRetry={() => void refetch()} />
@@ -211,6 +212,11 @@ export function WaitingDetail({
           <span className="[overflow-wrap:anywhere]">
             {formatReportConversation(item.conversation, view)}
           </span>
+          {item.closesAt === null || item.kind === "approval" ? null : (
+            <time dateTime={item.closesAt}>
+              Until {formatUtcDateTime(item.closesAt)} UTC
+            </time>
+          )}
           <Link
             href={itemPageHref(workspaceSlug, item)}
             className="text-accent underline"

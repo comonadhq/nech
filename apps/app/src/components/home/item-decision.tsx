@@ -194,13 +194,13 @@ export function ItemDecision({
     if (isAmbiguousSubmissionStatus(result.status)) {
       write({ ...read(), sending: null, unresolved: unsent });
       onNotDecided(
-        `${item.title}: The result is unknown. Open it, and send again.`,
+        `The result is unknown. Open it, and send again. (${item.title})`,
       );
       return;
     }
     const refusal = describeRefusal(result.status);
     write({ ...read(), sending: null, refusal });
-    onNotDecided(`${item.title}: ${refusal}`);
+    onNotDecided(`${refusal} (${item.title})`);
     void refetch();
     onChanged();
   }

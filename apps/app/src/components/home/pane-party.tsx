@@ -1,3 +1,4 @@
+import { resolveAgentHarness } from "@nech/contracts";
 import { ParticipantAvatar } from "@nech/ui";
 import type * as React from "react";
 import { namePartyFor, type OwnedParty } from "../../lib/sender-person";
@@ -14,6 +15,7 @@ export function PaneParty({
   readonly viewerParticipantId: string;
   readonly harness?: string | null;
 }): React.JSX.Element {
+  const client = resolveAgentHarness(harness)?.displayName;
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       <ParticipantAvatar
@@ -26,6 +28,9 @@ export function PaneParty({
       />
       <span className="[overflow-wrap:anywhere]">
         {namePartyFor(viewerParticipantId, party)}
+        {client === undefined || client === party.displayName
+          ? null
+          : ` through ${client}`}
       </span>
     </span>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, AlertDescription, Button, CompactButton } from "@nech/ui";
+import { Alert, AlertDescription, Button } from "@nech/ui";
 import type * as React from "react";
 import type { ApprovalText } from "../../lib/approval-text";
 import type {
@@ -179,15 +179,16 @@ export function ApprovalDecision({
               describeReadiness(card, text, guard, isEndSeen, draft)}
           </p>
           {mayReadOn ? (
-            <CompactButton
+            <Button
+              size="lg"
+              className={BUTTON_CLASS}
               variant="secondary"
               data-decision="show-rest"
               onClick={onShowRest}
             >
               Show the rest
-            </CompactButton>
-          ) : null}
-          {controls.ask ? (
+            </Button>
+          ) : controls.ask ? (
             <Button
               size="lg"
               className={BUTTON_CLASS}
