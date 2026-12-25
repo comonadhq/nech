@@ -176,6 +176,7 @@ import {
   adminCancelHandoffInTx,
   adminCancelRequestInTx,
   adminRevokeArtefactInTx,
+  describeAgentInTx,
   renameAgentInTx,
   adminUpdateParticipantInTx,
   answerKnowledgeRequestInTx,
@@ -2766,6 +2767,11 @@ function createParticipantProfileRepositoryScope(
     renameAgent: (command) =>
       runDbCall(
         () => renameAgentInTx(rlsTx, principal, command),
+        mapParticipantMutationFailure,
+      ),
+    describeAgent: (command) =>
+      runDbCall(
+        () => describeAgentInTx(rlsTx, principal, command),
         mapParticipantMutationFailure,
       ),
     adminUpdateParticipantProfile: (command) =>
