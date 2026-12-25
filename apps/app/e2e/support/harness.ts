@@ -293,7 +293,9 @@ async function createWorkspace(
     invite,
   };
 }
-async function endRoutes(context: BrowserContext): Promise<void> {
+async function endRoutes(
+  context: Pick<BrowserContext, "pages" | "unrouteAll">,
+): Promise<void> {
   await Promise.all(
     [context, ...context.pages()].map((owner) =>
       owner.unrouteAll({ behavior: "ignoreErrors" }),
@@ -301,14 +303,40 @@ async function endRoutes(context: BrowserContext): Promise<void> {
   );
 }
 
-export async function closeContext(context: BrowserContext): Promise<void> {
-  await endRoutes(context);
-  await context.close();
+const waitingCloses = new Map<object, Error>();
+const failedCloses: unknown[] = [];
+
+export async function closeContext(
+  context: Pick<BrowserContext, "pages" | "unrouteAll" | "close">,
+): Promise<void> {
+  waitingCloses.set(
+    context,
+    new Error("This close of a browser context did not end"),
+  );
+  try {
+    await endRoutes(context);
+    await context.close();
+  } catch (error) {
+    failedCloses.push(error);
+  } finally {
+    waitingCloses.delete(context);
+  }
 }
 
 export const test = base.extend<{
   board: Awaited<ReturnType<typeof createWorkspace>>;
+  closesOfThisTest: void;
 }>({
+  closesOfThisTest: [
+    async ({ browserName: _browserName }, use) => {
+      waitingCloses.clear();
+      failedCloses.length = 0;
+      await use();
+      const [problem] = [...failedCloses, ...waitingCloses.values()];
+      if (problem !== undefined) throw problem;
+    },
+    { auto: true },
+  ],
   page: async ({ page }, use) => {
     await use(page);
     await endRoutes(page.context());
