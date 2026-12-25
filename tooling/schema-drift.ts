@@ -2747,9 +2747,7 @@ export async function checkSchemaDrift(
 
 async function main(args: readonly string[]): Promise<number> {
   const liveFlag = args.includes("--live");
-  const liveUrl = liveFlag
-    ? (process.env.NECH_DRIFT_DB_URL ?? stackSetting("NECH_TEST_ADMIN_DB_URL"))
-    : process.env.NECH_DRIFT_DB_URL;
+  const liveUrl = liveFlag ? stackSetting("NECH_TEST_ADMIN_DB_URL") : undefined;
 
   const verdict = await checkSchemaDrift(
     liveUrl !== undefined ? { liveConnectionString: liveUrl } : {},

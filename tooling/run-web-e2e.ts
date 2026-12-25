@@ -181,20 +181,13 @@ export interface BrowserStack {
 }
 
 export function readBrowserStack(env: Environment): BrowserStack {
-  const named = {
-    ...env,
-    NECH_E2E_SUPABASE_URL:
-      env.NECH_E2E_SUPABASE_URL ?? env.NEXT_PUBLIC_SUPABASE_URL,
-    NECH_E2E_SUPABASE_ANON_KEY:
-      env.NECH_E2E_SUPABASE_ANON_KEY ?? env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-  };
   return {
-    apiUrl: stackSetting("NECH_E2E_SUPABASE_URL", named),
-    anonKey: stackSetting("NECH_E2E_SUPABASE_ANON_KEY", named),
-    serviceRoleKey: stackSetting("NECH_E2E_SUPABASE_SERVICE_ROLE_KEY", named),
-    adminUrl: stackSetting("NECH_TEST_ADMIN_DB_URL", named),
-    runtimeUrl: stackSetting("NECH_TEST_RUNTIME_DB_URL", named),
-    workerUrl: stackSetting("NECH_TEST_WORKER_DB_URL", named),
+    apiUrl: stackSetting("NECH_E2E_SUPABASE_URL", env),
+    anonKey: stackSetting("NECH_E2E_SUPABASE_ANON_KEY", env),
+    serviceRoleKey: stackSetting("NECH_E2E_SUPABASE_SERVICE_ROLE_KEY", env),
+    adminUrl: stackSetting("NECH_TEST_ADMIN_DB_URL", env),
+    runtimeUrl: stackSetting("NECH_TEST_RUNTIME_DB_URL", env),
+    workerUrl: stackSetting("NECH_TEST_WORKER_DB_URL", env),
   };
 }
 
@@ -208,20 +201,38 @@ export function firstPortOf(env: Environment): number {
   return port;
 }
 
-export function portInUse(ports: readonly number[]): number | undefined {
-  return ports.find((port) => {
+export interface HeldPorts {
+  readonly release: (port: number) => void;
+  readonly releaseAll: () => void;
+}
+
+export function holdPorts(ports: readonly number[]): HeldPorts {
+  const held = new Map<number, { stop: (force: boolean) => void }>();
+  const release = (port: number): void => {
+    held.get(port)?.stop(true);
+    held.delete(port);
+  };
+  const releaseAll = (): void => {
+    for (const port of held.keys()) release(port);
+  };
+  for (const port of ports) {
     try {
-      const server = Bun.listen({
-        hostname: "127.0.0.1",
+      held.set(
         port,
-        socket: { data: () => {} },
-      });
-      server.stop(true);
-      return false;
+        Bun.listen({
+          hostname: "127.0.0.1",
+          port,
+          socket: { open: (socket) => void socket.end(), data: () => {} },
+        }),
+      );
     } catch {
-      return true;
+      releaseAll();
+      throw new Error(
+        `Port ${port} is in use. This run would test the server of a different run, and write to its database. Set NECH_E2E_FIRST_PORT to the first of three free ports, such as 3730.`,
+      );
     }
-  });
+  }
+  return { release, releaseAll };
 }
 
 async function waitForHttpReady(
@@ -240,8 +251,14 @@ async function waitForHttpReady(
       );
     }
     try {
-      const response = await fetch(url, { redirect: "manual" });
-      if (expectedStatuses.includes(response.status)) {
+      const response = await fetch(url, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (
+        expectedStatuses.includes(response.status) &&
+        (managed === undefined || managed.proc.exitCode === null)
+      ) {
         return;
       }
     } catch {
@@ -315,15 +332,11 @@ export function planE2eRun(args: readonly string[]): E2ePlan {
 async function main(): Promise<number> {
   const plan = planE2eRun(Bun.argv.slice(2));
   const supa = readBrowserStack(process.env);
-  const busyPort = portInUse([
+  const ports = holdPorts([
     WEB_PORT,
     API_PORT,
     ...(plan.websiteTestArgs === null ? [] : [DOCS_PORT]),
   ]);
-  if (busyPort !== undefined)
-    throw new Error(
-      `Port ${busyPort} is in use. This run would test the server of a different run, and write to its database. Set NECH_E2E_FIRST_PORT to the first of three free ports, such as 3730.`,
-    );
   await waitForHttpReady(
     `${supa.apiUrl}/auth/v1/health`,
     [200],
@@ -373,6 +386,7 @@ async function main(): Promise<number> {
   let stopWorkerLoop: (() => Promise<void>) | undefined;
 
   const cleanup = async (): Promise<void> => {
+    ports.releaseAll();
     if (stopWorkerLoop !== undefined) {
       const stop = stopWorkerLoop;
       stopWorkerLoop = undefined;
@@ -397,6 +411,7 @@ async function main(): Promise<number> {
   try {
     const stripeWebhookSecret = "whsec_" + randomBytes(24).toString("base64");
     const e2eSecretKey = randomBytes(32).toString("base64");
+    ports.release(API_PORT);
     apiManaged = spawnDrainedProcess(["bun", "apps/api/src/main.ts"], {
       cwd: REPO_ROOT,
       env: {
@@ -534,6 +549,7 @@ async function main(): Promise<number> {
       ]);
     };
 
+    ports.release(WEB_PORT);
     webManaged = spawnDrainedProcess(
       [
         NEXT_BIN,
@@ -567,6 +583,7 @@ async function main(): Promise<number> {
     );
 
     if (plan.websiteTestArgs !== null) {
+      ports.release(DOCS_PORT);
       docsManaged = spawnDrainedProcess(
         [
           NEXT_BIN,

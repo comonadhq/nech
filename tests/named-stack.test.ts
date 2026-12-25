@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { firstPortOf, portInUse } from "../tooling/run-web-e2e";
+import { firstPortOf, holdPorts } from "../tooling/run-web-e2e";
 import { STACK_SETTINGS, stackSetting } from "../tooling/stack-settings";
 import {
   chooseStackText,
@@ -36,16 +36,20 @@ const OTHER_STACK = {
 
 const USERS_OF_THE_FILE_STORE = [
   "apps/api/tests/artefacts.test.ts",
-  "apps/api/tests/handoffs.test.ts",
-  "apps/worker/tests/artefacts.test.ts",
   "packages/db/tests/b17-linked-scope.test.ts",
-  "packages/runtime/tests/storage-client.test.ts",
+  "packages/db/tests/b24-restore-drill.test.ts",
+  "packages/db/tests/rls-pool.test.ts",
+  "packages/runtime/tests/b23-storage.test.ts",
 ];
-const ENV_WITH_NO_STACK = Object.fromEntries(
-  Object.entries(process.env).filter(
-    ([name]) => !/^(?:NECH_|SUPABASE_|NEXT_PUBLIC_)/.test(name),
+const ENV_WITH_NO_STACK = {
+  ...process.env,
+  ...Object.fromEntries(
+    [...STACK_SETTINGS, "NECH_E2E_ADMIN_DB_URL"].map((name) => [name, ""]),
   ),
-);
+  SUPABASE_URL: "http://127.0.0.1:1",
+  SUPABASE_SERVICE_ROLE_KEY: "a key of a different stack",
+  NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:1",
+};
 
 async function outcomeOf(command: string, env: Record<string, string>) {
   const run = Bun.spawn(command.split(" "), {
@@ -214,15 +218,19 @@ describe("the settings of a stack", () => {
     ]);
   });
 
-  test("[control:stack-own-ports] the browser run finds a server of a different run on its port", () => {
-    const server = Bun.listen({
+  test("[control:stack-own-ports] a browser run holds its ports from its start, so a second run stops", () => {
+    const free = Bun.listen({
       hostname: "127.0.0.1",
       port: 0,
       socket: { data: () => {} },
     });
-    const { port } = server;
-    expect(portInUse([port])).toBe(port);
-    server.stop(true);
-    expect(portInUse([port])).toBeUndefined();
+    const { port } = free;
+    expect(() => holdPorts([port])).toThrow(`Port ${port} is in use.`);
+    free.stop(true);
+    const first = holdPorts([port]);
+    expect(() => holdPorts([port])).toThrow("NECH_E2E_FIRST_PORT");
+    first.release(port);
+    holdPorts([port]).releaseAll();
+    holdPorts([port]).releaseAll();
   });
 });
