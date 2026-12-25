@@ -248,10 +248,15 @@ const reportHistory = exact<ReportHistoryDto>({
       rounds: nonNegative,
       firstAt: timestamp,
       lastAt: timestamp,
-      hasGap: bool,
     }),
   ),
-  lastReportAt: nullable(timestamp),
+  silences: array(
+    exact<ReportHistoryDto["silences"][number]>({
+      from: timestamp,
+      to: timestamp,
+    }),
+  ),
+  lastFromAiAt: nullable(timestamp),
   isComplete: bool,
 });
 export const parseListAgentReportsResponse = parser(

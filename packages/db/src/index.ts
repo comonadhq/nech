@@ -801,7 +801,7 @@ export {
   listReportReplies,
   listReportRepliesInTx,
   MAX_STEP_REPLIES,
-  type ReportRepliesRecord,
+  type TaskRepliesRecord,
   type ReportPlace,
 } from "./report-histories";
 export {

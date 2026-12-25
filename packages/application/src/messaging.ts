@@ -13,7 +13,7 @@ import {
   type AgentReportFactsSnapshot,
   type AgentReportListing,
   type AgentReportQuery,
-  type ReportReplies,
+  type TaskReplies,
   type WaitingItemsSnapshot,
 } from "@nech/domain";
 import { Forbidden, InvalidInput } from "@nech/domain";
@@ -140,7 +140,7 @@ export interface MessageReadScope {
   readonly listReportReplies: (
     reports: readonly AgentReport[],
   ) => Effect.Effect<
-    ReadonlyMap<MessageId, ReportReplies>,
+    ReadonlyMap<MessageId, TaskReplies>,
     MessageQueryFailure | StorageUnavailable
   >;
   readonly pollInbox: (

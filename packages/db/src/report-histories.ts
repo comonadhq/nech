@@ -1,5 +1,4 @@
 import {
-  parseMessageId,
   type ConversationId,
   type MessageId,
   type ParticipantId,
@@ -8,7 +7,6 @@ import {
 import {
   readReportTag,
   REPORT_START_CHARACTERS,
-  REPORT_START_PATTERN,
   type ReportTag,
 } from "@nech/contracts";
 import { sql } from "drizzle-orm";
@@ -24,91 +22,94 @@ export interface ReportPlace {
   readonly aiParticipantId: ParticipantId;
 }
 
-export interface TaggedReportRecord {
-  readonly tag: ReportTag;
+export interface TaskMessageRecord {
+  readonly tag: ReportTag | null;
   readonly stepName: string | null;
+  readonly isFromAi: boolean;
   readonly postedAt: Date;
 }
 
-export interface ReportRepliesRecord {
-  readonly reports: readonly TaggedReportRecord[];
-  readonly lastFromAiAt: Date | null;
+export interface TaskRepliesRecord {
+  readonly messages: readonly TaskMessageRecord[];
   readonly isComplete: boolean;
 }
 
-function readTagged(said: readonly unknown[]): readonly TaggedReportRecord[] {
-  return said.flatMap((message) => {
-    if (
-      !isRecord(message) ||
-      typeof message.at !== "number" ||
-      typeof message.text !== "string"
-    )
-      return [];
-    const { tag, stepName } = readReportTag(message.text);
-    return tag === null
-      ? []
-      : [{ tag, stepName, postedAt: new Date(message.at) }];
-  });
+interface StoredReply {
+  readonly sequence: number;
+  readonly isFromAi: boolean;
+  readonly at: number;
+  readonly text: string;
+}
+
+function readTaskReplies(newest: readonly StoredReply[]): TaskRepliesRecord {
+  const oldestFirst = [...newest].sort((a, b) => a.sequence - b.sequence);
+  return {
+    messages: oldestFirst
+      .slice(-MAX_STEP_REPLIES)
+      .map(({ isFromAi, at, text }) => ({
+        ...readReportTag(text),
+        isFromAi,
+        postedAt: new Date(at),
+      })),
+    isComplete: newest.length <= MAX_STEP_REPLIES,
+  };
 }
 
 export async function listReportRepliesInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   places: readonly ReportPlace[],
-): Promise<StorageResult<ReadonlyMap<MessageId, ReportRepliesRecord>>> {
-  const replies = new Map<MessageId, ReportRepliesRecord>();
-  if (places.length === 0) return { ok: true, value: replies };
+): Promise<StorageResult<ReadonlyMap<MessageId, TaskRepliesRecord>>> {
+  if (places.length === 0) return { ok: true, value: new Map() };
   const rows = await tx.execute(sql`
-    select root.id::text as root_id, talk.*
+    select
+      root.place::int as place,
+      reply.sequence::float8 as sequence,
+      reply.sender_participant_id = root.ai_id as is_from_ai,
+      floor(extract(epoch from reply.posted_at) * 1000)::float8 as at,
+      coalesce(reply.text, '') as text
     from unnest(
       ${toPgUuidArrayLiteral(places.map((place) => place.conversationId))}::uuid[],
       ${toPgUuidArrayLiteral(places.map((place) => place.rootMessageId))}::uuid[],
       ${toPgUuidArrayLiteral(places.map((place) => place.aiParticipantId))}::uuid[]
-    ) root(conversation_id, id, ai_id)
+    ) with ordinality root(conversation_id, id, ai_id, place)
     cross join lateral (
-      select
-        max(reply.at) filter (where reply.sender_participant_id = root.ai_id) as last_from_ai_at,
-        count(*)::int as reply_count,
-        coalesce(jsonb_agg(jsonb_build_object('at', reply.at, 'text', reply.text) order by reply.sequence)
-          filter (where reply.place <= ${MAX_STEP_REPLIES} and reply.text ~ ${REPORT_START_PATTERN}), '[]'::jsonb) as said
-      from (
-        select newest.*, row_number() over (order by newest.sequence desc) as place
-        from (
-          select m.sequence, m.sender_participant_id,
-            floor(extract(epoch from m.posted_at) * 1000)::float8 as at,
-            left(m.blocks->0->>'text', ${REPORT_START_CHARACTERS}) as text
-          from public.messages m
-          where m.workspace_id = ${principal.workspaceId}::uuid
-            and m.conversation_id = root.conversation_id
-            and m.thread_root_message_id = root.id and m.deleted_at is null
-          order by m.sequence desc
-          limit ${MAX_STEP_REPLIES + 1}
-        ) newest
-      ) reply
-    ) talk`);
+      select m.sequence, m.sender_participant_id, m.posted_at,
+        left(m.blocks->0->>'text', ${REPORT_START_CHARACTERS}) as text
+      from public.messages m
+      where m.workspace_id = ${principal.workspaceId}::uuid
+        and m.conversation_id = root.conversation_id
+        and m.thread_root_message_id = root.id and m.deleted_at is null
+      order by m.sequence desc
+      limit ${MAX_STEP_REPLIES + 1}
+    ) reply`);
+  const newestByPlace = places.map((): StoredReply[] => []);
   for (const row of rows) {
-    const id =
-      isRecord(row) && typeof row.root_id === "string"
-        ? parseMessageId(row.root_id)
-        : null;
     if (
       !isRecord(row) ||
-      id?.ok !== true ||
-      !(
-        row.last_from_ai_at === null || typeof row.last_from_ai_at === "number"
-      ) ||
-      typeof row.reply_count !== "number" ||
-      !Array.isArray(row.said)
+      typeof row.place !== "number" ||
+      typeof row.sequence !== "number" ||
+      typeof row.is_from_ai !== "boolean" ||
+      typeof row.at !== "number" ||
+      typeof row.text !== "string"
     )
       return corrupt("report replies");
-    replies.set(id.value, {
-      reports: readTagged(row.said),
-      lastFromAiAt:
-        row.last_from_ai_at === null ? null : new Date(row.last_from_ai_at),
-      isComplete: row.reply_count <= MAX_STEP_REPLIES,
+    newestByPlace[row.place - 1]?.push({
+      sequence: row.sequence,
+      isFromAi: row.is_from_ai,
+      at: row.at,
+      text: row.text,
     });
   }
-  return { ok: true, value: replies };
+  return {
+    ok: true,
+    value: new Map(
+      places.map(({ rootMessageId }, index) => [
+        rootMessageId,
+        readTaskReplies(newestByPlace[index] ?? []),
+      ]),
+    ),
+  };
 }
 
 export async function listReportReplies(

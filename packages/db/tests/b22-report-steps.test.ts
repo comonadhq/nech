@@ -88,15 +88,17 @@ describe("the replies of a task", () => {
     );
     const toHours = (time: Date) => (time.getTime() - START) / HOUR;
     return rootIds.map((id) => {
-      const { reports = [], lastFromAiAt, isComplete } = replies.get(id) ?? {};
+      const task = replies.get(id);
       return {
-        reports: reports.map(({ tag, stepName, postedAt }) => [
-          tag,
-          stepName,
-          toHours(postedAt),
-        ]),
-        lastFromAi: lastFromAiAt ? toHours(lastFromAiAt) : null,
-        isComplete,
+        messages: task?.messages.map(
+          ({ tag, stepName, isFromAi, postedAt }) => [
+            toHours(postedAt),
+            isFromAi ? "ai" : "person",
+            tag,
+            stepName,
+          ],
+        ),
+        isComplete: task?.isComplete,
       };
     });
   }
@@ -132,7 +134,7 @@ describe("the replies of a task", () => {
     await admin.end();
   });
 
-  test("[control:b22-history] each tagged Message of a task is one report, oldest first, and a deleted one is none", async () => {
+  test("[control:b22-history] each reply of a task comes with its time and its tag, oldest first, and a deleted one does not", async () => {
     const root = await say(0, ai, "[START] Offers for the trip");
     await say(1, ai, "[STEP] Offers: two came in", root);
     await say(2, alice, "Thanks", root);
@@ -144,14 +146,16 @@ describe("the replies of a task", () => {
     const quiet = await say(7, ai, "[PLAN] A task with no reply");
     expect(await read(asAlice, root, quiet)).toEqual([
       {
-        reports: [
-          ["STEP", "Offers", 1],
-          ["STEP", "Booked", 3],
+        messages: [
+          [1, "ai", "STEP", "Offers"],
+          [2, "person", null, null],
+          [3, "ai", "STEP", "Booked"],
+          [5, "ai", null, null],
+          [6, "person", null, null],
         ],
-        lastFromAi: 5,
         isComplete: true,
       },
-      { reports: [], lastFromAi: null, isComplete: true },
+      { messages: [], isComplete: true },
     ]);
   });
 
@@ -159,27 +163,25 @@ describe("the replies of a task", () => {
     const root = await say(0, ai, "[START] A private task");
     await say(1, ai, "[DONE] Ready", root);
     expect(await read(asBob, root)).toEqual([
-      { reports: [], lastFromAi: null, isComplete: true },
+      { messages: [], isComplete: true },
     ]);
-    expect((await read(asAlice, root))[0]?.reports).toHaveLength(1);
+    expect((await read(asAlice, root))[0]?.messages).toHaveLength(1);
   });
 
-  test("[control:b22-history-cut] a very long task gives its newest reports, and it says when nobody looked at the older ones", async () => {
+  test("[control:b22-history-cut] a very long task gives its newest replies, and it says when nobody looked at the older ones", async () => {
     const root = await say(0, ai, "[START] A long task");
     await say(1, ai, "[PLAN] The first report", root);
     for (let round = 2; round <= MAX_STEP_REPLIES; round += 1)
       await say(round, alice, "Only talk", root);
-    expect(await read(asAlice, root)).toEqual([
-      { reports: [["PLAN", null, 1]], lastFromAi: 1, isComplete: true },
-    ]);
+    const [whole] = await read(asAlice, root);
+    expect(whole?.messages).toHaveLength(MAX_STEP_REPLIES);
+    expect(whole?.messages?.[0]).toEqual([1, "ai", "PLAN", null]);
+    expect(whole?.isComplete).toBe(true);
     await say(MAX_STEP_REPLIES + 1, alice, "One more", root);
-    expect(await read(asAlice, root)).toEqual([
-      { reports: [], lastFromAi: 1, isComplete: false },
-    ]);
-    await say(MAX_STEP_REPLIES + 2, alice, "And one more", root);
-    expect(await read(asAlice, root)).toEqual([
-      { reports: [], lastFromAi: null, isComplete: false },
-    ]);
+    const [cut] = await read(asAlice, root);
+    expect(cut?.messages).toHaveLength(MAX_STEP_REPLIES);
+    expect(cut?.messages?.[0]).toEqual([2, "person", null, null]);
+    expect(cut?.isComplete).toBe(false);
   });
 
   test("[control:b22-asks-once] the read asks one time who the caller is, for one task and for many", async () => {

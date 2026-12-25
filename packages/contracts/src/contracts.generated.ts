@@ -1791,10 +1791,13 @@ export interface AgentReportDto {
   readonly group: "needs_you" | "in_progress" | "quiet" | "finished";
   readonly history?: {
     readonly isComplete: boolean;
-    readonly lastReportAt: string | null;
+    readonly lastFromAiAt: string | null;
+    readonly silences: readonly ({
+      readonly from: string;
+      readonly to: string;
+    })[];
     readonly steps: readonly ({
       readonly firstAt: string;
-      readonly hasGap: boolean;
       readonly lastAt: string;
       readonly name: string | null;
       readonly rounds: number;
@@ -1902,10 +1905,13 @@ export interface ListAgentReportsResponseDto {
     readonly group: "needs_you" | "in_progress" | "quiet" | "finished";
     readonly history?: {
       readonly isComplete: boolean;
-      readonly lastReportAt: string | null;
+      readonly lastFromAiAt: string | null;
+      readonly silences: readonly ({
+        readonly from: string;
+        readonly to: string;
+      })[];
       readonly steps: readonly ({
         readonly firstAt: string;
-        readonly hasGap: boolean;
         readonly lastAt: string;
         readonly name: string | null;
         readonly rounds: number;
