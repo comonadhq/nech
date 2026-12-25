@@ -2301,7 +2301,9 @@ async function downloadBinary(
     const contentDisposition =
       response.headers.get("content-disposition") ??
       'attachment; filename="artefact.bin"';
-    const rawLength = response.headers.get("content-length");
+    const rawLength =
+      response.headers.get("content-length") ??
+      response.headers.get("x-nech-size");
     const contentLength =
       rawLength !== null && /^\d+$/.test(rawLength.trim())
         ? rawLength.trim()
