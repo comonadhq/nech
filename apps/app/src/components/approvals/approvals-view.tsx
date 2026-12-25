@@ -31,7 +31,7 @@ import {
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { APPROVAL_WORDS, formatExpiry } from "../../lib/item-words";
 import { formatUtcDateTime } from "../../lib/shared";
-import { findKnownItem } from "../home/use-agent-reports";
+import { useKnownItems } from "../home/use-agent-reports";
 import { describeApprovalTalk } from "../../lib/approval-talk";
 import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
 import { useNow } from "../use-now";
@@ -81,16 +81,10 @@ export function ApprovalsClient({
     chrome.status === "ready" ? chrome.sidebar.participants : [];
   const nameOf = (participantId: string) =>
     nameParticipant(participants, viewer, participantId);
+  const findKnownItem = useKnownItems(queryClient, workspaceScope);
   const describeState = (row: ApprovalCardState) =>
-    describeApprovalTalk(
-      row,
-      viewer,
-      {
-        requester: nameOf(row.requesterParticipantId),
-        approver: nameOf(row.requiredApproverParticipantId),
-      },
-      findKnownItem(queryClient, workspaceScope, row.approvalId),
-    )?.state ?? null;
+    describeApprovalTalk(row, viewer, nameOf, findKnownItem(row.approvalId))
+      ?.state ?? null;
   const params = new URLSearchParams(query);
   const initialTabParam = params.get("tab");
   const initialTab: ApprovalQueueTab = isApprovalQueueTab(initialTabParam)

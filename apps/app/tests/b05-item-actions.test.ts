@@ -25,14 +25,14 @@ const STATES: readonly Pick<WaitingItemDto, "kind" | "status" | "side">[] = [
   { kind: "handoff", status: "needs_clarification", side: "asker" },
   { kind: "handoff", status: "returned", side: "asker" },
 ];
-
-const PEER_NEEDED = [
-  "accept",
-  "ask_input",
-  "provide_input",
-  "return",
-  "respond",
+const AFTER_THE_OTHER_LEFT: typeof STATES = [
+  { kind: "handoff", status: "needs_clarification", side: "asked" },
 ];
+
+const PEER_NEEDED: Readonly<Record<string, readonly string[]>> = {
+  request: ["accept", "ask_input", "provide_input", "return", "respond"],
+  handoff: ["ask_clarification", "provide_clarification"],
+};
 const NO_FACTS = { leaseToken: null, isDeadlineOver: false };
 
 function findAction(
@@ -51,13 +51,18 @@ describe("the actions of a waiting item", () => {
     const whole = STATES.flatMap((state) =>
       [false, true].map((isPeerGone) => ({ ...state, isPeerGone })),
     );
+    whole.push(
+      ...AFTER_THE_OTHER_LEFT.map((state) => ({ ...state, isPeerGone: true })),
+    );
     for (const state of whole) {
       const { kind, status, side, isPeerGone } = state;
       const actions = listItemActions(state);
       expect(actions.length).toBeGreaterThan(0);
-      if (kind === "request" && isPeerGone)
+      if (isPeerGone)
         expect(
-          actions.filter(({ action }) => PEER_NEEDED.includes(action)),
+          actions
+            .filter(({ action }) => PEER_NEEDED[kind]?.includes(action))
+            .map(({ action }) => action),
         ).toEqual([]);
       for (const { action } of actions) {
         if (kind === "request") {
@@ -191,6 +196,51 @@ describe("the actions of a waiting item", () => {
     ]);
   });
 
+  test("[control:b05-text-limit] a text that the server would refuse stops before the send, and the person sees the limit", () => {
+    const sendBack = findAction(review, "return");
+    expect(findTextProblem(sendBack, "x".repeat(2_000))).toBeNull();
+    expect(findTextProblem(sendBack, "x".repeat(2_001))).toBe(
+      "Your text has 2,001 characters. The limit is 2,000.",
+    );
+    expect(findTextProblem(sendBack, `${"👩".repeat(2_000)} `)).toBeNull();
+    const limits = STATES.flatMap((state) =>
+      listItemActions({ ...state, isPeerGone: false }).map(
+        ({ action, maxText }) => `${state.kind}.${action} ${maxText}`,
+      ),
+    );
+    expect(new Set(limits)).toEqual(
+      new Set([
+        "request.accept 2000",
+        "request.decline 2000",
+        "request.complete 2000",
+        "request.return 2000",
+        "request.provide_input 2000",
+        "request.respond 12000",
+        "request.fail 2000",
+        "handoff.accept 4000",
+        "handoff.ask_clarification 4000",
+        "handoff.decline 4000",
+        "handoff.provide_clarification 4000",
+        "handoff.complete 4000",
+      ]),
+    );
+  });
+
+  test("[control:b05-read-only-actions] in a read-only Workspace only the actions that end an item stay", () => {
+    const stays = [false, true].flatMap((isPeerGone) =>
+      [...STATES, ...AFTER_THE_OTHER_LEFT].flatMap((state) =>
+        listItemActions({ ...state, isPeerGone })
+          .filter(({ worksReadOnly }) => worksReadOnly)
+          .map(({ action }) => action),
+      ),
+    );
+    expect([...new Set(stays)].toSorted()).toEqual([
+      "cancel",
+      "decline",
+      "fail",
+    ]);
+  });
+
   test("[control:b05-lease-only-where-accepted] the lease goes only with an action that the server reads it from", () => {
     const facts = { leaseToken: 7, isDeadlineOver: false };
     expect(
@@ -227,7 +277,7 @@ describe("the actions of a waiting item", () => {
       "The Workspace is read-only now, or its plan has reached a limit.",
       "You cannot act on this now.",
       "You cannot act on this now.",
-      "Somebody changed this first. You see its new state now.",
+      "The server refused this, because the item changed or somebody left. You see its newest state.",
       "The server refused this action.",
     ]);
   });

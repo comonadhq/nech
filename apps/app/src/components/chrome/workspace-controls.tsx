@@ -30,6 +30,7 @@ import {
   Textarea,
 } from "@nech/ui";
 import * as React from "react";
+import { READY_AFTER_MS } from "../../lib/decision-guard";
 
 export function Choice({
   label,
@@ -56,7 +57,11 @@ export function Choice({
       <SelectLabel className="mb-1 block text-sm font-medium">
         {label}
       </SelectLabel>
-      <SelectTrigger disabled={disabled} aria-label={label}>
+      <SelectTrigger
+        disabled={disabled}
+        aria-label={label}
+        className="max-sm:h-10"
+      >
         <SelectValue placeholder={label} />
       </SelectTrigger>
       <SelectContent>
@@ -183,6 +188,27 @@ export function MultiChoice({
   );
 }
 
+function ConfirmButton({
+  label,
+  disabled,
+  onConfirm,
+}: {
+  readonly label: string;
+  readonly disabled: boolean;
+  readonly onConfirm: () => void;
+}): React.JSX.Element {
+  const [isReady, setIsReady] = React.useState(false);
+  React.useEffect(() => {
+    const timer = setTimeout(() => setIsReady(true), READY_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <Button disabled={disabled || !isReady} onClick={onConfirm}>
+      Confirm {label.toLowerCase()}
+    </Button>
+  );
+}
+
 export function ConfirmAction({
   label,
   target,
@@ -200,6 +226,7 @@ export function ConfirmAction({
       <Button
         type="button"
         variant="secondary"
+        className="max-sm:min-h-10"
         disabled={disabled}
         aria-label={target === undefined ? undefined : `${label} for ${target}`}
         onClick={() => setOpen(true)}
@@ -216,15 +243,14 @@ export function ConfirmAction({
           </AlertDialogDescription>
           <div className="mt-4 flex gap-2">
             <AlertDialogClose>Go back</AlertDialogClose>
-            <Button
+            <ConfirmButton
+              label={label}
               disabled={disabled}
-              onClick={() => {
+              onConfirm={() => {
                 setOpen(false);
                 onConfirm();
               }}
-            >
-              Confirm {label.toLowerCase()}
-            </Button>
+            />
           </div>
         </AlertDialogContent>
       </AlertDialog>
@@ -238,24 +264,31 @@ export function TextField({
   onChange,
   multiline = false,
   disabled = false,
+  isDate = false,
 }: {
   readonly label: string;
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly multiline?: boolean;
   readonly disabled?: boolean;
+  readonly isDate?: boolean;
 }) {
   const id = React.useId();
-  const Control = multiline ? Textarea : Input;
+  const field = {
+    id,
+    disabled,
+    value,
+    onChange: (event: { readonly currentTarget: { readonly value: string } }) =>
+      onChange(event.currentTarget.value),
+  };
   return (
     <div className="space-y-1">
       <Label htmlFor={id}>{label}</Label>
-      <Control
-        id={id}
-        disabled={disabled}
-        value={value}
-        onChange={(event) => onChange(event.currentTarget.value)}
-      />
+      {multiline ? (
+        <Textarea {...field} />
+      ) : (
+        <Input {...field} type={isDate ? "date" : "text"} />
+      )}
     </div>
   );
 }

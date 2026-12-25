@@ -1,16 +1,30 @@
 import type { WaitingItemDto } from "@nech/contracts";
-import type { ApprovalCardState } from "./approvals-model";
-import { startSentence } from "./participant-name";
+import type { ApprovalCardState, DecisionPayload } from "./approvals-model";
+import { nameWhoLeft, startSentence } from "./participant-name";
+
+const MENTION =
+  /@\[nech:p:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]/giu;
 
 export interface ApprovalTalk {
   readonly state: string;
   readonly question: string | null;
   readonly answer: string | null;
+  readonly isAnswerCut: boolean;
 }
 
 export interface KnownItem {
   readonly item: WaitingItemDto | undefined;
   readonly isListComplete: boolean;
+}
+
+export function showMentions(
+  text: string,
+  nameOf: (participantId: string) => string,
+): string {
+  return text.replace(
+    MENTION,
+    (_token, participantId: string) => `@${nameOf(participantId)}`,
+  );
 }
 
 export function describeApprovalTalk(
@@ -19,40 +33,74 @@ export function describeApprovalTalk(
     "status" | "requesterParticipantId" | "requiredApproverParticipantId"
   >,
   viewer: string,
-  names: { readonly requester: string; readonly approver: string },
+  nameOf: (participantId: string) => string,
   { item, isListComplete }: KnownItem,
 ): ApprovalTalk | null {
   if (card.status !== "clarification_requested") return null;
   const known = item?.status === "clarification_requested" ? item : undefined;
+  const requester = nameOf(card.requesterParticipantId);
+  const approver = nameOf(card.requiredApproverParticipantId);
+  const write = (text: string | null | undefined) =>
+    text === null || text === undefined ? null : showMentions(text, nameOf);
   const talk = {
-    question: known?.question ?? null,
-    answer: known?.answer ?? null,
+    question: write(known?.question),
+    answer: write(known?.answer),
+    isAnswerCut: known?.isAnswerCut === true,
   };
-  const isKnown = known !== undefined || isListComplete;
-  if (viewer === card.requiredApproverParticipantId && isKnown) {
-    if (known === undefined)
+  if (viewer === card.requiredApproverParticipantId) {
+    if (known !== undefined)
       return {
         ...talk,
-        state: `Waits for an answer from ${names.requester}. You can decide at any time.`,
+        state:
+          known.answer === null
+            ? "Your question has no answer, and nobody can answer it now. You can decide."
+            : `${startSentence(requester)} answered your question.`,
       };
-    return {
-      ...talk,
-      state:
-        known.answer === null
-          ? "Your question has no answer, and nobody can answer it now. You can decide."
-          : `${startSentence(names.requester)} answered your question.`,
-    };
+    if (isListComplete)
+      return {
+        ...talk,
+        state: `Waits for an answer from ${requester}. You can decide at any time.`,
+      };
   }
-  if (viewer === card.requesterParticipantId && isKnown)
+  if (viewer !== card.requesterParticipantId)
     return {
       ...talk,
-      state:
-        known === undefined
-          ? `You answered. ${startSentence(names.approver)} decides now.`
-          : `${startSentence(names.approver)} asked you a question. Answer in the Thread.`,
+      state: `There is a question about this Approval to ${requester}.`,
+    };
+  if (known === undefined)
+    return {
+      ...talk,
+      state: `There is a question about this Approval. ${startSentence(approver)} can decide at any time.`,
     };
   return {
     ...talk,
-    state: `There is a question about this Approval to ${names.requester}.`,
+    state: known.isPeerGone
+      ? `${startSentence(approver)} left. Nobody can decide this Approval, and you can cancel it.`
+      : `${startSentence(approver)} asked you a question. Answer in the Thread.`,
   };
+}
+
+export function describeDecision(
+  decision: DecisionPayload["decision"],
+  action: string,
+  requester: string,
+  isRequesterGone: boolean,
+): string {
+  const name = startSentence(requester);
+  switch (decision) {
+    case "approve":
+      return isRequesterGone
+        ? `Approved ${action}. ${nameWhoLeft(requester)} left and cannot use it.`
+        : `Approved ${action}. ${name} can do this once.`;
+    case "decline":
+      return isRequesterGone
+        ? `Declined ${action}.`
+        : `Declined ${action}. ${name} gets a Message.`;
+    case "request_clarification":
+      return `Question about ${action} sent. ${name} gets a Message.`;
+    default: {
+      const unhandled: never = decision;
+      return unhandled;
+    }
+  }
 }

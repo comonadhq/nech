@@ -1,5 +1,6 @@
 export interface ItemMemory<Draft> {
   readonly read: (itemId: string) => Draft | undefined;
+  readonly entries: () => readonly (readonly [string, Draft])[];
   readonly write: (itemId: string, draft: Draft) => void;
   readonly forget: (itemId: string) => void;
   readonly subscribe: (listener: () => void) => () => void;
@@ -13,6 +14,7 @@ export function createItemMemory<Draft>(): ItemMemory<Draft> {
   };
   return {
     read: (itemId) => drafts.get(itemId),
+    entries: () => [...drafts],
     write: (itemId, draft) => {
       drafts.set(itemId, draft);
       tell();

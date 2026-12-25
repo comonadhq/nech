@@ -1,13 +1,17 @@
 import { describe, expect, test } from "bun:test";
+import type { WaitingItemDto } from "@nech/contracts";
 import { describeApprovalTalk } from "../src/lib/approval-talk";
 import {
   describeApprovalText,
+  foldParameters,
   foldText,
   showHiddenCharacters,
 } from "../src/lib/approval-text";
 import {
   classifyDecisionResponse,
+  createDecisionDraft,
   resolveDecisionKey,
+  settleDecisionDraft,
   settleDecisionKeys,
   toApprovalCard,
 } from "../src/lib/approvals-model";
@@ -25,6 +29,8 @@ import {
   observePlace,
   type SeenPlace,
 } from "../src/lib/steady-place";
+import { isOtherLetter, isStillTyping } from "../src/lib/typing-watch";
+import { describeItem } from "../src/lib/waiting-item-view";
 
 const FIRST = "10000000-0000-4000-8000-000000000001";
 const SECOND = "10000000-0000-4000-8000-000000000002";
@@ -132,6 +138,29 @@ describe("the text of an Approval", () => {
     expect(isLong({ parameters: many(13) })).toBe(true);
   });
 
+  test("[control:b05-long-in-sum] many short parameters are long together, and the first ones show", () => {
+    const parameters = (count: number, lines: number) =>
+      describeApprovalText(
+        approval({
+          parameters: Object.fromEntries(
+            Array.from({ length: count }, (_, index) => [
+              `part${index}`,
+              Array.from({ length: lines }, () => "x").join("\n"),
+            ]),
+          ),
+        }),
+      );
+    const folded = (count: number, lines: number) => {
+      const text = parameters(count, lines);
+      return [foldParameters(text.parameters).length, text.isLong];
+    };
+    expect(folded(2, 12)).toEqual([2, false]);
+    expect(folded(12, 12)).toEqual([2, true]);
+    expect(folded(12, 2)).toEqual([12, false]);
+    expect(folded(12, 3)).toEqual([8, true]);
+    expect(folded(1, 40)).toEqual([1, true]);
+  });
+
   test("folded text says how much is hidden", () => {
     expect(foldText(`${"a\n".repeat(12)}b\nc`)).toEqual({
       start: `${"a\n".repeat(11)}a`,
@@ -160,9 +189,12 @@ describe("the place of the buttons", () => {
     onScreen: { left: 0, top, width: 300, height: 40 },
     onPage: { left: 0, top: top + scrolled, width: 300, height: 40 },
   });
-  const see = (looks: readonly (readonly [number, SeenPlace | null])[]) =>
+  const see = (
+    looks: readonly (readonly [number, SeenPlace | null, boolean?])[],
+  ) =>
     looks.reduce(
-      (steady, [nowMs, seen]) => observePlace(steady, seen, nowMs),
+      (steady, [nowMs, seen, isPersonScrolling = false]) =>
+        observePlace(steady, seen, nowMs, isPersonScrolling),
       NOWHERE,
     );
 
@@ -189,28 +221,76 @@ describe("the place of the buttons", () => {
     expect(isPlaceSteady(NOWHERE, 9999)).toBe(false);
   });
 
-  test("a scroll by the person does not start the time again, and a scroll in a chat does", () => {
-    const scrolled = see([
+  test("[control:b05-whose-scroll] a scroll by the person does not start the time again, and a jump by the page does", () => {
+    const scroll = (isByPerson: boolean) =>
+      see([
+        [1000, at(500, 0)],
+        [2000, at(300, 200), isByPerson],
+      ]);
+    expect(isPlaceSteady(scroll(true), 2000)).toBe(true);
+    expect(isPlaceSteady(scroll(false), 2000)).toBe(false);
+    const movedWhileScrolling = see([
       [1000, at(500, 0)],
-      [2000, at(300, 200)],
+      [2000, at(300, 260), true],
     ]);
-    expect(isPlaceSteady(scrolled, 2000)).toBe(true);
-    const onlyScreen = (top: number): SeenPlace => ({
-      ...at(top),
-      onPage: null,
-    });
-    const inChat = see([
-      [1000, onlyScreen(500)],
-      [2000, onlyScreen(300)],
-    ]);
-    expect(isPlaceSteady(inChat, 2000)).toBe(false);
+    expect(isPlaceSteady(movedWhileScrolling, 2000)).toBe(false);
+  });
+});
+
+describe("a person who types", () => {
+  test("[control:b05-typing-is-no-shortcut] a letter that is no shortcut turns the shortcuts off for a time", () => {
+    expect(["w", "é", "7", "?", "N"].map(isOtherLetter)).toEqual(
+      Array.from({ length: 5 }, () => true),
+    );
+    expect(
+      ["a", "D", "j", "K", " ", "Enter", "Tab"].map(isOtherLetter),
+    ).toEqual(Array.from({ length: 7 }, () => false));
+    expect(isStillTyping(null, 5_000)).toBe(false);
+    expect(isStillTyping(5_000, 6_499)).toBe(true);
+    expect(isStillTyping(5_000, 6_500)).toBe(false);
   });
 });
 
 describe("the talk about an Approval", () => {
+  const names = new Map([
+    [FIRST, "Codex"],
+    [SECOND, "Alice"],
+  ]);
+  const nameOf = (id: string) => names.get(id) ?? "a person who left";
+  const about = (over: Partial<WaitingItemDto> = {}): WaitingItemDto => ({
+    itemId: FIRST,
+    kind: "approval",
+    status: "clarification_requested",
+    side: "asked",
+    title: "deploy.production",
+    from: {
+      participantId: FIRST,
+      displayName: "Codex",
+      kind: "agent",
+      primaryProvider: null,
+      ownerParticipantId: null,
+      ownerDisplayName: null,
+    },
+    conversation: {
+      conversationId: SECOND,
+      kind: "public_channel",
+      channelSlug: "general",
+      channelName: "General",
+      archived: false,
+    },
+    originMessageId: null,
+    newestAt: "2026-12-25T00:00:00.000Z",
+    closesAt: null,
+    isPeerGone: false,
+    question: "Is the backup ready?",
+    answer: `Ask @[nech:p:${SECOND}]`,
+    isAnswerCut: true,
+    ...over,
+  });
   const talk = (
     viewer: string,
-    known: Parameters<typeof describeApprovalTalk>[3],
+    item: WaitingItemDto | undefined,
+    isListComplete = true,
     status: "pending" | "clarification_requested" = "clarification_requested",
   ) =>
     describeApprovalTalk(
@@ -220,22 +300,115 @@ describe("the talk about an Approval", () => {
         requiredApproverParticipantId: SECOND,
       },
       viewer,
-      { requester: "Codex", approver: "Alice" },
-      known,
-    )?.state;
-  const nothingKnown = { item: undefined, isListComplete: false };
-  const notInList = { item: undefined, isListComplete: true };
-
-  test("[control:b05-who-it-waits-for] the page says who an Approval with a question waits for", () => {
-    expect(talk(SECOND, notInList, "pending")).toBeUndefined();
-    expect(talk(SECOND, notInList)).toBe(
-      "Waits for an answer from Codex. You can decide at any time.",
+      nameOf,
+      { item, isListComplete },
     );
-    expect(talk(FIRST, notInList)).toBe("You answered. Alice decides now.");
-    for (const viewer of [FIRST, SECOND, "somebody"])
-      expect(talk(viewer, nothingKnown)).toBe(
-        "There is a question about this Approval to Codex.",
-      );
+
+  test("[control:b05-who-it-waits-for] the page says who an Approval with a question waits for, and never guesses that somebody answered", () => {
+    expect(talk(SECOND, undefined, true, "pending")).toBeNull();
+    const neutral = "There is a question about this Approval";
+    expect(
+      [
+        talk(SECOND, undefined),
+        talk(SECOND, undefined, false),
+        talk(SECOND, about()),
+        talk(SECOND, about({ answer: null, isPeerGone: true })),
+        talk(FIRST, undefined),
+        talk(FIRST, about({ side: "asker", answer: null })),
+        talk(FIRST, about({ side: "asker", isPeerGone: true })),
+        talk("somebody", undefined),
+      ].map((said) => said?.state),
+    ).toEqual([
+      "Waits for an answer from Codex. You can decide at any time.",
+      `${neutral} to Codex.`,
+      "Codex answered your question.",
+      "Your question has no answer, and nobody can answer it now. You can decide.",
+      `${neutral}. Alice can decide at any time.`,
+      "Alice asked you a question. Answer in the Thread.",
+      "Alice left. Nobody can decide this Approval, and you can cancel it.",
+      `${neutral} to Codex.`,
+    ]);
+  });
+
+  test("the answer names each person that it mentions, and says that it is cut", () => {
+    expect(talk(SECOND, about())).toMatchObject({
+      question: "Is the backup ready?",
+      answer: "Ask @Alice",
+      isAnswerCut: true,
+    });
+  });
+});
+
+describe("the row of an item that waits", () => {
+  const next = (over: Partial<WaitingItemDto>) =>
+    describeItem(
+      {
+        itemId: FIRST,
+        kind: "request",
+        status: "needs_input",
+        side: "asker",
+        title: "t",
+        from: {
+          participantId: FIRST,
+          displayName: "Codex",
+          kind: "agent",
+          primaryProvider: null,
+          ownerParticipantId: null,
+          ownerDisplayName: null,
+        },
+        conversation: {
+          conversationId: SECOND,
+          kind: "public_channel",
+          channelSlug: "general",
+          channelName: "General",
+          archived: false,
+        },
+        originMessageId: null,
+        newestAt: "2026-12-25T00:00:00.000Z",
+        closesAt: null,
+        isPeerGone: false,
+        question: null,
+        answer: null,
+        isAnswerCut: false,
+        ...over,
+      },
+      null,
+    ).next;
+
+  test("[control:b05-row-is-true] the row names only what the person can do now", () => {
+    const approval = {
+      kind: "approval",
+      status: "clarification_requested",
+    } as const;
+    const gone = { isPeerGone: true } as const;
+    expect([
+      next({ ...approval, side: "asked", answer: "Yes" }),
+      next({ ...approval, side: "asked" }),
+      next({ ...approval, side: "asker" }),
+      next({ ...approval, side: "asker", ...gone }),
+      next({}),
+      next(gone),
+      next({ side: "asked", ...gone }),
+      next({ status: "requested", side: "asked", ...gone }),
+      next({ kind: "handoff", status: "open", side: "asked", ...gone }),
+      next({
+        kind: "handoff",
+        status: "needs_clarification",
+        side: "asked",
+        ...gone,
+      }),
+    ]).toEqual([
+      "Your question has an answer. Approve or decline",
+      "Nobody can answer your question. Approve or decline",
+      "Answer the question about your Approval",
+      "Codex left. Cancel the Approval",
+      "Answer the question",
+      "Codex left. Cancel the Request",
+      "Codex left. Say that it failed",
+      "Codex left. Decline",
+      "Codex left. Accept the Handoff or decline",
+      "Codex left. Decline",
+    ]);
   });
 });
 
@@ -303,6 +476,23 @@ describe("the guard of a decision", () => {
 });
 
 describe("the answer to a decision", () => {
+  test("[control:b05-text-stays] when somebody else closes an Approval, the note of the person stays and the unknown result goes", () => {
+    const payload = {
+      approvalId: FIRST,
+      decision: "approve",
+      note: "Ship it",
+    } as const;
+    const draft = {
+      ...createDecisionDraft(FIRST),
+      note: "Ship it",
+      unresolved: payload,
+    };
+    expect(settleDecisionDraft(draft, approval())).toBe(draft);
+    expect(
+      settleDecisionDraft(draft, approval({ status: "cancelled" })),
+    ).toEqual({ ...createDecisionDraft(FIRST), note: "Ship it" });
+  });
+
   const error = (code: string, message = "text") => ({
     error: { code, message },
   });

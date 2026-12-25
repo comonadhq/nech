@@ -23,7 +23,7 @@ function Fact({
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <div className="grid gap-1 py-2 sm:grid-cols-[9rem_1fr] sm:gap-4">
+    <div className="grid gap-1 py-2 @xl:grid-cols-[9rem_1fr] @xl:gap-4">
       <dt className="min-w-0 text-ink-secondary">{label}</dt>
       <dd className="min-w-0">{children}</dd>
     </div>
@@ -44,6 +44,7 @@ export function ApprovalTextView({
   workspaceSlug,
   requester,
   title,
+  headingLevel: Heading,
 }: {
   readonly card: ApprovalCardState;
   readonly text: ApprovalText;
@@ -52,18 +53,19 @@ export function ApprovalTextView({
   readonly workspaceSlug: string;
   readonly requester: string;
   readonly title: string;
+  readonly headingLevel: "h3" | "h4";
 }): React.JSX.Element {
   const startRef = React.useRef<HTMLHeadingElement>(null);
   const { parameters } = text;
   return (
-    <div className="space-y-3 text-sm">
-      <h4
+    <div className="@container space-y-3 text-sm">
+      <Heading
         ref={startRef}
         tabIndex={-1}
         className="font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
       >
         {title}
-      </h4>
+      </Heading>
       <dl className="divide-y divide-edge" data-testid="approval-text">
         <Fact label="Consequences">
           <PlainText text={text.consequences} isOpen={isOpen} />

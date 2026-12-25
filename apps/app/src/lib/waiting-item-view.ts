@@ -1,4 +1,5 @@
 import type { WaitingItemDto } from "@nech/contracts";
+import { listItemActions } from "./item-actions";
 import { formatExpiry } from "./item-words";
 
 const KIND_WORDS = {
@@ -22,14 +23,30 @@ export interface ItemDescription {
   readonly next: string;
 }
 
-function describeNext({ kind, status, side }: WaitingItemDto): string {
+function joinChoices(labels: readonly string[]): string {
+  const [first = "", ...others] = labels;
+  return [
+    first,
+    ...others.map((label) => label.charAt(0).toLowerCase() + label.slice(1)),
+  ].join(" or ");
+}
+
+function describeNext(item: WaitingItemDto): string {
+  const { kind, status, side, isPeerGone, answer, from } = item;
+  if (status === "clarification_requested") {
+    if (side === "asked")
+      return answer === null
+        ? "Nobody can answer your question. Approve or decline"
+        : "Your question has an answer. Approve or decline";
+    return isPeerGone
+      ? `${from.displayName} left. Cancel the Approval`
+      : "Answer the question about your Approval";
+  }
+  if (isPeerGone && (kind === "request" || kind === "handoff"))
+    return `${from.displayName} left. ${joinChoices(listItemActions(item).map(({ label }) => label))}`;
   switch (status) {
     case "pending":
       return "Approve or decline";
-    case "clarification_requested":
-      return side === "asked"
-        ? "Your question has an answer. Approve or decline"
-        : "Answer the question about your Approval";
     case "requested":
       return "Accept or decline";
     case "submitted":

@@ -31,8 +31,11 @@ export function useDecisionGuard(shownItemId: string | null): {
   }, [itemId, turn]);
   return {
     guard,
-    tellGuard: (type) => {
-      if (shownItemId !== null) dispatch({ type, itemId: shownItemId });
-    },
+    tellGuard: React.useCallback(
+      (type) => {
+        if (shownItemId !== null) dispatch({ type, itemId: shownItemId });
+      },
+      [shownItemId],
+    ),
   };
 }

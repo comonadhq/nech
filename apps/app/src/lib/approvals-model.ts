@@ -66,6 +66,7 @@ export interface DecisionDraft {
   readonly note: string;
   readonly ledger: DecisionKeyLedger;
   readonly sending: DecisionPayload | null;
+  readonly isCancelling: boolean;
   readonly unresolved: DecisionPayload | null;
   readonly notice: ApprovalNotice | null;
 }
@@ -75,6 +76,7 @@ export function createDecisionDraft(approvalId: string): DecisionDraft {
     note: "",
     ledger: { approvalId, keys: new Map() },
     sending: null,
+    isCancelling: false,
     unresolved: null,
     notice: null,
   };
@@ -96,8 +98,14 @@ export function settleDecisionDraft(
   { approvalId, status }: Pick<ApprovalCardState, "approvalId" | "status">,
 ): DecisionDraft {
   if (isDecisionOpen(status, draft.unresolved?.decision)) return draft;
-  const { sending, notice } = draft;
-  return { ...createDecisionDraft(approvalId), sending, notice };
+  const { note, sending, isCancelling, notice } = draft;
+  return {
+    ...createDecisionDraft(approvalId),
+    note,
+    sending,
+    isCancelling,
+    notice,
+  };
 }
 
 export type DecisionOutcome =

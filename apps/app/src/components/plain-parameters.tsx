@@ -1,9 +1,9 @@
 import type * as React from "react";
 import {
   countOf,
+  foldParameters,
   foldText,
   isLongText,
-  MAX_FOLDED_PARAMETERS,
   type ApprovalParameter,
 } from "../lib/approval-text";
 
@@ -44,16 +44,14 @@ export function PlainParameters({
   readonly parameters: readonly ApprovalParameter[];
   readonly isOpen: boolean;
 }): React.JSX.Element {
-  const shown = isOpen
-    ? parameters
-    : parameters.slice(0, MAX_FOLDED_PARAMETERS);
+  const shown = isOpen ? parameters : foldParameters(parameters);
   return (
-    <div className="rounded-md border border-edge bg-surface-subtle font-mono text-xs">
+    <div className="@container rounded-md border border-edge bg-surface-subtle font-mono text-xs">
       <dl className="divide-y divide-edge" data-testid="parameters">
         {shown.map(({ name, text }, index) => (
           <div
             key={index}
-            className="grid gap-1 px-3 py-2 sm:grid-cols-[8rem_1fr] sm:gap-3"
+            className="grid gap-1 px-3 py-2 @md:grid-cols-[8rem_1fr] @md:gap-3"
           >
             <dt className="min-w-0 text-ink-secondary">
               <PlainText text={name} isOpen={isOpen} />

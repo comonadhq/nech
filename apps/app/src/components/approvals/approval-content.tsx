@@ -12,10 +12,7 @@ import {
 } from "@nech/ui";
 import * as React from "react";
 import type { ApprovalTalk } from "../../lib/approval-talk";
-import {
-  showHiddenCharacters,
-  type ApprovalText,
-} from "../../lib/approval-text";
+import type { ApprovalText } from "../../lib/approval-text";
 import {
   approvalViewControls,
   type ApprovalCardState,
@@ -29,9 +26,13 @@ import {
   type DecisionGuard,
 } from "../../lib/decision-guard";
 import { APPROVAL_WORDS, formatExpiry } from "../../lib/item-words";
+import { nameWhoLeft } from "../../lib/participant-name";
 import { formatUtcDateTime } from "../../lib/shared";
-import { useSteadyPress } from "../use-steady-press";
+import { DecisionNotice } from "../decision-notice";
+import { usePressCheck } from "../use-press-check";
 import { ConfirmAction } from "../workspace-chrome";
+import { KeysHint } from "../keys-hint";
+import { ApprovalTalkView } from "./approval-talk-view";
 import { ApprovalTextView } from "./approval-text-view";
 
 const BUTTON_CLASS =
@@ -41,37 +42,17 @@ function describeReadiness(
   card: ApprovalCardState,
   text: ApprovalText,
   guard: DecisionGuard,
+  draft: DecisionDraft,
 ): string {
+  if (draft.sending !== null || draft.isCancelling)
+    return "Your decision is on its way.";
+  if (draft.unresolved !== null) return "Send again, or check the state first.";
   if (!mayDecide(guard, card.approvalId))
     return "The buttons work in a moment.";
   if (text.isRemoved) return "You can only decline this Approval.";
   return mayApprove(guard, card.approvalId, text)
     ? "The buttons work now."
     : "Show all of the text before you approve.";
-}
-
-function Talk({ talk }: { readonly talk: ApprovalTalk }): React.JSX.Element {
-  return (
-    <div className="space-y-2 rounded-lg border border-accent/25 bg-accent-subtle px-4 py-3 text-sm text-ink">
-      <p>{talk.state}</p>
-      {(
-        [
-          ["Question", talk.question],
-          ["Answer", talk.answer],
-        ] as const
-      ).map(([label, text]) =>
-        text === null ? null : (
-          <p
-            key={label}
-            className="whitespace-pre-wrap [overflow-wrap:anywhere]"
-          >
-            <span className="font-semibold">{label}: </span>
-            {showHiddenCharacters(text)}
-          </p>
-        ),
-      )}
-    </div>
-  );
 }
 
 export interface ApprovalContentProps {
@@ -87,7 +68,9 @@ export interface ApprovalContentProps {
   readonly guard: DecisionGuard;
   readonly draft: DecisionDraft;
   readonly hasReadFailed: boolean;
-  readonly isCancelling: boolean;
+  readonly isClosed: boolean;
+  readonly isReadOnly: boolean;
+  readonly isRequesterGone: boolean;
   readonly onOpenText: () => void;
   readonly setNote: (note: string) => void;
   readonly decide: (decision: DecisionPayload["decision"]) => void;
@@ -109,7 +92,9 @@ export function ApprovalContent({
   guard,
   draft,
   hasReadFailed,
-  isCancelling,
+  isClosed,
+  isReadOnly,
+  isRequesterGone,
   onOpenText,
   setNote,
   decide,
@@ -118,32 +103,27 @@ export function ApprovalContent({
   load,
 }: ApprovalContentProps): React.JSX.Element {
   const noteRef = React.useRef<HTMLTextAreaElement>(null);
-  const buttonsRef = React.useRef<HTMLDivElement>(null);
-  const noticeRef = React.useRef<HTMLDivElement>(null);
-  const [hint, setHint] = React.useState<string | null>(null);
   const [hasFocus, setHasFocus] = React.useState(false);
   const readinessId = React.useId();
   const { note, unresolved, notice } = draft;
-  const isBusy = draft.sending !== null || isCancelling;
-  const controls =
-    view === undefined ? undefined : approvalViewControls(view, viewer);
-  const isSteadyPress = useSteadyPress(buttonsRef, {
-    isActive: controls?.decline === true,
-    countsScroll: place === "chat",
-  });
-  const noticeKind = unresolved === null ? notice?.kind : "unknown";
-  React.useEffect(() => {
-    if (noticeKind === undefined || noticeKind === "done") return;
-    const { activeElement } = document;
-    if (activeElement === null || activeElement === document.body)
-      noticeRef.current?.focus();
-  }, [noticeKind]);
+  const isBusy = draft.sending !== null || draft.isCancelling;
+  const open =
+    view === undefined || isClosed
+      ? undefined
+      : approvalViewControls(view, viewer);
+  const controls = {
+    approve: open?.approve === true && !isReadOnly && text?.isRemoved === false,
+    decline: open?.decline === true,
+    ask: open?.requestClarification === true && !isReadOnly && !isRequesterGone,
+    cancel: open?.cancel === true,
+  };
+  const press = usePressCheck(controls.decline || unresolved !== null);
 
   if (view?.kind === "unavailable") {
     return <p>This Approval is no longer available.</p>;
   }
   const card = view?.card;
-  if (card === undefined || text === undefined || controls === undefined) {
+  if (card === undefined || text === undefined) {
     return (
       <Card className="p-4 text-ink">
         {hasReadFailed ? (
@@ -164,30 +144,27 @@ export function ApprovalContent({
   const words = APPROVAL_WORDS[card.status];
   const requester = nameOf(card.requesterParticipantId);
   const isOpen =
-    card.status === "pending" || card.status === "clarification_requested";
-  const canPress =
-    mayDecide(guard, card.approvalId) && !isBusy && unresolved === null;
+    !isClosed &&
+    (card.status === "pending" || card.status === "clarification_requested");
+  const isReady = mayDecide(guard, card.approvalId);
+  const canPress = isReady && !isBusy && unresolved === null;
   const canSendAgain =
     !isBusy &&
     (unresolved?.decision === "approve"
       ? mayApprove(guard, card.approvalId, text)
-      : mayDecide(guard, card.approvalId));
+      : isReady);
   const Frame = place === "home" ? "div" : Card;
 
-  function press(
+  function choose(
     event: { readonly detail: number },
     decision: DecisionPayload["decision"],
   ) {
-    if (!isSteadyPress(event)) {
-      setHint("The page moved. Select again.");
-      return;
-    }
+    if (!press.isMeant(event)) return;
     if (decision === "request_clarification" && note.trim() === "") {
-      setHint("Write your question first.");
+      press.setHint("Write your question first.");
       noteRef.current?.focus();
       return;
     }
-    setHint(null);
     decide(decision);
   }
 
@@ -199,8 +176,8 @@ export function ApprovalContent({
       {place === "home" ? (
         isOpen ? null : (
           <p className="flex items-center gap-2 text-sm text-ink-secondary">
-            <Badge tone={words.tone}>{words.text}</Badge> This Approval no
-            longer waits for you.
+            {isClosed ? null : <Badge tone={words.tone}>{words.text}</Badge>}{" "}
+            This Approval no longer waits for you.
           </p>
         )
       ) : (
@@ -226,12 +203,20 @@ export function ApprovalContent({
           </p>
         </>
       )}
-      {talk === null ? null : <Talk talk={talk} />}
-      {talk === null || threadHref === null ? null : (
-        <a className="text-sm text-accent underline" href={threadHref}>
-          Open the Thread
-        </a>
+      {talk === null ? null : (
+        <ApprovalTalkView talk={talk} threadHref={threadHref} />
       )}
+      {isRequesterGone && controls.decline ? (
+        <p className="text-sm font-medium text-warning">
+          {nameWhoLeft(requester)} left. Nobody can use this Approval after you
+          approve it.
+        </p>
+      ) : null}
+      {isReadOnly && controls.decline ? (
+        <p className="text-sm font-medium text-warning">
+          This Workspace is read-only now. You can only decline.
+        </p>
+      ) : null}
       {text.isRemoved ? (
         <Alert tone="warning">
           <AlertDescription>
@@ -247,6 +232,7 @@ export function ApprovalContent({
           onOpen={onOpenText}
           workspaceSlug={workspaceSlug}
           requester={requester}
+          headingLevel={place === "home" ? "h3" : "h4"}
           title={
             controls.approve
               ? "You approve exactly this"
@@ -254,136 +240,125 @@ export function ApprovalContent({
           }
         />
       )}
-      {controls.decline ? (
+      {controls.decline || note !== "" ? (
         <Field>
-          <FieldLabel>Note or question for {requester}</FieldLabel>
+          <FieldLabel>
+            {controls.ask || !controls.decline
+              ? `Note or question for ${requester}`
+              : `Note for ${requester}`}
+          </FieldLabel>
           <Textarea
             ref={noteRef}
             value={note}
             maxLength={2000}
+            readOnly={!controls.decline || isBusy || unresolved !== null}
             onChange={(event) => {
               setNote(event.target.value);
-              setHint(null);
+              press.setHint(null);
             }}
-            disabled={isBusy || unresolved !== null}
           />
         </Field>
       ) : null}
-      <div ref={buttonsRef} className="flex flex-wrap gap-2">
-        {controls.approve && !text.isRemoved ? (
-          <Button
-            size="lg"
-            className={BUTTON_CLASS}
-            data-decision="approve"
-            aria-describedby={readinessId}
-            disabled={!canPress || !mayApprove(guard, card.approvalId, text)}
-            onClick={(event) => press(event, "approve")}
-          >
-            Approve {card.action}
-          </Button>
-        ) : null}
+      <div ref={press.placeRef} className="space-y-4">
+        <div className="flex flex-wrap gap-2">
+          {controls.approve ? (
+            <Button
+              size="lg"
+              className={BUTTON_CLASS}
+              data-decision="approve"
+              aria-describedby={readinessId}
+              disabled={!canPress || !mayApprove(guard, card.approvalId, text)}
+              onClick={(event) => choose(event, "approve")}
+            >
+              Approve {card.action}
+            </Button>
+          ) : null}
+          {controls.decline ? (
+            <Button
+              size="lg"
+              className={BUTTON_CLASS}
+              data-decision="decline"
+              aria-describedby={readinessId}
+              disabled={!canPress}
+              variant="secondary"
+              onClick={(event) => choose(event, "decline")}
+            >
+              Decline
+            </Button>
+          ) : null}
+          {controls.ask ? (
+            <Button
+              size="lg"
+              className={BUTTON_CLASS}
+              aria-describedby={readinessId}
+              disabled={!canPress}
+              variant="ghost"
+              onClick={(event) => choose(event, "request_clarification")}
+            >
+              Ask a question
+            </Button>
+          ) : null}
+          {controls.cancel ? (
+            <ConfirmAction
+              label="Cancel Approval"
+              disabled={isBusy}
+              onConfirm={cancel}
+            />
+          ) : null}
+        </div>
         {controls.decline ? (
-          <Button
-            size="lg"
-            className={BUTTON_CLASS}
-            data-decision="decline"
-            aria-describedby={readinessId}
-            disabled={!canPress}
-            variant="secondary"
-            onClick={(event) => press(event, "decline")}
+          <p
+            ref={press.readinessRef}
+            id={readinessId}
+            tabIndex={-1}
+            aria-live={place === "chat" && !hasFocus ? "off" : "polite"}
+            data-testid="approval-readiness"
+            className="text-xs text-ink-secondary [overflow-wrap:anywhere]"
           >
-            Decline
-          </Button>
+            {press.hint ?? describeReadiness(card, text, guard, draft)}
+          </p>
         ) : null}
-        {controls.requestClarification ? (
-          <Button
-            size="lg"
-            className={BUTTON_CLASS}
-            aria-describedby={readinessId}
-            disabled={!canPress}
-            variant="ghost"
-            onClick={(event) => press(event, "request_clarification")}
-          >
-            Ask a question
-          </Button>
-        ) : null}
-        {controls.cancel ? (
-          <ConfirmAction
-            label="Cancel Approval"
-            disabled={isBusy}
-            onConfirm={cancel}
-          />
-        ) : null}
-      </div>
-      {controls.decline ? (
-        <p
-          id={readinessId}
-          aria-live={place === "chat" && !hasFocus ? "off" : "polite"}
-          data-testid="approval-readiness"
-          className="text-xs text-ink-secondary [overflow-wrap:anywhere]"
+        <DecisionNotice
+          isUnknown={unresolved !== null}
+          refusal={notice?.kind === "refused" ? notice.text : null}
+          otherNews={notice?.text ?? null}
+          canSend={canSendAgain}
+          onSendAgain={(event) => {
+            if (press.isMeant(event)) sendAgain();
+          }}
+          before={
+            <Button
+              size="lg"
+              variant="secondary"
+              disabled={isBusy}
+              onClick={load}
+            >
+              Check the state
+            </Button>
+          }
         >
-          {draft.sending === null
-            ? (hint ?? describeReadiness(card, text, guard))
-            : "Your decision is on its way."}
-        </p>
-      ) : null}
-      <div
-        ref={noticeRef}
-        tabIndex={-1}
-        className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-      >
-        {unresolved === null ? null : (
-          <Alert tone="warning">
-            <AlertDescription>
-              The result is unknown. Send again to finish. The server counts
-              your decision only once.
-              {hasReadFailed ? " The state of the Approval is not known." : ""}
-            </AlertDescription>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button
-                size="lg"
-                data-decision="send-again"
-                aria-describedby={readinessId}
-                disabled={!canSendAgain}
-                onClick={sendAgain}
-              >
-                Send again
-              </Button>
-              <Button
-                size="lg"
-                variant="secondary"
-                disabled={isBusy}
-                onClick={load}
-              >
-                Check the state
-              </Button>
-            </div>
-          </Alert>
-        )}
-        {unresolved !== null || notice === null ? null : (
-          <Alert
-            tone={
-              notice.kind === "done"
-                ? "success"
-                : notice.kind === "refused"
-                  ? "danger"
-                  : "warning"
-            }
-          >
-            <AlertDescription>{notice.text}</AlertDescription>
-          </Alert>
-        )}
-        {unresolved === null && hasReadFailed ? (
-          <Alert tone="warning">
-            <AlertDescription>
-              Unable to refresh. Try again.{" "}
-              <Button variant="secondary" size="sm" onClick={load}>
-                Try again
-              </Button>
-            </AlertDescription>
-          </Alert>
-        ) : null}
+          {notice === null || notice.kind === "refused" ? null : (
+            <Alert tone={notice.kind === "done" ? "success" : "warning"}>
+              <AlertDescription>{notice.text}</AlertDescription>
+            </Alert>
+          )}
+          {hasReadFailed ? (
+            <Alert tone="warning">
+              <AlertDescription>
+                {unresolved === null
+                  ? "Unable to refresh. Try again."
+                  : "Unable to read the state of this Approval."}{" "}
+                {unresolved === null ? (
+                  <Button variant="secondary" size="sm" onClick={load}>
+                    Try again
+                  </Button>
+                ) : null}
+              </AlertDescription>
+            </Alert>
+          ) : null}
+        </DecisionNotice>
       </div>
+      {place === "home" && controls.decline ? <KeysHint /> : null}
     </Frame>
   );
 }

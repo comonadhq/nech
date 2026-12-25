@@ -9,7 +9,7 @@ export interface Place {
 
 export interface SeenPlace {
   readonly onScreen: Place;
-  readonly onPage: Place | null;
+  readonly onPage: Place;
 }
 
 export interface SteadyPlace {
@@ -19,10 +19,8 @@ export interface SteadyPlace {
 
 export const NOWHERE: SteadyPlace = { seen: null, sinceMs: 0 };
 
-function isSamePlace(a: Place | null, b: Place | null): boolean {
+function isSamePlace(a: Place, b: Place): boolean {
   return (
-    a !== null &&
-    b !== null &&
     Math.abs(a.left - b.left) < 1 &&
     Math.abs(a.top - b.top) < 1 &&
     Math.abs(a.width - b.width) < 1 &&
@@ -34,12 +32,13 @@ export function observePlace(
   steady: SteadyPlace,
   seen: SeenPlace | null,
   nowMs: number,
+  isPersonScrolling: boolean,
 ): SteadyPlace {
   const isSteady =
     steady.seen !== null &&
     seen !== null &&
     (isSamePlace(steady.seen.onScreen, seen.onScreen) ||
-      isSamePlace(steady.seen.onPage, seen.onPage));
+      (isPersonScrolling && isSamePlace(steady.seen.onPage, seen.onPage)));
   return { seen, sinceMs: isSteady ? steady.sinceMs : nowMs };
 }
 

@@ -1,14 +1,7 @@
 "use client";
 
 import type { WaitingItemDto } from "@nech/contracts";
-import {
-  Alert,
-  AlertDescription,
-  Badge,
-  Button,
-  ParticipantAvatar,
-  useShortcut,
-} from "@nech/ui";
+import { Badge, Button, ParticipantAvatar, useShortcut } from "@nech/ui";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
@@ -18,26 +11,55 @@ import { showHiddenCharacters } from "../../lib/approval-text";
 import type { DecisionDraft } from "../../lib/approvals-model";
 import { createItemMemory, type ItemMemory } from "../../lib/item-memory";
 import { formatExpiry } from "../../lib/item-words";
+import { parseGetKnowledgeRequestResponse } from "../../lib/m5-client-model";
 import { formatSenderName } from "../../lib/sender-person";
 import { formatUtcDateTime } from "../../lib/shared";
 import { describeItem, itemPageHref } from "../../lib/waiting-item-view";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { ApprovalCard } from "../approvals/approval-card";
-import { fetchKnowledgeDetail } from "../knowledge/knowledge-api";
 import {
   KnowledgeAnswerForm,
   type KnowledgeDraft,
 } from "../knowledge/knowledge-answer-form";
 import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
-import { DetailFailure, NoLongerWaits } from "./detail-states";
+import { DetailFailure, NoLongerWaits, RefreshFailure } from "./detail-states";
 import { ItemDecision, type ItemDraft } from "./item-decision";
+import { AccessLostError, readWorkspace } from "./read-workspace";
 import { formatReportConversation } from "./report-conversation";
+import { focusFromShortcut } from "./use-typing-watch";
 
 export interface HomeMemory {
   readonly approvals: ItemMemory<DecisionDraft>;
   readonly items: ItemMemory<ItemDraft>;
   readonly questions: ItemMemory<KnowledgeDraft>;
+}
+
+export function useUnknownResults(memory: HomeMemory): ReadonlySet<string> {
+  const subscribe = React.useCallback(
+    (listener: () => void) => {
+      const ends = Object.values(memory).map((store) =>
+        store.subscribe(listener),
+      );
+      return () => {
+        for (const end of ends) end();
+      };
+    },
+    [memory],
+  );
+  const ids = React.useSyncExternalStore(
+    subscribe,
+    () =>
+      [
+        ...memory.approvals.entries().filter(([, d]) => d.unresolved !== null),
+        ...memory.items.entries().filter(([, d]) => d.unresolved !== null),
+        ...memory.questions.entries().filter(([, d]) => d.isUnknown),
+      ]
+        .map(([itemId]) => itemId)
+        .join(),
+    () => "",
+  );
+  return React.useMemo(() => new Set(ids.split(",")), [ids]);
 }
 
 export function createHomeMemory(): HomeMemory {
@@ -51,6 +73,7 @@ export function createHomeMemory(): HomeMemory {
 function QuestionToAnswer({
   item,
   isGone,
+  isReadOnly,
   workspaceSlug,
   memory,
   onDecided,
@@ -58,27 +81,35 @@ function QuestionToAnswer({
 }: {
   readonly item: WaitingItemDto;
   readonly isGone: boolean;
+  readonly isReadOnly: boolean;
   readonly workspaceSlug: string;
   readonly memory: ItemMemory<KnowledgeDraft>;
   readonly onDecided: (text: string) => void;
   readonly onNotDecided: (text: string) => void;
 }): React.JSX.Element {
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
-  const { data, isError, refetch } = useQuery({
+  const { data, error, refetch } = useQuery({
     queryKey: ["waiting-question", workspaceScope, item.itemId],
     retry: false,
     queryFn: ({ signal }) =>
-      fetchKnowledgeDetail({
+      readWorkspace({
         workspaceSlug,
-        knowledgeRequestId: item.itemId,
+        path: `knowledge/${item.itemId}`,
+        parse: parseGetKnowledgeRequestResponse,
+        failure: "Unable to read this question now.",
         signal,
       }),
   });
   useWorkspaceEvent(["knowledge"], () => void refetch());
-  if (isError)
+  const hasAccess = !(error instanceof AccessLostError);
+  if (!hasAccess || (error !== null && data === undefined))
     return (
       <DetailFailure
-        reason="Unable to read this question now."
+        reason={
+          hasAccess
+            ? "Unable to read this question now."
+            : "You cannot read this any more, or it is gone."
+        }
         onRetry={() => void refetch()}
       />
     );
@@ -98,7 +129,11 @@ function QuestionToAnswer({
           </p>
         </section>
       ))}
-      {request.status === "open" && !isGone ? (
+      {isReadOnly && request.status === "open" && !isGone ? (
+        <p className="text-sm font-medium text-warning">
+          This Workspace is read-only now. You can answer when it is not.
+        </p>
+      ) : request.status === "open" && !isGone ? (
         <KnowledgeAnswerForm
           workspaceSlug={workspaceSlug}
           knowledgeRequestId={item.itemId}
@@ -110,6 +145,9 @@ function QuestionToAnswer({
       ) : (
         <NoLongerWaits />
       )}
+      {error === null ? null : (
+        <RefreshFailure onRetry={() => void refetch()} />
+      )}
     </div>
   );
 }
@@ -117,6 +155,8 @@ function QuestionToAnswer({
 export function WaitingDetail({
   item,
   isGone,
+  isReadOnly,
+  isTyping,
   view,
   nowMs,
   memory,
@@ -129,6 +169,8 @@ export function WaitingDetail({
 }: {
   readonly item: WaitingItemDto;
   readonly isGone: boolean;
+  readonly isReadOnly: boolean;
+  readonly isTyping: () => boolean;
   readonly view: WorkspaceShellView;
   readonly nowMs: number | null;
   readonly memory: HomeMemory;
@@ -149,12 +191,17 @@ export function WaitingDetail({
         `[data-decision="${name}"]:not(:disabled)`,
       );
       if (button === null || button === undefined) continue;
-      button.focus();
+      focusFromShortcut(button);
       return;
     }
   };
-  useShortcut("a", () => focusButton("send-again", "approve", "open-text"));
-  useShortcut("d", () => focusButton("decline"));
+  const whenNotTyping = { when: () => !isTyping() };
+  useShortcut(
+    "a",
+    () => focusButton("send-again", "approve", "open-text"),
+    whenNotTyping,
+  );
+  useShortcut("d", () => focusButton("decline"), whenNotTyping);
 
   return (
     <article
@@ -221,21 +268,15 @@ export function WaitingDetail({
           </Link>
         </div>
       </header>
-      {view.viewer.canSend ? null : (
-        <Alert tone="info">
-          <AlertDescription>
-            {item.kind === "knowledge_request"
-              ? "This Workspace is read-only for you now. The server refuses each answer."
-              : "This Workspace is read-only for you now. You can decline, and the server refuses each other action."}
-          </AlertDescription>
-        </Alert>
-      )}
       {item.kind === "approval" ? (
         <ApprovalCard
           approvalId={item.itemId}
           workspaceSlug={workspaceSlug}
           viewer={viewerParticipantId}
           place="home"
+          isClosed={isGone}
+          isReadOnly={isReadOnly}
+          nowMs={nowMs}
           memory={memory.approvals}
           onEngage={onEngage}
           onChange={onChanged}
@@ -246,6 +287,7 @@ export function WaitingDetail({
         <QuestionToAnswer
           item={item}
           isGone={isGone}
+          isReadOnly={isReadOnly}
           workspaceSlug={workspaceSlug}
           memory={memory.questions}
           onDecided={onDecided}
@@ -255,6 +297,8 @@ export function WaitingDetail({
         <ItemDecision
           item={item}
           isGone={isGone}
+          isReadOnly={isReadOnly}
+          nowMs={nowMs}
           workspaceSlug={workspaceSlug}
           viewerParticipantId={viewerParticipantId}
           memory={memory.items}
@@ -263,11 +307,6 @@ export function WaitingDetail({
           onNotDecided={onNotDecided}
           onChanged={onChanged}
         />
-      )}
-      {item.kind === "knowledge_request" || isGone ? null : (
-        <p className="hidden text-xs text-ink-secondary lg:block">
-          The keys A and D only go to a button. They never decide.
-        </p>
       )}
     </article>
   );

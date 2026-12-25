@@ -53,7 +53,7 @@ export interface KnowledgeAnswerFormInput {
   readonly outcome: KnowledgeAnswerOutcome;
   readonly answer: string;
   readonly note: string;
-  readonly asOfAt: string;
+  readonly asOfDate: string;
   readonly sources: readonly Source[];
   readonly uncertaintiesText: string;
 }
@@ -84,7 +84,7 @@ export function buildKnowledgeAnswerPayload(
     outcome: input.outcome,
     answer: input.answer,
     ...(input.note ? { note: input.note } : {}),
-    ...(input.asOfAt ? { asOfAt: input.asOfAt } : {}),
+    ...(input.asOfDate ? { asOfAt: `${input.asOfDate}T00:00:00.000Z` } : {}),
     sources: input.sources,
     uncertainties: input.uncertaintiesText
       .split("\n")

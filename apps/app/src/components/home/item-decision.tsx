@@ -16,25 +16,27 @@ import {
 import {
   describeHandoffContent,
   describeRequestContent,
+  isDeadlineOver,
   type ItemContent,
 } from "../../lib/item-content";
 import type { ItemMemory } from "../../lib/item-memory";
-import { isAmbiguousSubmissionStatus } from "../../lib/m4-client-model";
 import {
-  fetchHandoffDetail,
-  submitHandoffTransition,
-} from "../handoffs/handoffs-api";
+  isAmbiguousSubmissionStatus,
+  parseGetHandoffResponse,
+  parseGetRequestStatusResponse,
+} from "../../lib/m4-client-model";
+import { DecisionNotice } from "../decision-notice";
+import { submitHandoffTransition } from "../handoffs/handoffs-api";
+import { KeysHint } from "../keys-hint";
 import { PlainParameters } from "../plain-parameters";
 import { useOptionalWorkspaceId } from "../providers";
-import {
-  fetchRequestDetail,
-  submitRequestTransition,
-} from "../requests/requests-api";
+import { submitRequestTransition } from "../requests/requests-api";
 import { useDecisionGuard } from "../use-decision-guard";
 import { useItemDraft } from "../use-item-draft";
-import { useSteadyPress } from "../use-steady-press";
+import { usePressCheck } from "../use-press-check";
 import { useWorkspaceEvent } from "../workspace-chrome";
-import { DetailFailure, NoLongerWaits } from "./detail-states";
+import { DetailFailure, NoLongerWaits, RefreshFailure } from "./detail-states";
+import { AccessLostError, readWorkspace } from "./read-workspace";
 
 interface UnsentAction {
   readonly action: ItemAction;
@@ -76,6 +78,8 @@ async function sendAction(
 export function ItemDecision({
   item,
   isGone,
+  isReadOnly,
+  nowMs,
   workspaceSlug,
   viewerParticipantId,
   memory,
@@ -86,6 +90,8 @@ export function ItemDecision({
 }: {
   readonly item: WaitingItemDto;
   readonly isGone: boolean;
+  readonly isReadOnly: boolean;
+  readonly nowMs: number | null;
   readonly workspaceSlug: string;
   readonly viewerParticipantId: string;
   readonly memory: ItemMemory<ItemDraft>;
@@ -95,43 +101,60 @@ export function ItemDecision({
   readonly onChanged: () => void;
 }): React.JSX.Element {
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
-  const detail = useQuery({
+  const { data, error, refetch } = useQuery({
     queryKey: ["waiting-item", workspaceScope, item.kind, item.itemId],
     retry: false,
-    queryFn: async ({ signal }) =>
-      item.kind === "request"
+    queryFn: async ({ signal }) => {
+      const read = {
+        workspaceSlug,
+        failure: "Unable to read this now.",
+        signal,
+      };
+      return item.kind === "request"
         ? {
             kind: "request" as const,
-            detail: await fetchRequestDetail({
-              workspaceSlug,
-              requestId: item.itemId,
-              signal,
+            detail: await readWorkspace({
+              ...read,
+              path: `requests/${item.itemId}`,
+              parse: parseGetRequestStatusResponse,
             }),
           }
         : {
             kind: "handoff" as const,
-            detail: await fetchHandoffDetail({
-              workspaceSlug,
-              handoffId: item.itemId,
-              signal,
+            detail: await readWorkspace({
+              ...read,
+              path: `handoffs/${item.itemId}`,
+              parse: parseGetHandoffResponse,
             }),
-          },
+          };
+    },
   });
-  const { data, isError, refetch } = detail;
   useWorkspaceEvent(["requests", "handoffs"], () => void refetch());
+  const hasAccess = !(error instanceof AccessLostError);
   const content: ItemContent | undefined = React.useMemo(() => {
-    if (data === undefined || isError) return undefined;
+    if (data === undefined || !hasAccess) return undefined;
     return data.kind === "request"
       ? describeRequestContent(data.detail, item, viewerParticipantId)
       : describeHandoffContent(data.detail, item, viewerParticipantId);
-  }, [data, isError, item, viewerParticipantId]);
-  const actions = isGone ? [] : (content?.actions ?? []);
+  }, [data, hasAccess, item, viewerParticipantId]);
+  const allActions = isGone ? [] : (content?.actions ?? []);
+  const actions = isReadOnly
+    ? allActions.filter(({ worksReadOnly }) => worksReadOnly)
+    : allActions;
   const choiceId =
     content === undefined
       ? null
-      : [item.itemId, ...actions.map(({ action }) => action)].join();
+      : [
+          item.itemId,
+          content.version,
+          ...actions.map(({ action }) => action),
+        ].join();
   const { guard, tellGuard } = useDecisionGuard(choiceId);
   const isReady = choiceId !== null && mayDecide(guard, choiceId);
+  const version = content?.version ?? null;
+  const [firstVersion, setFirstVersion] = React.useState(version);
+  if (firstVersion === null && version !== null) setFirstVersion(version);
+  const hasChanged = firstVersion !== null && version !== firstVersion;
 
   const store = useItemDraft(memory, item.itemId, EMPTY_DRAFT);
   const { read, write } = store;
@@ -146,21 +169,15 @@ export function ItemDecision({
   const { unresolved } = draft;
   const isBusy = draft.sending !== null;
 
-  const [hint, setHint] = React.useState<string | null>(null);
+  const wasBusy = React.useRef(isBusy);
+  React.useLayoutEffect(() => {
+    if (wasBusy.current && !isBusy) tellGuard("answered");
+    wasBusy.current = isBusy;
+  }, [isBusy, tellGuard]);
   const textRef = React.useRef<HTMLTextAreaElement>(null);
-  const buttonsRef = React.useRef<HTMLDivElement>(null);
-  const noticeRef = React.useRef<HTMLDivElement>(null);
-  const isSteadyPress = useSteadyPress(buttonsRef, {
-    isActive: actions.length > 0,
-    countsScroll: false,
-  });
+  const press = usePressCheck(actions.length > 0 || unresolved !== null);
   const textId = React.useId();
   const readinessId = React.useId();
-  const hasNotice = unresolved !== null || draft.refusal !== null;
-  React.useEffect(() => {
-    if (hasNotice && document.activeElement === document.body)
-      noticeRef.current?.focus();
-  }, [hasNotice]);
 
   async function send(unsent: UnsentAction) {
     if (read().sending !== null || !isReady) return;
@@ -187,17 +204,14 @@ export function ItemDecision({
     onChanged();
   }
 
-  function press(
+  function choose(
     event: { readonly detail: number },
     action: ItemAction,
-    { leaseToken, isDeadlineOver, version }: ItemContent,
+    shown: ItemContent,
   ) {
-    if (!isSteadyPress(event)) {
-      setHint("The page moved. Select again.");
-      return;
-    }
+    if (!press.isMeant(event)) return;
     const problem = findTextProblem(action, draft.text);
-    setHint(problem);
+    press.setHint(problem);
     if (problem !== null) {
       textRef.current?.focus();
       return;
@@ -205,24 +219,33 @@ export function ItemDecision({
     void send({
       action,
       body: buildItemActionBody(action, draft.text, {
-        leaseToken,
-        isDeadlineOver,
+        leaseToken: shown.leaseToken,
+        isDeadlineOver: isDeadlineOver(shown, nowMs ?? Date.now()),
       }),
       key: crypto.randomUUID(),
-      version,
+      version: shown.version,
     });
   }
 
   if (content === undefined)
-    return isError ? (
+    return error === null ? (
+      <p className="text-sm text-ink-secondary">Loading the details</p>
+    ) : (
       <DetailFailure
-        reason="Unable to read this now."
+        reason={
+          hasAccess
+            ? "Unable to read this now."
+            : "You cannot read this any more, or it is gone."
+        }
         onRetry={() => void refetch()}
       />
-    ) : (
-      <p className="text-sm text-ink-secondary">Loading the details</p>
     );
 
+  const canRenew =
+    nowMs !== null &&
+    isDeadlineOver(content, nowMs) &&
+    actions.some(({ renewsDeadline }) => renewsDeadline);
+  const canPress = !isBusy && isReady && unresolved === null;
   return (
     <div className="space-y-4">
       {content.sections.map((section) => (
@@ -237,100 +260,108 @@ export function ItemDecision({
           )}
         </section>
       ))}
-      {actions.length === 0 ? (
-        <NoLongerWaits />
-      ) : (
-        <>
-          {item.isPeerGone ? (
-            <p className="text-sm text-ink-secondary">
-              {item.from.displayName} is not in this chat any more, so you have
-              fewer choices.
-            </p>
-          ) : null}
-          {content.isDeadlineOver &&
-          actions.some(({ renewsDeadline }) => renewsDeadline) ? (
-            <p className="text-sm text-ink-secondary">
-              The deadline is over. When you send it back, it gets 3 more days.
-            </p>
-          ) : null}
-          <div className="space-y-1">
-            <Label htmlFor={textId}>{nameTextField(actions)}</Label>
-            <Textarea
-              ref={textRef}
-              id={textId}
-              value={draft.text}
-              disabled={isBusy || unresolved !== null}
-              onChange={(event) => {
-                write({ ...read(), text: event.target.value });
-                setHint(null);
-              }}
-            />
-          </div>
-          <div ref={buttonsRef} className="flex flex-wrap gap-2">
-            {actions.map((action, index) => (
-              <Button
-                key={action.action}
-                size="lg"
-                variant={index === 0 ? "primary" : "secondary"}
-                className="h-auto min-h-10 whitespace-normal"
-                aria-describedby={readinessId}
-                data-decision={
-                  action.action === "decline"
-                    ? "decline"
-                    : index === 0
-                      ? "approve"
-                      : undefined
-                }
-                disabled={isBusy || !isReady || unresolved !== null}
-                onClick={(event) => press(event, action, content)}
-              >
-                {action.label}
-              </Button>
-            ))}
-          </div>
-          <p
-            id={readinessId}
-            aria-live="polite"
-            data-testid="item-readiness"
-            className="text-xs text-ink-secondary"
-          >
-            {isBusy
-              ? "Your decision is on its way."
-              : (hint ??
-                (isReady
-                  ? "The buttons work now."
-                  : "The buttons work in a moment."))}
-          </p>
-        </>
-      )}
-      <div
-        ref={noticeRef}
-        tabIndex={-1}
-        className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-      >
-        {unresolved === null ? null : (
-          <Alert tone="warning">
-            <AlertDescription>
-              The result is unknown. Send again to finish. The server counts it
-              only once.
-            </AlertDescription>
-            <Button
-              className="mt-2"
-              size="lg"
-              data-decision="send-again"
-              disabled={isBusy || !isReady}
-              onClick={() => void send(unresolved)}
+      {allActions.length === 0 ? <NoLongerWaits /> : null}
+      {actions.length > 0 && item.isPeerGone ? (
+        <p className="text-sm text-ink-secondary">
+          {item.from.displayName} is not in this chat any more, so you have
+          fewer choices.
+        </p>
+      ) : null}
+      {isReadOnly && allActions.length > 0 ? (
+        <p className="text-sm font-medium text-warning">
+          {actions.length === 0
+            ? "This Workspace is read-only now. You can act on this when it is not."
+            : "This Workspace is read-only now, so you have fewer choices."}
+        </p>
+      ) : null}
+      {canRenew ? (
+        <p className="text-sm text-ink-secondary">
+          The deadline is over. When you send it back, it gets 3 more days.
+        </p>
+      ) : null}
+      {actions.length > 0 || draft.text !== "" ? (
+        <div className="space-y-1">
+          <Label htmlFor={textId}>
+            {actions.length > 0 ? nameTextField(actions) : "Your text"}
+          </Label>
+          <Textarea
+            ref={textRef}
+            id={textId}
+            value={draft.text}
+            readOnly={actions.length === 0 || isBusy || unresolved !== null}
+            onChange={(event) => {
+              write({ ...read(), text: event.target.value });
+              press.setHint(null);
+            }}
+          />
+        </div>
+      ) : null}
+      <div ref={press.placeRef} className="space-y-4">
+        {actions.length === 0 ? null : (
+          <>
+            <div className="flex flex-wrap gap-2">
+              {actions.map((action, index) => (
+                <Button
+                  key={action.action}
+                  size="lg"
+                  variant={index === 0 ? "primary" : "secondary"}
+                  className="h-auto min-h-10 whitespace-normal"
+                  aria-describedby={readinessId}
+                  data-decision={
+                    action.action === "decline"
+                      ? "decline"
+                      : index === 0
+                        ? "approve"
+                        : undefined
+                  }
+                  disabled={!canPress}
+                  onClick={(event) => choose(event, action, content)}
+                >
+                  {action.label}
+                </Button>
+              ))}
+            </div>
+            <p
+              ref={press.readinessRef}
+              id={readinessId}
+              tabIndex={-1}
+              aria-live="polite"
+              data-testid="item-readiness"
+              className="text-xs text-ink-secondary"
             >
-              Send again
-            </Button>
-          </Alert>
+              {isBusy
+                ? "Your decision is on its way."
+                : unresolved !== null
+                  ? "Send again first."
+                  : (press.hint ??
+                    (isReady
+                      ? "The buttons work now."
+                      : "The buttons work in a moment."))}
+            </p>
+          </>
         )}
-        {unresolved !== null || draft.refusal === null ? null : (
-          <Alert tone="danger">
-            <AlertDescription>{draft.refusal}</AlertDescription>
-          </Alert>
-        )}
+        <DecisionNotice
+          isUnknown={unresolved !== null}
+          refusal={draft.refusal}
+          canSend={!isBusy && isReady}
+          onSendAgain={(event) => {
+            if (unresolved !== null && press.isMeant(event))
+              void send(unresolved);
+          }}
+        >
+          {hasChanged && actions.length > 0 ? (
+            <Alert tone="info">
+              <AlertDescription>
+                This changed after you opened it. Read it again.
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          {error === null ? null : (
+            <RefreshFailure onRetry={() => void refetch()} />
+          )}
+        </DecisionNotice>
       </div>
+      {actions.length > 0 ? <KeysHint /> : null}
     </div>
   );
 }

@@ -3,7 +3,9 @@ import type { ApprovalCardState } from "./approvals-model";
 const REMOVED_TEXT = "[redacted]";
 const MAX_FOLDED_CHARACTERS = 600;
 const MAX_FOLDED_LINES = 12;
-export const MAX_FOLDED_PARAMETERS = 12;
+const MAX_FOLDED_PARAMETERS = 12;
+const MAX_LINES_OF_PARAMETERS = 24;
+const CHARACTERS_OF_A_LINE = MAX_FOLDED_CHARACTERS / MAX_FOLDED_LINES;
 const EMOJI_OR_HIDDEN =
   /\p{Extended_Pictographic}\uFE0F?(?:\u200D\p{Extended_Pictographic}\uFE0F?)*|[\p{Cc}\p{Cf}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
 const PICTOGRAPH = /^\p{Extended_Pictographic}/u;
@@ -50,6 +52,30 @@ export function isLongText(text: string): boolean {
     text.split("\n").length > MAX_FOLDED_LINES ||
     Array.from(text).length > MAX_FOLDED_CHARACTERS
   );
+}
+
+function countLines(text: string): number {
+  return Math.max(
+    text.split("\n").length,
+    Math.ceil(Array.from(text).length / CHARACTERS_OF_A_LINE),
+  );
+}
+
+export function foldParameters(
+  parameters: readonly ApprovalParameter[],
+): readonly ApprovalParameter[] {
+  let lines = 0;
+  const firstHidden = parameters.findIndex(({ name, text }, index) => {
+    lines += Math.min(
+      MAX_FOLDED_LINES,
+      Math.max(countLines(name), countLines(text)),
+    );
+    return (
+      index >= MAX_FOLDED_PARAMETERS ||
+      (index > 0 && lines > MAX_LINES_OF_PARAMETERS)
+    );
+  });
+  return firstHidden === -1 ? parameters : parameters.slice(0, firstHidden);
 }
 
 export interface FoldedText {
@@ -100,7 +126,7 @@ export function describeApprovalText({
   return {
     ...shown,
     isLong:
-      shown.parameters.length > MAX_FOLDED_PARAMETERS ||
+      foldParameters(shown.parameters).length < shown.parameters.length ||
       [
         shown.reason,
         shown.consequences,

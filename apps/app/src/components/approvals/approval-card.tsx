@@ -1,9 +1,19 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { waitingItemHref } from "../../lib/agent-reports-model";
-import { describeApprovalTalk } from "../../lib/approval-talk";
+import {
+  describeApprovalTalk,
+  describeDecision,
+} from "../../lib/approval-talk";
 import { describeApprovalText } from "../../lib/approval-text";
 import {
   applyApprovalReadFailure,
@@ -16,6 +26,7 @@ import {
   settleDecisionDraft,
   settleDecisionKeys,
   toApprovalCard,
+  type ApprovalCardState,
   type ApprovalCardView,
   type DecisionDraft,
   type DecisionPayload,
@@ -23,7 +34,7 @@ import {
 import { mayApprove, mayDecide } from "../../lib/decision-guard";
 import { governanceResponses } from "../../lib/governance-model";
 import type { ItemMemory } from "../../lib/item-memory";
-import { findKnownItem, forgetDecidedItem } from "../home/use-agent-reports";
+import { forgetDecidedItem, useKnownItems } from "../home/use-agent-reports";
 import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
 import { useDecisionGuard } from "../use-decision-guard";
 import { useItemDraft } from "../use-item-draft";
@@ -31,37 +42,20 @@ import { useNow } from "../use-now";
 import { useWorkspaceChrome, useWorkspaceEvent } from "../workspace-chrome";
 import { ApprovalContent, type ApprovalContentProps } from "./approval-content";
 import { fetchApprovalDetailRaw, submitApprovalAction } from "./approvals-api";
-import { nameParticipant, startSentence } from "../../lib/participant-name";
+import { nameParticipant } from "../../lib/participant-name";
 
 type ApprovalDetailSnapshot = Awaited<
   ReturnType<typeof fetchApprovalDetailRaw>
 >;
-
-function describeDecision(
-  decision: DecisionPayload["decision"],
-  action: string,
-  requester: string,
-): string {
-  const name = startSentence(requester);
-  switch (decision) {
-    case "approve":
-      return `Approved ${action}. ${name} can do this once.`;
-    case "decline":
-      return `Declined ${action}. ${name} gets a Message.`;
-    case "request_clarification":
-      return `Question about ${action} sent. ${name} gets a Message.`;
-    default: {
-      const unhandled: never = decision;
-      return unhandled;
-    }
-  }
-}
 
 export interface ApprovalCardProps {
   readonly approvalId: string;
   readonly workspaceSlug: string;
   readonly viewer: string;
   readonly place?: ApprovalContentProps["place"];
+  readonly isClosed?: boolean;
+  readonly isReadOnly?: boolean;
+  readonly nowMs?: number | null;
   readonly memory?: ItemMemory<DecisionDraft>;
   readonly onEngage?: () => void;
   readonly onChange?: () => void;
@@ -74,6 +68,9 @@ export function ApprovalCard({
   workspaceSlug,
   viewer,
   place = "chat",
+  isClosed = false,
+  isReadOnly = false,
+  nowMs: homeNowMs,
   memory,
   onEngage,
   onChange,
@@ -83,18 +80,25 @@ export function ApprovalCard({
   const queryClient = useOptionalQueryClient();
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const chrome = useWorkspaceChrome();
-  const nowMs = useNow();
+  const ownNowMs = useNow();
+  const nowMs = homeNowMs === undefined ? ownNowMs : homeNowMs;
   const [view, setView] = useState<ApprovalCardView>();
   const [emptyDraft] = useState(() => createDecisionDraft(approvalId));
   const { draft, read, write } = useItemDraft(memory, approvalId, emptyDraft);
   const [hasReadFailed, setHasReadFailed] = useState(false);
-  const [isCancelling, setIsCancelling] = useState(false);
+  const newest = useRef<ApprovalCardState | null>(null);
   const seq = useRef(0);
 
   const participants =
     chrome.status === "ready" ? chrome.sidebar.participants : [];
+  const known = useKnownItems(queryClient, workspaceScope)(approvalId);
+  const isInWorkspace = (participantId: string) =>
+    participants.some((person) => person.participantId === participantId);
   const nameOf = (participantId: string) =>
-    nameParticipant(participants, viewer, participantId);
+    known.item?.from.participantId === participantId &&
+    !isInWorkspace(participantId)
+      ? known.item.from.displayName
+      : nameParticipant(participants, viewer, participantId);
 
   const detailQuery = useQuery<ApprovalDetailSnapshot, Error>(
     {
@@ -120,6 +124,7 @@ export function ApprovalCard({
     if (snapshot === undefined) return;
     if (snapshot.approval !== null) {
       const card = toApprovalCard(snapshot.approval, ++seq.current);
+      newest.current = card;
       setView((v) => applyApprovalSnapshot(v, card));
       const now = read();
       const settled = settleDecisionDraft(now, card);
@@ -157,6 +162,18 @@ export function ApprovalCard({
     [card],
   );
   const { guard, tellGuard } = useDecisionGuard(card?.approvalId ?? null);
+  const isSending = draft.sending !== null;
+  const wasSending = useRef(isSending);
+  useLayoutEffect(() => {
+    if (wasSending.current && !isSending) tellGuard("answered");
+    wasSending.current = isSending;
+  }, [isSending, tellGuard]);
+  const isRequesterGone =
+    card !== undefined &&
+    chrome.status === "ready" &&
+    (known.item?.isPeerGone ??
+      (card.requesterParticipantId !== viewer &&
+        !isInWorkspace(card.requesterParticipantId)));
 
   function finish(done: string) {
     if (onDecided !== undefined) {
@@ -172,6 +189,9 @@ export function ApprovalCard({
     void load();
     onChange?.();
   }
+
+  const settle = (next: DecisionDraft) =>
+    newest.current === null ? next : settleDecisionDraft(next, newest.current);
 
   async function decide(payload: DecisionPayload) {
     const before = read();
@@ -233,6 +253,7 @@ export function ApprovalCard({
             payload.decision,
             card.action,
             nameOf(card.requesterParticipantId),
+            isRequesterGone,
           ),
         );
         return;
@@ -258,7 +279,7 @@ export function ApprovalCard({
         refuse(outcome.message);
         break;
       case "ambiguous":
-        write({ ...sent, unresolved: payload });
+        write(settle({ ...sent, unresolved: payload }));
         onNotDecided?.(
           `${card.action}: The result is unknown. Open it, and send again.`,
         );
@@ -273,33 +294,33 @@ export function ApprovalCard({
   }
 
   async function cancel() {
-    if (isCancelling || card === undefined) return;
+    if (read().isCancelling || card === undefined) return;
     onEngage?.();
-    setIsCancelling(true);
+    write({ ...read(), isCancelling: true, notice: null });
     const { status, data } = await submitApprovalAction(
       workspaceSlug,
       approvalId,
       "cancel",
       {},
     );
-    setIsCancelling(false);
+    write({ ...read(), isCancelling: false });
     if (status === 200 && governanceResponses.cancelApproval(data)) {
       finish(`Cancelled ${card.action}. Nobody can use this Approval.`);
       return;
     }
     const outcome = classifyDecisionResponse(status, data);
     if (outcome.kind === "unavailable") showUnavailable();
-    else
-      write({
-        ...read(),
-        notice:
-          outcome.kind === "stale"
-            ? { kind: "changed", text: outcome.reason }
-            : {
-                kind: "refused",
-                text: "The Approval is perhaps not cancelled. Look at its state, and try again.",
-              },
-      });
+    else {
+      const notice: DecisionDraft["notice"] =
+        outcome.kind === "stale"
+          ? { kind: "changed", text: outcome.reason }
+          : {
+              kind: "refused",
+              text: "The Approval is perhaps not cancelled. Look at its state, and try again.",
+            };
+      write({ ...read(), notice });
+      onNotDecided?.(`${card.action}: ${notice.text}`);
+    }
     void load();
     onChange?.();
   }
@@ -321,7 +342,6 @@ export function ApprovalCard({
   }
 
   const { note, unresolved } = draft;
-  const known = findKnownItem(queryClient, workspaceScope, approvalId);
   return (
     <ApprovalContent
       view={view}
@@ -334,15 +354,7 @@ export function ApprovalCard({
       talk={
         card === undefined
           ? null
-          : describeApprovalTalk(
-              card,
-              viewer,
-              {
-                requester: nameOf(card.requesterParticipantId),
-                approver: nameOf(card.requiredApproverParticipantId),
-              },
-              known,
-            )
+          : describeApprovalTalk(card, viewer, nameOf, known)
       }
       threadHref={
         known.item === undefined || known.item.originMessageId === null
@@ -352,7 +364,9 @@ export function ApprovalCard({
       guard={guard}
       draft={draft}
       hasReadFailed={hasReadFailed}
-      isCancelling={isCancelling}
+      isClosed={isClosed}
+      isReadOnly={isReadOnly}
+      isRequesterGone={isRequesterGone}
       onOpenText={() => {
         onEngage?.();
         tellGuard("text-opened");

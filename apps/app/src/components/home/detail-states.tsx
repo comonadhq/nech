@@ -27,3 +27,20 @@ export function NoLongerWaits(): React.JSX.Element {
     </Alert>
   );
 }
+
+export function RefreshFailure({
+  onRetry,
+}: {
+  readonly onRetry: () => void;
+}): React.JSX.Element {
+  return (
+    <Alert tone="warning">
+      <AlertDescription>
+        Unable to refresh. Try again.{" "}
+        <Button variant="secondary" size="sm" onClick={onRetry}>
+          Try again
+        </Button>
+      </AlertDescription>
+    </Alert>
+  );
+}

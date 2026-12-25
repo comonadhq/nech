@@ -80,6 +80,10 @@ import {
   ItemDecision,
   type ItemDraft,
 } from "../src/components/home/item-decision";
+import {
+  KnowledgeAnswerForm,
+  type KnowledgeDraft,
+} from "../src/components/knowledge/knowledge-answer-form";
 import { HeldWakesPanel } from "../src/components/held-wakes-panel";
 import { InviteAcceptView } from "../src/components/invite-accept-view";
 import { LoginForm } from "../src/components/login-form";
@@ -95,6 +99,7 @@ import { MemoryEditor } from "../src/components/memory/memory-editor";
 import { createAppQueryClient } from "../src/components/providers";
 import { ThreadDrawer } from "../src/components/thread-drawer";
 import {
+  ConfirmAction,
   WorkspaceChromeProvider,
   type WorkspaceChromeValue,
 } from "../src/components/workspace-chrome";
@@ -275,6 +280,64 @@ const SAMPLE_CHROME: WorkspaceChromeValue = {
   refreshSidebar: async () => {},
   listeners: new Set(),
 };
+
+function makeWaitingRequest(requestId: string): {
+  readonly request: GetRequestStatusResponseDto["request"];
+  readonly item: WaitingItemDto;
+} {
+  const request: GetRequestStatusResponseDto["request"] = {
+    id: requestId,
+    claimable: false,
+    requiredCapabilities: [],
+    conversationId: CONV_ID,
+    requesterParticipantId: PART_ID,
+    assigneeParticipantId: CONN_ID,
+    title: "Check the release",
+    status: "submitted",
+    requiresReview: true,
+    overdue: false,
+    lease: { token: 7, expiresAt: "2099-12-30T00:00:00.000Z" },
+    awaiting: null,
+    correlationId: CONN_ID,
+    transitionCount: 2,
+    createdAt: "2026-12-20T00:00:00.000Z",
+    updatedAt: "2026-12-20T00:00:00.000Z",
+    expiresAt: "2099-12-30T00:00:00.000Z",
+    terminalAt: null,
+    body: "Look at the build",
+    input: { commit: "3298afd0" },
+  };
+  const item: WaitingItemDto = {
+    itemId: requestId,
+    kind: "request",
+    status: "submitted",
+    side: "asker",
+    title: request.title,
+    from: {
+      participantId: CONN_ID,
+      displayName: "Codex",
+      kind: "agent",
+      primaryProvider: null,
+      ownerParticipantId: null,
+      ownerDisplayName: null,
+    },
+    conversation: {
+      conversationId: CONV_ID,
+      kind: "public_channel",
+      channelSlug: "general",
+      channelName: "General",
+      archived: false,
+    },
+    originMessageId: null,
+    newestAt: request.updatedAt,
+    closesAt: null,
+    isPeerGone: false,
+    question: null,
+    answer: null,
+    isAnswerCut: false,
+  };
+  return { request, item };
+}
 
 describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => {
   test("[control:b06-connections-model] enforces secret mint lock, copy-once hygiene, credential rotation bounds, and error hiding in SSR", () => {
@@ -631,7 +694,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         guard: NOTHING_SHOWN,
         draft: createDecisionDraft(PART_ID),
         hasReadFailed: false,
-        isCancelling: false,
+        isClosed: false,
+        isReadOnly: false,
+        isRequesterGone: false,
         onOpenText: () => {},
         setNote: () => {},
         decide: () => {},
@@ -1025,7 +1090,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       await press("Approve");
       expect(sent).toHaveLength(4);
       expect(reported).toEqual([
-        "Approved deploy.prod. A person who left can do this once.",
+        "Approved deploy.prod. The requester left and cannot use it.",
       ]);
       await unmount();
     });
@@ -1038,56 +1103,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       const reported: string[] = [];
       const notDecided: string[] = [];
       const memory = createItemMemory<ItemDraft>();
-      const request: GetRequestStatusResponseDto["request"] = {
-        id: requestId,
-        claimable: false,
-        requiredCapabilities: [],
-        conversationId: CONV_ID,
-        requesterParticipantId: PART_ID,
-        assigneeParticipantId: CONN_ID,
-        title: "Check the release",
-        status: "submitted",
-        requiresReview: true,
-        overdue: false,
-        lease: { token: 7, expiresAt: "2099-12-30T00:00:00.000Z" },
-        awaiting: null,
-        correlationId: CONN_ID,
-        transitionCount: 2,
-        createdAt: "2026-12-20T00:00:00.000Z",
-        updatedAt: "2026-12-20T00:00:00.000Z",
-        expiresAt: "2099-12-30T00:00:00.000Z",
-        terminalAt: null,
-        body: "Look at the build",
-        input: { commit: "3298afd0" },
-      };
-      const item: WaitingItemDto = {
-        itemId: requestId,
-        kind: "request",
-        status: "submitted",
-        side: "asker",
-        title: request.title,
-        from: {
-          participantId: CONN_ID,
-          displayName: "Codex",
-          kind: "agent",
-          primaryProvider: null,
-          ownerParticipantId: null,
-          ownerDisplayName: null,
-        },
-        conversation: {
-          conversationId: CONV_ID,
-          kind: "public_channel",
-          channelSlug: "general",
-          channelName: "General",
-          archived: false,
-        },
-        originMessageId: null,
-        newestAt: request.updatedAt,
-        closesAt: null,
-        isPeerGone: false,
-        question: null,
-        answer: null,
-      };
+      const { request, item } = makeWaitingRequest(requestId);
       let answer: () => Promise<Response> = async () => {
         throw new Error("no network");
       };
@@ -1113,6 +1129,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             React.createElement(ItemDecision, {
               item,
               isGone: false,
+              isReadOnly: false,
+              nowMs: Date.now(),
               workspaceSlug: "team",
               viewerParticipantId: PART_ID,
               memory,
@@ -1181,7 +1199,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expect(bodies).toHaveLength(3);
       expect(bodies[2]).not.toBe(bodies[0]);
       expect(page.container.textContent).toContain(
-        "Somebody changed this first.",
+        "because the item changed or somebody left",
       );
       expect(reported).toEqual([]);
       expect(notDecided).toHaveLength(3);
@@ -1191,6 +1209,200 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expect(bodies).toHaveLength(4);
       expect(reported).toEqual(["Sent back. Check the release"]);
       expect(memory.read(requestId)?.text).toBe("");
+      await page.unmount();
+    });
+  }, 20_000);
+
+  test("[control:b05-pane-keeps-text] a failed refresh keeps the text and the field, a new state waits again, and a lost access removes the content", async () => {
+    await withMountedDom(async (dom) => {
+      const requestId = "00000000-0000-4000-8000-0000000000ad";
+      const { request, item } = makeWaitingRequest(requestId);
+      const client = createAppQueryClient();
+      const memory = createItemMemory<ItemDraft>();
+      let read = () => Response.json({});
+      const show = (transitionCount: number) => () =>
+        Response.json({
+          request: { ...request, transitionCount },
+          transitions: [],
+          responses: [],
+          historyTruncated: false,
+        });
+      read = show(2);
+      dom.setFetch(async () => read());
+      const decision = (over: {
+        readonly isGone?: boolean;
+        readonly isReadOnly?: boolean;
+      }) =>
+        wrapProviders(
+          React.createElement(ItemDecision, {
+            item,
+            isGone: false,
+            isReadOnly: false,
+            nowMs: Date.now(),
+            workspaceSlug: "team",
+            viewerParticipantId: PART_ID,
+            memory,
+            onEngage: () => {},
+            onDecided: () => {},
+            onNotDecided: () => {},
+            onChanged: () => {},
+            ...over,
+          }),
+          { chrome: SAMPLE_CHROME, queryClient: client },
+        );
+      const page = await dom.mount(decision({}));
+      const field = () =>
+        walkNodes(page.container).find((node) => node.tagName === "TEXTAREA");
+      const isOff = () =>
+        findButtonByText(page.container, "Accept the result")?.hasAttribute(
+          "disabled",
+        );
+      const wait = (ms: number) =>
+        React.act(() => new Promise<void>((done) => setTimeout(done, ms)));
+      const readAgain = async () => {
+        await React.act(() =>
+          client.invalidateQueries({ queryKey: ["waiting-item"] }),
+        );
+        await flushDom();
+      };
+      for (let turn = 0; turn < 40 && field() === undefined; turn += 1)
+        await flushDom();
+      await wait(READY_AFTER_MS + 50);
+      expect(isOff()).toBe(false);
+      await setInputValue(field(), "Do not start");
+      const sameField = field();
+
+      read = () => Response.json({ error: { code: "X" } }, { status: 503 });
+      await readAgain();
+      expect(field()).toBe(sameField);
+      expect(field()?.value).toBe("Do not start");
+      expect(page.container.textContent).toContain("Unable to refresh.");
+      expect(page.container.textContent).toContain("Look at the build");
+      expect(isOff()).toBe(false);
+
+      read = show(4);
+      await readAgain();
+      expect(field()).toBe(sameField);
+      expect(isOff()).toBe(true);
+      expect(page.container.textContent).toContain(
+        "This changed after you opened it. Read it again.",
+      );
+      await wait(READY_AFTER_MS + 50);
+      expect(isOff()).toBe(false);
+
+      await page.rerender(decision({ isReadOnly: true }));
+      expect(findButtonByText(page.container, "Accept")).toBeUndefined();
+      expect(page.container.textContent).toContain("read-only now");
+
+      await page.rerender(decision({ isGone: true }));
+      expect(field()).toBe(sameField);
+      expect(field()?.hasAttribute("readOnly")).toBe(true);
+      expect(findButtonByText(page.container, "Accept")).toBeUndefined();
+      expect(page.container.textContent).toContain(
+        "This no longer waits for you.",
+      );
+
+      read = () => Response.json({ error: { code: "X" } }, { status: 404 });
+      await page.rerender(decision({}));
+      await readAgain();
+      expect(page.container.textContent).not.toContain("Look at the build");
+      expect(field()).toBeUndefined();
+      await page.unmount();
+    });
+  }, 20_000);
+
+  test("[control:b05-answer-is-meant] the answer to a question waits like each other decision, and an unknown result keeps its key", async () => {
+    await withMountedDom(async (dom) => {
+      const sent: string[] = [];
+      const saved: string[] = [];
+      let answer: () => Promise<Response> = async () => {
+        throw new Error("no network");
+      };
+      dom.setFetch(async (_input, init) => {
+        sent.push(String(init?.body));
+        return answer();
+      });
+      const memory = createItemMemory<KnowledgeDraft>();
+      const form = () =>
+        dom.mount(
+          wrapProviders(
+            React.createElement(KnowledgeAnswerForm, {
+              workspaceSlug: "team",
+              knowledgeRequestId: PART_ID,
+              memory,
+              onSaved: () => saved.push("saved"),
+            }),
+            { chrome: SAMPLE_CHROME },
+          ),
+        );
+      const wait = () =>
+        React.act(
+          () =>
+            new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+        );
+      const first = await form();
+      await flushDom();
+      const field = walkNodes(first.container).find(
+        (node) => node.attrs.get("data-slot") === "textarea",
+      );
+      await setInputValue(field, "The blue one, but do NOT");
+      await clickNode(findButtonByText(first.container, "Send answer"));
+      expect(sent).toEqual([]);
+      await first.unmount();
+
+      const second = await form();
+      const send = () => findButtonByText(second.container, "Send answer");
+      await clickNode(send());
+      expect(sent).toEqual([]);
+      await wait();
+      await clickNode(send());
+      await clickNode(send());
+      await flushDom();
+      expect(sent).toHaveLength(1);
+      expect(second.container.textContent).toContain("The result is unknown.");
+      const again = () => findButtonByText(second.container, "Send again");
+      await clickNode(again());
+      expect(sent).toHaveLength(1);
+      answer = async () =>
+        Response.json({ error: { code: "X" } }, { status: 409 });
+      await wait();
+      await clickNode(again());
+      await flushDom();
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toBe(sent[0]);
+      expect(second.container.textContent).toContain("Unable to save changes.");
+      expect(saved).toEqual([]);
+      await second.unmount();
+    });
+  }, 20_000);
+
+  test("[control:b05-confirm-waits] the confirm button of a dialog works only after a time, so a double tap cannot confirm", async () => {
+    await withMountedDom(async (dom) => {
+      const done: string[] = [];
+      const page = await dom.mount(
+        wrapProviders(
+          React.createElement(ConfirmAction, {
+            label: "Cancel Approval",
+            onConfirm: () => done.push("done"),
+          }),
+        ),
+      );
+      await clickNode(findButtonByText(page.container, "Cancel Approval"));
+      await flushDom();
+      const confirm = () =>
+        findButtonByText(
+          page.container.parentNode ?? page.container,
+          "Confirm cancel approval",
+        );
+      expect(confirm()?.hasAttribute("disabled")).toBe(true);
+      await clickNode(confirm());
+      expect(done).toEqual([]);
+      await React.act(
+        () =>
+          new Promise<void>((wake) => setTimeout(wake, READY_AFTER_MS + 50)),
+      );
+      await clickNode(confirm());
+      expect(done).toEqual(["done"]);
       await page.unmount();
     });
   }, 20_000);

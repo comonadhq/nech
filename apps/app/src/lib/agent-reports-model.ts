@@ -133,22 +133,25 @@ export function holdRowOrder(
 export function findNextNeed(
   sections: readonly HomeSection[],
   decidedId: string,
-): string | null {
+): HomeRow | null {
   const rows = sections.find(({ group }) => group === "needs_you")?.rows ?? [];
   const place = rows.findIndex((row) => row.id === decidedId);
   const isOpen = (row: HomeRow) => row.id !== decidedId && needsViewer(row);
   return (
-    (
-      rows.slice(place + 1).find(isOpen) ??
-      rows.slice(0, Math.max(0, place)).findLast(isOpen)
-    )?.id ?? null
+    rows.slice(place + 1).find(isOpen) ??
+    rows.slice(0, Math.max(0, place)).findLast(isOpen) ??
+    null
   );
 }
 
+export interface HomePage extends ListAgentReportsResponseDto {
+  readonly receivedAtMs: number;
+}
+
 export function dropDecidedItem(
-  pages: readonly ListAgentReportsResponseDto[],
+  pages: readonly HomePage[],
   itemId: string,
-): readonly ListAgentReportsResponseDto[] {
+): readonly HomePage[] {
   const isThere = pages.some((page) =>
     page.waiting?.some((item) => item.itemId === itemId),
   );
@@ -160,15 +163,22 @@ export function dropDecidedItem(
   }));
 }
 
-export function findNextExpiryMs(
-  pages: readonly ListAgentReportsResponseDto[],
-): number | null {
-  const waits = pages.flatMap(({ observedAt, waiting = [] }) =>
+export function findClockOffsetMs(pages: readonly HomePage[]): number {
+  const [first] = pages;
+  return first === undefined
+    ? 0
+    : Date.parse(first.observedAt) - first.receivedAtMs;
+}
+
+export function findNextExpiryMs(pages: readonly HomePage[]): number | null {
+  const ends = pages.flatMap(({ waiting = [] }) =>
     waiting.flatMap(({ closesAt }) =>
-      closesAt === null ? [] : [Date.parse(closesAt) - Date.parse(observedAt)],
+      closesAt === null ? [] : [Date.parse(closesAt)],
     ),
   );
-  return waits.length === 0 ? null : Math.min(...waits);
+  return ends.length === 0
+    ? null
+    : Math.min(...ends) - findClockOffsetMs(pages);
 }
 
 export type TraceStep =

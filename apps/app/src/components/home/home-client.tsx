@@ -36,7 +36,12 @@ import { formatReportConversation } from "./report-conversation";
 import { ReportDetail } from "./report-detail";
 import { ReportList } from "./report-list";
 import { useAgentReports } from "./use-agent-reports";
-import { createHomeMemory, WaitingDetail } from "./waiting-detail";
+import { useTypingWatch } from "./use-typing-watch";
+import {
+  createHomeMemory,
+  useUnknownResults,
+  WaitingDetail,
+} from "./waiting-detail";
 
 const EVERY = "every";
 const MAX_SEARCHED_PAGES = 4;
@@ -117,55 +122,56 @@ export function HomeClient({
   const { rows: latest, firstPage } = data;
   const [addAiOpen, setAddAiOpen] = React.useState(false);
   const [memory] = React.useState(createHomeMemory);
+  const unknownResults = useUnknownResults(memory);
+  const isTyping = useTypingWatch();
   const [news, setNews] = React.useState(NO_NEWS);
-  const nowMs = useNow();
+  const ownNowMs = useNow();
+  const nowMs = ownNowMs === null ? null : ownNowMs + data.clockOffsetMs;
   const hasRoomForPane = useHasRoomForPane();
   const allNeeds = useNeedsYouCount();
 
   const [held, setHeld] = React.useState<readonly HomeSection[] | null>(null);
+  const [kept, setKept] = React.useState<HomeRow | null>(null);
+  const [closingId, setClosingId] = React.useState<string | null>(null);
+  if (openId === null && closingId !== null) setClosingId(null);
+  const viewKey = [url.whose, url.ai, url.in, url.stage].join();
+  const [lastView, setLastView] = React.useState(viewKey);
+  if (viewKey !== lastView) {
+    setLastView(viewKey);
+    setHeld(null);
+    setKept(null);
+    setNews(NO_NEWS);
+  }
+  const shown = React.useMemo(
+    () =>
+      held === null
+        ? { sections: groupRows(latest ?? []), hasNewOrder: false, newNeeds: 0 }
+        : holdRowOrder(held, latest ?? [], data.isComplete),
+    [held, latest, data.isComplete],
+  );
+  const rows = shown.sections.flatMap((section) => section.rows);
+  const firstRow = rows[0] ?? null;
+  const activeId = openId ?? kept?.id ?? firstRow?.id ?? null;
+  const live = latest?.find((row) => row.id === activeId);
+  if (live !== undefined && live !== kept) setKept(live);
+  const listed = rows.find((row) => row.id === activeId);
+  const active = listed ?? (kept?.id === activeId ? kept : undefined);
+  const hasLeftTheList =
+    openId === null && kept !== null && listed === undefined && data.isComplete;
+  const isPaneShown = openId !== null || hasRoomForPane;
+  const paneId = isPaneShown ? activeId : null;
+
   if (openId !== null && held === null && latest !== undefined)
     setHeld(groupRows(latest));
   if (openId === null && held !== null) setHeld(null);
-  const [lastOpened, setLastOpened] = React.useState<HomeRow | null>(null);
-  const openRow = latest?.find((row) => row.id === openId);
-  if (openRow !== undefined && openRow !== lastOpened) setLastOpened(openRow);
-  const heldRows = held?.flatMap((section) => section.rows) ?? [];
   if (
     held !== null &&
     openId !== null &&
     latest !== undefined &&
-    !heldRows.some((row) => row.id === openId) &&
-    lastOpened?.id !== openId &&
-    latest.length !== heldRows.length
+    active === undefined &&
+    latest.length !== rows.length
   )
     setHeld(groupRows(latest));
-  const shown =
-    held === null
-      ? {
-          sections: groupRows(latest ?? []),
-          hasNewOrder: false,
-          newNeeds: 0,
-        }
-      : holdRowOrder(held, latest ?? [], data.isComplete);
-  const rows = shown.sections.flatMap((section) => section.rows);
-
-  const [pinnedId, setPinnedId] = React.useState<string | null>(null);
-  const isPinnedShown = rows.some((row) => row.id === pinnedId);
-  const firstId = rows[0]?.id ?? null;
-  if (!isPinnedShown && pinnedId !== firstId) {
-    setPinnedId(firstId);
-    if (pinnedId !== null && openId === null && hasRoomForPane)
-      setNews({
-        text: "The row that you saw left the list. You see a different one now.",
-        isDone: false,
-      });
-  }
-  const activeId = openId ?? (isPinnedShown ? pinnedId : firstId);
-  const listed = rows.find((row) => row.id === activeId);
-  const active =
-    listed ??
-    (lastOpened !== null && lastOpened.id === openId ? lastOpened : undefined);
-  const isPaneShown = openId !== null || hasRoomForPane;
 
   const isSearching =
     openId !== null &&
@@ -213,21 +219,18 @@ export function HomeClient({
       isOnPage.current = false;
     };
   }, []);
-  const current = React.useRef({ sections: shown.sections, activeId, openId });
+  const current = React.useRef({ sections: shown.sections, paneId, openId });
   React.useLayoutEffect(() => {
-    current.current = { sections: shown.sections, activeId, openId };
+    current.current = { sections: shown.sections, paneId, openId };
   });
 
   function changeFilters(next: Parameters<typeof setUrl>[0]) {
-    setHeld(null);
-    setPinnedId(null);
-    setNews(NO_NEWS);
     keepsFocus.current = openId !== null;
     hasOwnHistoryEntry.current = false;
     void setUrl({ ...next, report: null });
   }
   function open(row: HomeRow) {
-    setPinnedId(row.id);
+    setKept(row);
     setNews(NO_NEWS);
     const next = { ...url, report: row.id };
     if (openId !== null || hasOwnHistoryEntry.current) {
@@ -244,6 +247,7 @@ export function HomeClient({
     queueMicrotask(() => void setUrl(next));
   }
   function goToList() {
+    setClosingId(current.current.openId);
     if (hasOwnHistoryEntry.current) {
       hasOwnHistoryEntry.current = false;
       isGoingBack.current = true;
@@ -251,9 +255,7 @@ export function HomeClient({
     } else if (!isGoingBack.current) void setUrl({ report: null });
   }
   function close() {
-    if (openId === null) return;
-    setPinnedId(openId);
-    goToList();
+    if (openId !== null) goToList();
   }
   useShortcut("escape", close, { when: () => openId !== null });
   async function showAfterDecision(decidedId: string, text: string) {
@@ -270,20 +272,22 @@ export function HomeClient({
             rows: section.rows.filter((row) => row.id !== decidedId),
           })),
     );
-    if (now.activeId !== decidedId) return;
-    const nextId = findNextNeed(sections, decidedId);
-    setPinnedId(nextId);
-    setLastOpened(null);
+    if (now.paneId !== decidedId) {
+      setKept((row) => (row?.id === decidedId ? null : row));
+      return;
+    }
+    const next = findNextNeed(sections, decidedId);
+    setKept(next);
     shouldReadNext.current = true;
     if (now.openId === null) return;
-    if (nextId === null) goToList();
+    if (next === null) goToList();
     else {
       keepsFocus.current = true;
-      void setUrl({ report: nextId });
+      void setUrl({ report: next.id });
     }
   }
   function showNoDecision(itemId: string, text: string) {
-    if (current.current.activeId !== itemId) setNews({ text, isDone: false });
+    if (current.current.paneId !== itemId) setNews({ text, isDone: false });
   }
   React.useEffect(() => {
     if (!shouldReadNext.current) return;
@@ -302,15 +306,18 @@ export function HomeClient({
       ? 0
       : Object.values(firstPage.counts).reduce((sum, count) => sum + count, 0);
   const canAddAi = view.viewer.role !== "contact";
+  const isWholeView = filters.whose === "mine" && !hasFilter;
   const summary =
     firstPage === undefined
       ? "What needs you, and what each AI does"
-      : hasFilter
-        ? [
-            allNeeds === null ? "" : `${describeNeeds(allNeeds)}. `,
-            `These filters show ${firstPage.counts.needs_you}.`,
-          ].join("")
-        : describeNeeds(firstPage.counts.needs_you);
+      : isWholeView
+        ? describeNeeds(firstPage.counts.needs_you)
+        : [
+            ...(allNeeds === null ? [] : [describeNeeds(allNeeds)]),
+            `This list has ${total} ${total === 1 ? "row" : "rows"}`,
+          ]
+            .map((sentence) => `${sentence}.`)
+            .join(" ");
   const failure = data.error ? (
     <Alert tone="danger">
       <span>{data.error}</span>{" "}
@@ -361,8 +368,12 @@ export function HomeClient({
                 changeFilters({ whose, ai: null, in: null, stage: null });
             }}
           >
-            <SegmentedControlItem value="mine">For you</SegmentedControlItem>
-            <SegmentedControlItem value="all">All AI</SegmentedControlItem>
+            <SegmentedControlItem value="mine" className="max-sm:min-h-10">
+              For you
+            </SegmentedControlItem>
+            <SegmentedControlItem value="all" className="max-sm:min-h-10">
+              All AI
+            </SegmentedControlItem>
           </SegmentedControl>
           <div className="grid w-full grid-cols-2 gap-3 sm:w-auto sm:min-w-[32rem] sm:grid-cols-3">
             <div className="col-span-2 min-w-0 sm:col-span-1">
@@ -436,13 +447,36 @@ export function HomeClient({
         </p>
       </div>
 
-      <p
-        aria-live="polite"
-        data-testid="home-decided"
-        className={`min-h-5 text-sm font-medium [overflow-wrap:anywhere] ${news.isDone ? "text-success" : "text-ink"}`}
+      <div
+        className={
+          news.text === "" && !hasLeftTheList
+            ? "min-h-5"
+            : "sticky top-12 z-10 -mx-2 flex min-h-5 flex-wrap items-center gap-3 rounded-lg bg-canvas px-2"
+        }
       >
-        {news.text}
-      </p>
+        <p
+          aria-live="polite"
+          data-testid="home-decided"
+          className={`text-sm font-medium [overflow-wrap:anywhere] ${news.isDone && !hasLeftTheList ? "text-success" : "text-ink"}`}
+        >
+          {hasLeftTheList && isPaneShown && news.text === ""
+            ? "The row that you see left the list."
+            : news.text}
+        </p>
+        {hasLeftTheList && isPaneShown && firstRow !== null ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setNews(NO_NEWS);
+              setKept(firstRow);
+              shouldReadNext.current = true;
+            }}
+          >
+            Show the next one
+          </Button>
+        ) : null}
+      </div>
       {firstPage === undefined ? (
         (failure ?? <ReportSkeleton />)
       ) : (
@@ -462,7 +496,7 @@ export function HomeClient({
                 <p className="text-sm text-ink-secondary">
                   {hasFilter
                     ? "No task matches these filters."
-                    : "No reports yet. A task shows here when an AI starts a Thread with a tag, such as [START]."}
+                    : "Nothing needs you now. Approvals, Requests, Handoffs and questions that wait for you show here. A task of an AI shows here when the AI starts a Thread with a tag, such as [START]."}
                 </p>
                 {hasFilter ? null : (
                   <div className="flex flex-wrap gap-2">
@@ -488,7 +522,9 @@ export function HomeClient({
                 counts={firstPage.counts}
                 hasFilter={hasFilter}
                 view={view}
-                observedAtMs={observedAtMs}
+                nowMs={nowMs ?? observedAtMs}
+                unknownResults={unknownResults}
+                isTyping={isTyping}
                 activeId={activeId}
                 onOpen={open}
               />
@@ -515,7 +551,7 @@ export function HomeClient({
             ) : null}
           </div>
           {active === undefined ? (
-            openId === null ? null : isSearching ? (
+            openId === null || openId === closingId ? null : isSearching ? (
               <p className="text-sm text-ink-secondary">Looking for the row</p>
             ) : (
               <div className="space-y-3 rounded-xl border border-edge bg-surface p-5">
@@ -554,14 +590,18 @@ export function HomeClient({
               </div>
             )
           ) : isPaneShown ? (
-            <div className="lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
+            <div
+              key={active.id}
+              className="lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
+            >
               {active.kind === "item" ? (
                 <WaitingDetail
-                  key={active.id}
                   item={active.item}
                   isGone={
                     listed === undefined ? data.isComplete : active.isGone
                   }
+                  isReadOnly={data.isReadOnly}
+                  isTyping={isTyping}
                   view={view}
                   nowMs={nowMs}
                   memory={memory}
@@ -576,7 +616,6 @@ export function HomeClient({
                 />
               ) : (
                 <ReportDetail
-                  key={active.id}
                   report={
                     listed === undefined
                       ? { ...active.report, need: null }

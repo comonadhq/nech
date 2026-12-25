@@ -26,3 +26,7 @@ export function startSentence(name: string): string {
     ? name.charAt(0).toUpperCase() + name.slice(1)
     : name;
 }
+
+export function nameWhoLeft(name: string): string {
+  return name === LEFT_NAME ? "The requester" : startSentence(name);
+}

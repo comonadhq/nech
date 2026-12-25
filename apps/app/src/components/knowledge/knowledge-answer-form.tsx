@@ -1,8 +1,6 @@
 "use client";
 
 import {
-  Alert,
-  AlertDescription,
   Button,
   Collapsible,
   CollapsiblePanel,
@@ -10,13 +8,17 @@ import {
 } from "@nech/ui";
 import { ChevronDown } from "lucide-react";
 import * as React from "react";
+import { mayDecide } from "../../lib/decision-guard";
 import type { ItemMemory } from "../../lib/item-memory";
 import {
   isAmbiguousSubmissionStatus,
   resolveSubmissionKey,
   type PendingSubmissionKey,
 } from "../../lib/m4-client-model";
+import { DecisionNotice } from "../decision-notice";
+import { useDecisionGuard } from "../use-decision-guard";
 import { useItemDraft } from "../use-item-draft";
+import { usePressCheck } from "../use-press-check";
 import { Choice, TextField } from "../workspace-chrome";
 import { submitKnowledgeAnswer } from "./knowledge-api";
 import {
@@ -33,21 +35,23 @@ export interface KnowledgeDraft extends KnowledgeAnswerFormInput {
   readonly pending: PendingSubmissionKey | null;
   readonly isSending: boolean;
   readonly isUnknown: boolean;
-  readonly error: string;
+  readonly refusal: string | null;
 }
 
 const EMPTY_DRAFT: KnowledgeDraft = {
   outcome: "answered",
   answer: "",
   note: "",
-  asOfAt: "",
+  asOfDate: "",
   sources: [],
   uncertaintiesText: "",
   pending: null,
   isSending: false,
   isUnknown: false,
-  error: "",
+  refusal: null,
 };
+
+const UNKNOWN_RESULT = "The result is unknown. Open it, and send again.";
 
 export function KnowledgeAnswerForm({
   workspaceSlug,
@@ -70,20 +74,35 @@ export function KnowledgeAnswerForm({
     EMPTY_DRAFT,
   );
   const change = (next: Partial<KnowledgeAnswerFormInput>) =>
-    write({ ...read(), ...next, error: "" });
+    write({ ...read(), ...next, refusal: null });
   const carriesContent = outcomeCarriesContent(draft.outcome);
   const isLocked = draft.isSending || draft.isUnknown;
+  const { guard, tellGuard } = useDecisionGuard(knowledgeRequestId);
+  const isReady = mayDecide(guard, knowledgeRequestId);
+  const wasSending = React.useRef(draft.isSending);
+  React.useLayoutEffect(() => {
+    if (wasSending.current && !draft.isSending) tellGuard("answered");
+    wasSending.current = draft.isSending;
+  }, [draft.isSending, tellGuard]);
+  const press = usePressCheck(true);
+  const readinessId = React.useId();
 
   async function send() {
     const now = read();
-    if (now.isSending) return;
+    if (now.isSending || !isReady) return;
     const payload = buildKnowledgeAnswerPayload(now);
     const pending = resolveSubmissionKey(
       now.pending,
       JSON.stringify(payload),
       () => crypto.randomUUID(),
     );
-    write({ ...now, pending, isSending: true, isUnknown: false, error: "" });
+    write({
+      ...now,
+      pending,
+      isSending: true,
+      isUnknown: false,
+      refusal: null,
+    });
     const result = await submitKnowledgeAnswer({
       workspaceSlug,
       knowledgeRequestId,
@@ -96,17 +115,14 @@ export function KnowledgeAnswerForm({
       return;
     }
     const isUnknown = isAmbiguousSubmissionStatus(result.status);
-    const error = isUnknown
-      ? "The result is unknown. Send again to finish. The server counts your answer only once."
-      : result.message;
     write({
       ...read(),
       pending: isUnknown ? pending : null,
       isSending: false,
       isUnknown,
-      error,
+      refusal: isUnknown ? null : result.message,
     });
-    onNotSaved?.(error);
+    onNotSaved?.(isUnknown ? UNKNOWN_RESULT : result.message);
   }
 
   const details = (
@@ -117,9 +133,10 @@ export function KnowledgeAnswerForm({
         onChange={(note) => change({ note })}
       />
       <TextField
-        label="As of (UTC ISO timestamp)"
-        value={draft.asOfAt}
-        onChange={(asOfAt) => change({ asOfAt })}
+        label="True on this date"
+        isDate
+        value={draft.asOfDate}
+        onChange={(asOfDate) => change({ asOfDate })}
       />
       <TextField
         label="Uncertainties (one per line)"
@@ -149,7 +166,7 @@ export function KnowledgeAnswerForm({
             if (!isKnowledgeAnswerOutcome(outcome)) return;
             write(
               outcomeCarriesContent(outcome)
-                ? { ...read(), outcome, error: "" }
+                ? { ...read(), outcome, refusal: null }
                 : { ...EMPTY_DRAFT, outcome },
             );
           }}
@@ -176,32 +193,43 @@ export function KnowledgeAnswerForm({
           </>
         ) : null}
       </fieldset>
-      {draft.isUnknown ? null : (
+      <div ref={press.placeRef} className="space-y-3">
         <Button
           size="lg"
+          aria-describedby={readinessId}
           disabled={
-            draft.isSending || (carriesContent && draft.answer.trim() === "")
+            isLocked ||
+            !isReady ||
+            (carriesContent && draft.answer.trim() === "")
           }
-          onClick={() => void send()}
+          onClick={(event) => {
+            if (press.isMeant(event)) void send();
+          }}
         >
           Send answer
         </Button>
-      )}
-      {draft.error === "" ? null : (
-        <Alert tone={draft.isUnknown ? "warning" : "danger"}>
-          <AlertDescription>{draft.error}</AlertDescription>
-          {draft.isUnknown ? (
-            <Button
-              className="mt-2"
-              size="lg"
-              data-decision="send-again"
-              onClick={() => void send()}
-            >
-              Send again
-            </Button>
-          ) : null}
-        </Alert>
-      )}
+        <p
+          ref={press.readinessRef}
+          id={readinessId}
+          tabIndex={-1}
+          aria-live="polite"
+          className="text-xs text-ink-secondary"
+        >
+          {draft.isSending
+            ? "Your answer is on its way."
+            : draft.isUnknown
+              ? "Send again first."
+              : press.hint}
+        </p>
+        <DecisionNotice
+          isUnknown={draft.isUnknown}
+          refusal={draft.refusal}
+          canSend={!draft.isSending && isReady}
+          onSendAgain={(event) => {
+            if (press.isMeant(event)) void send();
+          }}
+        />
+      </div>
     </div>
   );
 }

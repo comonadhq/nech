@@ -1,6 +1,6 @@
 import {
-  findWaitingSide,
   isWaitingFor,
+  resolveWaitingSide,
   turnOfRequest,
   WAITING_STATUSES,
   type GetHandoffResponseDto,
@@ -13,6 +13,13 @@ import { listItemActions, type ItemAction } from "./item-actions";
 
 const DEADLINE_MARGIN_MS = 5 * 60_000;
 
+export function isDeadlineOver(
+  { deadlineMs }: ItemContent,
+  nowMs: number,
+): boolean {
+  return deadlineMs !== null && deadlineMs - nowMs < DEADLINE_MARGIN_MS;
+}
+
 export type ItemSection = { readonly label: string } & (
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "data"; readonly data: readonly ApprovalParameter[] }
@@ -23,7 +30,7 @@ export interface ItemContent {
   readonly sections: readonly ItemSection[];
   readonly actions: readonly ItemAction[];
   readonly leaseToken: number | null;
-  readonly isDeadlineOver: boolean;
+  readonly deadlineMs: number | null;
 }
 
 function writeText(
@@ -54,18 +61,20 @@ function writeList(
 function findActions(
   facts: Omit<
     WaitingFacts,
-    "isArchived" | "isPeerGone" | "isDirectChat" | "kind"
+    "isArchived" | "goneSide" | "isDirectChat" | "kind"
   > & { readonly kind: "request" | "handoff" },
   { conversation, isPeerGone }: WaitingItemDto,
   viewerParticipantId: string,
 ): readonly ItemAction[] {
+  const otherSide =
+    facts.askerParticipantId === viewerParticipantId ? "asked" : "asker";
   const whole: WaitingFacts = {
     ...facts,
     isArchived: conversation.archived,
-    isPeerGone,
+    goneSide: isPeerGone ? otherSide : null,
     isDirectChat: conversation.kind === "dm",
   };
-  const side = findWaitingSide(whole);
+  const side = resolveWaitingSide(whole);
   const status = WAITING_STATUSES.find((known) => known === facts.status);
   const isWaiting = isWaitingFor(whole, {
     participantId: viewerParticipantId,
@@ -92,8 +101,7 @@ export function describeRequestContent(
   return {
     version: `${request.status}.${request.awaiting}.${request.transitionCount}`,
     leaseToken: request.lease?.token ?? null,
-    isDeadlineOver:
-      Date.parse(request.expiresAt) - Date.now() < DEADLINE_MARGIN_MS,
+    deadlineMs: Date.parse(request.expiresAt),
     actions: findActions(
       {
         kind: "request",
@@ -102,6 +110,7 @@ export function describeRequestContent(
         askerParticipantId: request.requesterParticipantId,
         askedParticipantId: request.assigneeParticipantId,
         closesAtMs: request.overdue ? 0 : null,
+        isClaimed: request.claimable,
       },
       item,
       viewerParticipantId,
@@ -137,7 +146,7 @@ export function describeHandoffContent(
   return {
     version: `${handoff.status}.${handoff.updatedAt}`,
     leaseToken: null,
-    isDeadlineOver: false,
+    deadlineMs: null,
     actions: findActions(
       {
         kind: "handoff",
@@ -146,6 +155,7 @@ export function describeHandoffContent(
         askerParticipantId: handoff.senderParticipantId,
         askedParticipantId: handoff.recipientParticipantId,
         closesAtMs: null,
+        isClaimed: false,
       },
       item,
       viewerParticipantId,

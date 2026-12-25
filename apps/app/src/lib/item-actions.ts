@@ -7,18 +7,26 @@ export interface ItemAction {
   readonly label: string;
   readonly done: string;
   readonly textField: string | null;
+  readonly maxText: number;
   readonly needsText: boolean;
   readonly peer: "any" | "present" | "gone";
   readonly needsLease: boolean;
   readonly renewsDeadline: boolean;
+  readonly worksReadOnly: boolean;
 }
+
+const MAX_REQUEST_TEXT = 2_000;
+const MAX_RESULT_TEXT = 12_000;
+const MAX_HANDOFF_TEXT = 4_000;
 
 const PLAIN = {
   textField: "note",
+  maxText: MAX_REQUEST_TEXT,
   needsText: false,
   peer: "any",
   needsLease: false,
   renewsDeadline: false,
+  worksReadOnly: false,
 } as const;
 
 const DECLINE = {
@@ -26,6 +34,7 @@ const DECLINE = {
   action: "decline",
   label: "Decline",
   done: "Declined",
+  worksReadOnly: true,
 } as const;
 
 const ACCEPT_RESULT = {
@@ -82,6 +91,7 @@ const REQUEST_ACTIONS = {
         done: "Cancelled",
         textField: "reason",
         peer: "gone",
+        worksReadOnly: true,
       },
     ],
     asked: [
@@ -91,6 +101,7 @@ const REQUEST_ACTIONS = {
         label: "Send the new result",
         done: "Result sent",
         textField: "text",
+        maxText: MAX_RESULT_TEXT,
         needsText: true,
         peer: "present",
         needsLease: true,
@@ -103,42 +114,57 @@ const REQUEST_ACTIONS = {
         textField: "reason",
         needsText: true,
         needsLease: true,
+        worksReadOnly: true,
       },
     ],
   },
 } as const;
 
+const PLAIN_HANDOFF = { ...PLAIN, maxText: MAX_HANDOFF_TEXT } as const;
+const DECLINE_HANDOFF = { ...DECLINE, maxText: MAX_HANDOFF_TEXT } as const;
+
 const HANDOFF_ACTIONS = {
   open: {
     asked: [
       {
-        ...PLAIN,
+        ...PLAIN_HANDOFF,
         action: "accept",
         label: "Accept the Handoff",
         done: "Accepted",
       },
       {
-        ...PLAIN,
+        ...PLAIN_HANDOFF,
         action: "ask_clarification",
         label: "Ask a question",
         done: "Question sent",
         needsText: true,
+        peer: "present",
       },
-      DECLINE,
+      DECLINE_HANDOFF,
     ],
   },
   needs_clarification: {
     asker: [
       {
-        ...PLAIN,
+        ...PLAIN_HANDOFF,
         action: "provide_clarification",
         label: "Send the answer",
         done: "Answer sent",
         needsText: true,
+        peer: "present",
+      },
+      {
+        ...PLAIN_HANDOFF,
+        action: "cancel",
+        label: "Cancel the Handoff",
+        done: "Cancelled",
+        peer: "gone",
+        worksReadOnly: true,
       },
     ],
+    asked: [{ ...DECLINE_HANDOFF, peer: "gone" }],
   },
-  returned: { asker: [ACCEPT_RESULT] },
+  returned: { asker: [{ ...ACCEPT_RESULT, maxText: MAX_HANDOFF_TEXT }] },
 } as const;
 
 type ActionsByState = Readonly<
@@ -173,6 +199,7 @@ export function listItemActions({
 
 export function nameTextField(actions: readonly ItemAction[]): string {
   if (actions.every(({ needsText }) => needsText)) return "Your answer";
+  if (actions.every(({ worksReadOnly }) => worksReadOnly)) return "Reason";
   if (actions.some(({ textField }) => textField === null))
     return "Reason, if you decline";
   return actions.some(({ needsText }) => needsText)
@@ -181,10 +208,13 @@ export function nameTextField(actions: readonly ItemAction[]): string {
 }
 
 export function findTextProblem(
-  { label, textField, needsText }: ItemAction,
+  { label, textField, maxText, needsText }: ItemAction,
   text: string,
 ): string | null {
-  const hasText = text.trim() !== "";
+  const length = Array.from(text.trim()).length;
+  const hasText = length > 0;
+  if (textField !== null && length > maxText)
+    return `Your text has ${length.toLocaleString("en-GB")} characters. The limit is ${maxText.toLocaleString("en-GB")}.`;
   if (needsText && !hasText)
     return `Write your text first, then select "${label}".`;
   return textField === null && hasText
@@ -220,7 +250,7 @@ export function describeRefusal(status: number | null): string {
     case 404:
       return "You cannot act on this now.";
     case 409:
-      return "Somebody changed this first. You see its new state now.";
+      return "The server refused this, because the item changed or somebody left. You see its newest state.";
     default:
       return "The server refused this action.";
   }

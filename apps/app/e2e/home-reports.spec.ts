@@ -408,7 +408,7 @@ test("[control:b02-home-empty] a Workspace without reports says what makes a tas
   await board.alice.login(page);
   await openHome(page, board);
   await expect(page.getByTestId("reports-empty")).toContainText(
-    "No reports yet",
+    "Nothing needs you now",
   );
   await page.getByRole("button", { name: "Add your AI" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();

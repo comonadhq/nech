@@ -1,6 +1,5 @@
 "use client";
 
-import type { ListAgentReportsResponseDto } from "@nech/contracts";
 import {
   infiniteQueryOptions,
   useInfiniteQuery,
@@ -12,14 +11,15 @@ import * as React from "react";
 import {
   buildReportsQuery,
   dropDecidedItem,
+  findClockOffsetMs,
   mergeHomePages,
+  type HomePage,
   type ReportFilters,
 } from "../../lib/agent-reports-model";
 import type { KnownItem } from "../../lib/approval-talk";
 import { parseListAgentReportsResponse } from "../../lib/m5-client-model";
-import { readApiError, readJsonSafe } from "../../lib/shared";
-import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import { useOptionalWorkspaceId } from "../providers";
+import { AccessLostError, readWorkspace } from "./read-workspace";
 
 const REFRESH_INTERVAL_MS = 5 * 60_000;
 const FRESH_MS = 30_000;
@@ -36,22 +36,15 @@ async function fetchReportsPage(
   filters: ReportFilters,
   cursor: string,
   signal: AbortSignal,
-): Promise<ListAgentReportsResponseDto> {
-  const response = await fetchWorkspaceApi(
-    `/api/workspaces/${encodeURIComponent(workspaceSlug)}/reports?${buildReportsQuery(filters, cursor)}`,
-    { cache: "no-store", headers: { accept: "application/json" }, signal },
-  );
-  if (response.status === 401) {
-    window.location.assign("/login");
-    throw new Error("Session expired.");
-  }
-  const raw = await readJsonSafe(response);
-  if (!response.ok) {
-    throw new Error(readApiError(raw, "Unable to load the reports."));
-  }
-  const page = parseListAgentReportsResponse(raw);
-  if (page === undefined) throw new Error("Invalid reports response.");
-  return page;
+): Promise<HomePage> {
+  const page = await readWorkspace({
+    workspaceSlug,
+    path: `reports?${buildReportsQuery(filters, cursor)}`,
+    parse: parseListAgentReportsResponse,
+    failure: "Unable to load the reports.",
+    signal,
+  });
+  return { ...page, receivedAtMs: Date.now() };
 }
 
 function subscribeToVisibility(listener: () => void): () => void {
@@ -102,30 +95,48 @@ export function refreshReports(
   });
 }
 
-export function findKnownItem(
+export function readablePages({
+  data,
+  error,
+}: {
+  readonly data: InfiniteData<HomePage> | undefined;
+  readonly error: Error | null;
+}): readonly HomePage[] | undefined {
+  return error instanceof AccessLostError ? undefined : data?.pages;
+}
+
+export function useKnownItems(
   queryClient: QueryClient,
   workspaceScope: string,
-  itemId: string,
-): KnownItem {
-  const pages = queryClient
-    .getQueriesData<InfiniteData<ListAgentReportsResponseDto>>({
-      queryKey: ["agent-reports", workspaceScope],
-    })
-    .map(([, data]) => data?.pages ?? []);
-  return {
-    item: pages
-      .flat()
+): (itemId: string) => KnownItem {
+  const cache = queryClient.getQueryCache();
+  const findLists = () =>
+    cache.findAll({ queryKey: ["agent-reports", workspaceScope] });
+  React.useSyncExternalStore(
+    React.useCallback((listener) => cache.subscribe(listener), [cache]),
+    () =>
+      findLists()
+        .map(({ state }) => state.dataUpdatedAt)
+        .join(),
+    () => "",
+  );
+  return (itemId) => ({
+    item: queryClient
+      .getQueriesData<InfiniteData<HomePage>>({
+        queryKey: ["agent-reports", workspaceScope],
+      })
+      .flatMap(([, data]) => data?.pages ?? [])
       .flatMap(({ waiting }) => waiting ?? [])
       .find((item) => item.itemId === itemId),
     isListComplete:
       queryClient
-        .getQueryData<InfiniteData<ListAgentReportsResponseDto>>([
+        .getQueryData<InfiniteData<HomePage>>([
           "agent-reports",
           workspaceScope,
           FOR_YOU,
         ])
         ?.pages.at(-1)?.nextCursor === null,
-  };
+  });
 }
 
 export async function forgetDecidedItem(
@@ -135,12 +146,10 @@ export async function forgetDecidedItem(
 ): Promise<void> {
   const queryKey = ["agent-reports", workspaceScope];
   await queryClient.cancelQueries({ queryKey });
-  queryClient.setQueriesData<InfiniteData<ListAgentReportsResponseDto>>(
-    { queryKey },
-    (data) =>
-      data === undefined
-        ? undefined
-        : { ...data, pages: [...dropDecidedItem(data.pages, itemId)] },
+  queryClient.setQueriesData<InfiniteData<HomePage>>({ queryKey }, (data) =>
+    data === undefined
+      ? undefined
+      : { ...data, pages: [...dropDecidedItem(data.pages, itemId)] },
   );
   void refreshReports(queryClient, workspaceScope);
 }
@@ -149,13 +158,15 @@ export function useAgentReports(workspaceSlug: string, filters: ReportFilters) {
   const queryClient = useQueryClient();
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const query = useReportsQuery(workspaceSlug, filters);
-  const pages = query.data?.pages;
+  const pages = readablePages(query);
   const rows = React.useMemo(
     () => (pages === undefined ? undefined : mergeHomePages(pages)),
     [pages],
   );
   return {
     firstPage: pages?.[0],
+    clockOffsetMs: pages === undefined ? 0 : findClockOffsetMs(pages),
+    isReadOnly: pages?.[0]?.isReadOnly === true,
     isComplete: pages?.at(-1)?.nextCursor === null,
     pageCount: pages?.length ?? 0,
     rows,

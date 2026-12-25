@@ -76,20 +76,19 @@ function viewRow(row: HomeRow, nowMs: number): RowView {
 function ReportRow({
   row,
   view,
-  observedAtMs,
+  nowMs,
+  hasUnknownResult,
   isSelected,
   onOpen,
 }: {
   readonly row: HomeRow;
   readonly view: WorkspaceShellView;
-  readonly observedAtMs: number;
+  readonly nowMs: number;
+  readonly hasUnknownResult: boolean;
   readonly isSelected: boolean;
   readonly onOpen: () => void;
 }): React.JSX.Element {
-  const { title, badge, party, conversation, next } = viewRow(
-    row,
-    observedAtMs,
-  );
+  const { title, badge, party, conversation, next } = viewRow(row, nowMs);
   const wasDone = row.group === "needs_you" && !needsViewer(row);
   return (
     <li>
@@ -120,7 +119,7 @@ function ReportRow({
               title={`${formatUtcDateTime(row.newestAt)} UTC`}
               className="shrink-0 pt-0.5 text-xs text-ink-secondary"
             >
-              {formatLastContact(row.newestAt, observedAtMs)}
+              {formatLastContact(row.newestAt, nowMs)}
             </time>
           </span>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-secondary">
@@ -136,7 +135,11 @@ function ReportRow({
               {formatReportConversation(conversation, view)}
             </span>
           </span>
-          {wasDone ? (
+          {hasUnknownResult ? (
+            <span className="block text-xs font-medium text-warning">
+              The result is unknown. Open it, and send again.
+            </span>
+          ) : wasDone ? (
             <span className="block text-xs text-ink-secondary">
               No longer needs you
             </span>
@@ -159,7 +162,9 @@ export function ReportList({
   counts,
   hasFilter,
   view,
-  observedAtMs,
+  nowMs,
+  unknownResults,
+  isTyping,
   activeId,
   onOpen,
 }: {
@@ -167,7 +172,9 @@ export function ReportList({
   readonly counts: ListAgentReportsResponseDto["counts"];
   readonly hasFilter: boolean;
   readonly view: WorkspaceShellView;
-  readonly observedAtMs: number;
+  readonly nowMs: number;
+  readonly unknownResults: ReadonlySet<string>;
+  readonly isTyping: () => boolean;
   readonly activeId: string | null;
   readonly onOpen: (row: HomeRow) => void;
 }): React.JSX.Element {
@@ -187,8 +194,9 @@ export function ReportList({
         : Math.min(rows.length - 1, Math.max(0, current + step));
     rows[target]?.focus();
   }
-  useShortcut("j", () => moveFocus(1), { repeat: true });
-  useShortcut("k", () => moveFocus(-1), { repeat: true });
+  const options = { repeat: true, when: () => !isTyping() };
+  useShortcut("j", () => moveFocus(1), options);
+  useShortcut("k", () => moveFocus(-1), options);
 
   return (
     <div ref={listRef} className="space-y-4">
@@ -226,7 +234,8 @@ export function ReportList({
                     key={row.id}
                     row={row}
                     view={view}
-                    observedAtMs={observedAtMs}
+                    nowMs={nowMs}
+                    hasUnknownResult={unknownResults.has(row.id)}
                     isSelected={row.id === activeId}
                     onOpen={() => onOpen(row)}
                   />

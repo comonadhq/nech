@@ -3,7 +3,6 @@ import {
   parseRichMessageBlocks,
   WORKFLOW_STATUS_TAGS,
   type AgentReportDto,
-  type ListAgentReportsResponseDto,
   type WaitingItemDto,
 } from "@nech/contracts";
 import {
@@ -11,6 +10,7 @@ import {
   findLatestReport,
   foldReportTrace,
   dropDecidedItem,
+  findClockOffsetMs,
   findNextExpiryMs,
   findNextNeed,
   groupRows,
@@ -21,6 +21,7 @@ import {
   toItemRow,
   toTaskRow,
   waitingItemHref,
+  type HomePage,
   type HomeRow,
   type ReportMessage,
 } from "../src/lib/agent-reports-model";
@@ -135,6 +136,7 @@ function item(n: number, over: Partial<WaitingItemDto> = {}): WaitingItemDto {
     isPeerGone: false,
     question: null,
     answer: null,
+    isAnswerCut: false,
     ...over,
   };
 }
@@ -143,7 +145,8 @@ function page(input: {
   readonly reports?: readonly AgentReportDto[];
   readonly waiting?: readonly WaitingItemDto[];
   readonly needsYou?: number;
-}): ListAgentReportsResponseDto {
+  readonly receivedAt?: string;
+}): HomePage {
   return {
     observedAt: "2026-12-24T12:00:00.000Z",
     reports: input.reports ?? [],
@@ -158,6 +161,7 @@ function page(input: {
     conversations: [],
     hasOlderReports: false,
     nextCursor: null,
+    receivedAtMs: Date.parse(input.receivedAt ?? "2026-12-24T12:00:00.000Z"),
   };
 }
 
@@ -235,18 +239,30 @@ describe("agent reports on Home", () => {
     ]);
   });
 
-  test("[control:b05-next-expiry] the list asks again when the first item expires", () => {
+  test("[control:b05-next-expiry] the list asks again when the first item expires, also with a wrong clock on the computer", () => {
     const closing = (n: number, closesAt: string | null) =>
       item(n, { closesAt });
+    const at = (iso: string) => Date.parse(iso);
     expect(
       findNextExpiryMs([page({ waiting: [closing(1, null)] })]),
     ).toBeNull();
-    expect(
-      findNextExpiryMs([
-        page({ waiting: [closing(1, "2026-12-24T13:00:00.000Z")] }),
-        page({ waiting: [closing(2, "2026-12-24T12:00:30.000Z")] }),
-      ]),
-    ).toBe(30_000);
+    const pages = (receivedAt: string) => [
+      page({
+        waiting: [closing(1, "2026-12-24T13:00:00.000Z")],
+        receivedAt,
+      }),
+      page({
+        waiting: [closing(2, "2026-12-24T12:00:30.000Z")],
+        receivedAt: "2026-12-24T12:00:20.000Z",
+      }),
+    ];
+    expect(findNextExpiryMs(pages("2026-12-24T12:00:00.000Z"))).toBe(
+      at("2026-12-24T12:00:30.000Z"),
+    );
+    expect(findNextExpiryMs(pages("2026-12-24T12:10:00.000Z"))).toBe(
+      at("2026-12-24T12:10:30.000Z"),
+    );
+    expect(findClockOffsetMs(pages("2026-12-24T12:10:00.000Z"))).toBe(-600_000);
   });
 
   test("[control:b02-hold-same-group] a new order inside one group is offered", () => {
@@ -292,8 +308,8 @@ describe("agent reports on Home", () => {
     ]);
     const latest = [toItemRow(item(1)), toItemRow(item(2)), task(4, "quiet")];
     const { sections } = holdRowOrder(held, latest, true);
-    expect(findNextNeed(sections, uuid(1))).toBe(uuid(2));
-    expect(findNextNeed(sections, uuid(2))).toBe(uuid(1));
+    expect(findNextNeed(sections, uuid(1))?.id).toBe(uuid(2));
+    expect(findNextNeed(sections, uuid(2))?.id).toBe(uuid(1));
     expect(findNextNeed(groupRows([toItemRow(item(1))]), uuid(1))).toBeNull();
   });
 

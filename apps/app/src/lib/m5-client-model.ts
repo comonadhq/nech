@@ -223,6 +223,7 @@ const waitingItem = exact<Dto.WaitingItemDto>({
   isPeerGone: bool,
   question: nullable(string),
   answer: nullable(string),
+  isAnswerCut: bool,
 });
 export const parseListAgentReportsInput = queryParser(
   exact<Dto.ListAgentReportsInputDto>({
@@ -260,6 +261,7 @@ export const parseListAgentReportsResponse = parser(
       }),
     ),
     waiting: optional(array(waitingItem)),
+    isReadOnly: optional(bool),
     counts: exact<Dto.ListAgentReportsResponseDto["counts"]>({
       needs_you: nonNegative,
       in_progress: nonNegative,
