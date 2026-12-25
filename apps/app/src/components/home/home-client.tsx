@@ -163,16 +163,24 @@ export function HomeClient({
     }
   }
   function tellNotDecided(itemId: string, notDecided: NotDecided) {
-    const item: NotDecidedItem = {
+    stores.tellNotDecided({
       ...notDecided,
       workspaceId,
       itemId,
       href: `/w/${view.workspace.slug}?report=${itemId}`,
-    };
-    if (!isOnPage.current) stores.tellNotDecided(item);
-    else if (current.current.openId !== itemId)
-      changeNews(() => ({ kind: "not_decided", item }));
+    });
   }
+  React.useEffect(
+    () =>
+      stores.tellOnHome({
+        workspaceId,
+        show: (item: NotDecidedItem) => {
+          if (current.current.openId !== item.itemId)
+            changeNews(() => ({ kind: "not_decided", item }));
+        },
+      }),
+    [stores, workspaceId, changeNews],
+  );
   const isNewsItemOver =
     news.kind === "not_decided" &&
     data.isComplete &&

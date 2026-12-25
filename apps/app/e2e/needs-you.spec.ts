@@ -494,6 +494,48 @@ test("[control:b05-e2e-refused-elsewhere] when the server refuses a decision aft
   ).toHaveCount(0);
 });
 
+test("[control:b22-e2e-news-on-home] news about a decision that is not done moves into the notice line of Home, and never lies on a button", async ({
+  page,
+  board,
+}) => {
+  await requestApproval(board, DEPLOY);
+  await requestApproval(board, INVOICE);
+  await board.alice.login(page);
+  await openHome(page, board);
+  const goTo = async (name: string) => {
+    const now = page.url();
+    await page.getByRole("link", { name }).first().click();
+    await page.waitForURL((url) => url.href !== now);
+  };
+  const releases: (() => void)[] = [];
+  await page.route("**/decide", async (route) => {
+    await new Promise<void>((resolve) => releases.push(resolve));
+    await route.abort();
+  });
+  const dismiss = page.getByRole("button", { name: "Dismiss" });
+  await row(page, DEPLOY.consequences).click();
+  await press(approve(page));
+  await expect(readiness(page)).toHaveText("Your decision is on its way.");
+  await goTo("People and AI");
+  releases.shift()?.();
+  await expect(dismiss).toBeVisible();
+  await goTo("Home");
+  await expect(homeNotice(page)).toHaveText(
+    "The result is unknown. Open it, and send again. (deploy.production)",
+  );
+  await expect(dismiss).toHaveCount(0);
+  await row(page, INVOICE.consequences).click();
+  await press(approve(page, INVOICE.action));
+  await expect(readiness(page)).toHaveText("Your decision is on its way.");
+  await goTo("People and AI");
+  await goTo("Home");
+  releases.shift()?.();
+  await expect(homeNotice(page)).toHaveText(
+    "The result is unknown. Open it, and send again. (send.invoice)",
+  );
+  await expect(dismiss).toHaveCount(0);
+});
+
 test("[control:b05-e2e-other-page] a decision on the page Approvals changes the number in the navigation at once", async ({
   page,
   board,

@@ -19,10 +19,16 @@ export interface DecisionStore {
   readonly replies: ItemMemory<string>;
 }
 
+interface OpenHome {
+  readonly workspaceId: string;
+  readonly show: (item: NotDecidedItem) => void;
+}
+
 interface DecisionStores {
   readonly find: (workspaceId: string, participantId: string) => DecisionStore;
   readonly clear: () => void;
   readonly tellNotDecided: (item: NotDecidedItem) => void;
+  readonly tellOnHome: (home: OpenHome) => () => void;
   readonly forgetNotDecided: (itemId: string) => void;
 }
 
@@ -48,6 +54,8 @@ export function DecisionStoresProvider({
   const [stores] = React.useState((): DecisionStores => {
     const byPerson = new Map<string, DecisionStore>();
     const toastId = (itemId: string) => `not-decided:${itemId}`;
+    const inToasts = new Map<string, NotDecidedItem>();
+    let openHome: OpenHome | null = null;
     return {
       find: (workspaceId, participantId) => {
         const key = `${workspaceId}:${participantId}`;
@@ -58,6 +66,11 @@ export function DecisionStoresProvider({
       clear: () => byPerson.clear(),
       tellNotDecided: (item) => {
         const { itemId, href } = item;
+        if (openHome?.workspaceId === item.workspaceId) {
+          openHome.show(item);
+          return;
+        }
+        inToasts.set(itemId, item);
         toast.error(describeNotDecided(item, false), {
           id: toastId(itemId),
           duration: Infinity,
@@ -65,7 +78,23 @@ export function DecisionStoresProvider({
             label: "Open",
             onAction: () => routerRef.current.push(href),
           },
+          onDismiss: () => {
+            inToasts.delete(itemId);
+          },
         });
+      },
+      tellOnHome: (home) => {
+        openHome = home;
+        const items = [...inToasts.values()].filter(
+          ({ workspaceId }) => workspaceId === home.workspaceId,
+        );
+        for (const item of items) {
+          toast.dismiss(toastId(item.itemId));
+          home.show(item);
+        }
+        return () => {
+          if (openHome === home) openHome = null;
+        };
       },
       forgetNotDecided: (itemId) => {
         toast.dismiss(toastId(itemId));
