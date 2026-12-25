@@ -1,0 +1,281 @@
+{
+  "version": 1,
+  "change": "message-read-one-call",
+  "base": "d578717d25e60e532f0d6cfa018189b377705afd",
+  "scope": [
+    {
+      "path": ".astack/archive/page-beside-layout.json",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": ".astack/message-read-one-call-links.json",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": ".astack/proof/message-read-one-call.json",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": ".astack/proof/page-beside-layout.json",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "docs/adr/0053-one-read-asks-one-time-which-conversations-a-caller-is-in.md",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "docs/adr/0056-one-call-answers-who-the-caller-is.md",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "docs/plans/message-read-one-call.md",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "formal/MessageReadOneCall.cfg",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "formal/MessageReadOneCall.tla",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "packages/db/tests/message-read-rule.test.ts",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270109000100_message_read_one_call.sql",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99w_message_read_one_call.sql",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "ONE-CALL-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "ONE-CALL-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/message-read-one-call.md",
+    "aggregate": {
+      "path": "packages/db/src/messaging.ts",
+      "symbol": "ConversationFeedRecord"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Message",
+      "Connection",
+      "External Contact",
+      "History Window",
+      "Approval"
+    ],
+    "invariants": [
+      {
+        "name": "Each Message of a read is one that one caller reads alone",
+        "modelRef": "EachMessageHasOneReader"
+      },
+      {
+        "name": "Each caller reads the same Messages as before",
+        "modelRef": "OneCallerReadsTheSame"
+      },
+      {
+        "name": "The number of questions about the caller does not grow with the Messages",
+        "modelRef": "QuestionsDoNotGrow"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/message-read-one-call-links.json",
+      "criteria": ["ONE-CALL-01", "ONE-SAME-01", "ONE-END-01", "ONE-COUNT-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0056-one-call-answers-who-the-caller-is.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0056-one-call-answers-who-the-caller-is.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0053-one-read-asks-one-time-which-conversations-a-caller-is-in.md",
+        "decision": "D1"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How the database finds the Conversations that a caller reads with no History Window.",
+    "callersKnow": [
+      "The function answers for the caller of this moment and for the scope that the rule names.",
+      "An External Contact gets an empty list, and the rule then does the complete check of each Message."
+    ],
+    "deletionTest": "Without the function, each read rule must repeat the three questions, and four rules must agree about them.",
+    "alternatives": [
+      {
+        "name": "The complete check for each Message",
+        "rejectedBecause": "The time of a read then grows with the Messages of all Conversations, as before ADR 0053."
+      },
+      {
+        "name": "One list with the History Window of a guest",
+        "rejectedBecause": "The window depends on each Thread and not on the Conversation."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/rls.ts",
+          "symbol": "withRlsTransaction"
+        },
+        "modelAction": "NameCaller"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "listChannelFeedInTx"
+        },
+        "modelAction": "AskOneCall"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/agent-reports.ts",
+          "symbol": "listAgentReportFactsInTx"
+        },
+        "modelAction": "ReadMessage"
+      }
+    ],
+    "omitted": [
+      "The check of an Approval does not change. The test compares it in the database.",
+      "The model has one person and one guest. The test has 24 kinds of caller and each pair of them.",
+      "An access that ends is in the model of ADR 0053, and its tests did not change."
+    ]
+  },
+  "model": {
+    "module": "formal/MessageReadOneCall.tla",
+    "config": "formal/MessageReadOneCall.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two callers, two Conversations with two Messages each, one read and two changes of the caller. The start has each combination of memberships and scopes."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "EachMessageHasOneReader",
+      "OneCallerReadsTheSame",
+      "QuestionsDoNotGrow"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/MessageReadOneCall.tla",
+      "action": "AskOneCall",
+      "original": "listed' = IF scope[caller] /\\ caller # \"guest\" THEN member[caller] ELSE {}",
+      "replacement": "listed' = IF scope[caller] /\\ caller # \"guest\" THEN front ELSE {}",
+      "defect": "N01: A list that takes the Conversations from a different question",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachMessageHasOneReader"
+      }
+    },
+    {
+      "file": "formal/MessageReadOneCall.tla",
+      "action": "AskOneCall",
+      "original": "listed' = IF scope[caller] /\\ caller # \"guest\" THEN member[caller] ELSE {}",
+      "replacement": "listed' = IF scope[caller] THEN member[caller] ELSE {}",
+      "defect": "N02: A list with no question about the kind of the caller",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachMessageHasOneReader"
+      }
+    },
+    {
+      "file": "formal/MessageReadOneCall.tla",
+      "action": "AskOneCall",
+      "original": "listed' = IF scope[caller] /\\ caller # \"guest\" THEN member[caller] ELSE {}",
+      "replacement": "listed' = IF caller # \"guest\" THEN member[caller] ELSE {}",
+      "defect": "N03: A list with no question about the scope",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachMessageHasOneReader"
+      }
+    },
+    {
+      "file": "formal/MessageReadOneCall.tla",
+      "action": "AskConversations",
+      "original": "front' = member[caller]",
+      "replacement": "front' = member[caller] \\cap {\"open\"}",
+      "defect": "N04: A question that forgets a private Conversation",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneCallerReadsTheSame"
+      }
+    },
+    {
+      "file": "formal/MessageReadOneCall.tla",
+      "action": "ReadMessage",
+      "original": "questions' = questions",
+      "replacement": "questions' = questions + 1",
+      "defect": "N05: A question for each Message",
+      "expect": {
+        "kind": "invariant",
+        "name": "QuestionsDoNotGrow"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the form of the rule, and not the time of a read.",
+    "The test forces one plan for each pair of callers. The review examined more plans."
+  ]
+}

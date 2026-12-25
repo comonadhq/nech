@@ -55,3 +55,4 @@
 | [0051](./0051-an-event-subscription-lives-as-long-as-the-access-that-made-it.md)       | An event subscription lives as long as the access that made it                                                | Accepted |
 | [0052](./0052-one-adapter-serves-one-provider-account.md)                              | One Adapter serves one provider account                                                                       | Accepted |
 | [0053](./0053-one-read-asks-one-time-which-conversations-a-caller-is-in.md)            | One read asks one time which Conversations a caller is in                                                     | Accepted |
+| [0056](./0056-one-call-answers-who-the-caller-is.md)                                   | One call answers which Conversations a caller is in, the scope and the kind of the caller                     | Accepted |
