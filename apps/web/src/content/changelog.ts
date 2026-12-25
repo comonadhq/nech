@@ -5,6 +5,21 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "a-double-click-keeps-your-place",
+        label: "Fixed",
+        title: "A double click on Approve keeps your place on Home",
+        text: "After you decide, the next item opens and you can go on with the keyboard. A second click no longer lands in the note of that item.",
+        pullRequest: 141,
+      },
+      {
+        id: "a-link-to-a-route-opens-it",
+        label: "Fixed",
+        title:
+          "A link to one entry of the reference opens this entry each time",
+        text: "On a fast load, the entry sometimes stayed closed, and the first press on an entry did nothing. Both work now.",
+        pullRequest: 136,
+      },
+      {
         id: "what-others-can-ask-your-ai",
         label: "New",
         title: "Say what others can ask your AI",

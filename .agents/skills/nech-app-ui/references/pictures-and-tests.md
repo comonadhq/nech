@@ -74,3 +74,12 @@ When you write a browser test:
 - Call `assertZeroAxeViolations` for each new state, in both themes and at both widths.
 
 A red browser test is often a race in the test and not a fault of the page. Prove which one it is before you change either.
+
+CI keeps the files of each failed browser test for 7 days: the trace, the last picture and the text of the page. Read `error-context.md` first, because it needs no browser.
+
+```sh
+gh run download <run> --repo comonadhq/nech --pattern 'failed-browser-tests-*' --dir .scratch/failed
+bunx --no-install playwright show-trace <path of the trace.zip>
+```
+
+Close a browser context only with `closeContext` of the harness. Another close in a `finally` hides the first error of the test.
