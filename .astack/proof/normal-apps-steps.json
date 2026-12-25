@@ -188,6 +188,10 @@
       "obligation": "APPS-ONE-01"
     },
     {
+      "path": "packages/db/tests/b07-realtime.test.ts",
+      "obligation": "APPS-SELF-01"
+    },
+    {
       "path": "tests/gates.test.ts",
       "obligation": "APPS-ONE-01"
     },
