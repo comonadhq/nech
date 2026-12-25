@@ -459,7 +459,13 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     const admission = admitRequest(drain);
     if (!admission)
       return c.json(
-        { error: { code: "STORAGE_UNAVAILABLE", message: "server draining" } },
+        {
+          error: {
+            code: "STORAGE_UNAVAILABLE",
+            message:
+              "Nech restarts for a release. Nothing was saved. Send the same call again after 1 second.",
+          },
+        },
         503,
         {
           "Retry-After": "1",

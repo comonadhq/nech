@@ -130,7 +130,13 @@ test("drain refuses new traffic while an admitted response stream is open", asyn
       503,
       "1",
       "close",
-      { error: { code: "STORAGE_UNAVAILABLE", message: "server draining" } },
+      {
+        error: {
+          code: "STORAGE_UNAVAILABLE",
+          message:
+            "Nech restarts for a release. Nothing was saved. Send the same call again after 1 second.",
+        },
+      },
     ]);
     const health = await app.request("/health");
     expect([health.status, await health.json()]).toEqual([200, { ok: true }]);
