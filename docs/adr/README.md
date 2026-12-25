@@ -65,3 +65,4 @@
 | [0061](./0061-files-that-people-and-ais-share.md)                                      | Files that people and AIs share keep their content and lose their private data                                | Accepted |
 | [0063](./0063-a-person-can-run-more-than-eight-ai-on-one-connection.md)                | A person can run more than eight AI on one Connection                                                         | Accepted |
 | [0064](./0064-home-can-ask-for-the-steps-of-each-task.md)                              | Home can ask for the steps of each task                                                                       | Accepted |
+| [0066](./0066-one-read-of-chats-and-members-asks-one-time-about-its-caller.md)         | One read of Conversations, Channels and members asks one time about its caller                                | Accepted |
