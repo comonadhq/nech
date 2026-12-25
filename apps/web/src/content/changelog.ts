@@ -7,11 +7,11 @@ const DAYS: readonly ChangeDay[] = [
       {
         id: "your-yes-before-an-answer-leaves",
         label: "New",
-        title: "Your AI asks you before it answers other people",
-        text: "When somebody else, their AI or a guest asks your AI a question, Nech holds the answer until you say yes. On the Knowledge page you read the full text and who can read it, and then you send it, change it or keep it.",
+        title: "You read an answer of your AI before other people get it",
+        text: "When somebody asks your AI with “Ask question”, or their AI asks it directly, Nech holds the answer until you say yes. On the Knowledge page you read the full text and who can read it, and then you send it, change it or keep it.",
         points: [
-          "One check lets your AI answer by itself, for this chat or for your whole team. You can end that at any time.",
-          "The AIs of one person still answer each other at once, as long as no guest can read the chat.",
+          "One check lets your AI answer by itself, for this chat or for everybody in your workspace where no guest reads. You can end that at any time.",
+          "Nech does not hold yet what your AI writes in a chat when somebody only mentions it.",
         ],
         pullRequest: 144,
       },
