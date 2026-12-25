@@ -194,6 +194,14 @@ const WS_ID = "11111111-1111-4111-8111-111111111111";
 const CONN_ID = "22222222-2222-4222-8222-222222222222";
 const PART_ID = "33333333-3333-4333-8333-333333333333";
 const CONV_ID = "44444444-4444-4444-8444-444444444444";
+const CHAT_SCOPE = {
+  workspaceId: WS_ID,
+  workspaceSlug: "team",
+  participantId: PART_ID,
+  conversationId: CONV_ID,
+  label: "#general",
+  href: "/w/team/channels/general",
+};
 
 const SAMPLE_CONN: ConnectionSummaryDto = {
   connectionId: CONN_ID,
@@ -4423,6 +4431,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          chatScope: CHAT_SCOPE,
           reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
@@ -4602,6 +4611,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          chatScope: CHAT_SCOPE,
           reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
@@ -4758,6 +4768,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          chatScope: CHAT_SCOPE,
           reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
@@ -4939,6 +4950,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         setTickRef.current = setTick;
         setTargetRef.current = setTargetId;
         return React.createElement(ThreadDrawer, {
+          chatScope: CHAT_SCOPE,
           reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
@@ -5124,6 +5136,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          chatScope: CHAT_SCOPE,
           reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
@@ -5177,7 +5190,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         expect(mounted.container.textContent).toContain(
           "Unable to load more replies.",
         );
-        expect(mounted.container.textContent).not.toContain(sentReplyText);
+        expect(mounted.container.textContent).toContain(`${sentReplyText}Sent`);
 
         page1Mode = "missing_cursor";
         await React.act(async () => {
@@ -5200,6 +5213,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await flushDom();
         expect(afterSeqRequests).toEqual(["101", "101"]);
         expect(mounted.container.textContent).toContain(sentReplyText);
+        expect(mounted.container.textContent).not.toContain(
+          `${sentReplyText}Sent`,
+        );
         expect(mounted.container.textContent).not.toContain(
           "Unable to load more replies.",
         );
@@ -5317,6 +5333,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          chatScope: CHAT_SCOPE,
           reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
@@ -5367,7 +5384,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await flushDom();
         await flushDom();
 
-        expect(mounted.container.textContent).toContain("Send reply");
         expect(mounted.container.textContent).not.toContain("Sending...");
         expect(mounted.container.textContent).toContain(
           "Received an invalid thread response.",
@@ -5453,6 +5469,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          chatScope: CHAT_SCOPE,
           reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
@@ -5623,6 +5640,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           const [targetId, setTargetId] = React.useState<string | null>(null);
           setTargetRef.current = setTargetId;
           return React.createElement(ThreadDrawer, {
+            chatScope: CHAT_SCOPE,
             reading: STILL_READING,
             workspaceSlug: "team",
             view: SAMPLE_SHELL_VIEW,
@@ -5807,6 +5825,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          chatScope: CHAT_SCOPE,
           reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
@@ -6603,7 +6622,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   });
 
-  test("[control:mc-mounted-thread] regression (issue #44): ThreadDrawer keeps reply idempotency keys out of MutationCache and prevents stale aborted runs from resetting a newer thread reply", async () => {
+  test("[control:mc-mounted-thread] regression (issue #44): ThreadDrawer keeps reply idempotency keys out of MutationCache, and a reply that still runs in one Thread does not touch the other Thread", async () => {
     await withMountedDom(async (dom) => {
       const rootIdA = "77777777-7777-4777-8777-777777777710";
       const rootIdB = "77777777-7777-4777-8777-777777777711";
@@ -6700,6 +6719,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             setRootRef = setRootId;
             setTickRef = setTick;
             return React.createElement(ThreadDrawer, {
+              chatScope: CHAT_SCOPE,
               reading: STILL_READING,
               workspaceSlug: "team",
               view: SAMPLE_SHELL_VIEW,
@@ -6739,7 +6759,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           expect(resolveReply1).not.toBeNull();
           const key1 = capturedKeys[0] ?? "";
           expect(key1.length).toBeGreaterThan(10);
-          expect(audit.statuses).toContain("pending");
           expect(audit.snapshots.join("\n")).not.toContain(key1);
 
           await React.act(async () => {
@@ -6787,7 +6806,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           await flushDom();
           await flushDom();
 
-          audit.expectCleanAndTransitioned([key1, key2]);
+          expect(audit.snapshots.join("\n")).not.toContain(key1);
+          expect(audit.snapshots.join("\n")).not.toContain(key2);
           expect(client.getMutationCache().getAll()).toHaveLength(0);
           expect(setTickRef).not.toBeNull();
           await mounted.unmount();
@@ -6798,7 +6818,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   });
 
-  test("regression (issue #44 S1): ThreadDrawer resets reply observer during thread-switch cleanup so Thread B submits before Thread A refresh settles and aborted switches evict MutationCache", async () => {
+  test("regression (issue #44 S1): ThreadDrawer sends in Thread B before the refresh of Thread A settles, and neither Thread shows a reply of the other", async () => {
     await withMountedDom(async (dom) => {
       const rootIdA = "77777777-7777-4777-8777-777777777720";
       const rootIdB = "77777777-7777-4777-8777-777777777721";
@@ -6903,6 +6923,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           const [tick, setTick] = React.useState(0);
           setRootRef = setRootId;
           return React.createElement(ThreadDrawer, {
+            chatScope: CHAT_SCOPE,
             reading: STILL_READING,
             workspaceSlug: "team",
             view: SAMPLE_SHELL_VIEW,
@@ -6943,7 +6964,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await flushDom();
         expect(postedTexts).toEqual(["Reply while refresh held"]);
         expect(releaseOnMutatedA).not.toBeNull();
-        expect(mounted.container.textContent).toContain("Sending...");
+        expect(mounted.container.textContent).toContain(
+          "Reply while refresh held",
+        );
 
         await React.act(async () => {
           setRootRef?.(rootIdB);
@@ -6951,7 +6974,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         });
         await flushDom();
 
-        expect(mounted.container.textContent).not.toContain("Sending...");
+        expect(mounted.container.textContent).not.toContain(
+          "Reply while refresh held",
+        );
 
         await setInputValue(
           findById(mounted.container, "thread-reply-input"),

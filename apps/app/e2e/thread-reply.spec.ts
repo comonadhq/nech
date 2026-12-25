@@ -1,0 +1,53 @@
+import { expect, type Page } from "@playwright/test";
+import { test } from "./support/harness";
+
+const drawerOf = (page: Page) => page.getByTestId("thread-drawer");
+const replyOf = (page: Page) =>
+  drawerOf(page).getByRole("textbox", { name: "Reply in thread" });
+const channelChoiceOf = (page: Page) =>
+  drawerOf(page).getByRole("checkbox", { name: "Also send to channel" });
+
+async function openThread(page: Page, text: string): Promise<void> {
+  const card = page.getByTestId("message-item").filter({ hasText: text });
+  await card.hover();
+  await card.getByRole("button", { name: /reply/i }).first().click();
+  await expect(replyOf(page)).toBeVisible();
+}
+
+test("[control:reply-stays] a reply that nobody sent stays when the window gets narrow and wide, after Close, and in its own thread only", async ({
+  board,
+  page,
+}) => {
+  await board.alice.message("Who has the invoice?");
+  await board.alice.message("Who books the trip?");
+  await board.bob.login(page);
+  await page.setViewportSize({ width: 1200, height: 844 });
+  await openThread(page, "Who has the invoice?");
+  await replyOf(page).fill("I have it, one minute");
+  await channelChoiceOf(page).click();
+
+  for (const width of [500, 1200]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(drawerOf(page)).toHaveCount(1);
+    await expect(replyOf(page)).toHaveValue("I have it, one minute");
+    await expect(channelChoiceOf(page)).toBeChecked();
+  }
+
+  await openThread(page, "Who books the trip?");
+  await expect(replyOf(page)).toHaveValue("");
+  await replyOf(page).fill("Not me");
+  await expect(channelChoiceOf(page)).not.toBeChecked();
+  await drawerOf(page).getByRole("button", { name: "Close thread" }).click();
+  await expect(drawerOf(page)).toHaveCount(0);
+  await openThread(page, "Who has the invoice?");
+  await expect(replyOf(page)).toHaveValue("I have it, one minute");
+
+  await channelChoiceOf(page).click();
+  await drawerOf(page).getByRole("button", { name: "Send reply" }).click();
+  await expect(
+    drawerOf(page)
+      .getByTestId("thread-message-body")
+      .filter({ hasText: "I have it, one minute" }),
+  ).toBeVisible();
+  await expect(replyOf(page)).toHaveValue("");
+});

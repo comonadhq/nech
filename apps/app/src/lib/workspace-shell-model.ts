@@ -1662,6 +1662,7 @@ export type ComposeMessageResult =
   | { readonly ok: false; readonly reason: string };
 
 export interface ComposeMessageOptions {
+  readonly conversationId?: string | undefined;
   readonly threadRootMessageId?: string | undefined;
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly string[] | undefined;
@@ -1680,7 +1681,8 @@ export function composeShellMessage(
       reason: "Your account has read-only access in this conversation.",
     };
   }
-  const targetConversationId = activeConversationIdOf(view);
+  const targetConversationId =
+    options?.conversationId ?? activeConversationIdOf(view);
   if (targetConversationId === null) {
     return {
       ok: false,

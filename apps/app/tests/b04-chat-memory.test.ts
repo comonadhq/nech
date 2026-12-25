@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   createChatMemory,
   EMPTY_DRAFT,
+  threadScopeOf,
   type ChatScope,
   type SendOutcome,
 } from "../src/lib/chat-memory";
@@ -100,9 +101,29 @@ describe("Chat memory", () => {
       ...draft,
       files: [],
       leftOutCount: 0,
+      isAlsoForChannel: false,
     });
     memory.clear();
     expect(memory.getDraft(general)).toBe(EMPTY_DRAFT);
+  });
+
+  test("[control:reply-draft-scope] a reply belongs to its own Thread, and the chat and the other Threads do not have it", () => {
+    const { memory } = createHarness([]);
+    const invoice = threadScopeOf(general, "invoice");
+    memory.setDraft(invoice, { text: "I have it", isAlsoForChannel: true });
+    memory.setDraft(general, { text: "Good morning" });
+    expect(memory.getDraft(invoice)).toMatchObject({
+      text: "I have it",
+      isAlsoForChannel: true,
+    });
+    expect(memory.getDraft(general).text).toBe("Good morning");
+    expect(memory.getDraft(threadScopeOf(general, "trip"))).toBe(EMPTY_DRAFT);
+    expect(invoice.href).toBe("/w/slug-w1/channels/general?thread=invoice");
+    expect(memory.getDraft({ ...invoice, participantId: "bob" })).toBe(
+      EMPTY_DRAFT,
+    );
+    memory.clear();
+    expect(memory.getDraft(invoice)).toBe(EMPTY_DRAFT);
   });
 
   test("[control:b04-send-queue] texts leave one at a time in order, a failure keeps the rest, and one retry sends them with the same keys", async () => {

@@ -60,15 +60,17 @@ export function AddFilesButton({
 
 export function TakePhotoButton({
   scope,
+  inputId,
   disabled,
 }: {
   readonly scope: ChatScope;
+  readonly inputId: string;
   readonly disabled: boolean;
 }): React.JSX.Element {
   return (
     <FileInput
       value={NO_FILES}
-      onValueChange={useTakeFiles(scope)}
+      onValueChange={useTakeFiles(scope, inputId)}
       accept="image/*"
       capture="environment"
       disabled={disabled}

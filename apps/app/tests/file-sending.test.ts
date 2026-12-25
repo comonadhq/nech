@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   createChatMemory,
+  threadScopeOf,
   type ChatScope,
   type SendOutcome,
 } from "../src/lib/chat-memory";
@@ -345,6 +346,87 @@ describe("A message with files", () => {
       "take back artefact-a",
       "still there a.jpg",
     ]);
+  });
+
+  test("[control:chat-files-receiver] files and text go to the chat and the Thread where the person pressed Send, also when a different chat is open then", async () => {
+    const gate = Promise.withResolvers<void>();
+    const uploads: string[] = [];
+    const sent: string[] = [];
+    const placeOf = ({ workspaceSlug, conversationId }: ChatScope) =>
+      `${workspaceSlug}/${conversationId}`;
+    const files = createFileSending({
+      upload: async (scope, file) => {
+        await gate.promise;
+        uploads.push(`${file.id} to ${placeOf(scope)}`);
+        return stored(file.id);
+      },
+      readScans: async () => ({
+        kind: "read",
+        scans: new Map(
+          ["chat", "reply"].map((id) => [storedOf(id).versionId, CLEAN]),
+        ),
+      }),
+      takeBack: async () => true,
+      tellNotTakenBack: () => undefined,
+      wait: async () => undefined,
+    });
+    const memory = createChatMemory({
+      send: sendWithFiles(files, async (scope, submission) => {
+        sent.push(
+          `${submission.text} to ${placeOf(scope)}, ${submission.conversationId}, ${submission.threadRootMessageId ?? "no thread"}, ${submission.artefactVersionIds?.join()}`,
+        );
+        return { kind: "sent", messageId: submission.text, sequence: "8" };
+      }),
+      dropFiles: files.takeBack,
+      forgetFiles: files.clear,
+      refreshFeed: () => undefined,
+      tellFailedElsewhere: () => undefined,
+      forgetFailedElsewhere: () => undefined,
+      leave: () => undefined,
+    });
+    const invoice = threadScopeOf(office, "invoice");
+    const press = (scope: ChatScope, text: string) =>
+      memory.write(
+        scope,
+        createPendingSubmission({
+          idempotencyKey: `key-${text}`,
+          conversationId: scope.conversationId,
+          channelSlug: "office",
+          channelName: "Office",
+          text,
+          threadRootMessageId: scope.threadRootMessageId,
+          files: [fileOf(text)],
+        }),
+        "7",
+      );
+    const closeOffice = memory.openChat(office);
+    const closeInvoice = memory.openChat(invoice);
+    press(office, "chat");
+    press(invoice, "reply");
+    closeOffice();
+    closeInvoice();
+    const money: ChatScope = {
+      ...office,
+      workspaceId: "w2",
+      workspaceSlug: "harbour",
+      conversationId: "money",
+      label: "#money",
+      href: "/w/harbour/channels/money",
+    };
+    memory.openChat(money);
+    memory.setDraft(money, { text: "Something else" });
+    gate.resolve();
+    await settle();
+    expect(uploads).toEqual([
+      "chat to northwind/office",
+      "reply to northwind/office",
+    ]);
+    expect(sent).toEqual([
+      "chat to northwind/office, office, no thread, version-chat",
+      "reply to northwind/office, office, invoice, version-reply",
+    ]);
+    expect(memory.getOutbox(money)).toEqual([]);
+    expect(memory.getDraft(money).text).toBe("Something else");
   });
 
   test("[control:chat-files-signed-out] the end of the session stops the upload and forgets the files", async () => {

@@ -118,6 +118,23 @@ const OWNER_ID = "22222222-2222-4222-8222-222222222222";
 const AGENT_ID = "33333333-3333-4333-8333-333333333333";
 const PEER_ID = "44444444-4444-4444-8444-444444444444";
 const CONV_ID = "55555555-5555-4555-8555-555555555555";
+const TEST_ROUTER: AppRouterInstance = {
+  back: () => {},
+  forward: () => {},
+  refresh: () => {},
+  push: () => {},
+  replace: () => {},
+  prefetch: () => {},
+  bfcacheId: "test",
+};
+const CHAT_SCOPE = {
+  workspaceId: "workspace",
+  workspaceSlug: "team",
+  participantId: "viewer",
+  conversationId: CONV_ID,
+  label: "#general",
+  href: "/w/team/channels/general",
+};
 const MSG_ID = "66666666-6666-4666-8666-666666666666";
 const ARTEFACT_ID = "77777777-7777-4777-8777-777777777777";
 const CONN_ID = "88888888-8888-4888-8888-888888888888";
@@ -2010,6 +2027,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
             ResizablePanel,
             { id: "workspace-thread-panel", defaultSize: 40, minSize: 25 },
             React.createElement(ThreadDrawer, {
+              chatScope: CHAT_SCOPE,
               reading: STILL_READING,
               workspaceSlug: "team",
               view: shellView,
@@ -2026,6 +2044,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
           ),
         ),
         React.createElement(ThreadDrawer, {
+          chatScope: CHAT_SCOPE,
           reading: STILL_READING,
           workspaceSlug: "team",
           view: shellView,
@@ -2042,20 +2061,10 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       ),
     );
 
-    const testRouter: AppRouterInstance = {
-      back: () => {},
-      forward: () => {},
-      refresh: () => {},
-      push: () => {},
-      replace: () => {},
-      prefetch: () => {},
-      bfcacheId: "test",
-    };
-
     const markup = renderToStaticMarkup(
       React.createElement(
         AppRouterContext.Provider,
-        { value: testRouter },
+        { value: TEST_ROUTER },
         React.createElement(NuqsTestingAdapter, {
           searchParams: { thread: MSG_ID },
           children: inner,
@@ -2577,19 +2586,28 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
               listeners: new Set<RefreshConsumer>(),
             },
           },
-          React.createElement(ThreadDrawer, {
-            reading: STILL_READING,
-            workspaceSlug: "acme",
-            view,
-            conversationId: CONV_ID,
-            threadRootMessageId: MSG_ID,
-            isChannel: true,
-            isArchived: false,
-            members: [],
-            onClose: () => {},
-            onOpenRevisions: () => {},
-            onMutated: async () => {},
-          }),
+          React.createElement(
+            AppRouterContext.Provider,
+            { value: TEST_ROUTER },
+            React.createElement(
+              ChatMemoryProvider,
+              null,
+              React.createElement(ThreadDrawer, {
+                chatScope: CHAT_SCOPE,
+                reading: STILL_READING,
+                workspaceSlug: "acme",
+                view,
+                conversationId: CONV_ID,
+                threadRootMessageId: MSG_ID,
+                isChannel: true,
+                isArchived: false,
+                members: [],
+                onClose: () => {},
+                onOpenRevisions: () => {},
+                onMutated: async () => {},
+              }),
+            ),
+          ),
         ),
       ),
     );

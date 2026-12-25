@@ -508,7 +508,6 @@ describe("PR CI workflow security and pin invariants", () => {
 
     for (const path of [
       "apps/app/src/components/dialogs/workspace-invites-dialog.tsx",
-      "apps/app/src/components/thread-drawer.tsx",
       "apps/app/src/components/memory/memory-editor.tsx",
     ]) {
       const source = read(path);

@@ -1629,15 +1629,17 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .click();
       await expect(threadDrawer.getByText(secondRootToken)).toBeVisible();
       releaseStaleReply?.();
-      await bobPage.waitForTimeout(200);
+      const unsentReply = threadDrawer.getByTestId("unsent-message");
       await expect(
-        threadDrawer.getByText(
-          "Received an invalid thread reply confirmation.",
-        ),
-      ).toHaveCount(0);
+        bobPage.getByText(/^A Message to a thread in .+ was not sent$/),
+      ).toBeVisible();
+      await expect(unsentReply).toHaveCount(0);
 
       await rootCardBob.getByRole("button", { name: /1 reply/i }).click();
       await expect(threadDrawer.getByText(rootToken)).toBeVisible();
+      await expect(unsentReply).toContainText("Stale thread A reply");
+      await unsentReply.getByRole("button", { name: "Delete" }).click();
+      await expect(unsentReply).toHaveCount(0);
 
       const reopenRetryKeys: string[] = [];
       let dropReopenOnce = true;
@@ -1674,20 +1676,15 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .getByLabel("Reply in thread")
         .fill(`Thread only note ${threadOnlyToken}`);
       await threadDrawer.getByRole("button", { name: "Send reply" }).click();
-      await expect(
-        threadDrawer.getByText(
-          "Received an invalid thread reply confirmation.",
-        ),
-      ).toBeVisible();
+      await expect(unsentReply).toHaveAttribute("data-status", "failed");
+      await expect(threadDrawer.getByLabel("Reply in thread")).toHaveValue("");
 
       await threadDrawer.getByRole("button", { name: "Close thread" }).click();
       await expect(threadDrawer).toHaveCount(0);
       await rootCardBob.getByRole("button", { name: /1 reply/i }).click();
       await expect(threadDrawer).toBeVisible();
-      await expect(threadDrawer.getByLabel("Reply in thread")).toHaveValue(
-        `Thread only note ${threadOnlyToken}`,
-      );
-      await threadDrawer.getByRole("button", { name: "Send reply" }).click();
+      await expect(unsentReply).toContainText(threadOnlyToken);
+      await unsentReply.getByRole("button", { name: "Retry" }).click();
       await expect(
         threadDrawer
           .getByTestId("thread-message-body")
@@ -1731,20 +1728,16 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await threadDrawer
         .getByLabel("Reply in thread")
         .fill(`Channel broadcast update ${broadcastToken}`);
+      await threadDrawer.getByLabel("Also send to channel").click();
       await threadDrawer.getByRole("button", { name: "Send reply" }).click();
-      await expect(
-        threadDrawer.getByText(
-          "Received an invalid thread reply confirmation.",
-        ),
-      ).toBeVisible();
+      await expect(unsentReply).toHaveAttribute("data-status", "failed");
       const broadcastResponse = bobPage.waitForResponse(
         (response) =>
           response.url().endsWith("/messages") &&
           response.request().method() === "POST" &&
           response.ok(),
       );
-      await threadDrawer.getByLabel("Also send to channel").click();
-      await threadDrawer.getByRole("button", { name: "Send reply" }).click();
+      await unsentReply.getByRole("button", { name: "Retry" }).click();
       await expect(
         threadDrawer
           .getByTestId("thread-message-body")
@@ -1753,7 +1746,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       ).toBeVisible();
       await bobPage.unroute(`**/api/workspaces/${fixture.wsASlug}/messages`);
       expect(capturedReplyKeys.length).toBe(2);
-      expect(capturedReplyKeys[0]).not.toBe(capturedReplyKeys[1]);
+      expect(capturedReplyKeys[0]).toBe(capturedReplyKeys[1]);
 
       const sent: unknown = await (await broadcastResponse).json();
       if (!isRecord(sent) || typeof sent.id !== "string")

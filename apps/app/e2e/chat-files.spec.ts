@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { assertZeroAxeViolations, test } from "./support/harness";
 
@@ -92,11 +93,16 @@ test("[control:chat-files-e2e-send] dropped, pasted and chosen files go out with
     "1 person and 1 AI in #general get 3 files",
   );
   await assertZeroAxeViolations(page, "files in the field");
-  await expect(sendOf(page)).toBeDisabled();
+  await sendOf(page).click();
+  await expect(page.getByTestId("composer-area")).toContainText(
+    "Write a few words about the file first. A message needs some text.",
+  );
+  await expect(composerOf(page)).toBeFocused();
   await composerOf(page).fill("The window of today, and the prices");
   await sendOf(page).click();
-  await expect(tilesOf(page).first()).toBeVisible();
   await expect(composerOf(page)).toHaveValue("");
+  const stays = page.getByTestId("composer-area").getByTestId("file-tile");
+  await expect(stays).toHaveText("workshop.mov5 MB. The limit is 4 MB");
   await expect(composerOf(page)).toBeFocused();
 
   const message = page
@@ -210,4 +216,112 @@ test("[control:chat-files-e2e-leave] files and text wait while the person looks 
   expect(dialog.type()).toBe("beforeunload");
   await dialog.accept();
   await loading;
+});
+
+test("[control:chat-files-e2e-receiver] a message and a reply with files arrive where the person pressed Send, also when a different chat is open then", async ({
+  board,
+  page,
+}) => {
+  const root = await board.alice.message("Who has the invoice?");
+  const other = randomUUID();
+  await board.sql`insert into public.conversations(id, workspace_id, kind) values (${other}, ${board.id}, 'public_channel')`;
+  await board.sql`insert into public.channels(conversation_id, workspace_id, slug, name) values (${other}, ${board.id}, 'money', 'Money')`;
+  await board.sql`insert into public.conversation_members(workspace_id, conversation_id, participant_id, role) values (${board.id}, ${other}, ${board.bob.id}, 'member')`;
+  await board.bob.login(page);
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/api/workspaces/*/artefacts", async (route) => {
+    if (route.request().method() === "POST") await gate.promise;
+    await route.continue();
+  });
+
+  await give(page, "drop", [
+    { name: "chat.csv", type: "text/csv", text: "Chair,120" },
+  ]);
+  await composerOf(page).fill("For the chat");
+  await sendOf(page).click();
+  const card = page
+    .getByTestId("message-item")
+    .filter({ hasText: "Who has the invoice?" });
+  await card.hover();
+  await card.getByRole("button", { name: "Reply in thread" }).click();
+  const drawer = page.getByTestId("thread-drawer");
+  const chooser = page.waitForEvent("filechooser");
+  await drawer.getByRole("button", { name: "Attach files" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "reply.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Table,300"),
+  });
+  await expect(drawer.getByTestId("file-tile")).toHaveCount(1);
+  await drawer
+    .getByRole("textbox", { name: "Reply in thread" })
+    .fill("For the thread");
+  await drawer.getByRole("button", { name: "Send reply" }).click();
+  await expect(drawer.getByTestId("unsent-message")).toBeVisible();
+
+  await page.getByRole("link", { name: "money" }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Message #money" }),
+  ).toBeVisible();
+  gate.resolve();
+  const arrived = () => board.sql<
+    { text: string; conversation: string; root: string | null; files: number }[]
+  >`
+    select message.blocks -> 0 ->> 'text' as text, message.conversation_id as conversation,
+      message.thread_root_message_id as root, jsonb_array_length(message.blocks) - 1 as files
+    from public.messages message
+    where message.workspace_id = ${board.id} and message.sender_participant_id = ${board.bob.id}
+    order by text`;
+  await expect
+    .poll(async () => [...(await arrived())], { timeout: 30_000 })
+    .toEqual([
+      {
+        text: "For the chat",
+        conversation: board.general,
+        root: null,
+        files: 1,
+      },
+      { text: "For the thread", conversation: board.general, root, files: 1 },
+    ]);
+});
+
+test("[control:chat-files-e2e-many] with ten files on a small phone, the list scrolls and two messages stay in view", async ({
+  board,
+  browser,
+}) => {
+  await board.alice.message("Can you send me the photos of the stand?");
+  await board.alice.message("All ten, please");
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 664 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  await board.bob.login(page);
+  await give(
+    page,
+    "drop",
+    Array.from({ length: 11 }, (_, index) => ({
+      name: `stand-${index}.png`,
+      type: "image/png",
+    })),
+  );
+  await expect(tilesOf(page)).toHaveCount(10);
+  const area = page.getByTestId("composer-area");
+  await expect(area).toContainText(
+    "One message takes 10 files. 1 file is not here.",
+  );
+  await composerOf(page).fill("All ten photos");
+  for (const text of [
+    "Can you send me the photos of the stand?",
+    "All ten, please",
+  ])
+    await expect(page.getByText(text)).toBeInViewport({ ratio: 1 });
+  await expect(composerOf(page)).toBeInViewport({ ratio: 1 });
+  await tilesOf(page).last().scrollIntoViewIfNeeded();
+  await expect(tilesOf(page).last()).toBeInViewport();
+  await assertZeroAxeViolations(page, "ten files on a small phone");
+  await context.close();
 });

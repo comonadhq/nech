@@ -10,7 +10,6 @@ import type { ChatScope } from "../../lib/chat-memory";
 import { addFiles } from "../../lib/chosen-files";
 import { whoSeesFiles, type Readers } from "../../lib/readers";
 import { useChatMemory } from "../chat-memory-provider";
-import { COMPOSER_INPUT_ID } from "../message-composer";
 
 const NO_FILES: File[] = [];
 
@@ -20,6 +19,7 @@ type FilesChange = Parameters<
 
 export function useTakeFiles(
   scope: ChatScope,
+  inputId: string,
 ): (value: File[], change: FilesChange) => void {
   const memory = useChatMemory();
   return React.useCallback(
@@ -28,7 +28,7 @@ export function useTakeFiles(
       const isOtherField =
         change.reason === "paste" &&
         target instanceof HTMLTextAreaElement &&
-        target.id !== COMPOSER_INPUT_ID;
+        target.id !== inputId;
       if (isOtherField) {
         change.cancel();
         return;
@@ -46,24 +46,26 @@ export function useTakeFiles(
         }),
       );
     },
-    [memory, scope],
+    [memory, scope, inputId],
   );
 }
 
 export function ChatFileDrop({
   scope,
+  inputId,
   controller,
   readers,
   disabled,
   children,
 }: {
   readonly scope: ChatScope;
+  readonly inputId: string;
   readonly controller: ReturnType<typeof createFileInputController>;
   readonly readers: Readers;
   readonly disabled: boolean;
   readonly children: React.ReactNode;
 }): React.JSX.Element {
-  const takeFiles = useTakeFiles(scope);
+  const takeFiles = useTakeFiles(scope, inputId);
   return (
     <FileInput
       multiple
@@ -75,7 +77,8 @@ export function ChatFileDrop({
     >
       <FileDropArea
         label={
-          readers.channelLabel === null
+          readers.channelLabel === null ||
+          scope.threadRootMessageId !== undefined
             ? "Drop your files here"
             : `Drop your files into ${readers.channelLabel}`
         }

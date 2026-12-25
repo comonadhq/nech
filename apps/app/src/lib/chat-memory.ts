@@ -1,4 +1,4 @@
-import type { ChosenFile } from "./chosen-files";
+import { filesToSend, type ChosenFile } from "./chosen-files";
 import {
   EMPTY_OUTBOX,
   nextToSend,
@@ -14,6 +14,7 @@ export interface ChatScope {
   readonly workspaceSlug: string;
   readonly participantId: string;
   readonly conversationId: string;
+  readonly threadRootMessageId?: string | undefined;
   readonly label: string;
   readonly href: string;
 }
@@ -23,6 +24,7 @@ export interface Draft {
   readonly artefactVersionIds: readonly string[];
   readonly files: readonly ChosenFile[];
   readonly leftOutCount: number;
+  readonly isAlsoForChannel: boolean;
 }
 
 export type SendOutcome =
@@ -81,6 +83,7 @@ export const EMPTY_DRAFT: Draft = {
   artefactVersionIds: [],
   files: [],
   leftOutCount: 0,
+  isAlsoForChannel: false,
 };
 
 export function isEmptyDraft(draft: Draft): boolean {
@@ -91,8 +94,20 @@ export function isEmptyDraft(draft: Draft): boolean {
   );
 }
 
+export function threadScopeOf(
+  scope: ChatScope,
+  threadRootMessageId: string,
+): ChatScope {
+  return {
+    ...scope,
+    threadRootMessageId,
+    label: `a thread in ${scope.label}`,
+    href: `${scope.href}?thread=${encodeURIComponent(threadRootMessageId)}`,
+  };
+}
+
 function keyOf(scope: ChatScope): string {
-  return `${scope.workspaceId}:${scope.participantId}:${scope.conversationId}`;
+  return `${scope.workspaceId}:${scope.participantId}:${scope.conversationId}:${scope.threadRootMessageId ?? ""}`;
 }
 
 export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
@@ -200,8 +215,9 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     },
     getDraft: (scope) => drafts.get(keyOf(scope)) ?? EMPTY_DRAFT,
     setDraft: (scope, change) => {
-      const draft = drafts.get(keyOf(scope)) ?? EMPTY_DRAFT;
-      drafts = new Map(drafts).set(keyOf(scope), { ...draft, ...change });
+      const key = keyOf(scope);
+      const draft = drafts.get(key) ?? EMPTY_DRAFT;
+      drafts = new Map(drafts).set(key, { ...draft, ...change });
       announce();
     },
     getOutbox,
@@ -233,7 +249,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
         effects.dropFiles(scope, files);
     },
     hasUnsentWork: () =>
-      [...drafts.values()].some(({ files }) => files.length > 0) ||
+      [...drafts.values()].some(({ files }) => filesToSend(files).length > 0) ||
       [...outboxes.values()].some((outbox) =>
         outbox.some(({ status }) => status.kind !== "sent"),
       ),

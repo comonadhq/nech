@@ -52,6 +52,7 @@ import { shareThreadRootsOf } from "./contacts/share-model";
 import { KnowledgePanel } from "./knowledge-client";
 import { RequestsPanel } from "./m4-requests-client";
 import { MemoryPanel } from "./memory-client";
+import { COMPOSER_INPUT_ID } from "./message-composer";
 import { MessageFeed } from "./message-feed";
 import { MessageRevisionsDialog } from "./message-revisions-dialog";
 import { useChatMemory, useOutbox } from "./chat-memory-provider";
@@ -504,6 +505,7 @@ export function WorkspaceShellClient({
   const feedAndComposer = (
     <ChatFileDrop
       scope={scope}
+      inputId={COMPOSER_INPUT_ID}
       controller={fileController}
       readers={readers}
       disabled={isFieldDisabled}
@@ -563,6 +565,8 @@ export function WorkspaceShellClient({
   const threadDrawerNode =
     showThreadPanel && activeConvId !== null && activeThreadRootId !== null ? (
       <ThreadDrawer
+        chatScope={scope}
+        attachableArtefacts={attachableArtefacts}
         workspaceSlug={workspaceSlug}
         view={view}
         conversationId={activeConvId}
@@ -634,7 +638,7 @@ export function WorkspaceShellClient({
         onNewThread={() => {
           void setUrlState({ view: "" });
           requestAnimationFrame(() =>
-            document.getElementById("channel-message-input")?.focus(),
+            document.getElementById(COMPOSER_INPUT_ID)?.focus(),
           );
         }}
       />
