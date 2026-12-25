@@ -114,6 +114,10 @@ Answer ==
   /\ phase' = "answered"
   /\ UNCHANGED <<clock, thread, seen, read, next, steps, silences, activeAt, isOpen, stage, isComplete>>
 
+Rest ==
+  /\ phase = "answered"
+  /\ UNCHANGED vars
+
 Next ==
   \/ Wait
   \/ \E kind \in Replies : Post(kind)
@@ -121,6 +125,7 @@ Next ==
   \/ ReadStage
   \/ TakeMessage
   \/ Answer
+  \/ Rest
 
 Spec == Init /\ [][Next]_vars
 

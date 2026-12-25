@@ -254,16 +254,19 @@ export interface ReportSilence {
   readonly to: Date;
 }
 
-export interface ReportHistory {
+export interface ReportTimeline {
   readonly steps: readonly ReportStep[];
   readonly silences: readonly ReportSilence[];
+}
+
+export interface ReportHistory extends ReportTimeline {
   readonly lastFromAiAt: Date | null;
   readonly isComplete: boolean;
 }
 
 export function foldTaskMessages(
   messages: readonly TaskMessage[],
-): Pick<ReportHistory, "steps" | "silences"> {
+): ReportTimeline {
   const steps: ReportStep[] = [];
   const silences: ReportSilence[] = [];
   let activeAt: Date | null = null;
