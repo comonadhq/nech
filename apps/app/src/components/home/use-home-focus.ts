@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { READY_AFTER_MS } from "../../lib/decision-guard";
 
 export interface HomeFocus {
   readonly listRef: React.RefObject<HTMLDivElement | null>;
@@ -8,6 +9,31 @@ export interface HomeFocus {
   readonly summaryRef: React.RefObject<HTMLHeadingElement | null>;
   readonly keepOnNextMove: () => void;
   readonly readNextRow: () => void;
+}
+
+function keepFocusInPlace(event: Event): void {
+  event.preventDefault();
+}
+
+function focusThroughLateClicks(target: HTMLElement): () => void {
+  const pane = target.closest("article");
+  const takeBack = ({ relatedTarget }: FocusEvent) => {
+    if (relatedTarget !== null) return;
+    requestAnimationFrame(() => {
+      if (document.hasFocus() && document.activeElement === document.body)
+        target.focus({ preventScroll: true });
+    });
+  };
+  const stop = () => {
+    clearTimeout(timer);
+    pane?.removeEventListener("mousedown", keepFocusInPlace);
+    target.removeEventListener("blur", takeBack);
+  };
+  const timer = setTimeout(stop, READY_AFTER_MS);
+  pane?.addEventListener("mousedown", keepFocusInPlace);
+  target.addEventListener("blur", takeBack);
+  target.focus();
+  return stop;
 }
 
 export function useHomeFocus({
@@ -45,10 +71,11 @@ export function useHomeFocus({
     if (!shouldReadNext.current) return;
     shouldReadNext.current = false;
     const title = headingRef.current;
-    (title === null || title.offsetParent === null
-      ? summaryRef.current
-      : title
-    )?.focus();
+    const target =
+      title === null || title.offsetParent === null
+        ? summaryRef.current
+        : title;
+    return target === null ? undefined : focusThroughLateClicks(target);
   }, [activeId]);
 
   return {

@@ -261,6 +261,7 @@ test("[control:b05-e2e-no-accident] a double click, a held key and the keys A an
   await expect(page.getByTestId("report-title")).toHaveText("delete.backups");
   await expect(approve(page, "delete.backups")).toBeDisabled();
   await expect(readiness(page)).toHaveText("The buttons work in a moment.");
+  await expect(page.getByTestId("report-title")).toBeFocused();
   await page.mouse.click(0, 0);
   await expect(readiness(page)).toHaveText(WORKS_NOW);
   expect(await statusOf(board, first.id)).toBe("approved");
@@ -680,6 +681,56 @@ test("[control:b05-e2e-page-jumps] when the page jumps under the finger, a press
   await expect
     .poll(() => statusOf(board, approval.id), { timeout: 10_000 })
     .toBe("declined");
+});
+
+test("[control:b22-e2e-double-click-place] the late clicks of a double click leave the focus on the title of the next Approval, and not in its note", async ({
+  page,
+  board,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1100 });
+  await requestApproval(board, DEPLOY);
+  const second = await requestApproval(board, {
+    ...DEPLOY,
+    action: "delete.backups",
+  });
+  await makeOlder(board, second.id, 5);
+  await page.clock.install();
+  await board.alice.login(page);
+  await openHome(page, board);
+  const title = page.getByTestId("report-title");
+  await expect(title).toHaveText(DEPLOY.action);
+  await expect(approve(page)).toBeEnabled();
+  await page.waitForTimeout(PLACE_IS_STEADY_MS);
+  const place = await approve(page).boundingBox();
+  if (place === null) throw new Error("Expected the button");
+  const middle = [
+    place.x + place.width / 2,
+    place.y + place.height / 2,
+  ] as const;
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+  await page.mouse.click(...middle);
+  for (let step = 0; step < 300; step += 1) {
+    await page.clock.runFor(10);
+    if (
+      (await title.textContent()) === "delete.backups" &&
+      (await title.evaluate((node) => node === document.activeElement))
+    )
+      break;
+  }
+  await expect(title).toHaveText("delete.backups");
+  await expect(title).toBeFocused();
+  for (const _late of ["second", "third"]) {
+    await page.mouse.click(...middle);
+    await page.clock.runFor(150);
+    await expect(title).toBeFocused();
+  }
+  await page.clock.resume();
+  await expect(readiness(page)).toHaveText(WORKS_NOW);
+  await expect(title).toBeFocused();
+  expect(await countDecisions(board, second.id)).toBe(0);
+  await expect(page.getByLabel(/^Note or question/)).toHaveValue("");
+  await page.keyboard.press("a");
+  await expect(approve(page, "delete.backups")).toBeFocused();
 });
 
 test("[control:b05-e2e-second-click] the second click of a double click never sends the answer that waits in the next row", async ({
