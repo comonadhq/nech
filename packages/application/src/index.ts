@@ -76,6 +76,7 @@ export {
   type IssuedStreamTicketTxResult,
   type IssueStreamTicketTxInput,
   type MessageReadScope,
+  type WorkReadFailure,
   type MessageTransactionScope,
   type MessagingServiceShape,
   type ParticipantInvocationService,
@@ -353,3 +354,9 @@ export {
   type PictureMakerService,
   type ShownPicture,
 } from "./pictures";
+export {
+  listSharedChats,
+  readWork,
+  readWorkItem,
+  type WorkFailure,
+} from "./work";

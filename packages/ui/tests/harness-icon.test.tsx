@@ -101,6 +101,13 @@ describe("Step 5 bundled monochrome HarnessIcon vectors", () => {
     );
   });
 
+  test("no two programs share one sign, so Codex does not look like ChatGPT", () => {
+    const drawings = Object.values(HARNESS_ICONS).map(({ elements }) =>
+      JSON.stringify(elements),
+    );
+    expect(new Set(drawings).size).toBe(HARNESS_ICON_IDS.length);
+  });
+
   test("[control:sh-icon-static-safety] bundled icon data files contain zero forbidden tags, event handlers, or external URLs", () => {
     for (const filename of [
       "acp-registry.ts",

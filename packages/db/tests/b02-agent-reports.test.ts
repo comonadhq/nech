@@ -283,6 +283,77 @@ describe("agent report facts", () => {
     ).toHaveLength(300);
   }, 30_000);
 
+  test("[control:b22-stage-stays] a named step of the AI keeps the last fixed stage of the task, also below talk and in a long Thread", async () => {
+    const begin = async (title: string, ...replies: readonly string[]) => {
+      const root = await say(vault, aliceAi, `[START] ${title}`);
+      for (const text of replies) await say(vault, aliceAi, text, root);
+      return root;
+    };
+    await begin("In review", "[REVIEW] Round one", "[STEP] Offers: two");
+    const talked = await begin("Talked", "[PR] Ready", "[STEP] Waits");
+    await say(vault, alice, "Good, go on", talked);
+    await begin("Only steps", "[STEP] Offers: one", "[STEP] Booked");
+    await begin("Began again", "[DONE] Ready", "[STEP] One more thing");
+    await begin(
+      "Many steps",
+      "[CI] Green",
+      ...Array.from({ length: 12 }, (_, round) => `[STEP] Draft: ${round}`),
+    );
+    await begin(
+      "False words",
+      "[BLOCKED] No key",
+      "The word [CI] in a sentence",
+      "[STEP] Waits: for a key",
+    );
+    await say(vault, aliceAi, "[STEP] Named from the start");
+    const { byTitle } = await read(asAlice, "mine");
+    const found = [
+      "In review",
+      "Talked",
+      "Only steps",
+      "Began again",
+      "Many steps",
+      "False words",
+      "Named from the start",
+      "Vault task",
+    ].map((title) => {
+      const fact = byTitle.get(title);
+      return [title, fact?.latestReport.tag, fact?.latestStage];
+    });
+    expect(found).toEqual([
+      ["In review", "STEP", "REVIEW"],
+      ["Talked", "STEP", "PR"],
+      ["Only steps", "STEP", "START"],
+      ["Began again", "STEP", "DONE"],
+      ["Many steps", "STEP", "CI"],
+      ["False words", "STEP", "BLOCKED"],
+      ["Named from the start", "STEP", null],
+      ["Vault task", "START", "START"],
+    ]);
+  });
+
+  test("[control:b22-stage-alone] the stage of a task does not depend on the number of other tasks that have a named step", async () => {
+    const TASKS = 60;
+    const STEPS = 60;
+    await admin.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
+        select gen_random_uuid(), ${ws}, ${vault}, ${aliceAi}, 1000000 + n * 1000, 'alone-' || n, repeat('0', 64),
+          jsonb_build_array(jsonb_build_object('type', 'text', 'text', '[START] Alone ' || n)) from generate_series(1, ${TASKS}::int) n`;
+      await tx`insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, thread_root_message_id)
+        select gen_random_uuid(), ${ws}, ${vault}, ${aliceAi}, root.sequence + step, root.idempotency_key || '-' || step, repeat('0', 64),
+          jsonb_build_array(jsonb_build_object('type', 'text', 'text', case when step = 1 then '[PR] Open' else '[STEP] Draft: ' || step end)), root.id
+        from public.messages root, generate_series(1, ${STEPS}::int) step
+        where root.workspace_id = ${ws} and root.idempotency_key like 'alone-%' and root.thread_root_message_id is null`;
+    });
+    const { byTitle } = await read(asAlice, "mine");
+    const stages = Array.from(
+      { length: TASKS },
+      (_, n) => byTitle.get(`Alone ${n + 1}`)?.latestStage,
+    );
+    expect(new Set(stages)).toEqual(new Set(["PR"]));
+  });
+
   test("[control:b02-report-mention-places] a Mention in the first Message, or two in one Thread, gives one report, and a deleted first Message gives none", async () => {
     const first = await say(
       general,

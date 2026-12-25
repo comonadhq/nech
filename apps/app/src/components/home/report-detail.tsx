@@ -35,9 +35,7 @@ const NEED_TEXT = {
 
 function describeStep(step: TraceStep): string {
   if (step.kind === "stage")
-    return step.count === 1
-      ? STAGE_LABELS[step.tag]
-      : `${STAGE_LABELS[step.tag]}, ${step.count} times`;
+    return step.count === 1 ? step.title : `${step.title}, ${step.count} times`;
   const name = formatSenderName(step.last);
   return step.count === 1
     ? `Reply from ${name}`

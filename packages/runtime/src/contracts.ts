@@ -43,7 +43,7 @@ import {
   type ParticipantInvocation,
   type UnitOfWork,
 } from "@nech/application";
-import type { ParticipantPrincipal, Result } from "@nech/auth";
+import type { ParticipantId, ParticipantPrincipal, Result } from "@nech/auth";
 import {
   CreateInvitationInputSchema,
   CreateShareLinkMcpInputSchema,
@@ -298,6 +298,8 @@ import {
   parseListRequestsQuery,
   parseListSigningSecretsCommand,
   parseAgentReportQuery,
+  parseReadWorkQuery,
+  parseWorkChatsQuery,
   parseListMessagesQuery,
   parseListThreadMessagesQuery,
   parseMarkConversationReadCommand,
@@ -417,6 +419,8 @@ import {
   toListRequestsWireRecord,
   toListSigningSecretsWireRecord,
   toListAgentReportsWireRecord,
+  toOpenWorkItemWireRecord,
+  toReadWorkWireRecord,
   toListMessagesWireRecord,
   toListThreadMessagesWireRecord,
   toMarkConversationReadWireRecord,
@@ -710,6 +714,23 @@ import {
   type AgentReportQuery,
   type ListAgentReportsInput,
   type ListAgentReportsResponse,
+  ListWorkChatsInputSchema,
+  ListWorkChatsResponseSchema,
+  OpenWorkItemInputSchema,
+  OpenWorkItemResponseSchema,
+  ReadWorkInputSchema,
+  ReadWorkResponseSchema,
+  type AgentReportConversation,
+  type ListWorkChatsInput,
+  type ListWorkChatsResponse,
+  type OpenWorkItem,
+  type OpenWorkItemInput,
+  type OpenWorkItemResponse,
+  type ReadWorkInput,
+  type ReadWorkResponse,
+  type WorkItemRef,
+  type WorkPageAnswer,
+  type WorkQuery,
   type ListMessagesQuery,
   type ListMessagesResponse,
   type ListThreadMessagesInput,
@@ -1637,6 +1658,34 @@ export const listAgentReportsContract: ContractBridge<
   ListAgentReportsInputSchema,
   ListAgentReportsResponseSchema,
   { input: "ListAgentReportsInput", output: "ListAgentReportsResponse" },
+);
+
+export const readWorkContract: ContractBridge<ReadWorkInput, ReadWorkResponse> =
+  createContractBridge(
+    "work.list",
+    ReadWorkInputSchema,
+    ReadWorkResponseSchema,
+    { input: "ReadWorkInput", output: "ReadWorkResponse" },
+  );
+
+export const openWorkItemContract: ContractBridge<
+  OpenWorkItemInput,
+  OpenWorkItemResponse
+> = createContractBridge(
+  "work.get",
+  OpenWorkItemInputSchema,
+  OpenWorkItemResponseSchema,
+  { input: "OpenWorkItemInput", output: "OpenWorkItemResponse" },
+);
+
+export const listWorkChatsContract: ContractBridge<
+  ListWorkChatsInput,
+  ListWorkChatsResponse
+> = createContractBridge(
+  "work.chats",
+  ListWorkChatsInputSchema,
+  ListWorkChatsResponseSchema,
+  { input: "ListWorkChatsInput", output: "ListWorkChatsResponse" },
 );
 
 export const listMessagesContract: ContractBridge<
@@ -3276,6 +3325,46 @@ export function encodeListAgentReports(
   return listAgentReportsContract.encodeOutput(
     toListAgentReportsWireRecord(page),
   );
+}
+
+export function decodeReadWorkInput(
+  raw: unknown,
+): Effect.Effect<WorkQuery, InvalidInput> {
+  return readWorkContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseReadWorkQuery));
+}
+
+export function encodeReadWork(
+  answer: WorkPageAnswer,
+): Effect.Effect<ReadWorkResponse, OutputEncodingFailure> {
+  return readWorkContract.encodeOutput(toReadWorkWireRecord(answer));
+}
+
+export function decodeOpenWorkItemInput(
+  raw: unknown,
+): Effect.Effect<WorkItemRef, InvalidInput> {
+  return openWorkItemContract.decodeInput(raw);
+}
+
+export function encodeOpenWorkItem(
+  item: OpenWorkItem,
+): Effect.Effect<OpenWorkItemResponse, OutputEncodingFailure> {
+  return openWorkItemContract.encodeOutput(toOpenWorkItemWireRecord(item));
+}
+
+export function decodeListWorkChatsInput(
+  raw: unknown,
+): Effect.Effect<ParticipantId, InvalidInput> {
+  return listWorkChatsContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseWorkChatsQuery));
+}
+
+export function encodeListWorkChats(
+  conversations: readonly AgentReportConversation[],
+): Effect.Effect<ListWorkChatsResponse, OutputEncodingFailure> {
+  return listWorkChatsContract.encodeOutput({ conversations });
 }
 
 export function decodeListMessagesInput(
@@ -5674,6 +5763,27 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "ListAgentReportsResponseDto",
       listAgentReportsContract.outputJsonSchema,
+    ),
+    renderNamedInterface("ReadWorkInputDto", readWorkContract.inputJsonSchema),
+    renderNamedInterface(
+      "ReadWorkResponseDto",
+      readWorkContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OpenWorkItemInputDto",
+      openWorkItemContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OpenWorkItemResponseDto",
+      openWorkItemContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListWorkChatsInputDto",
+      listWorkChatsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListWorkChatsResponseDto",
+      listWorkChatsContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "ListMessagesInputDto",
