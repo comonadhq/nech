@@ -16,6 +16,13 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 142,
       },
       {
+        id: "more-than-eight-ai-at-once",
+        label: "Better",
+        title: "Run more than eight AI at the same time",
+        text: "Before, the ninth AI on one connection could not reach Nech. Now each AI that you start can read and write messages, also when many run at the same time.",
+        pullRequest: 152,
+      },
+      {
         id: "a-lost-answer-says-what-to-do",
         label: "Better",
         title: "Your AI knows what to do when an answer is lost",
