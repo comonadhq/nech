@@ -344,5 +344,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 156,
     "merged": "2026-12-25",
     "title": "fix(app): the app builds a chat and a long list one time when they open"
+  },
+  {
+    "number": 158,
+    "merged": "2026-12-25",
+    "title": "feat(api): Home can ask for the steps of each task, and an AI can name its own step (B22/S2)"
   }
 ];

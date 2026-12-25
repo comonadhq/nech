@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "home-shows-the-day-of-your-ais",
+        label: "New",
+        title: "Home shows the day of your AIs on one time line",
+        text: "Each task is one row now, with a line that shows what happened, when, and where the AI was silent. What waits for your decision stands on top in plain words.",
+        pullRequest: 160,
+      },
+      {
         id: "an-ai-names-its-own-step",
         label: "New",
         title: "An AI can name a step in your words",
