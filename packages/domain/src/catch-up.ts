@@ -20,6 +20,7 @@ export interface CatchUpLine {
   readonly company?: string;
   readonly where: string;
   readonly title: string;
+  readonly cut?: true;
 }
 
 type CatchUpLines = Readonly<Record<CatchUpGroup, readonly CatchUpLine[]>>;
@@ -37,17 +38,30 @@ export interface CatchUpAnswer extends Partial<CatchUpLines> {
   readonly cursor: string;
   readonly stillOpen?: number;
   readonly places?: Readonly<Record<string, string>>;
+  readonly first?: CatchUpGroup;
   readonly more?: Readonly<Partial<Record<CatchUpGroup, number>>>;
   readonly rest?: string;
 }
 
-function toOneLine(text: string): string {
-  const characters = Array.from(
-    text.replace(/\s+/gu, " ").replace(/\p{C}/gu, "").trim(),
-  );
-  return characters.length <= MAX_TITLE_CHARACTERS
-    ? characters.join("")
-    : characters.slice(0, MAX_TITLE_CHARACTERS - 1).join("") + "…";
+function toPlainText(text: string): string {
+  return text.replace(/\s+/gu, " ").replace(/\p{C}/gu, "").trim();
+}
+
+function cleanLine(line: CatchUpLine): CatchUpLine {
+  const title = Array.from(toPlainText(line.title));
+  const isCut = title.length > MAX_TITLE_CHARACTERS;
+  return {
+    ...line,
+    from: toPlainText(line.from),
+    where: toPlainText(line.where),
+    ...(line.company === undefined
+      ? {}
+      : { company: toPlainText(line.company) }),
+    title: isCut
+      ? title.slice(0, MAX_TITLE_CHARACTERS - 1).join("") + "…"
+      : title.join(""),
+    ...(isCut ? { cut: true } : {}),
+  };
 }
 
 function buildAnswer(
@@ -72,6 +86,7 @@ function buildAnswer(
         shown[group].length > 0 ? [[group, shown[group]] as const] : [],
       ),
     ),
+    ...(lines.length === 0 && cut[0] ? { first: cut[0][0] } : {}),
     ...(cut.length > 0
       ? {
           more: Object.fromEntries(cut),
@@ -89,10 +104,13 @@ function fits(answer: CatchUpAnswer): boolean {
 }
 
 export function composeCatchUp(raw: CatchUpFacts): CatchUpAnswer {
-  const cleaned = (lines: readonly CatchUpLine[]) =>
-    lines.map((line) => ({ ...line, title: toOneLine(line.title) }));
+  const cleaned = (lines: readonly CatchUpLine[]) => lines.map(cleanLine);
   const facts: CatchUpFacts = {
     ...raw,
+    you: toPlainText(raw.you),
+    places: new Map(
+      [...raw.places].map(([place, id]) => [toPlainText(place), id]),
+    ),
     questions: cleaned(raw.questions),
     askYourPersonFirst: cleaned(raw.askYourPersonFirst),
     answers: cleaned(raw.answers),
