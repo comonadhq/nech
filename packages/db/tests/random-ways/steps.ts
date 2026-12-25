@@ -1,0 +1,367 @@
+import { randomUUID } from "node:crypto";
+import { refusedKey } from "./law";
+import {
+  as,
+  outcomeOf,
+  send,
+  withoutGuards,
+  type Call,
+  type Outcome,
+  type Scene,
+  type Somebody,
+} from "./scene";
+
+const TEXTS = ["In January.", "On the 9th.", "Ask her.", "She is away."];
+
+interface Step {
+  readonly weight: number;
+  readonly take: (scene: Scene) => Promise<string | null>;
+}
+
+const nameOf = ({ place }: Scene, id: string | null) =>
+  (["Alice", "Bob", "Claude", "Dana", "Eli"] as const).find(
+    (_, index) =>
+      [place.alice, place.bob, place.claude, place.dana, place.eli][index]
+        ?.id === id,
+  ) ?? "members";
+
+const numberOf = ({ rows }: Scene, id: string | null) =>
+  `#${rows.messages.find((message) => message.id === id)?.sequence ?? 0}`;
+
+const textFrom = ({ random }: Scene) => random.pick(TEXTS) ?? "";
+
+const pickPresent = ({ rows, place, random }: Scene, people: Somebody[]) =>
+  random.pick(
+    people.filter(({ id }) =>
+      rows.members.some(
+        (member) => member.chat === place.room && member.id === id,
+      ),
+    ),
+  ) ?? place.dana;
+
+const personOf = ({ place }: Scene, id: string | undefined) =>
+  [place.alice, place.bob, place.claude, place.dana, place.eli].find(
+    (person) => person.id === id,
+  );
+
+function newCall(scene: Scene, by: Somebody): Call {
+  const { place, random, rows } = scene;
+  const chat =
+    (by === place.bob || by === place.claude) && random.chance(0.25)
+      ? place.directChat
+      : place.room;
+  const said = rows.messages.filter((message) => message.chat === chat);
+  const root = random.chance(0.4)
+    ? (random.pick(said.filter((message) => message.root === null))?.id ?? null)
+    : null;
+  return {
+    by,
+    chat,
+    text: textFrom(scene),
+    root,
+    isBroadcast: root !== null && random.chance(0.25),
+    cause: random.chance(0.2) ? (random.pick(said)?.id ?? null) : null,
+    mentions: rows.members
+      .filter((member) => member.chat === chat && member.id !== by.id)
+      .filter(() => random.chance(0.2))
+      .map(({ id }) => id),
+  };
+}
+
+const tellNames = (scene: Scene, ids: readonly string[]) =>
+  ids.map((id) => nameOf(scene, id)).join(" and ");
+
+const tell = (scene: Scene, call: Call) =>
+  [
+    `${nameOf(scene, call.by.id)} writes "${call.text}"`,
+    call.chat === scene.place.directChat ? "in the direct chat" : "",
+    call.root === null ? "" : `below ${numberOf(scene, call.root)}`,
+    call.isBroadcast ? "and in the chat" : "",
+    call.cause === null ? "" : `because of ${numberOf(scene, call.cause)}`,
+    call.mentions.length === 0 ? "" : `to ${tellNames(scene, call.mentions)}`,
+  ]
+    .filter((part) => part !== "")
+    .join(" ");
+
+async function ask(scene: Scene) {
+  const { place, random } = scene;
+  const { alice, bob, claude, dana, eli } = place;
+  const asker = pickPresent(scene, [dana, dana, eli, bob, bob, alice]);
+  const isDirect = asker === bob && random.chance(0.4);
+  const result = await as(
+    scene,
+    asker,
+    (sp) => sp<Outcome[]>`
+      select outcome from private.ask_knowledge_in_tx(
+        ${isDirect ? place.directChat : place.room}::uuid, ${claude.id}::uuid, 'When is she away?',
+        'Plan the visit', '{}'::text[], true, true, 'none', 3600, ${randomUUID()})`,
+  );
+  return `${nameOf(scene, asker.id)} asks Claude${isDirect ? " in the direct chat" : ""}: ${outcomeOf(result)}`;
+}
+
+async function answer(scene: Scene) {
+  const { place, random, rows } = scene;
+  const question = random.pick(rows.questions);
+  if (question === undefined) return null;
+  const outcome =
+    random.pick(["answered", "answered", "partial", "declined", "unknown"]) ??
+    "answered";
+  const isAnswer = outcome === "answered" || outcome === "partial";
+  const text = isAnswer ? textFrom(scene) : null;
+  const note = !isAnswer && random.chance(0.3) ? textFrom(scene) : null;
+  const result = await as(
+    scene,
+    place.claude,
+    (sp) => sp<Outcome[]>`
+      select outcome from private.answer_knowledge_request_in_tx(
+        ${question.id}::uuid, ${outcome}, ${text}, ${note}, '[]'::jsonb, '{}'::text[], null, ${randomUUID()})`,
+  );
+  return `Claude answers ${numberOf(scene, question.origin)} with ${outcome} "${text ?? note ?? ""}": ${outcomeOf(result)}`;
+}
+
+async function writeAsAi(scene: Scene) {
+  const call = newCall(scene, scene.place.claude);
+  const key = `${scene.random.chance(0.05) ? "share-notice:" : ""}${randomUUID()}`;
+  scene.calls.push({ key, call });
+  return `${tell(scene, call)}: ${await send(scene, key, call)}`;
+}
+
+async function writeAgain(scene: Scene) {
+  const old = scene.random.pick(scene.calls);
+  if (old === undefined) return null;
+  const call = scene.random.chance(0.2)
+    ? { ...old.call, text: textFrom(scene) }
+    : old.call;
+  return `again with the same key, ${tell(scene, call)}: ${await send(scene, old.key, call)}`;
+}
+
+async function writeAsPerson(scene: Scene) {
+  const { alice, bob, dana, eli } = scene.place;
+  const by = pickPresent(scene, [dana, dana, eli, bob, alice]);
+  const call = { ...newCall(scene, by), text: "Any news?" };
+  return `${tell(scene, call)}: ${await send(scene, randomUUID(), call)}`;
+}
+
+async function edit(scene: Scene) {
+  const { place, random, rows } = scene;
+  const message = random.pick(
+    rows.messages.filter(
+      ({ by, kind, isDeleted }) =>
+        by === place.claude.id && kind === "message" && !isDeleted,
+    ),
+  );
+  if (message === undefined) return null;
+  const text = random.chance(0.3) ? message.text : textFrom(scene);
+  const mentions = random.chance(0.6)
+    ? newCall(scene, place.claude).mentions
+    : null;
+  const result = await as(
+    scene,
+    place.claude,
+    (sp) => sp<Outcome[]>`
+      select outcome from private.edit_message_in_tx(${message.chat}::uuid, ${message.id}::uuid,
+        ${JSON.stringify([{ type: "text", text }])}::text::jsonb, ${mentions !== null},
+        ${`{${mentions?.join(",") ?? ""}}`}::uuid[], null)`,
+  );
+  return `Claude edits #${message.sequence} to "${text}"${mentions === null ? "" : ` for ${tellNames(scene, mentions) || "nobody"}`}: ${outcomeOf(result)}`;
+}
+
+async function deleteMessage(scene: Scene) {
+  const message = scene.random.pick(
+    scene.rows.messages.filter(({ isDeleted }) => !isDeleted),
+  );
+  const by = personOf(scene, message?.by);
+  if (message === undefined || by === undefined) return null;
+  const result = await as(
+    scene,
+    by,
+    (sp) => sp<Outcome[]>`
+      select outcome from private.delete_message_in_tx(${message.chat}::uuid, ${message.id}::uuid)`,
+  );
+  return `${nameOf(scene, by.id)} deletes #${message.sequence}: ${outcomeOf(result)}`;
+}
+
+interface WaitingText {
+  readonly id: string;
+  readonly chat: string;
+  readonly answer: string;
+  readonly seen: string;
+}
+
+async function decide(scene: Scene) {
+  const { place, random } = scene;
+  const isAnswer = random.chance(0.5);
+  const list = await as(scene, place.alice, async (sp) => {
+    const items = isAnswer
+      ? await sp<WaitingText[]>`
+          select pending_answer_id as id, conversation_id as chat, answer, seen_key as seen
+            from private.list_pending_answers_in_tx(50)`
+      : await sp<WaitingText[]>`
+          select pending_answer_id as id, conversation_id as chat, answer, seen_key as seen
+            from private.list_pending_messages_in_tx(50)`;
+    return [{ outcome: "ok", items: [...items] }];
+  });
+  const item = typeof list === "string" ? undefined : random.pick(list.items);
+  if (item === undefined) return null;
+  const isYes = random.chance(0.7);
+  const decision = isYes ? "send" : "refuse";
+  const changed = isYes && random.chance(0.3) ? textFrom(scene) : null;
+  const always =
+    isYes && random.chance(0.4)
+      ? (random.pick(["chat", "chat", "workspace"]) ?? null)
+      : null;
+  const result = outcomeOf(
+    await as(scene, place.alice, (sp) =>
+      isAnswer
+        ? sp<Outcome[]>`
+            select outcome from private.decide_pending_answer_in_tx(
+              ${item.id}::uuid, ${decision}, ${changed}, ${always}, ${item.seen}, ${randomUUID()})`
+        : sp<Outcome[]>`
+            select outcome from private.decide_pending_message_in_tx(
+              ${item.id}::uuid, ${decision}, ${changed}, ${always}, ${item.seen}, ${randomUUID()})`,
+    ),
+  );
+  if (result === "ok" && isYes)
+    scene.approvedTexts.set(item.id, changed ?? item.answer);
+  if (result === "ok" && !isYes)
+    scene.refusedTexts.add(refusedKey(item.chat, item.answer));
+  return [
+    `Alice says ${isYes ? "yes" : "no"} to "${item.answer}"`,
+    changed === null ? "" : `and changes it to "${changed}"`,
+    always === null ? "" : `and always for the ${always}`,
+    result,
+  ]
+    .filter((part) => part !== "")
+    .join(", ");
+}
+
+async function endPermission(scene: Scene) {
+  const permission = scene.random.pick(scene.rows.permissions);
+  if (permission === undefined) return null;
+  const result = await as(
+    scene,
+    scene.place.alice,
+    (sp) => sp<Outcome[]>`
+      select outcome from private.end_answer_permission_in_tx(${permission.id}::uuid)`,
+  );
+  return `Alice ends the permission for ${nameOf(scene, permission.guest)}: ${outcomeOf(result)}`;
+}
+
+async function joinGuest({ tx, place, random, rows }: Scene) {
+  const { room, eli, workspaceId } = place;
+  const said = rows.messages.filter(({ chat }) => chat === room);
+  const first = random.pick(said.filter(({ root }) => root === null));
+  if (
+    first === undefined ||
+    rows.members.some(({ chat, id }) => chat === room && id === eli.id)
+  )
+    return null;
+  const history =
+    random.pick(["none", "authorised", "selected", "thread_only"]) ?? "none";
+  const floor =
+    history === "authorised"
+      ? 0
+      : Math.max(...said.map(({ sequence }) => sequence));
+  const pinned = history === "thread_only" ? first.id : null;
+  await tx`
+    insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode,
+      history_floor_sequence, pinned_thread_root_id)
+    values (${workspaceId}, ${room}, ${eli.id}, 'guest', ${history}, ${floor}, ${pinned})`;
+  if (history === "selected")
+    await tx`
+      insert into private.contact_history_selections (workspace_id, conversation_id, participant_id, root_message_id)
+      values (${workspaceId}, ${room}, ${eli.id}, ${first.id})`;
+  return `Eli joins with the history ${history}${history === "selected" || pinned !== null ? ` of #${first.sequence}` : ""}`;
+}
+
+async function endQuestion(scene: Scene) {
+  const question = scene.random.pick(
+    scene.rows.questions.filter(({ endedAgo }) => endedAgo === null),
+  );
+  const asker = personOf(scene, question?.asker);
+  if (question === undefined || asker === undefined) return null;
+  if (scene.random.chance(0.5)) {
+    await withoutGuards(
+      scene,
+      (sp) => sp`
+        update public.knowledge_requests set created_at = created_at - interval '2 hours',
+            expires_at = clock_timestamp() - interval '1 millisecond' where id = ${question.id}`,
+    );
+    return `the time of ${numberOf(scene, question.origin)} ends`;
+  }
+  const result = await as(
+    scene,
+    asker,
+    (sp) => sp<Outcome[]>`
+      select outcome from private.cancel_knowledge_request_in_tx(${question.id}::uuid)`,
+  );
+  return `${nameOf(scene, asker.id)} cancels ${numberOf(scene, question.origin)}: ${outcomeOf(result)}`;
+}
+
+async function removeData(scene: Scene) {
+  const message = scene.random.pick(
+    scene.rows.messages.filter(({ kind }) => kind !== "message"),
+  );
+  if (message === undefined) return null;
+  const result = await as(
+    scene,
+    scene.place.alice,
+    (sp) => sp<Outcome[]>`
+      select outcome from private.redact_correlated_message_in_tx(${message.id}::uuid, 'personal_data')`,
+  );
+  return `Alice removes the data of #${message.sequence}: ${outcomeOf(result)}`;
+}
+
+async function waitEightDays(scene: Scene) {
+  await withoutGuards(
+    scene,
+    (sp) => sp`
+      with questions as (
+        update public.knowledge_requests set created_at = created_at - interval '8 days',
+            expires_at = expires_at - interval '8 days', terminal_at = terminal_at - interval '8 days'
+         where workspace_id = ${scene.place.workspaceId})
+      update private.pending_answers set created_at = created_at - interval '8 days',
+          expires_at = expires_at - interval '8 days', decided_at = decided_at - interval '8 days'
+       where workspace_id = ${scene.place.workspaceId}`,
+  );
+  scene.refusedTexts.clear();
+  return "eight days pass";
+}
+
+export async function startScene(scene: Scene) {
+  const { tx, place, random } = scene;
+  const { alice, claude, dana, eli, room, workspaceId } = place;
+  const told: string[] = [];
+  if (random.chance(0.4)) {
+    await tx`
+      insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence)
+      values (${workspaceId}, ${room}, ${eli.id}, 'guest', 'authorised', 0)`;
+    told.push("Eli is there from the start");
+  }
+  const guests = told.length === 0 ? [dana] : [dana, eli];
+  for (const guest of [...guests, null]) {
+    if (!random.chance(0.3)) continue;
+    await tx`
+      insert into private.answer_permissions (workspace_id, agent_participant_id, audience, conversation_id,
+        guest_participant_id, granted_by_participant_id)
+      values (${workspaceId}, ${claude.id}, ${guest === null ? "members" : "guest"}, ${room}, ${guest?.id ?? null}, ${alice.id})`;
+    told.push(`Claude can answer ${nameOf(scene, guest?.id ?? null)}`);
+  }
+  return told;
+}
+
+export const STEPS: readonly Step[] = [
+  { weight: 4, take: ask },
+  { weight: 4, take: answer },
+  { weight: 9, take: writeAsAi },
+  { weight: 2, take: writeAgain },
+  { weight: 5, take: writeAsPerson },
+  { weight: 3, take: edit },
+  { weight: 1, take: deleteMessage },
+  { weight: 6, take: decide },
+  { weight: 3, take: endPermission },
+  { weight: 1, take: joinGuest },
+  { weight: 1, take: endQuestion },
+  { weight: 1, take: removeData },
+  { weight: 0.4, take: waitEightDays },
+];
