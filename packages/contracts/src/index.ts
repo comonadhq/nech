@@ -503,4 +503,8 @@ export {
   type AgentReportPullRequest,
   type AgentReportSummary,
 } from "./agent-report";
+export {
+  COMMIT_OUTCOME_UNKNOWN,
+  isCommitOutcomeUnknown,
+} from "./commit-outcome";
 export * from "./waiting-items";

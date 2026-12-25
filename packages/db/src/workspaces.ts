@@ -16,6 +16,7 @@ import {
 } from "@nech/auth";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import {
+  describeWriteFailure,
   getInternalRlsClient,
   isRecord,
   parseOptionalDate,
@@ -315,7 +316,7 @@ export async function createWorkspaceWithGeneral(
       ok: false,
       error: {
         _tag: "StorageUnavailable",
-        reason: errorMessage(error),
+        reason: describeWriteFailure(error),
       },
     };
   }
@@ -656,7 +657,7 @@ export async function redeemWorkspaceInvite(
       ok: false,
       error: {
         _tag: "StorageUnavailable",
-        reason: errorMessage(error),
+        reason: describeWriteFailure(error),
       },
     };
   }

@@ -43,7 +43,11 @@ import {
   mayClaimAdapterEvent,
   type AdapterFailure,
 } from "@nech/application";
-import { TELEGRAM_REPLIES_OFF, TELEGRAM_TOKEN_REPLACED } from "@nech/contracts";
+import {
+  COMMIT_OUTCOME_UNKNOWN,
+  TELEGRAM_REPLIES_OFF,
+  TELEGRAM_TOKEN_REPLACED,
+} from "@nech/contracts";
 import {
   Forbidden,
   telegramBotAccount,
@@ -2699,11 +2703,7 @@ export function createProcessRuntime(
           result.error._tag === "QuotaExceeded"
             ? new QuotaExceeded({ refusal: result.error.refusal })
             : result.error._tag === "StorageUnavailable"
-              ? result.error === outOfRange
-                ? outOfRange
-                : new StorageUnavailable({
-                    reason: "adapter storage failure",
-                  })
+              ? new StorageUnavailable({ reason: result.error.reason })
               : result.error,
         );
       return result.value;
@@ -4392,12 +4392,7 @@ export function createProcessRuntime(
         ),
         Effect.flatMap(encodePublishedArtefact),
       );
-      return runTenant(
-        principal,
-        program,
-        "artefact upload interrupted or failed",
-        options,
-      );
+      return runTenant(principal, program, COMMIT_OUTCOME_UNKNOWN, options);
     },
 
     runListArtefacts: (principal, rawInput, options) => {

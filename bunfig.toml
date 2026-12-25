@@ -2,3 +2,6 @@
 linker = "hoisted"
 minimumReleaseAge = 3600
 linkWorkspacePackages = false
+
+[test]
+preload = ["./tooling/unit-test-setup.ts"]
