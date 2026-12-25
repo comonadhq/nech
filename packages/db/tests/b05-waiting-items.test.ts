@@ -277,6 +277,7 @@ describe("waiting item facts", () => {
 
   afterAll(async () => {
     await db.close();
+    await admin`delete from public.requests where workspace_id = ${ws}`;
     await admin.end({ timeout: 5 });
   });
 
