@@ -973,7 +973,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       );
       await assertZeroAxeViolations(mismatchPage, "oauth-cimd-mismatch");
     } finally {
-      await mismatchCtx.close();
+      await closeContext(mismatchCtx);
     }
 
     const cimdCtx = await browser.newContext();
@@ -1113,7 +1113,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       });
       expect(postRevokeMcp.status).toBe(401);
     } finally {
-      await cimdCtx.close();
+      await closeContext(cimdCtx);
       await admin`delete from private.oauth_authorization_codes where client_id = ${cimdRowId}::uuid`;
       await admin`delete from private.oauth_refresh_tokens where client_id = ${cimdRowId}::uuid`;
       await admin`delete from private.oauth_clients where id = ${cimdRowId}::uuid`;

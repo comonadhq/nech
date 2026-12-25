@@ -281,7 +281,9 @@ async function createWorkspace(
     invite,
   };
 }
-async function endRoutes(context: BrowserContext): Promise<void> {
+async function endRoutes(
+  context: Pick<BrowserContext, "pages" | "unrouteAll">,
+): Promise<void> {
   await Promise.all(
     [context, ...context.pages()].map((owner) =>
       owner.unrouteAll({ behavior: "ignoreErrors" }),
@@ -289,14 +291,32 @@ async function endRoutes(context: BrowserContext): Promise<void> {
   );
 }
 
-export async function closeContext(context: BrowserContext): Promise<void> {
-  await endRoutes(context);
-  await context.close();
+const failedCloses: unknown[] = [];
+
+export async function closeContext(
+  context: Pick<BrowserContext, "pages" | "unrouteAll" | "close">,
+): Promise<void> {
+  try {
+    await endRoutes(context);
+    await context.close();
+  } catch (error) {
+    failedCloses.push(error);
+  }
 }
 
 export const test = base.extend<{
   board: Awaited<ReturnType<typeof createWorkspace>>;
+  failedCloseAfterFirstError: void;
 }>({
+  failedCloseAfterFirstError: [
+    async ({ browserName: _browserName }, use, testInfo) => {
+      failedCloses.length = 0;
+      await use();
+      if (testInfo.errors.length === 0 && failedCloses.length > 0)
+        throw failedCloses[0];
+    },
+    { auto: true },
+  ],
   page: async ({ page }, use) => {
     await use(page);
     await endRoutes(page.context());
