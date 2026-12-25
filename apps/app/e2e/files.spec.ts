@@ -12,10 +12,13 @@ import {
   signInPasswordToken,
   test,
 } from "./support/harness";
+import { countDrawn, drawnOn } from "./support/drawn";
 
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 const ADMIN_DB_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
+const SHARED_PICTURES =
+  '[data-testid="message-item"] [data-testid="artefact-card"]';
 
 function drawPicture(
   width: number,
@@ -202,6 +205,7 @@ test.describe("Pictures inside a message", () => {
       await gate;
       await route.continue();
     });
+    await countDrawn(page, SHARED_PICTURES);
     await signIn(page, people.alice);
 
     const message = page
@@ -241,6 +245,7 @@ test.describe("Pictures inside a message", () => {
     await pictures.nth(0).click();
     const large = page.getByRole("dialog");
     await expect(large).toContainText("window-evening.png");
+    expect(await drawnOn(page)).toEqual({ drawn: 2, gone: 0 });
     await expect(large).toContainText("Alice Morgan");
     await expect(large).toContainText("1 of 2");
     await assertZeroAxeViolations(page, "the large view of a picture");
@@ -257,6 +262,7 @@ test.describe("Pictures inside a message", () => {
       deviceScaleFactor: 3,
     });
     const small = await phone.newPage();
+    await countDrawn(small, SHARED_PICTURES);
     await signIn(small, people.bob);
     const onPhone = small
       .getByTestId("message-item")
@@ -277,6 +283,7 @@ test.describe("Pictures inside a message", () => {
     await onPhone.nth(1).tap();
     await expect(small.getByRole("dialog")).toContainText("invoice.png");
     await assertZeroAxeViolations(small, "the large view on a phone");
+    expect(await drawnOn(small)).toEqual({ drawn: 2, gone: 0 });
 
     const address = await onPhone.nth(0).locator("img").getAttribute("src");
     expect(address).toContain("/picture?");
