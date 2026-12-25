@@ -31,7 +31,7 @@ export interface FilePlaceLimits {
 export const LONGEST_FILE_REQUEST_SECONDS = 180;
 
 export const FILE_PLACE_LIMITS: FilePlaceLimits = {
-  places: 5,
+  places: 3,
   placesOfOneWorkspace: 2,
   placesOfOneCaller: 1,
   waitingOfOneCaller: 20,

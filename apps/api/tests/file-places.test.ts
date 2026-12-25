@@ -46,7 +46,7 @@ async function isFree(places: FilePlaces, who: FileCaller): Promise<boolean> {
 }
 
 describe("[control:file-places] The places for files in memory", () => {
-  test("sixty calls hold five places, two for one workspace and one for one caller", async () => {
+  test("sixty calls hold three places, two for one workspace and one for one caller", async () => {
     const places = createFilePlaces({
       ...FILE_PLACE_LIMITS,
       waitingOfOneCaller: 60,
@@ -68,7 +68,7 @@ describe("[control:file-places] The places for files in memory", () => {
         place.release();
       }),
     );
-    expect(most).toBe(5);
+    expect(most).toBe(3);
   });
 
   test("a call that waits too long, breaks off, or stands behind twenty others gets no place", async () => {
