@@ -179,6 +179,7 @@ import {
   toTrpcError,
   type ApiErrorSpec,
 } from "./errors";
+import { fileCallerOf, filePlaces, NO_FREE_FILE_PLACE } from "./file-places";
 import { MCP_WRITE_EFFECTS, type McpWriteEffect } from "./mcp-tool-effect";
 
 export const REST_METHODS = ["GET", "POST", "PATCH", "DELETE"] as const;
@@ -3043,13 +3044,32 @@ export function createAppRouter() {
         })
         .input(getArtefactContract.inputStandardSchema)
         .output(getArtefactContract.outputStandardSchema)
-        .query(async ({ ctx, input }) =>
-          unwrapResult(
-            await ctx.runtime.runGetArtefact(ctx.principal, input, {
-              signal: ctx.signal,
-            }),
-          ),
-        ),
+        .query(async ({ ctx, input }) => {
+          if (input.includeContent !== true) {
+            return unwrapResult(
+              await ctx.runtime.runGetArtefact(ctx.principal, input, {
+                signal: ctx.signal,
+              }),
+            );
+          }
+          const place = await filePlaces.take(
+            fileCallerOf(ctx.principal),
+            ctx.signal,
+          );
+          if (place === null) throw toTrpcError(NO_FREE_FILE_PLACE);
+          try {
+            return unwrapResult(
+              await ctx.runtime.runGetArtefact(ctx.principal, input, {
+                signal:
+                  ctx.signal === undefined
+                    ? place.ended
+                    : AbortSignal.any([ctx.signal, place.ended]),
+              }),
+            );
+          } finally {
+            place.release();
+          }
+        }),
 
       revoke: authorizedProcedure
         .meta({

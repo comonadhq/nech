@@ -99,7 +99,12 @@ import {
 } from "@trigger.dev/sdk";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { Hono, type Context } from "hono";
-import { mountArtefactRoutes, readBoundedRequestBody } from "./artefacts";
+import {
+  MAX_MULTIPART_BODY_BYTES,
+  mountArtefactRoutes,
+  readBoundedRequestBody,
+  toResponseBody,
+} from "./artefacts";
 import { mountConnectRoutes, type ConnectRateLimit } from "./connect";
 import {
   authenticateHttpRequest,
@@ -116,6 +121,16 @@ import {
   mapDomainFailureToApiError,
   toApiErrorDto,
 } from "./errors";
+import {
+  fileCallerOf,
+  filePlaces,
+  JSON_BYTES_WITHOUT_PLACE,
+  MAX_JSON_BODY_BYTES,
+  MAX_SMALL_JSON_BYTES,
+  NO_FREE_FILE_PLACE,
+  readBodyInPlace,
+  type FilePlace,
+} from "./file-places";
 import {
   applyMcpCorsHeaders,
   handleStatelessMcpRequest,
@@ -645,7 +660,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
 
     let rawBody: unknown;
     try {
-      rawBody = await c.req.json();
+      rawBody = JSON.parse(await readSmallBody(c.req.raw));
     } catch {
       return c.json(
         {
@@ -712,7 +727,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
 
     let rawBody: unknown;
     try {
-      rawBody = await c.req.json();
+      rawBody = JSON.parse(await readSmallBody(c.req.raw));
     } catch {
       return c.json(
         {
@@ -764,7 +779,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
 
     let rawBody: unknown;
     try {
-      rawBody = await c.req.json();
+      rawBody = JSON.parse(await readSmallBody(c.req.raw));
     } catch {
       return c.json(
         {
@@ -827,7 +842,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
 
     let bodyText: string;
     try {
-      bodyText = await c.req.text();
+      bodyText = await readSmallBody(c.req.raw);
     } catch {
       return c.json(
         {
@@ -998,9 +1013,27 @@ export function createApiApp(deps: ApiAppDeps): Hono {
         message: "contact requests do not support streaming",
       });
     }
+    let trpcRequest = c.req.raw;
+    if (trpcRequest.method === "POST") {
+      const caller = fileCallerOf(ctx.auth.principal);
+      const body = await readBodyInPlace(trpcRequest, {
+        maxBytes: MAX_JSON_BODY_BYTES,
+        bytesWithoutPlace: JSON_BYTES_WITHOUT_PLACE,
+        takePlace: () => filePlaces.take(caller, trpcRequest.signal),
+      });
+      if (body.kind === "too_large") return jsonApiError(c, BODY_TOO_LARGE);
+      if (body.kind === "no_place") return jsonApiError(c, NO_FREE_FILE_PLACE);
+      if (body.kind === "read") {
+        body.place?.release();
+        trpcRequest = new Request(trpcRequest, {
+          method: "POST",
+          body: toResponseBody(body.bytes),
+        });
+      }
+    }
     const trpcRes = await fetchRequestHandler({
       endpoint: "/trpc",
-      req: c.req.raw,
+      req: trpcRequest,
       router,
       createContext: () => ctx,
       responseMeta({ errors }) {
@@ -1045,6 +1078,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
         return jsonApiError(c, ctx.auth.error);
       }
 
+      const caller = fileCallerOf(ctx.auth.principal);
+      let place: FilePlace | null = null;
       let rawBody: unknown;
       if (usesQueryInput(door.meta.rest.method)) {
         if (door.meta.rest.method === "DELETE") {
@@ -1094,9 +1129,21 @@ export function createApiApp(deps: ApiAppDeps): Hono {
             400,
           );
         }
+        const body = await readBodyInPlace(c.req.raw, {
+          maxBytes: MAX_JSON_BODY_BYTES,
+          bytesWithoutPlace: JSON_BYTES_WITHOUT_PLACE,
+          takePlace: () => filePlaces.take(caller, c.req.raw.signal),
+        });
+        if (body.kind === "too_large") return jsonApiError(c, BODY_TOO_LARGE);
+        if (body.kind === "no_place") {
+          return jsonApiError(c, NO_FREE_FILE_PLACE);
+        }
         try {
-          rawBody = await c.req.json();
+          if (body.kind === "broken") throw new Error("unreadable body");
+          place = body.place;
+          rawBody = JSON.parse(new TextDecoder().decode(body.bytes));
         } catch {
+          place?.release();
           return c.json(
             {
               error: {
@@ -1136,6 +1183,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
         );
       } catch (error) {
         return jsonApiError(c, extractApiErrorSpec(error));
+      } finally {
+        place?.release();
       }
     });
   }
@@ -1251,6 +1300,19 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   app.post("/webhooks/:connectionId", (c) => providerWebhook(c, undefined));
 
   return app;
+}
+
+const BODY_TOO_LARGE: ApiErrorSpec = {
+  code: "PAYLOAD_TOO_LARGE",
+  message: "the request body is too large",
+  httpStatus: 413,
+  trpcCode: "PAYLOAD_TOO_LARGE",
+};
+
+async function readSmallBody(request: Request): Promise<string> {
+  const body = await readBoundedRequestBody(request, MAX_SMALL_JSON_BYTES);
+  if (!body.ok) throw new Error(body.kind);
+  return new TextDecoder().decode(body.bytes);
 }
 
 export type ApiServerEnv = Readonly<Record<string, string | undefined>>;
@@ -1953,6 +2015,7 @@ if (import.meta.main) {
   await handle.startRealtime();
   const server = Bun.serve({
     port: handle.port,
+    maxRequestBodySize: MAX_MULTIPART_BODY_BYTES,
     fetch: createBunApiFetchHandler(handle.app),
   });
   let stopping = false;
