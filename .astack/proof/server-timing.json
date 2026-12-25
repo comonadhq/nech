@@ -1,18 +1,18 @@
 {
   "version": 1,
   "change": "server-timing",
-  "base": "819b3ac9fde0261820a527b7d5f84afbf8425cb7",
+  "base": "edab7f2d655e0887978ca61c5041252d9f84c421",
   "scope": [
     {
       "path": ".agents/skills/nech-api-and-database/references/speed-and-release.md",
       "obligation": "TIMING-PARTS-01"
     },
     {
-      "path": ".astack/archive/app-redesign-b05.json",
+      "path": ".astack/archive/normal-apps-topics.json",
       "obligation": "TIMING-PARTS-01"
     },
     {
-      "path": ".astack/proof/app-redesign-b05.json",
+      "path": ".astack/proof/normal-apps-topics.json",
       "obligation": "TIMING-PARTS-01"
     },
     {

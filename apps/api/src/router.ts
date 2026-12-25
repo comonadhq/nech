@@ -64,6 +64,7 @@ import {
   adminCancelHandoffContract,
   adminCancelRequestContract,
   adminRevokeArtefactContract,
+  describeAgentContract,
   renameAgentContract,
   adminUpdateParticipantProfileContract,
   answerKnowledgeContract,
@@ -3892,6 +3893,30 @@ export function createAppRouter() {
         .mutation(async ({ ctx, input }) =>
           unwrapResult(
             await ctx.runtime.runRenameAgent(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      describeAgent: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "POST",
+            path: "/v1/participants/describe-agent",
+            status: 200,
+          },
+          description:
+            "Save what others can ask an owned agent or a workspace service: one sentence and its knowledge domains",
+          contract: {
+            inputJsonSchema: describeAgentContract.inputJsonSchema,
+            outputJsonSchema: describeAgentContract.outputJsonSchema,
+          },
+        })
+        .input(describeAgentContract.inputStandardSchema)
+        .output(describeAgentContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runDescribeAgent(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),

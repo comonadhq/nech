@@ -102,6 +102,11 @@ function AiRow({
             <span className="font-mono">@{row.handle}</span> ·{" "}
             {worksThroughText(row)}
           </span>
+          {row.canAsk === null ? null : (
+            <span className="line-clamp-2 text-sm text-ink [overflow-wrap:anywhere]">
+              {row.canAsk}
+            </span>
+          )}
           {row.kind !== "Guest" && row.personName === null ? (
             <span className="block text-xs text-ink-secondary">
               No person recorded
