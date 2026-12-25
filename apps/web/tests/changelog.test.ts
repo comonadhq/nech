@@ -12,7 +12,9 @@ import { MERGED_PULL_REQUESTS } from "./merged-pull-requests.generated";
 import { pageText } from "./page-text";
 import { serverHtml } from "./server-html";
 
-const NOT_NOTICED_BY_A_USER = [50, 55, 61, 74, 75, 76, 79, 82, 84, 89, 91, 97];
+const NOT_NOTICED_BY_A_USER = [
+  50, 55, 61, 74, 75, 76, 79, 82, 84, 89, 91, 97, 114,
+];
 
 const DAYS: readonly ChangeDay[] = publicDocument("/changelog").blocks.flatMap(
   (block) => (block.kind === "changelog" ? block.days : []),

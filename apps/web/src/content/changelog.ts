@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "faster-home-with-many-tasks",
+        label: "Better",
+        title: "Home and long chats open faster with many tasks",
+        text: "With hundreds of tasks, Home, a long chat and the search needed some seconds. Now they answer much faster, and you read the same messages as before.",
+        pullRequest: 116,
+      },
+      {
         id: "who-reads-adapter-messages",
         label: "New",
         title: "See who can read your email and Telegram messages",

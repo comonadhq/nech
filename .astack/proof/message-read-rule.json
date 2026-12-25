@@ -1,0 +1,297 @@
+{
+  "version": 1,
+  "change": "message-read-rule",
+  "base": "036f8b5ecc51d4bb2a53345c1f9b9e165809e5d9",
+  "scope": [
+    {
+      "path": ".astack/archive/access-rules-follow-up.json",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": ".astack/message-read-rule-links.json",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": ".astack/proof/access-rules-follow-up.json",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": ".astack/proof/message-read-rule.json",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "apps/web/tests/changelog.test.ts",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "docs/adr/0053-one-read-asks-one-time-which-conversations-a-caller-is-in.md",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "docs/plans/message-read-rule.md",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "formal/MessageReadRule.cfg",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "formal/MessageReadRule.tla",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/message-read-rule.test.ts",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270108000100_message_read_rule.sql",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99v_message_read_rule.sql",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "READ-SAME-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "READ-SAME-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/message-read-rule.md",
+    "aggregate": {
+      "path": "packages/db/src/messaging.ts",
+      "symbol": "ConversationFeedRecord"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Message",
+      "Connection",
+      "External Contact",
+      "History Window",
+      "Approval",
+      "Adapter Binding"
+    ],
+    "invariants": [
+      {
+        "name": "A caller reads no Message that the earlier rule hides",
+        "modelRef": "NoCallerReadsMore"
+      },
+      {
+        "name": "A caller reads each Message that the earlier rule shows",
+        "modelRef": "NoCallerReadsLess"
+      },
+      {
+        "name": "One read of Messages asks one time for the Conversations",
+        "modelRef": "OneQuestionForEachStatement"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/message-read-rule-links.json",
+      "criteria": [
+        "READ-SAME-01",
+        "READ-END-01",
+        "READ-NULL-01",
+        "READ-ONCE-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0053-one-read-asks-one-time-which-conversations-a-caller-is-in.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0053-one-read-asks-one-time-which-conversations-a-caller-is-in.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0053-one-read-asks-one-time-which-conversations-a-caller-is-in.md",
+        "decision": "D3"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How the database finds the Conversations of a caller, and when it asks.",
+    "callersKnow": [
+      "A read of Messages gives only the Conversations of the caller.",
+      "An access that ends stops the next statement.",
+      "A read snapshot keeps one state until its end."
+    ],
+    "deletionTest": "Without the list, the policy asks for each Message again, and Home takes some seconds with 300 Threads.",
+    "alternatives": [
+      {
+        "name": "A STABLE label on the present functions",
+        "rejectedBecause": "PostgreSQL still calls them for each row."
+      },
+      {
+        "name": "A join with the memberships in the policy",
+        "rejectedBecause": "The rule of conversation_members then asks again for each row."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "listChannelFeedInTx"
+        },
+        "modelAction": "StartStatement"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/agent-reports.ts",
+          "symbol": "listAgentReportFactsInTx"
+        },
+        "modelAction": "FinishStatement"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/conversations.ts",
+          "symbol": "leaveConversationInTx"
+        },
+        "modelAction": "ChangeMembership"
+      }
+    ],
+    "omitted": [
+      "The checks of an Approval and of the History Window do not change. The test compares them in the database.",
+      "The model has one caller, because each statement has one caller and the list has no parameter.",
+      "The model has no read snapshot. The test shows that both rules keep one state there.",
+      "A setting that changes in a running statement is not in the model. A test in the database proves it."
+    ]
+  },
+  "model": {
+    "module": "formal/MessageReadRule.tla",
+    "config": "formal/MessageReadRule.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One caller, two Conversations, two statements and two changes. The start has each combination of memberships, principal and scope."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "NoCallerReadsMore",
+      "NoCallerReadsLess",
+      "OneQuestionForEachStatement"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/MessageReadRule.tla",
+      "action": "StartStatement",
+      "original": "list' = {conversation \\in Conversations : IsMember(conversation)}",
+      "replacement": "list' = Conversations",
+      "defect": "N01: A list with each Conversation",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoCallerReadsMore"
+      }
+    },
+    {
+      "file": "formal/MessageReadRule.tla",
+      "action": "StartStatement",
+      "original": "list' = {conversation \\in Conversations : IsMember(conversation)}",
+      "replacement": "list' = list \\cup {conversation \\in Conversations : IsMember(conversation)}",
+      "defect": "N02: A list that keeps an access that ended",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoCallerReadsMore"
+      }
+    },
+    {
+      "file": "formal/MessageReadRule.tla",
+      "action": "StartStatement",
+      "original": "canRead' = HasScope",
+      "replacement": "canRead' = TRUE",
+      "defect": "N03: A rule with no question about the scope",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoCallerReadsMore"
+      }
+    },
+    {
+      "file": "formal/MessageReadRule.tla",
+      "action": "StartStatement",
+      "original": "list' = {conversation \\in Conversations : IsMember(conversation)}",
+      "replacement": "list' = {conversation \\in Conversations : IsMember(conversation) /\\ conversation = \"open\"}",
+      "defect": "N04: A list that forgets a private Conversation",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoCallerReadsLess"
+      }
+    },
+    {
+      "file": "formal/MessageReadRule.tla",
+      "action": "StartStatement",
+      "original": "questions' = questions + 1",
+      "replacement": "questions' = questions + Cardinality(Conversations)",
+      "defect": "N05: A question for each Conversation",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneQuestionForEachStatement"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the two questions of the rule, and not the time of a read.",
+    "The test compares both rules for 22 kinds of caller. A new kind of caller needs a new row there."
+  ]
+}
