@@ -65,6 +65,11 @@ A Thread that an AI started with a report tag such as `[START]`. Home shows it a
 _Avoid_: Status post, activity card
 _Code_: `AgentReport`
 
+**Report Step**:
+One or more Messages of an Agent Report that follow each other with the same tag and the same name, such as `[CI]` or `[STEP] Offers:`. It has a first time, a last time and a number of rounds.
+_Avoid_: Phase, milestone, activity
+_Code_: `ReportStep`
+
 **Waiting Item**:
 An Approval, Request, Handoff or Knowledge Request that waits for one person now. Home shows it in Needs you of that person.
 _Avoid_: Inbox item, to-do
