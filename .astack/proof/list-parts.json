@@ -24,6 +24,10 @@
       "obligation": "PARTS-WIDTH-01"
     },
     {
+      "path": "NOTICE.md",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
       "path": "apps/app/e2e/list-parts.spec.ts",
       "obligation": "PARTS-WIDTH-01"
     },
@@ -81,6 +85,14 @@
     },
     {
       "path": "packages/ui/src/components/filter-line.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/components/harness-icons/acp-registry.ts",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/components/harness-icons/market-icons.ts",
       "obligation": "PARTS-WIDTH-01"
     },
     {
@@ -148,7 +160,15 @@
       "obligation": "PARTS-WIDTH-01"
     },
     {
+      "path": "packages/ui/tests/harness-icon.test.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
       "path": "packages/ui/tests/list-parts.test.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/tests/participant-avatar.test.tsx",
       "obligation": "PARTS-WIDTH-01"
     },
     {

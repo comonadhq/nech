@@ -31,7 +31,8 @@ Done when. The test page shows a Work list, a Home list and an open item only wi
 - In. One size of `Button`, `SegmentedControl` and `ParticipantAvatar` for a bar and for a row. The sizes and the colours of the marks in the design tokens.
 - Out. The words, the numbers, the addresses, the keys and the focus. They stay in the app.
 - Out. The board, the time band of Home, the decision card and the filter panel. The first page that needs one builds it.
-- Out. Each present page. No page changes with this plan.
+- In. The colour of a text that another company reads, the ground of a person in a list, and an own sign for Codex.
+- Out. Each present page. Only the sign of Codex changes there.
 - Out. A field below the list, a group with a link in its heading, and a small form of the frame. Library and People need them later.
 
 ## Decisions
@@ -47,6 +48,8 @@ Done when. The test page shows a Work list, a Home list and an open item only wi
 | D7 | rule | A list cuts a question first and never cuts an answer or a name | One line for both, where a question had 3 of 240 px | two-way | delegated | plan |
 | D8 | rule | A notice stands in the row above the buttons of the open item, in one grid with it | A fixed distance from the edge, which covers a higher row of buttons | two-way | delegated | plan |
 | D9 | tech | The ground of a row lets the light through | A full ground, which makes a hole in the time band of Home | two-way | delegated | plan |
+| D10 | rule | One purple says that another company reads something, and it says nothing else | A second use of the accent colour, which already means an action | two-way | delegated | plan |
+| D11 | rule | Codex has a prompt as its sign, and ChatGPT keeps the flower | One flower for both, so a person cannot tell them apart in a list | two-way | delegated | plan |
 
 ## Domain and effects
 
@@ -79,10 +82,10 @@ Baseline. The first useful line of a page starts at 446 px today, and at 84 px o
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Put the sizes and the mark colours in the tokens | W1 | d | packages/design-tokens/src/, packages/design-tokens/tests/tokens.test.ts | D6 | `[control:state-mark-contrast]` passes in both themes | `bun run test` | report |
-| 2 | Build the parts with their markup tests | W1 | d | packages/ui/src/, packages/ui/tests/list-parts.test.tsx | D1, D3, D4, D7, D9 | Each markup control passes | `bun run test` | report |
+| 1 | Put the sizes and the mark colours in the tokens | W1 | d | packages/design-tokens/src/, packages/design-tokens/tests/tokens.test.ts | D6, D10 | `[control:state-mark-contrast]` passes in both themes | `bun run test` | report |
+| 2 | Build the parts with their markup tests | W1 | d | packages/ui/src/, packages/ui/tests/, NOTICE.md | D1, D3, D4, D7, D9, D11 | Each markup control passes | `bun run test` | report |
 | 3 | Measure the parts in a browser | W1 | d | apps/app/tests/support/, apps/app/e2e/list-parts.spec.ts | D2, D5, D6, D7, D8 | Each browser control passes | `bun run test:e2e:ui` | report |
-| 4 | Record the skill, the model and the proof | W2 | integrator | docs/plans/list-parts.md, .agents/skills/nech-app-ui/, formal/, .astack/, tests/gates.test.ts | D1, D2, D3, D4, D5, D6, D7, D8, D9 | All gates pass | `bun run check:all` | report |
+| 4 | Record the skill, the model and the proof | W2 | integrator | docs/plans/list-parts.md, .agents/skills/nech-app-ui/, formal/, .astack/, tests/gates.test.ts | D1, D2, D3, D4, D5, D6, D7, D8, D9, D10, D11 | All gates pass | `bun run check:all` | report |
 
 ## How each step runs
 
