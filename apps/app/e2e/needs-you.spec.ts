@@ -379,6 +379,78 @@ test("[control:b05-e2e-left-home] a decision that is confirmed after the person 
   expect(await statusOf(board, approval.id)).toBe("approved");
 });
 
+test("[control:b05-e2e-text-on-other-page] a note and an unknown result stay when the person opens the full page and comes back", async ({
+  page,
+  board,
+}) => {
+  const approval = await requestApproval(board, DEPLOY);
+  await board.alice.login(page);
+  await openHome(page, board);
+  await row(page, DEPLOY.action).click();
+  await expect(approve(page)).toBeEnabled();
+  const keys: unknown[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/decide"))
+      keys.push(request.postDataJSON().idempotencyKey);
+  });
+  await page.route("**/decide", (route) => route.abort());
+  await page.getByLabel(/^Note or question/).fill("Ship it");
+  await press(approve(page));
+  await expect(pane(page)).toContainText("The result is unknown.");
+  await pane(page).getByRole("link", { name: "Open the full page" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Approval details" }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(pane(page)).toContainText("The result is unknown.");
+  await expect(page.getByLabel(/^Note or question/)).toHaveValue("Ship it");
+  await page.unroute("**/decide");
+  await press(page.getByRole("button", { name: "Send again", exact: true }));
+  await expect(page.getByTestId("home-decided")).toContainText(
+    "Approved deploy.production.",
+  );
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).toBe(keys[0]);
+  expect(await countDecisions(board, approval.id)).toBe(1);
+});
+
+test("[control:b05-e2e-refused-elsewhere] when the server refuses a decision after the person left Home, a notice says so and opens the item", async ({
+  page,
+  board,
+}) => {
+  await requestApproval(board, DEPLOY);
+  await board.alice.login(page);
+  await openHome(page, board);
+  await row(page, DEPLOY.action).click();
+  await expect(approve(page)).toBeEnabled();
+  let release = () => {};
+  const isReleased = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/decide", async (route) => {
+    await isReleased;
+    await route.fulfill({
+      status: 402,
+      json: { error: { code: "QUOTA_EXCEEDED", message: "read only" } },
+    });
+  });
+  await press(approve(page));
+  await expect(readiness(page)).toHaveText("Your decision is on its way.");
+  await page.getByRole("link", { name: "People and AI", exact: true }).click();
+  await page.waitForURL((url) => url.pathname !== `/w/${board.slug}`);
+  release();
+  await expect(
+    page.getByText("deploy.production: The Workspace is read-only now", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(pane(page)).toContainText("The Workspace is read-only now");
+  await expect(
+    page.getByRole("button", { name: "Open", exact: true }),
+  ).toHaveCount(0);
+});
+
 test("[control:b05-e2e-other-page] a decision on the page Approvals changes the number in the navigation at once", async ({
   page,
   board,

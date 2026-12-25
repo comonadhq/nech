@@ -32,17 +32,14 @@ import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { AiSetupDialog } from "../ai-setup/ai-setup-dialog";
 import { useNow } from "../use-now";
 import { Choice } from "../workspace-chrome";
+import { useDecisionStores, useUnknownResults } from "./decision-store";
 import { useNeedsYouCount } from "./needs-you-count";
 import { formatReportConversation } from "./report-conversation";
 import { ReportDetail } from "./report-detail";
 import { ReportList } from "./report-list";
 import { useAgentReports } from "./use-agent-reports";
 import { useMayUseKeys } from "./use-may-use-keys";
-import {
-  createHomeMemory,
-  useUnknownResults,
-  WaitingDetail,
-} from "./waiting-detail";
+import { WaitingDetail } from "./waiting-detail";
 
 const EVERY = "every";
 const MAX_SEARCHED_PAGES = 4;
@@ -122,8 +119,9 @@ export function HomeClient({
   const data = useAgentReports(view.workspace.slug, filters);
   const { rows: latest, firstPage } = data;
   const [addAiOpen, setAddAiOpen] = React.useState(false);
-  const [memory] = React.useState(createHomeMemory);
-  const unknownResults = useUnknownResults(memory);
+  const stores = useDecisionStores();
+  const store = stores.find(view.workspace.id, view.viewer.participantId);
+  const unknownResults = useUnknownResults(store);
   const mayUseKeys = useMayUseKeys();
   const [news, setNews] = React.useState(NO_NEWS);
   const ownNowMs = useNow();
@@ -289,8 +287,18 @@ export function HomeClient({
     }
   }
   function showNoDecision(itemId: string, text: string) {
-    if (current.current.paneId !== itemId) setNews({ text, isDone: false });
+    if (!isOnPage.current)
+      stores.tellNotDecided({
+        itemId,
+        text,
+        href: `/w/${view.workspace.slug}?report=${itemId}`,
+      });
+    else if (current.current.paneId !== itemId)
+      setNews({ text, isDone: false });
   }
+  React.useEffect(() => {
+    if (paneId !== null) stores.forgetNotDecided(paneId);
+  }, [stores, paneId]);
   React.useEffect(() => {
     if (!shouldReadNext.current) return;
     shouldReadNext.current = false;
@@ -621,7 +629,7 @@ export function HomeClient({
                   mayUseKeys={mayUseKeys}
                   view={view}
                   nowMs={nowMs}
-                  memory={memory}
+                  store={store}
                   headingRef={headingRef}
                   onBack={close}
                   onEngage={() => {

@@ -8,8 +8,7 @@ import Link from "next/link";
 import * as React from "react";
 import { waitingItemHref } from "../../lib/agent-reports-model";
 import { showHiddenCharacters } from "../../lib/approval-text";
-import type { DecisionDraft } from "../../lib/approvals-model";
-import { createItemMemory, type ItemMemory } from "../../lib/item-memory";
+import type { ItemMemory } from "../../lib/item-memory";
 import { formatExpiry } from "../../lib/item-words";
 import { parseGetKnowledgeRequestResponse } from "../../lib/m5-client-model";
 import { formatSenderName } from "../../lib/sender-person";
@@ -23,52 +22,12 @@ import {
 } from "../knowledge/knowledge-answer-form";
 import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
+import type { DecisionStore } from "./decision-store";
 import { DetailFailure, NoLongerWaits, RefreshFailure } from "./detail-states";
-import { ItemDecision, type ItemDraft } from "./item-decision";
+import { ItemDecision } from "./item-decision";
 import { AccessLostError, readWorkspace } from "./read-workspace";
 import { formatReportConversation } from "./report-conversation";
 import { focusFromShortcut } from "./use-may-use-keys";
-
-export interface HomeMemory {
-  readonly approvals: ItemMemory<DecisionDraft>;
-  readonly items: ItemMemory<ItemDraft>;
-  readonly questions: ItemMemory<KnowledgeDraft>;
-}
-
-export function useUnknownResults(memory: HomeMemory): ReadonlySet<string> {
-  const subscribe = React.useCallback(
-    (listener: () => void) => {
-      const ends = Object.values(memory).map((store) =>
-        store.subscribe(listener),
-      );
-      return () => {
-        for (const end of ends) end();
-      };
-    },
-    [memory],
-  );
-  const ids = React.useSyncExternalStore(
-    subscribe,
-    () =>
-      [
-        ...memory.approvals.entries().filter(([, d]) => d.unresolved !== null),
-        ...memory.items.entries().filter(([, d]) => d.unresolved !== null),
-        ...memory.questions.entries().filter(([, d]) => d.isUnknown),
-      ]
-        .map(([itemId]) => itemId)
-        .join(),
-    () => "",
-  );
-  return React.useMemo(() => new Set(ids.split(",")), [ids]);
-}
-
-export function createHomeMemory(): HomeMemory {
-  return {
-    approvals: createItemMemory(),
-    items: createItemMemory(),
-    questions: createItemMemory(),
-  };
-}
 
 function QuestionToAnswer({
   item,
@@ -163,7 +122,7 @@ export function WaitingDetail({
   mayUseKeys,
   view,
   nowMs,
-  memory,
+  store,
   headingRef,
   onBack,
   onEngage,
@@ -177,7 +136,7 @@ export function WaitingDetail({
   readonly mayUseKeys: () => boolean;
   readonly view: WorkspaceShellView;
   readonly nowMs: number | null;
-  readonly memory: HomeMemory;
+  readonly store: DecisionStore;
   readonly headingRef: React.Ref<HTMLHeadingElement>;
   readonly onBack: () => void;
   readonly onEngage: () => void;
@@ -279,7 +238,7 @@ export function WaitingDetail({
           viewer={viewerParticipantId}
           place="home"
           isGone={isGone}
-          memory={memory.approvals}
+          memory={store.approvals}
           onEngage={onEngage}
           onChange={onChanged}
           onDecided={onDecided}
@@ -291,7 +250,7 @@ export function WaitingDetail({
           isGone={isGone}
           isReadOnly={isReadOnly}
           workspaceSlug={workspaceSlug}
-          memory={memory.questions}
+          memory={store.questions}
           onDecided={onDecided}
           onNotDecided={onNotDecided}
         />
@@ -303,7 +262,7 @@ export function WaitingDetail({
           nowMs={nowMs}
           workspaceSlug={workspaceSlug}
           viewerParticipantId={viewerParticipantId}
-          memory={memory.items}
+          memory={store.items}
           onEngage={onEngage}
           onDecided={onDecided}
           onNotDecided={onNotDecided}

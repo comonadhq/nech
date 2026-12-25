@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { STILL_READING } from "./still-reading";
 import { ChatMemoryProvider } from "../src/components/chat-memory-provider";
+import { DecisionStoresProvider } from "../src/components/home/decision-store";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
@@ -164,7 +165,11 @@ function renderWithProviders(
   const queryTree = React.createElement(
     QueryClientProvider,
     { client },
-    React.createElement(ChatMemoryProvider, null, wrapped),
+    React.createElement(
+      ChatMemoryProvider,
+      null,
+      React.createElement(DecisionStoresProvider, null, wrapped),
+    ),
   );
   const nuqsProps =
     options?.searchParams !== undefined
@@ -8263,7 +8268,11 @@ function wrapProviders(
   const queryTree = React.createElement(
     QueryClientProvider,
     { client },
-    React.createElement(ChatMemoryProvider, null, wrapped),
+    React.createElement(
+      ChatMemoryProvider,
+      null,
+      React.createElement(DecisionStoresProvider, null, wrapped),
+    ),
   );
   const nuqsProps =
     options?.searchParams !== undefined
