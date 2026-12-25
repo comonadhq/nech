@@ -99,6 +99,7 @@ function reports(count: number): readonly AgentReport[] {
       title: `Task ${i}`,
       nextAction: null,
       pullRequest: null,
+      stepName: null,
       tag: WORKFLOW_STATUS_TAGS[i % 10] ?? "START",
     };
     return classifyAgentReport(

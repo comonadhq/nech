@@ -8,9 +8,11 @@ import {
   type Result,
 } from "@nech/auth";
 import {
+  REPORT_GAP_MS,
   WAITING_STATUSES,
   WORKFLOW_STATUS_TAGS,
   type AgentReportPullRequest,
+  type ReportTag,
   type WorkflowStatusTag,
 } from "@nech/contracts";
 import { Effect, Schema } from "effect";
@@ -74,7 +76,8 @@ export interface AgentReportMessage {
   readonly messageId: MessageId;
   readonly postedAt: Date;
   readonly senderParticipantId: ParticipantId;
-  readonly tag: WorkflowStatusTag | null;
+  readonly tag: ReportTag | null;
+  readonly stepName: string | null;
   readonly title: string;
   readonly nextAction: string | null;
   readonly pullRequest: AgentReportPullRequest | null;
@@ -83,10 +86,8 @@ export interface AgentReportMessage {
 export interface AgentReportFacts {
   readonly ai: AgentReportAi;
   readonly conversation: AgentReportConversation;
-  readonly root: AgentReportMessage & { readonly tag: WorkflowStatusTag };
-  readonly latestReport: AgentReportMessage & {
-    readonly tag: WorkflowStatusTag;
-  };
+  readonly root: AgentReportMessage & { readonly tag: ReportTag };
+  readonly latestReport: AgentReportMessage & { readonly tag: ReportTag };
   readonly newest: AgentReportMessage;
   readonly newestMentionsViewer: boolean;
 }
@@ -181,6 +182,7 @@ function resolveGroup(
     case "PR":
     case "REVIEW":
     case "CI":
+    case "STEP":
       return observedAt.getTime() - facts.newest.postedAt.getTime() >=
         QUIET_AFTER_MS
         ? "quiet"
@@ -204,7 +206,7 @@ export function classifyAgentReport(
     conversation: facts.conversation,
     title: facts.root.title,
     pullRequest: facts.latestReport.pullRequest ?? facts.root.pullRequest,
-    stage: facts.latestReport.tag,
+    stage: facts.latestReport.tag === "STEP" ? "START" : facts.latestReport.tag,
     group: resolveGroup(facts, need, viewer.observedAt),
     need,
     nextAction: source.nextAction ?? source.title,
@@ -212,6 +214,50 @@ export function classifyAgentReport(
     startedAt: facts.root.postedAt,
     newestAt: facts.newest.postedAt,
   };
+}
+
+export interface TaggedReport {
+  readonly tag: ReportTag;
+  readonly stepName: string | null;
+  readonly postedAt: Date;
+}
+
+export interface ReportStep {
+  readonly tag: ReportTag;
+  readonly name: string | null;
+  readonly rounds: number;
+  readonly firstAt: Date;
+  readonly lastAt: Date;
+  readonly hasGap: boolean;
+}
+
+export function foldReportSteps(
+  reports: readonly TaggedReport[],
+): readonly ReportStep[] {
+  const steps: ReportStep[] = [];
+  for (const { tag, stepName: name, postedAt } of reports) {
+    const last = steps.at(-1);
+    if (last === undefined || last.tag !== tag || last.name !== name) {
+      steps.push({
+        tag,
+        name,
+        rounds: 1,
+        firstAt: postedAt,
+        lastAt: postedAt,
+        hasGap: false,
+      });
+      continue;
+    }
+    steps[steps.length - 1] = {
+      ...last,
+      rounds: last.rounds + 1,
+      lastAt: postedAt,
+      hasGap:
+        last.hasGap ||
+        postedAt.getTime() - last.lastAt.getTime() >= REPORT_GAP_MS,
+    };
+  }
+  return steps;
 }
 
 type RowPosition = Pick<AgentReportCursor, "group" | "newestAt" | "rowId">;

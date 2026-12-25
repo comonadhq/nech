@@ -33,6 +33,7 @@ describe("agent report reader", () => {
     for (const tag of WORKFLOW_STATUS_TAGS) {
       expect(summarize(`[${tag}] Ship it`)).toEqual({
         tag,
+        stepName: null,
         title: "Ship it",
         nextAction: null,
         pullRequest: null,
@@ -47,6 +48,25 @@ describe("agent report reader", () => {
     expect(summarize("Note [START] later").tag).toBeNull();
     expect(summarize("`[START]` later").tag).toBeNull();
     expect(summarize("[start] lower case").tag).toBeNull();
+  });
+
+  test("[control:b22-step-name] the tag STEP gives a step its own name of 20 characters at most", () => {
+    const step = (text: string) => {
+      const { tag, stepName, title } = summarize(text);
+      return [tag, stepName, title];
+    };
+    expect(step("[STEP] Offers: two came in")).toEqual([
+      "STEP",
+      "Offers",
+      "Offers: two came in",
+    ]);
+    expect(step("**[STEP]** Booked")).toEqual(["STEP", "Booked", "Booked"]);
+    expect(step("[STEP] 予約: ホテル")[1]).toBe("予約");
+    expect(step(`[STEP] ${"x".repeat(20)}: ok`)[1]).toBe("x".repeat(20));
+    expect(step(`[STEP] ${"x".repeat(21)}: ok`)[1]).toBeNull();
+    expect(step("[STEP] Meet at 10:30")[1]).toBe("Meet at 10:30");
+    expect(step("[STEP]")[1]).toBeNull();
+    expect(step("[PLAN] Offers: two came in")[1]).toBeNull();
   });
 
   test("[control:b02-report-title] takes the title from the line of the tag, and else from the next line without a label", () => {

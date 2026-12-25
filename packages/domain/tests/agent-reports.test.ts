@@ -5,18 +5,25 @@ import {
   parseParticipantId,
   type ParticipantId,
 } from "@nech/auth";
-import { WORKFLOW_STATUS_TAGS, type WorkflowStatusTag } from "@nech/contracts";
+import {
+  REPORT_GAP_MS,
+  REPORT_TAGS,
+  WORKFLOW_STATUS_TAGS,
+  type ReportTag,
+} from "@nech/contracts";
 import {
   AGENT_REPORT_GROUPS,
   classifyAgentReport,
   decodeAgentReportCursor,
   encodeAgentReportCursor,
+  foldReportSteps,
   pageAgentReports,
   parseAgentReportQuery,
   QUIET_AFTER_MS,
   type AgentReport,
   type AgentReportFacts,
   type AgentReportQuery,
+  type TaggedReport,
 } from "@nech/domain";
 import { Effect } from "effect";
 
@@ -40,8 +47,8 @@ const viewer = { participantId: VIEWER, observedAt: NOW };
 
 interface Shape {
   readonly n?: number;
-  readonly stage?: WorkflowStatusTag;
-  readonly newestTag?: WorkflowStatusTag | null;
+  readonly stage?: ReportTag;
+  readonly newestTag?: ReportTag | null;
   readonly ageMs?: number;
   readonly mentions?: boolean;
   readonly sender?: ParticipantId;
@@ -63,6 +70,7 @@ function facts({
     messageId: message(n),
     postedAt: new Date(NOW.getTime() - ageMs),
     senderParticipantId: AI,
+    stepName: null,
     title,
     nextAction: null,
     pullRequest: null,
@@ -262,5 +270,102 @@ describe("agent reports", () => {
       audience: "mine",
       limit: 50,
     });
+  });
+});
+
+describe("the steps of a task", () => {
+  const HOUR = 3_600_000;
+  const report = (
+    hours: number,
+    tag: ReportTag,
+    stepName: string | null = null,
+  ): TaggedReport => ({
+    tag,
+    stepName,
+    postedAt: new Date(NOW.getTime() + hours * HOUR),
+  });
+
+  test("reports of one step that follow each other are one step with its rounds", () => {
+    expect(REPORT_GAP_MS).toBe(6 * HOUR);
+    const steps = foldReportSteps([
+      report(0, "START"),
+      report(1, "STEP", "Offers"),
+      report(2, "STEP", "Offers"),
+      report(3, "STEP", "Booked"),
+      report(4, "CI"),
+      report(10, "CI"),
+      report(11, "STEP", "Offers"),
+    ]);
+    expect(
+      steps.map(({ tag, name, rounds, hasGap }) => [tag, name, rounds, hasGap]),
+    ).toEqual([
+      ["START", null, 1, false],
+      ["STEP", "Offers", 2, false],
+      ["STEP", "Booked", 1, false],
+      ["CI", null, 2, true],
+      ["STEP", "Offers", 1, false],
+    ]);
+    expect(steps[3]?.firstAt).toEqual(new Date(NOW.getTime() + 4 * HOUR));
+    expect(steps[3]?.lastAt).toEqual(new Date(NOW.getTime() + 10 * HOUR));
+  });
+
+  test("[control:b22-steps-equal-messages] the steps have each tagged Message one time and in its order, and no gap is lost", () => {
+    let seed = 7;
+    const random = (limit: number) => {
+      seed = (seed * 48_271) % 2_147_483_647;
+      return seed % limit;
+    };
+    for (let run = 0; run < 500; run += 1) {
+      let at = 0;
+      const reports = Array.from({ length: random(30) }, () => {
+        at += random(9);
+        const tag = REPORT_TAGS[random(REPORT_TAGS.length)] ?? "START";
+        return report(at, tag, tag === "STEP" ? `s${random(2)}` : null);
+      });
+      const steps = foldReportSteps(reports);
+      let next = 0;
+      for (const step of steps) {
+        const own = reports.slice(next, next + step.rounds);
+        next += step.rounds;
+        expect(own.map(({ tag, stepName }) => [tag, stepName])).toEqual(
+          own.map(() => [step.tag, step.name]),
+        );
+        expect([step.firstAt, step.lastAt]).toEqual([
+          own[0]?.postedAt ?? new Date(0),
+          own.at(-1)?.postedAt ?? new Date(0),
+        ]);
+        expect(step.hasGap).toBe(
+          own.some(
+            ({ postedAt }, index) =>
+              index > 0 &&
+              postedAt.getTime() - (own[index - 1]?.postedAt.getTime() ?? 0) >=
+                REPORT_GAP_MS,
+          ),
+        );
+      }
+      expect(next).toBe(reports.length);
+      expect(
+        steps.some(
+          (step, index) =>
+            index > 0 &&
+            step.tag === steps[index - 1]?.tag &&
+            step.name === steps[index - 1]?.name,
+        ),
+      ).toBe(false);
+    }
+  });
+
+  test("[control:b22-old-answer] a task whose newest report is a named step is in progress, and its stage is one that each open tab knows", () => {
+    const { stage, group } = classifyAgentReport(
+      facts({ stage: "STEP" }),
+      viewer,
+    );
+    expect([stage, group]).toEqual(["START", "in_progress"]);
+    expect(
+      classifyAgentReport(
+        facts({ stage: "STEP", ageMs: QUIET_AFTER_MS }),
+        viewer,
+      ).group,
+    ).toBe("quiet");
   });
 });

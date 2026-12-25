@@ -338,20 +338,27 @@ describe("agent reports on Home", () => {
       message(6, "Please hurry", uuid(901)),
       message(7, "Thanks", uuid(901)),
       message(8, "On it"),
-      message(9, "[MERGED] Done"),
+      message(9, "[STEP] Offers: one"),
+      message(10, "[STEP] Offers: two"),
+      message(11, "[STEP] Booked"),
+      message(12, `[STEP] ${"x".repeat(21)}`),
+      message(13, "[MERGED] Done"),
     ]);
     expect(
       steps.map((step) => [
-        step.kind === "stage" ? step.tag : "replies",
+        step.kind === "stage" ? step.title : "replies",
         step.count,
         step.last.sequence,
       ]),
     ).toEqual([
-      ["START", 1, "1"],
-      ["REVIEW", 3, "5"],
+      ["Started", 1, "1"],
+      ["Review", 3, "5"],
       ["replies", 2, "7"],
       ["replies", 1, "8"],
-      ["MERGED", 1, "9"],
+      ["Offers", 2, "10"],
+      ["Booked", 1, "11"],
+      ["Step", 1, "12"],
+      ["Merged", 1, "13"],
     ]);
   });
 

@@ -12,6 +12,7 @@ import {
   RICH_TEXT_LIMITS,
   shortenUrlLabel,
   SMART_LINK_MAX_LABEL,
+  REPORT_TAGS,
   WORKFLOW_STATUS_TAGS,
   type ExternalHref,
   type RichAlign,
@@ -28,6 +29,7 @@ import {
   type RichTextRun,
   type SmartLinkKind,
   type SmartLinkLabel,
+  type ReportTag,
   type WorkflowStatusTag,
   type WorkspaceHref,
 } from "./rich-text-links";
@@ -40,6 +42,7 @@ export {
   RICH_TEXT_LIMITS,
   shortenUrlLabel,
   SMART_LINK_MAX_LABEL,
+  REPORT_TAGS,
   WORKFLOW_STATUS_TAGS,
   type ExternalHref,
   type RichAlign,
@@ -56,6 +59,7 @@ export {
   type RichTextRun,
   type SmartLinkKind,
   type SmartLinkLabel,
+  type ReportTag,
   type WorkflowStatusTag,
   type WorkspaceHref,
 };

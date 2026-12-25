@@ -5,7 +5,7 @@ import {
   type ExternalHref,
   type RichBlock,
   type RichInline,
-  type WorkflowStatusTag,
+  type ReportTag,
 } from "./rich-text-links";
 import {
   collectBlockParts,
@@ -27,7 +27,8 @@ export interface AgentReportPullRequest {
 }
 
 export interface AgentReportContent {
-  readonly tag: WorkflowStatusTag | null;
+  readonly tag: ReportTag | null;
+  readonly stepName: string | null;
   readonly title: string;
   readonly titleLine: readonly RichInline[];
   readonly lead: readonly RichBlock[];
@@ -37,12 +38,15 @@ export interface AgentReportContent {
 }
 
 export interface AgentReportSummary {
-  readonly tag: WorkflowStatusTag | null;
+  readonly tag: ReportTag | null;
+  readonly stepName: string | null;
   readonly title: string;
   readonly nextAction: string | null;
   readonly pullRequest: AgentReportPullRequest | null;
 }
 
+export const REPORT_GAP_MS = 6 * 60 * 60 * 1000;
+export const MAX_STEP_NAME_CODE_POINTS = 20;
 export const MAX_REPORT_TITLE_CODE_POINTS = 160;
 export const MAX_REPORT_NEXT_ACTION_CODE_POINTS = 280;
 
@@ -72,9 +76,7 @@ type ReportPart =
     }
   | { readonly kind: "block"; readonly block: RichBlock };
 
-function findInlineTag(
-  inlines: readonly RichInline[],
-): WorkflowStatusTag | null {
+function findInlineTag(inlines: readonly RichInline[]): ReportTag | null {
   for (const node of inlines) {
     if (node.kind === "status") return node.tag;
     if (
@@ -89,14 +91,12 @@ function findInlineTag(
   return null;
 }
 
-function firstTag(
-  tags: Iterable<WorkflowStatusTag | null>,
-): WorkflowStatusTag | null {
+function firstTag(tags: Iterable<ReportTag | null>): ReportTag | null {
   for (const tag of tags) if (tag !== null) return tag;
   return null;
 }
 
-function findBlockTag(blocks: readonly RichBlock[]): WorkflowStatusTag | null {
+function findBlockTag(blocks: readonly RichBlock[]): ReportTag | null {
   for (const block of blocks) {
     switch (block.kind) {
       case "paragraph":
@@ -132,7 +132,7 @@ function findBlockTag(blocks: readonly RichBlock[]): WorkflowStatusTag | null {
 
 export function findReportTag(
   documents: readonly RichTextDocument[],
-): WorkflowStatusTag | null {
+): ReportTag | null {
   return firstTag(documents.map((document) => findBlockTag(document.blocks)));
 }
 
@@ -274,6 +274,13 @@ function toTitle(inlines: readonly RichInline[]): string {
     .trim();
 }
 
+function readStepName(tag: ReportTag | null, title: string): string | null {
+  if (tag !== "STEP") return null;
+  const name = title.split(/:(?=\s|$)|：/u)[0]?.trim() ?? "";
+  const length = Array.from(name).length;
+  return length > 0 && length <= MAX_STEP_NAME_CODE_POINTS ? name : null;
+}
+
 function findPullRequestInInlines(
   inlines: readonly RichInline[],
 ): AgentReportPullRequest | null {
@@ -375,6 +382,7 @@ export function readAgentReport(
     null;
   return {
     tag,
+    stepName: readStepName(tag, title),
     title,
     titleLine,
     lead,
@@ -443,6 +451,7 @@ export function summarizeAgentReport(input: {
       : truncateCodePoints(report.title, MAX_REPORT_TITLE_CODE_POINTS);
   return {
     tag: report.tag,
+    stepName: report.stepName,
     title,
     nextAction:
       nextAction === ""
