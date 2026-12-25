@@ -2,6 +2,7 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import {
   CallToolRequestSchema,
+  CallToolResultSchema,
   GetPromptRequestSchema,
   InitializeRequestSchema,
   LATEST_PROTOCOL_VERSION,
@@ -53,10 +54,10 @@ import {
 } from "@nech/domain";
 import {
   fileCallerOf,
-  filePlaces,
   JSON_BYTES_WITHOUT_PLACE,
   NO_FREE_FILE_PLACE,
   readBodyInPlace,
+  takePlaceAndMemory,
   type FilePlace,
 } from "./file-places";
 import {
@@ -77,6 +78,10 @@ type McpDoor = ProjectedDoor & { readonly meta: McpProcedureMeta };
 
 function isMcpDoor(door: ProjectedDoor): door is McpDoor {
   return isMcpProjectedMeta(door.meta);
+}
+
+function hasOnlyContent({ meta }: McpDoor): boolean {
+  return meta.mcp.writes === undefined && meta.mcp.contentOnly === true;
 }
 
 export interface McpRequestOptions {
@@ -240,7 +245,8 @@ export async function prepareMcpRequest(
   const body = await readBodyInPlace(request, {
     maxBytes: DEFAULT_MAX_REQUEST_BODY_SIZE,
     bytesWithoutPlace: JSON_BYTES_WITHOUT_PLACE,
-    takePlace: () => filePlaces.take(fileCallerOf(principal), request.signal),
+    takePlace: (bytes) =>
+      takePlaceAndMemory(fileCallerOf(principal), bytes, request.signal),
   });
   if (body.kind === "too_large")
     return mcpHttpError(
@@ -518,10 +524,14 @@ function registerNechMcpHandlers(
           ...(door.meta.mcp.inputJsonSchema ??
             door.meta.contract.inputJsonSchema),
         },
-        outputSchema: {
-          type: "object" as const,
-          ...permitNewFields(door.meta.contract.outputJsonSchema),
-        },
+        ...(hasOnlyContent(door)
+          ? {}
+          : {
+              outputSchema: {
+                type: "object" as const,
+                ...permitNewFields(door.meta.contract.outputJsonSchema),
+              },
+            }),
       })),
     };
   });
@@ -552,6 +562,7 @@ function registerNechMcpHandlers(
         { ...procedureContext, doorTransport: "mcp" },
         effectiveArguments,
       );
+      if (hasOnlyContent(door)) return CallToolResultSchema.parse(output);
       const structured = isRecord(output) ? { ...output } : { result: output };
       return {
         content: [{ type: "text", text: JSON.stringify(output) }],

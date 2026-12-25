@@ -16,6 +16,7 @@ import {
 } from "./lib/oauth-cookie";
 import { getCanonicalWebOrigin, NO_STORE_HEADERS } from "./lib/origin";
 import { findPageToReopen } from "./lib/page-form";
+import { isPicturePath } from "./lib/picture-route";
 import { sanitizeReturnUrl } from "./lib/return-url";
 import { PROXY_TIME_HEADER, proxyTimeSince } from "./lib/server-timing";
 import {
@@ -32,6 +33,17 @@ import {
 } from "./lib/tab-person";
 
 const CONNECT_PAGE_PATH = "/connect/" + CONNECT_PLACEHOLDER;
+
+const HEADERS_OF_PICTURE_ROUTE: ReadonlySet<string> = new Set([
+  "Cache-Control",
+  "Content-Security-Policy",
+  "Pragma",
+]);
+const GUEST_PICTURE_HEADERS = Object.fromEntries(
+  Object.entries(CONNECT_RESPONSE_HEADERS).filter(
+    ([name]) => !HEADERS_OF_PICTURE_ROUTE.has(name),
+  ),
+);
 
 function decodeAsciiAsTheRouterDoes(pathname: string): string {
   return pathname.replace(/%[0-7][0-9a-f]/giu, (code) =>
@@ -246,7 +258,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return unreachable;
   }
   if (isGuestPath(routedPathname)) {
-    return NextResponse.next({ headers: CONNECT_RESPONSE_HEADERS });
+    return NextResponse.next({
+      headers: isPicturePath(routedPathname)
+        ? GUEST_PICTURE_HEADERS
+        : CONNECT_RESPONSE_HEADERS,
+    });
   }
   const protectedPage = isProtectedPagePath(routedPathname);
   const protectedApi = isProtectedApiPath(routedPathname);
@@ -305,10 +321,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     }
     if (SHELL_PATH.test(pathname))
       request.headers.set(PROXY_TIME_HEADER, proxyTimeSince(startedAt));
-    const response =
-      refuseOtherPerson(request, authenticatedUserId) ??
-      NextResponse.next({ request });
-    applySecurityHeaders(response, pathname);
+    const refusal = refuseOtherPerson(request, authenticatedUserId);
+    const response = refusal ?? NextResponse.next({ request });
+    if (refusal !== null || !isPicturePath(pathname)) {
+      applySecurityHeaders(response, pathname);
+    }
     applyCookiesToResponse(response, pendingCookies);
     return response;
   }

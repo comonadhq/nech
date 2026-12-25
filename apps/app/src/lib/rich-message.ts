@@ -1,6 +1,7 @@
 import {
   collectRenderedMentionIds,
   parseRichMessageBlocks,
+  type ArtefactRefBlockDto,
   type MessageMentionDto,
   type RichMentionAtom,
   type RichTextDocument,
@@ -275,19 +276,30 @@ export function createRichMessageBuilder(
 
 export const buildRichMessageView = createRichMessageBuilder();
 
+export interface FileEntry {
+  readonly block: ArtefactRefBlockDto;
+  readonly index: number;
+}
+
+export type BlockBesideFiles = Exclude<
+  WebStoredBlock,
+  { readonly type: "artefact_ref" }
+>;
+
 export type MessageBlockRun =
   | {
       readonly kind: "text_run";
       readonly startIndex: number;
       readonly entries: readonly {
-        readonly block: WebStoredBlock;
+        readonly block: BlockBesideFiles;
         readonly index: number;
       }[];
       readonly signature: string;
     }
+  | { readonly kind: "file_run"; readonly files: readonly FileEntry[] }
   | {
       readonly kind: "block";
-      readonly block: WebStoredBlock;
+      readonly block: BlockBesideFiles;
       readonly index: number;
     };
 
@@ -296,7 +308,7 @@ export function groupMessageBlockRuns(
 ): readonly MessageBlockRun[] {
   const runs: MessageBlockRun[] = [];
   let currentEntries: {
-    readonly block: WebStoredBlock;
+    readonly block: BlockBesideFiles;
     readonly index: number;
   }[] = [];
   let currentTexts: string[] = [];
@@ -318,6 +330,12 @@ export function groupMessageBlockRuns(
     if (block.type === "text") {
       currentEntries.push({ block, index });
       currentTexts.push(block.text);
+    } else if (block.type === "artefact_ref") {
+      flush();
+      const last = runs.at(-1);
+      const before = last?.kind === "file_run" ? last.files : [];
+      if (before.length > 0) runs.pop();
+      runs.push({ kind: "file_run", files: [...before, { block, index }] });
     } else {
       flush();
       runs.push({ kind: "block", block, index });

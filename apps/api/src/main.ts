@@ -104,6 +104,7 @@ import {
   readBoundedRequestBody,
   toResponseBody,
 } from "./artefacts";
+import { canWaitForAPicture, mountPictureRoutes } from "./pictures";
 import { mountConnectRoutes, type ConnectRateLimit } from "./connect";
 import {
   authenticateHttpRequest,
@@ -122,13 +123,13 @@ import {
 } from "./errors";
 import {
   fileCallerOf,
-  filePlaces,
   JSON_BYTES_WITHOUT_PLACE,
   LONGEST_FILE_REQUEST_SECONDS,
   MAX_JSON_BODY_BYTES,
   MAX_SMALL_JSON_BYTES,
   NO_FREE_FILE_PLACE,
   readBodyInPlace,
+  takePlaceAndMemory,
   type FilePlace,
 } from "./file-places";
 import {
@@ -617,6 +618,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   mountAdapterRoutes(app, { ...deps, sharedLimiter });
   mountConnectRoutes(app, { ...deps, sharedLimiter, publicApiOrigin });
   mountArtefactRoutes(app, deps);
+  mountPictureRoutes(app, deps);
   mountComplianceDownload(app, deps);
   mountWaitlistRoutes(app, { ...deps, sharedLimiter });
 
@@ -1036,7 +1038,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       const body = await readBodyInPlace(trpcRequest, {
         maxBytes: MAX_JSON_BODY_BYTES,
         bytesWithoutPlace: JSON_BYTES_WITHOUT_PLACE,
-        takePlace: () => filePlaces.take(caller, trpcRequest.signal),
+        takePlace: (bytes) =>
+          takePlaceAndMemory(caller, bytes, trpcRequest.signal),
       });
       if (body.kind === "too_large") return jsonApiError(c, BODY_TOO_LARGE);
       if (body.kind === "no_place") return jsonApiError(c, NO_FREE_FILE_PLACE);
@@ -1150,7 +1153,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
         const body = await readBodyInPlace(c.req.raw, {
           maxBytes: MAX_JSON_BODY_BYTES,
           bytesWithoutPlace: JSON_BYTES_WITHOUT_PLACE,
-          takePlace: () => filePlaces.take(caller, c.req.raw.signal),
+          takePlace: (bytes) =>
+            takePlaceAndMemory(caller, bytes, c.req.raw.signal),
         });
         if (body.kind === "too_large") return jsonApiError(c, BODY_TOO_LARGE);
         if (body.kind === "no_place") {
@@ -1365,6 +1369,8 @@ export interface BunServerTimeoutTarget {
   requestIP?(request: Request): { readonly address: string } | null;
 }
 
+const PICTURE_WAIT_SECONDS = 60;
+
 export function createBunApiFetchHandler(app: Hono) {
   return (
     request: Request,
@@ -1372,12 +1378,19 @@ export function createBunApiFetchHandler(app: Hono) {
   ): Response | Promise<Response> => {
     if (needsTimeForFiles(request)) {
       server.timeout(request, LONGEST_FILE_REQUEST_SECONDS);
+    } else if (
+      request.method === "POST" &&
+      new URL(request.url).pathname === "/mcp"
+    ) {
+      server.timeout(request, PICTURE_WAIT_SECONDS);
     }
     if (request.method === "GET") {
       try {
         const path = new URL(request.url).pathname;
         if (path === "/v1/realtime/events" || path === "/mcp") {
           server.timeout(request, 0);
+        } else if (canWaitForAPicture(path)) {
+          server.timeout(request, PICTURE_WAIT_SECONDS);
         }
       } catch {
         void 0;

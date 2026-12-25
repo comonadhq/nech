@@ -528,6 +528,21 @@ function clean(bytes: Buffer, detectedMimeType: string): Cleaned {
   }
 }
 
+export function readPhotoRotation(jpeg: Buffer): number | null {
+  let at = 2;
+  while (at + 4 <= jpeg.length && jpeg[at] === 0xff) {
+    const marker = jpeg[at + 1];
+    const end = at + 2 + uintAt(jpeg, at + 2, 2);
+    if (marker === 0xda || !(end >= at + 4 && end <= jpeg.length)) return null;
+    const body = jpeg.subarray(at + 4, end);
+    if (marker === 0xe1 && beginsWith(body, EXIF_PREFIX)) {
+      return readRotation(body.subarray(EXIF_PREFIX.length));
+    }
+    at = end;
+  }
+  return null;
+}
+
 /**
  * Removes the place, the device and the notes that a camera or a program wrote
  * into a photo or a film. The pixels, the colours and the rotation stay.

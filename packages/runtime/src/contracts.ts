@@ -124,6 +124,10 @@ import {
   FindKnowledgeSourcesResponseSchema,
   GetArtefactInputSchema,
   GetArtefactResponseSchema,
+  parseViewArtefactQuery,
+  toViewArtefactWireRecord,
+  ViewArtefactInputSchema,
+  ViewArtefactResponseSchema,
   GetChannelInstructionsInputSchema,
   GetChannelInstructionsResponseSchema,
   GetHandoffExportInputSchema,
@@ -570,6 +574,10 @@ import {
   type GetArtefactInput,
   type GetArtefactQuery,
   type GetArtefactResponse,
+  type ViewArtefactInput,
+  type ViewArtefactQuery,
+  type ViewArtefactResponse,
+  type ViewedArtefact,
   type GetArtefactSnapshot,
   type GetChannelInstructionsInput,
   type GetChannelInstructionsResponse,
@@ -4434,6 +4442,33 @@ export function decodeGetArtefactInput(
     .pipe(Effect.flatMap(parseGetArtefactQuery));
 }
 
+export const viewArtefactContract: ContractBridge<
+  ViewArtefactInput,
+  ViewArtefactResponse
+> = createContractBridge(
+  "artefacts.view",
+  ViewArtefactInputSchema,
+  ViewArtefactResponseSchema,
+  {
+    input: "ViewArtefactInput",
+    output: "ViewArtefactResponse",
+  },
+);
+
+export function decodeViewArtefactInput(
+  raw: unknown,
+): Effect.Effect<ViewArtefactQuery, InvalidInput> {
+  return viewArtefactContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseViewArtefactQuery));
+}
+
+export function encodeViewArtefact(
+  file: ViewedArtefact,
+): Effect.Effect<ViewArtefactResponse, OutputEncodingFailure> {
+  return viewArtefactContract.encodeOutput(toViewArtefactWireRecord(file));
+}
+
 export function encodeGetArtefact(
   snapshot: GetArtefactSnapshot,
 ): Effect.Effect<GetArtefactResponse, OutputEncodingFailure> {
@@ -6319,6 +6354,14 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "GetArtefactResponseDto",
       getArtefactContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ViewArtefactInputDto",
+      viewArtefactContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ViewArtefactResponseDto",
+      viewArtefactContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "RevokeArtefactInputDto",

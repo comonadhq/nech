@@ -81,7 +81,7 @@ export function RevisionBlocksView({
             {block.type === "redacted"
               ? "Content redacted"
               : block.type === "artefact_ref"
-                ? `[Artefact: ${block.filename} v${block.versionNumber}]`
+                ? `[File: ${block.filename} v${block.versionNumber}]`
                 : block.type === "handoff_ref"
                   ? `[Handoff: ${block.status}]`
                   : block.type === "knowledge_ref"

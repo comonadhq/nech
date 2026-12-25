@@ -53,7 +53,7 @@ A `create or replace` with the same parameters keeps its owner and grants.
   ```
 
 - **Two versions of one function.** For a new parameter, drop the old signature, create the new one with `default null`, and write owner, revoke and grant again.
-- **A check on a full table.** Add it as `not valid`, and validate it in a second migration. One step holds the lock for the full scan.
+- **A check on a full table.** Add it as `not valid`, and validate it in a second migration. One step holds the lock for the full scan. `tests/migration-old-rows.test.ts` refuses it, also for a foreign key.
 - **Rows that already break the new rule.** The second migration then stops the release, and the first one already refuses each change of such a row. Look for them at the start of the first migration, and stop there with a clear text. Then nothing is half done.
 - **Test the old state too.** A database test starts with a row from before the rule. Then it tests an insert and an update, at the limit and one above it.
 - **Rows that a test leaves behind.** A database test ends each open Request that it makes. The files share one database, so an open row makes the sweep of the worker or the pgTAP suite red in a different file.

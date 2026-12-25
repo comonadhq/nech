@@ -28,30 +28,32 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(47);
-    const addMetadata = files.at(-23);
-    const validateMetadata = files.at(-22);
-    const addCimd = files.at(-21);
-    const validateCimd = files.at(-20);
-    const addWorkspaceIdentity = files.at(-19);
-    const addSenderHarness = files.at(-18);
-    const validateSenderHarness = files.at(-17);
-    const addChatExperience = files.at(-16);
-    const addClientApprovals = files.at(-15);
-    const restrictConsent = files.at(-14);
-    const restrictExports = files.at(-13);
-    const endForeignAccess = files.at(-12);
-    const decideChannelPolicy = files.at(-11);
-    const replaceGuestToken = files.at(-10);
-    const limitEventSubscriptions = files.at(-9);
-    const keepAdapterAccount = files.at(-8);
-    const readOncePerStatement = files.at(-7);
-    const readWithOneCall = files.at(-6);
-    const describeAgents = files.at(-5);
-    const limitTemporaryObjects = files.at(-4);
-    const readRequestsOnce = files.at(-3);
-    const readTransitionsOnce = files.at(-2);
-    const readHandoffsOnce = files.at(-1);
+    expect(files).toHaveLength(49);
+    const addMetadata = files.at(-25);
+    const validateMetadata = files.at(-24);
+    const addCimd = files.at(-23);
+    const validateCimd = files.at(-22);
+    const addWorkspaceIdentity = files.at(-21);
+    const addSenderHarness = files.at(-20);
+    const validateSenderHarness = files.at(-19);
+    const addChatExperience = files.at(-18);
+    const addClientApprovals = files.at(-17);
+    const restrictConsent = files.at(-16);
+    const restrictExports = files.at(-15);
+    const endForeignAccess = files.at(-14);
+    const decideChannelPolicy = files.at(-13);
+    const replaceGuestToken = files.at(-12);
+    const limitEventSubscriptions = files.at(-11);
+    const keepAdapterAccount = files.at(-10);
+    const readOncePerStatement = files.at(-9);
+    const readWithOneCall = files.at(-8);
+    const describeAgents = files.at(-7);
+    const limitTemporaryObjects = files.at(-6);
+    const readRequestsOnce = files.at(-5);
+    const readTransitionsOnce = files.at(-4);
+    const readHandoffsOnce = files.at(-3);
+    const keepPictureShape = files.at(-2);
+    const validatePictureShape = files.at(-1);
     if (
       addMetadata !== "20261226000100_mcp_connection_metadata.sql" ||
       validateMetadata !==
@@ -80,12 +82,15 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
       readRequestsOnce !== "20270112000100_work_read_rule_requests.sql" ||
       readTransitionsOnce !==
         "20270112000200_work_read_rule_request_transitions.sql" ||
-      readHandoffsOnce !== "20270112000300_work_read_rule_handoffs.sql"
+      readHandoffsOnce !== "20270112000300_work_read_rule_handoffs.sql" ||
+      keepPictureShape !== "20270115000100_artefact_picture_shape.sql" ||
+      validatePictureShape !==
+        "20270115000200_artefact_picture_shape_validate.sql"
     )
       throw new Error(
-        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), event subscription access (39), Adapter account (40), Message read rule (41), Message read in one call (42), agent topics (43), temporary objects (44), and Work read rules (45, 46, 47) migrations",
+        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), event subscription access (39), Adapter account (40), Message read rule (41), Message read in one call (42), agent topics (43), temporary objects (44), Work read rules (45, 46, 47), and picture shape (48, 49) migrations",
       );
-    for (const file of files.slice(0, -23)) await apply(file);
+    for (const file of files.slice(0, -25)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();
     const creatorUserId = crypto.randomUUID();
@@ -188,6 +193,21 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
     await apply(readRequestsOnce);
     await apply(readTransitionsOnce);
     await apply(readHandoffsOnce);
+    await apply(keepPictureShape);
+    const pictureChecks = () => db`
+      select conname as name, convalidated as "isValidated"
+        from pg_constraint
+       where conname in ('artefact_versions_picture_shape_check', 'contact_rate_limits_bucket_check')
+       order by conname`;
+    expect([...(await pictureChecks())]).toEqual([
+      { name: "artefact_versions_picture_shape_check", isValidated: false },
+      { name: "contact_rate_limits_bucket_check", isValidated: false },
+    ]);
+    await apply(validatePictureShape);
+    expect([...(await pictureChecks())]).toEqual([
+      { name: "artefact_versions_picture_shape_check", isValidated: true },
+      { name: "contact_rate_limits_bucket_check", isValidated: true },
+    ]);
     expect([
       ...(await db`select id,created_slug,created_name from public.workspaces where id=${workspaceId}`),
     ]).toEqual([

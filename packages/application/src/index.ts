@@ -349,6 +349,12 @@ export {
   type OversightUnitOfWorkService,
 } from "./oversight";
 export {
+  PictureMaker,
+  type PictureFailure,
+  type PictureMakerService,
+  type ShownPicture,
+} from "./pictures";
+export {
   listSharedChats,
   readWork,
   readWorkItem,

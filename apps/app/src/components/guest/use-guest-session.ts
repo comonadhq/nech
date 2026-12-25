@@ -698,7 +698,8 @@ export function useGuestSession() {
               } else if (
                 parsed.type === "resync" ||
                 parsed.type === "message.updated" ||
-                parsed.type === "message.deleted"
+                parsed.type === "message.deleted" ||
+                parsed.type === "artefact.updated"
               ) {
                 void loadFeedRef.current(activeSession);
               }

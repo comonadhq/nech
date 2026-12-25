@@ -1103,8 +1103,13 @@ export interface ArtefactRefBlockDto {
   readonly artefactId: string;
   readonly detectedMimeType: string;
   readonly filename: string;
+  readonly picture?: {
+    readonly height: number;
+    readonly width: number;
+  };
   readonly sha256: string;
   readonly sizeBytes: number;
+  readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
   readonly type: "artefact_ref";
   readonly versionId: string;
   readonly versionNumber: number;
@@ -1140,8 +1145,13 @@ export type StoredBlockDto = {
   readonly artefactId: string;
   readonly detectedMimeType: string;
   readonly filename: string;
+  readonly picture?: {
+    readonly height: number;
+    readonly width: number;
+  };
   readonly sha256: string;
   readonly sizeBytes: number;
+  readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
   readonly type: "artefact_ref";
   readonly versionId: string;
   readonly versionNumber: number;
@@ -1196,8 +1206,13 @@ export type ConversationMessageDto = {
     readonly artefactId: string;
     readonly detectedMimeType: string;
     readonly filename: string;
+    readonly picture?: {
+      readonly height: number;
+      readonly width: number;
+    };
     readonly sha256: string;
     readonly sizeBytes: number;
+    readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
     readonly type: "artefact_ref";
     readonly versionId: string;
     readonly versionNumber: number;
@@ -1227,8 +1242,13 @@ export type ConversationMessageDto = {
     readonly artefactId: string;
     readonly detectedMimeType: string;
     readonly filename: string;
+    readonly picture?: {
+      readonly height: number;
+      readonly width: number;
+    };
     readonly sha256: string;
     readonly sizeBytes: number;
+    readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
     readonly type: "artefact_ref";
     readonly versionId: string;
     readonly versionNumber: number;
@@ -1390,8 +1410,13 @@ export interface EditMessageResponseDto {
     readonly artefactId: string;
     readonly detectedMimeType: string;
     readonly filename: string;
+    readonly picture?: {
+      readonly height: number;
+      readonly width: number;
+    };
     readonly sha256: string;
     readonly sizeBytes: number;
+    readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
     readonly type: "artefact_ref";
     readonly versionId: string;
     readonly versionNumber: number;
@@ -1421,8 +1446,13 @@ export interface EditMessageResponseDto {
     readonly artefactId: string;
     readonly detectedMimeType: string;
     readonly filename: string;
+    readonly picture?: {
+      readonly height: number;
+      readonly width: number;
+    };
     readonly sha256: string;
     readonly sizeBytes: number;
+    readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
     readonly type: "artefact_ref";
     readonly versionId: string;
     readonly versionNumber: number;
@@ -1490,8 +1520,13 @@ export interface ListThreadMessagesResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -1521,8 +1556,13 @@ export interface ListThreadMessagesResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -1638,8 +1678,13 @@ export interface ListThreadMessagesResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -1669,8 +1714,13 @@ export interface ListThreadMessagesResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -2169,8 +2219,13 @@ export interface ListMessagesResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -2200,8 +2255,13 @@ export interface ListMessagesResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -2324,8 +2384,13 @@ export interface MessageRevisionDto {
     readonly artefactId: string;
     readonly detectedMimeType: string;
     readonly filename: string;
+    readonly picture?: {
+      readonly height: number;
+      readonly width: number;
+    };
     readonly sha256: string;
     readonly sizeBytes: number;
+    readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
     readonly type: "artefact_ref";
     readonly versionId: string;
     readonly versionNumber: number;
@@ -2355,8 +2420,13 @@ export interface MessageRevisionDto {
     readonly artefactId: string;
     readonly detectedMimeType: string;
     readonly filename: string;
+    readonly picture?: {
+      readonly height: number;
+      readonly width: number;
+    };
     readonly sha256: string;
     readonly sizeBytes: number;
+    readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
     readonly type: "artefact_ref";
     readonly versionId: string;
     readonly versionNumber: number;
@@ -2397,8 +2467,13 @@ export interface ListMessageRevisionsResponseDto {
     readonly artefactId: string;
     readonly detectedMimeType: string;
     readonly filename: string;
+    readonly picture?: {
+      readonly height: number;
+      readonly width: number;
+    };
     readonly sha256: string;
     readonly sizeBytes: number;
+    readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
     readonly type: "artefact_ref";
     readonly versionId: string;
     readonly versionNumber: number;
@@ -2428,8 +2503,13 @@ export interface ListMessageRevisionsResponseDto {
     readonly artefactId: string;
     readonly detectedMimeType: string;
     readonly filename: string;
+    readonly picture?: {
+      readonly height: number;
+      readonly width: number;
+    };
     readonly sha256: string;
     readonly sizeBytes: number;
+    readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
     readonly type: "artefact_ref";
     readonly versionId: string;
     readonly versionNumber: number;
@@ -2468,8 +2548,13 @@ export interface ListMessageRevisionsResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -2499,8 +2584,13 @@ export interface ListMessageRevisionsResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -2536,8 +2626,13 @@ export interface SearchMessageHitDto {
     readonly artefactId: string;
     readonly detectedMimeType: string;
     readonly filename: string;
+    readonly picture?: {
+      readonly height: number;
+      readonly width: number;
+    };
     readonly sha256: string;
     readonly sizeBytes: number;
+    readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
     readonly type: "artefact_ref";
     readonly versionId: string;
     readonly versionNumber: number;
@@ -2567,8 +2662,13 @@ export interface SearchMessageHitDto {
     readonly artefactId: string;
     readonly detectedMimeType: string;
     readonly filename: string;
+    readonly picture?: {
+      readonly height: number;
+      readonly width: number;
+    };
     readonly sha256: string;
     readonly sizeBytes: number;
+    readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
     readonly type: "artefact_ref";
     readonly versionId: string;
     readonly versionNumber: number;
@@ -2637,8 +2737,13 @@ export interface SearchMessagesResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -2668,8 +2773,13 @@ export interface SearchMessagesResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -3178,8 +3288,13 @@ export type WorkspaceShellMessageDto = {
     readonly artefactId: string;
     readonly detectedMimeType: string;
     readonly filename: string;
+    readonly picture?: {
+      readonly height: number;
+      readonly width: number;
+    };
     readonly sha256: string;
     readonly sizeBytes: number;
+    readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
     readonly type: "artefact_ref";
     readonly versionId: string;
     readonly versionNumber: number;
@@ -3209,8 +3324,13 @@ export type WorkspaceShellMessageDto = {
     readonly artefactId: string;
     readonly detectedMimeType: string;
     readonly filename: string;
+    readonly picture?: {
+      readonly height: number;
+      readonly width: number;
+    };
     readonly sha256: string;
     readonly sizeBytes: number;
+    readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
     readonly type: "artefact_ref";
     readonly versionId: string;
     readonly versionNumber: number;
@@ -3450,8 +3570,13 @@ export interface WorkspaceShellResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -3481,8 +3606,13 @@ export interface WorkspaceShellResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -3975,8 +4105,13 @@ export interface InboxItemDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -4006,8 +4141,13 @@ export interface InboxItemDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -4133,8 +4273,13 @@ export interface InboxPollResponseDto {
         readonly artefactId: string;
         readonly detectedMimeType: string;
         readonly filename: string;
+        readonly picture?: {
+          readonly height: number;
+          readonly width: number;
+        };
         readonly sha256: string;
         readonly sizeBytes: number;
+        readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
         readonly type: "artefact_ref";
         readonly versionId: string;
         readonly versionNumber: number;
@@ -4164,8 +4309,13 @@ export interface InboxPollResponseDto {
         readonly artefactId: string;
         readonly detectedMimeType: string;
         readonly filename: string;
+        readonly picture?: {
+          readonly height: number;
+          readonly width: number;
+        };
         readonly sha256: string;
         readonly sizeBytes: number;
+        readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
         readonly type: "artefact_ref";
         readonly versionId: string;
         readonly versionNumber: number;
@@ -4889,6 +5039,23 @@ export interface GetArtefactResponseDto {
   })[];
 }
 
+export interface ViewArtefactInputDto {
+  readonly artefactId: string;
+  readonly detail?: "normal" | "high";
+  readonly versionNumber?: number;
+}
+
+export interface ViewArtefactResponseDto {
+  readonly content: readonly ({
+    readonly text: string;
+    readonly type: "text";
+  } | {
+    readonly data: string;
+    readonly mimeType: "image/webp";
+    readonly type: "image";
+  })[];
+}
+
 export interface RevokeArtefactInputDto {
   readonly artefactId: string;
   readonly reason?: string;
@@ -4979,8 +5146,13 @@ export type HandoffManifestItemDto = {
     readonly artefactId: string;
     readonly detectedMimeType: string;
     readonly filename: string;
+    readonly picture?: {
+      readonly height: number;
+      readonly width: number;
+    };
     readonly sha256: string;
     readonly sizeBytes: number;
+    readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
     readonly type: "artefact_ref";
     readonly versionId: string;
     readonly versionNumber: number;
@@ -5010,8 +5182,13 @@ export type HandoffManifestItemDto = {
     readonly artefactId: string;
     readonly detectedMimeType: string;
     readonly filename: string;
+    readonly picture?: {
+      readonly height: number;
+      readonly width: number;
+    };
     readonly sha256: string;
     readonly sizeBytes: number;
+    readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
     readonly type: "artefact_ref";
     readonly versionId: string;
     readonly versionNumber: number;
@@ -5145,8 +5322,13 @@ export interface HandoffManifestDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -5176,8 +5358,13 @@ export interface HandoffManifestDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -5457,8 +5644,13 @@ export interface GetHandoffResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -5488,8 +5680,13 @@ export interface GetHandoffResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -5589,8 +5786,13 @@ export interface GetHandoffResponseDto {
         readonly artefactId: string;
         readonly detectedMimeType: string;
         readonly filename: string;
+        readonly picture?: {
+          readonly height: number;
+          readonly width: number;
+        };
         readonly sha256: string;
         readonly sizeBytes: number;
+        readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
         readonly type: "artefact_ref";
         readonly versionId: string;
         readonly versionNumber: number;
@@ -5620,8 +5822,13 @@ export interface GetHandoffResponseDto {
         readonly artefactId: string;
         readonly detectedMimeType: string;
         readonly filename: string;
+        readonly picture?: {
+          readonly height: number;
+          readonly width: number;
+        };
         readonly sha256: string;
         readonly sizeBytes: number;
+        readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
         readonly type: "artefact_ref";
         readonly versionId: string;
         readonly versionNumber: number;
@@ -7243,8 +7450,13 @@ export interface OversightListMessagesResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -7274,8 +7486,13 @@ export interface OversightListMessagesResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -7406,8 +7623,13 @@ export interface OversightListThreadResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -7437,8 +7659,13 @@ export interface OversightListThreadResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -7554,8 +7781,13 @@ export interface OversightListThreadResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -7585,8 +7817,13 @@ export interface OversightListThreadResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -7711,8 +7948,13 @@ export interface OversightListRevisionsResponseDto {
     readonly artefactId: string;
     readonly detectedMimeType: string;
     readonly filename: string;
+    readonly picture?: {
+      readonly height: number;
+      readonly width: number;
+    };
     readonly sha256: string;
     readonly sizeBytes: number;
+    readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
     readonly type: "artefact_ref";
     readonly versionId: string;
     readonly versionNumber: number;
@@ -7742,8 +7984,13 @@ export interface OversightListRevisionsResponseDto {
     readonly artefactId: string;
     readonly detectedMimeType: string;
     readonly filename: string;
+    readonly picture?: {
+      readonly height: number;
+      readonly width: number;
+    };
     readonly sha256: string;
     readonly sizeBytes: number;
+    readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
     readonly type: "artefact_ref";
     readonly versionId: string;
     readonly versionNumber: number;
@@ -7782,8 +8029,13 @@ export interface OversightListRevisionsResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -7813,8 +8065,13 @@ export interface OversightListRevisionsResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -8025,8 +8282,13 @@ export interface OversightSearchMessagesResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -8056,8 +8318,13 @@ export interface OversightSearchMessagesResponseDto {
       readonly artefactId: string;
       readonly detectedMimeType: string;
       readonly filename: string;
+      readonly picture?: {
+        readonly height: number;
+        readonly width: number;
+      };
       readonly sha256: string;
       readonly sizeBytes: number;
+      readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
       readonly type: "artefact_ref";
       readonly versionId: string;
       readonly versionNumber: number;
@@ -9343,6 +9610,26 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                           "minLength": 1,
                           "type": "string"
                         },
+                        "picture": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "height": {
+                              "maximum": 50000000,
+                              "minimum": 1,
+                              "type": "integer"
+                            },
+                            "width": {
+                              "maximum": 50000000,
+                              "minimum": 1,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "width",
+                            "height"
+                          ],
+                          "type": "object"
+                        },
                         "sha256": {
                           "pattern": "^[0-9a-f]{64}$",
                           "type": "string"
@@ -9351,6 +9638,18 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                           "maximum": 104857600,
                           "minimum": 1,
                           "type": "integer"
+                        },
+                        "state": {
+                          "enum": [
+                            "checking",
+                            "ready",
+                            "wrong_type",
+                            "program",
+                            "virus",
+                            "check_failed",
+                            "revoked"
+                          ],
+                          "type": "string"
                         },
                         "type": {
                           "enum": [
@@ -9610,6 +9909,26 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                             "minLength": 1,
                             "type": "string"
                           },
+                          "picture": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "height": {
+                                "maximum": 50000000,
+                                "minimum": 1,
+                                "type": "integer"
+                              },
+                              "width": {
+                                "maximum": 50000000,
+                                "minimum": 1,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "width",
+                              "height"
+                            ],
+                            "type": "object"
+                          },
                           "sha256": {
                             "pattern": "^[0-9a-f]{64}$",
                             "type": "string"
@@ -9618,6 +9937,18 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                             "maximum": 104857600,
                             "minimum": 1,
                             "type": "integer"
+                          },
+                          "state": {
+                            "enum": [
+                              "checking",
+                              "ready",
+                              "wrong_type",
+                              "program",
+                              "virus",
+                              "check_failed",
+                              "revoked"
+                            ],
+                            "type": "string"
                           },
                           "type": {
                             "enum": [

@@ -1,2 +1,11 @@
 @import "@nech/ui/styles.css";
 @source "../../src";
+
+@keyframes file-check {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(264%);
+  }
+}
