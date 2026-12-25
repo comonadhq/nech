@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "a-page-is-drawn-once",
+        label: "Fixed",
+        title: "A chat does not jump a moment after it opens",
+        text: "The app built each chat and each long list two times when you opened the page. Now it builds them one time, on the desktop and on a phone.",
+        pullRequest: 152,
+      },
+      {
         id: "a-link-to-a-route-opens-it",
         label: "Fixed",
         title:
