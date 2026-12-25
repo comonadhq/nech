@@ -93,6 +93,12 @@
   }
 }
 
+@custom-variant tall {
+  @media (height >= 30rem) {
+    @slot;
+  }
+}
+
 [data-color-scheme="light"] {
   color-scheme: light;
 }

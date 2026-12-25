@@ -28,10 +28,12 @@ export interface HomeAddress {
   readonly viewKey: string;
   readonly openId: string | null;
   readonly isClosing: boolean;
+  readonly hrefOf: (id: string) => string;
   readonly changeFilters: (next: Partial<ReportFilters>) => void;
   readonly lookInAll: () => void;
   readonly open: (id: string) => void;
   readonly moveOpenTo: (id: string) => void;
+  readonly dropOpenRow: () => void;
   readonly goToList: () => void;
 }
 
@@ -65,14 +67,15 @@ export function useHomeAddress(): HomeAddress {
     viewKey: [url.whose, url.ai, url.in, url.stage].join(),
     openId,
     isClosing: openId !== null && openId === closingId,
+    hrefOf: (id) => serializeHome({ ...url, report: id }),
     changeFilters: ({ conversation, ...others }) => {
       hasOwnHistoryEntry.current = false;
       void setUrl({
         ...others,
         ...(conversation === undefined ? {} : { in: conversation }),
-        report: null,
       });
     },
+    dropOpenRow: () => void setUrl({ report: null }),
     lookInAll: () =>
       void setUrl({ whose: "all", ai: null, in: null, stage: null }),
     open: (id) => {

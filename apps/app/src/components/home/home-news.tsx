@@ -1,49 +1,83 @@
 "use client";
 
-import { Button } from "@nech/ui";
+import { CompactButton, NoticeLine } from "@nech/ui";
+import { TriangleAlert } from "lucide-react";
 import type * as React from "react";
+import {
+  describeNotDecided,
+  type NotDecidedItem,
+} from "../../lib/decision-news";
 
-export interface News {
-  readonly text: string;
-  readonly isDone: boolean;
+export type News =
+  | { readonly kind: "done"; readonly text: string }
+  | { readonly kind: "not_decided"; readonly item: NotDecidedItem };
+
+export const NO_NEWS: News = { kind: "done", text: "" };
+
+interface NewOrder {
+  readonly newNeeds: number;
+  readonly isAllAi: boolean;
+  readonly onShow: () => void;
 }
 
-export const NO_NEWS: News = { text: "", isDone: true };
+function describeNewOrder({ newNeeds, isAllAi }: NewOrder): string {
+  if (newNeeds === 0) return "The order changed.";
+  if (isAllAi)
+    return `${newNeeds} more ${newNeeds === 1 ? "waits" : "wait"} for a person.`;
+  return `${newNeeds} more ${newNeeds === 1 ? "needs" : "need"} you.`;
+}
 
-export function HomeNews({
+export function HomeNotice({
+  failure,
   news,
-  hasLeftTheList,
-  isPaneShown,
-  onShowNext,
+  isItemOver,
+  newOrder,
+  onOpenItem,
 }: {
+  readonly failure: {
+    readonly text: string;
+    readonly onRetry: () => void;
+  } | null;
   readonly news: News;
-  readonly hasLeftTheList: boolean;
-  readonly isPaneShown: boolean;
-  readonly onShowNext: (() => void) | null;
+  readonly isItemOver: boolean;
+  readonly newOrder: NewOrder | null;
+  readonly onOpenItem: (id: string) => void;
 }): React.JSX.Element {
-  const isRowGone = hasLeftTheList && isPaneShown;
+  const text =
+    news.kind === "done"
+      ? news.text
+      : describeNotDecided(news.item, isItemOver);
+  const action =
+    news.kind === "not_decided"
+      ? { label: "Open", onPress: () => onOpenItem(news.item.itemId) }
+      : failure !== null
+        ? { label: "Try again", onPress: failure.onRetry }
+        : newOrder !== null
+          ? { label: "Show new order", onPress: newOrder.onShow }
+          : null;
   return (
-    <div
-      className={
-        news.text === "" && !hasLeftTheList
-          ? "sr-only"
-          : "sticky top-12 z-10 -mx-2 flex flex-wrap items-center gap-3 rounded-lg bg-canvas px-2 py-1 md:top-0"
+    <NoticeLine
+      icon={
+        news.kind === "done" ? null : (
+          <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+        )
       }
-    >
-      <p
-        aria-live="polite"
-        data-testid="home-decided"
-        className={`text-sm font-medium [overflow-wrap:anywhere] ${news.isDone && !hasLeftTheList ? "text-success" : "text-ink"}`}
-      >
-        {isRowGone && news.text === ""
-          ? "The row that you see left the list."
-          : news.text}
-      </p>
-      {isRowGone && onShowNext !== null ? (
-        <Button size="sm" variant="secondary" onClick={onShowNext}>
-          Show the next one
-        </Button>
-      ) : null}
-    </div>
+      text={[
+        text,
+        failure?.text ?? "",
+        newOrder === null || (text !== "" && newOrder.newNeeds === 0)
+          ? ""
+          : describeNewOrder(newOrder),
+      ]
+        .filter((part) => part !== "")
+        .join(" ")}
+      action={
+        action === null ? null : (
+          <CompactButton variant="inverse" onClick={action.onPress}>
+            {action.label}
+          </CompactButton>
+        )
+      }
+    />
   );
 }
