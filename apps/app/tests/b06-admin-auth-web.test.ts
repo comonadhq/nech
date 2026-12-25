@@ -1,7 +1,10 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { STILL_READING } from "./still-reading";
 import { ChatMemoryProvider } from "../src/components/chat-memory-provider";
-import { DecisionStoresProvider } from "../src/components/home/decision-store";
+import {
+  createDecisionStore,
+  DecisionStoresProvider,
+} from "../src/components/home/decision-store";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
@@ -10,6 +13,7 @@ import {
   type ConnectionSummaryDto,
   type CredentialSummaryDto,
   type GetApprovalResponseDto,
+  type GetKnowledgeRequestResponseDto,
   type GetMemoryResponseDto,
   type GetRequestStatusResponseDto,
   type ListContactsResponseDto,
@@ -82,6 +86,7 @@ import {
   type ItemDraft,
 } from "../src/components/home/item-decision";
 import { ReportList } from "../src/components/home/report-list";
+import { WaitingDetail } from "../src/components/home/waiting-detail";
 import {
   KnowledgeAnswerForm,
   type KnowledgeDraft,
@@ -344,6 +349,38 @@ function makeWaitingRequest(requestId: string): {
     isAnswerCut: false,
   };
   return { request, item };
+}
+
+function makeQuestion(
+  id: string,
+  status: GetKnowledgeRequestResponseDto["request"]["status"],
+): GetKnowledgeRequestResponseDto {
+  const at = "2026-12-20T00:00:00.000Z";
+  return {
+    request: {
+      id,
+      conversationId: CONV_ID,
+      correlationId: CONN_ID,
+      createdAt: at,
+      domains: [],
+      expiresAt: "2099-12-30T00:00:00.000Z",
+      expiryTrigger: null,
+      followUpAllowed: false,
+      originMessageId: null,
+      overdue: false,
+      persistencePreference: "none",
+      purpose: "Pay the supplier",
+      question: "Which bank do we use?",
+      recipientParticipantId: PART_ID,
+      requesterParticipantId: CONN_ID,
+      responseOutcome: null,
+      sourcesRequested: false,
+      status,
+      terminalAt: null,
+      updatedAt: at,
+    },
+    response: null,
+  };
 }
 
 describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => {
@@ -1506,6 +1543,70 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     expect(show("needs_you")).not.toContain("No longer needs you");
     expect(show("in_progress")).toContain("No longer needs you");
   });
+
+  test("[control:b05-answer-after-end] when a question ends while the person writes, each text of the answer stays to copy", async () => {
+    await withMountedDom(async (dom) => {
+      const questionId = "00000000-0000-4000-8000-0000000000b0";
+      const { item: waiting } = makeWaitingRequest(questionId);
+      const item: WaitingItemDto = {
+        ...waiting,
+        kind: "knowledge_request",
+        status: "open",
+        side: "asked",
+        title: "Which bank do we use?",
+      };
+      const client = createAppQueryClient();
+      const store = createDecisionStore();
+      let status: "open" | "cancelled" | "responded" = "open";
+      dom.setFetch(async () => Response.json(makeQuestion(questionId, status)));
+      const page = await dom.mount(
+        wrapProviders(
+          React.createElement(WaitingDetail, {
+            item,
+            isGone: false,
+            isReadOnly: false,
+            mayUseKeys: () => false,
+            view: SAMPLE_SHELL_VIEW,
+            nowMs: Date.now(),
+            store,
+            headingRef: null,
+            onBack: () => {},
+            onEngage: () => {},
+            onDecided: () => {},
+            onNotDecided: () => {},
+            onChanged: () => {},
+          }),
+          { chrome: SAMPLE_CHROME, queryClient: client },
+        ),
+      );
+      const field = () =>
+        walkNodes(page.container).find(
+          (node) => node.attrs.get("data-slot") === "textarea",
+        );
+      for (let turn = 0; turn < 40 && field() === undefined; turn += 1)
+        await flushDom();
+      await setInputValue(field(), "The blue one");
+      const typed = field();
+      const readAgain = async (next: typeof status) => {
+        status = next;
+        await React.act(() =>
+          client.invalidateQueries({ queryKey: ["waiting-question"] }),
+        );
+        await flushDom();
+      };
+      for (const ended of ["cancelled", "responded"] as const) {
+        await readAgain(ended);
+        expect(page.container.textContent).toContain(
+          "This no longer waits for you.",
+        );
+        expect(field()).toBe(typed);
+        expect(field()?.value).toBe("The blue one");
+        expect(field()?.hasAttribute("readOnly")).toBe(true);
+        expect(findButtonByText(page.container, "Send answer")).toBeUndefined();
+      }
+      await page.unmount();
+    });
+  }, 20_000);
 
   test("[control:b05-answer-is-meant] the answer to a question waits like each other decision, and an unknown result keeps its key", async () => {
     await withMountedDom(async (dom) => {

@@ -30,6 +30,23 @@ export function SourceList({
   );
 }
 
+export function nameSource(source: Source): string {
+  switch (source.kind) {
+    case "url":
+      return source.url;
+    case "message":
+      return source.messageId;
+    case "artefact_version":
+      return source.artefactVersionId;
+    case "knowledge_request":
+      return source.knowledgeRequestId;
+    default: {
+      const unhandled: never = source;
+      return unhandled;
+    }
+  }
+}
+
 export function SourceEditor({
   value,
   onChange,
@@ -62,15 +79,7 @@ export function SourceEditor({
       <legend>Sources</legend>
       {value.map((item, index) => (
         <div className="flex flex-wrap items-center gap-2 text-sm" key={index}>
-          <span className="break-all">
-            {item.kind === "url"
-              ? item.url
-              : item.kind === "message"
-                ? item.messageId
-                : item.kind === "artefact_version"
-                  ? item.artefactVersionId
-                  : item.knowledgeRequestId}
-          </span>
+          <span className="break-all">{nameSource(item)}</span>
           <Button
             type="button"
             size="sm"

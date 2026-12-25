@@ -30,7 +30,7 @@ import {
   outcomeCarriesContent,
   type KnowledgeAnswerFormInput,
 } from "./knowledge-model";
-import { SourceEditor } from "./source-controls";
+import { nameSource, SourceEditor } from "./source-controls";
 
 export interface KnowledgeDraft extends KnowledgeAnswerFormInput {
   readonly pending: PendingSubmissionKey | null;
@@ -54,11 +54,26 @@ const EMPTY_DRAFT: KnowledgeDraft = {
 
 const UNKNOWN_RESULT = "The result is unknown. Open it, and send again.";
 
+function listUnsentDetails({
+  note,
+  uncertaintiesText,
+  sources,
+}: KnowledgeDraft): readonly (readonly [string, string])[] {
+  return (
+    [
+      ["Note", note],
+      ["Uncertainties", uncertaintiesText],
+      ["Sources", sources.map(nameSource).join("\n")],
+    ] as const
+  ).filter(([, text]) => text.trim() !== "");
+}
+
 export function KnowledgeAnswerForm({
   workspaceSlug,
   knowledgeRequestId,
   memory,
   foldsDetails = false,
+  isClosed = false,
   onSaved,
   onNotSaved,
 }: {
@@ -66,9 +81,10 @@ export function KnowledgeAnswerForm({
   readonly knowledgeRequestId: string;
   readonly memory?: ItemMemory<KnowledgeDraft>;
   readonly foldsDetails?: boolean;
+  readonly isClosed?: boolean;
   readonly onSaved: () => void;
   readonly onNotSaved?: (reason: string) => void;
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const { draft, read, write } = useItemDraft(
     memory,
     knowledgeRequestId,
@@ -77,7 +93,7 @@ export function KnowledgeAnswerForm({
   const change = (next: Partial<KnowledgeAnswerFormInput>) =>
     write({ ...read(), ...next, refusal: null });
   const carriesContent = outcomeCarriesContent(draft.outcome);
-  const isLocked = draft.isSending || draft.isUnknown;
+  const isLocked = !isClosed && (draft.isSending || draft.isUnknown);
   const { guard, tellGuard } = useDecisionGuard(knowledgeRequestId);
   const isReady = mayDecide(guard, knowledgeRequestId);
   const wasSending = React.useRef(draft.isSending);
@@ -85,7 +101,7 @@ export function KnowledgeAnswerForm({
     if (wasSending.current && !draft.isSending) tellGuard("answered");
     wasSending.current = draft.isSending;
   }, [draft.isSending, tellGuard]);
-  const press = usePressCheck(true);
+  const press = usePressCheck(!isClosed);
   const readinessId = React.useId();
 
   async function send() {
@@ -151,36 +167,53 @@ export function KnowledgeAnswerForm({
       />
     </div>
   );
+  const unsentDetails = listUnsentDetails(draft);
+  if (isClosed && draft.answer.trim() === "" && unsentDetails.length === 0)
+    return null;
   return (
     <div className="space-y-3">
       <fieldset disabled={isLocked} className="space-y-3">
         <legend className="sr-only">Your answer</legend>
-        <Choice
-          label="Outcome"
-          value={draft.outcome}
-          disabled={isLocked}
-          options={KNOWLEDGE_OUTCOMES.map((id) => ({
-            id,
-            label: OUTCOME_WORDS[id],
-          }))}
-          onChange={(outcome) => {
-            if (!isKnowledgeAnswerOutcome(outcome)) return;
-            write(
-              outcomeCarriesContent(outcome)
-                ? { ...read(), outcome, refusal: null }
-                : { ...EMPTY_DRAFT, outcome },
-            );
-          }}
-        />
+        {isClosed ? null : (
+          <Choice
+            label="Outcome"
+            value={draft.outcome}
+            disabled={isLocked}
+            options={KNOWLEDGE_OUTCOMES.map((id) => ({
+              id,
+              label: OUTCOME_WORDS[id],
+            }))}
+            onChange={(outcome) => {
+              if (!isKnowledgeAnswerOutcome(outcome)) return;
+              write(
+                outcomeCarriesContent(outcome)
+                  ? { ...read(), outcome, refusal: null }
+                  : { ...EMPTY_DRAFT, outcome },
+              );
+            }}
+          />
+        )}
         {carriesContent ? (
           <>
             <TextField
               label="Answer"
               value={draft.answer}
               multiline
+              isReadOnly={isClosed}
               onChange={(answer) => change({ answer })}
             />
-            {foldsDetails ? (
+            {isClosed ? (
+              unsentDetails.map(([label, text]) => (
+                <TextField
+                  key={label}
+                  label={label}
+                  value={text}
+                  multiline
+                  isReadOnly
+                  onChange={() => {}}
+                />
+              ))
+            ) : foldsDetails ? (
               <Collapsible>
                 <CollapsibleTrigger className="min-h-10 w-auto justify-start gap-1.5 text-ink-secondary">
                   <ChevronDown className="h-4 w-4" aria-hidden="true" />
@@ -194,49 +227,51 @@ export function KnowledgeAnswerForm({
           </>
         ) : null}
       </fieldset>
-      <div ref={press.placeRef} className="space-y-3">
-        <Button
-          size="lg"
-          aria-describedby={readinessId}
-          disabled={
-            isLocked ||
-            !isReady ||
-            (carriesContent && draft.answer.trim() === "")
-          }
-          onClick={(event) => {
-            if (!press.isMeant(event)) return;
-            const problem = findAnswerProblem(
-              draft,
-              new Date().toISOString().slice(0, 10),
-            );
-            press.setHint(problem);
-            if (problem === null) void send();
-          }}
-        >
-          Send answer
-        </Button>
-        <p
-          ref={press.readinessRef}
-          id={readinessId}
-          tabIndex={-1}
-          aria-live="polite"
-          className="text-xs text-ink-secondary"
-        >
-          {draft.isSending
-            ? "Your answer is on its way."
-            : draft.isUnknown
-              ? "Send again first."
-              : press.hint}
-        </p>
-        <DecisionNotice
-          isUnknown={draft.isUnknown}
-          refusal={draft.refusal}
-          canSend={!draft.isSending && isReady}
-          onSendAgain={(event) => {
-            if (press.isMeant(event)) void send();
-          }}
-        />
-      </div>
+      {isClosed ? null : (
+        <div ref={press.placeRef} className="space-y-3">
+          <Button
+            size="lg"
+            aria-describedby={readinessId}
+            disabled={
+              isLocked ||
+              !isReady ||
+              (carriesContent && draft.answer.trim() === "")
+            }
+            onClick={(event) => {
+              if (!press.isMeant(event)) return;
+              const problem = findAnswerProblem(
+                draft,
+                new Date().toISOString().slice(0, 10),
+              );
+              press.setHint(problem);
+              if (problem === null) void send();
+            }}
+          >
+            Send answer
+          </Button>
+          <p
+            ref={press.readinessRef}
+            id={readinessId}
+            tabIndex={-1}
+            aria-live="polite"
+            className="text-xs text-ink-secondary"
+          >
+            {draft.isSending
+              ? "Your answer is on its way."
+              : draft.isUnknown
+                ? "Send again first."
+                : press.hint}
+          </p>
+          <DecisionNotice
+            isUnknown={draft.isUnknown}
+            refusal={draft.refusal}
+            canSend={!draft.isSending && isReady}
+            onSendAgain={(event) => {
+              if (press.isMeant(event)) void send();
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }

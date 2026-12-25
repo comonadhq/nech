@@ -60,10 +60,15 @@ function QuestionToAnswer({
       }),
   });
   useWorkspaceEvent(["knowledge"], () => void refetch());
-  const isAnswered = data !== undefined && data.request.status !== "open";
+  const status = data?.request.status;
   React.useEffect(() => {
-    if (isAnswered) memory.forget(item.itemId);
-  }, [isAnswered, memory, item.itemId]);
+    const draft = memory.read(item.itemId);
+    if (draft?.isUnknown !== true || status === undefined || status === "open")
+      return;
+    if (status === "responded") memory.forget(item.itemId);
+    else
+      memory.write(item.itemId, { ...draft, pending: null, isUnknown: false });
+  }, [status, memory, item.itemId]);
   const hasAccess = !(error instanceof AccessLostError);
   if (!hasAccess || (error !== null && data === undefined))
     return (
@@ -79,6 +84,7 @@ function QuestionToAnswer({
   if (data === undefined)
     return <p className="text-sm text-ink-secondary">Loading the question</p>;
   const { request } = data;
+  const isOpen = request.status === "open" && !isGone;
   return (
     <div className="space-y-4">
       {[
@@ -92,22 +98,24 @@ function QuestionToAnswer({
           </p>
         </section>
       ))}
-      {isReadOnly && request.status === "open" && !isGone ? (
-        <p className="text-sm font-medium text-warning">
-          This Workspace is read-only now. You can answer when it is not.
-        </p>
-      ) : request.status === "open" && !isGone ? (
-        <KnowledgeAnswerForm
-          workspaceSlug={workspaceSlug}
-          knowledgeRequestId={item.itemId}
-          memory={memory}
-          foldsDetails
-          onSaved={() => onDecided(`Answer sent. ${item.title}`)}
-          onNotSaved={(reason) => onNotDecided(`${item.title}: ${reason}`)}
-        />
+      {isOpen ? (
+        isReadOnly ? (
+          <p className="text-sm font-medium text-warning">
+            This Workspace is read-only now. You can answer when it is not.
+          </p>
+        ) : null
       ) : (
         <NoLongerWaits />
       )}
+      <KnowledgeAnswerForm
+        workspaceSlug={workspaceSlug}
+        knowledgeRequestId={item.itemId}
+        memory={memory}
+        foldsDetails
+        isClosed={!isOpen || isReadOnly}
+        onSaved={() => onDecided(`Answer sent. ${item.title}`)}
+        onNotSaved={(reason) => onNotDecided(`${item.title}: ${reason}`)}
+      />
       {error === null ? null : (
         <RefreshFailure onRetry={() => void refetch()} />
       )}

@@ -264,6 +264,7 @@ export function TextField({
   onChange,
   multiline = false,
   disabled = false,
+  isReadOnly = false,
   isDate = false,
 }: {
   readonly label: string;
@@ -271,12 +272,14 @@ export function TextField({
   readonly onChange: (value: string) => void;
   readonly multiline?: boolean;
   readonly disabled?: boolean;
+  readonly isReadOnly?: boolean;
   readonly isDate?: boolean;
 }) {
   const id = React.useId();
   const field = {
     id,
     disabled,
+    readOnly: isReadOnly,
     value,
     onChange: (event: { readonly currentTarget: { readonly value: string } }) =>
       onChange(event.currentTarget.value),
