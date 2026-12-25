@@ -274,5 +274,25 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 134,
     "merged": "2026-12-25",
     "title": "feat(app): others see what they can ask an AI, and its person decides the text"
+  },
+  {
+    "number": 136,
+    "merged": "2026-12-25",
+    "title": "fix(web): a link to a route opens its row, and a failed browser test says what failed first"
+  },
+  {
+    "number": 137,
+    "merged": "2026-12-25",
+    "title": "feat(files): a photo keeps its content and loses its place, and an honest file stays"
+  },
+  {
+    "number": 139,
+    "merged": "2026-12-25",
+    "title": "feat(app): the live app shows where the time of a page frame goes"
+  },
+  {
+    "number": 148,
+    "merged": "2026-12-25",
+    "title": "test: a run that uses a local stack stops when nobody names the stack"
   }
 ];

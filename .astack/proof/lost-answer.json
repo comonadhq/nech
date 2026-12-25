@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "lost-answer",
-  "base": "edab7f2d655e0887978ca61c5041252d9f84c421",
+  "base": "9f926cd7ac44aa1e9fbba5d6c43fce43e820609c",
   "scope": [
     {
-      "path": ".astack/archive/normal-apps-topics.json",
+      "path": ".astack/archive/server-timing.json",
       "obligation": "LOST-WRITE-01"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "LOST-WRITE-01"
     },
     {
-      "path": ".astack/proof/normal-apps-topics.json",
+      "path": ".astack/proof/server-timing.json",
       "obligation": "LOST-WRITE-01"
     },
     {
@@ -44,8 +44,12 @@
       "obligation": "LOST-RELEASE-01"
     },
     {
+      "path": "apps/api/src/mcp-answer-format.ts",
+      "obligation": "LOST-FIELD-01"
+    },
+    {
       "path": "apps/api/src/mcp.ts",
-      "obligation": "LOST-WRITE-01"
+      "obligation": "LOST-FIELD-01"
     },
     {
       "path": "apps/api/src/router.ts",
@@ -64,6 +68,10 @@
       "obligation": "LOST-WRITE-01"
     },
     {
+      "path": "apps/api/tests/mcp-answer-format.test.ts",
+      "obligation": "LOST-FIELD-01"
+    },
+    {
       "path": "apps/web/src/content/changelog.ts",
       "obligation": "LOST-WRITE-01"
     },
@@ -78,6 +86,10 @@
     {
       "path": "apps/web/tests/merged-pull-requests.generated.ts",
       "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "docs/adr/0059-each-mcp-tool-says-what-it-does.md",
+      "obligation": "LOST-FIELD-01"
     },
     {
       "path": "docs/plans/ai-listens.md",
@@ -182,7 +194,8 @@
         "LOST-RETRY-01",
         "LOST-RELEASE-01",
         "LOST-SECRET-01",
-        "LOST-TITLES-01"
+        "LOST-TITLES-01",
+        "LOST-FIELD-01"
       ]
     },
     "adrs": [
@@ -193,6 +206,10 @@
       {
         "file": "docs/adr/0059-each-mcp-tool-says-what-it-does.md",
         "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0059-each-mcp-tool-says-what-it-does.md",
+        "decision": "D5"
       }
     ]
   },
@@ -238,7 +255,8 @@
     ],
     "omitted": [
       "The text for a person. A test compares it.",
-      "The titles of the tools and the mark of the invite. Tests compare them."
+      "The titles of the tools and the mark of the invite. Tests compare them.",
+      "The open answer formats of the list. A test with the official client compares them."
     ]
   },
   "model": {

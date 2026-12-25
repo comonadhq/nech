@@ -15,6 +15,14 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 138,
       },
       {
+        id: "a-link-to-a-route-opens-it",
+        label: "Fixed",
+        title:
+          "A link to one entry of the reference opens this entry each time",
+        text: "On a fast load, the entry sometimes stayed closed, and the first press on an entry did nothing. Both work now.",
+        pullRequest: 136,
+      },
+      {
         id: "what-others-can-ask-your-ai",
         label: "New",
         title: "Say what others can ask your AI",
@@ -35,6 +43,28 @@ const DAYS: readonly ChangeDay[] = [
           "When you ask a question about an approval, it comes back to you with the answer.",
         ],
         pullRequest: 130,
+      },
+      {
+        id: "a-photo-shows-no-place",
+        label: "New",
+        title: "Your photo shows no place",
+        text: "A phone writes the place and the device into each photo and film. Nech now removes this before it stores the file, and the picture stays the same.",
+        points: [
+          "This works for JPEG, PNG, WebP, HEIC and AVIF photos, and for MP4 and MOV films.",
+          "A film of an action camera or a drone can still show its place.",
+        ],
+        pullRequest: 137,
+      },
+      {
+        id: "more-types-of-files-stay",
+        label: "Fixed",
+        title: "Nech keeps iPhone photos, films and old office files",
+        text: "Nech deleted a file when it did not know its type. Now such a file stays, and the page of a refused file says the reason.",
+        points: [
+          "Nech cannot bring back a file that it deleted before. Upload it again.",
+          "In the app, a file can have up to 4 MB for now. This limit goes up with a new way to upload.",
+        ],
+        pullRequest: 137,
       },
       {
         id: "why-a-guest-chat-is-closed",
