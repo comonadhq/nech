@@ -112,7 +112,11 @@ Answer ==
   /\ phase = "fold"
   /\ next > Len(read)
   /\ phase' = "answered"
-  /\ UNCHANGED <<clock, thread, seen, read, next, steps, silences, activeAt, isOpen, stage, isComplete>>
+  /\ silences' =
+       IF activeAt # Nobody /\ steps[Len(steps)].last >= activeAt + Gap
+         THEN Append(silences, [from |-> activeAt, to |-> steps[Len(steps)].last])
+         ELSE silences
+  /\ UNCHANGED <<clock, thread, seen, read, next, steps, activeAt, isOpen, stage, isComplete>>
 
 Rest ==
   /\ phase = "answered"
@@ -151,7 +155,11 @@ EachReportIsInOneStep ==
     IN Unfold(steps) = [n \in 1..Len(reports) |-> TagOf(reports[n])]
 
 EachSilenceOfTheAiIsNamed ==
-  IsAnswered => silences = LongSilences(SelectSeq(Known, IsActive))
+  IsAnswered =>
+    LET active == SelectSeq(Known, IsActive)
+        reports == SelectSeq(Known, IsReport)
+        endsWithAPerson == active # <<>> /\ reports # <<>> /\ IsOfPerson(reports[Len(reports)])
+    IN silences = LongSilences(IF endsWithAPerson THEN Append(active, reports[Len(reports)]) ELSE active)
 
 NoStepHidesASilence ==
   IsAnswered =>

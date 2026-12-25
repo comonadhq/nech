@@ -344,6 +344,14 @@ describe("the steps of a task", () => {
       { from: report(0, "CI").postedAt, to: report(10, "CI").postedAt },
     ]);
     expect(asked.steps.map(({ tag }) => tag)).toEqual(["CI", "QUESTION", "CI"]);
+    const closed = foldTaskMessages([
+      report(0, "CI"),
+      say(1, "person", "PLAN"),
+      say(20, "person", "DONE"),
+    ]);
+    expect(closed.silences).toEqual([
+      { from: report(0, "CI").postedAt, to: report(20, "CI").postedAt },
+    ]);
     const same = foldWith(say(1, "person", "CI"), report(2, "CI"));
     expect(same.steps.map(({ rounds }) => rounds)).toEqual([1, 1, 1, 1]);
   });
@@ -413,9 +421,14 @@ describe("the steps of a task", () => {
         ({ tag, author }) =>
           author === "ai" || (author === "other_ai" && tag !== null),
       );
+      const lastReport = tagged.at(-1);
+      const known =
+        lastReport?.author === "person" && active.length > 0
+          ? [...active, lastReport]
+          : active;
       expect(silences).toEqual(
-        active.flatMap(({ postedAt: to }, index) => {
-          const from = active[index - 1]?.postedAt;
+        known.flatMap(({ postedAt: to }, index) => {
+          const from = known[index - 1]?.postedAt;
           return from !== undefined &&
             to.getTime() - from.getTime() >= REPORT_GAP_MS
             ? [{ from, to }]

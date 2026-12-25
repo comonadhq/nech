@@ -299,6 +299,13 @@ export function foldTaskMessages(
     else steps.push({ tag, name, rounds: 1, firstAt: at, lastAt: at });
     isLastStepOpen = true;
   }
+  const endedAt = steps.at(-1)?.lastAt;
+  if (
+    activeAt !== null &&
+    endedAt !== undefined &&
+    endedAt.getTime() - activeAt.getTime() >= REPORT_GAP_MS
+  )
+    silences.push({ from: activeAt, to: endedAt });
   return { steps, silences };
 }
 
