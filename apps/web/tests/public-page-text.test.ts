@@ -249,7 +249,7 @@ function proseGenerator(random: () => number) {
     }).flatMap((block, index) => (index === 0 ? [block, list(2)] : [block]));
 }
 
-describe("[control:public-one-record] one text for two readers", () => {
+describe("[control:public-two-readers] one text for two readers", () => {
   test("each kind of block has its text in the Markdown", () => {
     const [text] = documentMarkdown({
       path: "/docs/security",
@@ -319,7 +319,7 @@ The schema of the \`200\` response is long. Read it in the [OpenAPI file](https:
     }
   });
 
-  test("[control:public-markdown-round-trip] a link reads as its target, and code stays as it is", () => {
+  test("[control:public-line-round-trip] a link reads as its target, and code stays as it is", () => {
     const line =
       "See [tools](/docs/mcp#tools), [below](#more), [Slack](https://slack.com/), https://a.example/b, support@nech.ai and `[x](/y) <id> a@b.co`.";
     expect(readLine(line)).toEqual([

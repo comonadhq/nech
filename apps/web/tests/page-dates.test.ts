@@ -208,7 +208,7 @@ describe("[control:public-page-dates] the date of a page", () => {
     },
   );
 
-  test("an undo of a committed edit gives the date of main back", () => {
+  test("[control:public-date-undo] an undo of a committed edit gives the date of main back", () => {
     const { run, commit } = repositoryWith(PUBLISHED, "holds the file");
     run(B, "2027-01-05");
     commit();
@@ -292,9 +292,12 @@ describe("[control:public-page-dates] the date of a page", () => {
       reference("index"),
       reference("full"),
     ],
-  ])("%s moves no date", (_name, before, after) => {
-    expect(digestOf(after)).toBe(digestOf(before));
-  });
+  ])(
+    "[control:public-date-layout] %s moves no date",
+    (_name, before, after) => {
+      expect(digestOf(after)).toBe(digestOf(before));
+    },
+  );
 
   test.each(Object.entries(BLOCK_WITH))(
     "a new word in a %s block moves the date",
@@ -313,7 +316,7 @@ describe("[control:public-page-dates] the date of a page", () => {
     );
   });
 
-  test("a run repairs a file with a merge conflict and moves no other date", () => {
+  test("[control:public-date-conflict] a run repairs a file with a merge conflict and moves no other date", () => {
     const published = readFileSync(
       new URL("../src/content/page-dates.generated.ts", import.meta.url),
       "utf8",

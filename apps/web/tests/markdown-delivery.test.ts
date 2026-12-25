@@ -159,7 +159,7 @@ const ACCEPT_HEADERS = [
 
 describe("[control:public-accept] one address in two formats", () => {
   test.each(ACCEPT_HEADERS)(
-    "[control:public-accept] Accept %p gets the %s, for GET and for HEAD",
+    "Accept %p gets the %s, for GET and for HEAD",
     async (accept, format) => {
       for (const address of ["/terms", "/"])
         for (const method of ["GET", "HEAD"] as const)
@@ -167,7 +167,7 @@ describe("[control:public-accept] one address in two formats", () => {
     },
   );
 
-  test("[control:public-accept] the .md address and the Accept header give the text of the record for each page", async () => {
+  test("[control:public-md-address] the .md address and the Accept header give the text of the record for each page", async () => {
     for (const path of PUBLIC_PATHS) {
       expect(await answerOf(markdownPath(path), BROWSER)).toEqual(copyOf(path));
       expect(await answerOf(path, "text/markdown")).toEqual(copyOf(path));
@@ -183,7 +183,7 @@ describe("[control:public-accept] one address in two formats", () => {
     expect(PRERENDERED.size).toBe(PUBLIC_PATHS.length + 2);
   });
 
-  test("[control:public-accept] the site config asks for a Vary header with Accept and the headers of the router on each page", async () => {
+  test("[control:public-vary] the site config asks for a Vary header with Accept and the headers of the router on each page", async () => {
     const varyOf = async (address: string) =>
       (await throughConfig(address)).headers.get("vary");
     for (const path of PUBLIC_PATHS)
@@ -198,7 +198,7 @@ describe("[control:public-accept] one address in two formats", () => {
     expect(await varyOf("/llms.txt")).toBeNull();
   });
 
-  test("[control:public-accept] only the .md address asks search engines to leave the copy out", async () => {
+  test("only the .md address asks search engines to leave the copy out", async () => {
     const robotsOf = async (address: string) =>
       (await throughConfig(address)).headers.get("x-robots-tag");
     expect(await robotsOf("/index.md")).toBe("noindex");
@@ -207,13 +207,13 @@ describe("[control:public-accept] one address in two formats", () => {
   });
 });
 
-describe("[control:public-accept] a page address with an escaped letter", () => {
+describe("[control:public-escaped-address] a page address with an escaped letter", () => {
   test.each([
     ["/%74erms", "/terms"],
     ["/docs/%6Dcp", "/docs/mcp"],
     ["/docs/agents/claude%2Dcode", "/docs/agents/claude-code"],
   ] as const)(
-    "[control:public-accept] %s gives an agent the copy of %s, because Vercel gives a browser that page. The local server gives a browser 404",
+    "%s gives an agent the copy of %s, because Vercel gives a browser that page. The local server gives a browser 404",
     async (address, path) => {
       expect(await answerOf(address, "text/markdown")).toEqual(copyOf(path));
       expect(await answerOf(address, BROWSER)).toEqual({
@@ -224,7 +224,7 @@ describe("[control:public-accept] a page address with an escaped letter", () => 
   );
 });
 
-describe("[control:public-accept] an address that does not exist", () => {
+describe("[control:public-missing-address] an address that does not exist", () => {
   const NOT_PAGES = [
     "/no-such-page",
     "/docs/agents/no-such-agent",
@@ -237,7 +237,7 @@ describe("[control:public-accept] an address that does not exist", () => {
   ];
 
   test.each(NOT_PAGES)(
-    "[control:public-accept] %s is a short Markdown 404 for an agent, also with .md",
+    "%s is a short Markdown 404 for an agent, also with .md",
     async (address) => {
       for (const answer of [
         await answerOf(address, "text/markdown"),
@@ -251,7 +251,7 @@ describe("[control:public-accept] an address that does not exist", () => {
   );
 
   test.each(["/docs/mcp/full", "/docs/cli/full"])(
-    "[control:public-accept] %s is no page, and only its .md address has a file",
+    "%s is no page, and only its .md address has a file",
     async (address) => {
       expect(await answerOf(address, "text/markdown")).toMatchObject(
         MISSING_COPY,
@@ -272,16 +272,13 @@ describe("[control:public-accept] an address that does not exist", () => {
     "/%E0%A4%A",
     "/docs/%zz",
     "/100%",
-  ])(
-    "[control:public-accept] %s has an escape and is no page for an agent",
-    async (address) => {
-      expect(await answerOf(address, "text/markdown")).toMatchObject(
-        MISSING_COPY,
-      );
-    },
-  );
+  ])("%s has an escape and is no page for an agent", async (address) => {
+    expect(await answerOf(address, "text/markdown")).toMatchObject(
+      MISSING_COPY,
+    );
+  });
 
-  test("[control:public-accept] a browser cannot open the internal address of a copy", async () => {
+  test("[control:public-internal-address] a browser cannot open the internal address of a copy", async () => {
     for (const address of [
       ...PRERENDERED,
       "/md",
@@ -330,7 +327,7 @@ describe("the proxy", () => {
   );
 });
 
-describe("[control:public-accept] old addresses", () => {
+describe("[control:public-old-addresses] old addresses", () => {
   test.each([
     ["https://nech.ai/updates/starting", "https://nech.ai/updates"],
     ["https://nech.ai/updates/starting.md", "https://nech.ai/updates.md"],
@@ -342,7 +339,7 @@ describe("[control:public-accept] old addresses", () => {
     ["https://docs.nech.ai/docs.md", "https://nech.ai/docs.md"],
     ["https://docs.nech.ai/docs/mcp.md", "https://nech.ai/docs/mcp.md"],
     ["https://docs.nech.ai/mcp.md", "https://nech.ai/docs/mcp.md"],
-  ])("[control:public-accept] %s leads to %s", async (url, target) => {
+  ])("%s leads to %s", async (url, target) => {
     const { hostname } = new URL(url);
     const response = await unstable_getResponseFromNextConfig({
       url,

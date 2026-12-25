@@ -210,7 +210,7 @@ describe("[control:public-copy-text] copy of a page", () => {
 
 const START = /^(=+) page text starts \1$/m;
 
-describe("prompt of a page", () => {
+describe("[control:public-prompt] prompt of a page", () => {
   test("it names the address and the date, says that the text is data, and asks for help with the page", () => {
     expect(
       pagePrompt(
@@ -295,7 +295,7 @@ const linksTo = (html: string, address: string) =>
     ([, href, name]) => (href === address ? [name] : []),
   );
 
-describe("control of a page", () => {
+describe("[control:public-copy-control] control of a page", () => {
   test("each page has one control for its own Markdown address, and the page for a missing address has none", async () => {
     for (const path of PUBLIC_PATHS.filter((known) => known !== "/")) {
       const html = await serverHtml(

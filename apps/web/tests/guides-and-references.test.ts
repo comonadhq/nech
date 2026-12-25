@@ -66,7 +66,7 @@ const LIST_OF_GUIDES: PublicDocument = {
 const viewHtml = (path: PublicPath) =>
   serverHtml(createElement(PublicPageView, publicPage(path)));
 
-describe("[control:public-one-record] the name of a guide", () => {
+describe("[control:public-guide-names] the name of a guide", () => {
   test.each(AGENT_PRESET_SLUGS)(
     "the %s guide shows the logo of its agent one time before its title",
     async (slug) => {
@@ -147,7 +147,7 @@ const TOOL_OR_FIELD = /\b[a-z]+(?:_[a-z]*)+\b|\b[a-z]+(?:[A-Z][a-z]+)+\b/g;
 const plainWords = (text: string) =>
   text.replaceAll("`", "").replace(/\s+/g, " ").trim();
 
-describe("[control:public-one-record] the text of a guide", () => {
+describe("[control:public-guide-text] the text of a guide", () => {
   test.each(AGENT_PRESET_SLUGS)(
     "the %s guide keeps its warning, its code samples and the texts of its preset",
     async (slug) => {
@@ -293,7 +293,7 @@ const API_ROUTES = Object.entries(REFERENCE.openapi.paths).flatMap(
     Object.keys(methods).map((method) => `${method.toUpperCase()} ${path}`),
 );
 
-describe("[control:docs-brand-reference] a reference page before any script runs", () => {
+describe("[control:public-reference-text] a reference page before any script runs", () => {
   test.each([
     [
       "/docs/mcp",
@@ -447,7 +447,7 @@ test("the guide for an own agent shows its first group of recipes before any scr
   expect(texts.filter((text) => !shown.includes(text))).toEqual([]);
 });
 
-describe("[control:docs-brand-reference] the API index and its group pages", () => {
+describe("[control:public-api-index] the API index and its group pages", () => {
   test("each route is one time in the index, in its group, and leads to the same route on the group page", async () => {
     const index = await viewHtml("/docs/api");
     const sections = [

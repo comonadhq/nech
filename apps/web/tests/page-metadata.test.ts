@@ -44,7 +44,7 @@ function visibleCrumbs(html: string, path: PublicPath) {
 const viewHtml = (path: PublicPath) =>
   serverHtml(createElement(PublicPageView, publicPage(path)));
 
-describe("[control:public-one-record] the data that a page gives to a search engine", () => {
+describe("[control:public-search-data] the data that a page gives to a search engine", () => {
   test.each(INNER_PATHS)(
     "%s has exactly the facts that the page shows, with absolute addresses",
     async (path) => {
@@ -120,7 +120,7 @@ describe("[control:public-one-record] the data that a page gives to a search eng
   });
 });
 
-describe("[control:public-one-record] the head of a page", () => {
+describe("[control:public-page-head] the head of a page", () => {
   test("each description has 70 to 160 characters", () => {
     const outside = PUBLIC_PATHS.flatMap((path) => {
       const { length = 0 } = pageMetadata(path).description ?? "";

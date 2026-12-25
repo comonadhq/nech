@@ -127,7 +127,7 @@ test("the label of a change stands as near to its points as to its text", async 
   expect(new Set(spaces.map(({ space }) => Math.round(space))).size).toBe(1);
 });
 
-test("in forced colours each box keeps its shape, and a day number stays readable", async ({
+test("[control:public-forced-colours] in forced colours each box keeps its shape, and a day number stays readable", async ({
   page,
 }) => {
   await page.emulateMedia({ forcedColors: "active" });
@@ -140,7 +140,7 @@ test("in forced colours each box keeps its shape, and a day number stays readabl
   ]);
 });
 
-test("on paper each box, each row and each day number stays readable", async ({
+test("[control:public-print-look] on paper each box, each row and each day number stays readable", async ({
   page,
 }) => {
   await page.emulateMedia({ media: "print" });

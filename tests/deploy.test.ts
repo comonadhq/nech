@@ -537,7 +537,7 @@ describe("deploy workflow security and rollout ordering", () => {
   });
 });
 
-describe("[control:public-index-now] the job that tells IndexNow about a deploy", () => {
+describe("[control:public-index-job] the job that tells IndexNow about a deploy", () => {
   const deployYml = readFileSync(
     join(REPO_ROOT, ".github", "workflows", "deploy.yml"),
     "utf8",
@@ -553,7 +553,7 @@ describe("[control:public-index-now] the job that tells IndexNow about a deploy"
     typeof run === "string" ? [run] : [],
   );
 
-  test("[control:public-index-now] it runs only after a green smoke test, on the commit that is live, and no job waits for it", () => {
+  test("it runs only after a green smoke test, on the commit that is live, and no job waits for it", () => {
     expect(job.needs).toEqual(["prepare", "smoke"]);
     expect(job.if).toContain("needs.smoke.result == 'success'");
     expect(job.if).not.toContain("needs.smoke.result == 'skipped'");
@@ -567,7 +567,7 @@ describe("[control:public-index-now] the job that tells IndexNow about a deploy"
         expect(other.needs ?? []).not.toContain(ANNOUNCE_JOB);
   });
 
-  test("[control:public-index-now] a red or slow announcement leaves the deploy green, so it stays the last successful deploy", () => {
+  test("a red or slow announcement leaves the deploy green, so it stays the last successful deploy", () => {
     expect(job["continue-on-error"]).toBe(true);
     const minutes = steps.map((step) => Number(step["timeout-minutes"]));
     const total = minutes.reduce((sum, minute) => sum + minute, 0);
@@ -575,7 +575,7 @@ describe("[control:public-index-now] the job that tells IndexNow about a deploy"
     expect(Number(job["timeout-minutes"])).toBeLessThanOrEqual(10);
   });
 
-  test("[control:public-index-now] it reads the repository and the runs, has no secret and puts no expression in a shell command", () => {
+  test("it reads the repository and the runs, has no secret and puts no expression in a shell command", () => {
     expect(job.permissions).toEqual({ contents: "read", actions: "read" });
     expect(job.name).toBeUndefined();
     expect(job.environment).toBeUndefined();

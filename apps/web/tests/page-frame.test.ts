@@ -121,7 +121,7 @@ function printed(html: string): string {
   );
 }
 
-describe("page frame", () => {
+describe("[control:public-frame-parts] page frame", () => {
   test("the page names its place, title, lead, date and control once, in this order, before the text", () => {
     const [main = ""] =
       /<main.*<\/main>/s.exec(markup({ ...TERMS, contents: [] })) ?? [];
@@ -298,7 +298,7 @@ describe("date rail", () => {
   });
 });
 
-describe("reading aids", () => {
+describe("[control:public-print-text] reading aids", () => {
   test("print keeps the text, the date and the company, and drops each control, sticky part and closing band", async () => {
     const screen = await openWaitlistHtml(
       createElement(

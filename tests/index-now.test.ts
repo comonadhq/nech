@@ -150,14 +150,14 @@ const postOf = (urlList: readonly string[]) => ({
 const deploy = (root: string, { send }: ReturnType<typeof network>) =>
   announceDeploy({ root, endpoint: ENDPOINT, github: GITHUB, send });
 
-describe("[control:public-index-now] the addresses that changed", () => {
+describe("[control:public-index-changes] the addresses that changed", () => {
   const words = (list: string) => {
     const read = readPageList(list);
     if (!read.ok) throw new Error(read.error);
     return read.value;
   };
 
-  test("[control:public-index-now] new words, a new page and a page that is gone are changes", () => {
+  test("new words, a new page and a page that is gone are changes", () => {
     expect(changedAddresses(words(FIRST), words(SECOND))).toEqual(CHANGED);
     expect(changedAddresses(new Map(), words(SECOND))).toEqual([
       `${SITE}/`,
@@ -166,7 +166,7 @@ describe("[control:public-index-now] the addresses that changed", () => {
     ]);
   });
 
-  test("[control:public-index-now] a new date or a new order with the same words is no change", () => {
+  test("a new date or a new order with the same words is no change", () => {
     const moved = listOf(
       { "/old": ONE, "/terms": ONE, "/": ONE },
       "2026-12-25",
@@ -181,12 +181,9 @@ describe("[control:public-index-now] the addresses that changed", () => {
       "has one page in another form",
       SECOND.replace('"/new": { updated', '"/new": {\n    updated'),
     ],
-  ])(
-    "[control:public-index-now] a list that %s cannot be read",
-    (_name, list) => {
-      expect(readPageList(list).ok).toBe(false);
-    },
-  );
+  ])("a list that %s cannot be read", (_name, list) => {
+    expect(readPageList(list).ok).toBe(false);
+  });
 });
 
 describe("[control:public-index-now] the order of the effects", () => {
@@ -233,7 +230,7 @@ describe("[control:public-index-now] the order of the effects", () => {
   const reads = ["read the last announced deploy", "read a1", "read HEAD"];
   const post = `post ${SITE}/terms`;
 
-  test("[control:public-index-now] both states are read before one post", async () => {
+  test("both states are read before one post", async () => {
     const { steps, effects } = recorder({});
     expect(await announce(steps)).toEqual({
       kind: "sent",
@@ -243,7 +240,7 @@ describe("[control:public-index-now] the order of the effects", () => {
     expect(effects).toEqual([...reads, post]);
   });
 
-  test("[control:public-index-now] equal states send no post", async () => {
+  test("equal states send no post", async () => {
     const { steps, effects } = recorder({ before: pages });
     expect(await announce(steps)).toEqual({ kind: "unchanged" });
     expect(effects).toEqual(reads);
@@ -254,7 +251,7 @@ describe("[control:public-index-now] the order of the effects", () => {
     ["the old list", { before: "bad list" }, reads.slice(0, 2), "bad list"],
     ["the new list", { now: "bad list" }, reads, "bad list"],
   ] as const)(
-    "[control:public-index-now] without %s nothing is sent",
+    "without %s nothing is sent",
     async (_name, changes, expected, reason) => {
       const { steps, effects } = recorder(changes);
       expect(await announce(steps)).toEqual({ kind: "unread", reason });
@@ -262,7 +259,7 @@ describe("[control:public-index-now] the order of the effects", () => {
     },
   );
 
-  test("[control:public-index-now] a retry after a refused post sends the same addresses", async () => {
+  test("a retry after a refused post sends the same addresses", async () => {
     const { steps, effects } = recorder({ post: "HTTP 429" });
     const refused = {
       kind: "refused",
@@ -275,8 +272,8 @@ describe("[control:public-index-now] the order of the effects", () => {
   });
 });
 
-describe("[control:public-index-now] the last announced deploy", () => {
-  test("[control:public-index-now] a deploy sends the changes since the last deploy that IndexNow took", async () => {
+describe("[control:public-index-last-deploy] the last announced deploy", () => {
+  test("a deploy sends the changes since the last deploy that IndexNow took", async () => {
     const { root, commits } = history(FIRST, SECOND, SECOND);
     const [first = "", second = ""] = commits;
     const site = network([
@@ -300,7 +297,7 @@ describe("[control:public-index-now] the last announced deploy", () => {
     ]);
   });
 
-  test("[control:public-index-now] an old deploy that ran again later is the last one", async () => {
+  test("an old deploy that ran again later is the last one", async () => {
     const { root, commits } = history(FIRST, SECOND);
     const [first = "", second = ""] = commits;
     const site = network([
@@ -314,7 +311,7 @@ describe("[control:public-index-now] the last announced deploy", () => {
     expect(await deploy(root, site)).toMatchObject({ addresses: CHANGED });
   });
 
-  test("[control:public-index-now] all addresses go out when no deploy was announced or the last one has no list", async () => {
+  test("all addresses go out when no deploy was announced or the last one has no list", async () => {
     const { root, commits } = history(null, SECOND);
     const [first = ""] = commits;
     const all = [`${SITE}/`, `${SITE}/terms`, `${SITE}/new`];
@@ -329,17 +326,14 @@ describe("[control:public-index-now] the last announced deploy", () => {
     ["GitHub refuses the read", () => new Response(null, { status: 403 })],
     ["GitHub sends another form", () => Response.json({ workflow_runs: [{}] })],
     ["GitHub sends no JSON", () => new Response("<html>")],
-  ])(
-    "[control:public-index-now] nothing is sent when %s",
-    async (_name, answer) => {
-      const { root } = history(SECOND);
-      const site = network(answer());
-      expect(await deploy(root, site)).toMatchObject({ kind: "unread" });
-      expect(site.posts).toEqual([]);
-    },
-  );
+  ])("nothing is sent when %s", async (_name, answer) => {
+    const { root } = history(SECOND);
+    const site = network(answer());
+    expect(await deploy(root, site)).toMatchObject({ kind: "unread" });
+    expect(site.posts).toEqual([]);
+  });
 
-  test("[control:public-index-now] nothing is sent when git cannot read the last announced commit", async () => {
+  test("nothing is sent when git cannot read the last announced commit", async () => {
     const { root } = history(SECOND);
     const site = network([{ commit: "f".repeat(40), announced: "success" }]);
     expect(await deploy(root, site)).toMatchObject({ kind: "unread" });
@@ -350,17 +344,14 @@ describe("[control:public-index-now] the last announced deploy", () => {
     ["no list", null],
     ["an empty list", listOf({})],
     ["a list in another form", listOf({ "/terms": "1".repeat(12) })],
-  ])(
-    "[control:public-index-now] nothing is sent when this deploy has %s",
-    async (_name, list) => {
-      const { root } = history(list);
-      const site = network([]);
-      expect(await deploy(root, site)).toMatchObject({ kind: "unread" });
-      expect(site.posts).toEqual([]);
-    },
-  );
+  ])("nothing is sent when this deploy has %s", async (_name, list) => {
+    const { root } = history(list);
+    const site = network([]);
+    expect(await deploy(root, site)).toMatchObject({ kind: "unread" });
+    expect(site.posts).toEqual([]);
+  });
 
-  test("[control:public-index-now] after a change of the form of the list, one deploy sends all addresses and the next one only its changes", async () => {
+  test("after a change of the form of the list, one deploy sends all addresses and the next one only its changes", async () => {
     const oldForm = listOf({ "/": "1".repeat(12), "/terms": "1".repeat(12) });
     const { root, commits } = history(oldForm, FIRST);
     const [first = "", second = ""] = commits;
@@ -378,20 +369,17 @@ describe("[control:public-index-now] the last announced deploy", () => {
   });
 });
 
-describe("[control:public-index-now] the answer of IndexNow", () => {
+describe("[control:public-index-answer] the answer of IndexNow", () => {
   const { root } = history(listOf({ "/": ONE }));
 
-  test.each([200, 202])(
-    "[control:public-index-now] HTTP %p is a success",
-    async (status) => {
-      const site = network([], () => new Response(null, { status }));
-      expect(await deploy(root, site)).toEqual({
-        kind: "sent",
-        status,
-        addresses: [`${SITE}/`],
-      });
-    },
-  );
+  test.each([200, 202])("HTTP %p is a success", async (status) => {
+    const site = network([], () => new Response(null, { status }));
+    expect(await deploy(root, site)).toEqual({
+      kind: "sent",
+      status,
+      addresses: [`${SITE}/`],
+    });
+  });
 
   test.each([
     [
@@ -410,7 +398,7 @@ describe("[control:public-index-now] the answer of IndexNow", () => {
       "IndexNow gave no answer (Unable to connect).",
     ],
   ])(
-    "[control:public-index-now] %s keeps the addresses for the next deploy",
+    "%s keeps the addresses for the next deploy",
     async (_name, answer, reason) => {
       const site = network([], answer);
       expect(await deploy(root, site)).toEqual({
@@ -423,7 +411,7 @@ describe("[control:public-index-now] the answer of IndexNow", () => {
   );
 });
 
-describe("[control:public-index-now] the tool in the workflow", () => {
+describe("[control:public-index-tool] the tool in the workflow", () => {
   async function run(status: number) {
     const posts: unknown[] = [];
     using server = Bun.serve({
@@ -466,7 +454,7 @@ describe("[control:public-index-now] the tool in the workflow", () => {
     (name) => name.endsWith(".txt"),
   );
 
-  test("[control:public-index-now] the first run sends each public address with the live key", async () => {
+  test("the first run sends each public address with the live key", async () => {
     const { posts, output, problems, exitCode } = await run(202);
     expect(posts).toEqual([
       { host: "nech.ai", key: keyFile.replace(".txt", ""), urlList: all },
@@ -477,7 +465,7 @@ describe("[control:public-index-now] the tool in the workflow", () => {
     expect([problems, exitCode]).toEqual(["", 0]);
   });
 
-  test("[control:public-index-now] a refused post names the reason and the addresses, and the job does not count as announced", async () => {
+  test("a refused post names the reason and the addresses, and the job does not count as announced", async () => {
     const { posts, output, problems, exitCode } = await run(429);
     expect(posts).toHaveLength(1);
     expect(problems).toBe(

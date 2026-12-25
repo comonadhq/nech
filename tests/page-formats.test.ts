@@ -56,12 +56,12 @@ function vercelAnswer(request: Request): Response {
   return answer;
 }
 
-describe("[control:public-accept] the check of the two formats on a deployment", () => {
+describe("[control:public-format-check] the check of the two formats on a deployment", () => {
   test.each([
     ["Vercel", vercelAnswer],
     ["next start", localAnswer],
   ] as const)(
-    "[control:public-accept] a site on %s that keeps the formats apart has no problem",
+    "a site on %s that keeps the formats apart has no problem",
     async (name, answer) => {
       const { server, lines, problems } = await checkPageFormats(
         SITE,
@@ -76,7 +76,7 @@ describe("[control:public-accept] the check of the two formats on a deployment",
     },
   );
 
-  test("[control:public-accept] an escaped page that only a browser can open is a problem on Vercel", async () => {
+  test("an escaped page that only a browser can open is a problem on Vercel", async () => {
     const { problems } = await checkPageFormats(SITE, async (request) =>
       new URL(request.url).pathname === ESCAPED_TERMS && isFromAgent(request)
         ? vercelAnswer(new Request(new URL("/no-such-page", SITE), request))
@@ -90,7 +90,7 @@ describe("[control:public-accept] the check of the two formats on a deployment",
     );
   });
 
-  test("[control:public-accept] a malformed escape that reaches our code on Vercel, or gets the answer of Vercel from the local server, is a problem", async () => {
+  test("a malformed escape that reaches our code on Vercel, or gets the answer of Vercel from the local server, is a problem", async () => {
     const statusProblems = async (answer: (request: Request) => Response) =>
       (
         await checkPageFormats(SITE, async (request) => answer(request))
@@ -112,7 +112,7 @@ describe("[control:public-accept] the check of the two formats on a deployment",
     ).toContain(`${name("text/markdown")}: the status is 400`);
   });
 
-  test("[control:public-accept] the result names each HTML answer that does not tell a cache about Accept", async () => {
+  test("the result names each HTML answer that does not tell a cache about Accept", async () => {
     const quiet = await checkPageFormats(SITE, async (request) =>
       vercelAnswer(request),
     );
@@ -126,7 +126,7 @@ describe("[control:public-accept] the check of the two formats on a deployment",
     expect(clear.htmlWithoutAccept).toEqual([]);
   });
 
-  test("[control:public-accept] a cache that knows only the address gives a problem for each page", async () => {
+  test("[control:public-cache-by-address] a cache that knows only the address gives a problem for each page", async () => {
     const cache = new Map<string, Response>();
     const { problems } = await checkPageFormats(SITE, async (request) => {
       const key = `${request.method} ${request.url}`;

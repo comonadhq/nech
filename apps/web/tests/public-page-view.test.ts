@@ -51,7 +51,7 @@ function frameOf(html: string) {
 
 const titleStep = (html: string) => /<h1 data-step="(\w+)">/.exec(html)?.[1];
 
-describe("[control:public-one-record] one record fills the frame", () => {
+describe("[control:public-record-view] one record fills the frame", () => {
   test.each([
     {
       path: "/terms",

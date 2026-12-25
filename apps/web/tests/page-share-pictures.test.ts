@@ -119,7 +119,7 @@ const PAGE_TYPES = [
 ] as const;
 const WIDEST = pagesWithWidestTitles();
 
-describe("[control:public-one-record] the share image of a page", () => {
+describe("[control:public-share-pictures] the share image of a page", () => {
   const workingDirectory = spyOn(process, "cwd");
   const pictures = new Map<PublicPath, Picture>();
 

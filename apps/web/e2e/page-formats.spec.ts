@@ -10,7 +10,7 @@ const ADDRESSES = [
 ] as const;
 
 for (const [address, status] of ADDRESSES)
-  test(`[control:public-accept] the built site answers ${status} for ${address} in both formats, for GET and for HEAD`, async ({
+  test(`[control:public-built-status] the built site answers ${status} for ${address} in both formats, for GET and for HEAD`, async ({
     request,
   }) => {
     for (const method of ["GET", "HEAD"])
@@ -28,7 +28,7 @@ for (const [address, status] of ADDRESSES)
       }
   });
 
-test("[control:public-accept] each page of the sitemap answers 200 as HTML and as Markdown", async ({
+test("[control:public-built-formats] each page of the sitemap answers 200 as HTML and as Markdown", async ({
   page,
 }) => {
   const wrong: string[] = [];

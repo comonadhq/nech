@@ -156,16 +156,16 @@ Contracts from the spec review. Each row is one named test.
 
 | Criterion | Property | Step |
 |---|---|---|
-| PP-DATE-01 | A page keeps its date of `main` while its words stay equal. New words get the date of the day. A legal date moves only with legal words | 1 |
-| PP-DATE-02 | The date tool compares the record with `main`. An edit that somebody undoes, a layout change or a merge conflict moves no date | 1 |
-| PP-HOME-01 | Each sentence of the home page Markdown is in the home page | 1 |
-| PP-ANCHOR-01 | Each heading id of `main` still leads to the same section, such as `/updates#topic-oversight` and `/changelog#23-december-2026` | 1, 3 to 6 |
-| PP-A11Y-01 | At 200% zoom no sticky part covers the focus. Forced colours show the day numbers. Print shows the full legal text and no control | 2 |
-| PP-STATUS-01 | An address gives one status in both formats, for GET and HEAD. Internal names such as `/home` answer 404. An old address also redirects its `.md` form | 7 |
-| PP-LLMS-01 | `llms.txt` keeps its heading, the summary, the company facts and the `/start` line of B18 one time | 7 |
-| PP-FEED-01 | The feed is valid XML with one stable id for each entry, also for a title with `&` or `<` | 7 |
-| PP-COPY-02 | Each press ends in "Copied" or in a failure text with the Markdown link, also after a new deploy or with no clipboard support | 8 |
-| PP-INDEXNOW-01 | The post compares word digests with the last announced deploy. An unreadable or empty list of this deploy sends nothing. An earlier form of the old list sends all addresses one time | 11 |
+| [criterion:PP-DATE-01] | A page keeps its date of `main` while its words stay equal. New words get the date of the day. A legal date moves only with legal words | 1 |
+| [criterion:PP-DATE-02] | The date tool compares the record with `main`. An edit that somebody undoes, a layout change or a merge conflict moves no date | 1 |
+| [criterion:PP-HOME-01] | Each sentence of the home page Markdown is in the home page | 1 |
+| [criterion:PP-ANCHOR-01] | Each heading id of `main` still leads to the same section, such as `/updates#topic-oversight` and `/changelog#23-december-2026` | 1, 3 to 6 |
+| [criterion:PP-A11Y-01] | At 200% zoom no sticky part covers the focus. Forced colours show the day numbers. Print shows the full legal text and no control | 2 |
+| [criterion:PP-STATUS-01] | An address gives one status in both formats, for GET and HEAD. Internal names such as `/home` answer 404. An old address also redirects its `.md` form | 7 |
+| [criterion:PP-LLMS-01] | `llms.txt` keeps its heading, the summary, the company facts and the `/start` line of B18 one time | 7 |
+| [criterion:PP-FEED-01] | The feed is valid XML with one stable id for each entry, also for a title with `&` or `<` | 7 |
+| [criterion:PP-COPY-02] | Each press ends in "Copied" or in a failure text with the Markdown link, also after a new deploy or with no clipboard support | 8 |
+| [criterion:PP-INDEXNOW-01] | The post compares word digests with the last announced deploy. An unreadable or empty list of this deploy sends nothing. An earlier form of the old list sends all addresses one time | 11 |
 
 - The build starts from the two branches as references. No commit of them goes to `main` unchanged.
 - Each step updates the tests that it breaks, so each commit is green.

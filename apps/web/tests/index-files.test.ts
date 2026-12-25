@@ -20,7 +20,7 @@ const isApiGroup = (path: string) => path.startsWith("/docs/api/");
 const timesIn = (text: string, part: string) => text.split(part).length - 1;
 
 describe("[control:public-llms-index] llms.txt", () => {
-  test("[control:public-llms-index] keeps its heading, its summary, the sign-in facts and the company facts", () => {
+  test("keeps its heading, its summary, the sign-in facts and the company facts", () => {
     expect(LLMS_TXT).toStartWith(`# Nech
 
 > Nech is a provider-independent messaging workspace for people and AI agents. Comonad Limited operates it.
@@ -33,7 +33,7 @@ Comonad Limited is registered in England and Wales, company number 15713725, ICO
 `);
   });
 
-  test("[control:public-llms-index] names each page one time by the address of its Markdown", () => {
+  test("names each page one time by the address of its Markdown", () => {
     expect(
       PUBLIC_PATHS.filter(
         (path) => timesIn(LLMS_TXT, `](${markdownAddress(path)})`) !== 1,
@@ -44,7 +44,7 @@ Comonad Limited is registered in England and Wales, company number 15713725, ICO
     );
   });
 
-  test("[control:public-llms-index] puts the pages in short groups and stays below 16 kB", () => {
+  test("puts the pages in short groups and stays below 16 kB", () => {
     expect(LLMS_TXT.match(/^## .*$/gm)).toEqual([
       "## Docs",
       "## Agent guides",
@@ -57,8 +57,8 @@ Comonad Limited is registered in England and Wales, company number 15713725, ICO
   });
 });
 
-describe("[control:public-llms-index] llms-full.txt", () => {
-  test("[control:public-llms-index] holds the full text of each page, and of the API only the index", () => {
+describe("[control:public-llms-full] llms-full.txt", () => {
+  test("holds the full text of each page, and of the API only the index", () => {
     expect(
       PUBLIC_PATHS.filter(
         (path) =>
@@ -112,7 +112,7 @@ const textOf = (node: XmlNode, name: string) =>
   partsOf(node, name).map(({ text }) => text);
 
 describe("[control:public-feed] feed.xml", () => {
-  test("[control:public-feed] is one Atom feed with each note and each product change, and one id for each", async () => {
+  test("is one Atom feed with each note and each product change, and one id for each", async () => {
     const response = feed.GET();
     expect(response.headers.get("content-type")).toBe(
       "application/atom+xml; charset=utf-8",
@@ -159,7 +159,7 @@ describe("[control:public-feed] feed.xml", () => {
     expect(textOf(root, "updated")).toEqual(updated.toSorted().slice(-1));
   });
 
-  test("[control:public-feed] a note has its author and its topic, and a change has its label", async () => {
+  test("a note has its author and its topic, and a change has its label", async () => {
     const entries = partsOf(readXml(await feed.GET().text()), "entry");
     const entryAt = (address: string) =>
       entries.find((entry) => textOf(entry, "id")[0] === address);
@@ -207,7 +207,7 @@ describe("[control:public-feed] feed.xml", () => {
     });
   });
 
-  test("[control:public-feed] a title with special characters gives valid XML, and a new title keeps the id", () => {
+  test("a title with special characters gives valid XML, and a new title keeps the id", () => {
     const entry: FeedEntry = {
       address: "https://nech.ai/changelog#one",
       title: 'Fish & <b>chips</b> ]]> "now" &amp;',
@@ -233,7 +233,7 @@ describe("[control:public-feed] feed.xml", () => {
 });
 
 describe("[control:public-head-links] links in the head", () => {
-  test("[control:public-head-links] only the updates hub and the changelog link the feed", () => {
+  test("only the updates hub and the changelog link the feed", () => {
     const feedLinkOf = (path: PublicPath) =>
       pageMetadata(path).alternates?.types?.["application/atom+xml"];
     expect(PUBLIC_PATHS.filter(feedLinkOf)).toEqual(["/updates", "/changelog"]);

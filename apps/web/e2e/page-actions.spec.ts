@@ -65,7 +65,7 @@ test.describe("the control of a page", () => {
     );
   });
 
-  test("[control:public-copy-text] one press writes exactly the Markdown, one time and inside the press", async ({
+  test("[control:public-copy-press] one press writes exactly the Markdown, one time and inside the press", async ({
     page,
   }) => {
     await openPage(page);
@@ -77,7 +77,7 @@ test.describe("the control of a page", () => {
   });
 
   for (const path of ONE_PAGE_OF_EACH_TYPE)
-    test(`[control:public-copy-text] ${path} copies the text of its Markdown address, also as a prompt`, async ({
+    test(`[control:public-copy-each-type] ${path} copies the text of its Markdown address, also as a prompt`, async ({
       page,
     }) => {
       const markdown = await readMarkdown(page, path);
@@ -90,7 +90,7 @@ test.describe("the control of a page", () => {
       await expect.poll(() => clipboardText(page)).toBe(pagePrompt(markdown));
     });
 
-  test("[control:public-copy-text] a person with a keyboard copies the prompt and keeps their place", async ({
+  test("[control:public-copy-keyboard-prompt] a person with a keyboard copies the prompt and keeps their place", async ({
     page,
   }) => {
     await openPage(page);
@@ -107,7 +107,7 @@ test.describe("the control of a page", () => {
   });
 
   for (const key of ["Enter", "Space"])
-    test(`[control:public-copy-text] the ${key} key copies the page one time`, async ({
+    test(`[control:public-copy-keys] the ${key} key copies the page one time`, async ({
       page,
     }) => {
       await openPage(page);
@@ -132,7 +132,7 @@ test.describe("the control of a page", () => {
     expect(await writeEvents(page)).toEqual([]);
   });
 
-  test("a press before the scripts of the page are ready opens the Markdown", async ({
+  test("[control:public-copy-early-press] a press before the scripts of the page are ready opens the Markdown", async ({
     page,
   }) => {
     const markdown = await readMarkdown(page);
@@ -145,7 +145,7 @@ test.describe("the control of a page", () => {
     expect(await opened.text()).toBe(markdown);
   });
 
-  test("a press on a slow network shows that the copy runs, and a second press waits for it", async ({
+  test("[control:public-copy-slow-read] a press on a slow network shows that the copy runs, and a second press waits for it", async ({
     page,
   }) => {
     const markdown = await readMarkdown(page);
@@ -185,7 +185,7 @@ test.describe("the control of a page", () => {
     await expect(answer(page)).toBeEmpty();
   });
 
-  test("a failed read leaves the clipboard as it was and links to the Markdown", async ({
+  test("[control:public-copy-failed-read] a failed read leaves the clipboard as it was and links to the Markdown", async ({
     page,
   }) => {
     const markdown = await readMarkdown(page);
@@ -202,7 +202,7 @@ test.describe("the control of a page", () => {
     expect(await clipboardText(page)).toBe(markdown);
   });
 
-  test("after a deploy that removed the files of the menu, the copy works and the menu button answers", async ({
+  test("[control:public-copy-after-deploy] after a deploy that removed the files of the menu, the copy works and the menu button answers", async ({
     page,
   }) => {
     await openPage(page);
@@ -349,7 +349,9 @@ test.describe("the place of the control", () => {
 test.describe("the control of a page with no script", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("it is one plain link that opens the Markdown", async ({ page }) => {
+  test("[control:public-copy-no-script] it is one plain link that opens the Markdown", async ({
+    page,
+  }) => {
     await page.goto(PATH);
     const control = page.locator(".page-control");
     await expect(control).toHaveText("View as Markdown");

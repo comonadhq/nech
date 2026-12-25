@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { gitEnvironment } from "../../../tooling/git-environment";
 import { mergedPullRequests } from "../../../tooling/merged-pull-requests";
 
-test("[control:public-changelog] the list holds each pull request of main from 20 December 2026, with its day in UTC", () => {
+test("[control:public-merged-list] the list holds each pull request of main from 20 December 2026, with its day in UTC", () => {
   const root = mkdtempSync(join(tmpdir(), "merged-pull-requests-"));
   const git = (committed: string, ...args: readonly string[]) => {
     const { success, stderr } = Bun.spawnSync(["git", "-C", root, ...args], {

@@ -53,7 +53,7 @@ const markdownOf = (path: PublicPath) => pageMarkdown(publicPage(path));
 const wordsIn = (text: string, pattern: RegExp) =>
   [...text.matchAll(pattern)].map(([, word]) => word);
 
-describe("[control:public-one-record] the words of the app on the public pages", () => {
+describe("[control:public-true-words] the words of the app on the public pages", () => {
   test.each([
     [
       "the hero",

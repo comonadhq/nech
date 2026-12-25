@@ -155,7 +155,7 @@ const markdownWords = (page: PublicPage) =>
     ),
   );
 
-describe("[control:public-one-record] what a reader keeps", () => {
+describe("what a reader keeps", () => {
   test.each(LEGAL_WORDS)(
     "[control:public-legal-words] $path shows its $words published words in the same order, and one date",
     async ({ Page, words, sha256 }) => {
@@ -166,7 +166,7 @@ describe("[control:public-one-record] what a reader keeps", () => {
   );
 
   test.each(LEGAL_WORDS)(
-    "[control:public-legal-words] the Markdown of $path holds the same words and no line for agents",
+    "[control:public-legal-markdown] the Markdown of $path holds the same words and no line for agents",
     ({ path, words, sha256 }) => {
       const markdown = pageMarkdown(publicPage(path));
       const text = markdown
@@ -246,7 +246,7 @@ describe("[control:public-one-record] one record for each address", () => {
     expect(targets.filter((target) => !known.has(target))).toEqual([]);
   });
 
-  test("[control:public-links-resolve] each link inside a page leads to one id of that page", async () => {
+  test("[control:public-links-in-page] each link inside a page leads to one id of that page", async () => {
     const linksOf = async (document: PublicDocument) => {
       const html = await bodyHtml(document);
       const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
@@ -275,7 +275,7 @@ describe("[control:public-one-record] one record for each address", () => {
     expect(links.flat().filter(({ places }) => places !== 1)).toEqual([]);
   });
 
-  test("[control:public-links-resolve] each link to a section of a page leads to an id of that page", async () => {
+  test("[control:public-links-to-sections] each link to a section of a page leads to an id of that page", async () => {
     const idsOf = new Map<string, Promise<ReadonlySet<string>>>();
     const readIds = async (path: PublicPath): Promise<ReadonlySet<string>> => {
       const old = PAGES_WITH_ANCHORS.get(path);
@@ -338,8 +338,8 @@ describe("[control:public-one-record] one record for each address", () => {
   });
 });
 
-describe("[control:public-one-record] outputs of one record", () => {
-  test("[control:public-record-outputs] each address has one title, description and date in each output", () => {
+describe("[control:public-record-outputs] outputs of one record", () => {
+  test("each address has one title, description and date in each output", () => {
     const inSitemap = new Map(
       sitemap().map(({ url, lastModified }) => [url, lastModified]),
     );
@@ -441,7 +441,7 @@ describe("[control:public-one-record] outputs of one record", () => {
     });
   });
 
-  test("[control:public-page-dates] each date belongs to the words that the page has now", () => {
+  test("[control:public-dates-fresh] each date belongs to the words that the page has now", () => {
     const words = Object.entries(PAGE_DATES).map(
       ([path, row]) => [path, row.words] as const,
     );
