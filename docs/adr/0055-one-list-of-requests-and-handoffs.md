@@ -106,7 +106,8 @@ None. `docs/plans/app-redesign/B06.md` holds the executable domain block.
 - The read of a guest is not faster, because the check of the History Window stays. It takes 4 to 5 milliseconds for each item on a busy machine.
 - A read of one item asks for the list two times. It takes 15 milliseconds for a person in 3,000 Conversations, and it took 2 before.
 - The short lines of 100 rows add 60 milliseconds on a busy machine, and 1,700 rows add 1 second.
-- The migration replaces three policies. It adds no table, function, role or index, and it changes no row.
+- Three migrations replace one policy each. They add no table, function, role or index, and they change no row.
+- One migration for all three tables kept each lock until its end, and a page reads the same tables in its own order. In 4 of 6 orders, both waited for each other, and the database stopped one of them.
 - A rollback of the API or the web app needs no change of the database.
 
 ## Alternatives considered

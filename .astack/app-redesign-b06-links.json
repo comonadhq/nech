@@ -54,7 +54,8 @@
         "work-read-one-call",
         "work-read-policy",
         "work-read-once",
-        "work-read-end"
+        "work-read-end",
+        "work-read-no-deadlock"
       ]
     },
     {

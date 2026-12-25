@@ -10,6 +10,7 @@ import {
   type Claim,
   type Workspace,
 } from "./read-rule-callers";
+import { databaseUrl, withMigrationDatabase } from "./support/temp-db";
 import { ADMIN_URL } from "./test-env";
 
 const TABLES = ["requests", "request_transitions", "handoffs"] as const;
@@ -36,6 +37,16 @@ const RULE_BEFORE_ADR_0055: Reads<string> = {
     and (private.current_principal_kind() is distinct from 'external-contact'
          or private.is_handoff_visible_to_principal(workspace_id, conversation_id, id))`,
 };
+
+const ORDERS_OF_A_PAGE: readonly (readonly Table[])[] = TABLES.flatMap(
+  (first) => {
+    const others = TABLES.filter((table) => table !== first);
+    return [
+      [first, ...others],
+      [first, ...others.toReversed()],
+    ];
+  },
+);
 
 const READ_SCOPES = ["messages:read", "requests:read", "handoffs:read"];
 const HASH = "0".repeat(64);
@@ -771,3 +782,60 @@ describe("the rules that decide which Requests and Handoffs a caller reads", () 
       });
   }, 60_000);
 });
+
+test("[control:work-read-no-deadlock] the migrations and a page that reads the three tables in any order never wait for each other", async () => {
+  await withMigrationDatabase(async (db, name, files, apply) => {
+    const isWorkRule = (file: string) => /^20270112\d{6}_/.test(file);
+    const rules = files.filter(isWorkRule);
+    for (const file of files.filter((each) => each < (rules[0] ?? "")))
+      await apply(file);
+    const page = postgres(databaseUrl(ADMIN_URL, name), { max: 1 });
+    const observer = postgres(ADMIN_URL, { max: 1 });
+    try {
+      const outcomes: { order: string; failed: string[] }[] = [];
+      for (const order of ORDERS_OF_A_PAGE) {
+        const failed: string[] = [];
+        const note = (who: string) => (error: unknown) => {
+          failed.push(`${who}: ${String(error)}`);
+        };
+        let isMigrated = false;
+        const migrate = async () => {
+          for (const file of rules) await apply(file);
+        };
+        let migration: Promise<void> | undefined;
+        await page
+          .begin(async (tx) => {
+            for (const [step, table] of order.entries()) {
+              await tx`select count(*) from ${tx(`public.${table}`)}`;
+              if (step > 0) continue;
+              migration = migrate()
+                .catch(note("migration"))
+                .finally(() => {
+                  isMigrated = true;
+                });
+              for (let isWaiting = false; !isMigrated && !isWaiting;) {
+                const [waiting] = await observer<{ count: number }[]>`
+                  select count(*)::int as count from pg_stat_activity
+                  where datname = ${name} and wait_event_type = 'Lock'`;
+                isWaiting = (waiting?.count ?? 0) > 0;
+                await Bun.sleep(10);
+              }
+            }
+          })
+          .catch(note("page"));
+        await migration;
+        outcomes.push({ order: order.join(", "), failed });
+      }
+      expect(rules.length).toBeGreaterThan(0);
+      expect(outcomes).toEqual(
+        ORDERS_OF_A_PAGE.map((order) => ({
+          order: order.join(", "),
+          failed: [],
+        })),
+      );
+    } finally {
+      await page.end();
+      await observer.end();
+    }
+  });
+}, 60_000);
