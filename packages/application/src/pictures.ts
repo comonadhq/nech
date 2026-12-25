@@ -1,4 +1,4 @@
-import { computeSha256Hex } from "@nech/auth";
+import { computeSha256Hex, type WorkspaceId } from "@nech/auth";
 import {
   ArtefactNotAPicture,
   canShowAsPicture,
@@ -9,11 +9,13 @@ import {
   StorageUnavailable,
   type PictureSize,
 } from "@nech/domain";
-import { Context, Effect, Semaphore } from "effect";
+import { Clock, Context, Effect, Semaphore } from "effect";
 import type {
   ArtefactObjectStoreService,
   ResolvedArtefactDownload,
 } from "./artefacts";
+
+export type PictureFailure = ArtefactNotAPicture | StorageUnavailable;
 
 export interface PictureMakerService {
   readonly find: (tag: string) => Uint8Array | undefined;
@@ -21,7 +23,7 @@ export interface PictureMakerService {
     readonly tag: string;
     readonly bytes: Uint8Array;
     readonly longestSide: number;
-  }) => Effect.Effect<Uint8Array, ArtefactNotAPicture>;
+  }) => Effect.Effect<Uint8Array, PictureFailure>;
 }
 
 export class PictureMaker extends Context.Service<
@@ -38,7 +40,12 @@ export type ShownPicture =
     };
 
 const PICTURES_AT_THE_SAME_TIME = 4;
-const LARGE_FILE_BYTES = 4_000_000;
+const PICTURES_OF_ONE_WORKSPACE = 2;
+const REQUESTS_OF_ONE_WORKSPACE = 60;
+const LARGE_PICTURE_POINTS = 13_000_000;
+const REMEMBERED_FAILURES = 1_000;
+const REFUSED_FOR_MS = 3_600_000;
+const STOPPED_FOR_MS = 60_000;
 
 const notAPicture = (): ArtefactNotAPicture =>
   new ArtefactNotAPicture({
@@ -87,48 +94,125 @@ export function readStoredArtefact(
     );
 }
 
+function createQueues(places: number, maxMembers: number) {
+  const queues = new Map<
+    string,
+    { readonly places: Semaphore.Semaphore; members: number }
+  >();
+  return <A, E, R>(key: string, work: Effect.Effect<A, E, R>) =>
+    Effect.acquireUseRelease(
+      Effect.suspend(() => {
+        const queue = queues.get(key) ?? {
+          places: Semaphore.makeUnsafe(places),
+          members: 0,
+        };
+        if (queue.members >= maxMembers) {
+          return Effect.fail(
+            new StorageUnavailable({
+              reason: "too many pictures wait for this workspace",
+            }),
+          );
+        }
+        queue.members += 1;
+        queues.set(key, queue);
+        return Effect.succeed(queue);
+      }),
+      (queue) => queue.places.withPermits(1)(work),
+      (queue) =>
+        Effect.sync(() => {
+          queue.members -= 1;
+          if (queue.members === 0) queues.delete(key);
+        }),
+    );
+}
+
+function createFailureMemory() {
+  const failures = new Map<
+    string,
+    { readonly failure: PictureFailure; readonly endsAt: number }
+  >();
+  return {
+    refuseAgain: (tag: string): Effect.Effect<void, PictureFailure> =>
+      Effect.flatMap(Clock.currentTimeMillis, (now) => {
+        const known = failures.get(tag);
+        return known !== undefined && now < known.endsAt
+          ? Effect.fail(known.failure)
+          : Effect.void;
+      }),
+    remember: (tag: string, failure: PictureFailure): Effect.Effect<void> =>
+      Effect.map(Clock.currentTimeMillis, (now) => {
+        failures.delete(tag);
+        failures.set(tag, {
+          failure,
+          endsAt:
+            now +
+            (failure._tag === "ArtefactNotAPicture"
+              ? REFUSED_FOR_MS
+              : STOPPED_FOR_MS),
+        });
+        for (const oldTag of failures.keys()) {
+          if (failures.size <= REMEMBERED_FAILURES) return;
+          failures.delete(oldTag);
+        }
+      }),
+  };
+}
+
+export interface PictureView {
+  readonly workspaceId: WorkspaceId;
+  readonly resolved: ResolvedArtefactDownload;
+  readonly size: PictureSize;
+  readonly knownTag: string | null;
+}
+
 export function createPictureView(
   objectStore: ArtefactObjectStoreService,
   maker: PictureMakerService,
-): (
-  resolved: ResolvedArtefactDownload,
-  size: PictureSize,
-  knownTag: string | null,
-) => Effect.Effect<ShownPicture, ArtefactNotAPicture | StorageUnavailable> {
+): (view: PictureView) => Effect.Effect<ShownPicture, PictureFailure> {
   const places = Semaphore.makeUnsafe(PICTURES_AT_THE_SAME_TIME);
-  return (resolved, size, knownTag) => {
+  const placeOfLarge = Semaphore.makeUnsafe(1);
+  const inWorkspace = createQueues(
+    PICTURES_OF_ONE_WORKSPACE,
+    REQUESTS_OF_ONE_WORKSPACE,
+  );
+  const oneForTag = createQueues(1, Number.POSITIVE_INFINITY);
+  const failures = createFailureMemory();
+
+  return ({ workspaceId, resolved, size, knownTag }) => {
     if (!canShowAsPicture(resolved.detectedMimeType)) {
       return Effect.fail(notAPicture());
     }
     const tag = pictureTag(resolved.sha256, size);
     if (tag === knownTag) return Effect.succeed({ _tag: "Unchanged", tag });
-    const makeOnce = Effect.suspend(() => {
-      const found = maker.find(tag);
-      if (found !== undefined) return Effect.succeed(found);
-      return readStoredArtefact(
+
+    const make = Effect.gen(function* () {
+      const bytes = yield* readStoredArtefact(
         objectStore,
         resolved,
         MAX_ARTEFACT_UPLOAD_BYTES,
-      ).pipe(
-        Effect.filterOrFail(
-          (bytes) =>
-            readPictureShape(bytes, resolved.detectedMimeType) !== null,
-          notAPicture,
-        ),
-        Effect.flatMap((bytes) =>
-          maker.make({ tag, bytes, longestSide: PICTURE_LONGEST_SIDE[size] }),
-        ),
       );
+      const shape = readPictureShape(bytes, resolved.detectedMimeType);
+      const made =
+        shape === null
+          ? Effect.fail(notAPicture())
+          : maker.make({ tag, bytes, longestSide: PICTURE_LONGEST_SIDE[size] });
+      const isLarge =
+        shape !== null && shape.width * shape.height > LARGE_PICTURE_POINTS;
+      return yield* (isLarge ? placeOfLarge.withPermits(1)(made) : made).pipe(
+        Effect.tapError((failure) => failures.remember(tag, failure)),
+      );
+    });
+    const findOrMake = Effect.gen(function* () {
+      const found = maker.find(tag);
+      if (found !== undefined) return found;
+      yield* failures.refuseAgain(tag);
+      return yield* places.withPermits(1)(make);
     });
     const found = maker.find(tag);
     return (
       found !== undefined
         ? Effect.succeed(found)
-        : places.withPermits(
-            resolved.sizeBytes > LARGE_FILE_BYTES
-              ? PICTURES_AT_THE_SAME_TIME
-              : 1,
-          )(makeOnce)
+        : inWorkspace(workspaceId, oneForTag(tag, findOrMake))
     ).pipe(Effect.map((bytes) => ({ _tag: "Picture", tag, bytes }) as const));
   };
 }

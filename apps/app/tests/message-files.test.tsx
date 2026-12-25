@@ -31,6 +31,7 @@ function show(
   return renderPage(
     <PictureGallery
       messages={[]}
+      hasOlderMessages={false}
       surface={surface}
       timeContext={DEFAULT_CLIENT_TIME_CONTEXT}
     >
@@ -53,7 +54,9 @@ function visibleText(html: string): string {
 describe("[control:files-message-picture] a picture inside its message", () => {
   test("the box has the size of the picture before the picture arrives", () => {
     const html = show([PICTURE]);
-    expect(html).toContain("width:min(100%, 600px);aspect-ratio:600 / 400");
+    expect(html).toContain(
+      "width:min(100%, 600px);aspect-ratio:600 / 400;max-height:max(3rem, 400px)",
+    );
     const image = /<img[^>]*>/.exec(html)?.[0] ?? "";
     for (const attribute of [
       'width="1536"',
@@ -83,6 +86,24 @@ describe("[control:files-message-picture] a picture inside its message", () => {
     expect(
       show([PICTURE, { ...FILE, detectedMimeType: "application/pdf" }]),
     ).toContain("600px");
+  });
+
+  test("the check and the picture have the same box for a wide strip, a tall strip and an icon", () => {
+    for (const picture of [
+      { width: 1920, height: 200 },
+      { width: 1000, height: 10_000 },
+      { width: 16, height: 16 },
+    ]) {
+      const [checked, ready] = (["checking", "ready"] as const).map((state) => {
+        const html = show([{ ...PICTURE, picture, state }]);
+        return {
+          ratio: /aspect-ratio:([^;"]+)/.exec(html)?.[1],
+          height: /max-height:([^;"]+)/.exec(html)?.[1],
+        };
+      });
+      expect(checked).toEqual(ready);
+      expect(ready?.ratio).toBeDefined();
+    }
   });
 
   test("a guest gets each address of the guest door", () => {
@@ -122,7 +143,8 @@ describe("[control:files-message-card] each other file inside its message", () =
     const sentences = {
       wrong_type:
         "The content did not match the type of the file, so Nech deleted it",
-      program: "Nech does not share program files, so it deleted this one",
+      program:
+        "This file is a program for Windows, macOS or Linux, so Nech deleted it",
       virus: "Nech found a virus and deleted the file",
       check_failed:
         "Nech could not check this file for viruses, so nobody can open it",
@@ -141,6 +163,20 @@ describe("[control:files-message-card] each other file inside its message", () =
       );
       expect(html).not.toContain("/api/");
     }
+  });
+
+  test("a file that the reader may not open says so and offers nothing", () => {
+    const { state: _, ...stored } = PICTURE;
+    const html = show([stored]);
+    expect(visibleText(html)).toBe("window.jpg (v1) You cannot open this file");
+    expect(html).not.toContain("href");
+    expect(html).not.toContain("<img");
+  });
+
+  test("a name cannot hide its ending with marks that turn the direction", () => {
+    const html = show([{ ...FILE, filename: "invoice\u202egpj.exe" }]);
+    expect(visibleText(html)).toContain("invoicegpj.exe (v1)");
+    expect(visibleText(html)).not.toContain("\u202e");
   });
 
   test("a document in the virus check cannot open yet", () => {
@@ -198,6 +234,7 @@ test("[control:files-message-row] files that follow each other stand in one row 
   const html = renderPage(
     <PictureGallery
       messages={[message]}
+      hasOlderMessages={false}
       surface={MEMBER}
       timeContext={DEFAULT_CLIENT_TIME_CONTEXT}
     >

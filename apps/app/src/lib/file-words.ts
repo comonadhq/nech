@@ -7,6 +7,12 @@ function megabytes(bytes: number): string {
   return `${Math.ceil(bytes / 100_000) / 10} MB`;
 }
 
+const DIRECTION_MARKS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
+export function fileNameWords(filename: string): string {
+  return filename.replace(DIRECTION_MARKS, "");
+}
+
 export function fileSizeWords(bytes: number): string {
   if (bytes < 1_000) return bytes === 1 ? "1 byte" : `${bytes} bytes`;
   const kilobytes = Math.round(bytes / 1_000);
@@ -24,6 +30,8 @@ export function appUploadRefusal(file: {
 export type SharedFileState = NonNullable<ArtefactRefBlockDto["state"]>;
 export type RefusedFileState = Exclude<SharedFileState, "checking" | "ready">;
 
+export const CLOSED_FILE_WORDS = "You cannot open this file";
+export const PICTURE_FAILURE_WORDS = "This picture did not load";
 export const PICTURE_CHECK_WORDS = "Shows here after the virus check";
 export const FILE_CHECK_WORDS = "Opens after the virus check";
 

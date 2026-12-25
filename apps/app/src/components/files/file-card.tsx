@@ -20,12 +20,13 @@ import Link from "next/link";
 import type * as React from "react";
 import { fileKindOf, type FileSign } from "../../lib/file-kinds";
 import {
+  CLOSED_FILE_WORDS,
   FILE_CHECK_WORDS,
+  fileNameWords,
   fileSizeWords,
   refusedFileSentence,
-  type SharedFileState,
 } from "../../lib/file-words";
-import type { FileAddresses } from "../../lib/shared-files";
+import type { CardState, FileAddresses } from "../../lib/shared-files";
 
 const ICON_OF_SIGN: Readonly<Record<FileSign, LucideIcon>> = {
   picture: Image,
@@ -40,7 +41,7 @@ const ICON_OF_SIGN: Readonly<Record<FileSign, LucideIcon>> = {
 
 function signOf(
   file: ArtefactRefBlockDto,
-  state: SharedFileState,
+  state: CardState,
 ): { readonly Icon: LucideIcon; readonly look: string } {
   switch (state) {
     case "ready":
@@ -50,6 +51,7 @@ function signOf(
       };
     case "checking":
       return { Icon: ShieldCheck, look: "bg-surface-subtle text-accent" };
+    case "closed":
     case "revoked":
       return { Icon: FileX, look: "bg-surface-subtle text-ink-muted" };
     case "wrong_type":
@@ -64,7 +66,8 @@ function signOf(
   }
 }
 
-function sentenceOf(state: Exclude<SharedFileState, "ready">): string {
+function sentenceOf(state: Exclude<CardState, "ready">): string {
+  if (state === "closed") return CLOSED_FILE_WORDS;
   return state === "checking" ? FILE_CHECK_WORDS : refusedFileSentence(state);
 }
 
@@ -76,10 +79,11 @@ export function FileCard({
   addresses,
 }: {
   readonly file: ArtefactRefBlockDto;
-  readonly state: SharedFileState;
+  readonly state: CardState;
   readonly addresses: FileAddresses;
 }): React.JSX.Element {
   const { Icon, look } = signOf(file, state);
+  const name = fileNameWords(file.filename);
   const facts = `${fileKindOf(file).words}, ${fileSizeWords(file.sizeBytes)}`;
   const content = (
     <>
@@ -98,9 +102,7 @@ export function FileCard({
           data-version-id={file.versionId}
           className="flex min-w-0 text-[15px]/5 font-semibold text-ink md:text-[13px]/[18px]"
         >
-          <span className="truncate group-hover/file:underline">
-            {file.filename}
-          </span>{" "}
+          <span className="truncate group-hover/file:underline">{name}</span>{" "}
           <span className="ml-1 shrink-0 font-normal text-ink-muted">
             (v{file.versionNumber})
           </span>
@@ -140,7 +142,7 @@ export function FileCard({
       ) : (
         <div className={PRESS_AREA}>{content}</div>
       )}
-      {addresses.page !== null ? (
+      {addresses.page !== null && state !== "closed" ? (
         <Button
           variant="ghost"
           size="sm"
@@ -149,7 +151,7 @@ export function FileCard({
         >
           <Info className="size-4 md:hidden" aria-hidden="true" />
           <span className="max-md:sr-only">Inspect</span>
-          <span className="sr-only"> {file.filename}</span>
+          <span className="sr-only"> {name}</span>
         </Button>
       ) : null}
     </div>

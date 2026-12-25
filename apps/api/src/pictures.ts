@@ -6,13 +6,36 @@ import {
   parseVersionQueryValue,
   toResponseBody,
 } from "./artefacts";
-import { authenticateHttpRequest } from "./auth";
+import { authenticateHttpRequest, type RequestAuthDeps } from "./auth";
 import { mapAuthFailureToApiError, mapDomainFailureToApiError } from "./errors";
 import type { ApiAppDeps } from "./main";
 import { jsonApiError } from "./router";
 
 const PICTURE_PATH = "/v1/artefacts/:artefactId/picture";
+const PICTURE_ADDRESS = /^\/v1\/artefacts\/[^/]+\/picture$/;
 const PICTURE_QUERY_NAMES: ReadonlySet<string> = new Set(["version", "size"]);
+
+export function isPictureAddress(pathname: string): boolean {
+  return PICTURE_ADDRESS.test(pathname);
+}
+
+function buildPictureAuthDeps(deps: ApiAppDeps): RequestAuthDeps {
+  const auth = buildAuthDeps(deps);
+  const { lookupStore } = auth;
+  return {
+    ...auth,
+    lookupStore: {
+      ...lookupStore,
+      consumeContactBudget: (workspaceId, contactId, _bucket, now) =>
+        lookupStore.consumeContactBudget(
+          workspaceId,
+          contactId,
+          "picture",
+          now,
+        ),
+    },
+  };
+}
 
 function refuse(
   c: Context,
@@ -49,7 +72,7 @@ export function mountPictureRoutes(app: Hono, deps: ApiAppDeps): void {
     }
     const auth = await authenticateHttpRequest(
       c.req.raw.headers,
-      buildAuthDeps(deps),
+      buildPictureAuthDeps(deps),
     );
     if (!auth.ok) {
       return jsonApiError(c, mapAuthFailureToApiError(auth.error));

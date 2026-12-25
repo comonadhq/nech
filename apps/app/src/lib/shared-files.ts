@@ -15,15 +15,17 @@ export type FileSurface =
   | { readonly kind: "workspace"; readonly workspaceSlug: string }
   | { readonly kind: "guest"; readonly contactId: string };
 
+export type CardState = SharedFileState | "closed";
+
 export type FileView =
   | { readonly kind: "picture"; readonly shape: PictureShape }
   | { readonly kind: "picture_in_check"; readonly shape: PictureShape }
-  | { readonly kind: "card"; readonly state: SharedFileState };
+  | { readonly kind: "card"; readonly state: CardState };
 
 export function fileViewOf(
   file: Pick<ArtefactRefBlockDto, "state" | "picture">,
 ): FileView {
-  const { state = "ready", picture } = file;
+  const { state = "closed", picture } = file;
   if (picture !== undefined && state === "ready") {
     return { kind: "picture", shape: picture };
   }

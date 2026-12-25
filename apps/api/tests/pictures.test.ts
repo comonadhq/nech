@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "bun:test";
+import { Hono } from "hono";
 import {
   fixture,
   type Fixture,
 } from "../../../packages/db/tests/b17-schema-counts.test";
 import { signHumanTestJwt } from "../../../packages/db/tests/test-env";
+import { createBunApiFetchHandler } from "../src/main";
 import { complianceApi } from "./b23-doors.test";
 
 const PLACE = "51.5074N 0.1278W";
@@ -169,7 +171,7 @@ test("[control:files-picture-door] a revoked picture, a text, a guest outside th
         [["messages:read"], 403],
         [["messages:read", "artefacts:read"], 404],
       ] as const) {
-        const { token } = await f.joinContact({ scopes: [...scopes] });
+        const { id, token } = await f.joinContact({ scopes: [...scopes] });
         const refused = await api.app.request(path, {
           headers: {
             authorization: `Bearer ${token}`,
@@ -177,6 +179,9 @@ test("[control:files-picture-door] a revoked picture, a text, a guest outside th
           },
         });
         expect(refused.status).toBe(status);
+        const buckets =
+          await f.admin`select bucket from private.contact_rate_limits where contact_id = ${id}`;
+        expect(buckets.map(({ bucket }) => bucket)).toEqual(["picture"]);
       }
 
       expect((await api.request(path)).status).toBe(200);
@@ -190,3 +195,15 @@ test("[control:files-picture-door] a revoked picture, a text, a guest outside th
       await api.runtime.dispose();
     }
   }));
+
+test("[control:files-picture-door] a picture may wait one minute for its place, and no other read of a file may", () => {
+  const waits: number[] = [];
+  const handle = createBunApiFetchHandler(new Hono());
+  const target = {
+    timeout: (_request: Request, seconds: number) => void waits.push(seconds),
+  };
+  for (const path of ["a1/picture?size=chat", "a1/download", "a1/picture/b"]) {
+    void handle(new Request(`http://api/v1/artefacts/${path}`), target);
+  }
+  expect(waits).toEqual([60]);
+});

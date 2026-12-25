@@ -1,7 +1,15 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { PictureMaker, type PictureMakerService } from "@nech/application";
-import { ArtefactNotAPicture, MAX_PICTURE_POINTS } from "@nech/domain";
+import {
+  PictureMaker,
+  type PictureFailure,
+  type PictureMakerService,
+} from "@nech/application";
+import {
+  ArtefactNotAPicture,
+  MAX_PICTURE_POINTS,
+  StorageUnavailable,
+} from "@nech/domain";
 import { Effect, Layer } from "effect";
 
 const CHILD = fileURLToPath(new URL("./picture-child.ts", import.meta.url));
@@ -9,11 +17,17 @@ const PICTURE_TIMEOUT_MS = 10_000;
 const MAX_MADE_PICTURE_BYTES = 8_000_000;
 const MAX_REMEMBERED_BYTES = 48_000_000;
 
+type Drawn =
+  | { readonly kind: "picture"; readonly bytes: Uint8Array }
+  | { readonly kind: "refused" }
+  | { readonly kind: "stopped" };
+
 function drawInChild(
   bytes: Uint8Array,
   longestSide: number,
+  timeout: number,
   signal: AbortSignal,
-): Promise<Uint8Array | null> {
+): Promise<Drawn> {
   return new Promise((resolve) => {
     const child = spawn(
       process.execPath,
@@ -21,7 +35,7 @@ function drawInChild(
       {
         env: { NODE_ENV: "production" },
         signal,
-        timeout: PICTURE_TIMEOUT_MS,
+        timeout,
         killSignal: "SIGKILL",
         stdio: ["pipe", "pipe", "ignore"],
       },
@@ -34,17 +48,20 @@ function drawInChild(
       else parts.push(part);
     });
     child.stdin.on("error", () => child.kill("SIGKILL"));
-    child.on("error", () => resolve(null));
-    child.on("close", (code) =>
-      resolve(code === 0 && length > 0 ? Buffer.concat(parts) : null),
-    );
+    child.on("error", () => resolve({ kind: "stopped" }));
+    child.on("close", (code) => {
+      if (code === null) resolve({ kind: "stopped" });
+      else if (code !== 0 || length === 0) resolve({ kind: "refused" });
+      else resolve({ kind: "picture", bytes: Buffer.concat(parts) });
+    });
     child.stdin.end(bytes);
   });
 }
 
-export function createPictureMaker(
+export function createPictureMaker({
   maxRememberedBytes = MAX_REMEMBERED_BYTES,
-): PictureMakerService {
+  timeoutMs = PICTURE_TIMEOUT_MS,
+} = {}): PictureMakerService {
   const pictures = new Map<string, Uint8Array>();
   let rememberedBytes = 0;
 
@@ -68,19 +85,34 @@ export function createPictureMaker(
       return picture;
     },
     make: ({ tag, bytes, longestSide }) =>
-      Effect.promise((signal) => drawInChild(bytes, longestSide, signal)).pipe(
-        Effect.flatMap((picture) =>
-          picture === null
-            ? Effect.fail(
+      Effect.promise((signal) =>
+        drawInChild(bytes, longestSide, timeoutMs, signal),
+      ).pipe(
+        Effect.flatMap((drawn): Effect.Effect<Uint8Array, PictureFailure> => {
+          switch (drawn.kind) {
+            case "picture":
+              return Effect.sync(() => {
+                remember(tag, drawn.bytes);
+                return drawn.bytes;
+              });
+            case "refused":
+              return Effect.fail(
                 new ArtefactNotAPicture({
                   reason: "Nech cannot show this file as a picture",
                 }),
-              )
-            : Effect.sync(() => {
-                remember(tag, picture);
-                return picture;
-              }),
-        ),
+              );
+            case "stopped":
+              return Effect.fail(
+                new StorageUnavailable({
+                  reason: "the process that makes the picture stopped",
+                }),
+              );
+            default: {
+              const unhandled: never = drawn;
+              return unhandled;
+            }
+          }
+        }),
       ),
   };
 }

@@ -120,10 +120,6 @@ describe("[control:files-view] what a message shows for a file", () => {
       kind: "picture",
       shape: SHAPE,
     });
-    expect(fileViewOf({ picture: SHAPE })).toEqual({
-      kind: "picture",
-      shape: SHAPE,
-    });
     expect(fileViewOf({ state: "checking", picture: SHAPE })).toEqual({
       kind: "picture_in_check",
       shape: SHAPE,
@@ -143,7 +139,10 @@ describe("[control:files-view] what a message shows for a file", () => {
         state,
       });
     }
-    expect(fileViewOf({})).toEqual({ kind: "card", state: "ready" });
+    expect(fileViewOf({ picture: SHAPE })).toEqual({
+      kind: "card",
+      state: "closed",
+    });
     expect(fileViewOf({ state: "checking" })).toEqual({
       kind: "card",
       state: "checking",

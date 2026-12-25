@@ -100,7 +100,7 @@ import {
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { Hono, type Context } from "hono";
 import { mountArtefactRoutes, readBoundedRequestBody } from "./artefacts";
-import { mountPictureRoutes } from "./pictures";
+import { isPictureAddress, mountPictureRoutes } from "./pictures";
 import { mountConnectRoutes, type ConnectRateLimit } from "./connect";
 import {
   authenticateHttpRequest,
@@ -1262,6 +1262,8 @@ export interface BunServerTimeoutTarget {
   requestIP?(request: Request): { readonly address: string } | null;
 }
 
+const PICTURE_WAIT_SECONDS = 60;
+
 export function createBunApiFetchHandler(app: Hono) {
   return (
     request: Request,
@@ -1272,6 +1274,8 @@ export function createBunApiFetchHandler(app: Hono) {
         const path = new URL(request.url).pathname;
         if (path === "/v1/realtime/events" || path === "/mcp") {
           server.timeout(request, 0);
+        } else if (isPictureAddress(path)) {
+          server.timeout(request, PICTURE_WAIT_SECONDS);
         }
       } catch {
         void 0;

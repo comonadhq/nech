@@ -724,7 +724,12 @@ export const ArtefactServiceLive: Layer.Layer<
               recordAudit: false,
             }),
           );
-          return yield* viewPicture(resolved, input.size, input.knownTag);
+          return yield* viewPicture({
+            workspaceId: principal.workspaceId,
+            resolved,
+            size: input.size,
+            knownTag: input.knownTag,
+          });
         }),
 
       revoke: (command) =>

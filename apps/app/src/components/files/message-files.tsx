@@ -2,9 +2,13 @@
 
 import type { ArtefactRefBlockDto } from "@nech/contracts";
 import { Button, cn } from "@nech/ui";
-import { ShieldCheck } from "lucide-react";
+import { ImageOff, ShieldCheck } from "lucide-react";
 import * as React from "react";
-import { PICTURE_CHECK_WORDS } from "../../lib/file-words";
+import {
+  fileNameWords,
+  PICTURE_CHECK_WORDS,
+  PICTURE_FAILURE_WORDS,
+} from "../../lib/file-words";
 import type { FileEntry } from "../../lib/rich-message";
 import {
   fileAddressesOf,
@@ -22,29 +26,43 @@ import { useOpenPicture } from "./picture-gallery";
 const BOX_CLASS =
   "relative block min-h-12 min-w-12 max-w-full flex-none overflow-hidden rounded-lg bg-surface-subtle p-0";
 
-function sizeOf(box: PictureShape) {
+function shapeOf({ width, height }: PictureShape) {
   return {
-    width: `min(100%, ${box.width}px)`,
-    aspectRatio: `${box.width} / ${box.height}`,
+    aspectRatio: `${width} / ${height}`,
+    maxHeight: `max(3rem, ${height}px)`,
   };
 }
 
-function hasRoomForWords({ width, height }: PictureShape): boolean {
-  return (width >= 200 && height >= 72) || (width >= 96 && height >= 128);
+function sizeOf(box: PictureShape) {
+  return { width: `min(100%, ${box.width}px)`, ...shapeOf(box) };
 }
 
-function PictureInCheck({
+function hasRoomForWords({ width, height }: PictureShape): boolean {
+  return width >= 200 || (width >= 96 && height >= 128);
+}
+
+function PicturePlace({
   file,
   box,
+  icon,
+  words,
+  bar,
+  children,
 }: {
   readonly file: ArtefactRefBlockDto;
   readonly box: PictureShape;
+  readonly icon: React.ReactNode;
+  readonly words: string;
+  readonly bar?: React.ReactNode;
+  readonly children?: React.ReactNode;
 }): React.JSX.Element {
   const isInside = hasRoomForWords(box);
-  const words = (
-    <span className="text-[13px]/[18px] text-ink-muted">
-      {PICTURE_CHECK_WORDS}
-    </span>
+  const isLow = isInside && box.height < 128;
+  const content = (
+    <>
+      <span className="text-[13px]/[18px] text-ink-muted">{words}</span>
+      {children}
+    </>
   );
   return (
     <div
@@ -56,26 +74,49 @@ function PictureInCheck({
     >
       <div
         className={cn(BOX_CLASS, PICTURE_EDGE_CLASS, isInside && "w-full")}
-        style={
-          isInside
-            ? { aspectRatio: sizeOf(box).aspectRatio }
-            : { width: box.width, height: box.height }
-        }
+        style={isInside ? shapeOf(box) : { width: box.width, ...shapeOf(box) }}
       >
-        <div className="absolute inset-0 flex flex-wrap place-content-center items-center gap-x-2 px-2 text-center">
-          <ShieldCheck
-            className="size-4 shrink-0 text-accent"
-            aria-hidden="true"
-          />
-          {isInside ? words : null}
+        <div
+          className={cn(
+            "absolute inset-0 flex items-center justify-center gap-2 px-2 text-center",
+            isLow ? "flex-row" : "flex-col",
+          )}
+        >
+          {icon}
+          {isInside ? content : null}
         </div>
+        {bar}
+      </div>
+      {isInside ? null : content}
+    </div>
+  );
+}
+
+function PictureInCheck({
+  file,
+  box,
+}: {
+  readonly file: ArtefactRefBlockDto;
+  readonly box: PictureShape;
+}): React.JSX.Element {
+  return (
+    <PicturePlace
+      file={file}
+      box={box}
+      words={PICTURE_CHECK_WORDS}
+      icon={
+        <ShieldCheck
+          className="size-4 shrink-0 text-accent"
+          aria-hidden="true"
+        />
+      }
+      bar={
         <span
           aria-hidden="true"
-          className="absolute bottom-0 left-0 h-[3px] w-[38%] bg-accent motion-safe:animate-[file-check_1.8s_ease-in-out_infinite]"
+          className="absolute bottom-0 left-0 h-[3px] w-[38%] animate-[file-check_1.8s_ease-in-out_infinite] bg-accent motion-reduce:hidden"
         />
-      </div>
-      {isInside ? null : words}
-    </div>
+      }
+    />
   );
 }
 
@@ -94,6 +135,8 @@ function MessagePicture({
 }): React.JSX.Element {
   const openPicture = useOpenPicture();
   const [isBroken, setIsBroken] = React.useState(false);
+  const [isSecondTry, setIsSecondTry] = React.useState(false);
+  const name = fileNameWords(file.filename);
   const findEarlyFailure = React.useCallback(
     (image: HTMLImageElement | null): void => {
       if (image !== null && image.complete && image.naturalWidth === 0) {
@@ -102,8 +145,37 @@ function MessagePicture({
     },
     [],
   );
-  if (isBroken) {
+  if (isBroken && isSecondTry) {
     return <FileCard file={file} state="ready" addresses={addresses} />;
+  }
+  if (isBroken) {
+    return (
+      <PicturePlace
+        file={file}
+        box={box}
+        words={PICTURE_FAILURE_WORDS}
+        icon={
+          <ImageOff
+            className="size-4 shrink-0 text-ink-muted"
+            aria-hidden="true"
+          />
+        }
+      >
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="shrink-0"
+          onClick={() => {
+            setIsSecondTry(true);
+            setIsBroken(false);
+          }}
+        >
+          Try again
+          <span className="sr-only"> to load {name}</span>
+        </Button>
+      </PicturePlace>
+    );
   }
   return (
     <Button
@@ -112,8 +184,9 @@ function MessagePicture({
       data-testid="artefact-card"
       data-artefact-id={file.artefactId}
       data-version-id={file.versionId}
-      aria-label={`Open ${file.filename}`}
+      aria-label={`Open ${name}`}
       aria-haspopup="dialog"
+      autoFocus={isSecondTry}
       className={cn("h-auto cursor-zoom-in", BOX_CLASS, PICTURE_EDGE_CLASS)}
       style={sizeOf(box)}
       onClick={(event) => openPicture(pictureKey, event.currentTarget)}
@@ -121,7 +194,7 @@ function MessagePicture({
       <img
         ref={findEarlyFailure}
         src={addresses.chatPicture}
-        alt={file.filename}
+        alt={name}
         width={shape.width}
         height={shape.height}
         loading="lazy"

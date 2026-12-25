@@ -349,6 +349,7 @@ export {
 } from "./oversight";
 export {
   PictureMaker,
+  type PictureFailure,
   type PictureMakerService,
   type ShownPicture,
 } from "./pictures";

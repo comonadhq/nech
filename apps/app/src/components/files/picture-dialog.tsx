@@ -14,6 +14,7 @@ import {
 import { ArrowLeft, ArrowRight, Download, Info, X } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
+import { fileNameWords } from "../../lib/file-words";
 import type { ClientTimeContext } from "../../lib/message-feed-model";
 import {
   sentAtWords,
@@ -81,7 +82,7 @@ function LargePicture({
       )}
       <img
         src={fullPicture}
-        alt={picture.file.filename}
+        alt={fileNameWords(picture.file.filename)}
         decoding="async"
         data-testid="large-picture"
         className={cn(
@@ -129,8 +130,9 @@ export function PictureDialog({
   addresses,
   place,
   total,
+  hasOlder,
   timeContext,
-  findPressed,
+  findFocus,
   onStep,
   onClose,
   onClosed,
@@ -140,16 +142,19 @@ export function PictureDialog({
   readonly addresses: FileAddresses;
   readonly place: number;
   readonly total: number;
+  readonly hasOlder: boolean;
   readonly timeContext: ClientTimeContext;
-  readonly findPressed: () => HTMLElement;
+  readonly findFocus: () => HTMLElement | null;
   readonly onStep: (step: -1 | 1) => void;
   readonly onClose: () => void;
   readonly onClosed: () => void;
 }): React.JSX.Element {
   const swipeStart = React.useRef<{ x: number; y: number } | null>(null);
-  const { filename } = picture.file;
+  const filename = fileNameWords(picture.file.filename);
+  const isGone = place < 0;
   const sent = `${picture.sender}, ${sentAtWords(picture.postedAt, timeContext)}`;
-  const count = total > 1 ? `${place + 1} of ${total}` : null;
+  const hasSteps = !isGone && total > 1;
+  const count = hasSteps && !hasOlder ? `${place + 1} of ${total}` : null;
   const steps = {
     before: { step: -1, isPossible: place > 0, onStep },
     after: { step: 1, isPossible: place < total - 1, onStep },
@@ -169,7 +174,7 @@ export function PictureDialog({
       <DialogContent
         data-testid="picture-dialog"
         initialFocus="content"
-        finalFocus={findPressed}
+        finalFocus={findFocus}
         className={LAYER_CLASS}
         onKeyDown={(event) => {
           const step = stepOfKey(event);
@@ -216,7 +221,7 @@ export function PictureDialog({
             </span>
           ) : null}
           <span className="flex-1" />
-          {addresses.page !== null ? (
+          {addresses.page !== null && !isGone ? (
             <Button
               variant="ghost"
               size="sm"
@@ -227,15 +232,19 @@ export function PictureDialog({
               <span className="max-md:sr-only">Inspect</span>
             </Button>
           ) : null}
-          <Button
-            variant="ghost"
-            size="sm"
-            className={BAR_ACTION_CLASS}
-            render={<a href={addresses.download} download={filename} />}
-          >
-            <Download className="size-4" aria-hidden="true" />
-            <span className="max-md:sr-only">Download</span>
-          </Button>
+          {isGone ? null : (
+            <Button
+              variant="ghost"
+              size="sm"
+              className={BAR_ACTION_CLASS}
+              render={
+                <a href={addresses.download} download={picture.file.filename} />
+              }
+            >
+              <Download className="size-4" aria-hidden="true" />
+              <span className="max-md:sr-only">Download</span>
+            </Button>
+          )}
           <DialogClose
             aria-label="Close"
             className={cn(CLOSE_CLASS, "size-8 max-md:hidden")}
@@ -246,13 +255,21 @@ export function PictureDialog({
 
         <div className="relative min-h-0 flex-1 md:px-16 md:py-6">
           <div className="grid size-full place-items-center [container-type:size]">
-            <LargePicture
-              key={picture.key}
-              picture={picture}
-              addresses={addresses}
-            />
+            {isGone ? (
+              <Alert className="max-w-sm">
+                <AlertDescription>
+                  This picture is no longer in this chat.
+                </AlertDescription>
+              </Alert>
+            ) : (
+              <LargePicture
+                key={picture.key}
+                picture={picture}
+                addresses={addresses}
+              />
+            )}
           </div>
-          {total > 1 ? (
+          {hasSteps ? (
             <>
               <StepButton
                 {...steps.before}
@@ -267,18 +284,18 @@ export function PictureDialog({
         </div>
 
         <div className="flex shrink-0 items-center gap-2 border-t border-edge bg-surface px-2 pb-[env(safe-area-inset-bottom)] md:hidden">
-          {total > 1 ? (
+          {hasSteps ? (
             <StepButton {...steps.before} className="size-11 shrink-0" />
           ) : null}
           <p className="flex min-h-14 min-w-0 flex-1 items-center justify-center text-center text-[13px]/[18px] text-ink-muted [overflow-wrap:anywhere]">
             {sent}
           </p>
-          {total > 1 ? (
+          {hasSteps ? (
             <StepButton {...steps.after} className="size-11 shrink-0" />
           ) : null}
         </div>
         <p aria-live="polite" className="sr-only">
-          {`${filename}, ${sent}${count === null ? "" : `, ${count}`}`}
+          {`${filename}, ${sent}`}
         </p>
       </DialogContent>
     </Dialog>

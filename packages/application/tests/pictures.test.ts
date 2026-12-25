@@ -3,9 +3,16 @@ import {
   computeSha256Hex,
   generateArtefactId,
   generateArtefactVersionId,
+  parseWorkspaceId,
+  type WorkspaceId,
 } from "@nech/auth";
-import { Effect } from "effect";
-import type { ArtefactObjectStoreService } from "../src/artefacts";
+import { ArtefactNotAPicture, StorageUnavailable } from "@nech/domain";
+import { Effect, Fiber } from "effect";
+import { TestClock } from "effect/testing";
+import type {
+  ArtefactObjectStoreService,
+  ResolvedArtefactDownload,
+} from "../src/artefacts";
 import { createPictureView, type PictureMakerService } from "../src/pictures";
 
 const png = (width: number, height: number) => {
@@ -16,48 +23,76 @@ const png = (width: number, height: number) => {
   return new Uint8Array(bytes);
 };
 
-function setUp(bytes: Uint8Array, detectedMimeType = "image/png") {
+function workspace(id: string): WorkspaceId {
+  const parsed = parseWorkspaceId(id);
+  if (!parsed.ok) throw new Error(parsed.error);
+  return parsed.value;
+}
+
+const WORKSPACE = workspace("10000000-0000-4000-8000-000000000001");
+const HOSTILE_WORKSPACE = workspace("10000000-0000-4000-8000-000000000002");
+
+function setUp(
+  bytes: Uint8Array,
+  detectedMimeType = "image/png",
+  draw: (tag: string) => ReturnType<PictureMakerService["make"]> = () =>
+    Effect.succeed(Uint8Array.of(1, 2, 3)),
+) {
   const calls: string[] = [];
+  const stored = new Map<string, Uint8Array>();
   const made = new Map<string, Uint8Array>();
   const refuse = () => Effect.die("no other call is expected");
   const objectStore: ArtefactObjectStoreService = {
     ensurePrivateBucket: refuse,
     putObject: refuse,
     deleteObject: refuse,
-    getObject: () =>
-      Effect.sync(() => {
+    getObject: (_bucket, key) =>
+      Effect.suspend(() => {
         calls.push("read");
-        return { bytes, contentType: null };
+        const found = stored.get(key);
+        return found === undefined
+          ? Effect.die("the test stored no such file")
+          : Effect.succeed({ bytes: found, contentType: null });
       }),
   };
   const maker: PictureMakerService = {
     find: (tag) => made.get(tag),
     make: ({ tag, longestSide }) =>
-      Effect.sync(() => {
-        calls.push(`make ${longestSide}`);
-        const picture = Uint8Array.of(1, 2, 3);
-        made.set(tag, picture);
-        return picture;
-      }),
+      Effect.sync(() => calls.push(`make ${longestSide}`)).pipe(
+        Effect.andThen(draw(tag)),
+        Effect.tap((picture) => Effect.sync(() => made.set(tag, picture))),
+      ),
   };
-  const sha256 = computeSha256Hex(bytes);
-  const resolved = {
-    artefactId: generateArtefactId(),
-    versionId: generateArtefactVersionId(),
-    versionNumber: 1,
-    storageBucket: "artefacts",
-    storageObjectKey: "key",
-    filename: "window.png",
-    declaredMimeType: detectedMimeType,
-    detectedMimeType,
-    sizeBytes: bytes.length,
-    sha256,
+  const fileOf = (content: Uint8Array): ResolvedArtefactDownload => {
+    const sha256 = computeSha256Hex(content);
+    stored.set(sha256, content);
+    return {
+      artefactId: generateArtefactId(),
+      versionId: generateArtefactVersionId(),
+      versionNumber: 1,
+      storageBucket: "artefacts",
+      storageObjectKey: sha256,
+      filename: "window.png",
+      declaredMimeType: detectedMimeType,
+      detectedMimeType,
+      sizeBytes: content.length,
+      sha256,
+    };
   };
+  const resolved = fileOf(bytes);
+  const viewPicture = createPictureView(objectStore, maker);
   return {
     calls,
+    fileOf,
     resolved,
-    sha256,
-    view: createPictureView(objectStore, maker),
+    sha256: resolved.sha256,
+    viewPicture,
+    view: (
+      file: ResolvedArtefactDownload,
+      size: "chat" | "full",
+      knownTag: string | null,
+    ) =>
+      viewPicture({ workspaceId: WORKSPACE, resolved: file, size, knownTag }),
   };
 }
 
@@ -77,9 +112,7 @@ describe("[control:files-picture-view] A small picture of a file", () => {
   });
 
   test("twenty readers at the same moment cause one picture", async () => {
-    const { calls, resolved, view } = setUp(
-      new Uint8Array(Buffer.concat([png(9, 9), Buffer.alloc(4_000_000)])),
-    );
+    const { calls, resolved, view } = setUp(png(9, 9));
     await Effect.runPromise(
       Effect.all(
         Array.from({ length: 20 }, () => view(resolved, "chat", null)),
@@ -129,5 +162,118 @@ describe("[control:files-picture-view] A small picture of a file", () => {
       failure: { _tag: "StorageUnavailable" },
     });
     expect(calls).toEqual(["read"]);
+  });
+
+  test("a file that no decoder can read costs one try, and a stopped process one try each minute", async () => {
+    const refused = setUp(png(30, 20), "image/png", () =>
+      Effect.fail(new ArtefactNotAPicture({ reason: "damaged" })),
+    );
+    const stopped = setUp(png(30, 20), "image/png", () =>
+      Effect.fail(new StorageUnavailable({ reason: "stopped" })),
+    );
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        for (const { resolved, view } of [refused, stopped]) {
+          yield* Effect.result(view(resolved, "chat", null));
+          yield* TestClock.adjust("59 seconds");
+          const again = yield* Effect.result(view(resolved, "chat", null));
+          expect(again._tag).toBe("Failure");
+        }
+        yield* TestClock.adjust("1 second");
+        yield* Effect.result(refused.view(refused.resolved, "chat", null));
+        yield* Effect.result(stopped.view(stopped.resolved, "chat", null));
+      }).pipe(Effect.provide(TestClock.layer())),
+    );
+    expect(refused.calls).toEqual(["read", "make 1024"]);
+    expect(stopped.calls).toEqual(["read", "make 1024", "read", "make 1024"]);
+  });
+
+  test("a workspace whose files never end holds two places, and others still see their pictures", async () => {
+    const slow = [png(30, 20), png(31, 20), png(32, 20)];
+    const { calls, fileOf, viewPicture } = setUp(
+      png(40, 20),
+      "image/png",
+      (tag) =>
+        slow.some((bytes) => tag.startsWith(computeSha256Hex(bytes)))
+          ? Effect.never
+          : Effect.succeed(Uint8Array.of(1)),
+    );
+    const show = (workspaceId: WorkspaceId, bytes: Uint8Array) =>
+      viewPicture({
+        workspaceId,
+        resolved: fileOf(bytes),
+        size: "chat",
+        knownTag: null,
+      });
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const busy = yield* Effect.forEach(slow, (bytes) =>
+          Effect.forkChild(show(HOSTILE_WORKSPACE, bytes)),
+        );
+        yield* Effect.sleep(5);
+        expect(calls.filter((call) => call !== "read")).toEqual([
+          "make 1024",
+          "make 1024",
+        ]);
+        const other = yield* show(WORKSPACE, png(40, 20));
+        expect(other._tag).toBe("Picture");
+        yield* Effect.forEach(busy, Fiber.interrupt);
+        expect((yield* show(HOSTILE_WORKSPACE, png(41, 20)))._tag).toBe(
+          "Picture",
+        );
+      }),
+    );
+  });
+
+  test("request 61 of one workspace gets a clear refusal and does not wait", async () => {
+    const { resolved, view } = setUp(
+      png(30, 20),
+      "image/png",
+      () => Effect.never,
+    );
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        for (let place = 0; place < 60; place += 1) {
+          yield* Effect.forkChild(view(resolved, "chat", null));
+        }
+        yield* Effect.sleep(5);
+        expect(
+          yield* Effect.result(view(resolved, "chat", null)),
+        ).toMatchObject({ failure: { _tag: "StorageUnavailable" } });
+      }),
+    );
+  });
+
+  test("Nech makes one large picture at a time, and small ones beside it", async () => {
+    let atWork = 0;
+    let most = 0;
+    const { fileOf, viewPicture } = setUp(png(1, 1), "image/png", () =>
+      Effect.gen(function* () {
+        atWork += 1;
+        most = Math.max(most, atWork);
+        yield* Effect.sleep(2);
+        atWork -= 1;
+        return Uint8Array.of(1);
+      }),
+    );
+    const showAll = (files: readonly Uint8Array[]) =>
+      Effect.runPromise(
+        Effect.forEach(
+          files,
+          (bytes, index) =>
+            viewPicture({
+              workspaceId: index % 2 === 0 ? WORKSPACE : HOSTILE_WORKSPACE,
+              resolved: fileOf(bytes),
+              size: "chat",
+              knownTag: null,
+            }),
+          { concurrency: "unbounded" },
+        ),
+      );
+    await showAll([0, 1, 2, 3].map((more) => png(7_000 + more, 7_000)));
+    expect(most).toBe(1);
+    most = 0;
+    await showAll([0, 1, 2, 3].map((more) => png(4_000 + more, 3_000)));
+    expect(most).toBe(4);
   });
 });

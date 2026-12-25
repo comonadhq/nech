@@ -130,14 +130,20 @@ test.describe("Pictures inside a message", () => {
       throw new Error("expected an uploaded version");
     }
     const versionId = body.version.id;
-    await admin`update public.artefact_versions
-      set scan_status = 'clean', scanned_at = now(),
-        scan_lease_token = null, scan_lease_expires_at = null
-      where id = ${versionId}`;
+    await expect
+      .poll(async () => {
+        const [row] =
+          await admin`select scan_status from public.artefact_versions where id = ${versionId}`;
+        return row?.scan_status;
+      })
+      .toBe("clean");
     return versionId;
   }
 
-  async function send(text: string, artefactVersionIds: readonly string[]) {
+  async function send(
+    text: string,
+    artefactVersionIds: readonly string[],
+  ): Promise<string> {
     const sent = await fetch(`${API_ORIGIN}/v1/messages`, {
       method: "POST",
       headers: { ...headers(), "content-type": "application/json" },
@@ -149,6 +155,11 @@ test.describe("Pictures inside a message", () => {
       }),
     });
     expect(sent.status).toBe(201);
+    const body: unknown = await sent.json();
+    if (!isRecord(body) || typeof body.id !== "string") {
+      throw new Error("expected a sent message");
+    }
+    return body.id;
   }
 
   async function signIn(
@@ -282,5 +293,52 @@ test.describe("Pictures inside a message", () => {
 
     await closeContext(phone);
     await closeContext(desktop);
+  });
+
+  test("[control:files-chat-picture] a picture that does not load keeps its place, and one that goes away says so", async ({
+    browser,
+  }) => {
+    const messageId = await send("The sign from the street", [
+      await share("sign.png", drawPicture(1800, 1200, [60, 60, 110])),
+    ]);
+    const phone = await browser.newContext({
+      viewport: { width: 320, height: 640 },
+    });
+    const page = await phone.newPage();
+    let failures = 0;
+    await page.route("**/picture?*", async (route) => {
+      if (failures > 0) return route.continue();
+      failures += 1;
+      return route.abort();
+    });
+    await signIn(page, people.alice);
+    const place = page
+      .getByTestId("message-item")
+      .filter({ hasText: "The sign from the street" })
+      .getByTestId("artefact-card");
+    await expect(place).toContainText("This picture did not load");
+    const boxOfFailure = await place.boundingBox();
+    await assertZeroAxeViolations(page, "a picture that did not load");
+    await place.getByRole("button", { name: "Try again" }).click();
+    await expect(place.locator("img")).toHaveJSProperty("naturalWidth", 1024);
+    expect(await place.boundingBox()).toEqual(boxOfFailure);
+    await expect(place).toBeFocused();
+
+    await place.press("Enter");
+    const large = page.getByTestId("picture-dialog");
+    await expect(large).toContainText("sign.png");
+    const deleted = await fetch(
+      `${API_ORIGIN}/v1/messages?conversationId=${channelId}&messageId=${messageId}`,
+      { method: "DELETE", headers: headers() },
+    );
+    expect(deleted.status).toBe(200);
+    await expect(large).toContainText("no longer in this chat");
+    await assertZeroAxeViolations(page, "a picture that went away");
+    await page.keyboard.press("Escape");
+    await expect(large).toBeHidden();
+    expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe(
+      "BODY",
+    );
+    await closeContext(phone);
   });
 });

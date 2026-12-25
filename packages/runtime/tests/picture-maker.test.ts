@@ -84,6 +84,23 @@ describe("[control:files-picture-maker] The child process that makes a small pic
     }
   });
 
+  test("a process that needs too long is no fault of the picture", async () => {
+    const maker = createPictureMaker({ timeoutMs: 1 });
+    const result = await Effect.runPromise(
+      Effect.result(
+        maker.make({
+          tag: "a",
+          bytes: await photo(1600, 900),
+          longestSide: 640,
+        }),
+      ),
+    );
+    expect(result).toMatchObject({
+      _tag: "Failure",
+      failure: { _tag: "StorageUnavailable" },
+    });
+  });
+
   test("a reader who goes away stops the child process", async () => {
     const bytes = await photo(4000, 3000);
     const started = performance.now();
@@ -104,7 +121,7 @@ describe("[control:files-picture-maker] The child process that makes a small pic
     const one = await Effect.runPromise(
       createPictureMaker().make({ tag: "x", bytes, longestSide: 300 }),
     );
-    const maker = createPictureMaker(one.length * 2);
+    const maker = createPictureMaker({ maxRememberedBytes: one.length * 2 });
     for (const tag of ["a", "b"]) {
       await Effect.runPromise(maker.make({ tag, bytes, longestSide: 300 }));
     }

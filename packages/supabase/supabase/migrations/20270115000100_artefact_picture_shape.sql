@@ -1,5 +1,20 @@
 set lock_timeout = '5s';
 
+drop policy if exists artefacts_select_member on public.artefacts;
+create policy artefacts_select_member on public.artefacts for select to nech_tenant
+  using (
+    workspace_id = private.current_workspace_id()
+    and conversation_id in (select private.member_conversation_ids() as conversation_id)
+    and (select private.has_scope('artefacts:read') as can_read)
+    and (restricted_to_participant_id is null
+         or restricted_to_participant_id = (select private.current_participant_id() as participant_id))
+    and (conversation_id in (select private.member_conversation_ids_without_window('artefacts:read') as conversation_id)
+         or (private.is_conversation_member(workspace_id, conversation_id)
+             and private.has_scope('artefacts:read')
+             and (private.current_principal_kind() is distinct from 'external-contact'
+                  or private.is_artefact_visible_to_principal(workspace_id, conversation_id, id))))
+  );
+
 alter table public.artefact_versions add column if not exists picture_width integer;
 alter table public.artefact_versions add column if not exists picture_height integer;
 alter table public.artefact_versions drop constraint if exists artefact_versions_picture_shape_check;
@@ -154,21 +169,6 @@ revoke create on schema private from nech_artefact_writer;
 revoke all on function private.record_artefact_picture_shape_in_tx(uuid, integer, integer) from public, anon, authenticated, service_role;
 grant execute on function private.record_artefact_picture_shape_in_tx(uuid, integer, integer) to nech_tenant;
 
-drop policy if exists artefacts_select_member on public.artefacts;
-create policy artefacts_select_member on public.artefacts for select to nech_tenant
-  using (
-    workspace_id = private.current_workspace_id()
-    and conversation_id in (select private.member_conversation_ids() as conversation_id)
-    and (select private.has_scope('artefacts:read') as can_read)
-    and (restricted_to_participant_id is null
-         or restricted_to_participant_id = (select private.current_participant_id() as participant_id))
-    and (conversation_id in (select private.member_conversation_ids_without_window('artefacts:read') as conversation_id)
-         or (private.is_conversation_member(workspace_id, conversation_id)
-             and private.has_scope('artefacts:read')
-             and (private.current_principal_kind() is distinct from 'external-contact'
-                  or private.is_artefact_visible_to_principal(workspace_id, conversation_id, id))))
-  );
-
 drop policy if exists artefact_versions_select_member on public.artefact_versions;
 create policy artefact_versions_select_member on public.artefact_versions for select to nech_tenant
   using (
@@ -189,5 +189,41 @@ create policy artefact_versions_select_member on public.artefact_versions for se
              and (private.current_principal_kind() is distinct from 'external-contact'
                   or private.is_artefact_visible_to_principal(workspace_id, conversation_id, artefact_id))))
   );
+
+alter table private.contact_rate_limits drop constraint if exists contact_rate_limits_bucket_check;
+alter table private.contact_rate_limits add constraint contact_rate_limits_bucket_check
+  check (bucket in ('request', 'message', 'picture'));
+
+create or replace function private.consume_contact_rate(
+  p_workspace_id uuid, p_contact_id uuid, p_bucket text, p_now timestamptz)
+returns table (allowed boolean, retry_after_ms bigint)
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v_limit integer; v_window interval := interval '60 seconds'; v_t interval;
+  v_tat timestamptz; v_next timestamptz;
+begin
+  if p_bucket = 'request' then v_limit := 60;
+  elsif p_bucket = 'message' then v_limit := 30;
+  elsif p_bucket = 'picture' then v_limit := 300;
+  else raise exception 'unknown bucket' using errcode = '22023';
+  end if;
+  v_t := v_window / v_limit;
+  perform pg_catalog.set_config('nech.workspace_id', p_workspace_id::text, true);
+  insert into private.contact_rate_limits (workspace_id, contact_id, bucket, tat)
+    values (p_workspace_id, p_contact_id, p_bucket, p_now)
+    on conflict (contact_id, bucket) do nothing;
+  select l.tat into v_tat from private.contact_rate_limits l
+   where l.workspace_id = p_workspace_id and l.contact_id = p_contact_id and l.bucket = p_bucket for update;
+  if not found then raise exception 'unknown contact' using errcode = '22023'; end if;
+  v_next := greatest(v_tat, p_now) + v_t;
+  if v_next - p_now <= v_window then
+    update private.contact_rate_limits set tat = v_next
+     where contact_id = p_contact_id and bucket = p_bucket;
+    return query select true, 0::bigint;
+  else
+    return query select false,
+      (extract(epoch from (v_next - v_window - p_now)) * 1000)::bigint;
+  end if;
+end $$;
 
 reset lock_timeout;
