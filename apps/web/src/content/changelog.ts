@@ -13,7 +13,15 @@ const DAYS: readonly ChangeDay[] = [
           "An approval shows all that it permits before its buttons, with each parameter in full.",
           "When you ask a question about an approval, it comes back to you with the answer.",
         ],
-        pullRequest: 117,
+        pullRequest: 129,
+      },
+      {
+        id: "pages-open-faster-when-many-people-start",
+        label: "Better",
+        title:
+          "Pages open faster, also when many people start at the same time",
+        text: "The sidebar now gets all its lists in one step. Before, it waited for your channels first and then asked for the conversations of your AI.",
+        pullRequest: 127,
       },
       {
         id: "reading-sending-and-deciding-are-faster",
