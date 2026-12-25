@@ -1,4 +1,4 @@
-import type * as React from "react";
+import * as React from "react";
 import { cn } from "../lib/cn";
 import { hasContent } from "../lib/has-content";
 import { ANY_DIRECTION, CONTROL_TEXT } from "../lib/list-text";
@@ -25,6 +25,7 @@ export function PageBar({
   narrowActions,
 }: PageBarProps): React.JSX.Element {
   const hasNarrowActions = hasContent(narrowActions);
+  const titleId = React.useId();
   return (
     <header
       data-slot="page-bar"
@@ -34,6 +35,7 @@ export function PageBar({
         {back}
       </div>
       <h1
+        id={titleId}
         ref={titleRef}
         tabIndex={-1}
         className={cn(
@@ -45,6 +47,7 @@ export function PageBar({
       </h1>
       <ScrollStrip
         slot="page-facts"
+        labelledBy={titleId}
         className={cn(
           "gap-1 whitespace-nowrap text-ink-muted touch:gap-2",
           CONTROL_TEXT,

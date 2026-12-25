@@ -20,7 +20,8 @@
         "filter-chip-name",
         "page-fact-pressed",
         "side-pane-name",
-        "list-parts-live"
+        "list-parts-live",
+        "list-parts-facts-keyboard"
       ]
     },
     {

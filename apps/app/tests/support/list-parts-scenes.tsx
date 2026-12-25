@@ -455,7 +455,15 @@ export function AnswersScene(): React.JSX.Element {
               Back
             </CompactButton>
           }
-          facts={<PageFact value={3} label="answered" />}
+          facts={
+            <>
+              <PageFact value={3} label="answered" />
+              <PageFact
+                value={1}
+                label="waits for Maya Ortiz since yesterday"
+              />
+            </>
+          }
           narrowActions={
             <>
               <CompactButton
