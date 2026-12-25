@@ -509,8 +509,8 @@
     {
       "file": "formal/PendingAnswer.tla",
       "action": "Answer",
-      "original": "answer' = IF Waits THEN \"waiting\" ELSE \"out\"\n  /\\ sent' = IF Waits THEN sent ELSE sent + 1\n  /\\ sentTo' = IF Waits THEN sentTo ELSE Audience\n  /\\ sentFor' = IF Waits THEN sentFor ELSE owner",
-      "replacement": "answer' = \"out\"\n  /\\ sent' = sent + 1\n  /\\ sentTo' = Audience\n  /\\ sentFor' = owner",
+      "original": "answer' = IF Waits THEN \"waiting\" ELSE \"out\"\n  /\\ waitsFor' = IF Waits THEN owner ELSE \"nobody\"\n  /\\ sent' = IF Waits THEN sent ELSE sent + 1\n  /\\ sentTo' = IF Waits THEN sentTo ELSE Audience\n  /\\ sentFor' = IF Waits THEN sentFor ELSE owner",
+      "replacement": "answer' = \"out\"\n  /\\ waitsFor' = \"nobody\"\n  /\\ sent' = sent + 1\n  /\\ sentTo' = Audience\n  /\\ sentFor' = owner",
       "defect": "N01: An answer that goes out with no question to the person",
       "expect": {
         "kind": "invariant",
@@ -542,8 +542,8 @@
     {
       "file": "formal/PendingAnswer.tla",
       "action": "Send",
-      "original": "answer' = \"out\"",
-      "replacement": "answer' = answer",
+      "original": "answer' = \"out\"\n  /\\ waitsFor' = \"nobody\"",
+      "replacement": "answer' = answer\n  /\\ waitsFor' = waitsFor",
       "defect": "N04: A second press that sends the answer again",
       "expect": {
         "kind": "invariant",
