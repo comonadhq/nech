@@ -40,6 +40,8 @@ Its button "Mark all as read" moves the position to the snapshot on the screen. 
 ### D5. The feed loads older pages until the first unread Message
 
 It loads 5 pages of 100 at most. Then it opens at the oldest loaded Message, and the bar says that more are above.
+A small script in the HTML of the page gives the feed its place before the first paint. It stands behind the composer, because the composer decides the height of the feed.
+When the person scrolls before the app is ready, the feed keeps that place. A chat whose first unread Message is not in the newest page shows that it loads.
 
 ### D6. New Messages do not move the text
 
@@ -53,13 +55,14 @@ Messages that leave the newest page stay in memory until the person is at the en
 `Enter` sends and `Shift+Enter` adds a line. The account menu changes this to `Cmd` or `Ctrl` with `Enter`.
 On a touch screen `Enter` adds a line, because the screen keyboard has no `Shift+Enter`. `Enter` in an IME composition never sends. While the Mention menu shows a match, `Enter` selects it, and a held key does not send.
 
-### D8. Drafts and unsent Messages belong to one Conversation
+### D8. Drafts and unsent Messages belong to one Conversation or one Thread
 
-They live in the memory of the page. The key is the Workspace, the Participant and the Conversation. A sign-out, an ended session or a different person on the same browser clears them.
+They live in the memory of the page. The key is the Workspace, the Participant, the Conversation and the Thread. A reply therefore stays when the panel of the Thread closes or changes its form. A sign-out, an ended session or a different person on the same browser clears them.
 The browser stores no Message text, so a reload removes them.
 
 ### D9. One send runs at a time, in the order written
 
+Each Conversation and each Thread has its own order. A Message with files waits for their upload and their check, and the next texts of the same place wait behind it. The person can stop it.
 A failure stops the texts that wait behind it. Retry sends the failed texts up to the selected one, the oldest first, with their first keys.
 A text that the person writes after a failure goes out at once. A failure in a Conversation that is not open shows a message with a link to it.
 When the server gave no answer, the text says "Not confirmed", because the Message can be in the chat already. The feed then shows the failed text at its place, with Retry and Delete.

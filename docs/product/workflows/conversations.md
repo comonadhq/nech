@@ -114,19 +114,27 @@ Trigger: the user writes in the composer.
 
 1. The user types text. The `@` character opens a menu of conversation members.
 2. The app shows badges for recognised mentions and external links.
-3. The user can select up to 10 clean artefacts that belong to the conversation.
+3. The user can add up to 10 files. They can drop, paste or choose them, or take a photo on a phone. They can also select clean files of the conversation.
 4. The user presses Enter, or selects Send message. Shift with Enter adds a line.
 5. The app clears the draft and shows the message at the end of the feed with "Sending". It sends the message with an idempotency key.
+6. With new files, the app uploads one after the other and waits for their virus checks. Then it sends the message.
 
 Result: the message is in the feed, and the composer is ready for the next one.
 
-The composer starts with one line and grows with the text. A setting in the account menu changes the send key to Cmd or Ctrl with Enter. On a touch screen, Enter adds a line and the button sends. Enter in an IME composition does not send. While the member menu shows a match, Enter selects it.
+The composer starts with one line and grows with the text. With files or a selected artefact, it shows how many people, AIs and guests get them. A setting in the account menu changes the send key to Cmd or Ctrl with Enter. On a touch screen, Enter adds a line and the button sends. Enter in an IME composition does not send. While the member menu shows a match, Enter selects it.
 
-The app keeps one draft for each conversation of each workspace. A draft stays until the user sends it, reloads the page or signs out. An ended session or a different person on the same browser also removes it.
+The app keeps one draft for each conversation and each thread of each workspace. A draft holds the text and the chosen files. It stays until the user sends it, reloads the page or signs out. An ended session or a different person on the same browser also removes it. Before the user closes a page with chosen files or unsent messages, the browser asks.
+
+Nobody else sees a chosen file before the user selects Send message. The message goes to the conversation and the thread where the user pressed Send, also when a different one is open then.
 
 Failure paths:
 
 - Text above 16,000 characters shows a warning and stays in the composer.
+- A message needs some text, also with files. Send message without a text says so.
+- A file above 4 MB and an empty file stay in the composer with the reason, and they do not go out. The composer counts the files above the limit of 10.
+- When Nech refuses a file, the message stays in the feed with the reason at the file. The user can retry, delete, or send it without that file.
+- Stop ends an upload or a virus check. Delete then also revokes the files that were stored. When a revoke fails, the app names the file.
+- A virus check that needs more than 3 minutes stops the message. Retry goes on with the same file.
 - A failed send stays in the feed at its place, with the reason, Retry and Delete. The composer stays usable in each conversation.
 - Retry uses the same key, so a message that arrived before gives no second one. When earlier messages also failed, the button shows "Retry 2 in order" and sends the oldest first.
 - A failure also stops the messages that wait behind it. A message that the user writes after the failure goes out at once.
@@ -146,7 +154,9 @@ Trigger: the user selects Reply in thread, View thread or the latest reply bar.
 
 Result: the reply appears in the thread. A reply that also goes to the channel appears in the feed with the "Also sent to channel" badge.
 
-Failure paths: a failed reply keeps its text and shows an error. The same text uses the same key again. The app restores the failed text when the user opens the thread again before a page reload. A thread that does not load shows an error with no Retry button. If the root message is deleted, the thread stays readable and new replies are closed.
+A reply uses the same field as a message, with files, Retry, Delete and one draft for each thread. A reply continues when the user closes the thread, changes the size of the window or opens a different conversation.
+
+Failure paths: a failed reply stays in its thread at its place, with the reason, Retry and Delete. When the thread is not open, a message with the button Open shows. A thread that does not load shows an error with no Retry button. If the root message is deleted, the thread stays readable and new replies are closed.
 
 ### Edit a message and read its revisions
 
@@ -404,30 +414,35 @@ On a desktop pointer device, the action toolbar appears on hover or focus. On ot
 | Mention preview              | Shows the recognised members                                               | `canSend`                 | Client                     |
 | Link preview                 | Shows the hosts of up to 8 external links                                  | `canSend`                 | Client                     |
 | Mention limit warning        | Shows that only the first 50 mentions notify                               | `canSend`                 | Client                     |
-| Attach files                 | Opens the list of clean artefacts, up to 10                                | `canSend`                 | `GET /artefacts`           |
+| Attach files                 | Chooses files from the device or from this chat, up to 10                  | `canSend`                 | `GET /artefacts`           |
+| Drop or paste                | Adds files to the draft                                                    | `canSend`                 | Client                     |
+| Take a photo                 | Opens the camera of a phone                                                | `canSend`, small or touch | Client                     |
+| Remove a file                | Takes a file out of the draft                                              | `canSend`                 | Client                     |
 | Send message, Enter          | Sends the message. The account menu changes the key                        | `canSend`                 | `POST /messages`           |
+| Stop                         | Ends the upload or the check of the files of a message                     | `canSend`                 | Client                     |
+| Send without a file          | Sends the message without the files that Nech refused                      | `canSend`                 | `POST /messages`           |
 | Retry                        | Sends the failed messages up to this one again with the same keys          | `canSend`                 | `POST /messages`           |
-| Delete                       | Deletes the failed message from the browser                                | `canSend`                 | Client                     |
+| Delete                       | Deletes the failed message from the browser, and revokes its stored files  | `canSend`                 | `POST /artefacts/[id]`     |
 | Newest message               | Goes to the end of the feed and shows the number of new messages           | All                       | Client                     |
 | Go to the first, Open Thread | Opens the first unread message above, or the first thread with a new reply | All, with unread messages | `GET /shell`               |
 | Mark all as read             | Moves the read position to the last message that the page knows            | All, with unread messages | `POST /conversations/read` |
 
 ### Thread panel
 
-| Function                          | What it does                                                            | Who                                             | Route or endpoint                                        |
-| --------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------- |
-| Reply count                       | Shows the number of replies                                             | All                                             | `GET /messages/thread`                                   |
-| Day divider                       | Shows Today, Yesterday or the date between replies                      | All                                             | Client                                                   |
-| Root message and replies          | Show the message functions, without thread buttons and without clipping | All                                             | `GET /messages/thread`                                   |
-| Load more replies                 | Loads the next page of up to 100 replies                                | All, when more exist                            | `GET /messages/thread`                                   |
-| Share                             | Opens the Share dialog for this Thread                                  | Channel manager, open channel, root not deleted | Client                                                   |
-| Extract memories                  | Opens the Extract memories dialog                                       | All, with a live message                        | Client                                                   |
-| Save as memory                    | Opens Create memory with the first live message as the source           | All, with a live message                        | Client                                                   |
-| Open saved memory                 | Opens the memory after a save                                           | User who saved it                               | `/w/[workspaceSlug]/memory?scope=conversation&memoryId=` |
-| Reply field                       | Holds the reply, with the mention menu and previews                     | `canSend`, live root                            | Client                                                   |
-| Also send to channel              | Shows the reply in the feed too                                         | `canSend`, channels only                        | Client                                                   |
-| Send reply, Cmd or Ctrl and Enter | Sends the reply                                                         | `canSend`, live root                            | `POST /messages`                                         |
-| Close thread                      | Closes the panel and clears `thread` and `message` from the URL         | All                                             | Client                                                   |
+| Function                 | What it does                                                            | Who                                             | Route or endpoint                                        |
+| ------------------------ | ----------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------- |
+| Reply count              | Shows the number of replies                                             | All                                             | `GET /messages/thread`                                   |
+| Day divider              | Shows Today, Yesterday or the date between replies                      | All                                             | Client                                                   |
+| Root message and replies | Show the message functions, without thread buttons and without clipping | All                                             | `GET /messages/thread`                                   |
+| Load more replies        | Loads the next page of up to 100 replies                                | All, when more exist                            | `GET /messages/thread`                                   |
+| Share                    | Opens the Share dialog for this Thread                                  | Channel manager, open channel, root not deleted | Client                                                   |
+| Extract memories         | Opens the Extract memories dialog                                       | All, with a live message                        | Client                                                   |
+| Save as memory           | Opens Create memory with the first live message as the source           | All, with a live message                        | Client                                                   |
+| Open saved memory        | Opens the memory after a save                                           | User who saved it                               | `/w/[workspaceSlug]/memory?scope=conversation&memoryId=` |
+| Reply field              | Holds the reply and its files, as the main composer does                | `canSend`, live root                            | Client                                                   |
+| Also send to channel     | Shows the reply in the feed too                                         | `canSend`, channels only                        | Client                                                   |
+| Send reply, Enter        | Sends the reply. The account menu changes the key                       | `canSend`, live root                            | `POST /messages`                                         |
+| Close thread             | Closes the panel and clears `thread` and `message` from the URL         | All                                             | Client                                                   |
 
 ### Extract memories dialog
 
