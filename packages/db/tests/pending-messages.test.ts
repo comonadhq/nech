@@ -375,16 +375,17 @@ test("[control:pending-message-share-notice] the notice of a link that an AI mak
     const notices = await f.admin`
       select id from public.messages where conversation_id = ${room} and idempotency_key = ${`share-notice:${invitationId}`}`;
     expect(notices).toHaveLength(1);
+    await f.admin.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`update public.messages set idempotency_key = ${randomUUID()} where idempotency_key = ${`share-notice:${invitationId}`}`;
+    });
     await idOf(say(f, dana, room, { text: "Any news?" }));
-    expect(
-      await fateOf(
-        say(f, claude, room, {
-          idempotencyKey: must(
-            parseIdempotencyKey(`share-notice:${invitationId}`),
-          ),
-        }),
-      ),
-    ).not.toBe("sent");
+    const idempotencyKey = must(
+      parseIdempotencyKey(`share-notice:${invitationId}`),
+    );
+    expect(await fateOf(say(f, claude, room, { idempotencyKey }))).toBe(
+      "waits",
+    );
     expect(await textsIn(f, room)).toBe(0);
   }));
 
