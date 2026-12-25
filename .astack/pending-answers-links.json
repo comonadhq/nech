@@ -26,6 +26,11 @@
         "pending-answer-once",
         "pending-answer-refuse",
         "pending-answer-refused-text",
+        "pending-answer-refused-later",
+        "pending-answer-replay",
+        "pending-answer-lost-reply",
+        "pending-answer-read-only",
+        "pending-answer-again",
         "pending-answer-ends",
         "pending-answer-redacted",
         "pending-answer-journey",
@@ -38,6 +43,8 @@
       "controls": [
         "pending-answer-person",
         "pending-answer-owner",
+        "pending-answer-new-owner",
+        "pending-answer-removed",
         "pending-answer-doors"
       ]
     },
@@ -46,6 +53,7 @@
       "controls": [
         "pending-answer-always",
         "pending-answer-wider",
+        "pending-answer-end",
         "pending-answer-readers",
         "pending-answer-permit",
         "pending-answer-reach",
@@ -54,7 +62,11 @@
     },
     {
       "criterion": "HOLD-AROUND-01",
-      "controls": ["pending-answer-around", "pending-answer-a2a"]
+      "controls": [
+        "pending-answer-around",
+        "pending-answer-after-end",
+        "pending-answer-a2a"
+      ]
     },
     {
       "criterion": "HOLD-PAGE-01",
@@ -62,6 +74,7 @@
         "pending-answer-page",
         "pending-answer-card",
         "pending-answer-hidden",
+        "pending-answer-names",
         "pending-answer-limits",
         "pending-answer-why",
         "pending-answer-sources",

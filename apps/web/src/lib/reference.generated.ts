@@ -48268,7 +48268,7 @@ export const REFERENCE = {
       "/v1/knowledge/pending-answers/decide": {
         "post": {
           "operationId": "knowledge.decidePendingAnswer",
-          "description": "Send or refuse an answer of your AI. With answer, exactly your text goes out. With always, the AI answers the same readers by itself from now on. The server refuses a seenKey of an earlier text or of other readers",
+          "description": "Send or refuse an answer of your AI. With answer, exactly your text goes out. With always chat, the AI answers all members and the guests of this list by itself in this Conversation. With always workspace, it answers all members by itself in each Conversation that no guest reads. The server refuses a seenKey of an earlier text or of other readers",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -48711,7 +48711,7 @@ export const REFERENCE = {
       "/v1/knowledge/answer-permissions/end": {
         "post": {
           "operationId": "knowledge.endAnswerPermission",
-          "description": "End one permission of your AI. Its next answer to these readers waits for you again",
+          "description": "End one permission of your AI. Its next answer to these readers waits for you again, unless another permission still covers them",
           "security": [
             {
               "humanParticipantJwtAuth": []

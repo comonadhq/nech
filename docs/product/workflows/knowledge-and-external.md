@@ -563,7 +563,7 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Remove file         | Clears the selected file                                  | Guest with `artefacts:write` | None                                     |
 | Title               | Holds up to 200 characters. The file name is the default  | Guest with `artefacts:write` | None                                     |
 | Description         | Holds up to 1000 characters                               | Guest with `artefacts:write` | None                                     |
-| Upload file         | Sends the file to the scan. The limit is 25 MiB           | Guest with `artefacts:write` | `POST /api/guest/artefacts`              |
+| Upload file         | Sends the file to the scan. The limit is 4 MB             | Guest with `artefacts:write` | `POST /api/guest/artefacts`              |
 | File list           | Shows the name, type, size, version and scan status       | Guest with `artefacts:read`  | `GET /api/guest/artefacts`               |
 | Download            | Downloads a clean version                                 | Guest with `artefacts:read`  | `GET /api/guest/artefacts/{id}/download` |
 | Blocked until clean | Replaces the download for a version that is not available | Guest with `artefacts:read`  | None                                     |

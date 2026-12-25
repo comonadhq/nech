@@ -24,6 +24,7 @@ import {
 } from "@nech/ui";
 import { Download, FileText, Upload } from "lucide-react";
 import * as React from "react";
+import { appUploadRefusal, fileStateWords } from "../../lib/file-words";
 import type { GuestSessionPublicView } from "../../lib/guest-session-model";
 import { artefactScanTone, formatByteSize } from "../../lib/m4-client-model";
 import { canDownloadArtefactVersion } from "../artefacts/artefacts-model";
@@ -90,14 +91,14 @@ export function GuestArtefactsPanel({
           <span>Shared files and artefacts</span>
         </CardTitle>
         <CardDescription className="text-xs">
-          Uploaded files enter Nech quarantine scanning. Only clean versions can
-          be downloaded.
+          Nech checks each file for viruses. You can download it after the
+          check.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {error !== null || localError !== null ? (
           <Alert tone="danger">
-            <AlertDescription>{error ?? localError}</AlertDescription>
+            <AlertDescription>{localError ?? error}</AlertDescription>
           </Alert>
         ) : null}
 
@@ -118,8 +119,10 @@ export function GuestArtefactsPanel({
                 disabled={uploading}
                 value={selectedFile ? [selectedFile] : []}
                 onValueChange={(files) => {
-                  setLocalError(null);
-                  setSelectedFile(files[0] ?? null);
+                  const file = files[0] ?? null;
+                  const refusal = file === null ? null : appUploadRefusal(file);
+                  setLocalError(refusal);
+                  setSelectedFile(refusal === null ? file : null);
                 }}
               >
                 <FileInputDropzone>
@@ -212,6 +215,11 @@ export function GuestArtefactsPanel({
               {artefacts.map((item) => {
                 const version = item.latestVersion;
                 if (version === null) return null;
+                const state = fileStateWords({
+                  scanStatus: version.scanStatus,
+                  scanVerdict: version.scanVerdict,
+                  revoked: version.revokedAt !== null,
+                });
                 const downloadable = canDownloadArtefactVersion({
                   scanStatus: version.scanStatus,
                   artefactRevoked: item.revokedAt !== null,
@@ -234,9 +242,12 @@ export function GuestArtefactsPanel({
                             version.revokedAt !== null,
                           )}
                         >
-                          {version.scanStatus.replaceAll("_", " ")}
+                          {state.label}
                         </Badge>
                       </div>
+                      {state.reason !== null ? (
+                        <p className="text-sm text-ink">{state.reason}</p>
+                      ) : null}
                       <p className="text-xs text-ink-muted">
                         {version.filename} · {version.detectedMimeType} ·{" "}
                         {formatByteSize(version.sizeBytes)} · v
