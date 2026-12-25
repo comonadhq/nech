@@ -85,6 +85,7 @@ Proof. `bun run check && bun run test:rls`
 ## Risks
 
 - A download above 1 MiB comes without its length in the standard header. The header `X-Nech-Size` has it, and the app reads it there.
+- The store sends each file above 1 MiB two times, so its traffic doubles. Look at this again when the owner names the Supabase plan.
 
 ## Gates
 
