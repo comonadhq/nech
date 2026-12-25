@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "draw-once",
-  "base": "ee21c5c7f501cb78e37f7ac81b98fb028af93197",
+  "base": "aa618f66d8c442350c5899ab4e3c3009522d6883",
   "scope": [
     {
-      "path": ".astack/archive/lost-answer.json",
+      "path": ".astack/archive/mcp-ninth-ai.json",
       "obligation": "DRAW-ONCE-01"
     },
     {
@@ -16,7 +16,27 @@
       "obligation": "DRAW-ONCE-01"
     },
     {
-      "path": ".astack/proof/lost-answer.json",
+      "path": ".astack/proof/mcp-ninth-ai.json",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/api/src/artefacts.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/api/src/file-places.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/api/tests/file-places.test.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/app/e2e/ai-to-ai.spec.ts",
       "obligation": "DRAW-ONCE-01"
     },
     {
@@ -32,8 +52,12 @@
       "obligation": "DRAW-ONCE-01"
     },
     {
-      "path": "apps/app/e2e/zz-measure.spec.ts",
+      "path": "apps/app/e2e/support/drawn.ts",
       "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-conversation-client.tsx",
+      "obligation": "DRAW-ONCE-03"
     },
     {
       "path": "apps/app/src/components/workspace-shell-client.tsx",
@@ -61,6 +85,10 @@
     },
     {
       "path": "docs/plans/draw-once.md",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "docs/plans/file-places.md",
       "obligation": "DRAW-ONCE-01"
     },
     {
@@ -157,7 +185,7 @@
       }
     ],
     "omitted": [
-      "A person who changes the width of the window. The chat keeps its place there too, and the Thread moves.",
+      "A person who changes the width of the window. A browser test holds it.",
       "The content of a Message."
     ]
   },

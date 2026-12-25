@@ -16,7 +16,7 @@
     },
     {
       "criterion": "DRAW-ONCE-03",
-      "controls": ["draw-once-thread"]
+      "controls": ["draw-once-thread", "draw-once-width"]
     }
   ],
   "exemptions": []

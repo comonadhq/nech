@@ -27,6 +27,7 @@ Done when. A chat with 3 Messages puts 3 Messages into the page (6 today).
 
 - In. The two scroll parts of `packages/ui`, and the place of a chat beside its Thread. This is for a normal chat and for a talk of two AIs.
 - In. An encoded address of a page gets the same headers as its plain form. This is a small change beside the decoder of #150.
+- In. Three small changes of the API for large files. The plan `file-places.md` has the reasons.
 - Out. A browser with no `ResizeObserver`. A browser test for it goes away, because such a browser cannot read the styles of the app.
 - Out. The Thread itself. It has a different place on a phone, so a change of the width still draws it again.
 - Out. The first scroll position of a long chat. The server draws the list from its oldest Message, and the browser then goes to the right place.
