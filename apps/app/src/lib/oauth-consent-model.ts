@@ -1,11 +1,14 @@
 import {
   AI_SETUP_FAILURES,
   getAgentHarness,
+  resolveAgentHarness,
+  type ClientApproval,
   type ConnectionSummaryDto,
   type EarlierApprovalMatch,
   type ParticipantScopeDto,
 } from "@nech/contracts";
 import { inferOAuthProviderSlug } from "./agent-onboarding-model";
+import { formatLastContact } from "./people-directory-model";
 
 const MAX_AI_NAME_LENGTH = 120;
 
@@ -18,6 +21,8 @@ export interface OAuthWorkspaceOption {
   readonly role: "owner" | "admin" | "member";
   readonly mcpConnections: readonly ConnectionSummaryDto[];
   readonly earlier: EarlierAi;
+  readonly sameApp: readonly SameAppAi[];
+  readonly takenNames: readonly string[];
 }
 
 export interface ExistingAi {
@@ -25,6 +30,10 @@ export interface ExistingAi {
   readonly participantId: string;
   readonly name: string;
   readonly provider: string;
+}
+
+export interface SameAppAi extends ExistingAi {
+  readonly note: string;
 }
 
 export function listExistingAis(
@@ -51,16 +60,64 @@ export function listExistingAis(
       ];
 }
 
-export function suggestAiName(
-  client: { readonly clientName: string; readonly redirectUri: string },
-  existing: readonly ExistingAi[],
-): string {
+export interface NamedClient {
+  readonly clientName: string;
+  readonly redirectUri: string;
+}
+
+function knownAppSlug(clientName: string): string | undefined {
+  return resolveAgentHarness(clientName.replace(/\s*\([^()]*\)\s*$/, ""))?.slug;
+}
+
+export function listOwnAisOfSameApp(
+  client: NamedClient,
+  {
+    personId,
+    connections,
+    approvals,
+  }: {
+    readonly personId: string;
+    readonly connections: readonly ConnectionSummaryDto[];
+    readonly approvals: readonly ClientApproval[];
+  },
+): readonly ConnectionSummaryDto[] {
+  const slug = knownAppSlug(client.clientName);
+  if (slug === undefined || slug === "custom") return [];
+  return connections.filter(
+    ({ connectionId, ownerParticipantId, provider }) =>
+      ownerParticipantId === personId &&
+      (resolveAgentHarness(provider)?.slug === slug ||
+        approvals.some(
+          (approval) =>
+            approval.connectionId === connectionId &&
+            knownAppSlug(approval.clientName) === slug,
+        )),
+  );
+}
+
+export function appName(client: NamedClient): string {
   const slug = inferOAuthProviderSlug(client.clientName, client.redirectUri);
-  const base =
-    slug === "custom"
-      ? client.clientName
-      : (getAgentHarness(slug)?.displayName ?? client.clientName);
-  const taken = new Set(existing.map((ai) => ai.name.trim().toLowerCase()));
+  return slug === "custom"
+    ? client.clientName
+    : (getAgentHarness(slug)?.displayName ?? client.clientName);
+}
+
+export type TakenNames = readonly string[];
+
+export function suggestAiName(
+  client: NamedClient,
+  takenNames: TakenNames,
+  purpose = "",
+): string {
+  const difference = purpose.trim().replace(/^for\s+/i, "");
+  const base = [
+    ...(difference === ""
+      ? appName(client)
+      : `${appName(client)} for ${difference}`),
+  ]
+    .slice(0, MAX_AI_NAME_LENGTH)
+    .join("");
+  const taken = new Set(takenNames.map((name) => name.trim().toLowerCase()));
   let name = base;
   for (let next = 2; taken.has(name.trim().toLowerCase()); next += 1) {
     const suffix = ` ${next}`;
@@ -73,25 +130,64 @@ export function suggestAiName(
   return name;
 }
 
-export function describeAccessDestination(redirectUri: string): string {
+interface AccessPlace {
+  readonly now: string;
+  readonly earlier: string;
+}
+
+function readAccessPlace(redirectUri: string): AccessPlace {
+  const same = (place: string) => ({ now: place, earlier: place });
   let url: URL;
   try {
     url = new URL(redirectUri);
   } catch {
-    return redirectUri;
+    return same(redirectUri);
   }
   switch (url.protocol) {
     case "http:":
       return ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname)
-        ? "This device"
-        : url.host;
+        ? { now: "This device", earlier: "a program on a computer" }
+        : same(url.host);
     case "https:":
-      return url.host;
+      return same(url.host);
     case "cursor:":
-      return "The Cursor app on this device";
+      return {
+        now: "The Cursor app on this device",
+        earlier: "the Cursor app on a computer",
+      };
     default:
-      return redirectUri;
+      return same(redirectUri);
   }
+}
+
+export function describeAccessDestination(redirectUri: string): string {
+  return readAccessPlace(redirectUri).now;
+}
+
+export function describeExistingAi({
+  lastMessageAt,
+  approval,
+  nowMs,
+}: {
+  readonly lastMessageAt: string | null | undefined;
+  readonly approval:
+    Pick<ClientApproval, "approvedAt" | "redirectUri"> | undefined;
+  readonly nowMs: number;
+}): string {
+  return [
+    ...(lastMessageAt === undefined
+      ? []
+      : [
+          lastMessageAt === null
+            ? "No message that you can see."
+            : `Last message that you can see: ${formatLastContact(lastMessageAt, nowMs)}.`,
+        ]),
+    ...(approval === undefined
+      ? []
+      : [
+          `Allowed ${formatLastContact(approval.approvedAt, nowMs)} for ${readAccessPlace(approval.redirectUri).earlier}.`,
+        ]),
+  ].join(" ");
 }
 
 const SCOPE_RIGHTS: Readonly<

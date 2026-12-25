@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "which-one-of-two-equal-ais",
+        label: "Better",
+        title: "Tell two AIs of one app apart",
+        text: 'When an app that you know asks to join from a new place, Nech asks "Is this the same one?". For a second one, say what it is for, and its name shows it, such as "Meta Muse for work".',
+        pullRequest: 155,
+      },
+      {
         id: "steps-for-the-ai-app-that-you-have",
         label: "New",
         title: "See the steps for the AI app that you have",
