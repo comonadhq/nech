@@ -124,12 +124,12 @@ describe("the doors of Work", () => {
         rows.map(({ title }) => title),
       ]),
     ).toEqual([
-      ["needs_input", 0, []],
-      ["in_review", 1, ["Move the refunds"]],
+      ["needs_you", 2, ["Move the refunds", "Check the numbers"]],
       ["in_progress", 0, []],
       ["silent", 0, []],
-      ["requested", 1, ["Check the numbers"]],
-      ["done", 0, []],
+      ["waits_for_others", 0, []],
+      ["not_started", 0, []],
+      ["finished", 0, []],
       ["closed", 0, []],
     ]);
     expect(page.numbers).toEqual({
@@ -200,8 +200,8 @@ describe("the doors of Work", () => {
     for (const query of [
       "show=waiting",
       `who=${world.person("bob")}`,
-      "state=finished",
-      "doneRows=1001",
+      "state=done",
+      "finishedRows=1001",
       "silentRows=-1",
       "conversationId=general",
     ])

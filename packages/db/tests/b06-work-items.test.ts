@@ -33,34 +33,34 @@ import {
 } from "./work-world";
 
 const REQUEST_STATES = [
-  ["requested", null, "requested"],
+  ["requested", null, "needs_you"],
   ["accepted", null, "in_progress"],
-  ["needs_input", "requester", "needs_input"],
-  ["needs_input", "assignee", "needs_input"],
-  ["submitted", null, "in_review"],
-  ["completed", null, "done"],
+  ["needs_input", "requester", "waits_for_others"],
+  ["needs_input", "assignee", "needs_you"],
+  ["submitted", null, "waits_for_others"],
+  ["completed", null, "finished"],
   ["declined", null, "closed"],
   ["failed", null, "closed"],
   ["cancelled", null, "closed"],
   ["expired", null, "closed"],
 ] as const;
 const HANDOFF_STATES = [
-  ["open", "requested"],
+  ["open", "needs_you"],
   ["accepted", "in_progress"],
-  ["needs_clarification", "needs_input"],
-  ["returned", "in_review"],
-  ["completed", "done"],
+  ["needs_clarification", "waits_for_others"],
+  ["returned", "waits_for_others"],
+  ["completed", "finished"],
   ["declined", "closed"],
   ["cancelled", "closed"],
 ] as const;
 
 const allRows = (rows: number): WorkQuery["windows"] => ({
-  needs_input: rows,
-  in_review: rows,
+  needs_you: rows,
   in_progress: rows,
   silent: rows,
-  requested: rows,
-  done: rows,
+  waits_for_others: rows,
+  not_started: rows,
+  finished: rows,
   closed: rows,
 });
 const EVERYTHING: WorkQuery = { windows: allRows(1_000) };
@@ -184,12 +184,12 @@ describe("one list of Requests and Handoffs", () => {
       expect({ group, count }).toEqual({ group, count: rows.length });
     }
     expect(page.stateCounts).toEqual({
-      needs_input: 3,
-      in_review: 2,
+      needs_you: 3,
       in_progress: 2,
       silent: 0,
-      requested: 2,
-      done: 2,
+      waits_for_others: 4,
+      not_started: 0,
+      finished: 2,
       closed: 6,
       declined: 2,
       failed: 1,
@@ -331,7 +331,7 @@ describe("one list of Requests and Handoffs", () => {
         { title: string; group: WorkGroup; at: number; id: string }[]
       >`
         select title, id, floor(extract(epoch from changed_at) * 1000)::float8 as at,
-          case when status = 'completed' then 'done' else 'requested' end as group
+          case when status = 'completed' then 'finished' else 'needs_you' end as group
         from (select id, title, status, coalesce(terminal_at, updated_at) as changed_at from public.requests where conversation_id = ${world.chat("windows")}
           union all select id, title, status, coalesce(closed_at, updated_at) from public.handoffs where conversation_id = ${world.chat("windows")}) item`;
       return rows.toSorted(
@@ -345,7 +345,7 @@ describe("one list of Requests and Handoffs", () => {
           conversationId: world.chat("windows"),
           windows: allRows(size),
         });
-        for (const group of ["requested", "done"] as const) {
+        for (const group of ["needs_you", "finished"] as const) {
           const wanted = ordered.filter((row) => row.group === group);
           expect({ size, group, titles: titlesOf(page, group) }).toEqual({
             size,
@@ -618,7 +618,7 @@ describe("one list of Requests and Handoffs", () => {
     const read = (query: Partial<WorkQuery>) =>
       readAs("alice", { conversationId: world.chat("busy"), ...query }, 3);
     const all = await read({});
-    expect(titlesOf(all)).toEqual(["new 0", "new 1", "old"]);
+    expect(titlesOf(all)).toEqual(["old", "new 0", "new 1"]);
     expect(all.hasMoreOpenItems).toBe(true);
     expect(all.numbers.waiting).toBe(1);
     const waitingOn = async (name: string) =>

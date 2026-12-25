@@ -87,7 +87,7 @@ const pool = (over: Partial<WorkRequestFacts> = {}) =>
   request({ isClaimable: true, holder: null, ...over });
 
 const NONE_CLOSED = {
-  counts: { done: 0, declined: 0, failed: 0, cancelled: 0, expired: 0 },
+  counts: { finished: 0, declined: 0, failed: 0, cancelled: 0, expired: 0 },
   rowsOfState: [],
 };
 const snapshot = (
@@ -102,12 +102,12 @@ const snapshot = (
   ...over,
 });
 const windows = (size: number): WorkQuery["windows"] => ({
-  needs_input: size,
-  in_review: size,
+  needs_you: size,
   in_progress: size,
   silent: size,
-  requested: size,
-  done: size,
+  waits_for_others: size,
+  not_started: size,
+  finished: size,
   closed: size,
 });
 const query = (over: Partial<WorkQuery> = {}): WorkQuery => ({
@@ -132,78 +132,74 @@ const idsOf = (page: WorkPage) =>
   page.groups.flatMap(({ rows }) => rows.map(({ itemId }) => itemId));
 const countsOf = (page: WorkPage) => page.groups.map(({ count }) => count);
 
-const EXPECTED_GROUP = {
+const EXPECTED_GROUPS = {
   request: {
-    requested: "requested",
-    accepted: "in_progress",
-    needs_input: "needs_input",
-    submitted: "in_review",
-    completed: "done",
-    declined: "closed",
-    failed: "closed",
-    cancelled: "closed",
-    expired: "closed",
+    requested: ["not_started", "needs_you"],
+    accepted: ["in_progress", "in_progress"],
+    needs_input: ["needs_you", "waits_for_others"],
+    submitted: ["needs_you", "waits_for_others"],
+    completed: ["finished", "finished"],
+    declined: ["closed", "closed"],
+    failed: ["closed", "closed"],
+    cancelled: ["closed", "closed"],
+    expired: ["closed", "closed"],
   },
   handoff: {
-    open: "requested",
-    accepted: "in_progress",
-    needs_clarification: "needs_input",
-    returned: "in_review",
-    completed: "done",
-    declined: "closed",
-    cancelled: "closed",
+    open: ["not_started", "needs_you"],
+    accepted: ["in_progress", "in_progress"],
+    needs_clarification: ["needs_you", "waits_for_others"],
+    returned: ["needs_you", "waits_for_others"],
+    completed: ["finished", "finished"],
+    declined: ["closed", "closed"],
+    cancelled: ["closed", "closed"],
   },
 } as const;
 
-const isClosedGroup = (group: WorkGroup) =>
-  group === "done" || group === "closed";
-
-function pageWith(item: WorkItemFacts, expected: WorkGroup): WorkPage {
-  const isClosed = isClosedGroup(expected);
-  return selectWorkItems(
-    snapshot(isClosed ? [] : [item], {
-      closed: { ...NONE_CLOSED, rowsOfState: isClosed ? [item] : [] },
-    }),
-    query(),
-    asAlice,
-  );
-}
+const groupsWithRows = (page: WorkPage) =>
+  page.groups.filter(({ rows }) => rows.length > 0).map(({ group }) => group);
 
 describe("groups of Work", () => {
-  test("[control:b06-one-group] each status of each kind is in exactly one group", () => {
-    const items: readonly [WorkItemFacts, WorkGroup][] = [
-      ...REQUEST_STATUS_VALUES.map((status): [WorkItemFacts, WorkGroup] => [
-        request({
-          status,
-          awaiting: status === "needs_input" ? "requester" : null,
-        }),
-        EXPECTED_GROUP.request[status],
-      ]),
-      ...HANDOFF_STATUS_VALUES.map((status): [WorkItemFacts, WorkGroup] => [
-        handoff({ status }),
-        EXPECTED_GROUP.handoff[status],
-      ]),
+  test("[control:b06-one-group] each status of each kind is in exactly one group for each person", () => {
+    const items: readonly [WorkItemFacts, readonly [WorkGroup, WorkGroup]][] = [
+      ...REQUEST_STATUS_VALUES.map(
+        (status): [WorkItemFacts, readonly [WorkGroup, WorkGroup]] => [
+          request({
+            status,
+            awaiting: status === "needs_input" ? "requester" : null,
+          }),
+          EXPECTED_GROUPS.request[status],
+        ],
+      ),
+      ...HANDOFF_STATUS_VALUES.map(
+        (status): [WorkItemFacts, readonly [WorkGroup, WorkGroup]] => [
+          handoff({ status }),
+          EXPECTED_GROUPS.handoff[status],
+        ],
+      ),
     ];
-    for (const [item, expected] of items) {
-      const page = pageWith(item, expected);
-      expect(
-        page.groups
-          .filter(({ rows }) => rows.length > 0)
-          .map(({ group }) => group),
-      ).toEqual([expected]);
+    for (const [item, [forAlice, forBob]] of items) {
+      const isClosed = forAlice === "finished" || forAlice === "closed";
+      const facts = snapshot(isClosed ? [] : [item], {
+        closed: { ...NONE_CLOSED, rowsOfState: isClosed ? [item] : [] },
+      });
+      expect({
+        status: item.status,
+        alice: groupsWithRows(selectWorkItems(facts, query(), asAlice)),
+        bob: groupsWithRows(selectWorkItems(facts, query(), asBob)),
+      }).toEqual({ status: item.status, alice: [forAlice], bob: [forBob] });
     }
     expect(WORK_GROUPS).toEqual([
-      "needs_input",
-      "in_review",
+      "needs_you",
       "in_progress",
       "silent",
-      "requested",
-      "done",
+      "waits_for_others",
+      "not_started",
+      "finished",
       "closed",
     ]);
   });
 
-  test("[control:b06-closed-is-not-done] only a completed item is in Done", () => {
+  test("[control:b06-closed-is-not-done] only a completed item is in Finished", () => {
     const ends = (
       ["completed", "declined", "failed", "cancelled", "expired"] as const
     ).map((status, i) => request({ itemId: uuid(300 + i), status }));
@@ -212,7 +208,7 @@ describe("groups of Work", () => {
       query(),
       asAlice,
     );
-    expect(rowsOf(page, "done").map(({ status }) => status)).toEqual([
+    expect(rowsOf(page, "finished").map(({ status }) => status)).toEqual([
       "completed",
     ]);
     expect(rowsOf(page, "closed").map(({ status }) => status)).toEqual([
@@ -275,13 +271,13 @@ describe("order and windows of Work", () => {
       );
       const part = selectWorkItems(
         snapshot(items),
-        query({ windows: { ...windows(50), requested: 120 } }),
+        query({ windows: { ...windows(50), not_started: 120 } }),
         asAlice,
       );
       expect(countsOf(part)).toEqual(countsOf(whole));
       for (const group of WORK_GROUPS)
         expect(rowsOf(part, group)).toEqual(
-          rowsOf(whole, group).slice(0, group === "requested" ? 120 : 50),
+          rowsOf(whole, group).slice(0, group === "not_started" ? 120 : 50),
         );
     }
   });
@@ -305,7 +301,7 @@ describe("filters and numbers of Work", () => {
   ];
   const full = snapshot(mixed, {
     closed: {
-      counts: { done: 6, declined: 3, failed: 1, cancelled: 2, expired: 4 },
+      counts: { finished: 6, declined: 3, failed: 1, cancelled: 2, expired: 4 },
       rowsOfState: [],
     },
     people: new Map([
@@ -316,7 +312,7 @@ describe("filters and numbers of Work", () => {
 
   test("with no filter the page counts each group, and the numbers of the viewer", () => {
     const page = selectWorkItems(full, query(), asAlice);
-    expect(countsOf(page)).toEqual([0, 2, 1, 0, 5, 6, 10]);
+    expect(countsOf(page)).toEqual([3, 1, 0, 0, 4, 6, 10]);
     expect(page.numbers).toEqual({
       waiting: 3,
       inHands: 1,
@@ -335,12 +331,12 @@ describe("filters and numbers of Work", () => {
     expect(countsOf(page)).toEqual([0, 0, 0, 0, 0, 0, 3]);
     expect(idsOf(page)).toEqual([uuid(50)]);
     expect(page.stateCounts).toEqual({
-      needs_input: 0,
-      in_review: 2,
+      needs_you: 3,
       in_progress: 1,
       silent: 0,
-      requested: 5,
-      done: 6,
+      waits_for_others: 0,
+      not_started: 4,
+      finished: 6,
       closed: 10,
       declined: 3,
       failed: 1,
@@ -348,8 +344,8 @@ describe("filters and numbers of Work", () => {
       expired: 4,
     });
     expect(
-      idsOf(selectWorkItems(full, query({ state: "in_review" }), asAlice)),
-    ).toEqual([uuid(4), uuid(2)]);
+      idsOf(selectWorkItems(full, query({ state: "needs_you" }), asAlice)),
+    ).toEqual([uuid(5), uuid(4), uuid(2)]);
   });
 
   test("a colleague who opens the link gets the items that wait for the named person", () => {
@@ -358,9 +354,9 @@ describe("filters and numbers of Work", () => {
     });
     const forAlice = selectWorkItems(full, waitingOnAlice, asAlice);
     const forBob = selectWorkItems(full, waitingOnAlice, asBob);
-    expect(idsOf(forAlice)).toEqual([uuid(4), uuid(2), uuid(5)]);
-    expect(idsOf(forBob)).toEqual(idsOf(forAlice));
-    expect(countsOf(forBob)).toEqual([0, 2, 0, 0, 1, 0, 0]);
+    expect(idsOf(forAlice)).toEqual([uuid(5), uuid(4), uuid(2)]);
+    expect(idsOf(forBob).toSorted()).toEqual(idsOf(forAlice).toSorted());
+    expect(countsOf(forBob)).toEqual([0, 0, 0, 2, 1, 0, 0]);
     expect(forBob.numbers.waiting).toBe(1);
   });
 
@@ -414,11 +410,11 @@ describe("limits of the numbers and of a shared filter", () => {
         request({ itemId: uuid(3), status: "accepted" }),
         pool({ itemId: uuid(4) }),
       ]),
-      query({ state: "in_review" }),
+      query({ state: "needs_you" }),
       asBob,
     );
     expect(page.numbers).toEqual({
-      waiting: 1,
+      waiting: 2,
       inHands: 0,
       openToClaim: 0,
       fits: 0,
@@ -525,7 +521,7 @@ describe("an item whose side is gone", () => {
       bob.participantId,
     ],
   ])("%s waits for the person who can still act", (_name, item, expected) => {
-    expect(toWorkItem(item, NOW).waitsForParticipantId).toBe(expected);
+    expect(toWorkItem(item, asAlice).waitsForParticipantId).toBe(expected);
   });
 });
 

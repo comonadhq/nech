@@ -96,7 +96,7 @@ export interface WorkSnapshotRecord {
   readonly hasMoreOpenItems: boolean;
   readonly closed: {
     readonly counts: Readonly<
-      Record<"done" | (typeof CLOSED_WORDS)[number], number>
+      Record<"finished" | (typeof CLOSED_WORDS)[number], number>
     >;
     readonly rowsOfState: readonly WorkItemFactsRecord[];
   };
@@ -112,12 +112,12 @@ export interface ReadWorkQueryRecord {
   readonly state?: string | undefined;
   readonly show?:
     | {
-        readonly by: "waiting" | "fits";
+        readonly by: "waiting" | "fits" | "hands";
         readonly participantId: ParticipantId;
       }
     | { readonly by: "open" }
     | undefined;
-  readonly windows: { readonly done: number; readonly closed: number };
+  readonly windows: { readonly finished: number; readonly closed: number };
 }
 
 export interface WorkItemRef {
@@ -456,7 +456,7 @@ async function countClosedInTx(
   return {
     ok: true,
     value: {
-      done: countOf("completed"),
+      finished: countOf("completed"),
       declined: countOf("declined"),
       failed: countOf("failed"),
       cancelled: countOf("cancelled"),
@@ -499,12 +499,12 @@ async function loadReadersInTx(
 }
 
 function closedStatusesOf(state: string | undefined): {
-  readonly done: boolean;
+  readonly finished: boolean;
   readonly words: readonly string[];
 } {
-  if (state === undefined) return { done: true, words: CLOSED_WORDS };
+  if (state === undefined) return { finished: true, words: CLOSED_WORDS };
   return {
-    done: state === "done",
+    finished: state === "finished",
     words: CLOSED_WORDS.filter((word) => state === "closed" || state === word),
   };
 }
@@ -543,12 +543,12 @@ export async function readWorkInTx(
   if (!counts.ok) return counts;
   const wanted = closedStatusesOf(query.state);
   const isClosedHidden = query.show !== undefined;
-  const done = await loadNewestRowsInTx(
+  const finished = await loadNewestRowsInTx(
     tx,
     work(["completed"]),
-    isClosedHidden || !wanted.done ? 0 : query.windows.done,
+    isClosedHidden || !wanted.finished ? 0 : query.windows.finished,
   );
-  if (!done.ok) return done;
+  if (!finished.ok) return finished;
   const ended = await loadNewestRowsInTx(
     tx,
     work(wanted.words),
@@ -562,7 +562,7 @@ export async function readWorkInTx(
     );
   const openItems = await place(open.value.slice(0, maxOpenItems));
   if (!openItems.ok) return openItems;
-  const closedItems = await place([...done.value, ...ended.value]);
+  const closedItems = await place([...finished.value, ...ended.value]);
   if (!closedItems.ok) return closedItems;
   const people = await loadReadersInTx(tx, principal, askedAbout);
   if (!people.ok) return people;

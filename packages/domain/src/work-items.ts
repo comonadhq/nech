@@ -22,12 +22,12 @@ import {
 } from "./work-actions";
 
 export const WORK_GROUPS = [
-  "needs_input",
-  "in_review",
+  "needs_you",
   "in_progress",
   "silent",
-  "requested",
-  "done",
+  "waits_for_others",
+  "not_started",
+  "finished",
   "closed",
 ] as const;
 export type WorkGroup = (typeof WORK_GROUPS)[number];
@@ -41,7 +41,8 @@ export const WORK_CLOSED_WORDS = [
 export type WorkClosedWord = (typeof WORK_CLOSED_WORDS)[number];
 export type WorkState = WorkGroup | WorkClosedWord;
 
-type StoredWorkGroup = Exclude<WorkGroup, "silent">;
+type StageOfStatus =
+  "not_started" | "in_progress" | "asks" | "finished" | "closed";
 
 const FORWARD_ACTIONS: ReadonlySet<WorkAction> = new Set([
   "claim",
@@ -53,30 +54,30 @@ const FORWARD_ACTIONS: ReadonlySet<WorkAction> = new Set([
   "complete",
 ]);
 
-export const WORK_GROUP_BY_STATUS = {
+const STAGE_BY_STATUS = {
   request: {
-    requested: "requested",
+    requested: "not_started",
     accepted: "in_progress",
-    needs_input: "needs_input",
-    submitted: "in_review",
-    completed: "done",
+    needs_input: "asks",
+    submitted: "asks",
+    completed: "finished",
     declined: "closed",
     failed: "closed",
     cancelled: "closed",
     expired: "closed",
   },
   handoff: {
-    open: "requested",
+    open: "not_started",
     accepted: "in_progress",
-    needs_clarification: "needs_input",
-    returned: "in_review",
-    completed: "done",
+    needs_clarification: "asks",
+    returned: "asks",
+    completed: "finished",
     declined: "closed",
     cancelled: "closed",
   },
 } as const satisfies {
-  readonly request: Readonly<Record<RequestStatus, StoredWorkGroup>>;
-  readonly handoff: Readonly<Record<HandoffStatus, StoredWorkGroup>>;
+  readonly request: Readonly<Record<RequestStatus, StageOfStatus>>;
+  readonly handoff: Readonly<Record<HandoffStatus, StageOfStatus>>;
 };
 
 interface WorkFactsOfBothKinds {
@@ -118,7 +119,7 @@ export type WorkRow = WorkItem & {
 };
 
 export type WorkClosedCounts = Readonly<
-  Record<"done" | WorkClosedWord, number>
+  Record<"finished" | WorkClosedWord, number>
 >;
 
 export interface WorkReader {
@@ -138,7 +139,10 @@ export interface WorkSnapshot {
 }
 
 export type WorkShow =
-  | { readonly by: "waiting" | "fits"; readonly participantId: ParticipantId }
+  | {
+      readonly by: "waiting" | "fits" | "hands";
+      readonly participantId: ParticipantId;
+    }
   | { readonly by: "open" };
 
 export interface WorkQuery {
@@ -182,19 +186,35 @@ export interface WorkPage {
 }
 
 const NO_CLOSED_ITEMS: WorkSnapshot["closed"] = {
-  counts: { done: 0, declined: 0, failed: 0, cancelled: 0, expired: 0 },
+  counts: { finished: 0, declined: 0, failed: 0, cancelled: 0, expired: 0 },
   rowsOfState: [],
 };
 
-function groupOf(item: WorkItemFacts, observedAt: Date): WorkGroup {
-  const group =
+function groupOf(
+  item: WorkItemFacts,
+  waitsForParticipantId: ParticipantId | null,
+  { participantId, observedAt }: ReportViewer,
+): WorkGroup {
+  if (waitsForParticipantId === participantId) return "needs_you";
+  const stage =
     item.kind === "request"
-      ? WORK_GROUP_BY_STATUS.request[item.status]
-      : WORK_GROUP_BY_STATUS.handoff[item.status];
+      ? STAGE_BY_STATUS.request[item.status]
+      : STAGE_BY_STATUS.handoff[item.status];
   const unchangedForMs = observedAt.getTime() - item.changedAt.getTime();
-  return group === "in_progress" && unchangedForMs >= QUIET_AFTER_MS
-    ? "silent"
-    : group;
+  switch (stage) {
+    case "asks":
+      return "waits_for_others";
+    case "in_progress":
+      return unchangedForMs >= QUIET_AFTER_MS ? "silent" : "in_progress";
+    case "not_started":
+    case "finished":
+    case "closed":
+      return stage;
+    default: {
+      const unhandled: never = stage;
+      return unhandled;
+    }
+  }
 }
 
 function waitingFactsOf(item: WorkItemFacts): WaitingFacts {
@@ -247,11 +267,15 @@ function findPersonWhoMustAct(
     : null;
 }
 
-export function toWorkItem(item: WorkItemFacts, observedAt: Date): WorkItem {
+export function toWorkItem(
+  item: WorkItemFacts,
+  viewer: ReportViewer,
+): WorkItem {
+  const waitsForParticipantId = findPersonWhoMustAct(item, viewer.observedAt);
   return {
     ...item,
-    group: groupOf(item, observedAt),
-    waitsForParticipantId: findPersonWhoMustAct(item, observedAt),
+    group: groupOf(item, waitsForParticipantId, viewer),
+    waitsForParticipantId,
   };
 }
 
@@ -326,6 +350,18 @@ function isOpenToClaim(
   );
 }
 
+function isInHandsOf(
+  item: WorkItemFacts,
+  participantId: ParticipantId,
+  observedAt: Date,
+): boolean {
+  return (
+    item.status === "accepted" &&
+    item.holder?.participantId === participantId &&
+    acceptsActions(waitingFactsOf(item), observedAt.getTime())
+  );
+}
+
 function canRead(
   item: WorkItemFacts,
   participantId: ParticipantId,
@@ -353,6 +389,11 @@ function matchesShow(
       );
     case "open":
       return isOpenToClaim(item, viewer.observedAt);
+    case "hands":
+      return (
+        isInHandsOf(item, show.participantId, viewer.observedAt) &&
+        canRead(item, show.participantId, people, viewer)
+      );
     case "fits": {
       const capabilities = people.get(show.participantId)?.capabilities ?? null;
       return (
@@ -368,14 +409,6 @@ function matchesShow(
       return unhandled;
     }
   }
-}
-
-function isInHandsOf(item: WorkItem, viewer: ReportViewer): boolean {
-  return (
-    item.status === "accepted" &&
-    item.holder?.participantId === viewer.participantId &&
-    acceptsActions(waitingFactsOf(item), viewer.observedAt.getTime())
-  );
 }
 
 function matchesState(item: WorkItem, state: WorkState): boolean {
@@ -422,11 +455,11 @@ function countStates(
   const count = (group: WorkGroup) =>
     open.filter((item) => item.group === group).length;
   return {
-    needs_input: count("needs_input"),
-    in_review: count("in_review"),
+    needs_you: count("needs_you"),
     in_progress: count("in_progress"),
     silent: count("silent"),
-    requested: count("requested"),
+    waits_for_others: count("waits_for_others"),
+    not_started: count("not_started"),
     closed: closed.declined + closed.failed + closed.cancelled + closed.expired,
     ...closed,
   };
@@ -449,7 +482,7 @@ export function selectWorkItems(
 ): WorkPage {
   const { observedAt, participantId } = viewer;
   const { show, state, windows } = query;
-  const toItem = (item: WorkItemFacts) => toWorkItem(item, observedAt);
+  const toItem = (item: WorkItemFacts) => toWorkItem(item, viewer);
   const matches = (item: WorkItem, wanted: WorkShow | undefined) =>
     wanted === undefined || matchesShow(item, wanted, snapshot.people, viewer);
   const isInState = (item: WorkItem) =>
@@ -484,7 +517,7 @@ export function selectWorkItems(
     stateCounts,
     numbers: {
       waiting: countOf({ by: "waiting", participantId }),
-      inHands: openInState.filter((item) => isInHandsOf(item, viewer)).length,
+      inHands: countOf({ by: "hands", participantId }),
       openToClaim: countOf({ by: "open" }),
       fits: countOf({ by: "fits", participantId }),
     },

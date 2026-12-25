@@ -88,12 +88,12 @@ const free = (over: Partial<WorkRequestFacts> = {}) =>
 const WINDOW = 50;
 const query = (over: Partial<WorkQuery> = {}): WorkQuery => ({
   windows: {
-    needs_input: WINDOW,
-    in_review: WINDOW,
+    needs_you: WINDOW,
     in_progress: WINDOW,
     silent: WINDOW,
-    requested: WINDOW,
-    done: WINDOW,
+    waits_for_others: WINDOW,
+    not_started: WINDOW,
+    finished: WINDOW,
     closed: WINDOW,
   },
   ...over,
@@ -109,7 +109,13 @@ const readBy = (
       open,
       hasMoreOpenItems: false,
       closed: {
-        counts: { done: 0, declined: 0, failed: 0, cancelled: 0, expired: 0 },
+        counts: {
+          finished: 0,
+          declined: 0,
+          failed: 0,
+          cancelled: 0,
+          expired: 0,
+        },
         rowsOfState: [],
       },
       people: new Map(
@@ -162,12 +168,12 @@ describe("the group Silent", () => {
         awaiting: "requester",
         changedAt: ago(9 * QUIET_AFTER_MS),
       }),
-      "needs_input",
+      "needs_you",
     ],
     [
       "an old result, which waits for its review",
       request({ status: "submitted", changedAt: ago(9 * QUIET_AFTER_MS) }),
-      "in_review",
+      "needs_you",
     ],
   ])("[control:b06-silent] %s", (_name, item, expected) => {
     const page = readBy(maya, [item]);
@@ -327,7 +333,7 @@ describe("the numbers of the filter", () => {
 
   test("the numbers follow the filters State and Show", () => {
     expect(
-      readBy(maya, items, {}, query({ state: "in_review" })).openCounts
+      readBy(maya, items, {}, query({ state: "needs_you" })).openCounts
         ?.conversations,
     ).toEqual([{ id: fair.conversationId, count: 1 }]);
     expect(

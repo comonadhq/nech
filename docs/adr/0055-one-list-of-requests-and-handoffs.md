@@ -30,21 +30,23 @@ The rules of `request_responses`, `handoff_items` and `handoff_transitions` do n
 ### D2. One door gives both kinds in seven groups, with exact counts
 
 `GET /v1/work` reads one snapshot. It has a short row for each open item, 5,000 at most, and the numbers of the closed items.
-The rows of Done and Closed come only when a person opens them. A group shows 50 rows, and a call can ask for up to 1,000.
+The rows of Finished and Closed come only when a person opens them. A group shows 50 rows, and a call can ask for up to 1,000.
 One call reads each window again. A cursor below a window that moves loses rows after a change.
 With more than 5,000 open items, the read first keeps those of the viewer and of the person in the filter. The newest other items follow, and the answer says that there are more.
 
-| Group       | Request                                      | Handoff                 |
-| ----------- | -------------------------------------------- | ----------------------- |
-| Needs input | `needs_input`                                | `needs_clarification`   |
-| In review   | `submitted`                                  | `returned`              |
-| In progress | `accepted`                                   | `accepted`              |
-| Silent      | `accepted`, with no change for 24 hours      | the same                |
-| Requested   | `requested`                                  | `open`                  |
-| Done        | `completed`                                  | `completed`             |
-| Closed      | `declined`, `failed`, `cancelled`, `expired` | `declined`, `cancelled` |
+The groups follow the person who looks, and Home has the same names for them. An item is in the first group that fits:
 
-A closed item keeps its own word and never has the word or the mark of Done.
+| Group            | What is in it                                                 |
+| ---------------- | ------------------------------------------------------------- |
+| Needs you        | The item waits for the viewer, by the rule of D4              |
+| In progress      | `accepted`                                                    |
+| Silent           | `accepted`, with no change for 24 hours                       |
+| Waits for others | `needs_input`, `submitted`, `needs_clarification`, `returned` |
+| Not started      | `requested`, `open`                                           |
+| Finished         | `completed`                                                   |
+| Closed           | `declined`, `failed`, `cancelled`, `expired`                  |
+
+A closed item keeps its own word and never has the word or the mark of Finished.
 Home and Work use one constant for the 24 hours, `QUIET_AFTER_MS`. Work knows only the last step, so a page says "no change" and never "no report".
 
 ### D3. The newest change is first, and the renewal of a Claim Lease is not a change
@@ -58,7 +60,8 @@ The database cuts a window by the millisecond and then by the ID, as the domain 
 The holder is who does the work: the assignee, the claimant or the recipient. Who must act comes from the rule of `ADR 0054 D1`, so Work and Home name the same items.
 When the side that must act is gone, the item waits for nobody. When the requester is gone, nobody can claim the Request.
 The list looks for the chat membership of both sides only for a question, a claim and a direct chat. An open item always looks for it.
-A filter has the ID of a person and never the word "me". A colleague who opens the same address sees the same filter, with the items that both can read.
+A filter by person has the ID of the person and never the word "me". A colleague who opens the same address sees the same items, when both can read them.
+A filter by group follows the viewer, as the groups do. The filter `show=waiting` with an ID names the same items for each reader.
 
 ### D5. The server says what a person can do now
 

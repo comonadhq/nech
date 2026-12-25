@@ -15335,7 +15335,7 @@ export const REFERENCE = {
               }
             },
             {
-              "name": "doneRows",
+              "name": "finishedRows",
               "in": "query",
               "required": false,
               "schema": {
@@ -15365,16 +15365,6 @@ export const REFERENCE = {
               }
             },
             {
-              "name": "inReviewRows",
-              "in": "query",
-              "required": false,
-              "schema": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 1000
-              }
-            },
-            {
               "name": "kind",
               "in": "query",
               "required": false,
@@ -15387,7 +15377,7 @@ export const REFERENCE = {
               }
             },
             {
-              "name": "needsInputRows",
+              "name": "needsYouRows",
               "in": "query",
               "required": false,
               "schema": {
@@ -15397,7 +15387,7 @@ export const REFERENCE = {
               }
             },
             {
-              "name": "requestedRows",
+              "name": "notStartedRows",
               "in": "query",
               "required": false,
               "schema": {
@@ -15415,7 +15405,8 @@ export const REFERENCE = {
                 "enum": [
                   "waiting",
                   "open",
-                  "fits"
+                  "fits",
+                  "hands"
                 ]
               }
             },
@@ -15446,18 +15437,28 @@ export const REFERENCE = {
               "schema": {
                 "type": "string",
                 "enum": [
-                  "needs_input",
-                  "in_review",
+                  "needs_you",
                   "in_progress",
                   "silent",
-                  "requested",
-                  "done",
+                  "waits_for_others",
+                  "not_started",
+                  "finished",
                   "closed",
                   "declined",
                   "failed",
                   "cancelled",
                   "expired"
                 ]
+              }
+            },
+            {
+              "name": "waitsForOthersRows",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
               }
             },
             {
@@ -15494,12 +15495,12 @@ export const REFERENCE = {
                             "group": {
                               "type": "string",
                               "enum": [
-                                "needs_input",
-                                "in_review",
+                                "needs_you",
                                 "in_progress",
                                 "silent",
-                                "requested",
-                                "done",
+                                "waits_for_others",
+                                "not_started",
+                                "finished",
                                 "closed"
                               ]
                             },
@@ -15543,6 +15544,18 @@ export const REFERENCE = {
                                       "open",
                                       "needs_clarification",
                                       "returned"
+                                    ]
+                                  },
+                                  "group": {
+                                    "type": "string",
+                                    "enum": [
+                                      "needs_you",
+                                      "in_progress",
+                                      "silent",
+                                      "waits_for_others",
+                                      "not_started",
+                                      "finished",
+                                      "closed"
                                     ]
                                   },
                                   "conversation": {
@@ -15879,6 +15892,7 @@ export const REFERENCE = {
                                   "kind",
                                   "title",
                                   "status",
+                                  "group",
                                   "conversation",
                                   "starter",
                                   "holder",
@@ -15904,12 +15918,7 @@ export const REFERENCE = {
                       "stateCounts": {
                         "type": "object",
                         "properties": {
-                          "needs_input": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 9007199254740991
-                          },
-                          "in_review": {
+                          "needs_you": {
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 9007199254740991
@@ -15924,12 +15933,17 @@ export const REFERENCE = {
                             "minimum": 0,
                             "maximum": 9007199254740991
                           },
-                          "requested": {
+                          "waits_for_others": {
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 9007199254740991
                           },
-                          "done": {
+                          "not_started": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "finished": {
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 9007199254740991
@@ -15961,12 +15975,12 @@ export const REFERENCE = {
                           }
                         },
                         "required": [
-                          "needs_input",
-                          "in_review",
+                          "needs_you",
                           "in_progress",
                           "silent",
-                          "requested",
-                          "done",
+                          "waits_for_others",
+                          "not_started",
+                          "finished",
                           "closed",
                           "declined",
                           "failed",
@@ -16243,6 +16257,18 @@ export const REFERENCE = {
                               "open",
                               "needs_clarification",
                               "returned"
+                            ]
+                          },
+                          "group": {
+                            "type": "string",
+                            "enum": [
+                              "needs_you",
+                              "in_progress",
+                              "silent",
+                              "waits_for_others",
+                              "not_started",
+                              "finished",
+                              "closed"
                             ]
                           },
                           "conversation": {
@@ -16522,6 +16548,7 @@ export const REFERENCE = {
                           "kind",
                           "title",
                           "status",
+                          "group",
                           "conversation",
                           "starter",
                           "holder",

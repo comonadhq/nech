@@ -49,7 +49,7 @@ import {
 export const DEFAULT_WORK_ROWS = 50;
 export const MAX_WORK_ROWS = 1_000;
 const WORK_KINDS = ["request", "handoff"] as const;
-const WORK_SHOWS = ["waiting", "open", "fits"] as const;
+const WORK_SHOWS = ["waiting", "open", "fits", "hands"] as const;
 
 export interface WorkItemRef {
   readonly kind: (typeof WORK_KINDS)[number];
@@ -106,7 +106,7 @@ export function openWorkItem(
   const { item, origin, isWorkspaceWritable, viewer } = detail;
   return {
     observedAt,
-    item: toWorkItem(item, observedAt),
+    item: toWorkItem(item, { participantId, observedAt }),
     requiresReview: item.kind === "request" && item.requiresReview,
     origin,
     isWorkspaceWritable,
@@ -140,12 +140,12 @@ export const ReadWorkInputSchema = Schema.Struct({
   state: Schema.optionalKey(Schema.Literals(WORK_STATES)),
   show: Schema.optionalKey(Schema.Literals(WORK_SHOWS)),
   who: Schema.optionalKey(UuidStringSchema),
-  needsInputRows: RowsSchema,
-  inReviewRows: RowsSchema,
+  needsYouRows: RowsSchema,
   inProgressRows: RowsSchema,
   silentRows: RowsSchema,
-  requestedRows: RowsSchema,
-  doneRows: RowsSchema,
+  waitsForOthersRows: RowsSchema,
+  notStartedRows: RowsSchema,
+  finishedRows: RowsSchema,
   closedRows: RowsSchema,
 });
 
@@ -156,6 +156,7 @@ export const WorkItemSchema = Schema.Struct({
   status: Schema.Literals([
     ...new Set([...REQUEST_STATUS_VALUES, ...HANDOFF_STATUS_VALUES]),
   ]),
+  group: Schema.Literals(WORK_GROUPS),
   conversation: ReportConversationSchema,
   starter: WaitingPartySchema,
   holder: Schema.NullOr(WaitingPartySchema),
@@ -194,12 +195,12 @@ export const ReadWorkResponseSchema = Schema.Struct({
     }),
   ),
   stateCounts: Schema.Struct({
-    needs_input: CountSchema,
-    in_review: CountSchema,
+    needs_you: CountSchema,
     in_progress: CountSchema,
     silent: CountSchema,
-    requested: CountSchema,
-    done: CountSchema,
+    waits_for_others: CountSchema,
+    not_started: CountSchema,
+    finished: CountSchema,
     closed: CountSchema,
     declined: CountSchema,
     failed: CountSchema,
@@ -280,11 +281,12 @@ function parseShow(
   show: ReadWorkInput["show"],
   who: ParticipantId | undefined,
 ): Effect.Effect<WorkShow | undefined, InvalidInput> {
-  if (show === "waiting" || show === "fits")
+  if (show === "waiting" || show === "fits" || show === "hands")
     return who === undefined
       ? invalid(`show=${show} needs who`)
       : Effect.succeed({ by: show, participantId: who });
-  if (who !== undefined) return invalid("who needs show=waiting or show=fits");
+  if (who !== undefined)
+    return invalid("who needs show=waiting, show=fits or show=hands");
   return Effect.succeed(show === undefined ? undefined : { by: show });
 }
 
@@ -306,12 +308,12 @@ export function parseReadWorkQuery(
       state: input.state,
       show: yield* parseShow(input.show, yield* parsePerson(input.who)),
       windows: {
-        needs_input: input.needsInputRows ?? DEFAULT_WORK_ROWS,
-        in_review: input.inReviewRows ?? DEFAULT_WORK_ROWS,
+        needs_you: input.needsYouRows ?? DEFAULT_WORK_ROWS,
         in_progress: input.inProgressRows ?? DEFAULT_WORK_ROWS,
         silent: input.silentRows ?? DEFAULT_WORK_ROWS,
-        requested: input.requestedRows ?? DEFAULT_WORK_ROWS,
-        done: input.doneRows ?? 0,
+        waits_for_others: input.waitsForOthersRows ?? DEFAULT_WORK_ROWS,
+        not_started: input.notStartedRows ?? DEFAULT_WORK_ROWS,
+        finished: input.finishedRows ?? 0,
         closed: input.closedRows ?? 0,
       },
     };
@@ -335,6 +337,7 @@ function toWorkItemWireRecord(
     kind: item.kind,
     title: item.title,
     status: item.status,
+    group: item.group,
     conversation: item.conversation,
     starter: item.starter,
     holder: item.holder,
