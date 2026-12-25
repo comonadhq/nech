@@ -7,7 +7,14 @@ import {
   createTestHumanJwtVerifier,
   signHumanTestJwt,
 } from "../../../packages/db/tests/test-env";
+import type { NextStep } from "../src/lost-answer";
 import { createApiApp } from "../src/main";
+import {
+  createAppRouter,
+  isMcpProjectedMeta,
+  listProjectedDoors,
+  nextStepAfterLostAnswer,
+} from "../src/router";
 import {
   field,
   record,
@@ -311,3 +318,19 @@ test("[control:refused-write] a call that PostgreSQL refuses gives no advice to 
       message: "storage temporarily unavailable",
     });
   }));
+
+test.each<[string, NextStep]>([
+  ["messages_send", "repeat"],
+  ["channels_create", "look"],
+  ["approvals_consume", "look"],
+  ["set_contact_domain", "look"],
+  ["create_share_link", "replace"],
+])(
+  "[control:lost-next-step] after a lost answer of %s, the advice is to %s",
+  (name, step) => {
+    const door = listProjectedDoors(createAppRouter()).find(
+      ({ meta }) => isMcpProjectedMeta(meta) && meta.mcp.name === name,
+    );
+    expect(nextStepAfterLostAnswer(door?.meta)).toBe(step);
+  },
+);

@@ -218,7 +218,7 @@ interface McpReadDoorMeta {
   readonly rest: ProcedureRestMeta & { readonly method: "GET" };
   readonly mcp: McpToolText & {
     readonly writes?: undefined;
-    readonly refusesRepeat?: undefined;
+    readonly afterLostAnswer?: undefined;
   };
 }
 
@@ -228,7 +228,7 @@ interface McpWriteDoorMeta {
   };
   readonly mcp: McpToolText & {
     readonly writes: McpWriteEffect;
-    readonly refusesRepeat?: true;
+    readonly afterLostAnswer?: NextStep;
   };
 }
 
@@ -432,9 +432,12 @@ function takesIdempotencyKey(schema: unknown): boolean {
   );
 }
 
-function nextStepAfterLostAnswer(meta: ProcedureMeta | undefined): NextStep {
+export function nextStepAfterLostAnswer(
+  meta: ProcedureMeta | undefined,
+): NextStep {
   if (meta === undefined) return "look";
-  if ("mcp" in meta && meta.mcp.refusesRepeat === true) return "look";
+  if ("mcp" in meta && meta.mcp.afterLostAnswer !== undefined)
+    return meta.mcp.afterLostAnswer;
   if (takesIdempotencyKey(meta.contract.inputJsonSchema)) return "repeat";
   return "secretResponse" in meta && meta.secretResponse === true
     ? "replace"
@@ -565,6 +568,7 @@ export function createAppRouter() {
             name: "set_contact_domain",
             title: "Change your domain",
             writes: "changes",
+            afterLostAnswer: "look",
             description: "Change your domain and issue a new challenge",
           },
           secretResponse: true,
@@ -2097,7 +2101,7 @@ export function createAppRouter() {
             name: "approvals_consume",
             title: "Use an approval",
             writes: "changes",
-            refusesRepeat: true,
+            afterLostAnswer: "look",
             description:
               "Consume an approved action once with the original parameters and artefact",
           },

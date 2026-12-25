@@ -30,7 +30,8 @@
         "lost-commit-answer",
         "lost-commit-secret",
         "b12-preflight-orphan",
-        "b12-scan-pipeline"
+        "b12-scan-pipeline",
+        "lost-next-step"
       ]
     },
     {
