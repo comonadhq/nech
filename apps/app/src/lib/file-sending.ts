@@ -1,5 +1,6 @@
 import type { ChatScope } from "./chat-memory";
 import type { ChosenFile } from "./chosen-files";
+import { STOPPED_REASON } from "./outbox";
 import { refusedFileSentence, stateOfScan, type FileScan } from "./file-words";
 
 export interface StoredFile {
@@ -16,6 +17,7 @@ export type FileProgress =
       readonly kind: "failed";
       readonly reason: string;
       readonly stored: StoredFile | null;
+      readonly mayBeStored: boolean;
     };
 
 export type UploadOutcome =
@@ -76,7 +78,6 @@ const CHECK_WAITS_MS: readonly number[] = [
   ...Array.from({ length: 34 }, () => 5_000),
 ];
 
-export const STOPPED_REASON = "You stopped it.";
 const LOST_CONNECTION_REASON =
   "Nech did not get the files. Check your connection and try again.";
 const STILL_CHECKED_REASON =
@@ -196,6 +197,7 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
             kind: "failed",
             reason: outcome.reason,
             stored: null,
+            mayBeStored: false,
           });
           break;
         case "busy":
@@ -204,6 +206,7 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
             kind: "failed",
             reason: NO_ANSWER_REASON,
             stored: null,
+            mayBeStored: outcome.kind === "no-answer",
           });
           return { kind: "failed", reason: LOST_CONNECTION_REASON };
         case "signed-out":
@@ -233,7 +236,12 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
         set(id, { kind: "ready", stored });
       } else {
         refusedCounts.set(id, (refusedCounts.get(id) ?? 0) + 1);
-        set(id, { kind: "failed", reason: refusedFileSentence(state), stored });
+        set(id, {
+          kind: "failed",
+          reason: refusedFileSentence(state),
+          stored,
+          mayBeStored: true,
+        });
       }
     }
   }
@@ -287,6 +295,8 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
         if (running.has(id)) unwanted.add(id);
         else if ("stored" in item && item.stored !== null)
           takeBackOne(scope, name, item.stored);
+        else if (item.kind === "failed" && item.mayBeStored)
+          effects.tellNotTakenBack(scope, name);
       }
     },
     clear: () => {

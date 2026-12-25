@@ -41,9 +41,9 @@ export function ChatMemoryProvider({
     const files = createFileSending({
       ...browserFileEffects,
       tellNotTakenBack: ({ label }, name) => {
-        toast.error(`${name} is still in ${label}`, {
+        toast.error(`${name} can still be in ${label}`, {
           description:
-            "Nech could not take it back. Open the Library and revoke it there.",
+            "Nech could not take it back. Look in the Library, and revoke it there.",
           duration: Infinity,
         });
       },

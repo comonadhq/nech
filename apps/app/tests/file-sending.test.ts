@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   createChatMemory,
+  EMPTY_DRAFT,
   threadScopeOf,
   type ChatScope,
   type SendOutcome,
@@ -8,13 +9,13 @@ import {
 import type { ChosenFile } from "../src/lib/chosen-files";
 import {
   createFileSending,
-  STOPPED_REASON,
   type FileSendingEffects,
   type StoredFile,
   type UploadOutcome,
 } from "../src/lib/file-sending";
 import { sendWithFiles } from "../src/lib/file-upload";
 import type { FileScan } from "../src/lib/file-words";
+import { isBehindFiles, STOPPED_REASON } from "../src/lib/outbox";
 import {
   createPendingSubmission,
   type PendingSubmission,
@@ -152,7 +153,38 @@ function createHarness({
   };
 }
 
+describe("A reply of a Thread", () => {
+  test("[control:reply-draft-scope] a reply belongs to its own Thread, and the chat and the other Threads do not have it", () => {
+    const { memory } = createHarness();
+    const invoice = threadScopeOf(office, "invoice");
+    memory.setDraft(invoice, { text: "I have it", isAlsoForChannel: true });
+    memory.setDraft(office, { text: "Good morning" });
+    expect(memory.getDraft(invoice)).toMatchObject({
+      text: "I have it",
+      isAlsoForChannel: true,
+    });
+    expect(memory.getDraft(office).text).toBe("Good morning");
+    expect(memory.getDraft(threadScopeOf(office, "trip"))).toBe(EMPTY_DRAFT);
+    expect(invoice.href).toBe("/w/northwind/channels/office?thread=invoice");
+    expect(memory.getDraft({ ...invoice, participantId: "bob" })).toBe(
+      EMPTY_DRAFT,
+    );
+    memory.clear();
+    expect(memory.getDraft(invoice)).toBe(EMPTY_DRAFT);
+  });
+});
+
 describe("A message with files", () => {
+  test("[control:chat-files-draft] a new text keeps the chosen files, and a new file keeps the text", () => {
+    const { memory } = createHarness();
+    memory.setDraft(office, { files: [fileOf("a")] });
+    memory.setDraft(office, { text: "The window" });
+    memory.setDraft(office, { files: [fileOf("a"), fileOf("b")] });
+    const { text, files } = memory.getDraft(office);
+    expect(text).toBe("The window");
+    expect(files.map(({ id }) => id)).toEqual(["a", "b"]);
+  });
+
   test("[control:chat-files-order] the files go up one after the other, and the message leaves after the last check", async () => {
     const run = createHarness({
       scanOf: (_id, read) => (read < 3 ? CHECKING : CLEAN),
@@ -286,7 +318,7 @@ describe("A message with files", () => {
       "uploading",
       "waiting",
     ]);
-    run.memory.stop("key");
+    run.memory.stop(office, "key");
     await settle();
     expect(run.status()).toEqual({ kind: "failed", reason: STOPPED_REASON });
     run.memory.remove(office, "key");
@@ -302,6 +334,43 @@ describe("A message with files", () => {
     expect(run.messages).toEqual([]);
   });
 
+  test("[control:chat-files-stop-waiting] Stop also ends a message that waits behind the files of another one", async () => {
+    const gate = Promise.withResolvers<void>();
+    const run = createHarness({
+      upload: async (_scope, file) => {
+        await gate.promise;
+        return stored(file.id);
+      },
+    });
+    run.write("a");
+    run.memory.write(
+      office,
+      createPendingSubmission({
+        idempotencyKey: "next",
+        conversationId: "office",
+        channelSlug: "office",
+        channelName: "Office",
+        text: "And one more thing",
+      }),
+      "7",
+    );
+    const outbox = run.memory.getOutbox(office);
+    expect(outbox.map((entry) => isBehindFiles(outbox, entry))).toEqual([
+      false,
+      true,
+    ]);
+    run.memory.stop(office, "next");
+    gate.resolve();
+    await settle();
+    expect(run.messages.map(({ text }) => text)).toEqual([
+      "The window of today",
+    ]);
+    expect(run.memory.getOutbox(office)[1]?.status).toEqual({
+      kind: "failed",
+      reason: STOPPED_REASON,
+    });
+  });
+
   test("[control:chat-files-stop-retry] Retry after Stop waits for the upload that still runs", async () => {
     const gate = Promise.withResolvers<void>();
     const run = createHarness({
@@ -312,7 +381,7 @@ describe("A message with files", () => {
     });
     run.write("a");
     await settle();
-    run.memory.stop("key");
+    run.memory.stop(office, "key");
     await settle();
     run.memory.retry(office, "key");
     gate.resolve();
@@ -427,6 +496,22 @@ describe("A message with files", () => {
     ]);
     expect(memory.getOutbox(money)).toEqual([]);
     expect(memory.getDraft(money).text).toBe("Something else");
+  });
+
+  test("[control:chat-files-unknown] Delete names a file whose upload got no answer, because Nech can have it", async () => {
+    const run = createHarness({ upload: async () => ({ kind: "no-answer" }) });
+    run.write("a", "b");
+    await settle();
+    run.memory.remove(office, "key");
+    expect(run.calls).toEqual(["upload a:0", "still there a.jpg"]);
+
+    const refused = createHarness({
+      upload: async () => ({ kind: "refused", reason: "Too large" }),
+    });
+    refused.write("a");
+    await settle();
+    refused.memory.remove(office, "key");
+    expect(refused.calls).toEqual(["upload a:0"]);
   });
 
   test("[control:chat-files-signed-out] the end of the session stops the upload and forgets the files", async () => {

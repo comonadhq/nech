@@ -49,6 +49,7 @@ export type OutboxEvent =
 
 export const EMPTY_OUTBOX: Outbox = [];
 
+export const STOPPED_REASON = "You stopped it.";
 export const STOPPED_BEHIND_REASON =
   "It waits, because the Message before it was not sent.";
 
@@ -160,6 +161,16 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
       return unhandled;
     }
   }
+}
+
+export function isBehindFiles(outbox: Outbox, entry: OutboxEntry): boolean {
+  return (
+    entry.status.kind === "waiting" &&
+    outbox.some(
+      ({ status, submission }) =>
+        status.kind === "sending" && (submission.files?.length ?? 0) > 0,
+    )
+  );
 }
 
 export function countRetried(outbox: Outbox, key: string): number {

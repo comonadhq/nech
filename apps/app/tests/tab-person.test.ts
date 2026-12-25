@@ -231,7 +231,9 @@ describe("the person of a tab", () => {
     const first = openPage();
     expect(first.enter(ALICE)).toBe("stays");
     expect(first.enter(ALICE)).toBe("stays");
+    expect(first.isLeaving()).toBe(false);
     first.leave();
+    expect(first.isLeaving()).toBe(true);
     expect(countLoads()).toBe(1);
 
     const refusedAgain = openPage();

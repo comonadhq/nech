@@ -51,3 +51,49 @@ test("[control:reply-stays] a reply that nobody sent stays when the window gets 
   ).toBeVisible();
   await expect(replyOf(page)).toHaveValue("");
 });
+
+test("[control:reply-unsent-asks] a reply that failed keeps its text and its files, and the browser asks before the page closes", async ({
+  board,
+  page,
+}) => {
+  await board.alice.message("Who has the invoice?");
+  await board.bob.login(page);
+  await page.route("**/api/workspaces/*/artefacts", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.continue(),
+  );
+  await openThread(page, "Who has the invoice?");
+  const chooser = page.waitForEvent("filechooser");
+  await drawerOf(page).getByRole("button", { name: "Attach files" }).click();
+  await page.getByRole("menuitem", { name: "From this device" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "invoice.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Chair,120"),
+  });
+  await replyOf(page).fill("Here it is");
+  await drawerOf(page).getByRole("button", { name: "Send reply" }).click();
+  const unsent = drawerOf(page).getByTestId("unsent-message");
+  await expect(unsent).toHaveAttribute("data-status", "failed");
+  await expect(unsent).toContainText("Here it is");
+  await expect(unsent).toContainText("invoice.csv");
+
+  const question = page.waitForEvent("dialog");
+  const loading = page.reload({ waitUntil: "commit" }).catch(() => undefined);
+  const dialog = await question;
+  expect(dialog.type()).toBe("beforeunload");
+  await dialog.dismiss();
+  await loading;
+  await expect(unsent).toContainText("Here it is");
+
+  await page.unroute("**/api/workspaces/*/artefacts");
+  await unsent.getByRole("button", { name: "Retry" }).click();
+  const reply = drawerOf(page)
+    .getByTestId("message-item")
+    .filter({ hasText: "Here it is" });
+  await expect(reply.getByTestId("artefact-card")).toHaveCount(1, {
+    timeout: 30_000,
+  });
+  await expect(unsent).toHaveCount(0);
+});

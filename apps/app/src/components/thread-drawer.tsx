@@ -46,7 +46,7 @@ import { MessageCard } from "./message-feed";
 import { fetchThreadPage } from "./thread-page";
 import { threadScopeOf, type ChatScope } from "../lib/chat-memory";
 import type { AttachableArtefactOption } from "../lib/m4-client-model";
-import { countRetried } from "../lib/outbox";
+import { countRetried, isBehindFiles } from "../lib/outbox";
 import type { Readers } from "../lib/readers";
 import { useChatMemory, useDraft, useOutbox } from "./chat-memory-provider";
 import { UnsentMessage } from "./feed/unsent-message";
@@ -1019,6 +1019,7 @@ export function ThreadDrawer({
                                 key={key}
                                 entry={row.entry}
                                 retriedCount={countRetried(outbox, key)}
+                                isBehindFiles={isBehindFiles(outbox, row.entry)}
                                 onRetry={() => {
                                   memory.retry(threadScope, key);
                                   focusReply();
@@ -1027,7 +1028,7 @@ export function ThreadDrawer({
                                   memory.remove(threadScope, key);
                                   focusReply();
                                 }}
-                                onStop={() => memory.stop(key)}
+                                onStop={() => memory.stop(threadScope, key)}
                                 onSendWithout={(files) => {
                                   memory.sendWithout(threadScope, key, files);
                                   focusReply();

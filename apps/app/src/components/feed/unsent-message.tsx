@@ -5,11 +5,12 @@ import { RotateCcw, Trash2 } from "lucide-react";
 import type * as React from "react";
 import type { ChosenFile } from "../../lib/chosen-files";
 import type { OutboxEntry } from "../../lib/outbox";
-import { SendWithoutFiles, StopFiles, UnsentFiles } from "./unsent-files";
+import { SendWithoutFiles, StopSend, UnsentFiles } from "./unsent-files";
 
 export function UnsentMessage({
   entry,
   retriedCount,
+  isBehindFiles,
   onRetry,
   onDelete,
   onStop,
@@ -17,6 +18,7 @@ export function UnsentMessage({
 }: {
   readonly entry: OutboxEntry;
   readonly retriedCount: number;
+  readonly isBehindFiles: boolean;
   readonly onRetry: () => void;
   readonly onDelete: () => void;
   readonly onStop: () => void;
@@ -59,7 +61,11 @@ export function UnsentMessage({
           </Alert>
         ) : (
           <p aria-live="polite" className="mt-1 text-xs text-ink-muted">
-            {status.kind === "sent" ? "Sent" : "Sending..."}
+            {status.kind === "sent"
+              ? "Sent"
+              : isBehindFiles
+                ? "Waits for the message before it"
+                : "Sending..."}
           </p>
         )}
         {isFailed ? (
@@ -83,9 +89,9 @@ export function UnsentMessage({
               <SendWithoutFiles files={files} onSendWithout={onSendWithout} />
             ) : null}
           </div>
-        ) : status.kind !== "sent" && files.length > 0 ? (
-          <div className="mt-2">
-            <StopFiles files={files} onStop={onStop} />
+        ) : isBehindFiles || (status.kind === "sending" && files.length > 0) ? (
+          <div className="mt-2 empty:hidden">
+            <StopSend files={files} isWaiting={isBehindFiles} onStop={onStop} />
           </div>
         ) : null}
       </div>

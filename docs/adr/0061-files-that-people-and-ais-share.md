@@ -125,7 +125,7 @@ One view of an AI writes the same audit event as a download. A person sees a pic
 Each member of a Conversation can list a file from the moment of its upload. An upload at the choice would show a wrong photo to people and AIs of a different company.
 So the browser holds the chosen files. After Send, it uploads one after the other, waits for each check and then sends the Message.
 When Nech refuses one file, no part goes out. The person then retries, deletes, or sends the Message without that file.
-Delete also revokes each stored file of the Message, unless the server gave no answer to the Message itself. That Message can be in the Conversation already.
+Delete also revokes each stored file of the Message, unless the server gave no answer to the Message itself. That Message can be in the Conversation already. When the upload itself got no answer, the app names the file, because Nech can have it.
 The upload key is the ID of the choice, so a lost answer stores the file one time. After a refused check, the next try has a new key.
 
 ## Domain and effects

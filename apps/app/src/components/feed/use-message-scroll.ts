@@ -1,12 +1,12 @@
 "use client";
 
 import * as React from "react";
+import { contextAbove, wasMovedByPerson } from "../../lib/first-place";
 import { resolveSeenSample } from "../../lib/read-position";
 
 const VIEWPORT_SELECTOR = '[data-slot="scroll-area-viewport"]';
 const MESSAGE_SELECTOR = "[data-message-id]";
 const END_TOLERANCE_PX = 24;
-const TOP_CONTEXT_PX = 96;
 const FOLLOW_MARGIN_PX = 8;
 const SEEN_SAMPLE_MS = 250;
 
@@ -29,6 +29,7 @@ export interface MessageScroll {
   readonly showMessage: (messageId: string) => boolean;
   readonly showEnd: () => void;
   readonly focusView: () => void;
+  readonly keepPlaceOfPerson: () => boolean;
 }
 
 function viewportOf(content: HTMLElement | null): HTMLElement | null {
@@ -274,9 +275,7 @@ export function useMessageScroll({
         (item) => item.dataset.messageId === messageId,
       );
       if (message === undefined) return false;
-      viewport.scrollTop =
-        offsetIn(viewport, message) -
-        Math.min(TOP_CONTEXT_PX, viewport.clientHeight / 4);
+      viewport.scrollTop = offsetIn(viewport, message) - contextAbove(viewport);
       remember();
       return true;
     },
@@ -294,5 +293,12 @@ export function useMessageScroll({
     viewportOf(elementRef.current)?.focus({ preventScroll: true });
   }, []);
 
-  return { contentRef, showMessage, showEnd, focusView };
+  const keepPlaceOfPerson = React.useCallback((): boolean => {
+    const viewport = viewportOf(elementRef.current);
+    if (viewport === null || !wasMovedByPerson(viewport)) return false;
+    remember();
+    return true;
+  }, [remember]);
+
+  return { contentRef, showMessage, showEnd, focusView, keepPlaceOfPerson };
 }

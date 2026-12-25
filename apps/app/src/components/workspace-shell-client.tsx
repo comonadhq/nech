@@ -26,6 +26,8 @@ import { parseAsString, useQueryStates } from "nuqs";
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
 import { isEmptyDraft } from "../lib/chat-memory";
+import { firstPlaceOf } from "../lib/first-place";
+import { isInFeed } from "../lib/read-position";
 import type { Readers } from "../lib/readers";
 import { fetchWorkspaceApi } from "../lib/workspace-fetch";
 import {
@@ -56,6 +58,7 @@ import { COMPOSER_INPUT_ID } from "./message-composer";
 import { MessageFeed } from "./message-feed";
 import { MessageRevisionsDialog } from "./message-revisions-dialog";
 import { useChatMemory, useOutbox } from "./chat-memory-provider";
+import { FirstPlaceScript } from "./feed/first-place-script";
 import { UnreadNoticeBar } from "./feed/unread-notice-bar";
 import { useReading } from "./feed/use-reading";
 import { ChatFileDrop } from "./shell/chat-file-drop";
@@ -535,7 +538,7 @@ export function WorkspaceShellClient({
           outbox={outbox}
           onRetryUnsent={(key) => memory.retry(scope, key)}
           onDeleteUnsent={(key) => memory.remove(scope, key)}
-          onStopUnsent={memory.stop}
+          onStopUnsent={(key) => memory.stop(scope, key)}
           onSendWithout={(key, files) => memory.sendWithout(scope, key, files)}
           onOpenThread={openThread}
           onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
@@ -558,6 +561,13 @@ export function WorkspaceShellClient({
         readers={readers}
         fileController={fileController}
         attachableArtefacts={attachableArtefacts}
+      />
+      <FirstPlaceScript
+        place={firstPlaceOf({
+          messages: view.messages,
+          target: reading.unseen.find(isInFeed) ?? null,
+          hasOlder: view.nextBeforeSequence !== null,
+        })}
       />
     </ChatFileDrop>
   );

@@ -28,17 +28,6 @@ export function AddFilesButton({
   readonly disabled: boolean;
   readonly onShowStoredFiles: () => void;
 }): React.JSX.Element {
-  if (!hasStoredFiles) {
-    return (
-      <FileInputTrigger
-        look="icon"
-        controller={controller}
-        aria-label="Attach files"
-      >
-        <Plus className="size-4.5" aria-hidden="true" />
-      </FileInputTrigger>
-    );
-  }
   return (
     <Menu>
       <MenuTrigger
@@ -52,7 +41,9 @@ export function AddFilesButton({
       />
       <MenuContent side="top" align="start">
         <MenuItem onSelect={() => controller.open()}>From this device</MenuItem>
-        <MenuItem onSelect={onShowStoredFiles}>From this chat</MenuItem>
+        <MenuItem disabled={!hasStoredFiles} onSelect={onShowStoredFiles}>
+          From this chat
+        </MenuItem>
       </MenuContent>
     </Menu>
   );

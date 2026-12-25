@@ -28,15 +28,17 @@ export function UnsentFiles({
   );
 }
 
-export function StopFiles({
+export function StopSend({
   files,
+  isWaiting,
   onStop,
 }: {
   readonly files: readonly ChosenFile[];
+  readonly isWaiting: boolean;
   readonly onStop: () => void;
 }): React.JSX.Element | null {
   const progress = useFilesProgress(files);
-  if (progress.every(({ kind }) => kind === "ready")) return null;
+  if (!isWaiting && progress.every(({ kind }) => kind === "ready")) return null;
   return (
     <Button type="button" size="sm" variant="secondary" onClick={onStop}>
       Stop

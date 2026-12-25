@@ -77,6 +77,7 @@ test("[control:chat-files-e2e-send] dropped, pasted and chosen files go out with
   await give(page, "paste", [{ name: "image.png", type: "image/png" }]);
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Attach files" }).click();
+  await page.getByRole("menuitem", { name: "From this device" }).click();
   await (
     await chooser
   ).setFiles({
@@ -247,6 +248,7 @@ test("[control:chat-files-e2e-receiver] a message and a reply with files arrive 
   const drawer = page.getByTestId("thread-drawer");
   const chooser = page.waitForEvent("filechooser");
   await drawer.getByRole("button", { name: "Attach files" }).click();
+  await page.getByRole("menuitem", { name: "From this device" }).click();
   await (
     await chooser
   ).setFiles({
@@ -324,4 +326,56 @@ test("[control:chat-files-e2e-many] with ten files on a small phone, the list sc
   await expect(tilesOf(page).last()).toBeInViewport();
   await assertZeroAxeViolations(page, "ten files on a small phone");
   await context.close();
+});
+
+test("[control:chat-files-e2e-private] a private file and its text for one person reach nobody in a channel with a guest that is open then", async ({
+  board,
+  page,
+}) => {
+  const { sql, id, general, alice, bob } = board;
+  const [guest, direct] = [randomUUID(), randomUUID()];
+  await sql`insert into public.participants(id, workspace_id, kind, role, display_name, handle)
+    values (${guest}, ${id}, 'external_contact', 'contact', 'Printer Guest', 'printer-guest')`;
+  await sql`insert into public.conversation_members(workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence)
+    values (${id}, ${general}, ${guest}, 'guest', 'authorised', 0)`;
+  await sql`insert into public.conversations(id, workspace_id, kind, dm_pair_key)
+    values (${direct}, ${id}, 'dm', ${[alice.id, bob.id].toSorted().join(":")})`;
+  await sql`insert into public.conversation_members(workspace_id, conversation_id, participant_id, role)
+    values (${id}, ${direct}, ${alice.id}, 'member'), (${id}, ${direct}, ${bob.id}, 'member')`;
+  await bob.login(page, `dm/${direct}`);
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/api/workspaces/*/artefacts", async (route) => {
+    if (route.request().method() === "POST") await gate.promise;
+    await route.continue();
+  });
+  await give(page, "drop", [
+    { name: "salary.csv", type: "text/csv", text: "Bob,1" },
+  ]);
+  await expect(page.getByTestId("composer-area")).toContainText(
+    "1 person gets 1 file",
+  );
+  await page
+    .getByRole("textbox", { name: /^Message / })
+    .fill("Only for you, Alice");
+  await sendOf(page).click();
+  await expect(unsentOf(page)).toBeVisible();
+
+  await page.getByRole("link", { name: "general" }).click();
+  await expect(composerOf(page)).toBeVisible();
+  await give(page, "drag", [{ name: "a.csv", type: "text/csv", text: "a" }]);
+  await expect(
+    page.getByText("1 person, 1 AI and 1 guest see them after you press Send"),
+  ).toBeVisible();
+  gate.resolve();
+  const sent = () =>
+    sql<{ conversation: string; files: number }[]>`
+      select conversation_id as conversation, jsonb_array_length(blocks) - 1 as files
+      from public.messages where workspace_id = ${id} and sender_participant_id = ${bob.id}`;
+  await expect
+    .poll(async () => [...(await sent())], { timeout: 30_000 })
+    .toEqual([{ conversation: direct, files: 1 }]);
+  const stored = await sql<{ conversation: string }[]>`
+    select conversation_id as conversation from public.artefacts where workspace_id = ${id}`;
+  expect([...stored]).toEqual([{ conversation: direct }]);
+  await expect(page.getByText("Only for you, Alice")).toHaveCount(0);
 });

@@ -11,10 +11,12 @@ import {
 } from "../lib/message-feed-model";
 import {
   countRetried,
+  isBehindFiles,
   EMPTY_OUTBOX,
   nextFailedKey,
   type Outbox,
 } from "../lib/outbox";
+import { firstPlaceOf } from "../lib/first-place";
 import { isInFeed, type UnreadMessage } from "../lib/read-position";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import { ArtefactAttachmentPicker } from "./feed/artefact-attachment-picker";
@@ -119,15 +121,16 @@ export function MessageFeed({
       });
     }
   }
-  const { contentRef, showMessage, showEnd, focusView } = useMessageScroll({
-    isReady: place.kind === "ready",
-    isUnseen: reading.isUnseen,
-    onSeen: reading.reportSeen,
-    onViewChange: (next) => {
-      isAtEndRef.current = next.isAtEnd;
-      reading.reportView(next);
-    },
-  });
+  const { contentRef, showMessage, showEnd, focusView, keepPlaceOfPerson } =
+    useMessageScroll({
+      isReady: place.kind === "ready",
+      isUnseen: reading.isUnseen,
+      onSeen: reading.reportSeen,
+      onViewChange: (next) => {
+        isAtEndRef.current = next.isAtEnd;
+        reading.reportView(next);
+      },
+    });
 
   const oldest = orderedMessages[0];
   const mustLoadOlder =
@@ -151,18 +154,26 @@ export function MessageFeed({
 
   React.useLayoutEffect(() => {
     if (place.kind !== "seeking" || mustLoadOlder) return;
-    const { target } = place;
-    if (target === null) {
-      showEnd();
-    } else {
-      const shown =
-        orderedMessages.find(
-          (message) => BigInt(message.sequence) >= BigInt(target.sequence),
-        ) ?? orderedMessages.at(-1);
-      if (shown !== undefined) showMessage(shown.id);
+    const first = firstPlaceOf({
+      messages: orderedMessages,
+      target: place.target,
+      hasOlder: false,
+    });
+    if (keepPlaceOfPerson()) {
+      setPlace({ kind: "ready" });
+      return;
     }
+    if (first.kind === "message") showMessage(first.messageId);
+    else showEnd();
     setPlace({ kind: "ready" });
-  }, [mustLoadOlder, orderedMessages, place, showEnd, showMessage]);
+  }, [
+    keepPlaceOfPerson,
+    mustLoadOlder,
+    orderedMessages,
+    place,
+    showEnd,
+    showMessage,
+  ]);
 
   const writtenCount = React.useRef(outbox.length);
   React.useLayoutEffect(() => {
@@ -286,6 +297,7 @@ export function MessageFeed({
                     key={key}
                     entry={row.entry}
                     retriedCount={countRetried(outbox, key)}
+                    isBehindFiles={isBehindFiles(outbox, row.entry)}
                     onRetry={() => {
                       onRetryUnsent?.(key);
                       keepFocus(null);

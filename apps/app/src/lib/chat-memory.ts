@@ -6,6 +6,7 @@ import {
   type Outbox,
   type OutboxEntry,
   type OutboxEvent,
+  STOPPED_REASON,
 } from "./outbox";
 import type { PendingSubmission } from "./pending-send";
 
@@ -65,7 +66,7 @@ export interface ChatMemory {
     afterSequence: string,
   ) => void;
   readonly retry: (scope: ChatScope, key: string) => void;
-  readonly stop: (key: string) => void;
+  readonly stop: (scope: ChatScope, key: string) => void;
   readonly sendWithout: (
     scope: ChatScope,
     key: string,
@@ -229,7 +230,17 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       apply(scope, { kind: "retry", key });
       void sendWaiting(scope);
     },
-    stop: (key) => sending.get(key)?.abort(),
+    stop: (scope, key) => {
+      const running = sending.get(key);
+      if (running !== undefined) running.abort();
+      else if (entryOf(scope, key)?.status.kind === "waiting")
+        apply(scope, {
+          kind: "fail",
+          key,
+          reason: STOPPED_REASON,
+          mayHaveArrived: false,
+        });
+    },
     sendWithout: (scope, key, files) => {
       apply(scope, {
         kind: "leave-out",
