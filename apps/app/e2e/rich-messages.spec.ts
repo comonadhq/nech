@@ -637,6 +637,11 @@ test.describe("Rich message presentation E2E", () => {
     expect(revMetricsBefore.scrollHeight).toBeGreaterThan(
       revMetricsBefore.clientHeight,
     );
+    await revScrollViewport.focus();
+    await page.keyboard.press("PageDown");
+    await expect
+      .poll(async () => revScrollViewport.evaluate((el) => el.scrollTop))
+      .toBeGreaterThan(0);
     const revBox = await revScrollRoot.boundingBox();
     expect(revBox).not.toBeNull();
     if (revBox !== null) {

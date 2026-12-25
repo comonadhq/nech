@@ -5,7 +5,7 @@ import { ScrollArea, ScrollRegion } from "../src";
 const partsOf = (html: string) =>
   [...html.matchAll(/data-slot="([^"]+)"/g)].map(([, slot]) => slot);
 
-test("[control:draw-once-parts] the server draws each part of a scroll area that the browser needs", () => {
+test("[control:draw-once-parts] the server draws all five parts of a scroll area", () => {
   const parts = [
     "scroll-area",
     "scroll-area-viewport",

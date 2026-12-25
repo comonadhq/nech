@@ -849,7 +849,7 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     );
   });
 
-  test("[control:ui-scroll-region] the server draws the same scroll parts as the browser, so nothing inside is drawn again", () => {
+  test("[control:ui-scroll-region] the server draws each scroll part", () => {
     const html = renderToStaticMarkup(
       <ScrollRegion
         label="Wide table"
