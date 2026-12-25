@@ -72,9 +72,6 @@ export function ApprovalTextView({
         <Fact label={`What happens, in ${nameWordsOf(requester)}`}>
           <PlainText text={text.consequences} isOpen={isOpen} />
         </Fact>
-        <Fact label="Action">
-          <Code text={card.action} />
-        </Fact>
         <Fact
           label={
             parameters.length === 0

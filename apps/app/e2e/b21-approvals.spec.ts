@@ -28,14 +28,12 @@ test.describe("[control:b21-e2e-approvals] Approvals", () => {
     const terms = page.getByTestId("approval-text");
     await expect(terms.locator("> div > dt")).toHaveText([
       "What happens, in the words of Alpha Bot",
-      "Action",
       "Parameters (1)",
       "Reason",
       "Used once",
     ]);
     await expect(terms.locator("> div > dd")).toHaveText([
       "Public release",
-      "publish",
       "edition7",
       "Review draft",
       "Alpha Bot cannot change this Approval or use it again.",
