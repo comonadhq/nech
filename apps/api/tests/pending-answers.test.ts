@@ -1,0 +1,274 @@
+import { expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { hashBearerToken } from "@nech/auth";
+import { A2A_ERRORS } from "@nech/protocols";
+import { signHumanTestJwt } from "../../../packages/db/tests/test-env";
+import {
+  field,
+  record,
+  withConnect,
+  type ConnectFixture,
+} from "./b17-connect-routes.test";
+import { rpc } from "./b18-mcp-sessions.test";
+
+const SCOPES = [
+  "messages:read",
+  "messages:send",
+  "knowledge:read",
+  "knowledge:write",
+];
+const SECRET = "She is away from 4 to 9 January.";
+
+async function addPerson(f: ConnectFixture, name: string) {
+  const id = randomUUID();
+  const user = randomUUID();
+  await f.admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values (${id}, ${f.ws}, 'human', 'member', ${user}, ${name})`;
+  await f.admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values (${f.ws}, ${f.channel}, ${id}, 'member')`;
+  return { id, token: signHumanTestJwt(user) };
+}
+
+async function addAi(f: ConnectFixture, name: string, owner: string) {
+  const id = randomUUID();
+  const connection = randomUUID();
+  const token = `nech_pat_${randomUUID().replaceAll("-", "")}`;
+  await f.admin`insert into public.participants (id, workspace_id, kind, role, display_name, owner_participant_id) values (${id}, ${f.ws}, 'agent', 'member', ${name}, ${owner})`;
+  await f.admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values (${connection}, ${f.ws}, ${id}, 'mcp', 'chatgpt')`;
+  await f.admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values (${f.ws}, ${f.channel}, ${id}, 'member')`;
+  await f.admin`insert into private.credentials (workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values (${f.ws}, ${id}, ${connection}, 'machine', ${hashBearerToken(token)}, ${SCOPES})`;
+  return { id, token };
+}
+
+async function useTool(
+  f: ConnectFixture,
+  token: string,
+  name: string,
+  args: Record<string, unknown>,
+) {
+  const response = await f.request(
+    "/mcp",
+    token,
+    "POST",
+    rpc("tools/call", { name, arguments: args }),
+  );
+  const result = record(record(await response.json()).result);
+  return {
+    isError: result.isError === true,
+    text: JSON.stringify(result.content),
+    data: result.isError === true ? {} : record(result.structuredContent),
+  };
+}
+
+const ask = async (
+  f: ConnectFixture,
+  token: string,
+  recipientParticipantId: string,
+) => {
+  const { data } = await useTool(f, token, "ask_agent", {
+    conversationId: f.channel,
+    recipientParticipantId,
+    question: "When is Ada away?",
+    purpose: "Plan the visit",
+    idempotencyKey: randomUUID(),
+  });
+  return field(record(data.request), "id");
+};
+
+const answerWith = (
+  f: ConnectFixture,
+  token: string,
+  knowledgeRequestId: string,
+) =>
+  useTool(f, token, "answer_knowledge_request", {
+    knowledgeRequestId,
+    outcome: "answered",
+    answer: SECRET,
+    idempotencyKey: randomUUID(),
+  });
+
+const PENDING = "/v1/knowledge/pending-answers";
+const PERMISSIONS = "/v1/knowledge/answer-permissions";
+
+async function listItems(f: ConnectFixture, path: string, token = f.human) {
+  const response = await f.request(path, token);
+  expect(response.status).toBe(200);
+  const { items } = record(await response.json());
+  if (!Array.isArray(items)) throw new Error("expected items");
+  return items.map((item) => record(item));
+}
+
+const decide = (
+  f: ConnectFixture,
+  item: Record<string, unknown>,
+  body: Record<string, unknown>,
+  token = f.human,
+) =>
+  f.request(`${PENDING}/decide`, token, "POST", {
+    pendingAnswerId: item.id,
+    seenKey: item.seenKey,
+    decision: "send",
+    idempotencyKey: randomUUID(),
+    ...body,
+  });
+
+test("[control:pending-answer-tools] an AI with only the tools of Nech cannot tell a guest anything before its person says yes", () =>
+  withConnect(async (f) => {
+    const claude = await addAi(f, "Claude", f.owner);
+    const visitor = await f.join();
+    const question = await ask(f, visitor.token, claude.id);
+
+    const answered = await answerWith(f, claude.token, question);
+    expect(answered.data).toMatchObject({
+      status: "open",
+      messageId: null,
+      responseId: null,
+      waitsForPerson: true,
+    });
+    expect(answered.data.nextStep).toContain("Do not send it again");
+    const again = await useTool(f, claude.token, "messages_send", {
+      conversationId: f.channel,
+      blocks: [{ type: "text", text: SECRET }],
+      mentionParticipantIds: [visitor.participant],
+      idempotencyKey: randomUUID(),
+    });
+    expect(again.isError).toBe(true);
+    expect(again.text).toContain("waits for your person");
+
+    const seen = await useTool(f, visitor.token, "get_knowledge_request", {
+      knowledgeRequestId: question,
+    });
+    expect(seen.data).toMatchObject({
+      request: { status: "open", waitsForPerson: true },
+      response: null,
+    });
+    const history = await useTool(f, visitor.token, "messages_list", {
+      conversationId: f.channel,
+    });
+    expect(history.isError).toBe(false);
+    expect(history.text).not.toContain(SECRET);
+
+    const [item] = await listItems(f, PENDING);
+    if (item === undefined) throw new Error("expected a waiting answer");
+    expect(item).toMatchObject({
+      knowledgeRequestId: question,
+      agent: { displayName: "Claude", ownerDisplayName: "Ada" },
+      asker: { side: "outside", kind: "external_contact" },
+      question: "When is Ada away?",
+      answer: SECRET,
+      readers: [{ participantId: visitor.participant, side: "outside" }],
+      mayPermitWorkspace: false,
+    });
+    const sent = await decide(f, item, {});
+    expect(sent.status).toBe(200);
+    expect(record(await sent.json()).status).toBe("sent");
+    const after = await useTool(f, visitor.token, "get_knowledge_request", {
+      knowledgeRequestId: question,
+    });
+    expect(after.data).toMatchObject({
+      request: { status: "responded" },
+      response: { answer: SECRET, personDecision: { decision: "sent" } },
+    });
+    expect(record(after.data.request).waitsForPerson).toBeUndefined();
+  }));
+
+test("[control:pending-answer-a2a] the A2A door tells an AI why a message cannot take the place of its answer", () =>
+  withConnect(async (f) => {
+    const claude = await addAi(f, "Claude", f.owner);
+    const bob = await addPerson(f, "Bob");
+    const direct = randomUUID();
+    await f.admin`insert into public.conversations (id, workspace_id, kind, dm_pair_key) values (${direct}, ${f.ws}, 'dm', ${[claude.id, bob.id].sort().join(":")})`;
+    await f.admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values (${f.ws}, ${direct}, ${claude.id}, 'member'), (${f.ws}, ${direct}, ${bob.id}, 'member')`;
+    const asked = await f.request("/v1/knowledge/requests", bob.token, "POST", {
+      conversationId: direct,
+      recipientParticipantId: claude.id,
+      question: "When is Ada away?",
+      purpose: "Plan the visit",
+      idempotencyKey: randomUUID(),
+    });
+    expect(asked.status).toBe(201);
+    const response = await f.request("/a2a", claude.token, "POST", {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "message/send",
+      params: {
+        message: {
+          kind: "message",
+          role: "user",
+          messageId: randomUUID(),
+          contextId: direct,
+          parts: [{ kind: "text", text: SECRET }],
+        },
+      },
+    });
+    expect(record(await response.json()).error).toEqual({
+      code: A2A_ERRORS.unsupported,
+      message: expect.stringContaining(
+        "Your person decides what goes to this asker.",
+      ),
+    });
+  }));
+
+test("[control:pending-answer-doors] the four doors serve only a signed-in person and name a wrong decision", () =>
+  withConnect(async (f) => {
+    const bob = await addPerson(f, "Bob");
+    const claude = await addAi(f, "Claude", f.owner);
+    const muse = await addAi(f, "Muse", bob.id);
+    const question = await ask(f, muse.token, claude.id);
+    await answerWith(f, claude.token, question);
+    const [item] = await listItems(f, PENDING);
+    if (item === undefined) throw new Error("expected a waiting answer");
+    const visitor = await f.join({ historyMode: "authorised" });
+
+    for (const token of [claude.token, muse.token, visitor.token]) {
+      expect((await f.request(PENDING, token)).status).toBe(403);
+      expect((await decide(f, item, {}, token)).status).toBe(403);
+      expect((await f.request(PERMISSIONS, token)).status).toBe(403);
+      expect(
+        (
+          await f.request(`${PERMISSIONS}/end`, token, "POST", {
+            permissionId: randomUUID(),
+          })
+        ).status,
+      ).toBe(403);
+    }
+    expect(await listItems(f, PENDING, bob.token)).toEqual([]);
+    expect((await decide(f, item, {}, bob.token)).status).toBe(404);
+    expect(
+      (await decide(f, item, { decision: "refuse", answer: "No" })).status,
+    ).toBe(400);
+    expect((await decide(f, item, {})).status).toBe(409);
+
+    const [fresh] = await listItems(f, PENDING);
+    if (fresh === undefined) throw new Error("expected a waiting answer");
+    expect((await decide(f, fresh, { always: "workspace" })).status).toBe(400);
+    expect((await decide(f, fresh, { always: "chat" })).status).toBe(200);
+    expect(await listItems(f, PENDING)).toEqual([]);
+
+    const permissions = await listItems(
+      f,
+      `${PERMISSIONS}?agentParticipantId=${claude.id}`,
+    );
+    expect(permissions.map(({ audience }) => audience).sort()).toEqual([
+      "guest",
+      "members",
+    ]);
+    const free = await answerWith(
+      f,
+      claude.token,
+      await ask(f, muse.token, claude.id),
+    );
+    expect(free.data).toMatchObject({ status: "responded" });
+    for (const { id } of permissions)
+      expect(
+        (
+          await f.request(`${PERMISSIONS}/end`, f.human, "POST", {
+            permissionId: id,
+          })
+        ).status,
+      ).toBe(200);
+    const held = await answerWith(
+      f,
+      claude.token,
+      await ask(f, muse.token, claude.id),
+    );
+    expect(held.data).toMatchObject({ status: "open", waitsForPerson: true });
+  }));

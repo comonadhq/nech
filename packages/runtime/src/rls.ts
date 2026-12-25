@@ -3056,9 +3056,10 @@ async function readAnswerPermissionsInTx(
   if (!found.ok) return found;
   const parties = await loadAnswerPartiesInTx(
     tx,
-    found.value.flatMap(({ guestParticipantId }) =>
-      guestParticipantId === null ? [] : [guestParticipantId],
-    ),
+    found.value.flatMap(({ guestParticipantId, chatParticipantIds }) => [
+      ...(guestParticipantId === null ? [] : [guestParticipantId]),
+      ...chatParticipantIds,
+    ]),
   );
   if (!parties.ok) return parties;
   return {
@@ -3073,6 +3074,9 @@ async function readAnswerPermissionsInTx(
           item.guestParticipantId === null
             ? null
             : partyOf(parties.value, item.guestParticipantId),
+        chatMembers: item.chatParticipantIds.map((id) =>
+          partyOf(parties.value, id),
+        ),
         grantedAt: item.grantedAt.toISOString(),
       })),
     },

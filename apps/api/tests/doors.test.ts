@@ -159,6 +159,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       (${partARevokedHumanId}::uuid, ${wsAId}::uuid, 'human', 'member', ${userRevokedId}::uuid, 'Revoked Human A'),
       (${partARevokedAgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Revoked Agent A'),
       (${partBHumanId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Bob')`;
+    await admin`update public.participants set owner_participant_id = ${partAHumanId}::uuid where id = ${partAAgentId}::uuid`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, 'mcp', 'chatgpt'),
       (${connAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, 'mcp', 'chatgpt'),
@@ -199,6 +200,8 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       (${wsAId}::uuid, ${convAId}::uuid, ${partAGuestId}::uuid, 'guest', 'authorised', 0),
       (${wsAId}::uuid, ${convAPrivateId}::uuid, ${partAHumanId}::uuid, 'owner', 'authorised', 0),
       (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner', 'authorised', 0)`;
+    await admin`insert into private.answer_permissions (workspace_id, agent_participant_id, audience, conversation_id, guest_participant_id, granted_by_participant_id) values
+      (${wsAId}::uuid, ${partAAgentId}::uuid, 'guest', ${convAId}::uuid, ${partAGuestId}::uuid, ${partAHumanId}::uuid)`;
 
     const jwtVerifier = createJoseJwtVerifier({
       mode: "jwks",

@@ -87,7 +87,7 @@ export interface DecidePendingAnswerRecord {
 export interface DecidedPendingAnswerRecord {
   readonly knowledgeRequestId: KnowledgeRequestId;
   readonly status: DecidedAnswerStatusRecord;
-  readonly messageId: MessageId;
+  readonly messageId: MessageId | null;
   readonly outboxId: OutboxId | null;
   readonly decidedAt: Date;
   readonly replayed: boolean;
@@ -99,6 +99,7 @@ export interface AnswerPermissionRecord {
   readonly audience: "members" | "guest";
   readonly chat: AnswerChatRecord | null;
   readonly guestParticipantId: ParticipantId | null;
+  readonly chatParticipantIds: readonly ParticipantId[];
   readonly grantedByParticipantId: ParticipantId;
   readonly grantedAt: Date;
 }
@@ -419,14 +420,14 @@ export async function decidePendingAnswerInTx(
     row.knowledge_request_id,
     parseKnowledgeRequestId,
   );
-  const messageId = readId(row.message_id, parseMessageId);
+  const messageId = readId(row.message_id, parseMessageId) ?? null;
   const decidedAt = readDate(row.decided_at);
   const { status } = row;
   if (
     knowledgeRequestId === undefined ||
-    messageId === undefined ||
     decidedAt === undefined ||
     !isDecidedAnswerStatus(status) ||
+    (messageId === null && status !== "refused") ||
     typeof row.replayed !== "boolean"
   )
     return corrupt("decided answer");
@@ -521,6 +522,9 @@ function readPermission(row: unknown): AnswerPermissionRecord | undefined {
   );
   const grantedAt = readDate(row.granted_at);
   const chat = row.conversation_id === null ? null : readChat(row);
+  const chatParticipantIds = readAll(row.chat_participant_ids, (id) =>
+    readId(id, parseParticipantId),
+  );
   const { audience } = row;
   if (
     typeof row.permission_id !== "string" ||
@@ -528,6 +532,7 @@ function readPermission(row: unknown): AnswerPermissionRecord | undefined {
     grantedByParticipantId === undefined ||
     grantedAt === undefined ||
     chat === undefined ||
+    chatParticipantIds === undefined ||
     !(audience === "members" || audience === "guest")
   )
     return undefined;
@@ -538,6 +543,7 @@ function readPermission(row: unknown): AnswerPermissionRecord | undefined {
     chat,
     guestParticipantId:
       readId(row.guest_participant_id, parseParticipantId) ?? null,
+    chatParticipantIds,
     grantedByParticipantId,
     grantedAt,
   };

@@ -238,7 +238,7 @@ as $$
     join public.contacts ct
       on ct.workspace_id = g.workspace_id
      and ct.participant_id = g.id
-     and ct.status = 'active'
+     and ct.status in ('active', 'blocked')
    where kr.workspace_id = private.current_workspace_id()
      and kr.id = p_knowledge_request_id
      and private.is_message_in_member_window(kr.workspace_id, kr.conversation_id, g.id, kr.origin_message_id)
@@ -284,39 +284,24 @@ as $$
    )
 $$;
 
-create or replace function private.may_permit_workspace_answers(p_knowledge_request_id uuid)
-returns boolean
-language sql
-volatile
-security definer
-set search_path = ''
-as $$
-  select coalesce(pg_catalog.bool_and(q.audience = 'members'), false)
-    from private.answer_audience(p_knowledge_request_id) q
-$$;
-
-create or replace function private.pending_answer_seen_key(p_pending_answer_id uuid)
+create or replace function private.pending_answer_seen_key(
+  p_pending_answer_id uuid,
+  p_payload_hash text,
+  p_is_member_reader boolean,
+  p_guest_participant_ids uuid[]
+)
 returns text
 language sql
-volatile
-security definer
+immutable
 set search_path = ''
 as $$
   select pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(
-      pg_catalog.jsonb_build_object(
-        'v', 1,
-        'id', pa.id,
-        'payload', pa.payload_hash,
-        'readers', (
-          select coalesce(pg_catalog.jsonb_agg(
-            pg_catalog.jsonb_build_array(q.audience, q.guest_participant_id)
-            order by q.audience, q.guest_participant_id), '[]'::jsonb)
-            from private.answer_audience(pa.knowledge_request_id) q
-        )
-      )::text, 'UTF8')), 'hex')
-    from private.pending_answers pa
-   where pa.workspace_id = private.current_workspace_id()
-     and pa.id = p_pending_answer_id
+    pg_catalog.jsonb_build_object(
+      'v', 1, 'id', p_pending_answer_id, 'payload', p_payload_hash,
+      'members', p_is_member_reader,
+      'guests', (select coalesce(pg_catalog.jsonb_agg(g order by g), '[]'::jsonb)
+        from pg_catalog.unnest(p_guest_participant_ids) as g)
+    )::text, 'UTF8')), 'hex')
 $$;
 
 create or replace function private.publish_knowledge_answer_in_tx(
@@ -1070,6 +1055,8 @@ declare
   v_pending private.pending_answers%rowtype;
   v_status text;
   v_published record;
+  v_is_member_reader boolean;
+  v_guest_ids uuid[];
 begin
   replayed := false;
   if private.current_principal_kind() is distinct from 'human'
@@ -1188,6 +1175,11 @@ begin
     return;
   end if;
 
+  select coalesce(pg_catalog.bool_or(q.audience = 'members'), false),
+      coalesce(pg_catalog.array_agg(q.guest_participant_id) filter (where q.audience = 'guest'), '{}'::uuid[])
+    into v_is_member_reader, v_guest_ids
+    from private.answer_audience(v_kreq.id) q;
+
   v_now := pg_catalog.clock_timestamp();
   outcome := case
     when v_pending.status in ('sent', 'changed', 'refused') then 'already_decided'
@@ -1205,11 +1197,13 @@ begin
          and cm.participant_id = v_kreq.requester_participant_id
          and cm.revoked_at is null and p.revoked_at is null
     ) then 'dm_peer_revoked'
-    when private.pending_answer_seen_key(v_pending.id) <> p_seen_key then 'stale_view'
-    when p_always = 'workspace' and not private.may_permit_workspace_answers(v_kreq.id) then 'invalid_input'
+    when private.pending_answer_seen_key(v_pending.id, v_pending.payload_hash, v_is_member_reader, v_guest_ids)
+      <> p_seen_key then 'stale_view'
+    when p_always = 'workspace' and not (v_is_member_reader and v_guest_ids = '{}'::uuid[]) then 'invalid_input'
     else 'ok'
   end;
-  if outcome <> 'ok' then
+  if outcome <> 'ok'
+     and not (p_decision = 'refuse' and outcome in ('conversation_archived', 'agent_left', 'dm_peer_revoked')) then
     return next;
     return;
   end if;
@@ -1243,16 +1237,29 @@ begin
     select * into strict v_published from private.publish_knowledge_answer_in_tx(
       v_kreq.id, 'answered', v_answer, null, '[]'::jsonb,
       '{}'::text[], v_now, v_pending.idempotency_key, v_pending.payload_hash, v_caller_id, v_status);
-  else
-    select * into strict v_published from private.publish_knowledge_answer_in_tx(
-      v_kreq.id, 'restricted', null, null, '[]'::jsonb,
-      '{}'::text[], null, v_pending.idempotency_key, v_pending.payload_hash, v_caller_id, v_status);
+  elsif outcome = 'ok' then
+    begin
+      select * into strict v_published from private.publish_knowledge_answer_in_tx(
+        v_kreq.id, 'restricted', null, null, '[]'::jsonb,
+        '{}'::text[], null, v_pending.idempotency_key, v_pending.payload_hash, v_caller_id, v_status);
+    exception when sqlstate 'NB409' then
+      outcome := 'refused_without_message';
+    end;
   end if;
 
+  if outcome = 'ok' then
+    message_id := v_published.message_id;
+    sequence := v_published.sequence;
+    outbox_id := v_published.outbox_id;
+  else
+    update public.knowledge_requests kr
+       set waiting_for_person_since = null, updated_at = v_now
+     where kr.workspace_id = v_workspace_id
+       and kr.id = v_kreq.id;
+  end if;
+
+  outcome := 'ok';
   status := v_status;
-  message_id := v_published.message_id;
-  sequence := v_published.sequence;
-  outbox_id := v_published.outbox_id;
   decided_at := v_now;
   return next;
 end;
@@ -1283,53 +1290,74 @@ volatile
 security definer
 set search_path = ''
 as $$
+  with waiting as (
+    select pa.*, asker.id as asker_id, asker.kind as asker_kind,
+        private.participant_side(pa.agent_participant_id, asker.id) as asker_side
+      from private.pending_answers pa
+      join public.knowledge_requests kr
+        on kr.workspace_id = pa.workspace_id
+       and kr.id = pa.knowledge_request_id
+      join public.participants asker
+        on asker.workspace_id = kr.workspace_id
+       and asker.id = kr.requester_participant_id
+     where pa.workspace_id = private.current_workspace_id()
+       and pa.id = p_pending_answer_id
+  ), cited as (
+    select src.item, src.ord, m.id as message_id, m.sender_participant_id, m.posted_at, m.quote, av.filename,
+        coalesce(m.conversation_id, av.conversation_id) as conversation_id
+      from waiting pa
+      cross join lateral pg_catalog.jsonb_array_elements(pa.sources) with ordinality as src(item, ord)
+      left join lateral (
+        select msg.id, msg.conversation_id, msg.sender_participant_id, msg.posted_at,
+            pg_catalog.left((
+              select pg_catalog.string_agg(b.value ->> 'text', E'\n')
+                from pg_catalog.jsonb_array_elements(msg.blocks) as b
+               where b.value ->> 'type' = 'text'
+            ), 400) as quote
+          from public.messages msg
+          join public.conversation_members cm
+            on cm.workspace_id = msg.workspace_id
+           and cm.conversation_id = msg.conversation_id
+           and cm.participant_id = pa.agent_participant_id
+           and cm.revoked_at is null
+         where msg.workspace_id = pa.workspace_id
+           and msg.id = (src.item ->> 'messageId')::uuid
+           and msg.deleted_at is null
+      ) m on src.item ->> 'kind' = 'message'
+      left join private.describe_artefact_versions(array(
+        select (e.value ->> 'artefactVersionId')::uuid
+          from pg_catalog.jsonb_array_elements(pa.sources) as e
+         where e.value ->> 'kind' = 'artefact_version'
+      )) av on av.version_id = (src.item ->> 'artefactVersionId')::uuid
+  )
   select coalesce(pg_catalog.jsonb_agg(
-      case src.item ->> 'kind'
-        when 'url' then pg_catalog.jsonb_build_object(
-          'kind', 'url', 'url', src.item ->> 'url')
+      case c.item ->> 'kind'
+        when 'url' then pg_catalog.jsonb_build_object('kind', 'url', 'url', c.item ->> 'url')
         when 'message' then pg_catalog.jsonb_build_object(
-          'kind', 'message',
-          'messageId', src.item ->> 'messageId',
-          'senderParticipantId', m.sender_participant_id,
-          'postedAt', m.posted_at,
-          'quote', m.quote,
-          'isHiddenFromReaders', m.id is null or m.conversation_id <> pa.conversation_id or exists (
-            select 1 from private.answer_audience(pa.knowledge_request_id) q
-             where q.audience = 'guest'
-               and not private.is_message_in_member_window(pa.workspace_id, m.conversation_id, q.guest_participant_id, m.id)
-          ))
+          'kind', 'message', 'messageId', c.item ->> 'messageId',
+          'senderParticipantId', c.sender_participant_id, 'postedAt', c.posted_at, 'quote', c.quote,
+          'isHiddenFromReaders', c.is_hidden)
         else pg_catalog.jsonb_build_object(
-          'kind', 'artefact_version',
-          'artefactVersionId', src.item ->> 'artefactVersionId',
-          'filename', av.filename,
-          'isHiddenFromReaders', av.version_id is null or av.conversation_id <> pa.conversation_id)
-      end order by src.ord), '[]'::jsonb)
-    from private.pending_answers pa
-    cross join lateral pg_catalog.jsonb_array_elements(pa.sources) with ordinality as src(item, ord)
-    left join lateral (
-      select msg.id, msg.conversation_id, msg.sender_participant_id, msg.posted_at,
-          pg_catalog.left((
-            select pg_catalog.string_agg(b.value ->> 'text', E'\n')
-              from pg_catalog.jsonb_array_elements(msg.blocks) as b
-             where b.value ->> 'type' = 'text'
-          ), 400) as quote
-        from public.messages msg
-        join public.conversation_members cm
-          on cm.workspace_id = msg.workspace_id
-         and cm.conversation_id = msg.conversation_id
-         and cm.participant_id = pa.agent_participant_id
-         and cm.revoked_at is null
-       where msg.workspace_id = pa.workspace_id
-         and msg.id = (src.item ->> 'messageId')::uuid
-         and msg.deleted_at is null
-    ) m on src.item ->> 'kind' = 'message'
-    left join private.describe_artefact_versions(array(
-      select (e.value ->> 'artefactVersionId')::uuid
-        from pg_catalog.jsonb_array_elements(pa.sources) as e
-       where e.value ->> 'kind' = 'artefact_version'
-    )) av on av.version_id = (src.item ->> 'artefactVersionId')::uuid
-   where pa.workspace_id = private.current_workspace_id()
-     and pa.id = p_pending_answer_id
+          'kind', 'artefact_version', 'artefactVersionId', c.item ->> 'artefactVersionId',
+          'filename', c.filename, 'isHiddenFromReaders', c.is_hidden)
+      end order by c.ord), '[]'::jsonb)
+    from (
+      select cited.*, case
+          when cited.conversation_id is null then true
+          when pa.asker_kind = 'external_contact' then cited.conversation_id <> pa.conversation_id
+            or (cited.message_id is not null and not private.is_message_in_member_window(
+              pa.workspace_id, cited.conversation_id, pa.asker_id, cited.message_id))
+          when pa.asker_side = 'mine' then cited.conversation_id <> pa.conversation_id
+          else not exists (
+            select 1 from public.conversation_members cm
+             where cm.workspace_id = pa.workspace_id
+               and cm.conversation_id = cited.conversation_id
+               and cm.participant_id = pa.asker_id
+               and cm.revoked_at is null
+          )
+        end as is_hidden
+        from cited cross join waiting pa
+    ) c
 $$;
 
 create or replace function private.list_pending_answers_in_tx(p_limit integer)
@@ -1364,6 +1392,10 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
+declare
+  v_pending private.pending_answers%rowtype;
+  v_is_member_reader boolean;
+  v_guest_ids uuid[];
 begin
   if private.current_principal_kind() is distinct from 'human'
      or private.current_auth_mode() is distinct from 'jwt'
@@ -1371,64 +1403,67 @@ begin
     return;
   end if;
 
-  return query
-    with waiting as materialized (
-      select pa.*
-        from public.participants viewer
-        join public.participants ai
-          on ai.workspace_id = viewer.workspace_id
-         and ai.kind in ('agent', 'service')
-         and ai.revoked_at is null
-         and private.may_act_as_participant(viewer.id, viewer.role, ai.kind, ai.owner_participant_id)
-        join private.pending_answers pa
-          on pa.workspace_id = ai.workspace_id
-         and pa.agent_participant_id = ai.id
-         and pa.status = 'waiting'
-        join public.knowledge_requests kr
-          on kr.workspace_id = pa.workspace_id
-         and kr.id = pa.knowledge_request_id
-         and kr.status = 'open'
-         and kr.expires_at > pg_catalog.clock_timestamp()
-       where viewer.workspace_id = private.current_workspace_id()
-         and viewer.id = private.current_participant_id()
-       order by pa.created_at asc, pa.id asc
-       limit least(greatest(coalesce(p_limit, 50), 1), 100)
-    )
-    select pa.id, kr.id, c.id, c.kind, ch.slug, ch.name,
-        pa.agent_participant_id, kr.requester_participant_id,
-        private.participant_side(pa.agent_participant_id, kr.requester_participant_id),
-        kr.question, kr.purpose, kr.created_at, kr.expires_at,
-        pa.outcome, pa.answer, pa.note, pa.uncertainties, pa.as_of_at,
-        private.describe_pending_answer_sources(pa.id),
-        array(
-          select cm.participant_id
-            from public.conversation_members cm
-            join public.participants p
-              on p.workspace_id = cm.workspace_id
-             and p.id = cm.participant_id
-             and p.revoked_at is null
-           where cm.workspace_id = pa.workspace_id
-             and cm.conversation_id = pa.conversation_id
-             and cm.revoked_at is null
-             and private.participant_side(pa.agent_participant_id, p.id) <> 'mine'
-             and (p.kind <> 'external_contact'
-               or exists (select 1 from private.answer_audience(kr.id) q where q.guest_participant_id = p.id))
-           order by (p.id = kr.requester_participant_id) desc, (p.kind = 'external_contact') desc, p.display_name, p.id
-        ),
-        private.may_permit_workspace_answers(kr.id),
-        private.pending_answer_seen_key(pa.id),
-        pa.created_at
-      from waiting pa
+  for v_pending in
+    select pa.*
+      from public.participants viewer
+      join public.participants ai
+        on ai.workspace_id = viewer.workspace_id
+       and ai.kind in ('agent', 'service')
+       and ai.revoked_at is null
+       and private.may_act_as_participant(viewer.id, viewer.role, ai.kind, ai.owner_participant_id)
+      join private.pending_answers pa
+        on pa.workspace_id = ai.workspace_id
+       and pa.agent_participant_id = ai.id
+       and pa.status = 'waiting'
       join public.knowledge_requests kr
         on kr.workspace_id = pa.workspace_id
        and kr.id = pa.knowledge_request_id
-      join public.conversations c
-        on c.workspace_id = pa.workspace_id
-       and c.id = pa.conversation_id
-      left join public.channels ch
-        on ch.workspace_id = c.workspace_id
-       and ch.conversation_id = c.id
-     order by pa.created_at asc, pa.id asc;
+       and kr.status = 'open'
+       and kr.expires_at > pg_catalog.clock_timestamp()
+     where viewer.workspace_id = private.current_workspace_id()
+       and viewer.id = private.current_participant_id()
+     order by pa.created_at asc, pa.id asc
+     limit least(greatest(coalesce(p_limit, 50), 1), 100)
+  loop
+    select coalesce(pg_catalog.bool_or(q.audience = 'members'), false),
+        coalesce(pg_catalog.array_agg(q.guest_participant_id) filter (where q.audience = 'guest'), '{}'::uuid[])
+      into v_is_member_reader, v_guest_ids
+      from private.answer_audience(v_pending.knowledge_request_id) q;
+
+    return query
+      select v_pending.id, kr.id, c.id, c.kind, ch.slug, ch.name,
+          v_pending.agent_participant_id, kr.requester_participant_id,
+          private.participant_side(v_pending.agent_participant_id, kr.requester_participant_id),
+          kr.question, kr.purpose, kr.created_at, kr.expires_at,
+          v_pending.outcome, v_pending.answer, v_pending.note, v_pending.uncertainties, v_pending.as_of_at,
+          private.describe_pending_answer_sources(v_pending.id),
+          v_guest_ids || array(
+            select cm.participant_id
+              from public.conversation_members cm
+              join public.participants p
+                on p.workspace_id = cm.workspace_id
+               and p.id = cm.participant_id
+               and p.revoked_at is null
+               and p.kind <> 'external_contact'
+             where cm.workspace_id = v_pending.workspace_id
+               and cm.conversation_id = v_pending.conversation_id
+               and cm.revoked_at is null
+               and private.participant_side(v_pending.agent_participant_id, p.id) = 'member'
+             order by (p.id = kr.requester_participant_id) desc, p.display_name, p.id
+          ),
+          v_is_member_reader and v_guest_ids = '{}'::uuid[],
+          private.pending_answer_seen_key(v_pending.id, v_pending.payload_hash, v_is_member_reader, v_guest_ids),
+          v_pending.created_at
+        from public.knowledge_requests kr
+        join public.conversations c
+          on c.workspace_id = kr.workspace_id
+         and c.id = kr.conversation_id
+        left join public.channels ch
+          on ch.workspace_id = c.workspace_id
+         and ch.conversation_id = c.id
+       where kr.workspace_id = v_pending.workspace_id
+         and kr.id = v_pending.knowledge_request_id;
+  end loop;
 end;
 $$;
 
@@ -1442,6 +1477,7 @@ returns table (
   channel_slug text,
   channel_name text,
   guest_participant_id uuid,
+  chat_participant_ids uuid[],
   granted_by_participant_id uuid,
   granted_at timestamptz
 )
@@ -1460,7 +1496,19 @@ begin
 
   return query
     select ap.id, ap.agent_participant_id, ap.audience, c.id, c.kind, ch.slug, ch.name,
-        ap.guest_participant_id, ap.granted_by_participant_id, ap.granted_at
+        ap.guest_participant_id,
+        array(
+          select cm.participant_id
+            from public.conversation_members cm
+           where c.kind in ('dm', 'group_dm')
+             and cm.workspace_id = c.workspace_id
+             and cm.conversation_id = c.id
+             and cm.participant_id <> ap.agent_participant_id
+             and cm.revoked_at is null
+           order by cm.participant_id
+           limit 5
+        ),
+        ap.granted_by_participant_id, ap.granted_at
       from public.participants viewer
       join public.participants ai
         on ai.workspace_id = viewer.workspace_id
@@ -1484,7 +1532,7 @@ begin
      where viewer.workspace_id = private.current_workspace_id()
        and viewer.id = private.current_participant_id()
        and (p_agent_participant_id is null or ai.id = p_agent_participant_id)
-     order by ap.granted_at desc, ap.id desc
+     order by ap.granted_at desc, ap.audience asc, ap.id desc
      limit 500;
 end;
 $$;
@@ -1548,6 +1596,9 @@ security definer
 set search_path = ''
 as $$
 begin
+  if old.status <> 'open' or (new.status = 'open' and new.question = old.question) then
+    return null;
+  end if;
   update private.pending_answers pa
      set status = 'ended',
          answer = null, note = null, sources = '[]'::jsonb, uncertainties = '{}'::text[],
@@ -1555,6 +1606,13 @@ begin
    where pa.workspace_id = new.workspace_id
      and pa.knowledge_request_id = new.id
      and pa.status = 'waiting';
+  if new.status = 'open' then
+    update public.knowledge_requests kr
+       set waiting_for_person_since = null
+     where kr.workspace_id = new.workspace_id
+       and kr.id = new.id
+       and kr.waiting_for_person_since is not null;
+  end if;
   return null;
 end;
 $$;
@@ -1566,6 +1624,9 @@ volatile
 set search_path = ''
 as $$
 begin
+  if new.waiting_for_person_since is not distinct from old.waiting_for_person_since then
+    return null;
+  end if;
   perform pg_catalog.pg_notify('nech_realtime', pg_catalog.jsonb_build_object(
     't', 'knowledge_request.updated', 'w', new.workspace_id, 'c', new.conversation_id, 'k', new.id
   )::text);
@@ -1628,10 +1689,16 @@ begin
             and o.status = 'open'
             and o.expires_at > pg_catalog.clock_timestamp()
             and o.conversation_id = v_message.conversation_id
-            and case when tg_table_name = 'messages'
-              then c.kind = 'dm' and v_message.thread_root_message_id is null
-              else o.requester_participant_id
-                = (pg_catalog.to_jsonb(new) ->> 'mentioned_participant_id')::uuid end
+            and (
+              c.kind = 'dm'
+              or o.requester_participant_id = (pg_catalog.to_jsonb(new) ->> 'mentioned_participant_id')::uuid
+              or exists (
+                select 1 from public.message_mentions mm
+                 where mm.workspace_id = v_message.workspace_id
+                   and mm.message_id = v_message.id
+                   and mm.mentioned_participant_id = o.requester_participant_id
+              )
+            )
        )
      order by kr.created_at desc
   loop
@@ -1802,6 +1869,12 @@ begin
 end;
 $$;
 
+grant select (workspace_id, message_id, mentioned_participant_id) on table public.message_mentions to nech_knowledge_writer;
+drop policy if exists message_mentions_select_knowledge_writer on public.message_mentions;
+create policy message_mentions_select_knowledge_writer on public.message_mentions
+  for select to nech_knowledge_writer
+  using (workspace_id = private.current_workspace_id());
+
 grant select (workspace_id, conversation_id, slug, name) on table public.channels to nech_knowledge_writer;
 drop policy if exists channels_select_knowledge_writer on public.channels;
 create policy channels_select_knowledge_writer on public.channels
@@ -1815,8 +1888,7 @@ grant create on schema private to nech_knowledge_writer, nech_artefact_writer, n
 alter function private.participant_side(uuid, uuid) owner to nech_knowledge_writer;
 alter function private.answer_audience(uuid) owner to nech_knowledge_writer;
 alter function private.unpermitted_answer_audience(uuid) owner to nech_knowledge_writer;
-alter function private.pending_answer_seen_key(uuid) owner to nech_knowledge_writer;
-alter function private.may_permit_workspace_answers(uuid) owner to nech_knowledge_writer;
+alter function private.pending_answer_seen_key(uuid, text, boolean, uuid[]) owner to nech_knowledge_writer;
 alter function private.publish_knowledge_answer_in_tx(uuid, text, text, text, jsonb, text[], timestamptz, text, text, uuid, text) owner to nech_knowledge_writer;
 alter function private.answer_knowledge_request_in_tx(uuid, text, text, text, jsonb, text[], timestamptz, text) owner to nech_knowledge_writer;
 alter function private.decide_pending_answer_in_tx(uuid, text, text, text, text, text) owner to nech_knowledge_writer;
@@ -1836,9 +1908,8 @@ revoke all on function
   private.participant_side(uuid, uuid),
   private.answer_audience(uuid),
   private.unpermitted_answer_audience(uuid),
-  private.pending_answer_seen_key(uuid),
+  private.pending_answer_seen_key(uuid, text, boolean, uuid[]),
   private.publish_knowledge_answer_in_tx(uuid, text, text, text, jsonb, text[], timestamptz, text, text, uuid, text),
-  private.may_permit_workspace_answers(uuid),
   private.answer_knowledge_request_in_tx(uuid, text, text, text, jsonb, text[], timestamptz, text),
   private.decide_pending_answer_in_tx(uuid, text, text, text, text, text),
   private.describe_pending_answer_sources(uuid),
@@ -1864,14 +1935,12 @@ grant execute on function private.describe_artefact_versions(uuid[]) to nech_kno
 drop trigger if exists knowledge_requests_end_pending_answer on public.knowledge_requests;
 create trigger knowledge_requests_end_pending_answer
   after update of status, question on public.knowledge_requests
-  for each row when (old.status = 'open' and (new.status <> 'open' or new.question <> old.question))
-  execute function private.end_pending_answer_with_question();
+  for each row execute function private.end_pending_answer_with_question();
 
 drop trigger if exists knowledge_requests_notify_answer_waits on public.knowledge_requests;
 create trigger knowledge_requests_notify_answer_waits
   after update of waiting_for_person_since on public.knowledge_requests
-  for each row when (old.waiting_for_person_since is distinct from new.waiting_for_person_since)
-  execute function private.notify_answer_waits();
+  for each row execute function private.notify_answer_waits();
 
 drop trigger if exists pending_answers_audit on private.pending_answers;
 create trigger pending_answers_audit
@@ -1886,8 +1955,7 @@ create trigger answer_permissions_audit
 drop trigger if exists messages_refuse_in_place_of_answer on public.messages;
 create trigger messages_refuse_in_place_of_answer
   before insert or update of blocks on public.messages
-  for each row when (new.kind = 'message')
-  execute function private.refuse_message_in_place_of_answer();
+  for each row execute function private.refuse_message_in_place_of_answer();
 
 drop trigger if exists message_mentions_refuse_in_place_of_answer on public.message_mentions;
 create trigger message_mentions_refuse_in_place_of_answer

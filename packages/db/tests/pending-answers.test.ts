@@ -292,6 +292,11 @@ test("[control:pending-answer-waits] an answer waits for each kind of outsider a
       ]);
     }
 
+    const blocked = await ask(f, visitor, claude, shared);
+    await f.admin`update public.contacts set status = 'blocked', blocked_at = now(), blocked_by_participant_id = ${alice.id} where participant_id = ${visitor.id}`;
+    expect(await answer(f, claude, blocked.id)).toBe("WaitsForPerson");
+    await f.admin`update public.contacts set status = 'active', blocked_at = null, blocked_by_participant_id = null where participant_id = ${visitor.id}`;
+
     for (const outcome of ["unknown", "restricted", "declined"] as const) {
       const question = await ask(f, visitor, claude, shared);
       expect(await answer(f, claude, question.id, { outcome })).toBe(
@@ -423,7 +428,7 @@ test("[control:pending-answer-readers] a guest who comes later makes the press s
     const visitor = must(parseParticipantId(joined.participantId));
     expect(tagOf(await decide(f, alice, before))).toBe("Conflict");
     const after = await onlyWaiting(f, alice);
-    expect(after.readerParticipantIds).toEqual([bob.id, visitor]);
+    expect(after.readerParticipantIds).toEqual([visitor, bob.id]);
     expect(after.mayPermitWorkspace).toBe(false);
     expect(tagOf(await decide(f, alice, after, { always: "workspace" }))).toBe(
       "InvalidInput",
@@ -548,6 +553,18 @@ test("[control:pending-answer-around] a message or an edit cannot take the place
       ),
     ).conversationId;
     const early = must(await say(f, claude, direct, { text: "Hello" }));
+    const talk = must(await say(f, bob, direct, { text: "A different talk" }));
+    const greeting = must(
+      await say(f, claude, room, { text: "Hello", mentions: [bob.id] }),
+    );
+    const edit = (conversationId: ConversationId, messageId: MessageId) =>
+      withRlsTransaction(f.db, claude.principal, (tx) =>
+        editMessageInTx(tx, claude.principal, {
+          conversationId,
+          messageId,
+          blocks: [{ type: "text", text: SECRET }],
+        }),
+      );
     const question = await ask(f, bob, claude, room);
     const directQuestion = await ask(f, bob, claude, direct);
     const refusals = async () => {
@@ -556,13 +573,9 @@ test("[control:pending-answer-around] a message or an edit cannot take the place
         say(f, claude, room, { cause: question.origin }),
         say(f, claude, room, { mentions: [bob.id] }),
         say(f, claude, direct),
-        withRlsTransaction(f.db, claude.principal, (tx) =>
-          editMessageInTx(tx, claude.principal, {
-            conversationId: direct,
-            messageId: early.id,
-            blocks: [{ type: "text", text: SECRET }],
-          }),
-        ),
+        edit(room, greeting.id),
+        say(f, claude, direct, { thread: talk.id }),
+        edit(direct, early.id),
       ];
       const results = await Promise.all(tries);
       return results.map((result) =>
@@ -578,6 +591,8 @@ test("[control:pending-answer-around] a message or an edit cannot take the place
       inRoom,
       inRoom,
       inDirect,
+      inRoom,
+      inDirect,
       inDirect,
     ]);
     await answer(f, claude, question.id);
@@ -589,6 +604,8 @@ test("[control:pending-answer-around] a message or an edit cannot take the place
     expect(await refusals()).toEqual([
       roomWaits,
       roomWaits,
+      roomWaits,
+      directWaits,
       roomWaits,
       directWaits,
       directWaits,
@@ -643,6 +660,102 @@ test("[control:pending-answer-ends] the text goes away when the question ends", 
       expect([...rows]).toEqual([{ status: "ended", answer: null }]);
     }
     expect(await messagesWith(f, room, SECRET)).toBe(0);
+  }));
+
+test("[control:pending-answer-refuse] a person can always refuse, also when no message can go out", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const obstacles = [
+      (room: ConversationId) =>
+        f.admin`update public.conversations set archived_at = now() where id = ${room}`,
+      (room: ConversationId) =>
+        f.admin`update public.conversation_members set revoked_at = now() where conversation_id = ${room} and participant_id = ${claude.id}`,
+      (room: ConversationId) =>
+        f.admin`insert into private.workflow_budgets (workspace_id, correlation_key, automatic_count, updated_at)
+          select workspace_id, workflow_key, 20, now() from public.messages where conversation_id = ${room} and kind = 'knowledge_request'
+          on conflict (workspace_id, correlation_key) do update set automatic_count = 20`,
+    ];
+    for (const block of obstacles) {
+      const room = await chat(alice, bob, claude);
+      const question = await ask(f, bob, claude, room);
+      await answer(f, claude, question.id);
+      await block(room);
+      const item = await onlyWaiting(f, alice);
+      expect(["Conflict", "PolicyBudgetExceeded"]).toContain(
+        tagOf(await decide(f, alice, item)),
+      );
+      const idempotencyKey = key();
+      for (let press = 0; press < 2; press += 1) {
+        const refused = must(
+          await decide(f, alice, item, { decision: "refuse", idempotencyKey }),
+        );
+        expect([refused.status, refused.messageId]).toEqual(["refused", null]);
+      }
+      expect(await waiting(f, alice)).toEqual([]);
+      const [row] = await f.admin`
+        select status, waiting_for_person_since from public.knowledge_requests where id = ${question.id}`;
+      expect(row).toEqual({ status: "open", waiting_for_person_since: null });
+    }
+  }));
+
+test("[control:pending-answer-redacted] a redacted question no longer says that its answer waits", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const room = await chat(alice, bob, claude);
+    const question = await ask(f, bob, claude, room);
+    await answer(f, claude, question.id);
+    const [result] = await f.tenant(
+      (tx) =>
+        tx<
+          { outcome: string }[]
+        >`select outcome from private.redact_correlated_message_in_tx(${question.origin}, 'personal_data')`,
+    );
+    expect(result?.outcome).toBe("redacted");
+    expect(await waiting(f, alice)).toEqual([]);
+    const { request } = must(
+      await getKnowledgeRequest(f.db, bob.principal, question.id),
+    );
+    expect([request.status, request.waitsForPerson]).toEqual(["open", false]);
+  }));
+
+test("[control:pending-answer-many] fifty waiting answers in a chat with twenty-five guests load in one read", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const room = await chat(alice, bob, claude);
+    const source = must(await say(f, alice, room, { text: "See the plan" }));
+    for (let n = 0; n < 25; n += 1) {
+      const id = randomUUID();
+      await f.admin`insert into public.participants (id, workspace_id, kind, role, display_name) values (${id}, ${f.ws}, 'external_contact', 'contact', 'Guest')`;
+      await f.admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values (${randomUUID()}, ${f.ws}, ${id}, ${`${id}@example.org`}, array['messages:read'])`;
+      await f.admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values (${f.ws}, ${room}, ${id}, 'guest', 'authorised', 0)`;
+    }
+    const first = await ask(f, bob, claude, room);
+    await answer(f, claude, first.id, {
+      sources: Array.from({ length: 5 }, () => ({
+        kind: "message" as const,
+        messageId: source.id,
+      })),
+    });
+    await f.admin`with copies as (
+        insert into public.knowledge_requests (id, workspace_id, conversation_id, requester_participant_id, recipient_participant_id, question, purpose, origin_message_id, correlation_id, expires_at, create_idempotency_key, create_payload_hash)
+        select gen_random_uuid(), workspace_id, conversation_id, requester_participant_id, recipient_participant_id, question, purpose, origin_message_id, gen_random_uuid(), expires_at, 'copy-' || n, create_payload_hash
+          from public.knowledge_requests, generate_series(1, 49) as n where id = ${first.id}
+        returning id, workspace_id, conversation_id, recipient_participant_id
+      )
+      insert into private.pending_answers (workspace_id, conversation_id, knowledge_request_id, agent_participant_id, outcome, answer, sources, as_of_at, idempotency_key, payload_hash)
+      select c.workspace_id, c.conversation_id, c.id, c.recipient_participant_id, 'answered', 'Copy', pa.sources, now(), 'copy', pa.payload_hash
+        from copies c, private.pending_answers pa where pa.knowledge_request_id = ${first.id}`;
+    const items = await waiting(f, alice);
+    expect(items).toHaveLength(50);
+    expect(items.every((item) => item.readerParticipantIds.length === 26)).toBe(
+      true,
+    );
   }));
 
 test("[control:pending-answer-sources] the person sees the quote of each source and what the readers do not see", () =>

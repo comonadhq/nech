@@ -11,9 +11,17 @@ import {
   parseListAnswerPermissionsResponse,
   parseListPendingAnswersResponse,
 } from "../../lib/m5-client-model";
-import { readApiError, readJsonSafe } from "../../lib/shared";
+import { readApiError, readApiErrorDto, readJsonSafe } from "../../lib/shared";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
-import type { KnowledgeWriteOutcome } from "./knowledge-api";
+
+export type AnswerWriteOutcome<T> =
+  | { readonly ok: true; readonly data: T }
+  | {
+      readonly ok: false;
+      readonly status: number | null;
+      readonly code: string | null;
+      readonly message: string;
+    };
 
 const pathOf = (workspaceSlug: string, name: string) =>
   `/api/workspaces/${encodeURIComponent(workspaceSlug)}/knowledge/${name}`;
@@ -40,7 +48,7 @@ async function write<T>(
   path: string,
   body: object,
   parse: (raw: unknown) => T | undefined,
-): Promise<KnowledgeWriteOutcome<T>> {
+): Promise<AnswerWriteOutcome<T>> {
   let response: Response;
   try {
     response = await fetchWorkspaceApi(path, {
@@ -52,7 +60,9 @@ async function write<T>(
     return {
       ok: false,
       status: null,
-      message: "No answer from Nech. Press again to send the same decision.",
+      code: null,
+      message:
+        "No answer from Nech. Check your connection and press again. One press counts only one time.",
     };
   }
   const raw = await readJsonSafe(response);
@@ -61,7 +71,8 @@ async function write<T>(
     ? {
         ok: false,
         status: response.ok ? null : response.status,
-        message: readApiError(raw, "Nech did not accept this."),
+        code: readApiErrorDto(raw)?.code ?? null,
+        message: readApiError(raw, "Nech could not save this. Try again."),
       }
     : { ok: true, data };
 }
@@ -79,7 +90,7 @@ export const fetchPendingAnswers = (
 export const submitAnswerDecision = (
   workspaceSlug: string,
   input: DecidePendingAnswerInputDto,
-): Promise<KnowledgeWriteOutcome<DecidePendingAnswerResponseDto>> =>
+): Promise<AnswerWriteOutcome<DecidePendingAnswerResponseDto>> =>
   write(
     pathOf(workspaceSlug, "pending-answers"),
     input,
@@ -100,7 +111,7 @@ export const fetchAnswerPermissions = (
 export const submitPermissionEnd = (
   workspaceSlug: string,
   permissionId: string,
-): Promise<KnowledgeWriteOutcome<EndAnswerPermissionResponseDto>> =>
+): Promise<AnswerWriteOutcome<EndAnswerPermissionResponseDto>> =>
   write(
     pathOf(workspaceSlug, "answer-permissions"),
     { permissionId },

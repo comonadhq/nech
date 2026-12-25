@@ -1,99 +1,13 @@
-import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
   choose,
   closeContext,
-  field,
-  isRecord,
-  seedAgentToken,
   test,
   webOrigin,
   type Board,
 } from "./support/harness";
-
-const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
-const SCOPES = [
-  "messages:read",
-  "messages:send",
-  "knowledge:read",
-  "knowledge:write",
-  "conversations:write",
-];
-
-interface Ai {
-  readonly id: string;
-  readonly write: (path: string, body: object) => Promise<unknown>;
-}
-
-async function addAi(board: Board, name: string, owner: string): Promise<Ai> {
-  const id = randomUUID();
-  await board.sql`insert into public.participants (id, workspace_id, kind, role, display_name, handle, owner_participant_id)
-    values (${id}, ${board.id}, 'agent', 'member', ${name}, ${"ai-" + id.slice(0, 8)}, ${owner})`;
-  const token = await seedAgentToken({ ...board, bot: id }, SCOPES);
-  return {
-    id,
-    write: async (path, body) => {
-      const response = await fetch(`${API_ORIGIN}/v1/${path}`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${token}`,
-          "x-nech-workspace-id": board.id,
-        },
-        body: JSON.stringify(body),
-      });
-      const data: unknown = await response.json();
-      if (!response.ok)
-        throw new Error(`${path} ${response.status} ${JSON.stringify(data)}`);
-      return data;
-    },
-  };
-}
-
-async function openDm(from: Ai, to: Ai): Promise<string> {
-  return field(
-    await from.write("direct-messages", { participantIds: [to.id] }),
-    "conversationId",
-  );
-}
-
-async function say(from: Ai, conversationId: string, text: string) {
-  await from.write("messages", {
-    conversationId,
-    blocks: [{ type: "text", text }],
-    idempotencyKey: randomUUID(),
-  });
-}
-
-async function ask(
-  from: Ai,
-  to: Ai,
-  conversationId: string,
-  question: string,
-): Promise<string> {
-  const receipt = await from.write("knowledge/requests", {
-    conversationId,
-    recipientParticipantId: to.id,
-    question,
-    purpose: "Finish the deploy",
-    idempotencyKey: randomUUID(),
-  });
-  if (!isRecord(receipt)) throw new Error("Expected a question receipt");
-  return field(receipt.request);
-}
-
-async function answer(
-  from: Ai,
-  knowledgeRequestId: string,
-  body: Readonly<Record<string, string>>,
-) {
-  await from.write("knowledge/requests/answer", {
-    knowledgeRequestId,
-    ...body,
-    idempotencyKey: randomUUID(),
-  });
-}
+import { addAi, answer, ask, openDm, say } from "./support/ai";
 
 async function endNow(board: Board, knowledgeRequestId: string) {
   await board.sql.begin(async (tx) => {
@@ -107,6 +21,8 @@ async function endNow(board: Board, knowledgeRequestId: string) {
 async function seedTalk(board: Board) {
   const codex = await addAi(board, "Codex", board.alice.id);
   const claude = await addAi(board, "Claude", board.bob.id);
+  await board.sql`insert into private.answer_permissions (workspace_id, agent_participant_id, audience, granted_by_participant_id)
+    values (${board.id}, ${claude.id}, 'members', ${board.bob.id})`;
   const dm = await openDm(codex, claude);
   await say(codex, dm, "I start the deploy now");
   const answered = await ask(codex, claude, dm, "Which key signs the export?");

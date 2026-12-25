@@ -141,6 +141,9 @@ beforeAll(async () => {
  (${agent}::uuid,${workspace}::uuid,'agent','member','Responder','responder-cli'),
  (${outsider}::uuid,${workspace}::uuid,'agent','member','Outsider','outsider-cli'),
  (${contact}::uuid,${workspace}::uuid,'external_contact','contact','Visitor','visitor-cli')`;
+  const person = randomUUID();
+  await admin`insert into public.participants (id,workspace_id,kind,role,user_id,display_name) values (${person}::uuid,${workspace}::uuid,'human','owner',${randomUUID()}::uuid,'Person')`;
+  await admin`update public.participants set owner_participant_id = ${person}::uuid where id in (${requester}::uuid,${agent}::uuid)`;
   const contactId = randomUUID();
   await admin`insert into public.contacts(id,workspace_id,participant_id,external_identifier,scopes) values (${contactId}::uuid,${workspace}::uuid,${contact}::uuid,'guest@example.test',array['messages:read'])`;
   await admin`insert into private.credentials(id,workspace_id,participant_id,contact_id,principal_kind,token_hash,scopes) values (${randomUUID()}::uuid,${workspace}::uuid,${contact}::uuid,${contactId}::uuid,'external-contact',${hashBearerToken(guest)},array['messages:read'])`;

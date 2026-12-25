@@ -112,7 +112,7 @@ export const DecidePendingAnswerInputSchema = Schema.Struct({
 export const DecidePendingAnswerResponseSchema = Schema.Struct({
   knowledgeRequestId: UuidStringSchema,
   status: Schema.Literals(PERSON_DECISIONS),
-  messageId: UuidStringSchema,
+  messageId: Schema.NullOr(UuidStringSchema),
   decidedAt: IsoUtcTimestampSchema,
   replayed: Schema.Boolean,
 });
@@ -129,6 +129,7 @@ export const ListAnswerPermissionsResponseSchema = Schema.Struct({
       audience: Schema.Literals(["members", "guest"]),
       chat: Schema.NullOr(AnswerChatSchema),
       guest: Schema.NullOr(AnswerPartySchema),
+      chatMembers: Schema.Array(AnswerPartySchema),
       grantedAt: IsoUtcTimestampSchema,
     }),
   ),

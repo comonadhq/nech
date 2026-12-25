@@ -1,0 +1,341 @@
+import { describe, expect, test } from "bun:test";
+import type {
+  ListAnswerPermissionsResponseDto,
+  ListPendingAnswersResponseDto,
+} from "@nech/contracts";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createElement } from "react";
+import { AnswerPermissions } from "../src/components/agents/answer-permissions";
+import {
+  countCharacters,
+  decisionText,
+  limitsOf,
+  permissionText,
+  reachInChat,
+  readersOf,
+  refusalText,
+  resultText,
+  textThatGoesOut,
+  whyItWaits,
+} from "../src/components/knowledge/pending-answer-text";
+import { PendingAnswers } from "../src/components/knowledge/pending-answers";
+import { WorkspaceChromeProvider } from "../src/components/workspace-chrome";
+import {
+  parseDecidePendingAnswerInput,
+  parseListPendingAnswersResponse,
+} from "../src/lib/m5-client-model";
+import { renderPage } from "./render-page";
+
+type Item = ListPendingAnswersResponseDto["items"][number];
+
+const id = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const WORKSPACE = { slug: "northwind", name: "Northwind Studio" };
+const DANA = {
+  participantId: id(5),
+  displayName: "Dana Reed",
+  kind: "external_contact",
+  primaryProvider: null,
+  ownerDisplayName: null,
+  side: "outside",
+} as const;
+const GEMINI = {
+  participantId: id(7),
+  displayName: "Gemini",
+  kind: "agent",
+  primaryProvider: "gemini",
+  ownerDisplayName: "Maya Ortiz",
+  side: "member",
+} as const;
+const ITEM: Item = {
+  id: id(1),
+  knowledgeRequestId: id(2),
+  chat: {
+    conversationId: id(3),
+    kind: "private_channel",
+    channelSlug: "acme-order",
+    channelName: "acme-order",
+  },
+  agent: {
+    participantId: id(4),
+    displayName: "Claude",
+    kind: "agent",
+    primaryProvider: "claude",
+    ownerDisplayName: "Alice Morgan",
+  },
+  asker: DANA,
+  question: "When do the 40 chairs arrive?",
+  purpose: "We plan the lorry.",
+  askedAt: "2026-12-25T08:36:00.000Z",
+  expiresAt: "2027-01-01T08:36:00.000Z",
+  outcome: "answered",
+  answer: "On 6 February.",
+  note: "The lorry leaves on 4 February.",
+  uncertainties: ["Snow can stop it."],
+  asOfAt: "2026-12-25T08:37:00.000Z",
+  sources: [
+    {
+      kind: "message",
+      messageId: id(6),
+      senderDisplayName: "Tom Reed",
+      postedAt: "2026-12-25T08:10:00.000Z",
+      quote: "Acme, 40 chairs: at Acme on 6 February.",
+      isHiddenFromReaders: true,
+    },
+  ],
+  readers: [DANA],
+  mayPermitWorkspace: false,
+  seenKey: "a".repeat(64),
+  waitsSince: "2026-12-25T08:37:00.000Z",
+};
+
+function show(
+  element: React.ReactElement,
+  key: readonly string[],
+  data: unknown,
+) {
+  const client = new QueryClient();
+  client.setQueryData(key, data);
+  return renderPage(
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(
+        WorkspaceChromeProvider,
+        {
+          value: {
+            workspaceSlug: WORKSPACE.slug,
+            status: "unavailable",
+            outcome: { kind: "not_found" },
+          },
+        },
+        element,
+      ),
+    ),
+  );
+}
+
+const showAnswers = (items: readonly Item[]) =>
+  show(
+    createElement(PendingAnswers, {
+      workspace: WORKSPACE,
+      onDecided: () => {},
+    }),
+    ["pending-answers", WORKSPACE.slug],
+    { items, hasMore: false },
+  );
+
+describe("answers that need a yes", () => {
+  test("[control:pending-answer-card] the card shows the question, the full text, the readers and the source before its buttons", () => {
+    const html = showAnswers([ITEM]);
+    const places = [
+      "Dana Reed (guest) asks Claude in #acme-order",
+      "When do the 40 chairs arrive?",
+      "On 6 February.\n\nThe lorry leaves on 4 February.\n\nSnow can stop it.",
+      "Dana Reed (guest)</li>",
+      "Everybody who joins #acme-order",
+      "Dana Reed (guest) cannot open: Message of Tom Reed, 25 Dec 2026, 08:10 UTC",
+      "Acme, 40 chairs: at Acme on 6 February.",
+      "Always answer Dana Reed (guest) in #acme-order",
+      "Send answer",
+      "Change it",
+      ">Do not send<",
+      "Dana Reed (guest) reads that you keep the answer, and the question ends.",
+    ].map((text) => html.indexOf(text));
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    expect(html).not.toContain("Always answer everybody in Northwind Studio");
+    expect(html).toContain("1 answer needs your yes");
+  });
+
+  test("[control:pending-answer-reach] each permission names exactly whom it covers", () => {
+    const colleague: Item = {
+      ...ITEM,
+      asker: GEMINI,
+      readers: [GEMINI],
+      mayPermitWorkspace: true,
+    };
+    expect(showAnswers([colleague])).toContain(
+      "Always answer everybody in Northwind Studio, in each chat with no guest<",
+    );
+    expect(reachInChat(colleague, WORKSPACE.name)).toBe(
+      "everybody in Northwind Studio in #acme-order",
+    );
+    expect(
+      reachInChat({ ...colleague, readers: [DANA, GEMINI] }, WORKSPACE.name),
+    ).toBe(
+      "Dana Reed (guest) and everybody in Northwind Studio in #acme-order",
+    );
+    const direct = {
+      ...ITEM.chat,
+      kind: "dm",
+      channelName: null,
+      channelSlug: null,
+    } as const;
+    expect(readersOf({ readers: [GEMINI], chat: direct })).toEqual([
+      "Gemini, Maya Ortiz",
+    ]);
+    expect(reachInChat({ ...colleague, chat: direct }, WORKSPACE.name)).toBe(
+      "Gemini, Maya Ortiz in this direct chat",
+    );
+    const own = { ...GEMINI, side: "mine", ownerDisplayName: null } as const;
+    const left = { ...ITEM, asker: own, readers: [GEMINI] };
+    expect(reachInChat(left, WORKSPACE.name)).toBeNull();
+    expect(showAnswers([left])).not.toContain("Always answer");
+  });
+
+  test("[control:pending-answer-why] a question of an own AI says which guest makes it wait", () => {
+    const own = { ...GEMINI, side: "mine", ownerDisplayName: null } as const;
+    const { agent } = ITEM;
+    expect(whyItWaits({ agent, asker: DANA, readers: [DANA] })).toBeNull();
+    expect(whyItWaits({ agent, asker: GEMINI, readers: [GEMINI] })).toBeNull();
+    expect(whyItWaits({ agent, asker: own, readers: [DANA] })).toBe(
+      "Dana Reed (guest) reads this chat, so Claude asks you first.",
+    );
+    const eli = { ...DANA, displayName: "Eli Hall" };
+    expect(whyItWaits({ agent, asker: GEMINI, readers: [DANA, eli] })).toBe(
+      "Dana Reed (guest) and Eli Hall (guest) read this chat, so Claude asks you first.",
+    );
+  });
+
+  test("[control:pending-answer-limits] the card says that a text is partial or that its facts are old", () => {
+    expect(limitsOf(ITEM)).toBeNull();
+    expect(
+      limitsOf({
+        ...ITEM,
+        outcome: "partial",
+        asOfAt: "2026-12-01T08:00:00.000Z",
+      }),
+    ).toBe(
+      "This is only a part of the answer. The facts are from 01 Dec 2026, 08:00 UTC.",
+    );
+    expect(countCharacters(" 😀😀 ")).toBe(2);
+  });
+
+  test("[control:pending-answer-result] each press ends with the fact that it made", () => {
+    const decided = {
+      knowledgeRequestId: ITEM.knowledgeRequestId,
+      messageId: id(8),
+      decidedAt: ITEM.waitsSince,
+      replayed: false,
+    };
+    expect(resultText({ ...decided, status: "sent" }, DANA)).toBe(
+      "You sent the answer to Dana Reed (guest).",
+    );
+    expect(resultText({ ...decided, status: "refused" }, DANA)).toBe(
+      "You did not send the answer. Dana Reed (guest) can read that.",
+    );
+    expect(
+      resultText({ ...decided, status: "refused", messageId: null }, DANA),
+    ).toContain("Nech could not tell Dana Reed (guest)");
+    expect(refusalText("INVALID_TRANSITION", "raw")).toBe(
+      "The question ended before your press. Nothing went out.",
+    );
+    expect(refusalText("POLICY_BUDGET_EXCEEDED", "raw")).not.toContain("raw");
+  });
+
+  test("[control:pending-answer-empty] nothing shows when no answer waits", () => {
+    expect(showAnswers([])).toBe("");
+    expect(
+      textThatGoesOut({ answer: "Yes", note: null, uncertainties: [] }),
+    ).toBe("Yes");
+  });
+
+  test("[control:pending-answer-words] the asker reads who decided", () => {
+    expect(
+      (["sent", "changed", "refused"] as const).map((decision) => [
+        decisionText({ decision, displayName: "Mia" }),
+        decisionText({ decision, displayName: null }),
+      ]),
+    ).toEqual([
+      [
+        "Sent after the yes of Mia.",
+        "Sent after the yes of the person of this AI.",
+      ],
+      [
+        "Mia changed this answer.",
+        "The person of this AI changed this answer.",
+      ],
+      [
+        "Mia did not send the answer.",
+        "The person of this AI did not send the answer.",
+      ],
+    ]);
+  });
+
+  test("[control:pending-answer-permissions] the page of an AI lists each permission with one button to end it", () => {
+    const permission = {
+      id: id(9),
+      agentParticipantId: id(4),
+      audience: "members",
+      chat: null,
+      guest: null,
+      chatMembers: [],
+      grantedAt: "2026-12-25T08:37:00.000Z",
+    } satisfies ListAnswerPermissionsResponseDto["items"][number];
+    expect(permissionText(permission, WORKSPACE.name)).toBe(
+      "Everybody in Northwind Studio, in each chat with no guest",
+    );
+    const { side: _, ...guest } = DANA;
+    const { side: __, ...gemini } = GEMINI;
+    const inDirectChat = {
+      ...permission,
+      chat: {
+        ...ITEM.chat,
+        kind: "dm",
+        channelName: null,
+        channelSlug: null,
+      },
+      chatMembers: [gemini],
+    } as const;
+    expect(permissionText(inDirectChat, WORKSPACE.name)).toBe(
+      "Gemini, Maya Ortiz in a direct chat",
+    );
+    const html = show(
+      createElement(AnswerPermissions, {
+        workspace: WORKSPACE,
+        agentParticipantId: id(4),
+        agentName: "Claude",
+      }),
+      ["answer-permissions", WORKSPACE.slug, id(4)],
+      {
+        items: [
+          permission,
+          {
+            ...permission,
+            id: id(10),
+            audience: "guest",
+            chat: ITEM.chat,
+            guest,
+          },
+        ],
+      },
+    );
+    expect(html).toContain("Claude answers by itself");
+    expect(html).toContain(
+      'aria-label="End: Dana Reed (guest) in #acme-order"',
+    );
+    expect(html.match(/>End</g)).toHaveLength(2);
+  });
+
+  test("[control:pending-answer-parse] the app refuses an unknown field and a decision with a wrong value", () => {
+    const page = { items: [ITEM], hasMore: false };
+    expect(parseListPendingAnswersResponse(page)).toEqual(page);
+    expect(
+      parseListPendingAnswersResponse({ ...page, items: [{ ...ITEM, x: 1 }] }),
+    ).toBeUndefined();
+    const decision = {
+      pendingAnswerId: ITEM.id,
+      decision: "send",
+      seenKey: ITEM.seenKey,
+      idempotencyKey: "one",
+    };
+    expect(parseDecidePendingAnswerInput(decision)).toEqual({
+      ...decision,
+      decision: "send",
+    });
+    expect(
+      parseDecidePendingAnswerInput({ ...decision, always: "forever" }),
+    ).toBeUndefined();
+  });
+});

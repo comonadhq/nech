@@ -90,6 +90,16 @@ A scoped question sent to an authorised participant that returns an answer with 
 _Avoid_: Context lookup, memory prompt
 _Code_: `knowledge_requests`
 
+**Pending Answer**:
+The text of an agent for a Knowledge Request of an outsider, which only its person can send, change or refuse.
+_Avoid_: Held answer, answer draft
+_Code_: `pending_answers`
+
+**Answer Permission**:
+The lasting yes of a person that one agent answers all members, or one External Contact, by itself.
+_Avoid_: Auto-reply, answer policy
+_Code_: `answer_permissions`
+
 **Memory Record**:
 A versioned, source-linked unit of shared or personal knowledge with explicit scope and conflict tracking.
 _Avoid_: Context blob, agent note

@@ -133,6 +133,7 @@ async function main(): Promise<number> {
       (${partARevokedAgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Revoked Agent A'),
       (${partBHumanId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Bob'),
       (${partBAssigneeId}::uuid, ${wsBId}::uuid, 'agent', 'member', null, 'Bob Agent')`;
+    await admin`update public.participants set owner_participant_id = ${partAHumanId}::uuid where id = ${partAAgentId}::uuid`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, 'mcp', 'chatgpt'),
       (${connAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, 'mcp', 'chatgpt'),
@@ -174,6 +175,8 @@ async function main(): Promise<number> {
       (${wsAId}::uuid, ${convAPrivateId}::uuid, ${partAHumanId}::uuid, 'owner', 'authorised', 0),
       (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner', 'authorised', 0),
       (${wsBId}::uuid, ${convBId}::uuid, ${partBAssigneeId}::uuid, 'member', 'authorised', 0)`;
+    await admin`insert into private.answer_permissions (workspace_id, agent_participant_id, audience, conversation_id, guest_participant_id, granted_by_participant_id) values
+      (${wsAId}::uuid, ${partAAgentId}::uuid, 'guest', ${convAId}::uuid, ${partAGuestId}::uuid, ${partAHumanId}::uuid)`;
 
     const otherWorkspaceRequestId = randomUUID();
     const otherWorkspaceArtefactId = randomUUID();
@@ -310,7 +313,7 @@ async function main(): Promise<number> {
     const toolCount = doors.filter((d) => "mcp" in d.meta).length;
     if (
       !report.ok ||
-      doors.length !== 162 ||
+      doors.length !== 166 ||
       toolCount !== 92 ||
       report.cases.length !== 152
     ) {

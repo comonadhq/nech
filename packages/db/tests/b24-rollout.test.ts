@@ -28,25 +28,26 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(42);
-    const addMetadata = files.at(-18);
-    const validateMetadata = files.at(-17);
-    const addCimd = files.at(-16);
-    const validateCimd = files.at(-15);
-    const addWorkspaceIdentity = files.at(-14);
-    const addSenderHarness = files.at(-13);
-    const validateSenderHarness = files.at(-12);
-    const addChatExperience = files.at(-11);
-    const addClientApprovals = files.at(-10);
-    const restrictConsent = files.at(-9);
-    const restrictExports = files.at(-8);
-    const endForeignAccess = files.at(-7);
-    const decideChannelPolicy = files.at(-6);
-    const replaceGuestToken = files.at(-5);
-    const limitEventSubscriptions = files.at(-4);
-    const keepAdapterAccount = files.at(-3);
-    const readOncePerStatement = files.at(-2);
-    const readWithOneCall = files.at(-1);
+    expect(files).toHaveLength(43);
+    const addMetadata = files.at(-19);
+    const validateMetadata = files.at(-18);
+    const addCimd = files.at(-17);
+    const validateCimd = files.at(-16);
+    const addWorkspaceIdentity = files.at(-15);
+    const addSenderHarness = files.at(-14);
+    const validateSenderHarness = files.at(-13);
+    const addChatExperience = files.at(-12);
+    const addClientApprovals = files.at(-11);
+    const restrictConsent = files.at(-10);
+    const restrictExports = files.at(-9);
+    const endForeignAccess = files.at(-8);
+    const decideChannelPolicy = files.at(-7);
+    const replaceGuestToken = files.at(-6);
+    const limitEventSubscriptions = files.at(-5);
+    const keepAdapterAccount = files.at(-4);
+    const readOncePerStatement = files.at(-3);
+    const readWithOneCall = files.at(-2);
+    const holdOutsideAnswers = files.at(-1);
     if (
       addMetadata !== "20261226000100_mcp_connection_metadata.sql" ||
       validateMetadata !==
@@ -69,12 +70,13 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
         "20270106000100_event_subscription_access.sql" ||
       keepAdapterAccount !== "20270107000100_adapter_account.sql" ||
       readOncePerStatement !== "20270108000100_message_read_rule.sql" ||
-      readWithOneCall !== "20270109000100_message_read_one_call.sql"
+      readWithOneCall !== "20270109000100_message_read_one_call.sql" ||
+      holdOutsideAnswers !== "20270116000100_pending_answers.sql"
     )
       throw new Error(
-        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), event subscription access (39), Adapter account (40), Message read rule (41), and Message read in one call (42) migrations",
+        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), event subscription access (39), Adapter account (40), Message read rule (41), Message read in one call (42), and Pending Answers (43) migrations",
       );
-    for (const file of files.slice(0, -18)) await apply(file);
+    for (const file of files.slice(0, -19)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();
     const creatorUserId = crypto.randomUUID();
@@ -172,6 +174,7 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
     await apply(keepAdapterAccount);
     await apply(readOncePerStatement);
     await apply(readWithOneCall);
+    await apply(holdOutsideAnswers);
     expect([
       ...(await db`select id,created_slug,created_name from public.workspaces where id=${workspaceId}`),
     ]).toEqual([

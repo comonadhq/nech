@@ -1,14 +1,14 @@
 "use client";
 
 import { Alert, Button } from "@nech/ui";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { permissionText } from "../knowledge/pending-answer-text";
 import {
   fetchAnswerPermissions,
   submitPermissionEnd,
 } from "../knowledge/pending-answers-api";
-import { useOptionalWorkspaceId } from "../providers";
+import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
 
 export function AnswerPermissions({
   workspace,
@@ -19,28 +19,41 @@ export function AnswerPermissions({
   readonly agentParticipantId: string;
   readonly agentName: string;
 }): React.JSX.Element | null {
-  const client = useQueryClient();
+  const client = useOptionalQueryClient();
   const queryKey = [
     "answer-permissions",
     useOptionalWorkspaceId() ?? workspace.slug,
     agentParticipantId,
   ];
-  const query = useQuery({
-    queryKey,
-    retry: false,
-    queryFn: ({ signal }) =>
-      fetchAnswerPermissions(workspace.slug, agentParticipantId, signal),
-  });
-  const ending = useMutation({
-    mutationFn: async (permissionId: string) => {
-      const result = await submitPermissionEnd(workspace.slug, permissionId);
-      if (!result.ok) throw new Error(result.message);
+  const query = useQuery(
+    {
+      queryKey,
+      retry: false,
+      queryFn: ({ signal }) =>
+        fetchAnswerPermissions(workspace.slug, agentParticipantId, signal),
     },
-    onSuccess: () => client.invalidateQueries({ queryKey }),
-  });
-  const failure = query.error ?? ending.error;
-  if (failure) return <Alert tone="danger">{failure.message}</Alert>;
+    client,
+  );
+  const ending = useMutation(
+    {
+      mutationFn: async (permissionId: string) => {
+        const result = await submitPermissionEnd(workspace.slug, permissionId);
+        if (!result.ok) throw new Error(result.message);
+      },
+      onSuccess: () => client.invalidateQueries({ queryKey }),
+    },
+    client,
+  );
   const items = query.data?.items ?? [];
+  if (query.isError && items.length === 0)
+    return (
+      <Alert tone="danger">
+        Nech could not load whom {agentName} answers by itself.{" "}
+        <Button variant="secondary" onClick={() => void query.refetch()}>
+          Try again
+        </Button>
+      </Alert>
+    );
   if (items.length === 0) return null;
   return (
     <section
@@ -65,6 +78,12 @@ export function AnswerPermissions({
               >
                 End
               </Button>
+              {ending.isError && ending.variables === item.id ? (
+                <Alert tone="danger" className="basis-full">
+                  Nech did not end this. {agentName} still answers here. Try
+                  again.
+                </Alert>
+              ) : null}
             </li>
           );
         })}

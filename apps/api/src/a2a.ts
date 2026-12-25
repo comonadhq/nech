@@ -14,6 +14,7 @@ import {
   type JsonRpcId,
   type A2aMessage,
 } from "@nech/protocols";
+import { redactSecrets } from "@nech/runtime";
 import type { Hono } from "hono";
 import { readBoundedRequestBody } from "./artefacts";
 import { authenticateHttpRequest } from "./auth";
@@ -64,14 +65,15 @@ export function mountA2aRoutes(
     function fail(
       key: keyof typeof A2A_ERRORS,
       status: 200 | 400 | 401 | 413 | 429 | 503 = 200,
+      message: string = key,
     ) {
       return c.json(
-        { jsonrpc: "2.0", id, error: { code: A2A_ERRORS[key], message: key } },
+        { jsonrpc: "2.0", id, error: { code: A2A_ERRORS[key], message } },
         status,
       );
     }
     function failure(
-      error: { readonly _tag: string },
+      error: { readonly _tag: string; readonly reason?: string },
       fallback: keyof typeof A2A_ERRORS = "invalidParams",
     ) {
       if (
@@ -81,6 +83,8 @@ export function mountA2aRoutes(
         return fail("internal");
       if (error._tag === "PolicyBudgetExceeded" || error._tag === "RateLimited")
         return fail("unsupported");
+      if (error._tag === "Forbidden" && error.reason !== undefined)
+        return fail("unsupported", 200, redactSecrets(error.reason));
       return fail(fallback);
     }
     const success = (result: object) => c.json({ jsonrpc: "2.0", id, result });

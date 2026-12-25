@@ -940,7 +940,7 @@ export const parseDecidePendingAnswerResponse = parser(
   exact<Dto.DecidePendingAnswerResponseDto>({
     knowledgeRequestId: id,
     status: oneOf("sent", "changed", "refused"),
-    messageId: id,
+    messageId: nullable(id),
     decidedAt: timestamp,
     replayed: bool,
   }),
@@ -955,6 +955,9 @@ export const parseListAnswerPermissionsResponse = parser(
         chat: nullable(answerChat),
         guest: nullable(
           exact<NonNullable<AnswerPermission["guest"]>>(answerParty),
+        ),
+        chatMembers: array(
+          exact<AnswerPermission["chatMembers"][number]>(answerParty),
         ),
         grantedAt: timestamp,
       }),

@@ -9,11 +9,7 @@ import {
   MCP_INSTRUCTIONS,
   NECH_MCP_PROMPT_METADATA,
 } from "@nech/contracts";
-import {
-  KNOWLEDGE_OUTCOME_VALUES,
-  MEMORY_CREATE_STATUS_VALUES,
-  resolveMcpPrompt,
-} from "@nech/domain";
+import { MEMORY_CREATE_STATUS_VALUES, resolveMcpPrompt } from "@nech/domain";
 import { isRecord } from "@nech/runtime";
 import {
   createAppRouter,
@@ -404,7 +400,7 @@ test("[control:mcp-instructions-outside-claims] every text that saves a memory k
   expect(MEMORY_CREATE_STATUS_VALUES).toContain("proposed");
 });
 
-test("[control:mcp-instructions-outside-answers] every text that answers waiting questions limits what another company gets", () => {
+test("[control:mcp-instructions-outside-answers] every text that answers waiting questions limits what another company gets, also when nobody reads the answer first", () => {
   const answerers = textsWith("answer_knowledge_request").filter(
     ([name]) => name !== "external_contact",
   );
@@ -415,11 +411,10 @@ test("[control:mcp-instructions-outside-answers] every text that answers waiting
   ]);
   expect(
     textsThatBreak(
-      /answer_knowledge_request.* To an external_contact, give only what that channel shows or your user approved, else "restricted"\./s,
+      /answer_knowledge_request.* Nech can hold it for your user: never resend it\. Tell an external_contact only what your user would\./s,
       answerers,
     ),
   ).toEqual([]);
-  expect(KNOWLEDGE_OUTCOME_VALUES).toContain("restricted");
 });
 
 test("[control:mcp-instructions-outside-question] the question to another company leaves out what the company may not read", () => {
