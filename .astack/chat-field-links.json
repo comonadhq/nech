@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/files-and-mockups.md"],
+  "tests": [
+    "apps/app/tests/chosen-files.test.ts",
+    "apps/app/tests/file-sending.test.ts",
+    "apps/app/tests/first-place.test.ts",
+    "apps/app/tests/shown-picture.test.ts",
+    "apps/app/e2e/chat-files.spec.ts",
+    "apps/app/e2e/thread-reply.spec.ts",
+    "apps/app/e2e/first-paint.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "FIELD-FILES-01",
+      "controls": [
+        "chat-files-e2e-send",
+        "chat-files-e2e-jpeg",
+        "chat-files-order",
+        "chat-files-limit",
+        "chat-files-refused",
+        "chat-files-same",
+        "chat-files-names",
+        "chat-files-draft",
+        "chat-files-jpeg-which",
+        "chat-files-jpeg-sides",
+        "chat-files-jpeg-name",
+        "chat-files-readers"
+      ]
+    },
+    {
+      "criterion": "FIELD-FAIL-01",
+      "controls": [
+        "chat-files-one-fails",
+        "chat-files-e2e-refused",
+        "chat-files-retry",
+        "chat-files-new-check",
+        "chat-files-busy",
+        "chat-files-slow-check",
+        "chat-files-changed",
+        "chat-files-stop",
+        "chat-files-stop-retry",
+        "chat-files-stop-waiting",
+        "chat-files-stopped-stays",
+        "chat-files-busy-after-stop",
+        "chat-files-lost-after-stop",
+        "chat-files-lost-then-retry",
+        "chat-files-unknown",
+        "chat-files-not-taken-back",
+        "chat-files-keep-arrived",
+        "chat-files-held",
+        "chat-files-e2e-stopped"
+      ]
+    },
+    {
+      "criterion": "FIELD-PLACE-01",
+      "controls": [
+        "chat-files-receiver",
+        "chat-files-e2e-receiver",
+        "chat-files-e2e-private",
+        "chat-files-no-access",
+        "reply-draft-scope"
+      ]
+    },
+    {
+      "criterion": "FIELD-KEEP-01",
+      "controls": [
+        "reply-stays",
+        "reply-unsent-asks",
+        "reply-unsent-asks-phone",
+        "reply-no-thread",
+        "reply-toast-open",
+        "reply-root-deleted",
+        "reply-sent-while-away",
+        "chat-files-e2e-leave",
+        "chat-files-e2e-sign-out",
+        "chat-files-sign-out",
+        "chat-files-signed-out"
+      ]
+    },
+    {
+      "criterion": "FIELD-SIZE-01",
+      "controls": [
+        "chat-files-e2e-phone",
+        "chat-files-e2e-many",
+        "chat-files-e2e-small",
+        "chat-files-e2e-tablet",
+        "chat-files-e2e-keyboard",
+        "chat-files-e2e-said",
+        "chat-files-said"
+      ]
+    },
+    {
+      "criterion": "FIELD-PAINT-01",
+      "controls": ["first-paint-place", "first-place", "first-place-script"]
+    }
+  ],
+  "exemptions": []
+}
