@@ -61,11 +61,11 @@ function setUp(
       }),
   };
   const maker: PictureMakerService = {
-    find: (tag) => made.get(tag),
-    make: ({ tag, form }) =>
+    find: (key) => made.get(key),
+    make: ({ key, form }) =>
       Effect.sync(() => calls.push(`make ${form.longestSide}`)).pipe(
-        Effect.andThen(draw(tag)),
-        Effect.tap((picture) => Effect.sync(() => made.set(tag, picture))),
+        Effect.andThen(draw(key.split("/")[1] ?? "")),
+        Effect.tap((picture) => Effect.sync(() => made.set(key, picture))),
       ),
   };
   const fileOf = (content: Uint8Array): ResolvedArtefactDownload => {
@@ -254,6 +254,41 @@ describe("[control:files-picture-queue] The work for the pictures of many worksp
         ).toMatchObject({ failure: { _tag: "StorageUnavailable" } });
       }),
     );
+  });
+
+  test("a view that is not ready after thirty seconds ends, and its place is free again", async () => {
+    let calls = 0;
+    const { resolved, view } = setUp(png(30, 20), "image/png", () => {
+      calls += 1;
+      return calls === 1 ? Effect.never : Effect.succeed(Uint8Array.of(1));
+    });
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const waiting = yield* Effect.forkChild(
+          Effect.result(view(resolved, "chat", null)),
+        );
+        yield* TestClock.adjust("30 seconds");
+        expect(yield* Fiber.join(waiting)).toMatchObject({
+          failure: { _tag: "StorageUnavailable" },
+        });
+        expect((yield* view(resolved, "chat", null))._tag).toBe("Picture");
+      }).pipe(Effect.provide(TestClock.layer())),
+    );
+  });
+
+  test("a workspace cannot learn that another one looked at the same picture", async () => {
+    const { calls, resolved, viewPicture } = setUp(png(30, 20));
+    for (const workspaceId of [WORKSPACE, WORKSPACE, HOSTILE_WORKSPACE]) {
+      await Effect.runPromise(
+        viewPicture({
+          workspaceId,
+          resolved,
+          form: PICTURE_FORMS.chat,
+          knownTag: null,
+        }),
+      );
+    }
+    expect(calls).toEqual(["read", "make 1024", "read", "make 1024"]);
   });
 
   test("large pictures that wait leave the places to the small ones", async () => {

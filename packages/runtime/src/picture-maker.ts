@@ -72,26 +72,26 @@ export function createPictureMaker({
   const pictures = new Map<string, Uint8Array>();
   let rememberedBytes = 0;
 
-  const remember = (tag: string, picture: Uint8Array): void => {
-    if (pictures.has(tag)) return;
-    pictures.set(tag, picture);
+  const remember = (key: string, picture: Uint8Array): void => {
+    if (pictures.has(key)) return;
+    pictures.set(key, picture);
     rememberedBytes += picture.length;
-    for (const [oldTag, old] of pictures) {
+    for (const [oldKey, old] of pictures) {
       if (rememberedBytes <= maxRememberedBytes) return;
-      pictures.delete(oldTag);
+      pictures.delete(oldKey);
       rememberedBytes -= old.length;
     }
   };
 
   return {
-    find: (tag) => {
-      const picture = pictures.get(tag);
+    find: (key) => {
+      const picture = pictures.get(key);
       if (picture === undefined) return undefined;
-      pictures.delete(tag);
-      pictures.set(tag, picture);
+      pictures.delete(key);
+      pictures.set(key, picture);
       return picture;
     },
-    make: ({ tag, bytes, form, shape }) =>
+    make: ({ key, bytes, form, shape }) =>
       Effect.promise((signal) =>
         drawInChild(bytes, form, shape, timeoutMs, signal),
       ).pipe(
@@ -99,7 +99,7 @@ export function createPictureMaker({
           switch (drawn.kind) {
             case "picture":
               return Effect.sync(() => {
-                remember(tag, drawn.bytes);
+                remember(key, drawn.bytes);
                 return drawn.bytes;
               });
             case "refused":

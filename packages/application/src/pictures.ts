@@ -18,9 +18,9 @@ import type {
 export type PictureFailure = ArtefactNotAPicture | StorageUnavailable;
 
 export interface PictureMakerService {
-  readonly find: (tag: string) => Uint8Array | undefined;
+  readonly find: (key: string) => Uint8Array | undefined;
   readonly make: (input: {
-    readonly tag: string;
+    readonly key: string;
     readonly bytes: Uint8Array;
     readonly form: PictureForm;
     readonly shape: PictureShape;
@@ -46,6 +46,7 @@ const PICTURES_OF_ONE_WORKSPACE = 2;
 const REQUESTS_OF_ONE_WORKSPACE = 60;
 const LARGE_PICTURE_POINTS = 13_000_000;
 const REMEMBERED_FAILURES = 1_000;
+const LONGEST_WAIT = "30 seconds";
 const REFUSED_FOR_MS = 3_600_000;
 const STOPPED_FOR_MS = 60_000;
 
@@ -134,17 +135,17 @@ function createFailureMemory() {
     { readonly failure: PictureFailure; readonly endsAt: number }
   >();
   return {
-    refuseAgain: (tag: string): Effect.Effect<void, PictureFailure> =>
+    refuseAgain: (key: string): Effect.Effect<void, PictureFailure> =>
       Effect.flatMap(Clock.currentTimeMillis, (now) => {
-        const known = failures.get(tag);
+        const known = failures.get(key);
         return known !== undefined && now < known.endsAt
           ? Effect.fail(known.failure)
           : Effect.void;
       }),
-    remember: (tag: string, failure: PictureFailure): Effect.Effect<void> =>
+    remember: (key: string, failure: PictureFailure): Effect.Effect<void> =>
       Effect.map(Clock.currentTimeMillis, (now) => {
-        failures.delete(tag);
-        failures.set(tag, {
+        failures.delete(key);
+        failures.set(key, {
           failure,
           endsAt:
             now +
@@ -152,9 +153,9 @@ function createFailureMemory() {
               ? REFUSED_FOR_MS
               : STOPPED_FOR_MS),
         });
-        for (const oldTag of failures.keys()) {
+        for (const oldKey of failures.keys()) {
           if (failures.size <= REMEMBERED_FAILURES) return;
-          failures.delete(oldTag);
+          failures.delete(oldKey);
         }
       }),
   };
@@ -185,7 +186,7 @@ export function createPictureViews(
     PICTURES_OF_ONE_WORKSPACE,
     REQUESTS_OF_ONE_WORKSPACE,
   );
-  const oneForTag = createQueues(1, Number.POSITIVE_INFINITY);
+  const onePicture = createQueues(1, Number.POSITIVE_INFINITY);
   const failures = createFailureMemory();
 
   const copy: PictureViews["copy"] = ({ workspaceId, resolved, form }) => {
@@ -193,6 +194,7 @@ export function createPictureViews(
       return Effect.fail(notAPicture());
     }
     const tag = pictureTag(resolved.sha256, form);
+    const key = `${workspaceId}/${tag}`;
 
     const make = (turn: "first" | "large") =>
       Effect.gen(function* () {
@@ -212,15 +214,15 @@ export function createPictureViews(
         const made =
           shape === null
             ? Effect.fail(notAPicture())
-            : maker.make({ tag, bytes, form, shape });
+            : maker.make({ key, bytes, form, shape });
         return yield* made.pipe(
-          Effect.tapError((failure) => failures.remember(tag, failure)),
+          Effect.tapError((failure) => failures.remember(key, failure)),
         );
       });
     const findOrMake = Effect.gen(function* () {
-      const found = maker.find(tag);
+      const found = maker.find(key);
       if (found !== undefined) return found;
-      yield* failures.refuseAgain(tag);
+      yield* failures.refuseAgain(key);
       const small = yield* places.withPermits(1)(make("first"));
       if (small !== null) return small;
       const large = yield* placeOfLarge.withPermits(1)(
@@ -228,11 +230,21 @@ export function createPictureViews(
       );
       return large ?? (yield* Effect.fail(notAPicture()));
     });
-    const found = maker.find(tag);
+    const found = maker.find(key);
     return (
       found !== undefined
         ? Effect.succeed(found)
-        : inWorkspace(workspaceId, oneForTag(tag, findOrMake))
+        : inWorkspace(workspaceId, onePicture(key, findOrMake)).pipe(
+            Effect.timeoutOrElse({
+              duration: LONGEST_WAIT,
+              orElse: () =>
+                Effect.fail(
+                  new StorageUnavailable({
+                    reason: "the picture was not ready in time",
+                  }),
+                ),
+            }),
+          )
     ).pipe(Effect.map((bytes) => ({ _tag: "Picture", tag, bytes })));
   };
 

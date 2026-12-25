@@ -30,7 +30,7 @@ describe("[control:files-picture-maker] The child process that makes a small pic
     const bytes = Buffer.concat([jpeg.subarray(0, 2), note, jpeg.subarray(2)]);
     const picture = await Effect.runPromise(
       maker.make({
-        tag: "a",
+        key: "a",
         bytes,
         form: { longestSide: 640, maxBytes: null },
         shape: LARGEST,
@@ -50,7 +50,7 @@ describe("[control:files-picture-maker] The child process that makes a small pic
     const result = await Effect.runPromise(
       Effect.result(
         createPictureMaker().make({
-          tag: "a",
+          key: "a",
           bytes,
           form: { longestSide: 640, maxBytes: null },
           shape: { width: 1600, height: 899 },
@@ -66,7 +66,7 @@ describe("[control:files-picture-maker] The child process that makes a small pic
   test("a small picture does not get larger", async () => {
     const picture = await Effect.runPromise(
       createPictureMaker().make({
-        tag: "a",
+        key: "a",
         bytes: await photo(120, 80),
         form: { longestSide: 1024, maxBytes: null },
         shape: LARGEST,
@@ -101,7 +101,7 @@ describe("[control:files-picture-maker] The child process that makes a small pic
       const result = await Effect.runPromise(
         Effect.result(
           createPictureMaker().make({
-            tag: "a",
+            key: "a",
             bytes,
             form: { longestSide: 1024, maxBytes: null },
             shape: LARGEST,
@@ -133,7 +133,7 @@ describe("[control:files-picture-maker] The child process that makes a small pic
       [null, 110_000].map((maxBytes) =>
         Effect.runPromise(
           maker.make({
-            tag: String(maxBytes),
+            key: String(maxBytes),
             bytes: new Uint8Array(noise),
             form: { longestSide: 1024, maxBytes },
             shape: LARGEST,
@@ -154,7 +154,7 @@ describe("[control:files-picture-maker] The child process that makes a small pic
     const result = await Effect.runPromise(
       Effect.result(
         maker.make({
-          tag: "a",
+          key: "a",
           bytes: await photo(1600, 900),
           form: { longestSide: 640, maxBytes: null },
           shape: LARGEST,
@@ -174,7 +174,7 @@ describe("[control:files-picture-maker] The child process that makes a small pic
       Effect.gen(function* () {
         const fiber = yield* Effect.forkChild(
           createPictureMaker().make({
-            tag: "a",
+            key: "a",
             bytes,
             form: { longestSide: 2048, maxBytes: null },
             shape: LARGEST,
@@ -191,7 +191,7 @@ describe("[control:files-picture-maker] The child process that makes a small pic
     const bytes = await photo(300, 200);
     const one = await Effect.runPromise(
       createPictureMaker().make({
-        tag: "x",
+        key: "x",
         bytes,
         form: { longestSide: 300, maxBytes: null },
         shape: LARGEST,
@@ -201,7 +201,7 @@ describe("[control:files-picture-maker] The child process that makes a small pic
     for (const tag of ["a", "b"]) {
       await Effect.runPromise(
         maker.make({
-          tag,
+          key: tag,
           bytes,
           form: { longestSide: 300, maxBytes: null },
           shape: LARGEST,
@@ -211,7 +211,7 @@ describe("[control:files-picture-maker] The child process that makes a small pic
     expect(maker.find("a")).toEqual(one);
     await Effect.runPromise(
       maker.make({
-        tag: "c",
+        key: "c",
         bytes,
         form: { longestSide: 300, maxBytes: null },
         shape: LARGEST,
