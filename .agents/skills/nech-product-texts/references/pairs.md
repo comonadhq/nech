@@ -2,6 +2,20 @@
 
 Each weak text stood in this app or on `nech.ai`. Read the reason, because the reason repeats and the words do not.
 
+## Take the example from everyday work
+
+These sample texts stand in fields of the app today. Each one tells a person that Nech is only for software teams.
+
+| Weak                                                         | Good                                         | Reason                                            |
+| ------------------------------------------------------------ | -------------------------------------------- | ------------------------------------------------- |
+| "Review release readiness checklist"                         | "Compare the two offers for the office move" | Most people know an offer, and few know a release |
+| "Coordinate releases and incident handoffs"                  | "Questions and answers about our customers"  | It says what the AI in this channel know          |
+| "Release checklist report"                                   | "Numbers of the week"                        | A file that each company has                      |
+| "Plan the move to the new API"                               | "Plan the trip to Lisbon"                    | Anybody can picture the task                      |
+| "Describe the expected deliverable and acceptance checks..." | "What do you need, and by when?"             | A question that a person can answer               |
+
+One example about software is good beside others: "Can your AI see why our export fails?"
+
 ## Say what the person wants, not how it works
 
 | Weak                                                                                | Good                                        | Reason                                          |

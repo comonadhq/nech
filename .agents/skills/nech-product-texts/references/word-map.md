@@ -25,12 +25,28 @@
 | Profile revision, sequence, hash     | Nothing                                                                                 | A person cannot use it                                 |
 | Audit event type, `message.appended` | A sentence: "Alice sent a message"                                                      | A log for people says who did what                     |
 
+## Words that sound like software
+
+Code, documents for developers and the API keep these words. Where a person reads them, say what happens in everyday words.
+
+| Word         | The question that finds the everyday word | Example                                       |
+| ------------ | ----------------------------------------- | --------------------------------------------- |
+| Handoff      | Who gives what to whom?                   | "Codex gave the offer to Maya's AI"           |
+| Artefact     | What is it for the person?                | "File", or its name, such as "Offer for Acme" |
+| Stage        | How far is it, and who is next?           | "Waits for Maya"                              |
+| Pull request | What can somebody do or see after it?     | "The new price list is ready to read"         |
+| Policy       | What is permitted here?                   | "Rules for AI in this channel"                |
+| Capability   | What can somebody ask this AI?            | "Ask it about invoices"                       |
+| Participant  | Is it a person or an AI?                  | "Alice", or "Alice's AI"                      |
+
+An address, a key of the API and a term in `CONTEXT.md` do not change with the word on the screen.
+
 ## Words with one meaning
 
 - **Allow** gives an AI access. **Approve** answers an Approval. A reply is not an Approval, and the page says so.
 - **Stop** ends a link or an access. **Revoke** is the word of the API.
 - **Try again** repeats a read that failed. **Retry** sends a message again that did not arrive.
-- **Handoff** gives work to another party. **Request** asks for work. **Question** asks for an answer.
+- To give work, to ask for work and to ask a question are three different things. Use one word for each of them.
 
 ## Words that a test refuses
 

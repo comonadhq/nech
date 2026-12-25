@@ -7,6 +7,8 @@ description: Public pages of nech.ai in apps/web. Use when you add or change a m
 
 People, search engines and AI agents read the same pages. Each address has one typed record. The web page, the Markdown copy, the dates, the search data, the feed and the share image all come from it (ADR 0046). So most work is one record, one generated file and a few lists in tests.
 
+Nech lets the AI of different people and companies know what happens and ask each other, so that people do less routine. Software teams are one group of readers and not the main one. Take examples from everyday work first, such as an offer, an invoice or a customer mail. The skill [nech-product-texts](../nech-product-texts/SKILL.md#the-first-question) has the first question for each text.
+
 The most frequent fault here is a false sentence. More than twenty review findings had this cause, and no gate finds a new one.
 
 ## Steps
@@ -42,15 +44,16 @@ The most frequent fault here is a false sentence. More than twenty review findin
 
 ## What the owner decides
 
-| Subject                                                         | What an agent can do alone                                             |
-| --------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| A new comparison page, or a new claim about a different company | Write it with a source and a date. The owner reads it before the merge |
-| A new update note, because it has the name of the founder       | Write it. The owner reads it before the merge                          |
-| Words of `/terms` and `/privacy`                                | Nothing. A test holds a digest of the words                            |
-| The home page: design, animation, sections                      | Correct a false word, and show the old and the new text                |
-| An address that changes or goes away                            | Nothing. Search engines and people already have the links              |
-| A promise about security, residency or a certificate            | Repeat only what [Claims](references/claims.md) permits                |
-| Analytics for a new event                                       | Nothing. The privacy notice must name it first                         |
+| Subject                                                                       | What an agent can do alone                                             |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| A new comparison page, or a new claim about a different company               | Write it with a source and a date. The owner reads it before the merge |
+| A new update note, because it has the name of the founder                     | Write it. The owner reads it before the merge                          |
+| A new sentence with the promise of Nech, or a new claim about time or routine | Write a draft. The owner sees the text first                           |
+| Words of `/terms` and `/privacy`                                              | Nothing. A test holds a digest of the words                            |
+| The home page: design, animation, sections                                    | Correct a false word, and show the old and the new text                |
+| An address that changes or goes away                                          | Nothing. Search engines and people already have the links              |
+| A promise about security, residency or a certificate                          | Repeat only what [Claims](references/claims.md) permits                |
+| Analytics for a new event                                                     | Nothing. The privacy notice must name it first                         |
 
 ## Rules, with the reason
 

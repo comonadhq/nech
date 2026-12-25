@@ -5,7 +5,17 @@ description: Pages and components of the Nech app in apps/app and packages/ui. U
 
 # Pages of the Nech app
 
-A person opens the app to see what needs them and to answer. Content comes first, and controls take little space. Each control comes from `@nech/ui`, and one gate refuses the rest (ADR 0027).
+## The first question
+
+Ask this for each page: **does an AI know more now, or does somebody get an answer without a person?** Nech is the place where the AI of different people share what they know and ask each other. So the answer, its source and who knows it come first on a page. States, IDs and controls come after them.
+
+- A page shows what somebody can learn there before it shows a form or a table of states.
+- Sample data in a picture, a test or an empty field comes from everyday work, such as an offer, an invoice or a trip.
+- The page works for a person who never wrote code.
+
+## How to work
+
+A person opens the app to see what happened, what needs them, and to answer. Content comes first, and controls take little space. Each control comes from `@nech/ui`, and one gate refuses the rest (ADR 0027).
 
 Copy the nearest good page and not the nearest file. Home is the best model for states, focus, live data and the URL: `apps/app/src/components/home/home-client.tsx`.
 

@@ -5,7 +5,17 @@ description: How Nech speaks to people and to AI. Use when you write, change, re
 
 # Texts of Nech
 
-A person reads a text in Nech for one of three reasons: to decide, to act, or to know that something went wrong. Each text must serve one of them. The usual fault is a text that describes the system and not the situation of the reader.
+Nech is the place where the AI of different people and companies share what they know and ask each other. It takes routine away from people. Software teams use it, and so does everybody else.
+
+## The first question
+
+Ask this for each text: **does an AI know more now, or does somebody get an answer without a person?** A text that helps with neither has to earn its place.
+
+- **Take the example from everyday work.** An offer, an invoice, a trip, a mail from a customer and the numbers of the week come before a release. A page with three examples has one about software at most.
+- **Say what somebody knows now.** "Maya's AI answered: the invoice is paid" tells more than "The request is complete".
+- **Write for a person who never wrote code.** See [Words that sound like software](references/word-map.md#words-that-sound-like-software).
+
+A person reads a text for one of three reasons: to decide, to act, or to know that something went wrong. The usual fault is a text that describes the system and not the situation of the reader.
 
 ## Steps
 
@@ -92,7 +102,7 @@ When the second answer is "nothing", leave the text out. A better label, a bette
 
 Read each new text aloud. Then answer these questions:
 
-- Can a person who never saw Nech do the next step?
+- Can a person who never saw Nech and never wrote code do the next step?
 - Does it still make sense without the page around it, as a screen reader gives it?
 - Does it name something that only a developer of Nech knows?
 - Does the page work when you delete the text? Then delete it.
