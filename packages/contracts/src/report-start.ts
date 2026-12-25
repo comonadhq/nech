@@ -21,12 +21,19 @@ export function findReportStart(text: string): ReportStart | null {
     : { tag, mark, line, end: lead.length };
 }
 
+function coverCodeAndNames(line: string): string {
+  return line
+    .replace(/(?<!`)`[^`]+`(?!`)/g, (code) => ".".repeat(code.length))
+    .replace(/(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}])/gu, "x");
+}
+
 export function isMarkClosed({ mark, line }: ReportStart): boolean {
   if (mark === "") return true;
-  const end = line.indexOf(mark);
+  const covered = coverCodeAndNames(line);
+  const end = covered.indexOf(mark);
   return (
     end !== -1 &&
-    !/\s$|[*_~`\\]/.test(line.slice(0, end)) &&
-    /^(?:[\s.,:;!?)]|$)/.test(line.slice(end + mark.length))
+    !/\s$|[*_~`\\]|\/\/|www\./iu.test(covered.slice(0, end)) &&
+    /^(?:[\s.,:;!?]|$)/.test(covered.slice(end + mark.length))
   );
 }

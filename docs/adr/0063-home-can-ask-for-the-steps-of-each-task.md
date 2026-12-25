@@ -63,7 +63,7 @@ None. `docs/plans/app-redesign/B22.md` holds the executable domain block, and `f
 
 ## Consequences
 
-- 50 rows with 30 replies each add 16 to 18 ms to the read, also with 300 tasks. With 150 replies each, they add 38 ms with 50 tasks and 46 ms with 300 tasks. The read without them takes 40 to 290 ms on the same busy computer.
+- 50 rows with 30 replies each add 10 to 19 ms to the read, with 300 tasks and in each usual form of the tag. With 150 replies each, they add 38 ms with 50 tasks and 46 ms with 300 tasks. The read without them takes 40 to 290 ms on the same busy computer.
 - The read asks one time who the caller is, for one task and for 50 (`ADR 0056`).
 - A tag after the first text block is not a step, but it still sets the stage. The last step and the stage can then differ.
 - An AI that sends no tags has one step, "Start". Its last Message still shows when it was active.

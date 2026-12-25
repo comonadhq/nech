@@ -1,3 +1,4 @@
+import { findReportStart, isMarkClosed } from "../src/report-start";
 import { describe, expect, test } from "bun:test";
 import {
   buildProjectInstructions,
@@ -87,6 +88,9 @@ describe("agent report reader", () => {
       "snake_case_name: ok",
       "予約：ホテル",
       "🎉 Shipped",
+      "`a ** b`: ok",
+      "`bun``test`",
+      "https://nech.ai/x: read",
       "— Offers",
       "x".repeat(21),
     ];
@@ -136,6 +140,34 @@ describe("agent report reader", () => {
     ]);
   });
 
+  test("[control:b22-no-parser] a usual first line of a report needs no full parser, also in bold with code or a file name", () => {
+    const needsParser = (text: string) => {
+      const start = findReportStart(text);
+      return start === null || !isMarkClosed(start);
+    };
+    expect(
+      [
+        "[CI] `bun test` is green",
+        "**[CI]** `bun test` is green",
+        "**[CI] Tests are green**",
+        "**[CI] `bun test` is green**",
+        "**[PR] #143: `packages/ui` and `apps/app`**",
+        "**[DONE] Renamed snake_case_name**",
+        "_[STEP] Offers: `two` came in_",
+        "**[CI] `a ** b` is green**",
+      ].filter(needsParser),
+    ).toEqual([]);
+    expect(
+      [
+        "**[CI] an open ` mark**",
+        "**[CI] *two* marks**",
+        "**[CI] no end",
+        "**[CI] https://nech.ai/x**.",
+        "**[CI] `a``b` is green**",
+      ].filter(needsParser),
+    ).toHaveLength(5);
+  });
+
   test("[control:b22-no-false-tag] no text gets a tag that the parser does not see", () => {
     const pieces = [
       ...REPORT_TAGS.map((tag) => `[${tag}]`),
@@ -162,6 +194,10 @@ describe("agent report reader", () => {
       "(https://nech.ai)",
       "https://nech.ai",
       "&amp;",
+      "`a ** b`",
+      "`a ** b`",
+      "_x",
+      "snake_case",
       "x",
       "1. ",
       "<b>",
