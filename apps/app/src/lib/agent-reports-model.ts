@@ -3,6 +3,7 @@ import {
   type AgentReportDto,
   type ListAgentReportsResponseDto,
   type RichTextDocument,
+  type WaitingItemDto,
   type WorkflowStatusTag,
 } from "@nech/contracts";
 import { UUID_PATTERN } from "./return-url";
@@ -33,48 +34,151 @@ export const STAGE_LABELS: Readonly<Record<WorkflowStatusTag, string>> = {
   DONE: "Done",
 };
 
-export interface ReportSection {
+export type HomeRow = {
+  readonly id: string;
   readonly group: ReportGroup;
-  readonly rows: readonly AgentReportDto[];
+  readonly newestAt: string;
+} & (
+  | { readonly kind: "task"; readonly report: AgentReportDto }
+  | {
+      readonly kind: "item";
+      readonly item: WaitingItemDto;
+      readonly isGone: boolean;
+    }
+);
+
+export function toTaskRow(report: AgentReportDto): HomeRow {
+  const { rootMessageId: id, group, newestAt } = report;
+  return { kind: "task", id, group, newestAt, report };
 }
 
-export function groupReports(
-  reports: readonly AgentReportDto[],
-): readonly ReportSection[] {
+export function toItemRow(item: WaitingItemDto): HomeRow {
+  const { itemId: id, newestAt } = item;
+  return {
+    kind: "item",
+    id,
+    group: "needs_you",
+    newestAt,
+    item,
+    isGone: false,
+  };
+}
+
+export function needsViewer(row: HomeRow): boolean {
+  return row.kind === "task" ? row.report.group === "needs_you" : !row.isGone;
+}
+
+export interface HomeSection {
+  readonly group: ReportGroup;
+  readonly rows: readonly HomeRow[];
+}
+
+export function groupRows(rows: readonly HomeRow[]): readonly HomeSection[] {
   return REPORT_GROUPS.map(({ id }) => ({
     group: id,
-    rows: reports.filter((report) => report.group === id),
+    rows: rows.filter((row) => row.group === id),
   }));
 }
 
-export interface HeldReports {
-  readonly sections: readonly ReportSection[];
+export interface HeldRows {
+  readonly sections: readonly HomeSection[];
   readonly hasNewOrder: boolean;
+  readonly newNeeds: number;
 }
 
-function orderKey(sections: readonly ReportSection[]): string {
+function orderKey(sections: readonly HomeSection[]): string {
   return sections
-    .map(
-      ({ group, rows }) =>
-        `${group}:${rows.map((row) => row.rootMessageId).join(",")}`,
-    )
+    .map(({ group, rows }) => `${group}:${rows.map((row) => row.id).join(",")}`)
     .join(";");
 }
 
-export function holdReportOrder(
-  held: readonly ReportSection[],
-  latest: readonly AgentReportDto[],
-): HeldReports {
-  const latestById = new Map(latest.map((row) => [row.rootMessageId, row]));
+function keepGoneRow(row: HomeRow): HomeRow {
+  return row.kind === "item"
+    ? { ...row, isGone: true }
+    : {
+        ...row,
+        report: { ...row.report, need: null, group: "in_progress" },
+      };
+}
+
+export function holdRowOrder(
+  held: readonly HomeSection[],
+  latest: readonly HomeRow[],
+  isComplete: boolean,
+): HeldRows {
+  const latestById = new Map(latest.map((row) => [row.id, row]));
+  const lastRow = latest.at(-1);
+  const isPerhapsOnNextPage = (row: HomeRow) =>
+    !isComplete && lastRow !== undefined && compareRows(row, lastRow) > 0;
+  const heldIds = new Set(
+    held
+      .filter(({ group }) => group === "needs_you")
+      .flatMap(({ rows }) => rows.map((row) => row.id)),
+  );
   return {
     sections: held.map(({ group, rows }) => ({
       group,
       rows: rows.map(
-        (row) => latestById.get(row.rootMessageId) ?? { ...row, need: null },
+        (row) =>
+          latestById.get(row.id) ??
+          (isPerhapsOnNextPage(row) ? row : keepGoneRow(row)),
       ),
     })),
-    hasNewOrder: orderKey(held) !== orderKey(groupReports(latest)),
+    hasNewOrder: orderKey(held) !== orderKey(groupRows(latest)),
+    newNeeds: latest.filter((row) => needsViewer(row) && !heldIds.has(row.id))
+      .length,
   };
+}
+
+export function findNextNeed(
+  sections: readonly HomeSection[],
+  decidedId: string,
+): HomeRow | null {
+  const rows = sections.find(({ group }) => group === "needs_you")?.rows ?? [];
+  const place = rows.findIndex((row) => row.id === decidedId);
+  const isOpen = (row: HomeRow) => row.id !== decidedId && needsViewer(row);
+  return (
+    rows.slice(place + 1).find(isOpen) ??
+    rows.slice(0, Math.max(0, place)).findLast(isOpen) ??
+    null
+  );
+}
+
+export interface HomePage extends ListAgentReportsResponseDto {
+  readonly receivedAtMs: number;
+}
+
+export function dropDecidedItem(
+  pages: readonly HomePage[],
+  itemId: string,
+): readonly HomePage[] {
+  const isThere = pages.some((page) =>
+    page.waiting?.some((item) => item.itemId === itemId),
+  );
+  if (!isThere) return pages;
+  return pages.map((page) => ({
+    ...page,
+    waiting: (page.waiting ?? []).filter((item) => item.itemId !== itemId),
+    counts: { ...page.counts, needs_you: page.counts.needs_you - 1 },
+  }));
+}
+
+export function findClockOffsetMs(pages: readonly HomePage[]): number {
+  const [first] = pages;
+  return first === undefined
+    ? 0
+    : Date.parse(first.observedAt) - first.receivedAtMs;
+}
+
+export function findNextExpiryMs(pages: readonly HomePage[]): number | null {
+  const ends = pages.flatMap(({ waiting = [] }) =>
+    waiting.flatMap(({ closesAt }) =>
+      closesAt === null ? [] : [Date.parse(closesAt)],
+    ),
+  );
+  return ends.length === 0
+    ? null
+    : Math.min(...ends) - findClockOffsetMs(pages);
 }
 
 export type TraceStep =
@@ -164,7 +268,10 @@ export function buildReportsQuery(
   filters: ReportFilters,
   cursor: string,
 ): URLSearchParams {
-  const query = new URLSearchParams({ audience: filters.whose });
+  const query = new URLSearchParams({
+    audience: filters.whose,
+    includeWaiting: "true",
+  });
   if (filters.ai !== null) query.set("aiParticipantId", filters.ai);
   if (filters.conversation !== null)
     query.set("conversationId", filters.conversation);
@@ -173,13 +280,45 @@ export function buildReportsQuery(
   return query;
 }
 
-export function mergeReportPages(
+function placeOfGroup({ group }: HomeRow): number {
+  return REPORT_GROUPS.findIndex(({ id }) => id === group);
+}
+
+function compareRows(a: HomeRow, b: HomeRow): number {
+  return (
+    placeOfGroup(a) - placeOfGroup(b) ||
+    Date.parse(b.newestAt) - Date.parse(a.newestAt) ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  );
+}
+
+export function mergeHomePages(
   pages: readonly ListAgentReportsResponseDto[],
-): readonly AgentReportDto[] {
-  const byId = new Map<string, AgentReportDto>();
-  for (const page of pages)
-    for (const report of page.reports)
-      if (!byId.has(report.rootMessageId))
-        byId.set(report.rootMessageId, report);
+): readonly HomeRow[] {
+  const byId = new Map<string, HomeRow>();
+  for (const { reports, waiting = [] } of pages) {
+    const tasks = reports.map(toTaskRow);
+    const needs = [
+      ...tasks.filter((row) => row.group === "needs_you"),
+      ...waiting.map(toItemRow),
+    ].sort(compareRows);
+    const others = tasks.filter((row) => row.group !== "needs_you");
+    for (const row of [...needs, ...others])
+      if (!byId.has(row.id)) byId.set(row.id, row);
+  }
   return [...byId.values()];
+}
+
+export function waitingItemHref(
+  workspaceSlug: string,
+  item: Pick<WaitingItemDto, "conversation" | "originMessageId">,
+): string {
+  const { channelSlug, conversationId } = item.conversation;
+  const path =
+    channelSlug === null
+      ? `/w/${workspaceSlug}/dm/${conversationId}`
+      : `/w/${workspaceSlug}/channels/${channelSlug}`;
+  return item.originMessageId === null
+    ? path
+    : `${path}?thread=${item.originMessageId}`;
 }

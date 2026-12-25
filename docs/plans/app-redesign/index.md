@@ -89,7 +89,7 @@ Demo. A person reads the exact parameters of a deploy, approves it, and finds th
 Proof. `bun run check && bun run build && bun run test:e2e:ui`
 Depends on. M1.
 Blocks.
-- B05 Add stored waiting items to Needs you, with safe retry and the Approval parameters that the API already returns. Lane. c. Brief. stub.
+- B05 Add stored waiting items to Needs you, with safe retry and the Approval parameters that the API already returns. Lane. c. Brief. B05.md.
 - B06 Join Requests and Handoffs in Work, with list, board, side pane and create dialog. Lane. d. Brief. stub.
 - B07 Add actions to the command menu, the `/` menu and the keyboard model. Lane. d. Depends on. B06. Brief. stub.
 - B14 Let a guest sign in from ChatGPT, Claude or another app with an invitation, after a new ADR. Lane. c. Depends on. B13. Brief. stub.

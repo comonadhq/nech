@@ -1,0 +1,299 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B05.md"],
+  "tests": [
+    "packages/contracts/tests/waiting-items.test.ts",
+    "packages/domain/tests/waiting-items.test.ts",
+    "packages/db/tests/b05-waiting-items.test.ts",
+    "apps/api/tests/b02-agent-reports.test.ts",
+    "apps/app/tests/b05-approval-protection.test.ts",
+    "apps/app/tests/b05-item-actions.test.ts",
+    "apps/app/tests/agent-reports-model.test.ts",
+    "apps/app/tests/b21-approvals-web.test.ts",
+    "apps/app/tests/b06-admin-auth-web.test.ts",
+    "apps/app/tests/b21-bff-routes.test.ts",
+    "apps/app/e2e/needs-you.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "WAIT-ACTOR-01",
+      "controls": [
+        "b05-design-table",
+        "b05-can-still-act",
+        "b05-closed-chat",
+        "b05-no-answer-possible",
+        "b05-one-actor",
+        "b05-item-can-still-act",
+        "b05-no-answer-possible-read",
+        "b05-question-comes-back",
+        "b05-blocked-guest",
+        "b05-answered-question",
+        "b05-whole-answer",
+        "b05-item-talk",
+        "b05-item-facts",
+        "b05-who-it-waits-for",
+        "b05-row-is-true",
+        "b05-e2e-each-kind",
+        "b05-e2e-question"
+      ]
+    },
+    {
+      "criterion": "WAIT-ACCESS-01",
+      "controls": [
+        "b05-item-access",
+        "b05-door-waiting",
+        "b05-e2e-removed-person"
+      ]
+    },
+    {
+      "criterion": "WAIT-COUNT-01",
+      "controls": [
+        "b05-answered-task",
+        "b05-older-api",
+        "b05-pages-equal-list",
+        "b05-opt-in",
+        "b05-item-filters",
+        "b05-item-limit",
+        "b05-count-equals-rows",
+        "b05-drop-decided",
+        "b05-next-expiry",
+        "b05-next-page-is-not-gone",
+        "b05-e2e-count",
+        "b05-e2e-failed-read",
+        "b05-e2e-filter",
+        "b05-e2e-other-page",
+        "b05-e2e-row-height"
+      ]
+    },
+    {
+      "criterion": "WAIT-APPROVAL-01",
+      "controls": [
+        "b05-newest-result",
+        "b05-keys-in-each-alphabet",
+        "b05-e2e-long-name",
+        "b05-no-blind-approval",
+        "b05-all-parameters",
+        "b05-hidden-characters",
+        "b05-long-text",
+        "b05-long-in-sum",
+        "b05-redacted",
+        "b05-removed-is-not-approved",
+        "b05-steady-place",
+        "b05-whose-scroll",
+        "b05-typing-is-no-shortcut",
+        "b05-press-is-guarded",
+        "b05-confirm-waits",
+        "b05-e2e-folded",
+        "b05-e2e-no-accident",
+        "b05-e2e-held-key",
+        "b05-e2e-phone-double-tap",
+        "b05-e2e-typing",
+        "b05-e2e-no-swap",
+        "b05-e2e-page-jumps",
+        "b05-e2e-second-click",
+        "b05-e2e-start-of-text",
+        "b05-e2e-open-menu",
+        "b05-e2e-feed-moves",
+        "b05-e2e-careful-press"
+      ]
+    },
+    {
+      "criterion": "WAIT-SAFE-01",
+      "controls": [
+        "b05-text-after-change",
+        "b05-answer-after-end",
+        "b05-send-again-folded",
+        "b05-note-limit",
+        "b05-e2e-text-on-other-page",
+        "b05-e2e-refused-elsewhere",
+        "b05-row-after-confirmation",
+        "b05-pane-keeps-text",
+        "b05-answer-is-meant",
+        "b05-one-key",
+        "b05-text-stays",
+        "b05-refused-is-known",
+        "b05-next-row",
+        "b05-actions-allowed",
+        "b05-no-lost-text",
+        "b05-text-limit",
+        "b05-read-only",
+        "b05-read-only-actions",
+        "b05-lease-only-where-accepted",
+        "b05-e2e-unknown",
+        "b05-e2e-refused",
+        "b05-e2e-other-kinds",
+        "b05-e2e-answer-is-kept",
+        "b05-e2e-claimed-request",
+        "b05-e2e-left-home",
+        "b05-e2e-cancelled-while-typing",
+        "b05-e2e-read-only",
+        "b05-e2e-back-to-list"
+      ]
+    },
+    {
+      "criterion": "WAIT-SPEED-01",
+      "controls": ["b05-read-calls"]
+    },
+    {
+      "criterion": "WAIT-STEPS-01",
+      "controls": ["b05-e2e-two-steps", "b05-e2e-axe"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b02-door-pages",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b02-agent-reports.test.ts."
+    },
+    {
+      "control": "b02-door-input",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b02-agent-reports.test.ts."
+    },
+    {
+      "control": "b02-door-people-only",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b02-agent-reports.test.ts."
+    },
+    {
+      "control": "b02-hold-order",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/agent-reports-model.test.ts."
+    },
+    {
+      "control": "b02-hold-gone",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/agent-reports-model.test.ts."
+    },
+    {
+      "control": "b02-hold-same-group",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/agent-reports-model.test.ts."
+    },
+    {
+      "control": "b02-trace",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/agent-reports-model.test.ts."
+    },
+    {
+      "control": "b02-latest-report",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/agent-reports-model.test.ts."
+    },
+    {
+      "control": "b02-merge-pages",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/agent-reports-model.test.ts."
+    },
+    {
+      "control": "b02-home-url",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/agent-reports-model.test.ts."
+    },
+    {
+      "control": "b02-links",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/agent-reports-model.test.ts."
+    },
+    {
+      "control": "b02-response",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/agent-reports-model.test.ts."
+    },
+    {
+      "control": "b21-web-approval-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b21-approvals-web.test.ts."
+    },
+    {
+      "control": "b21-web-decision-key",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b21-approvals-web.test.ts."
+    },
+    {
+      "control": "b06-connections-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-oauth-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-governance-approvals-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-billing-auth-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-auth-connect-ui",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-module-size",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "export-list-recovers",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "mc-mounted-invites",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "mc-mounted-shell",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "mc-mounted-thread",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "mc-mounted-memory",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "mcp-consent-branding",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "cimd-consent-ui",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b18-allow-page-choice",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b18-allow-page-limit",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b21-web-bff-governance",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b21-bff-routes.test.ts."
+    },
+    {
+      "control": "b21-web-bff-secrets",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b21-bff-routes.test.ts."
+    }
+  ]
+}

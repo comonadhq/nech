@@ -5,7 +5,12 @@ import {
 } from "../../src/lib/contacts-model";
 import { EXPECTED_PERSON_ID_HEADER } from "../../src/lib/tab-person";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type BrowserContext, type Page } from "@playwright/test";
+import {
+  expect,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 const SUPABASE_URL =
   process.env.NECH_E2E_SUPABASE_URL ?? "http://127.0.0.1:55321";
 const SERVICE_ROLE_KEY = process.env.NECH_E2E_SUPABASE_SERVICE_ROLE_KEY ?? "";
@@ -108,6 +113,13 @@ export function field(value: unknown, key = "id") {
 export async function choose(page: Page, label: string, option: string) {
   await page.getByRole("combobox", { name: label, exact: true }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
+}
+export const PLACE_IS_STEADY_MS = 900;
+export async function press(button: Locator): Promise<void> {
+  await expect(button).toBeEnabled();
+  await button.scrollIntoViewIfNeeded();
+  await button.page().waitForTimeout(PLACE_IS_STEADY_MS);
+  await button.click();
 }
 export async function openWorkspacePage(
   page: Page,

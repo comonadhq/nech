@@ -93,6 +93,7 @@ function facts({
 const query = (over: Partial<AgentReportQuery> = {}): AgentReportQuery => ({
   _tag: "AgentReportQuery",
   audience: "all",
+  includeWaiting: false,
   limit: 50,
   ...over,
 });
@@ -175,7 +176,7 @@ describe("agent reports", () => {
       facts({ n: 105, owner: null }),
     ].map((fact) => classifyAgentReport(fact, viewer));
     const ids = (audience: "mine" | "all") =>
-      pageAgentReports(reports, query({ audience }), viewer)
+      pageAgentReports(reports, query({ audience }), viewer, [])
         .reports.map(({ rootMessageId }) => rootMessageId)
         .toSorted();
     expect(ids("mine")).toEqual([message(101), message(103)]);
@@ -184,7 +185,7 @@ describe("agent reports", () => {
 
   test("[control:b02-pages-equal-list] the pages joined in order equal the ordered list and the counts", () => {
     const reports = mixedReports(83);
-    const whole = pageAgentReports(reports, query({ limit: 100 }), viewer);
+    const whole = pageAgentReports(reports, query({ limit: 100 }), viewer, []);
     expect(whole.nextCursor).toBeNull();
     expect(new Set(whole.reports.map((r) => r.rootMessageId)).size).toBe(83);
     for (const limit of [1, 7, 82, 83]) {
@@ -195,6 +196,7 @@ describe("agent reports", () => {
           reports,
           query({ limit, cursor }),
           viewer,
+          [],
         );
         expect(page.counts).toEqual(whole.counts);
         joined.push(...page.reports);
@@ -221,11 +223,12 @@ describe("agent reports", () => {
 
   test("[control:b02-filters] a filter changes rows and counts but not the filter options", () => {
     const reports = mixedReports(60);
-    const all = pageAgentReports(reports, query(), viewer);
+    const all = pageAgentReports(reports, query(), viewer, []);
     const one = pageAgentReports(
       reports,
       query({ stage: "CI", conversationId: conversation(11) }),
       viewer,
+      [],
     );
     expect(one.reports.length).toBeGreaterThan(0);
     for (const report of one.reports) {
