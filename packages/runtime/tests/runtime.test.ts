@@ -99,6 +99,7 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
   const credBAgentId = randomUUID();
   const convAId = randomUUID();
   const convBId = randomUUID();
+  const convWithGuestId = randomUUID();
   const agentAToken = `nech_runtime_agent_a_${randomUUID()}`;
   const contactAToken = `nech_runtime_contact_a_${randomUUID()}`;
   const agentBToken = `nech_runtime_agent_b_${randomUUID()}`;
@@ -135,11 +136,14 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
       (${credBAgentId}::uuid, ${wsBId}::uuid, ${partBAgentId}::uuid, ${connBAgentId}::uuid, null, 'machine', ${hashBearerToken(agentBToken)}, array['messages:send', 'messages:read'])`;
     await admin`insert into public.conversations (id, workspace_id, kind) values
       (${convAId}::uuid, ${wsAId}::uuid, 'public_channel'),
+      (${convWithGuestId}::uuid, ${wsAId}::uuid, 'public_channel'),
       (${convBId}::uuid, ${wsBId}::uuid, 'public_channel')`;
     await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
       (${wsAId}::uuid, ${convAId}::uuid, ${partAHumanId}::uuid, 'owner', 'authorised', 0),
       (${wsAId}::uuid, ${convAId}::uuid, ${partAAgentId}::uuid, 'member', 'authorised', 0),
       (${wsAId}::uuid, ${convAId}::uuid, ${partAContactId}::uuid, 'guest', 'authorised', 0),
+      (${wsAId}::uuid, ${convWithGuestId}::uuid, ${partAHumanId}::uuid, 'owner', 'authorised', 0),
+      (${wsAId}::uuid, ${convWithGuestId}::uuid, ${partAContactId}::uuid, 'guest', 'authorised', 0),
       (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner', 'authorised', 0),
       (${wsBId}::uuid, ${convBId}::uuid, ${partBAgentId}::uuid, 'member', 'authorised', 0)`;
 
@@ -438,8 +442,9 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
   test("[control:invocation-isolation] overlapping calls with cancellation across principals and workspaces leak 0 principals", async () => {
     const convA = parseConversationId(convAId);
     const convB = parseConversationId(convBId);
-    expect(convA.ok && convB.ok).toBe(true);
-    if (!convA.ok || !convB.ok) return;
+    const convWithGuest = parseConversationId(convWithGuestId);
+    if (!convA.ok || !convB.ok || !convWithGuest.ok)
+      throw new Error("a Conversation of the test has no valid ID");
 
     const releaseBarrier = await Effect.runPromise(Deferred.make<void>());
     const startedFlags = Array.from({ length: 15 }, () =>
@@ -453,18 +458,30 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
     }[] = [
       { principal: humanA, conversationId: convA.value, cancel: false },
       { principal: agentA, conversationId: convA.value, cancel: true },
-      { principal: contactA, conversationId: convA.value, cancel: false },
+      {
+        principal: contactA,
+        conversationId: convWithGuest.value,
+        cancel: false,
+      },
       { principal: humanB, conversationId: convB.value, cancel: true },
       { principal: agentB, conversationId: convB.value, cancel: false },
       { principal: humanA, conversationId: convA.value, cancel: false },
       { principal: humanB, conversationId: convB.value, cancel: false },
       { principal: agentA, conversationId: convA.value, cancel: false },
       { principal: agentB, conversationId: convB.value, cancel: true },
-      { principal: contactA, conversationId: convA.value, cancel: false },
+      {
+        principal: contactA,
+        conversationId: convWithGuest.value,
+        cancel: false,
+      },
       { principal: humanA, conversationId: convA.value, cancel: true },
       { principal: agentA, conversationId: convA.value, cancel: false },
       { principal: humanB, conversationId: convB.value, cancel: false },
-      { principal: contactA, conversationId: convA.value, cancel: true },
+      {
+        principal: contactA,
+        conversationId: convWithGuest.value,
+        cancel: true,
+      },
       { principal: agentB, conversationId: convB.value, cancel: false },
     ];
 
