@@ -22,6 +22,7 @@ import { useHomeAddress } from "./use-home-address";
 import { useHomeFocus } from "./use-home-focus";
 import { useHomeRows } from "./use-home-rows";
 import { useMayUseKeys } from "./use-may-use-keys";
+import { useRowSearch } from "./use-row-search";
 import { useStateForKey } from "./use-state-for-key";
 
 const WIDE = "(min-width: 64rem)";
@@ -70,6 +71,10 @@ export function HomeClient({
     hasRoomForPane: useHasRoomForPane(),
   });
   const { active, isPaneShown } = list;
+  const isSearching = useRowSearch(
+    openId !== null && active === undefined && !address.isClosing,
+    data,
+  );
   const paneId = isPaneShown ? list.activeId : null;
   const focus = useHomeFocus({ openId, activeId: list.activeId });
   const [news, changeNews] = useStateForKey(address.viewKey, NO_NEWS);
@@ -238,10 +243,9 @@ export function HomeClient({
           {active === undefined ? (
             openId === null || address.isClosing ? null : (
               <MissingRow
+                isSearching={isSearching}
                 hasMore={data.hasMore}
-                hasFailed={data.error !== ""}
                 isLoadingMore={data.loadingMore}
-                pageCount={data.pageCount}
                 loadMore={data.loadMore}
                 onLookInAll={
                   filters.whose === "all" && !hasFilter

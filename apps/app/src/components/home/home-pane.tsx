@@ -1,37 +1,28 @@
 "use client";
 
 import { Button } from "@nech/ui";
-import * as React from "react";
+import type * as React from "react";
 import type { HomeRow } from "../../lib/agent-reports-model";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import type { DecisionStore } from "./decision-store";
 import { ReportDetail } from "./report-detail";
 import { WaitingDetail } from "./waiting-detail";
 
-const MAX_SEARCHED_PAGES = 4;
-
 export function MissingRow({
+  isSearching,
   hasMore,
-  hasFailed,
   isLoadingMore,
-  pageCount,
   loadMore,
   onLookInAll,
   onClose,
 }: {
+  readonly isSearching: boolean;
   readonly hasMore: boolean;
-  readonly hasFailed: boolean;
   readonly isLoadingMore: boolean;
-  readonly pageCount: number;
   readonly loadMore: () => Promise<unknown>;
   readonly onLookInAll: (() => void) | null;
   readonly onClose: () => void;
 }): React.JSX.Element {
-  const isSearching = hasMore && !hasFailed && pageCount < MAX_SEARCHED_PAGES;
-  React.useEffect(() => {
-    if (isSearching && !isLoadingMore) void loadMore();
-  }, [isSearching, isLoadingMore, loadMore]);
-
   if (isSearching)
     return <p className="text-sm text-ink-secondary">Looking for the row</p>;
   return (

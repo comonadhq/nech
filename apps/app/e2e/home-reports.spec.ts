@@ -446,3 +446,43 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
+
+async function seedManyTasks(board: Board): Promise<string> {
+  const { claude } = await seedTasks(board);
+  const target = await post(board, claude, {
+    text: "[START] The task far below",
+    hoursAgo: 20,
+  });
+  for (let n = 0; n < 55; n += 1)
+    await post(board, claude, {
+      text: `[START] Bob task ${n}`,
+      hoursAgo: 1 + n / 10,
+    });
+  return target;
+}
+
+const chooseAudience = async (page: Page, name: "For you" | "All AI") => {
+  await page.getByRole("radio", { name, exact: true }).click();
+  await expect(page.getByTestId("reports-loading")).toHaveCount(0);
+};
+
+test("[control:b22-e2e-search-in-cached-list] a link finds its task on a later page, also when that list was open before", async ({
+  page,
+  board,
+}) => {
+  const target = await seedManyTasks(board);
+  await board.alice.login(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openHome(page, board);
+  await chooseAudience(page, "All AI");
+  await expect(row(page, "Bob task 0")).toBeVisible();
+  await chooseAudience(page, "For you");
+  await expect(row(page, "Bob task 0")).toHaveCount(0);
+  await page.evaluate((id) => {
+    window.history.pushState(null, "", `?report=${id}`);
+  }, target);
+  await page.getByRole("button", { name: "Look in all AI" }).click();
+  await expect(page.getByTestId("report-title")).toHaveText(
+    "The task far below",
+  );
+});
