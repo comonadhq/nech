@@ -655,6 +655,7 @@ export interface SendConfiguredStorageOptions {
   readonly totalTimeoutMs?: number | undefined;
   readonly maxResponseBytes?: number | undefined;
   readonly ca?: string | Buffer | readonly (string | Buffer)[] | undefined;
+  readonly signal?: AbortSignal | undefined;
 }
 
 function hasControlChar(value: string): boolean {
@@ -1145,6 +1146,7 @@ export async function runConfiguredStorageRequest(
 ): Promise<Result<PinnedHttpResponse, EgressFailure>> {
   const exit = await Effect.runPromiseExit(
     sendConfiguredStorageRequest(origin, request, options),
+    options?.signal === undefined ? undefined : { signal: options.signal },
   );
   if (Exit.isSuccess(exit)) {
     return { ok: true, value: exit.value };

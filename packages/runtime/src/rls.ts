@@ -2385,7 +2385,8 @@ export function makeArtefactObjectStoreService(
 
     getObject: (bucket, objectKey, maxBytes, options) =>
       Effect.tryPromise({
-        try: () => client.getObject(bucket, objectKey, maxBytes, options),
+        try: (signal) =>
+          client.getObject(bucket, objectKey, maxBytes, { ...options, signal }),
         catch: mapThrown,
       }).pipe(
         Effect.flatMap((res) =>
