@@ -39,7 +39,7 @@ test("[control:e2e-one-close] each browser test of the app closes a context with
   expect("await guestPage.close();").not.toMatch(DIRECT_CLOSE);
 });
 
-test("[control:e2e-failure-files] a failed browser job keeps only the files of its failed tests, for 7 days", () => {
+test("[control:e2e-failure-files] a browser job that fails or reaches its time limit keeps only the files of its failed tests, for 7 days", () => {
   const workflow = readFileSync(
     join(REPO_ROOT, ".github/workflows/check.yml"),
     "utf8",
@@ -48,12 +48,17 @@ test("[control:e2e-failure-files] a failed browser job keeps only the files of i
   const uploads = steps.filter((step) => step.includes("upload-artifact@"));
   expect(uploads).toHaveLength(1);
   const upload = uploads[0] ?? "";
-  expect(upload).toMatch(/^name: [^\n]+\n {8}if: failure\(\)\n/);
+  expect(upload).toContain("\n        if: failure() || cancelled()\n");
+  expect(upload).toContain(
+    "name: failed-browser-tests-${{ matrix.part }}-${{ github.run_attempt }}\n",
+  );
   expect(upload).toContain("path: apps/*/test-results/\n");
   expect(upload).toMatch(/retention-days: 7$/);
   expect(upload).not.toContain("include-hidden-files");
   expect(steps[steps.indexOf(upload) - 1]).toContain("bun run test:e2e:ui");
   expect(appConfig.use?.trace).toBe("retain-on-failure");
   expect(websiteConfig.use?.trace).toBe("retain-on-failure");
+  expect(appConfig.outputDir).toBeUndefined();
+  expect(websiteConfig.outputDir).toBeUndefined();
   expect(appConfig.use?.screenshot).toBe("only-on-failure");
 });

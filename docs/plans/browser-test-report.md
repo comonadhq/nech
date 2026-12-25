@@ -33,7 +33,7 @@ Done when. A planted failure in CI gives a report with its step, and the files h
 
 | # | Kind | Decision | Rejected | Door | Settled | Record |
 |---|---|---|---|---|---|---|
-| D1 | tech | The close keeps its own error. The end of the test reports it only when nothing else failed | A close with a time limit, which guesses a number. A close that drops its error | two-way | delegated | plan |
+| D1 | tech | The close never throws. The end of the test reports a failed or waiting close after the first error | A close with a time limit, which guesses a number. A close that drops its error | two-way | delegated | plan |
 | D2 | rule | The files of a failed test are public for 7 days. The jobs of a pull request have no production secret | No files, which hides the reason of each random stop | two-way | delegated | plan |
 
 ## Domain and effects
@@ -41,7 +41,7 @@ Done when. A planted failure in CI gives a report with its step, and the files h
 ```domain
 context Platform
 agg  BrowserTest @ apps/app/e2e/support/harness.ts: closeContext
-inv  BTR1 BrowserTest: a failed step stays the first error, and a failed close alone is red
+inv  BTR1 BrowserTest: the report names each failure, and a failed step stands before a failed close
 inv  BTR2 BrowserTest: CI keeps only the files of failed tests, and for 7 days
 law  L1 BTR1 the first error of a test stays when the close fails   check: prop e2e-first-error
 law  L2 BTR2 the step in the workflow has these limits   check: prop e2e-failure-files
@@ -56,7 +56,7 @@ State. now
 Depends on. None.
 Exit.
 - `[criterion:BROWSER-REPORT-01]` Given a test whose step fails, when the close of its context fails too, then the report names the step.
-- `[criterion:BROWSER-FILES-01]` Given a red browser job, when it ends, then GitHub keeps the files of its failed tests for 7 days.
+- `[criterion:BROWSER-FILES-01]` Given a browser job that fails or reaches its time limit, when it ends, then GitHub keeps the files of its failed tests for 7 days.
 Proof. `bun run check`
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
@@ -66,7 +66,7 @@ Proof. `bun run check`
 
 ## Proof
 
-- Five planted faults run with the real Playwright. The pull request has the report before and after.
+- Seven planted faults run with the real Playwright. The pull request has the report before and after.
 - One CI run with two planted failures saves real files. A probe looks for each value of the environment in them.
 
 ## Premises

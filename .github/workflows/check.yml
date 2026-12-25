@@ -110,7 +110,7 @@ jobs:
       - name: Run web E2E and axe-core baseline
         run: bun run test:e2e:ui --part=${{ matrix.part }}
       - name: Keep the files of the failed browser tests
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: failed-browser-tests-${{ matrix.part }}-${{ github.run_attempt }}

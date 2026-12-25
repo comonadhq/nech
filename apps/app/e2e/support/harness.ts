@@ -291,29 +291,37 @@ async function endRoutes(
   );
 }
 
+const waitingCloses = new Map<object, Error>();
 const failedCloses: unknown[] = [];
 
 export async function closeContext(
   context: Pick<BrowserContext, "pages" | "unrouteAll" | "close">,
 ): Promise<void> {
+  waitingCloses.set(
+    context,
+    new Error("This close of a browser context did not end"),
+  );
   try {
     await endRoutes(context);
     await context.close();
   } catch (error) {
     failedCloses.push(error);
+  } finally {
+    waitingCloses.delete(context);
   }
 }
 
 export const test = base.extend<{
   board: Awaited<ReturnType<typeof createWorkspace>>;
-  failedCloseAfterFirstError: void;
+  closesOfThisTest: void;
 }>({
-  failedCloseAfterFirstError: [
-    async ({ browserName: _browserName }, use, testInfo) => {
+  closesOfThisTest: [
+    async ({ browserName: _browserName }, use) => {
+      waitingCloses.clear();
       failedCloses.length = 0;
       await use();
-      if (testInfo.errors.length === 0 && failedCloses.length > 0)
-        throw failedCloses[0];
+      const [problem] = [...failedCloses, ...waitingCloses.values()];
+      if (problem !== undefined) throw problem;
     },
     { auto: true },
   ],
