@@ -23,9 +23,10 @@ The list belongs to one process and holds 1,000 texts. When it is full, the text
 These cases go the old way each time, and they teach the list nothing:
 
 - A type that is not built into PostgreSQL.
-- A transaction that names `search_path` or makes a temporary table, because a name can then mean a different table.
+- A transaction that sets `search_path` or a schema, or that makes a temporary table. A name can then mean a different table. Its savepoints follow the same rule.
 
 After an error of a statement with remembered types, the list forgets its text. The client sends nothing again by itself.
+The statements of one transaction reach PostgreSQL in the order of the code, with and without parameters.
 
 ### D2. A migration does not change the type of a present column or parameter
 
@@ -49,8 +50,9 @@ The API counts how often a text was known, new and forgotten. It writes the thre
 
 ### D4. One connection has one statement at a time
 
-`max_pipeline` is 1. Before version `2.10`, the pooler Supavisor can hang when a client sends a second statement before the answer to the first one.
-When the pooler of production has version `2.10` or newer, a new decision can remove this limit.
+Before version `2.10`, the pooler Supavisor can hang when a client sends a second statement before the answer to the first one.
+Outside a transaction, `max_pipeline: 1` prevents this. The driver does not use that limit inside a transaction, so `packages/db/src` starts no two statements together. Two tests hold this rule.
+When the pooler of production has version `2.10` or newer, a new decision can remove both limits.
 
 The worker does not use the list, because its processes are short. The statements that use the driver directly, such as the locks and the readiness check, do not use it either.
 

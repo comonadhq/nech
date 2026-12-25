@@ -6,6 +6,7 @@ import {
   type KnownTypesEvent,
 } from "../src/known-parameter-types";
 import { ADMIN_URL } from "./test-env";
+import { watchWire } from "./wire";
 
 const SCHEMA = `known_types_${crypto.randomUUID().slice(0, 8)}`;
 const UUID = "6b56fe1f-e4ea-4f24-9730-41afd8e958fe";
@@ -106,62 +107,20 @@ test("[control:known-types-null-first] a first run with null learns the type for
 });
 
 test("[control:known-types-trips] a known statement needs one trip to the database, and a new one needs two", async () => {
-  let trips = 0;
-  const database = new URL(ADMIN_URL);
-  const proxy = Bun.listen<{
-    lastSender: "client" | "server";
-    waiting: Uint8Array[];
-    upstream: Bun.Socket<undefined> | null;
-  }>({
-    hostname: "127.0.0.1",
-    port: 0,
-    socket: {
-      async open(client) {
-        client.data = { lastSender: "server", waiting: [], upstream: null };
-        const upstream = await Bun.connect<undefined>({
-          hostname: database.hostname,
-          port: Number(database.port),
-          socket: {
-            data(_socket, bytes) {
-              client.data.lastSender = "server";
-              client.write(new Uint8Array(bytes));
-            },
-            close: () => {
-              client.end();
-            },
-          },
-        });
-        for (const bytes of client.data.waiting.splice(0))
-          upstream.write(bytes);
-        client.data.upstream = upstream;
-      },
-      data(client, bytes) {
-        if (client.data.lastSender === "server") trips += 1;
-        client.data.lastSender = "client";
-        if (client.data.upstream === null)
-          client.data.waiting.push(new Uint8Array(bytes));
-        else client.data.upstream.write(new Uint8Array(bytes));
-      },
-      close(client) {
-        client.data.upstream?.end();
-      },
-    },
-  });
+  const wire = watchWire(ADMIN_URL);
   try {
-    const address = new URL(ADMIN_URL);
-    address.port = String(proxy.port);
-    const client = open(undefined, address.href);
+    const client = open(undefined, wire.url);
     await client.unsafe("select 1");
     const counted: number[] = [];
     for (let run = 0; run < 3; run += 1) {
-      trips = 0;
+      wire.reset();
       await client.unsafe("select $1::uuid as id", [UUID]);
-      counted.push(trips);
+      counted.push(wire.trips());
     }
     expect(counted).toEqual([2, 1, 1]);
     await client.end();
   } finally {
-    proxy.stop(true);
+    wire.stop();
   }
 });
 

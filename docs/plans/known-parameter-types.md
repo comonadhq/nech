@@ -78,7 +78,8 @@ Baseline. The frame of a page needs 43 trips, the reports 24, a page of a chat 2
 | 2 | Remember the types | W1 | d | packages/db/src/ | D1, D5 | `[control:known-types-trips]` and the other controls pass | `bun run test:rls` | report |
 | 3 | Refuse a changed type | W1 | d | packages/db/tests/stable-parameter-types.test.ts | D2 | `[control:stable-types-refused]` passes | `bun run test:rls` | report |
 | 4 | Add the switch and the numbers | W1 | d | apps/api/src/main.ts, docs/runbooks/ | D3 | `[control:known-types-report]` passes | `bun run test:rls` | report |
-| 5 | Record the model and the proof | W2 | integrator | docs/, formal/, .astack/ | D1, D2, D3, D4, D5 | All gates pass | `bun run check:all` | report |
+| 5 | Send one statement after the other in a transaction | W1 | d | packages/db/src/workspace-shell.ts, packages/db/src/handoffs.ts | D5 | `[control:one-statement-at-a-time]` passes | `bun run test:rls` | report |
+| 6 | Record the model and the proof | W2 | integrator | docs/, formal/, .astack/ | D1, D2, D3, D4, D5 | All gates pass | `bun run check:all` | report |
 
 ## How each step runs
 
