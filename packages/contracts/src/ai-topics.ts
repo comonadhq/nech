@@ -81,6 +81,10 @@ function toSentence(text: string): string {
   return start.slice(0, start.lastIndexOf(" ")).trimEnd();
 }
 
+function splitParagraphs(text: string): readonly string[] {
+  return text.split(/\n\s*\n/).filter((part) => part.trim() !== "");
+}
+
 export function readAiTopics(text: string): AiTopics {
   const answer = removeHiddenCharacters(text);
   const heading = [...answer.matchAll(TOPICS_HEADING)].at(-1);
@@ -88,12 +92,14 @@ export function readAiTopics(text: string): AiTopics {
     return { sentence: toSentence(answer), topics: [] };
   }
   const [matched, sentenceEnd = ""] = heading;
-  const [list = ""] = answer
-    .slice(heading.index + matched.length)
-    .trimStart()
-    .split(/\n\s*\n/);
+  const [list = ""] = splitParagraphs(
+    answer.slice(heading.index + matched.length),
+  );
+  const [aboutTopics = ""] = splitParagraphs(
+    answer.slice(0, heading.index) + sentenceEnd,
+  ).slice(-1);
   return {
-    sentence: toSentence(answer.slice(0, heading.index) + sentenceEnd),
+    sentence: toSentence(aboutTopics),
     topics: splitTopics(list).slice(0, MAX_TOPICS_IN_AN_ANSWER),
   };
 }

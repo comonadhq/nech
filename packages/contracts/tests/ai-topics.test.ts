@@ -37,6 +37,15 @@ describe("[control:ai-topics-read] the answer of an AI becomes one sentence and 
       },
     },
     {
+      name: "two replies that Nech joined with an empty line",
+      answer:
+        "One moment, I look.\n\nI can read the invoices of the shop.\nTopics: invoices\n\nYou are welcome!",
+      expected: {
+        sentence: "I can read the invoices of the shop.",
+        topics: ["invoices"],
+      },
+    },
+    {
       name: "no line with topics",
       answer: "I can help with\nresearch and writing.",
       expected: {
