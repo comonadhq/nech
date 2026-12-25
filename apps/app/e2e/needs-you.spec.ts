@@ -1118,6 +1118,25 @@ test("[control:b22-e2e-unknown-over] when the server has the decision but its an
   await expect(pane(page)).toContainText("Approved");
 });
 
+test("[control:b22-e2e-next-row] a quick press on the next row opens it, also when the two presses are close", async ({
+  page,
+  board,
+}) => {
+  await requestApproval(board, DEPLOY);
+  await requestApproval(board, INVOICE);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await board.alice.login(page);
+  await openHome(page, board);
+  const upper = await row(page, INVOICE.consequences).boundingBox();
+  const lower = await row(page, DEPLOY.consequences).boundingBox();
+  if (upper === null || lower === null) throw new Error("Expected two rows");
+  expect(lower.y).toBe(upper.y + upper.height);
+  await page.mouse.click(upper.x + 200, lower.y - 6);
+  await expect(paneTitle(page)).toHaveText(INVOICE.action);
+  await page.mouse.click(upper.x + 200, lower.y + 6);
+  await expect(paneTitle(page)).toHaveText(DEPLOY.action);
+});
+
 test("[control:b05-e2e-second-click] the second click of a double click never sends the answer that waits in the next row", async ({
   page,
   board,

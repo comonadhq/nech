@@ -28,9 +28,36 @@ function isOnScreen(element: Element | null): boolean {
   return element?.checkVisibility({ visibilityProperty: true }) === true;
 }
 
-function ignoreLateClicks(pressedAt: PressPlace | null): () => void {
+function findRowAt(
+  list: HTMLElement | null,
+  { clientX, clientY }: PressPlace,
+): Element | null {
+  const row = document
+    .elementFromPoint(clientX, clientY)
+    ?.closest("[data-slot=list-row]");
+  return row !== undefined && list?.contains(row) === true ? row : null;
+}
+
+function watchOtherRows(
+  list: HTMLElement | null,
+  pressedAt: PressPlace | null,
+): (place: PressPlace) => boolean {
+  const pressed = pressedAt === null ? null : findRowAt(list, pressedAt);
+  return (place) => {
+    if (pressedAt === null || pressed === null) return false;
+    const row = findRowAt(list, place);
+    return (
+      row !== null && row !== pressed && findRowAt(list, pressedAt) === pressed
+    );
+  };
+}
+
+function ignoreLateClicks(
+  pressedAt: PressPlace | null,
+  isMeant: (place: PressPlace) => boolean = () => false,
+): () => void {
   const ignore = (event: MouseEvent) => {
-    if (!isSamePlace(pressedAt, event)) {
+    if (!isSamePlace(pressedAt, event) || isMeant(event)) {
       if (event.type === "mousedown") stop();
       return;
     }
@@ -214,7 +241,8 @@ export function useHomeFocus({
       shouldReadNext.current = true;
     },
     openWithOnePress: () => {
-      ignoreLateClicks(lastPress.current);
+      const pressedAt = lastPress.current;
+      ignoreLateClicks(pressedAt, watchOtherRows(listRef.current, pressedAt));
     },
   };
 }
