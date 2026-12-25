@@ -26,6 +26,7 @@ type CatchUpLines = Readonly<Record<CatchUpGroup, readonly CatchUpLine[]>>;
 
 export interface CatchUpFacts extends CatchUpLines {
   readonly you: string;
+  readonly since: string;
   readonly cursor: string;
   readonly stillOpen: number;
   readonly places: ReadonlyMap<string, string>;
@@ -37,6 +38,7 @@ export interface CatchUpAnswer extends Partial<CatchUpLines> {
   readonly stillOpen?: number;
   readonly places?: Readonly<Record<string, string>>;
   readonly more?: Readonly<Partial<Record<CatchUpGroup, number>>>;
+  readonly rest?: string;
 }
 
 function toOneLine(text: string): string {
@@ -49,7 +51,7 @@ function toOneLine(text: string): string {
 }
 
 function buildAnswer(
-  { you, cursor, stillOpen, places, ...groups }: CatchUpFacts,
+  { you, since, cursor, stillOpen, places, ...groups }: CatchUpFacts,
   shown: CatchUpLines,
 ): CatchUpAnswer {
   const lines = CATCH_UP_GROUPS.flatMap((group) => shown[group]);
@@ -70,7 +72,12 @@ function buildAnswer(
         shown[group].length > 0 ? [[group, shown[group]] as const] : [],
       ),
     ),
-    ...(cut.length > 0 ? { more: Object.fromEntries(cut) } : {}),
+    ...(cut.length > 0
+      ? {
+          more: Object.fromEntries(cut),
+          rest: `catch_up {cursor: ${JSON.stringify(since)}, group, afterId}`,
+        }
+      : {}),
   };
 }
 

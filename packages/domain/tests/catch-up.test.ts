@@ -17,6 +17,7 @@ function line(n: number, title = `Question ${n}`): CatchUpLine {
 
 const NOTHING: CatchUpFacts = {
   you: "@cocode, CoCode of Alex",
+  since: "48000",
   cursor: "48213",
   stillOpen: 0,
   places: new Map([
@@ -86,6 +87,42 @@ describe("[control:catch-up-size] what is new fits into one short answer", () =>
       work: 39,
       threads: 39,
     });
+  });
+
+  test("a cut names the call that gives the rest, with the cursor of this call", () => {
+    const answer = composeCatchUp({
+      ...NOTHING,
+      questions: Array.from({ length: 40 }, (_, n) => line(n)),
+    });
+    expect(answer.rest).toBe('catch_up {cursor: "48000", group, afterId}');
+    expect(
+      composeCatchUp({ ...NOTHING, questions: [line(1)] }),
+    ).not.toHaveProperty("rest");
+  });
+
+  test("open questions with the longest names and titles show or count, and none is lost", () => {
+    const longest: CatchUpLine = {
+      ...line(1, "請".repeat(200)),
+      from: "@" + "h".repeat(64),
+      side: "outside",
+      company: "請".repeat(80),
+      where: "#" + "c".repeat(63),
+    };
+    const answer = composeCatchUp({
+      ...NOTHING,
+      places: new Map([[longest.where, NECH]]),
+      questions: [longest, longest, longest],
+      askYourPersonFirst: [longest, longest],
+    });
+    expect(bytes(answer)).toBeLessThanOrEqual(CATCH_UP_MAX_BYTES);
+    expect(answer.questions?.length).toBeGreaterThan(0);
+    expect(
+      (answer.questions?.length ?? 0) + (answer.more?.questions ?? 0),
+    ).toBe(3);
+    expect(
+      (answer.askYourPersonFirst?.length ?? 0) +
+        (answer.more?.askYourPersonFirst ?? 0),
+    ).toBe(2);
   });
 
   test("three mentions between 17 other Threads all show", () => {
