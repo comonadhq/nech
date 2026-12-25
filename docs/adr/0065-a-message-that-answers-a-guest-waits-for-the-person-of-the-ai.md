@@ -25,16 +25,20 @@ A Message of an agent or a service answers an External Contact when one of these
 | `mentions` | mentions the guest                                        |
 | `next`     | follows directly on a Message of the guest in the Channel |
 
-Such a Message waits when a guest without an Answer Permission can read it.
-One function looks only at the place of the new text: the pinned Thread, the start of the History Window and the chosen Threads. The answer to a question uses it too.
-The first Message of a Thread can be hidden from a guest, for example an Approval, and a reply below it is still readable. So the old Message does not decide.
-The guest whom the text answers always counts as a reader.
-The reason `next` is there because many AIs write into the chat with no Mention and no Thread.
-It also holds a progress report that comes directly after a guest. The card says why, and one press ends this for the guest.
-The last words in the Channel decide, also for a reply that goes to the Channel too. A deleted Message does not count.
-The own Messages of the AI count only after a yes, so an AI cannot end this reason with a harmless text of its own.
-A guest whose access ended, also by its date, is no reader any more and holds nothing.
-A Message can answer more than one outsider. It waits when one of them has no permission.
+Such a Message waits when a guest without an Answer Permission can read it. A Message can answer more than one outsider, and it waits when one of them has no permission.
+
+Who reads:
+
+- One function looks only at the place of the new text: the pinned Thread, the start of the History Window and the chosen Threads. The answer to a question uses it too.
+- The first Message of a Thread can be hidden from a guest, for example an Approval, and a reply below it is still readable. So the old Message does not decide.
+- The guest whom the text answers always counts as a reader.
+- A guest whose access ended, also by its date, is no reader any more and holds nothing.
+
+The reason `next` is there because many AIs write into the chat with no Mention and no Thread:
+
+- It also holds a progress report that comes directly after a guest. The card says why, and one press ends this for the guest.
+- The last words in the Channel decide, also for a reply that goes to the Channel too. A deleted Message does not count.
+- The own Messages of the AI count only after a yes, so an AI cannot end this reason with a harmless text of its own.
 
 An inbound webhook is no exception, because it carries the text of an AI.
 When an AI makes a Share Link, the server writes a notice in its name. This notice goes out, because the AI does not write it.
