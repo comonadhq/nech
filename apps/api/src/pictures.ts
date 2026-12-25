@@ -12,10 +12,10 @@ import type { ApiAppDeps } from "./main";
 import { jsonApiError } from "./router";
 
 const PICTURE_PATH = "/v1/artefacts/:artefactId/picture";
-const PICTURE_ADDRESS = /^\/v1\/artefacts\/[^/]+\/picture$/;
+const PICTURE_ADDRESS = /^\/v1\/artefacts\/(?:view|[^/]+\/picture)$/;
 const PICTURE_QUERY_NAMES: ReadonlySet<string> = new Set(["version", "size"]);
 
-export function isPictureAddress(pathname: string): boolean {
+export function canWaitForAPicture(pathname: string): boolean {
   return PICTURE_ADDRESS.test(pathname);
 }
 

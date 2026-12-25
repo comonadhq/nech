@@ -287,14 +287,19 @@ test("[control:files-ai-door] an AI sees the picture and reads the text over MCP
     }
   }));
 
-test("[control:files-picture-door] a picture may wait one minute for its place, and no other read of a file may", () => {
+test("[control:files-picture-door] a picture and the view of an AI may wait one minute, and no other read of a file may", () => {
   const waits: number[] = [];
   const handle = createBunApiFetchHandler(new Hono());
   const target = {
     timeout: (_request: Request, seconds: number) => void waits.push(seconds),
   };
-  for (const path of ["a1/picture?size=chat", "a1/download", "a1/picture/b"]) {
+  for (const path of [
+    "a1/picture?size=chat",
+    "view?artefactId=a1",
+    "a1/download",
+    "a1/picture/b",
+  ]) {
     void handle(new Request(`http://api/v1/artefacts/${path}`), target);
   }
-  expect(waits).toEqual([60]);
+  expect(waits).toEqual([60, 60]);
 });
