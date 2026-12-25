@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/message-read-one-call.md"],
+  "tests": ["packages/db/tests/message-read-rule.test.ts"],
+  "links": [
+    {
+      "criterion": "ONE-CALL-01",
+      "controls": ["message-read-one-call", "message-read-changed-setting"]
+    },
+    {
+      "criterion": "ONE-SAME-01",
+      "controls": [
+        "message-read-same",
+        "message-read-members",
+        "message-read-null",
+        "message-read-no-setting"
+      ]
+    },
+    {
+      "criterion": "ONE-END-01",
+      "controls": ["message-read-end", "message-read-snapshot"]
+    },
+    { "criterion": "ONE-COUNT-01", "controls": ["message-read-once"] }
+  ],
+  "exemptions": []
+}

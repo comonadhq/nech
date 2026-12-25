@@ -34,6 +34,7 @@ const GENERAL = [
 ];
 const APPROVAL = "general: approval";
 const VAULT = ["vault: root", "vault: reply"];
+const LOBBY = ["lobby: root", "lobby: approval"];
 const ARCHIVED = "archived: root";
 const DIRECT = "direct: root";
 const GROUP = "group: root";
@@ -203,6 +204,7 @@ async function buildWorkspace(admin: Sql) {
   const unlinked = await adapterPerson("unlinked", 2, false);
   const removed = await person("removed", { revoked_at: new Date() });
   const left = await person("left");
+  const carol = await person("carol");
 
   const general = await conversation("public_channel", [
     alice,
@@ -224,6 +226,7 @@ async function buildWorkspace(admin: Sql) {
     linked,
     left,
   ]);
+  const lobby = await conversation("public_channel", [alice, carol]);
   const secret = await conversation("private_channel", [bob]);
   const archived = await conversation("private_channel", [alice]);
   const direct = await conversation("dm", [alice, bob]);
@@ -237,22 +240,42 @@ async function buildWorkspace(admin: Sql) {
   const recent = await say("general: new root", general, bob);
   await say("general: new reply to the early root", general, bob, early);
   await say("general: new reply", general, ai, recent);
-  const approval = randomUUID();
-  await admin`insert into public.approvals (id, workspace_id, conversation_id, requester_participant_id, required_approver_participant_id, action, parameters, parameters_sha256, reason, consequences, expires_at, create_idempotency_key, create_payload_hash)
-    values (${approval}, ${ws}, ${general}, ${ai.id}, ${alice.id}, 'deploy', '{}', ${"0".repeat(64)}, 'reason', 'consequences', now() + interval '1 day', 'approval', ${"0".repeat(64)})`;
-  await say(APPROVAL, general, ai, null, approval);
+  async function askApproval(
+    conversationId: string,
+    requester: { readonly id: string },
+  ) {
+    const approval = randomUUID();
+    await admin`insert into public.approvals (id, workspace_id, conversation_id, requester_participant_id, required_approver_participant_id, action, parameters, parameters_sha256, reason, consequences, expires_at, create_idempotency_key, create_payload_hash)
+      values (${approval}, ${ws}, ${conversationId}, ${requester.id}, ${alice.id}, 'deploy', '{}', ${"0".repeat(64)}, 'reason', 'consequences', now() + interval '1 day', ${approval}, ${"0".repeat(64)})`;
+    return approval;
+  }
+  await say(APPROVAL, general, ai, null, await askApproval(general, ai));
   const vaultRoot = await say("vault: root", vault, alice);
   await say("vault: reply", vault, ai, vaultRoot);
+  await say("lobby: root", lobby, alice);
+  await say(
+    "lobby: approval",
+    lobby,
+    carol,
+    null,
+    await askApproval(lobby, carol),
+  );
   await say("secret: root", secret, bob);
   await say(ARCHIVED, archived, alice);
   await admin`update public.conversations set archived_at = now() where id = ${archived}`;
   await say(DIRECT, direct, bob);
   await say(GROUP, group, bob);
+  const doubleGuest = await guest("double", { mode: "none" });
+  await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence)
+    values (${ws}, ${lobby}, ${doubleGuest.id}, 'guest', 'none', 1)`;
 
   return {
     ws,
     labels,
     general,
+    lobby,
+    carol,
+    doubleGuest,
     vault,
     alice,
     bob,
@@ -339,6 +362,7 @@ describe("the rule that decides which Messages a caller reads", () => {
       ...GENERAL,
       APPROVAL,
       ...VAULT,
+      ...LOBBY,
       ARCHIVED,
       DIRECT,
       GROUP,
@@ -355,7 +379,9 @@ describe("the rule that decides which Messages a caller reads", () => {
         [...GENERAL, APPROVAL],
       ],
       ["a service", home.service.caller, [...GENERAL, GROUP]],
+      ["a person of one Channel", home.carol.caller, LOBBY],
       ["a guest with a History Window", home.windowGuest.caller, WINDOW],
+      ["a guest of two Channels", home.doubleGuest.caller, WINDOW],
       [
         "a guest with a selected Thread",
         home.selectedGuest.caller,
@@ -515,11 +541,11 @@ describe("the rule that decides which Messages a caller reads", () => {
   });
 
   test("[control:message-read-changed-setting] a guest who changes the caller inside a running statement reads no Message outside the History Window", async () => {
-    const changes: readonly (readonly [Claim, string])[] = [
-      ["principal_kind", "human"],
-      ["participant_id", home.alice.id],
+    const changes: readonly (readonly [Claim, string, string[]])[] = [
+      ["principal_kind", "human", ["general: new reply"]],
+      ["participant_id", home.alice.id, ["general: new reply"]],
     ];
-    for (const [claim, value] of changes)
+    for (const [claim, value, reads] of changes)
       await admin.begin(async (tx) => {
         await becomeCaller(tx, home.windowGuest.caller);
         await tx`set local enable_sort = off`;
@@ -532,11 +558,65 @@ describe("the rule that decides which Messages a caller reads", () => {
         expect({
           claim,
           reads: rows.map(({ id }) => home.labels.get(id)).toSorted(),
-        }).toEqual({ claim, reads: WINDOW.toSorted() });
+        }).toEqual({ claim, reads });
       });
   });
 
-  test("[control:message-read-once] one read asks one time for the Conversations and one time for the scope", async () => {
+  test("[control:message-read-one-call] in a statement with two callers, each Message is one that one of them reads alone", async () => {
+    const everyone = callers().map(([, caller]) => caller);
+    const withOneOther = (caller: Caller): readonly Caller[] =>
+      CLAIMS.flatMap((claim) =>
+        [...new Set(["", ...everyone.map((other) => other[claim] ?? "")])].map(
+          (value) => ({ ...caller, [claim]: value }),
+        ),
+      );
+    const setClaims = (caller: Caller) =>
+      CLAIMS.map(
+        (claim) =>
+          `set_config('nech.${claim}', '${caller[claim] ?? ""}', true)`,
+      ).join(" || ");
+    await admin.begin("isolation level repeatable read", async (tx) => {
+      const readAlone = async (caller: Caller) =>
+        (await readWithBothRules(tx, caller)).before;
+      let pairs = 0;
+      for (const first of everyone) {
+        const firstReads = await readAlone(first);
+        if (firstReads.length === 0) continue;
+        for (const second of [...everyone, ...withOneOther(first)]) {
+          const alone = new Set([...firstReads, ...(await readAlone(second))]);
+          await tx`set local role nech_tenant`;
+          const rows = await tx.unsafe<{ id: string }[]>(`
+            select found.id
+            from (values (1), (2), (3), (4)) step(n)
+            cross join lateral (
+              select case step.n % 2 when 1 then ${setClaims(first)} else ${setClaims(second)} end as done
+              offset 0
+            ) named
+            cross join lateral (
+              select id from public.messages
+              where named.done is not null
+                and (step.n = 1 and conversation_id <> '${home.lobby}' and conversation_id <> '${home.general}'
+                     or step.n = 2 and conversation_id = '${home.lobby}'
+                     or step.n = 3 and conversation_id = '${home.general}' and thread_root_message_id is null
+                     or step.n = 4 and conversation_id = '${home.general}' and thread_root_message_id is not null)
+              offset 0
+            ) found`);
+          await tx`reset role`;
+          pairs += 1;
+          expect({
+            first,
+            second,
+            others: rows
+              .filter(({ id }) => !alone.has(id))
+              .map(({ id }) => home.labels.get(id)),
+          }).toEqual({ first, second, others: [] });
+        }
+      }
+      expect(pairs).toBeGreaterThan(500);
+    });
+  }, 120_000);
+
+  test("[control:message-read-once] the number of questions about the caller does not grow with the Messages", async () => {
     const calls = await admin.begin(async (tx) => {
       await becomeCaller(tx, home.ai.caller);
       await tx`set local track_functions = 'all'`;
@@ -549,8 +629,8 @@ describe("the rule that decides which Messages a caller reads", () => {
         where funcname in ('is_conversation_member', 'member_conversation_ids', 'has_scope') order by 1`;
     });
     expect([...calls]).toEqual([
-      { name: "has_scope", calls: 1 },
-      { name: "member_conversation_ids", calls: 1 },
+      { name: "has_scope", calls: 2 },
+      { name: "member_conversation_ids", calls: 2 },
     ]);
   });
 
@@ -571,7 +651,7 @@ describe("the rule that decides which Messages a caller reads", () => {
         ending.alice.caller,
         () => admin`update public.conversation_members set revoked_at = now(), removal_reason = 'admin_removed'
           where conversation_id = ${ending.vault} and participant_id = ${ending.alice.id}`,
-        [...GENERAL, APPROVAL, ARCHIVED, DIRECT, GROUP],
+        [...GENERAL, APPROVAL, ...LOBBY, ARCHIVED, DIRECT, GROUP],
       ],
       [
         "the membership of a guest ends",

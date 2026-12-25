@@ -229,5 +229,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 120,
     "merged": "2026-12-25",
     "title": "perf(app): one read of the page frame makes two calls to the API"
+  },
+  {
+    "number": 121,
+    "merged": "2026-12-25",
+    "title": "perf(app): a chat asks for its frame beside the layout and not after it"
   }
 ];
