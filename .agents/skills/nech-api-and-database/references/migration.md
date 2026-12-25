@@ -1,0 +1,94 @@
+# A migration
+
+Write the SQL by hand (ADR 0002 D2). `drizzle-kit` and `supabase db diff` do not know the owners, the grants and the forced policies.
+
+`packages/supabase/supabase/migrations/20270108000100_message_read_rule.sql` is a short and complete example.
+
+## Name
+
+1. Look at the open pull requests and at the project channel first. A different branch can hold the next number.
+2. The number is the day after the newest migration, with `000100`. It can be in the future, because the files apply in the order of their names. Use `000200` for a second step.
+3. The schema file in `packages/supabase/supabase/schemas/` has the next free letter after `99`.
+4. Both files have the same bytes. Copy the file. Never edit an earlier migration or schema file.
+
+## Form
+
+```sql
+set lock_timeout = '5s';
+
+create or replace function private.<name>(<parameters>)
+returns table (outcome text)
+language plpgsql
+security definer
+set search_path = ''
+as $$ ... $$;
+
+grant create on schema private to <writer role>;
+alter function private.<name>(<types>) owner to <writer role>;
+revoke create on schema private from <writer role>;
+
+revoke all on function private.<name>(<types>) from public, anon, authenticated, service_role;
+grant execute on function private.<name>(<types>) to nech_tenant;
+
+reset lock_timeout;
+```
+
+| Part                                                          | Reason                                                                                          |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `set lock_timeout = '5s'`                                     | A lock that is not free stops the migration, and not the live API. No test finds a missing line |
+| `set search_path = ''` and full names                         | A definer function must not find a table of a different schema                                  |
+| A writer role as the owner                                    | `postgres` as the owner skips each policy. `tooling/schema-drift.ts` has the list of roles      |
+| `revoke all ... from public`                                  | PostgreSQL lets each role run a new function. The static drift check cannot see this fault      |
+| `create or replace`, `if not exists`, `drop policy if exists` | A test applies each file two times and wants no difference                                      |
+
+A `create or replace` with the same parameters keeps its owner and grants.
+
+## Traps
+
+- **An old body comes back.** Many functions have more than one definition. Take the last one in the order of the names:
+
+  ```sh
+  grep -n "function private.<name>" packages/supabase/supabase/schemas/*.sql
+  ```
+
+- **Two versions of one function.** For a new parameter, drop the old signature, create the new one with `default null`, and write owner, revoke and grant again.
+- **A check on a full table.** Add it as `not valid`, and validate it in a second migration. One step holds the lock for the full scan.
+- **A helper needs its own grant.** A writer role that calls `private.is_workspace_admin` or a similar function needs `grant execute` on it.
+- **The words of a grant.** The drift check reads `grant select on table public.x to role;`. Other forms look like no grant.
+- **The order of locks** is credential, connection or contact, participants, conversation, channel, members, messages, dependent rows, and then the outbox (ADR 0005 D1). Prove a new write with two sessions.
+- **A change of the type of a present column, parameter or result** can break the live API, which remembers types. Add a new column or a new function name.
+
+## A new table
+
+- `workspace_id`, `enable` and `force row level security`, and a unique `(workspace_id, id)` for foreign keys.
+- A policy for each role and action. For a public table, also the Drizzle table in `packages/db/src/schema/workspaces.ts`.
+- Its place in `private.finalize_workspace_deletion_in_tx`, before each table that it refers to. Without it, nobody can delete a Workspace.
+- A decision about the export in `packages/domain/src/export-entities.json`.
+
+## A read rule
+
+A policy asks about the caller one time for each statement and not for each row (ADR 0053 D1):
+
+```sql
+conversation_id in (select private.member_conversation_ids())
+and (select private.has_scope('messages:read'))
+```
+
+A call for each row made Home take 2.6 seconds. Keep such a function `volatile`, because an access that ends must stop the next statement. A change of `private.is_conversation_member` needs the same change in `private.member_conversation_ids`.
+
+`packages/db/tests/message-read-rule.test.ts` compares an old and a new rule for each kind of caller. Copy it for a new rule.
+
+## Lists that each migration changes
+
+Each of these files applies or counts all migrations by itself.
+
+- `apps/api/tests/b22-doors.test.ts`: the count and the last name. This one runs with no database
+- `packages/db/tests/b17-schema-counts.test.ts`: the count and the pair of equal files
+- `packages/db/tests/b24-rollout.test.ts`: each index from the end moves by one, and one more `apply`
+- `packages/db/tests/b20-migration-resume.test.ts`: the version in the list. Do not change the size of a group
+- `packages/db/tests/rls-pool.test.ts`: the file, two times
+- `packages/db/tests/b09-delivery-inbox.test.ts`: one more block
+- `packages/db/tests/b02-oversight.test.ts`, `packages/db/tests/b19-governance-sql.test.ts` and `packages/db/tests/b20-adapters-sql.test.ts`: the count
+- `packages/supabase/supabase/tests/rls_isolation.test.sql`: `select plan(...)`, and one row for each new function with its owner and its roles
+
+Pull request 116 changes all of them for one small migration. Copy its form.
