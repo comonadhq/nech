@@ -71,6 +71,7 @@ export function HomePane({
   observedAtMs,
   store,
   headingRef,
+  onShowNext,
   onClose,
   onDecided,
   onNotDecided,
@@ -86,6 +87,7 @@ export function HomePane({
   readonly observedAtMs: number;
   readonly store: DecisionStore;
   readonly headingRef: React.Ref<HTMLHeadingElement>;
+  readonly onShowNext: (() => void) | null;
   readonly onClose: () => void;
   readonly onDecided: (text: string) => void;
   readonly onNotDecided: (text: string) => void;
@@ -101,6 +103,7 @@ export function HomePane({
       nowMs={nowMs}
       store={store}
       headingRef={headingRef}
+      onShowNext={onShowNext}
       onClose={onClose}
       onDecided={onDecided}
       onNotDecided={onNotDecided}
@@ -112,6 +115,7 @@ export function HomePane({
       view={view}
       observedAtMs={observedAtMs}
       headingRef={headingRef}
+      drafts={store.replies}
       onClose={onClose}
       onChanged={onChanged}
     />

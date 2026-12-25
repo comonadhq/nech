@@ -1,5 +1,5 @@
-import { REPORT_GAP_MS, type AgentReportDto } from "@nech/contracts";
-import { formatAge } from "./age";
+import type { AgentReportDto } from "@nech/contracts";
+import { formatAge, formatAgo } from "./age";
 import { nameStep } from "./agent-reports-model";
 
 const HOUR_MS = 3_600_000;
@@ -8,6 +8,8 @@ const TICK_HOURS = 6;
 const LABEL_GAP = 6;
 const LABEL_REACH = 8;
 const WIDTH_FOR_ALL_LABELS = 160;
+const SCALE_EDGE = 20;
+const SCALE_LABEL_WIDTH = 52;
 
 export type BandHistory = NonNullable<AgentReportDto["history"]>;
 export type BandState = "need" | "moving" | "silent" | "done";
@@ -30,13 +32,14 @@ export interface BandPoint {
 export interface TimeBand {
   readonly lines: readonly BandLine[];
   readonly points: readonly BandPoint[];
-  readonly lastReport: number | null;
+  readonly lastFromAi: number | null;
   readonly earlier: string | null;
 }
 
 export interface BandTick {
   readonly place: number;
   readonly text: string;
+  readonly isMidnight: boolean;
 }
 
 export interface BandLabel {
@@ -49,21 +52,42 @@ function placeOf(atMs: number, nowMs: number): number {
   return Math.min(1, Math.max(0, 1 - (nowMs - atMs) / BAND_MS));
 }
 
-function formOf(fromMs: number, toMs: number): BandLine["form"] {
-  return toMs - fromMs >= REPORT_GAP_MS ? "dashed" : "solid";
+interface Span {
+  readonly fromMs: number;
+  readonly toMs: number;
+}
+
+function readSilences({ silences }: BandHistory): readonly Span[] {
+  return silences.map(({ from, to }) => ({
+    fromMs: Date.parse(from),
+    toMs: Date.parse(to),
+  }));
+}
+
+function findKnownSpan(history: BandHistory): Span | null {
+  const { steps, lastFromAiAt, isComplete } = history;
+  const knownSteps = isComplete ? steps : steps.slice(1);
+  const times = [
+    ...knownSteps.flatMap(({ firstAt, lastAt }) => [firstAt, lastAt]),
+    ...(lastFromAiAt === null ? [] : [lastFromAiAt]),
+  ].map((time) => Date.parse(time));
+  for (const { fromMs, toMs } of readSilences(history))
+    times.push(fromMs, toMs);
+  return times.length === 0
+    ? null
+    : { fromMs: Math.min(...times), toMs: Math.max(...times) };
 }
 
 export function buildTimeBand(
-  { steps, lastReportAt, isComplete }: BandHistory,
-  state: BandState,
+  history: BandHistory,
+  { state, newestAt }: { readonly state: BandState; readonly newestAt: string },
   nowMs: number,
 ): TimeBand {
+  const { steps, lastFromAiAt } = history;
   const startMs = nowMs - BAND_MS;
   const lines: BandLine[] = [];
-  const points: BandPoint[] = [];
   const draw = (
-    fromMs: number,
-    toMs: number,
+    { fromMs, toMs }: Span,
     form: BandLine["form"],
     tone: BandLine["tone"],
   ) => {
@@ -75,52 +99,60 @@ export function buildTimeBand(
         tone,
       });
   };
-  const mark = (
-    atMs: number,
-    text: string | null,
-    rounds: number,
-    isLast: boolean,
-  ) => {
-    if (atMs >= startMs)
-      points.push({ place: placeOf(atMs, nowMs), atMs, text, rounds, isLast });
-  };
 
-  let endMs: number | null = null;
-  steps.forEach(({ tag, name, rounds, firstAt, lastAt, hasGap }, index) => {
-    const firstMs = Date.parse(firstAt);
-    const lastMs = Date.parse(lastAt);
-    const word = nameStep(tag, name);
-    const mayMissReports = index === 1 && !isComplete;
-    if (endMs !== null && !mayMissReports)
-      draw(endMs, firstMs, formOf(endMs, firstMs), "state");
-    draw(firstMs, lastMs, hasGap ? "dashed" : "solid", "state");
-    if (lastMs > firstMs) mark(firstMs, null, 1, false);
-    mark(
-      lastMs,
-      rounds > 1 ? `${word} ×${rounds}` : word,
-      rounds,
-      index === steps.length - 1,
+  const known = findKnownSpan(history);
+  if (known !== null) {
+    let drawnMs = known.fromMs;
+    for (const silence of readSilences(history)) {
+      draw({ fromMs: drawnMs, toMs: silence.fromMs }, "solid", "state");
+      draw(silence, "dashed", "state");
+      drawnMs = silence.toMs;
+    }
+    draw({ fromMs: drawnMs, toMs: known.toMs }, "solid", "state");
+  }
+  if (state === "need")
+    draw({ fromMs: Date.parse(newestAt), toMs: nowMs }, "solid", "wait");
+  if (state === "silent")
+    draw(
+      { fromMs: known?.toMs ?? Date.parse(newestAt), toMs: nowMs },
+      "dashed",
+      "quiet",
     );
-    endMs = lastMs;
-  });
 
-  const lastMs = lastReportAt === null ? null : Date.parse(lastReportAt);
-  if (endMs !== null && lastMs !== null)
-    draw(endMs, lastMs, formOf(endMs, lastMs), "state");
-  const stillMs = lastMs ?? endMs;
-  if (stillMs !== null && state === "need")
-    draw(stillMs, nowMs, "solid", "wait");
-  if (stillMs !== null && state === "silent")
-    draw(stillMs, nowMs, "dashed", "quiet");
-
-  const last = steps.at(-1);
-  const isLastEarlier = last !== undefined && Date.parse(last.lastAt) < startMs;
+  const points = steps
+    .flatMap(({ tag, name, rounds, firstAt, lastAt }, index): BandPoint[] => {
+      const word = nameStep(tag, name);
+      const at = (atMs: number) => ({ place: placeOf(atMs, nowMs), atMs });
+      const last: BandPoint = {
+        ...at(Date.parse(lastAt)),
+        text: rounds > 1 ? `${word} ×${rounds}` : word,
+        rounds,
+        isLast: index === steps.length - 1,
+      };
+      return firstAt === lastAt
+        ? [last]
+        : [
+            {
+              ...at(Date.parse(firstAt)),
+              text: null,
+              rounds: 1,
+              isLast: false,
+            },
+            last,
+          ];
+    })
+    .filter(({ atMs }) => atMs >= startMs);
+  const lastMs = lastFromAiAt === null ? null : Date.parse(lastFromAiAt);
+  const lastStep = steps.at(-1);
   return {
     lines,
     points,
-    lastReport:
+    lastFromAi:
       lastMs === null || lastMs < startMs ? null : placeOf(lastMs, nowMs),
-    earlier: isLastEarlier ? nameStep(last.tag, last.name) : null,
+    earlier:
+      lastStep !== undefined && Date.parse(lastStep.lastAt) < startMs
+        ? nameStep(lastStep.tag, lastStep.name)
+        : null,
   };
 }
 
@@ -135,7 +167,7 @@ export function buildItemBand(
   return {
     lines: [{ from: place, to: 1, form: "solid", tone: "wait" }],
     points: isEarlier ? [] : [{ place, atMs, text, rounds: 1, isLast: true }],
-    lastReport: null,
+    lastFromAi: null,
     earlier: isEarlier ? text : null,
   };
 }
@@ -150,8 +182,8 @@ function describeEnd(
       return "Waits for you";
     case "silent":
       return lastMs === null
-        ? "No report for a day"
-        : `No report for ${formatAge(nowMs - lastMs)}`;
+        ? "Silent for a day"
+        : `Silent for ${formatAge(nowMs - lastMs)}`;
     case "moving":
     case "done":
       return null;
@@ -163,34 +195,41 @@ function describeEnd(
 }
 
 export function describeTimeBand(
-  { steps, lastReportAt, isComplete }: BandHistory,
+  history: BandHistory,
   state: BandState,
   nowMs: number,
 ): string {
-  const words = steps.flatMap(
-    ({ tag, name, rounds, firstAt, lastAt }, index) => {
-      const lastMs = Date.parse(lastAt);
-      const previous = steps[index - 1];
-      const silenceMs =
-        previous === undefined
-          ? 0
-          : Date.parse(firstAt) - Date.parse(previous.lastAt);
-      const count = rounds > 1 ? `, ${rounds} times,` : "";
-      return [
-        ...(index === 1 && !isComplete
-          ? ["Older steps are not shown"]
-          : silenceMs >= REPORT_GAP_MS
-            ? [`Then nothing for ${formatAge(silenceMs)}`]
-            : []),
-        `${nameStep(tag, name)}${count} ${formatAge(nowMs - lastMs)} ago`,
-      ];
-    },
-  );
-  const end = describeEnd(
-    state,
-    lastReportAt === null ? null : Date.parse(lastReportAt),
-    nowMs,
-  );
+  const { steps, lastFromAiAt, isComplete } = history;
+  const silences = [...readSilences(history)];
+  const words: string[] = [];
+  const tellSilencesUntil = (untilMs: number) => {
+    while (silences[0] !== undefined && silences[0].toMs <= untilMs) {
+      const [{ fromMs, toMs }] = silences;
+      words.push(`Then nothing for ${formatAge(toMs - fromMs)}`);
+      silences.shift();
+    }
+  };
+  for (const [index, step] of steps.entries()) {
+    if (index === 1 && !isComplete) words.push("Older steps are not shown");
+    tellSilencesUntil(Date.parse(step.firstAt));
+    const count = step.rounds > 1 ? `, ${step.rounds} times,` : "";
+    words.push(
+      `${nameStep(step.tag, step.name)}${count} ${formatAgo(nowMs - Date.parse(step.lastAt))}`,
+    );
+  }
+  if (steps.length === 1 && !isComplete)
+    words.push("Older steps are not shown");
+  tellSilencesUntil(nowMs);
+  const lastMs = lastFromAiAt === null ? null : Date.parse(lastFromAiAt);
+  const lastStep = steps.at(-1);
+  if (
+    lastMs !== null &&
+    state !== "silent" &&
+    lastStep !== undefined &&
+    lastMs > Date.parse(lastStep.lastAt)
+  )
+    words.push(`Last message ${formatAgo(nowMs - lastMs)}`);
+  const end = describeEnd(state, lastMs, nowMs);
   return [...words, ...(end === null ? [] : [end])].join(". ");
 }
 
@@ -247,15 +286,33 @@ export function listTicks(nowMs: number): readonly BandTick[] {
   const at = new Date(nowMs);
   at.setHours(Math.floor(at.getHours() / TICK_HOURS) * TICK_HOURS, 0, 0, 0);
   while (at.getTime() > nowMs - BAND_MS) {
-    const day =
-      at.getHours() === 0
-        ? `${new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(at)} `
-        : "";
+    const isMidnight = at.getHours() === 0;
+    const day = isMidnight
+      ? `${new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(at)} `
+      : "";
     ticks.push({
       place: placeOf(at.getTime(), nowMs),
       text: `${day}${formatClock(at.getTime())}`,
+      isMidnight,
     });
     at.setHours(at.getHours() - TICK_HOURS);
   }
   return ticks;
+}
+
+export function pickScaleTicks(
+  ticks: readonly BandTick[],
+  width: number,
+): readonly BandTick[] {
+  const picked: BandTick[] = [];
+  const isFree = ({ place }: BandTick) =>
+    place * width > SCALE_EDGE &&
+    [1, ...picked.map((tick) => tick.place)].every(
+      (other) => Math.abs(other - place) * width >= SCALE_LABEL_WIDTH,
+    );
+  const midnightFirst = [...ticks].sort(
+    (a, b) => Number(b.isMidnight) - Number(a.isMidnight),
+  );
+  for (const tick of midnightFirst) if (isFree(tick)) picked.push(tick);
+  return picked;
 }

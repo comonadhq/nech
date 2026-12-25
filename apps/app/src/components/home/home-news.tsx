@@ -1,62 +1,72 @@
 "use client";
 
 import { Button, NoticeLine } from "@nech/ui";
+import { TriangleAlert } from "lucide-react";
 import type * as React from "react";
 
 export interface News {
   readonly text: string;
-  readonly isDone: boolean;
+  readonly refusedId: string | null;
 }
 
-export const NO_NEWS: News = { text: "", isDone: true };
+export const NO_NEWS: News = { text: "", refusedId: null };
 
-function describeNewOrder(newNeeds: number): string {
-  if (newNeeds === 0) return "The order changed";
-  return `${newNeeds} more ${newNeeds === 1 ? "needs" : "need"} you`;
+interface NewOrder {
+  readonly newNeeds: number;
+  readonly onShow: () => void;
+}
+
+function describeNewOrder({ newNeeds }: NewOrder): string {
+  if (newNeeds === 0) return "The order changed.";
+  return `${newNeeds} more ${newNeeds === 1 ? "needs" : "need"} you.`;
 }
 
 export function HomeNotice({
   failure,
   news,
   newOrder,
+  onOpenRefused,
 }: {
   readonly failure: {
     readonly text: string;
     readonly onRetry: () => void;
   } | null;
   readonly news: News;
-  readonly newOrder: {
-    readonly newNeeds: number;
-    readonly onShow: () => void;
-  } | null;
+  readonly newOrder: NewOrder | null;
+  readonly onOpenRefused: (id: string) => void;
 }): React.JSX.Element {
-  if (failure !== null)
-    return (
-      <NoticeLine
-        text={failure.text}
-        action={
-          <Button variant="inverse" size="bar" onClick={failure.onRetry}>
-            Try again
-          </Button>
-        }
-      />
-    );
-  const orderAction =
-    newOrder === null ? null : (
-      <Button variant="inverse" size="bar" onClick={newOrder.onShow}>
-        Show new order
-      </Button>
-    );
+  const { text, refusedId } = news;
+  const action =
+    refusedId !== null
+      ? { label: "Open", onPress: () => onOpenRefused(refusedId) }
+      : failure !== null
+        ? { label: "Try again", onPress: failure.onRetry }
+        : newOrder !== null
+          ? { label: "Show new order", onPress: newOrder.onShow }
+          : null;
   return (
     <NoticeLine
-      text={
-        news.text !== ""
-          ? news.text
-          : newOrder === null
-            ? ""
-            : describeNewOrder(newOrder.newNeeds)
+      icon={
+        refusedId === null ? null : (
+          <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
+        )
       }
-      action={orderAction}
+      text={[
+        refusedId === null ? text : `Not done yet. ${text}`,
+        failure?.text ?? "",
+        newOrder === null || (text !== "" && newOrder.newNeeds === 0)
+          ? ""
+          : describeNewOrder(newOrder),
+      ]
+        .filter((part) => part !== "")
+        .join(" ")}
+      action={
+        action === null ? null : (
+          <Button variant="inverse" size="bar" onClick={action.onPress}>
+            {action.label}
+          </Button>
+        )
+      }
     />
   );
 }

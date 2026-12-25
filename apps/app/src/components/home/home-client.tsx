@@ -2,7 +2,11 @@
 
 import { ColumnHeads, ListPage, ListPlot, useShortcut } from "@nech/ui";
 import * as React from "react";
-import { findNextNeed, type HomeRow } from "../../lib/agent-reports-model";
+import {
+  findClockOffsetMs,
+  findNextNeed,
+  type HomeRow,
+} from "../../lib/agent-reports-model";
 import type { AiSetupLinks } from "../../lib/env";
 import { layoutHome } from "../../lib/home-layout";
 import { formatClock, listTicks } from "../../lib/time-band";
@@ -29,6 +33,12 @@ import { useHomeRows } from "./use-home-rows";
 import { useMayUseKeys } from "./use-may-use-keys";
 import { useRowSearch } from "./use-row-search";
 import { useStateForKey } from "./use-state-for-key";
+
+function useLastKnown<T>(value: T | undefined): T | undefined {
+  const [last, setLast] = React.useState(value);
+  if (value !== undefined && value !== last) setLast(value);
+  return value ?? last;
+}
 
 function useIsOnPage(): React.RefObject<boolean> {
   const isOnPage = React.useRef(false);
@@ -72,17 +82,17 @@ export function HomeClient({
   const { rows: latest, firstPage } = data;
   const list = useHomeRows({
     latest,
+    readAtMs: data.readAtMs,
     isLost: data.isLost,
     isComplete: data.isComplete,
     viewKey: address.viewKey,
     openId,
   });
-  const { active, hasLeftView } = list;
+  const { active, carried } = list;
   const isSearching = useRowSearch(
     openId !== null &&
-      active === undefined &&
-      !hasLeftView &&
-      !address.isClosing,
+      !address.isClosing &&
+      (carried === "missing" || (active === undefined && carried === "no")),
     data,
   );
   const focus = useHomeFocus({ openId });
@@ -94,17 +104,28 @@ export function HomeClient({
   const allNeeds = useNeedsYouCount();
   const [addAiOpen, setAddAiOpen] = React.useState(false);
   const ownNowMs = useNow();
-  const nowMs = ownNowMs === null ? null : ownNowMs + data.clockOffsetMs;
+  const knownPage = useLastKnown(firstPage);
+  const observedAtMs =
+    knownPage === undefined ? 0 : Date.parse(knownPage.observedAt);
+  const isReadOnly = knownPage?.isReadOnly === true;
+  const nowMs =
+    ownNowMs === null || knownPage === undefined
+      ? ownNowMs
+      : ownNowMs + findClockOffsetMs([knownPage]);
   const [pageWidth, measurePage] = usePageWidth();
 
-  const { dropOpenRow } = address;
-  const dropLatest = React.useRef(dropOpenRow);
+  const isCarriedInCache = carried === "stale" && latest !== undefined;
+  const { refresh } = data;
+  React.useEffect(() => {
+    if (isCarriedInCache) void refresh();
+  }, [isCarriedInCache, refresh]);
+  const drop = React.useRef(address.dropOpenRow);
   React.useLayoutEffect(() => {
-    dropLatest.current = dropOpenRow;
+    drop.current = address.dropOpenRow;
   });
   React.useEffect(() => {
-    if (hasLeftView) dropLatest.current();
-  }, [hasLeftView]);
+    if (carried === "gone") drop.current();
+  }, [carried]);
 
   const isOnPage = useIsOnPage();
   const current = React.useRef({ sections: list.sections, openId });
@@ -125,7 +146,7 @@ export function HomeClient({
     const { sections } = current.current;
     await data.forget(decidedId);
     if (!isOnPage.current) return;
-    changeNews(() => ({ text, isDone: true }));
+    changeNews(() => ({ text, refusedId: null }));
     list.dropRow(decidedId);
     if (current.current.openId !== decidedId) return;
     const next = findNextNeed(sections, decidedId);
@@ -144,14 +165,12 @@ export function HomeClient({
         href: `/w/${view.workspace.slug}?report=${itemId}`,
       });
     else if (current.current.openId !== itemId)
-      changeNews(() => ({ text, isDone: false }));
+      changeNews(() => ({ text, refusedId: itemId }));
   }
   React.useEffect(() => {
     if (openId !== null) stores.forgetNotDecided(openId);
   }, [stores, openId]);
 
-  const observedAtMs =
-    firstPage === undefined ? 0 : Date.parse(firstPage.observedAt);
   const total = Object.values(firstPage?.counts ?? {}).reduce(
     (sum, count) => sum + count,
     0,
@@ -172,28 +191,31 @@ export function HomeClient({
     onChange: address.changeFilters,
   };
 
+  const nextNeed = openId === null ? null : findNextNeed(list.sections, openId);
+
   function renderPane(): React.ReactNode {
     if (active !== undefined)
       return (
         <HomePane
           key={active.id}
           row={active}
-          isListed={list.isActiveListed}
+          isListed={list.isActiveListed || carried !== "no"}
           isListComplete={data.isComplete}
-          isReadOnly={data.isReadOnly}
+          isReadOnly={isReadOnly}
           mayUseKeys={mayUseKeys}
           view={view}
           nowMs={nowMs}
           observedAtMs={observedAtMs}
           store={store}
           headingRef={focus.headingRef}
+          onShowNext={nextNeed === null ? null : () => open(nextNeed)}
           onClose={close}
           onDecided={(text) => void showAfterDecision(active.id, text)}
           onNotDecided={(text) => showNoDecision(active.id, text)}
           onChanged={() => void data.refresh()}
         />
       );
-    if (openId === null || address.isClosing || hasLeftView) return null;
+    if (openId === null || address.isClosing) return null;
     if (firstPage === undefined) return null;
     return (
       <MissingRow
@@ -233,7 +255,7 @@ export function HomeClient({
               layout.bandWidth === 0 ? null : (
                 <ColumnHeads
                   columns={layout.columns}
-                  age={openId === null ? "Last report" : undefined}
+                  age={openId === null ? "Last message" : undefined}
                   plot={
                     <BandScale
                       ticks={ticks}
@@ -261,6 +283,10 @@ export function HomeClient({
                 : { text: data.error, onRetry: () => void data.refresh() }
             }
             news={news}
+            onOpenRefused={(id) => {
+              changeNews(() => NO_NEWS);
+              address.open(id);
+            }}
             newOrder={
               list.hasNewOrder
                 ? { newNeeds: list.newNeeds, onShow: list.takeNewOrder }
@@ -271,7 +297,7 @@ export function HomeClient({
         pane={renderPane()}
       >
         <div ref={focus.listRef}>
-          {data.isReadOnly ? <ReadOnlyLine view={view} /> : null}
+          {isReadOnly ? <ReadOnlyLine view={view} /> : null}
           {firstPage === undefined ? (
             data.error === "" ? (
               <HomeLoading />

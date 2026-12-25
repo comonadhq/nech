@@ -12,6 +12,7 @@ export interface DecisionStore {
   readonly approvals: ItemMemory<DecisionDraft>;
   readonly items: ItemMemory<ItemDraft>;
   readonly questions: ItemMemory<KnowledgeDraft>;
+  readonly replies: ItemMemory<string>;
 }
 
 export interface NotDecided {
@@ -32,6 +33,7 @@ export function createDecisionStore(): DecisionStore {
     approvals: createItemMemory(),
     items: createItemMemory(),
     questions: createItemMemory(),
+    replies: createItemMemory(),
   };
 }
 

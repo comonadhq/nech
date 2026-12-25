@@ -3,7 +3,7 @@
 import { cn } from "@nech/ui";
 import * as React from "react";
 import type { BandTick, BandState, TimeBand } from "../../lib/time-band";
-import { placeLabels } from "../../lib/time-band";
+import { pickScaleTicks, placeLabels } from "../../lib/time-band";
 
 const LABEL_FONT_SIZE = 12;
 const MANY_ROUNDS = 4;
@@ -79,10 +79,10 @@ export function TimeBandLine({
           className={tone === "state" ? undefined : "text-state-quiet"}
         />
       ))}
-      {band.lastReport === null || needsPerson ? null : (
+      {band.lastFromAi === null || needsPerson ? null : (
         <line
-          x1={percent(band.lastReport)}
-          x2={percent(band.lastReport)}
+          x1={percent(band.lastFromAi)}
+          x2={percent(band.lastFromAi)}
           y1={lineY - 4}
           y2={lineY + 4}
           stroke="currentColor"
@@ -160,21 +160,17 @@ export function BandScale({
   readonly nowText: string;
   readonly width: number;
 }): React.JSX.Element {
-  const isFarFromNow = ({ place }: BandTick) => (1 - place) * width > 52;
-  const isInside = ({ place }: BandTick) => place * width > 20;
   return (
     <>
-      {ticks
-        .filter((tick) => isFarFromNow(tick) && isInside(tick))
-        .map(({ place, text }) => (
-          <span
-            key={place}
-            style={{ left: percent(place) }}
-            className="absolute top-1/2 -translate-1/2 whitespace-nowrap tabular-nums"
-          >
-            {text}
-          </span>
-        ))}
+      {pickScaleTicks(ticks, width).map(({ place, text }) => (
+        <span
+          key={place}
+          style={{ left: percent(place) }}
+          className="absolute top-1/2 -translate-1/2 whitespace-nowrap tabular-nums"
+        >
+          {text}
+        </span>
+      ))}
       <span className="absolute top-1/2 left-full -translate-1/2 whitespace-nowrap font-semibold tabular-nums text-ink">
         {nowText}
       </span>

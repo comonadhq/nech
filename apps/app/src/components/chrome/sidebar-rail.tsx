@@ -207,7 +207,7 @@ export function DesktopSidebarRestoreBar({
   return (
     <div
       data-testid="desktop-sidebar-restore-bar"
-      className="hidden md:flex sticky top-0 z-20 items-center justify-between gap-2 border-b border-edge bg-surface px-4 py-2 text-xs text-ink"
+      className="hidden md:flex h-(--shell-top) sticky top-0 z-20 items-center justify-between gap-2 border-b border-edge bg-surface px-4 text-xs text-ink"
     >
       <div className="flex items-center gap-2">
         <Button

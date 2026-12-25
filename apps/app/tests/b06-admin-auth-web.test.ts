@@ -1724,6 +1724,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             nowMs: Date.now(),
             store,
             headingRef: null,
+            onShowNext: null,
             onClose: () => {},
             onDecided: () => {},
             onNotDecided: () => {},

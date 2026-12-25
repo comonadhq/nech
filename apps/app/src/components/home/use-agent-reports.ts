@@ -184,12 +184,11 @@ export function useAgentReports(workspaceSlug: string, filters: ReportFilters) {
   );
   return {
     firstPage: pages?.[0],
-    clockOffsetMs: pages === undefined ? 0 : findClockOffsetMs(pages),
-    isReadOnly: pages?.[0]?.isReadOnly === true,
     isComplete: pages?.at(-1)?.nextCursor === null,
     pageCount: pages?.length ?? 0,
     rows,
     isLost,
+    readAtMs: query.dataUpdatedAt,
     error: failure,
     hasMore: query.hasNextPage,
     loadingMore: query.isFetchingNextPage,

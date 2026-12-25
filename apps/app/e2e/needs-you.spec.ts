@@ -307,7 +307,7 @@ test("[control:b05-e2e-held-key] a key that stays down on the first of two Appro
     ...DEPLOY,
     action: "send.invoice",
   });
-  await expect(homeNotice(page)).toHaveText("1 more needs you", {
+  await expect(homeNotice(page)).toHaveText("1 more needs you.", {
     timeout: 25_000,
   });
   await expect(paneTitle(page)).toHaveText(DEPLOY.action);
@@ -648,8 +648,16 @@ test("[control:b05-e2e-no-swap] when the shown Approval leaves the list, the pan
   await cancelAsAi(board, newer.id);
   await expect(approve(page)).toHaveCount(0, { timeout: 25_000 });
   await expect(pane(page)).toContainText("keep");
-  await needsYou(page).getByTestId("report-row").last().click();
+  await page.getByRole("button", { name: "Show the next one" }).click();
   await expect(pane(page)).toContainText("drop");
+  await cancelAsAi(board, older.id);
+  await expect(approve(page)).toHaveCount(0, { timeout: 25_000 });
+  await page.getByRole("button", { name: "Close", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(pane(page)).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Home", level: 1 }),
+  ).toBeFocused();
 });
 
 test("[control:b05-e2e-page-jumps] when the page jumps under the finger, a press on the old place of a button sends nothing", async ({
@@ -728,12 +736,11 @@ test("[control:b22-e2e-double-click-place] the late clicks of a double click lea
   }
   const label = await noteLabel.boundingBox();
   if (label === null) throw new Error("Expected the label of the note");
-  for (const [x, y] of [
-    middle,
-    middle,
-    [label.x + 10, label.y + label.height / 2] as const,
-  ]) {
-    await page.mouse.click(x, y, { clickCount: 2 });
+  for (const shift of [0, 0, middle[1] - label.y - label.height / 2]) {
+    await pane(page).evaluate((content, top) => {
+      content.style.marginTop = `${top}px`;
+    }, shift + 16);
+    await page.mouse.click(...middle, { clickCount: 2 });
     await page.clock.runFor(100);
     await expect(title).toBeFocused();
   }
@@ -744,6 +751,129 @@ test("[control:b22-e2e-double-click-place] the late clicks of a double click lea
   await expect(page.getByLabel(/^Note or question/)).toHaveValue("");
   await page.keyboard.press("a");
   await expect(approve(page, "delete.backups")).toBeFocused();
+});
+
+for (const [wanted, words] of [
+  ["note", "a click into the note goes there"],
+  ["row", "a click on a different row opens it"],
+] as const)
+  test(`[control:b22-e2e-wanted-click] right after a decision, ${words}`, async ({
+    page,
+    board,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 1100 });
+    await requestApproval(board, DEPLOY);
+    const second = await requestApproval(board, {
+      ...DEPLOY,
+      action: "delete.backups",
+    });
+    const third = await requestApproval(board, {
+      ...DEPLOY,
+      action: "send.invoice",
+    });
+    await makeOlder(board, second.id, 5);
+    await makeOlder(board, third.id, 10);
+    await page.clock.install();
+    await board.alice.login(page);
+    await openFirst(page, board);
+    const title = paneTitle(page);
+    await expect(title).toHaveText(DEPLOY.action);
+    await expect(approve(page)).toBeEnabled();
+    await page.waitForTimeout(PLACE_IS_STEADY_MS);
+    const place = await approve(page).boundingBox();
+    if (place === null) throw new Error("Expected the button");
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+    await page.mouse.click(
+      place.x + place.width / 2,
+      place.y + place.height / 2,
+    );
+    const isNextRead = async () =>
+      (await title.textContent()) === "delete.backups" &&
+      (await title.evaluate((node) => node === document.activeElement));
+    for (let step = 0; step < 300 && !(await isNextRead()); step += 1)
+      await page.clock.runFor(10);
+    await expect(title).toHaveText("delete.backups");
+    const note = page.getByLabel(/^Note or question/);
+    for (let look = 0; look < 100 && !(await note.isVisible()); look += 1) {
+      await page.waitForTimeout(20);
+      await page.clock.runFor(1);
+    }
+    await (wanted === "note" ? note : row(page, "send.invoice")).click();
+    await page.clock.runFor(100);
+    if (wanted === "note") {
+      await expect(note).toBeFocused();
+      await page.keyboard.type("Is it safe?");
+      await expect(note).toHaveValue("Is it safe?");
+      await expect(title).toHaveText("delete.backups");
+    } else await expect(title).toHaveText("send.invoice");
+    expect(await countDecisions(board, second.id)).toBe(0);
+  });
+
+test("[control:b22-e2e-last-item] the late click of a double click on the last item opens no row of the list, and the result stays", async ({
+  page,
+  board,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await board.sql`insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
+    select gen_random_uuid(), ${board.id}, ${board.general}, ${board.bot}, 900 + n, 'task-' || n, repeat('0', 64),
+      jsonb_build_array(jsonb_build_object('type', 'text', 'text', '[START] Task ' || n)) from generate_series(1, 30) n`;
+  await board.sql`update public.participants set owner_participant_id = ${board.alice.id} where id = ${board.bot}`;
+  await requestApproval(board, DEPLOY);
+  await board.alice.login(page);
+  await openFirst(page, board);
+  await expect(approve(page)).toBeEnabled();
+  await page.waitForTimeout(PLACE_IS_STEADY_MS);
+  const place = await approve(page).boundingBox();
+  if (place === null) throw new Error("Expected the button");
+  const middle = [
+    place.x + place.width / 2,
+    place.y + place.height / 2,
+  ] as const;
+  await page.mouse.click(...middle);
+  await expect(paneTitle(page)).toHaveCount(0);
+  await page.mouse.click(...middle);
+  await page.waitForTimeout(200);
+  await expect(paneTitle(page)).toHaveCount(0);
+  await expect(homeNotice(page)).toContainText("Approved deploy.production.");
+  await expect(
+    page.getByRole("heading", { name: "Home", level: 1 }),
+  ).toBeFocused();
+  await page.waitForTimeout(700);
+  await page.mouse.click(...middle);
+  await expect(paneTitle(page)).toHaveCount(1);
+});
+
+test("[control:b22-e2e-late-refusal] a refusal that comes after the person opened a different item says so first and leads back", async ({
+  page,
+  board,
+}) => {
+  await requestApproval(board, DEPLOY);
+  await requestApproval(board, { ...DEPLOY, action: "send.invoice" });
+  await board.alice.login(page);
+  await openHome(page, board);
+  await row(page, DEPLOY.action).click();
+  await expect(approve(page)).toBeEnabled();
+  let release = () => {};
+  const isReleased = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/decide", async (route) => {
+    await isReleased;
+    await route.fulfill({
+      status: 402,
+      json: { error: { code: "QUOTA_EXCEEDED", message: "read only" } },
+    });
+  });
+  await press(approve(page));
+  await row(page, "send.invoice").click();
+  await expect(paneTitle(page)).toHaveText("send.invoice");
+  release();
+  await expect(homeNotice(page)).toHaveText(
+    /^Not done yet\. deploy\.production/,
+  );
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(paneTitle(page)).toHaveText(DEPLOY.action);
+  await expect(pane(page)).toContainText("read-only now");
 });
 
 test("[control:b05-e2e-second-click] the second click of a double click never sends the answer that waits in the next row", async ({
@@ -864,7 +994,7 @@ test("[control:b05-e2e-back-to-list] on a phone a lost answer shows in the list,
   await expect(pane(page)).toHaveCount(0);
   release();
   await expect(homeNotice(page)).toHaveText(
-    "deploy.production: The result is unknown. Open it, and send again.",
+    "Not done yet. deploy.production: The result is unknown. Open it, and send again.",
   );
   await expect(homeNotice(page)).toBeInViewport();
   await expect(row(page, DEPLOY.action)).toContainText(
@@ -1232,7 +1362,7 @@ test("[control:b05-e2e-count] with more than one page and a new item, the count,
   await expect(needsYou(page).getByTestId("report-row")).toHaveCount(60);
   await row(page, "step.55").click();
   await requestApproval(board, DEPLOY);
-  await expect(homeNotice(page)).toHaveText("1 more needs you", {
+  await expect(homeNotice(page)).toHaveText("1 more needs you.", {
     timeout: 25_000,
   });
   await expect(needsYou(page).getByRole("heading", { level: 2 })).toHaveText(

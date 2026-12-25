@@ -1,7 +1,7 @@
 "use client";
 
 import type { WaitingItemDto } from "@nech/contracts";
-import { useShortcut } from "@nech/ui";
+import { Button, useShortcut } from "@nech/ui";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import * as React from "react";
@@ -131,6 +131,7 @@ export function WaitingDetail({
   nowMs,
   store,
   headingRef,
+  onShowNext,
   onClose,
   onDecided,
   onNotDecided,
@@ -144,6 +145,7 @@ export function WaitingDetail({
   readonly nowMs: number | null;
   readonly store: DecisionStore;
   readonly headingRef: React.Ref<HTMLHeadingElement>;
+  readonly onShowNext: (() => void) | null;
   readonly onClose: () => void;
   readonly onDecided: (text: string) => void;
   readonly onNotDecided: (text: string) => void;
@@ -182,6 +184,13 @@ export function WaitingDetail({
       title={showHiddenCharacters(item.title)}
       headingRef={headingRef}
       chatHref={waitingItemHref(workspaceSlug, item)}
+      foot={
+        isGone && onShowNext !== null ? (
+          <Button size="form" variant="secondary" onClick={onShowNext}>
+            Show the next one
+          </Button>
+        ) : null
+      }
       onClose={onClose}
       facts={
         <>

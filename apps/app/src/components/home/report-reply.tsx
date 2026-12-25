@@ -9,6 +9,7 @@ import {
   toRetrySendInput,
   type PendingSubmission,
 } from "../../lib/pending-send";
+import type { ItemMemory } from "../../lib/item-memory";
 import { readApiError, readJsonSafe } from "../../lib/shared";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import { parseSendMessageResponse } from "../../lib/workspace-shell-model";
@@ -45,12 +46,14 @@ export function ReportReply({
   workspaceId,
   report,
   canSend,
+  drafts,
   onSent,
 }: {
   readonly workspaceSlug: string;
   readonly workspaceId: string;
   readonly report: AgentReportDto;
   readonly canSend: boolean;
+  readonly drafts: ItemMemory<string>;
   readonly onSent: () => void;
 }): React.JSX.Element {
   const { conversationId, channelSlug, channelName, archived } =
@@ -60,7 +63,14 @@ export function ReportReply({
     conversationId,
     report.rootMessageId,
   );
-  const [text, setText] = React.useState(pendingReply?.text ?? "");
+  const [text, showText] = React.useState(
+    pendingReply?.text ?? drafts.read(report.rootMessageId) ?? "",
+  );
+  function setText(next: string) {
+    showText(next);
+    if (next === "") drafts.forget(report.rootMessageId);
+    else drafts.write(report.rootMessageId, next);
+  }
   const [wasSent, setWasSent] = React.useState(false);
   const submission = React.useRef<PendingSubmission | null>(null);
   const isSending = pendingReply !== null && pendingReply.errorMessage === null;
@@ -69,7 +79,7 @@ export function ReportReply({
     setSeenPending(pendingReply);
     if (seenPending !== null && pendingReply === null) {
       setWasSent(true);
-      if (text.trim() === seenPending.text) setText("");
+      if (text.trim() === seenPending.text) showText("");
     }
   }
   const send = useMutation({
@@ -78,6 +88,10 @@ export function ReportReply({
         await postReply(workspaceSlug, submission.current);
     },
     onSuccess: () => {
+      if (
+        drafts.read(report.rootMessageId)?.trim() === submission.current?.text
+      )
+        drafts.forget(report.rootMessageId);
       submission.current = null;
       setPendingReply(null);
       onSent();

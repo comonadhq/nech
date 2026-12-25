@@ -13,6 +13,7 @@ import {
   type ReportMessage,
   type TraceStep,
 } from "../../lib/agent-reports-model";
+import type { ItemMemory } from "../../lib/item-memory";
 import { formatLastContact } from "../../lib/people-directory-model";
 import { formatSenderName } from "../../lib/sender-person";
 import { formatUtcDateTime } from "../../lib/shared";
@@ -50,6 +51,7 @@ export function ReportDetail({
   view,
   observedAtMs,
   headingRef,
+  drafts,
   onClose,
   onChanged,
 }: {
@@ -57,6 +59,7 @@ export function ReportDetail({
   readonly view: WorkspaceShellView;
   readonly observedAtMs: number;
   readonly headingRef: React.Ref<HTMLHeadingElement>;
+  readonly drafts: ItemMemory<string>;
   readonly onClose: () => void;
   readonly onChanged: () => void;
 }): React.JSX.Element {
@@ -147,6 +150,7 @@ export function ReportDetail({
           workspaceId={view.workspace.id}
           report={report}
           canSend={view.viewer.canSend}
+          drafts={drafts}
           onSent={() => {
             void thread.refresh();
             onChanged();

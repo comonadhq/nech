@@ -8,3 +8,7 @@ export function formatAge(ageMs: number): string {
   const hours = Math.floor(ageMs / HOUR_MS);
   return hours < HOURS_IN_WORDS ? `${hours} h` : `${Math.floor(hours / 24)} d`;
 }
+
+export function formatAgo(ageMs: number): string {
+  return ageMs < MINUTE_MS ? "now" : `${formatAge(ageMs)} ago`;
+}

@@ -48,7 +48,7 @@ export const GROUP_MARKS: Readonly<Record<ReportGroup, StateMarkState>> = {
   finished: "done",
 };
 
-const BAND_STATES: Readonly<Record<ReportGroup, BandState>> = {
+const BAND_STATES: Readonly<Record<AgentReportDto["group"], BandState>> = {
   needs_you: "need",
   in_progress: "moving",
   quiet: "silent",
@@ -76,18 +76,19 @@ interface RowView {
   readonly next: string | null;
   readonly verb: string | null;
   readonly band: TimeBand | null;
+  readonly bandState: BandState;
   readonly bandWords: string;
 }
 
 function viewRow(
   row: HomeRow,
-  bandState: BandState,
   view: WorkspaceShellView,
   nowMs: number,
 ): RowView {
   if (row.kind === "task") {
     const { report } = row;
-    const { history } = report;
+    const { history, newestAt } = report;
+    const state = BAND_STATES[report.group];
     return {
       title: report.title,
       party: report.ai,
@@ -95,11 +96,12 @@ function viewRow(
       next: report.nextAction === report.title ? null : report.nextAction,
       verb: report.need === null ? null : TASK_VERBS[report.need],
       band:
-        history === undefined ? null : buildTimeBand(history, bandState, nowMs),
-      bandWords:
         history === undefined
-          ? ""
-          : describeTimeBand(history, bandState, nowMs),
+          ? null
+          : buildTimeBand(history, { state, newestAt }, nowMs),
+      bandState: state,
+      bandWords:
+        history === undefined ? "" : describeTimeBand(history, state, nowMs),
     };
   }
   const { item } = row;
@@ -111,6 +113,7 @@ function viewRow(
     next,
     verb: verbOf(item),
     band: buildItemBand(row.newestAt, kindWord, nowMs),
+    bandState: row.isGone ? "moving" : "need",
     bandWords: kindWord,
   };
 }
@@ -141,11 +144,8 @@ function HomeListRow({
   const isWaiting = needsViewer(row);
   const wasDone = group === "needs_you" && !isWaiting;
   const isOneLine = group === "finished";
-  const bandState = wasDone ? "moving" : BAND_STATES[group];
-  const { title, party, place, next, verb, band, bandWords } = React.useMemo(
-    () => viewRow(row, bandState, view, nowMs),
-    [row, bandState, view, nowMs],
-  );
+  const { title, party, place, next, verb, band, bandState, bandWords } =
+    React.useMemo(() => viewRow(row, view, nowMs), [row, view, nowMs]);
   const name = formatSenderName({
     senderDisplayName: party.displayName,
     senderKind: party.kind,
@@ -192,7 +192,7 @@ function HomeListRow({
         />
       }
       state={isWaiting ? "needs you" : undefined}
-      description={[name, place, bandWords]
+      description={[news ?? "", name, place, bandWords]
         .filter((part) => part !== "")
         .join(". ")}
       lead={
@@ -204,23 +204,33 @@ function HomeListRow({
           primaryProvider={party.primaryProvider}
         />
       }
-      aside={isOneLine && !layout.hasWho ? name : undefined}
+      aside={
+        isOneLine && !layout.hasWho ? (
+          <span className="inline-block max-w-40 truncate align-bottom">
+            {name}
+          </span>
+        ) : undefined
+      }
       note={
         isOneLine ? undefined : layout.hasWho ? (
           noteText
         ) : (
-          <>
-            <span className="mr-2.5 text-ink-secondary">{name}</span>
-            {noteText}
-          </>
+          <span className="flex min-w-0 gap-2.5">
+            <span className="max-w-1/2 shrink-0 truncate text-ink-secondary">
+              {name}
+            </span>
+            <span className="min-w-0 flex-1 truncate [unicode-bidi:plaintext]">
+              {noteText}
+            </span>
+          </span>
         )
       }
       narrowNote={
         <>
-          <span className="min-w-0 flex-1 truncate">
-            {isWaiting ? null : (
-              <span className="mr-2 text-ink-secondary">{name}</span>
-            )}
+          <span className="max-w-2/5 shrink-0 truncate text-ink-secondary">
+            {name}
+          </span>
+          <span className="min-w-0 flex-1 truncate [unicode-bidi:plaintext]">
             {news}
           </span>
           {isWaiting ? <StateMark state="need" className="h-3 w-3" /> : null}

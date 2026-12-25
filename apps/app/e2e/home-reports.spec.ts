@@ -615,6 +615,68 @@ test("[control:b22-e2e-band] a silence of 6 hours is a dashed line, and a screen
   await expect(
     rowLink(page, "Insurance for the workshop"),
   ).toHaveAccessibleDescription(
-    "Claude, Alice Owner. #general. Started 20 h ago. Offers, 2 times, 17 h ago. Then nothing for 15 h. Question 2 h ago. Waits for you",
+    "Which offer do you want?. Claude, Alice Owner. #general. Started 20 h ago. Offers, 2 times, 17 h ago. Then nothing for 15 h. Question 2 h ago. Waits for you",
   );
+});
+
+test("[control:b22-e2e-filter-later-page] an open task and its text stay when the new list has the task on a later page", async ({
+  page,
+  board,
+}) => {
+  await seedManyTasks(board);
+  await board.alice.login(page);
+  await openHome(page, board);
+  await row(page, "Old export").click();
+  const field = page.getByLabel("Reply to Codex");
+  await field.fill("Keep this text");
+  await chooseHomeAudience(page, "All AI");
+  await expect(row(page, "Bob task 0")).toBeVisible();
+  await expect(row(page, "Old export")).toHaveCount(1);
+  await expect(paneTitle(page)).toHaveText("Old export");
+  await expect(field).toHaveValue("Keep this text");
+});
+
+test("[control:b22-e2e-reply-is-kept] a reply that nobody sent is still there after the person closes the task and opens it again", async ({
+  page,
+  board,
+}) => {
+  await seedTasks(board);
+  await board.alice.login(page);
+  await openHome(page, board);
+  await row(page, "Make search fast").click();
+  const field = page.getByLabel("Reply to Codex");
+  await field.fill("Look at the index first");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(field).toHaveCount(0);
+  await row(page, "Make search fast").click();
+  await expect(field).toHaveValue("Look at the index first");
+  await page.getByRole("button", { name: "Send reply" }).click();
+  await expect(page.getByText("Reply sent.")).toBeVisible();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await row(page, "Make search fast").click();
+  await expect(field).toHaveValue("");
+});
+
+test("[control:b22-e2e-hidden-menu] without the menu, the reply field stays inside the window", async ({
+  page,
+  board,
+}) => {
+  await seedTasks(board);
+  await board.alice.login(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openHome(page, board);
+  await row(page, "Make search fast").click();
+  await page.keyboard.press("Control+b");
+  await expect(
+    page.getByRole("complementary", { name: "Workspace navigation" }),
+  ).toHaveCount(0);
+  const send = page.getByRole("button", { name: "Send reply" });
+  await expect(send).toBeInViewport({ ratio: 1 });
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollHeight -
+        document.documentElement.clientHeight,
+    ),
+  ).toBe(0);
 });
