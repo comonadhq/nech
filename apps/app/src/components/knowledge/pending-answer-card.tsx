@@ -29,6 +29,7 @@ import {
   resultText,
   sourceTitle,
   textThatGoesOut,
+  tryAgainText,
   whyItWaits,
   type PendingAnswer,
 } from "./pending-answer-text";
@@ -296,6 +297,7 @@ export function PendingAnswerCard({
               isUnknown={unsent !== null}
               refusal={refused?.text ?? null}
               canSend={isReady && !sending.isPending}
+              again={tryAgainText(unsent?.decision ?? "send")}
               onSendAgain={(event) => {
                 if (unsent !== null && press.isMeant(event))
                   sending.mutate(unsent);

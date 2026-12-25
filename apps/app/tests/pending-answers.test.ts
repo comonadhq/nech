@@ -19,8 +19,10 @@ import {
   refusalText,
   resultText,
   textThatGoesOut,
+  tryAgainText,
   whyItWaits,
 } from "../src/components/knowledge/pending-answer-text";
+import { DecisionNotice } from "../src/components/decision-notice";
 import { PendingAnswers } from "../src/components/knowledge/pending-answers";
 import { WorkspaceChromeProvider } from "../src/components/workspace-chrome";
 import { describeRefusal } from "../src/lib/item-actions";
@@ -260,6 +262,22 @@ describe("answers that need a yes", () => {
     expect(hiddenSourcesOf({ ...ITEM, readers: [DANA, GEMINI] })).toBe(
       "Not every reader can open: Message of Tom Reed, 25 Dec 2026, 08:10 UTC",
     );
+  });
+
+  test("[control:pending-answer-again] after a lost answer of the server, the button names the decision", () => {
+    const notice = (decision: "send" | "refuse") =>
+      renderPage(
+        createElement(DecisionNotice, {
+          isUnknown: true,
+          refusal: null,
+          canSend: true,
+          onSendAgain: () => {},
+          again: tryAgainText(decision),
+        }),
+      );
+    expect(notice("refuse")).toContain(">Do not send, try again<");
+    expect(notice("refuse")).not.toContain("Send again");
+    expect(notice("send")).toContain(">Send answer, try again<");
   });
 
   test("[control:pending-answer-result] each press ends with the fact that it made", () => {

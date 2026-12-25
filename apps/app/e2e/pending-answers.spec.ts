@@ -120,10 +120,23 @@ test("[control:pending-answer-journey] a guest reads an answer only after the pe
 
   const price = "What does one chair cost you?";
   const second = await askAndAnswer(board, dana, claude, price, "38 pounds.");
-  await press(
-    card(page, price),
-    card(page, price).getByRole("button", { name: "Do not send" }),
+  const DECIDE = "**/knowledge/pending-answers";
+  await page.route(DECIDE, async (route) =>
+    route.request().method() === "POST"
+      ? await route.fulfill({ status: 503, json: {} })
+      : await route.fallback(),
   );
+  const priceCard = card(page, price);
+  await press(
+    priceCard,
+    priceCard.getByRole("button", { name: "Do not send" }),
+  );
+  const again = priceCard.getByRole("button", {
+    name: "Do not send, try again",
+  });
+  await expect(again).toBeVisible();
+  await page.unroute(DECIDE);
+  await press(priceCard, again);
   await expect(card(page, price).getByRole("status")).toHaveText(
     "You did not send the answer. Dana Reed (guest) can read that.",
   );

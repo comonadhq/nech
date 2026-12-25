@@ -8,6 +8,7 @@ export function DecisionNotice({
   refusal,
   canSend,
   onSendAgain,
+  again = "Send again",
   before,
   otherNews = null,
   children,
@@ -16,6 +17,7 @@ export function DecisionNotice({
   readonly refusal: string | null;
   readonly canSend: boolean;
   readonly onSendAgain: (event: { readonly detail: number }) => void;
+  readonly again?: string;
   readonly before?: React.ReactNode;
   readonly otherNews?: string | null;
   readonly children?: React.ReactNode;
@@ -38,8 +40,9 @@ export function DecisionNotice({
       {isUnknown ? (
         <Alert tone="warning">
           <AlertDescription>
-            The result is unknown. Send again to finish. The server counts it
-            only once.
+            The result is unknown.{" "}
+            {again === "Send again" ? again : "Try again"} to finish. The server
+            counts it only once.
           </AlertDescription>
           <div className="mt-2 flex flex-wrap gap-2">
             {before}
@@ -49,7 +52,7 @@ export function DecisionNotice({
               disabled={!canSend}
               onClick={onSendAgain}
             >
-              Send again
+              {again}
             </Button>
           </div>
         </Alert>

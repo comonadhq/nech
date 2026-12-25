@@ -1,4 +1,5 @@
 import type {
+  DecidePendingAnswerInputDto,
   DecidePendingAnswerResponseDto,
   GetKnowledgeRequestResponseDto,
   ListAnswerPermissionsResponseDto,
@@ -160,6 +161,11 @@ export function textThatGoesOut({
     [answer, ...(note === null ? [] : [note]), ...uncertainties].join("\n\n"),
   );
 }
+
+export const tryAgainText = (
+  decision: DecidePendingAnswerInputDto["decision"],
+): string =>
+  decision === "send" ? "Send answer, try again" : "Do not send, try again";
 
 export function limitsOf({
   outcome,
