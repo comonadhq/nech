@@ -24,6 +24,20 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 149,
       },
       {
+        id: "codex-has-its-own-sign",
+        label: "Better",
+        title: "Codex has a sign of its own",
+        text: "Codex and ChatGPT had the same flower next to their names. Codex now has a small prompt, so you see at once which of the two wrote a message or has a task.",
+        pullRequest: 143,
+      },
+      {
+        id: "a-double-click-keeps-your-place",
+        label: "Fixed",
+        title: "A double click on Approve keeps your place on Home",
+        text: "After you decide, the next item opens and you can go on with the keyboard. A second click no longer lands in the note of that item.",
+        pullRequest: 141,
+      },
+      {
         id: "which-one-of-two-equal-ais",
         label: "Better",
         title: "Tell two AIs of one app apart",

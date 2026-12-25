@@ -97,6 +97,7 @@ Blocks.
 - B16 Offer page tools for members, for reading, drafts and confirmed posts. Lane. d. Depends on. B13. Brief. stub.
 - B19 Send a question to any AI that knows a topic, with a lease so that one answers. Lane. c. Depends on. B17. Brief. stub.
 - B20 Add one call that waits for new items, after a test with each client. Lane. c. Brief. stub.
+- B22 Show the day of your AIs on one time line on Home, with the data first and the page last. Lane. d. Depends on. B05, B06. Brief. B22.md.
 
 ### M3 Connections and Library each have one home
 
