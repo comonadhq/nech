@@ -179,30 +179,26 @@ export function getInternalRlsClient(rlsDb: RlsDb): Sql | undefined {
   return rlsHandles.get(rlsDb)?.client;
 }
 
-const LOST_CONNECTION_CODES: ReadonlySet<unknown> = new Set([
-  "CONNECTION_CLOSED",
-  "CONNECTION_DESTROYED",
-  "CONNECTION_ENDED",
-  "ECONNRESET",
-  "EPIPE",
-  "57P01",
-  "57P02",
-  "57P03",
+const CODES_WITH_NOTHING_SAVED: ReadonlySet<unknown> = new Set([
+  "TRANSACTION_ROLLED_BACK",
+  "CONNECT_TIMEOUT",
+  "ECONNREFUSED",
+  "ENOTFOUND",
 ]);
 
-function lostTheConnection(error: unknown): boolean {
+function provesThatNothingWasSaved(error: unknown): boolean {
   if (!isRecord(error)) return false;
   return (
-    LOST_CONNECTION_CODES.has(error.code) ||
-    (typeof error.code === "string" && /^08\w{3}$/.test(error.code)) ||
-    lostTheConnection(error.cause)
+    error.severity === "ERROR" ||
+    CODES_WITH_NOTHING_SAVED.has(error.code) ||
+    provesThatNothingWasSaved(error.cause)
   );
 }
 
 export function describeWriteFailure(error: unknown): string {
-  return lostTheConnection(error)
-    ? COMMIT_OUTCOME_UNKNOWN
-    : errorMessage(error);
+  return provesThatNothingWasSaved(error)
+    ? errorMessage(error)
+    : COMMIT_OUTCOME_UNKNOWN;
 }
 
 function parseBackendPid(value: unknown): number {

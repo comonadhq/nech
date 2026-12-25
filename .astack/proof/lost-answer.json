@@ -112,6 +112,10 @@
       "obligation": "LOST-WRITE-01"
     },
     {
+      "path": "packages/db/tests/write-failure.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
       "path": "tests/gates.test.ts",
       "obligation": "LOST-WRITE-01"
     },
