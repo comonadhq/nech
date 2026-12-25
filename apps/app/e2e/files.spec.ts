@@ -1,0 +1,286 @@
+import { randomUUID } from "node:crypto";
+import { crc32, deflateSync } from "node:zlib";
+import { expect, type Page } from "@playwright/test";
+import postgres from "postgres";
+import {
+  assertZeroAxeViolations,
+  closeContext,
+  createSupabaseUser,
+  deleteSupabaseUser,
+  isRecord,
+  signInPasswordToken,
+  test,
+} from "./support/harness";
+
+const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
+const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
+const ADMIN_DB_URL =
+  process.env.NECH_E2E_ADMIN_DB_URL ??
+  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
+
+function drawPicture(
+  width: number,
+  height: number,
+  colour: readonly [number, number, number],
+): Buffer {
+  const chunk = (type: string, body: Buffer) => {
+    const content = Buffer.concat([Buffer.from(type, "latin1"), body]);
+    const size = Buffer.alloc(4);
+    size.writeUInt32BE(body.length);
+    const sum = Buffer.alloc(4);
+    sum.writeUInt32BE(crc32(content) >>> 0);
+    return Buffer.concat([size, content, sum]);
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width, 0);
+  head.writeUInt32BE(height, 4);
+  head.set([8, 2, 0, 0, 0], 8);
+  const rows = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y += 1) {
+    const row = y * (width * 3 + 1);
+    for (let x = 0; x < width; x += 1) {
+      const light = (x * 7 + y * 13) % 61;
+      rows.set(
+        colour.map((part) => Math.min(255, part + light)),
+        row + 1 + x * 3,
+      );
+    }
+  }
+  return Buffer.concat([
+    Buffer.from("\x89PNG\r\n\x1a\n", "latin1"),
+    chunk("IHDR", head),
+    chunk("IDAT", deflateSync(rows)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+test.describe("Pictures inside a message", () => {
+  const admin = postgres(ADMIN_DB_URL, { max: 2, prepare: false });
+  const suffix = randomUUID().slice(0, 8);
+  const wsId = randomUUID();
+  const wsSlug = `files-${suffix}`;
+  const channelId = randomUUID();
+  const people = {
+    alice: {
+      id: randomUUID(),
+      email: `files-alice-${suffix}@nech.test`,
+      password: `Alice!${suffix}`,
+      userId: "",
+    },
+    bob: {
+      id: randomUUID(),
+      email: `files-bob-${suffix}@nech.test`,
+      password: `Bob!${suffix}`,
+      userId: "",
+    },
+  };
+  let aliceToken = "";
+
+  test.beforeAll(async () => {
+    for (const person of Object.values(people)) {
+      person.userId = await createSupabaseUser(person.email, person.password);
+    }
+    const { alice, bob } = people;
+    await admin`insert into public.workspaces (id, slug, name) values (${wsId}, ${wsSlug}, 'Northwind Studio')`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+      (${alice.id}, ${wsId}, 'human', 'owner', ${alice.userId}, 'Alice Morgan'),
+      (${bob.id}, ${wsId}, 'human', 'member', ${bob.userId}, 'Bob Chen')`;
+    await admin`insert into public.conversations (id, workspace_id, kind) values (${channelId}, ${wsId}, 'public_channel')`;
+    await admin`insert into public.channels (conversation_id, workspace_id, slug, name) values (${channelId}, ${wsId}, 'office', 'Office')`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
+      (${wsId}, ${channelId}, ${alice.id}, 'owner'),
+      (${wsId}, ${channelId}, ${bob.id}, 'member')`;
+    aliceToken = await signInPasswordToken(alice.email, alice.password);
+  });
+
+  test.afterAll(async () => {
+    for (const person of Object.values(people)) {
+      await deleteSupabaseUser(person.userId);
+    }
+    await admin.end({ timeout: 5 });
+  });
+
+  const headers = () => ({
+    authorization: `Bearer ${aliceToken}`,
+    "x-nech-workspace-id": wsId,
+  });
+
+  async function share(name: string, picture: Buffer): Promise<string> {
+    const form = new FormData();
+    form.append(
+      "file",
+      new Blob([new Uint8Array(picture)], { type: "image/png" }),
+      name,
+    );
+    form.append("conversationId", channelId);
+    form.append("title", name);
+    form.append("idempotencyKey", randomUUID());
+    const uploaded = await fetch(`${API_ORIGIN}/v1/artefacts/upload`, {
+      method: "POST",
+      headers: headers(),
+      body: form,
+    });
+    expect(uploaded.status).toBe(201);
+    const body: unknown = await uploaded.json();
+    if (
+      !isRecord(body) ||
+      !isRecord(body.version) ||
+      typeof body.version.id !== "string"
+    ) {
+      throw new Error("expected an uploaded version");
+    }
+    const versionId = body.version.id;
+    await admin`update public.artefact_versions
+      set scan_status = 'clean', scanned_at = now(),
+        scan_lease_token = null, scan_lease_expires_at = null
+      where id = ${versionId}`;
+    return versionId;
+  }
+
+  async function send(text: string, artefactVersionIds: readonly string[]) {
+    const sent = await fetch(`${API_ORIGIN}/v1/messages`, {
+      method: "POST",
+      headers: { ...headers(), "content-type": "application/json" },
+      body: JSON.stringify({
+        conversationId: channelId,
+        idempotencyKey: randomUUID(),
+        blocks: [{ type: "text", text }],
+        artefactVersionIds,
+      }),
+    });
+    expect(sent.status).toBe(201);
+  }
+
+  async function signIn(
+    page: Page,
+    person: { email: string; password: string },
+  ) {
+    await page.goto(`${WEB_ORIGIN}/login`);
+    await page.getByLabel("Email").fill(person.email);
+    await page.getByLabel("Password").fill(person.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.waitForURL(new RegExp(`/w/${wsSlug}`), { timeout: 20_000 });
+    await page.goto(`${WEB_ORIGIN}/w/${wsSlug}/channels/office`);
+  }
+
+  test("[control:files-chat-picture] a picture holds its place, opens large, and ends with the access", async ({
+    browser,
+  }) => {
+    const wide = drawPicture(2400, 1600, [40, 70, 60]);
+    const tall = drawPicture(900, 1200, [150, 110, 70]);
+    const versions = [
+      await share("window-evening.png", wide),
+      await share("invoice.png", tall),
+    ];
+    await send("I made two. Which one do you want?", versions);
+
+    const desktop = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+    });
+    const page = await desktop.newPage();
+    let letPicturesIn = () => {};
+    const gate = new Promise<void>((resolve) => {
+      letPicturesIn = resolve;
+    });
+    const received = new Map<string, number>();
+    page.on("response", async (response) => {
+      if (!response.url().includes("/picture?")) return;
+      const bytes = await response.body().catch(() => Buffer.alloc(0));
+      received.set(new URL(response.url()).search, bytes.length);
+    });
+    await page.route("**/picture?*", async (route) => {
+      await gate;
+      await route.continue();
+    });
+    await signIn(page, people.alice);
+
+    const message = page
+      .getByTestId("message-item")
+      .filter({ hasText: "I made two." });
+    const pictures = message.getByTestId("artefact-card");
+    await expect(pictures).toHaveCount(2);
+    const boxesBefore = [
+      await pictures.nth(0).boundingBox(),
+      await pictures.nth(1).boundingBox(),
+      await message.boundingBox(),
+    ];
+    expect(boxesBefore[0]?.height).toBeGreaterThan(100);
+    letPicturesIn();
+    const images = message.locator("img");
+    await expect
+      .poll(() =>
+        images.evaluateAll((all) =>
+          all.map((image) =>
+            image instanceof HTMLImageElement ? image.naturalWidth : 0,
+          ),
+        ),
+      )
+      .toEqual([1024, 768]);
+    expect([
+      await pictures.nth(0).boundingBox(),
+      await pictures.nth(1).boundingBox(),
+      await message.boundingBox(),
+    ]).toEqual(boxesBefore);
+    for (const bytes of received.values()) {
+      expect(bytes).toBeGreaterThan(0);
+      expect(bytes).toBeLessThan(wide.length / 4);
+    }
+    await assertZeroAxeViolations(page, "a chat with two pictures");
+
+    await pictures.nth(0).click();
+    const large = page.getByRole("dialog");
+    await expect(large).toContainText("window-evening.png");
+    await expect(large).toContainText("Alice Morgan");
+    await expect(large).toContainText("1 of 2");
+    await assertZeroAxeViolations(page, "the large view of a picture");
+    await page.keyboard.press("ArrowRight");
+    await expect(large).toContainText("invoice.png");
+    await page.keyboard.press("Escape");
+    await expect(large).toBeHidden();
+    await expect(pictures.nth(0)).toBeFocused();
+
+    const phone = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      deviceScaleFactor: 3,
+    });
+    const small = await phone.newPage();
+    await signIn(small, people.bob);
+    const onPhone = small
+      .getByTestId("message-item")
+      .getByTestId("artefact-card");
+    await expect(onPhone).toHaveCount(2);
+    const width = (await onPhone.nth(0).boundingBox())?.width ?? 0;
+    expect(width).toBeLessThanOrEqual(390);
+    expect(width).toBeGreaterThan(280);
+    expect(
+      await small.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await onPhone.nth(1).tap();
+    await expect(small.getByRole("dialog")).toContainText("invoice.png");
+    await assertZeroAxeViolations(small, "the large view on a phone");
+
+    const address = await onPhone.nth(0).locator("img").getAttribute("src");
+    expect(address).toContain("/picture?");
+    const open = await small.request.get(`${WEB_ORIGIN}${address}`);
+    expect(open.status()).toBe(200);
+    expect(open.headers()["content-type"]).toBe("image/webp");
+    expect(open.headers()["cache-control"]).toBe("private, no-cache");
+    const etag = open.headers().etag ?? "";
+    const again = await small.request.get(`${WEB_ORIGIN}${address}`, {
+      headers: { "if-none-match": etag },
+    });
+    expect(again.status()).toBe(304);
+    await admin`update public.conversation_members set revoked_at = now(), removal_reason = 'voluntary_leave' where conversation_id = ${channelId} and participant_id = ${people.bob.id}`;
+    const ended = await small.request.get(`${WEB_ORIGIN}${address}`, {
+      headers: { "if-none-match": etag },
+    });
+    expect(ended.status()).toBe(404);
+
+    await closeContext(phone);
+    await closeContext(desktop);
+  });
+});

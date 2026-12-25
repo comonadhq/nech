@@ -154,4 +154,40 @@ revoke create on schema private from nech_artefact_writer;
 revoke all on function private.record_artefact_picture_shape_in_tx(uuid, integer, integer) from public, anon, authenticated, service_role;
 grant execute on function private.record_artefact_picture_shape_in_tx(uuid, integer, integer) to nech_tenant;
 
+drop policy if exists artefacts_select_member on public.artefacts;
+create policy artefacts_select_member on public.artefacts for select to nech_tenant
+  using (
+    workspace_id = private.current_workspace_id()
+    and conversation_id in (select private.member_conversation_ids() as conversation_id)
+    and (select private.has_scope('artefacts:read') as can_read)
+    and (restricted_to_participant_id is null
+         or restricted_to_participant_id = (select private.current_participant_id() as participant_id))
+    and (conversation_id in (select private.member_conversation_ids_without_window('artefacts:read') as conversation_id)
+         or (private.is_conversation_member(workspace_id, conversation_id)
+             and private.has_scope('artefacts:read')
+             and (private.current_principal_kind() is distinct from 'external-contact'
+                  or private.is_artefact_visible_to_principal(workspace_id, conversation_id, id))))
+  );
+
+drop policy if exists artefact_versions_select_member on public.artefact_versions;
+create policy artefact_versions_select_member on public.artefact_versions for select to nech_tenant
+  using (
+    workspace_id = private.current_workspace_id()
+    and conversation_id in (select private.member_conversation_ids() as conversation_id)
+    and (select private.has_scope('artefacts:read') as can_read)
+    and exists (
+      select 1
+        from public.artefacts a
+       where a.workspace_id = artefact_versions.workspace_id
+         and a.id = artefact_versions.artefact_id
+         and (a.restricted_to_participant_id is null
+              or a.restricted_to_participant_id = (select private.current_participant_id() as participant_id))
+    )
+    and (conversation_id in (select private.member_conversation_ids_without_window('artefacts:read') as conversation_id)
+         or (private.is_conversation_member(workspace_id, conversation_id)
+             and private.has_scope('artefacts:read')
+             and (private.current_principal_kind() is distinct from 'external-contact'
+                  or private.is_artefact_visible_to_principal(workspace_id, conversation_id, artefact_id))))
+  );
+
 reset lock_timeout;
