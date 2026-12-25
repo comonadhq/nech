@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "home-steps",
-  "base": "e27b44661c77aa5aeb6bb09bf541fa092101a3c8",
+  "base": "def54ab86983c98e02af2002997931d471def39d",
   "scope": [
     {
-      "path": ".astack/archive/list-parts.json",
+      "path": ".astack/archive/temporary-objects.json",
       "obligation": "HOME-STEPS-01"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "HOME-STEPS-01"
     },
     {
-      "path": ".astack/proof/list-parts.json",
+      "path": ".astack/proof/temporary-objects.json",
       "obligation": "HOME-STEPS-01"
     },
     {

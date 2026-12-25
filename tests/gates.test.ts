@@ -272,6 +272,8 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/draw-once.json",
       ".astack/archive/home-one-job.json",
       ".astack/archive/list-parts.json",
+      ".astack/archive/temporary-objects.json",
+      ".astack/archive/home-steps.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }

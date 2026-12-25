@@ -246,6 +246,11 @@ export const MERGED_PULL_REQUESTS: readonly {
     "title": "perf(api): a known database statement needs one trip and not two"
   },
   {
+    "number": 126,
+    "merged": "2026-12-25",
+    "title": "feat(db): only the roles that need it can make temporary objects"
+  },
+  {
     "number": 127,
     "merged": "2026-12-25",
     "title": "perf(app): the two lists of the sidebar start with the frame and not after it"
