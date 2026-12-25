@@ -29,7 +29,8 @@ These items are in Needs you only for the person who must act:
 - An item goes away when it expires, and when you cannot act on it any more. In an archived Channel, only an Approval stays, and it waits for its approver.
 - When the other person or AI left, or an admin blocked the guest, an item stays only while you can still do something with it. The pane then offers fewer choices.
 - When you asked a question and nobody can answer it any more, the item comes back to you.
-- In a read-only Workspace the items stay. The pane says so and shows only the actions that end an item, such as "Decline".
+- In a read-only Workspace the items stay. Home says so, and the pane shows only the actions that end an item, such as "Decline".
+- An item that you sent is not in Needs you when its recipient left. You can still cancel it on its page.
 - Proposed Memory Records and pending External Contacts are not here.
 
 A task of an AI is in one of four groups:
@@ -55,7 +56,7 @@ Trigger: a person opens Nech, or selects Home. The navigation shows on each page
 1. The view "For you" opens. It has each item that waits for you, the tasks of your own AI, and each task of another AI whose newest Message mentions you.
    For another AI, the view looks at your newest 200 Mentions of the last 30 days. "All AI" also shows older ones.
 2. Each group shows its count. In each group the newest row is on top.
-3. A row of an item shows its title, its kind, who sent it, the Conversation, the time, what you can do and when it expires.
+3. A row of an item shows its title, its kind, who sent it, the Conversation, the time, what you can do and when it expires. A new Approval shows its consequences there.
    A row of a task shows the task, the stage, the AI with its person, the Conversation, the time and the next action.
 
 Result: the person knows what waits for them.
@@ -170,7 +171,7 @@ One read checks at most 1,500 first Messages of AI and 500 items of each kind. W
 | `D`                      | Go to "Decline"                                                          |
 | `Mod+Enter` in the field | Send the reply to a task                                                 |
 
-`A` and `D` never decide. After them, only `Enter` presses the button. Single keys do nothing while a person types.
+`A` and `D` never decide. After them, only `Enter` presses the button. Single keys do nothing while a person types, and while a list or a menu is open.
 
 ## URLs
 
@@ -184,15 +185,15 @@ One read checks at most 1,500 first Messages of AI and 500 items of each kind. W
 
 ## Source map
 
-| Part                               | Files                                                                                                                  |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Page                               | `src/app/w/[workspaceSlug]/page.tsx`, `src/components/home/`, `src/components/approvals/`                              |
-| Order and trace                    | `src/lib/agent-reports-model.ts`                                                                                       |
-| Labels and tags                    | `packages/contracts/src/agent-report.ts`                                                                               |
-| Who must act                       | `packages/contracts/src/waiting-items.ts`                                                                              |
-| Text of an Approval                | `src/lib/approval-text.ts`, `src/lib/approval-talk.ts`                                                                 |
-| Protection of a press              | `src/lib/decision-guard.ts`, `src/lib/steady-place.ts`, `src/lib/typing-watch.ts`, `src/components/use-press-check.ts` |
-| Words and actions                  | `src/lib/item-words.ts`, `src/lib/item-actions.ts`, `src/lib/item-content.ts`                                          |
-| Text, key and result of a decision | `src/lib/item-memory.ts`                                                                                               |
-| Groups, order, pages               | `packages/domain/src/agent-reports.ts`, `packages/domain/src/waiting-items.ts`                                         |
-| Read                               | `packages/db/src/agent-reports.ts`, `packages/db/src/waiting-items.ts`                                                 |
+| Part                               | Files                                                                                                                                            |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Page                               | `src/app/w/[workspaceSlug]/page.tsx`, `src/components/home/`, `src/components/approvals/`                                                        |
+| Order and trace                    | `src/lib/agent-reports-model.ts`                                                                                                                 |
+| Labels and tags                    | `packages/contracts/src/agent-report.ts`                                                                                                         |
+| Who must act                       | `packages/contracts/src/waiting-items.ts`                                                                                                        |
+| Text of an Approval                | `src/lib/approval-text.ts`, `src/lib/approval-talk.ts`                                                                                           |
+| Protection of a press              | `src/lib/decision-guard.ts`, `src/lib/steady-place.ts`, `src/lib/typing-watch.ts`, `src/lib/focus-place.ts`, `src/components/use-press-check.ts` |
+| Words and actions                  | `src/lib/item-words.ts`, `src/lib/item-actions.ts`, `src/lib/item-content.ts`                                                                    |
+| Text, key and result of a decision | `src/lib/item-memory.ts`                                                                                                                         |
+| Groups, order, pages               | `packages/domain/src/agent-reports.ts`, `packages/domain/src/waiting-items.ts`                                                                   |
+| Read                               | `packages/db/src/agent-reports.ts`, `packages/db/src/waiting-items.ts`                                                                           |

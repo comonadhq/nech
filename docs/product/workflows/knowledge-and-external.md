@@ -302,13 +302,13 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 
 ### Source editor
 
-| Function                | What it does                                                                           | Who    | Route or endpoint |
-| ----------------------- | -------------------------------------------------------------------------------------- | ------ | ----------------- |
-| Source type             | Selects `url`, `message` or `artefact_version`. Memory also offers `knowledge_request` | Author | None              |
-| Source URL or Source ID | Accepts an `https://` URL or a UUID                                                    | Author | None              |
-| Add source              | Adds the source. The limit is 20                                                       | Author | None              |
-| Remove source           | Removes one source                                                                     | Author | None              |
-| Move up                 | Moves a source up one position                                                         | Author | None              |
+| Function                | What it does                                                                      | Who    | Route or endpoint |
+| ----------------------- | --------------------------------------------------------------------------------- | ------ | ----------------- |
+| Source type             | Selects "Web address", "Message" or "File version". Memory also offers "Question" | Author | None              |
+| Source URL or Source ID | Accepts an `https://` URL or a UUID                                               | Author | None              |
+| Add source              | Adds the source. The limit is 20                                                  | Author | None              |
+| Remove source           | Removes one source                                                                | Author | None              |
+| Move up                 | Moves a source up one position                                                    | Author | None              |
 
 ### Ask question dialog
 

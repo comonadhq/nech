@@ -70,12 +70,12 @@ These rules hold on Home, on the page Approvals and on the card in a chat.
 The buttons work 0.7 s after a different Approval shows, after its long text opens, and after an answer of the server. Live data of the same Approval does not start this time again.
 A press in this time sends nothing. The page says when the buttons work, and a screen reader hears it.
 A press of a finger or a mouse also counts only when the buttons stood still for 0.7 s. A Message that comes in, or a warning, can push a different button under the finger.
-A scroll by the person does not start this time again. A scroll that the page makes does. The app knows the person by the wheel, the finger, a scroll key or the scroll bar.
+A scroll by the person does not start this time again. A scroll that the page makes does. The app knows the person by the wheel, the finger, a scroll key or the scroll bar. The content must also keep its height, because a new Message can move a chat during that scroll.
 A refused press takes the focus off the button, so the next `Space` cannot press it.
 The same check protects Requests, Handoffs, answers to questions and the button in a dialog that asks for a confirmation.
 A new state of an item starts the 0.7 s again, and the pane says that the item changed.
 The button names the action. The keys `A` and `D` only move the focus, and then only `Enter` presses the button. There is no bulk approval.
-The keys do nothing for 1.5 s after a different letter. A person who goes on typing after the field went away therefore decides nothing.
+The keys do nothing while a list or a menu is open, and for 1.5 s after a different letter. A person who goes on typing after the field went away therefore decides nothing.
 
 ### D7. Only a confirmed answer removes a row
 
@@ -106,6 +106,8 @@ None. `docs/plans/app-redesign/B05.md` holds the executable domain block for `B0
 - The access rule of the database runs for each item. In a test on a machine with a load of 30 to 50, 100 waiting items added about 0.17 s, and 1,000 items added about 1.1 s.
 - One pass finds the answers to all questions. 250 open questions in one Channel with 20,000 later Messages took 1.2 s together with 750 other items.
 - Decisions by email and Telegram do not have the protection of D5 and D6.
+- An item whose recipient left before an answer is in Needs you of nobody. Its sender can cancel it on its page. An Approval, a Request and a question expire, and a Handoff stays open.
+- A requester who left a Channel can come back and use an Approval. The card says so. Only a removed requester cannot use it.
 
 ## Alternatives considered
 
