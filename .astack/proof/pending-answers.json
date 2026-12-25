@@ -140,6 +140,10 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
       "path": "apps/app/tests/pending-answers.test.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
@@ -308,7 +312,15 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
+      "path": "packages/domain/src/messaging.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
       "path": "packages/domain/src/pending-answers.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/domain/tests/messaging.test.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
