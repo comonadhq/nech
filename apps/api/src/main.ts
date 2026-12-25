@@ -440,6 +440,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     c.header("X-Request-Id", context.requestId);
     c.header("Cache-Control", "no-store");
     c.header("X-Robots-Tag", "noindex");
+    c.header("Server-Timing", undefined);
     deps.logger?.child(context).error("Unhandled request error", {
       method: c.req.method,
       error: error.message,

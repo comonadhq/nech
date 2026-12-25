@@ -89,6 +89,21 @@ test("[control:api-timing-nobody-else] an AI, a refusal and each other read have
     ]);
 });
 
+test("[control:api-timing-late-fault] an error after the read gives an answer 500 with no time", async () => {
+  const broken = createApiApp({
+    runtime,
+    lookupStore: createPgCredentialLookupStore(db),
+    jwtVerifier: createTestHumanJwtVerifier(),
+    onRequestSpan: () => {
+      throw new Error("the span failed");
+    },
+  });
+  const response = await broken.request(WORKSPACES, {
+    headers: { authorization: `Bearer ${personToken}` },
+  });
+  expect([response.status, timingOf(response)]).toEqual([500, null]);
+});
+
 test("[control:api-timing-own-statements] reads at the same time count only their own statements", async () => {
   const shell = statementsOf(await read(SHELL));
   const workspaces = statementsOf(await read(WORKSPACES));
