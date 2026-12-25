@@ -285,7 +285,7 @@ export function pageAgentReports(
   reports: readonly AgentReport[],
   query: AgentReportQuery,
   viewer: ReportViewer,
-  items: readonly WaitingItem[] = [],
+  items: readonly WaitingItem[],
 ): AgentReportPage {
   const { observedAt } = viewer;
   const offered = reports.filter((report) =>
