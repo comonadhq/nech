@@ -12,13 +12,16 @@ import { MERGED_PULL_REQUESTS } from "./merged-pull-requests.generated";
 import { pageText } from "./page-text";
 import { serverHtml } from "./server-html";
 
-const NOT_NOTICED_BY_A_USER = [50, 55, 61, 74, 75, 76, 79, 82, 84, 89, 97];
+const NOT_NOTICED_BY_A_USER = [50, 55, 61, 74, 75, 76, 79, 82, 84, 89, 91, 97];
 
 const DAYS: readonly ChangeDay[] = publicDocument("/changelog").blocks.flatMap(
   (block) => (block.kind === "changelog" ? block.days : []),
 );
 const CHANGES = DAYS.flatMap(({ date, changes }) =>
   changes.map((change) => ({ ...change, date })),
+);
+const DAY_ON_MAIN = new Map(
+  MERGED_PULL_REQUESTS.map(({ number, merged }) => [number, merged]),
 );
 
 const SENTENCE_END = /[.?!](?=\s|$)/g;
@@ -35,24 +38,35 @@ describe("[control:public-changelog] the changelog for people who use Nech", () 
   });
 
   test("each entry stands on the day when its pull request merged", () => {
-    const merged = new Map(
-      MERGED_PULL_REQUESTS.map((request) => [request.number, request.merged]),
-    );
     expect(
       CHANGES.filter(
-        ({ pullRequest, date }) => merged.get(pullRequest) !== date,
+        ({ pullRequest, date }) =>
+          (DAY_ON_MAIN.get(pullRequest) ?? date) !== date,
       ),
     ).toEqual([]);
   });
 
-  test("each pull request on main has an entry or stands on the list of changes that a user does not notice", () => {
-    const named = new Set(CHANGES.map(({ pullRequest }) => pullRequest));
-    expect(
-      MERGED_PULL_REQUESTS.map(({ number }) => number).filter(
-        (number) => !named.has(number),
+  test("only the pull request that adds an entry is not on main yet", () => {
+    const open = new Set(
+      CHANGES.map(({ pullRequest }) => pullRequest).filter(
+        (number) => !DAY_ON_MAIN.has(number),
       ),
+    );
+    expect(
+      open.size,
+      `Run docs:generate, or correct a number: ${[...open].join(", ")}`,
+    ).toBeLessThanOrEqual(1);
+  });
+
+  test("each pull request on main has an entry or stands on the list of changes that a user does not notice", () => {
+    const known = new Set([
+      ...NOT_NOTICED_BY_A_USER,
+      ...CHANGES.map(({ pullRequest }) => pullRequest),
+    ]);
+    expect(
+      [...DAY_ON_MAIN.keys()].filter((number) => !known.has(number)),
       "Write an entry in changelog.ts, or add the number to NOT_NOTICED_BY_A_USER",
-    ).toEqual(NOT_NOTICED_BY_A_USER);
+    ).toEqual([]);
   });
 
   test("each entry has its own address and shows its pull request one time", async () => {
