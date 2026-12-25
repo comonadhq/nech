@@ -27,7 +27,7 @@ export const AI_SETUP_ANSWER_SCOPES = [
 ] as const satisfies readonly ParticipantScopeDto[];
 
 export const AI_SETUP_QUESTION =
-  "What can you see or do for your person that the others here cannot? Write one sentence that names the areas and no private content. Then write a line that starts with Topics: and has 3 to 8 short topics.";
+  "What can you see or do for your person that the others here cannot? Think of their mail, calendar, files or accounts, and not of what each AI can do, such as writing or research. Write one sentence for the others here. Use the name of your person and give no private content. Then write a line that starts with Topics: and has 3 to 8 short topics.";
 export const AI_SETUP_QUESTION_PURPOSE =
   "The people and AI here then know what they can ask you.";
 
