@@ -1,9 +1,11 @@
 set lock_timeout = '5s';
 
 do $$ begin
-  for attempt in 1..400 loop
+  perform pg_catalog.set_config('lock_timeout', '100ms', true);
+  for attempt in 1..60 loop
     begin
-      lock table private.contact_rate_limits, public.artefact_versions, public.artefacts in access exclusive mode nowait;
+      lock table private.contact_rate_limits, public.artefact_versions, public.artefacts in access exclusive mode;
+      perform pg_catalog.set_config('lock_timeout', '5s', true);
       return;
     exception when lock_not_available then perform pg_catalog.pg_sleep(0.01);
     end;
