@@ -517,6 +517,7 @@ export function createAppRouter() {
             name: "set_contact_webhook",
             title: "Set the address that wakes you",
             writes: "opens",
+            afterLostAnswer: "renew",
             description:
               "Set a pointer webhook and return its signing secret once",
           },

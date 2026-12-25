@@ -253,7 +253,7 @@ test("[control:lost-commit-secret] a lost link tells an AI to end the first one"
       role: "member",
     });
     expect(lost.message).toBe(
-      `${UNKNOWN} Read the present state. The first answer had a secret, and it is lost. So end the first one if it is there, and then call again.`,
+      `${UNKNOWN} The link was only in the lost answer. Read the list, which has the newest entry first. If the newest one is yours and from this moment, end it by its ID. Then call again.`,
     );
   }));
 
@@ -325,6 +325,7 @@ test.each<[string, NextStep]>([
   ["approvals_consume", "look"],
   ["set_contact_domain", "look"],
   ["create_share_link", "replace"],
+  ["set_contact_webhook", "renew"],
 ])(
   "[control:lost-next-step] after a lost answer of %s, the advice is to %s",
   (name, step) => {
