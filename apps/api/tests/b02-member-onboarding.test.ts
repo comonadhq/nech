@@ -1804,6 +1804,8 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
             arguments: {
               conversationId: generalConvId,
               idempotencyKey: `ce-mcp-alive-${randomUUID()}`,
+              threadRootMessageId: fallbackSent.id,
+              broadcastToChannel: true,
               blocks: [
                 { type: "text", text: "Session survived provider edit" },
               ],

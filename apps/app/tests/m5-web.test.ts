@@ -1548,6 +1548,7 @@ test("[control:b16-plan-refresh] exact refresh targets include open details and 
     [{ ...ctx, type: "message.updated", messageId: "r" }, ["shell", "thread"]],
     [{ ...ctx, type: "message.deleted", conversationId: "else" }, ["shell"]],
     [{ ...ctx, type: "read_cursor.updated" }, ["shell"]],
+    [{ ...ctx, type: "pending_message.updated" }, ["knowledge"]],
     [{ ...base, type: "channel.updated" }, ["shell"]],
     [
       { ...ctx, type: "request.updated" },

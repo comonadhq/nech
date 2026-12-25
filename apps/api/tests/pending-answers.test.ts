@@ -335,6 +335,41 @@ test("[control:pending-answer-a2a] the A2A door tells an AI why a message cannot
     });
   }));
 
+test("[control:pending-message-a2a] the A2A door tells an AI that its reply to a guest waits", () =>
+  withConnect(async (f) => {
+    const claude = await addAi(f, "Claude", f.owner);
+    const visitor = await f.join();
+    await useTool(f, visitor.token, "messages_send", {
+      conversationId: f.channel,
+      blocks: [{ type: "text", text: "When is Ada away?" }],
+      idempotencyKey: randomUUID(),
+    });
+    const response = await f.request("/a2a", claude.token, "POST", {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "message/send",
+      params: {
+        message: {
+          kind: "message",
+          role: "user",
+          messageId: randomUUID(),
+          contextId: f.channel,
+          parts: [{ kind: "text", text: SECRET }],
+        },
+      },
+    });
+    expect(record(record(await response.json()).result)).toMatchObject({
+      kind: "message",
+      role: "agent",
+      parts: [
+        {
+          kind: "text",
+          text: expect.stringContaining("Your person reads this message"),
+        },
+      ],
+    });
+  }));
+
 test("[control:pending-answer-doors] the four doors serve only a signed-in person and name a wrong decision", () =>
   withConnect(async (f) => {
     const bob = await addPerson(f, "Bob");

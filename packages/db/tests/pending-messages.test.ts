@@ -28,6 +28,7 @@ import {
   endDuePendingMessagesForWorker,
   listPendingAnswersInTx,
   listPendingMessagesInTx,
+  parseRealtimeNotification,
   withRlsTransaction,
   type DecidePendingAnswerRecord,
   type PendingMessageRecord,
@@ -288,6 +289,11 @@ test("[control:pending-message-once] a retry and a second text store nothing new
     const room = await chat(alice, claude);
     const dana = await guest(room);
     await idOf(say(f, dana, room, { text: "When is she away?" }));
+    const heardEvents: string[] = [];
+    const listening = await f.admin.listen("nech_realtime", (raw) => {
+      if (raw.includes(f.ws) && raw.includes("pending_message"))
+        heardEvents.push(raw);
+    });
     const idempotencyKey = key();
     expect(
       await Promise.all(
@@ -307,10 +313,17 @@ test("[control:pending-message-once] a retry and a second text store nothing new
       f.admin<{ count: number; newer: number }[]>`
         select count(*)::int as count, count(newer_text_at)::int as newer from private.pending_answers where workspace_id = ${f.ws}`;
     expect([...(await newer())]).toEqual([{ count: 1, newer: 0 }]);
+    const heard = heardEvents.map((raw) =>
+      must(parseRealtimeNotification(raw)),
+    );
+    expect(heard).toEqual([
+      { t: "pending_message.updated", w: f.ws, p: alice.id },
+    ]);
     expect(await fateOf(say(f, claude, room, { text: "In January." }))).toBe(
       "newer",
     );
     expect([...(await newer())]).toEqual([{ count: 1, newer: 1 }]);
+    await listening.unlisten();
   }));
 
 test("[control:pending-message-after-no] after a question with no answer, each message to the asker waits, also when they write again", () =>
