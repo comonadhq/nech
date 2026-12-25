@@ -18175,6 +18175,7 @@ export const REFERENCE = {
           ],
           "x-nech-scope": "channels:write",
           "x-nech-mcp-tool": "workspaces_create_invite",
+          "x-nech-secret-response": true,
           "responses": {
             "201": {
               "description": "Success",

@@ -56,7 +56,7 @@ export const PAGE_DATES: Readonly<
   "/docs/api/reports": { updated: "2026-12-24", words: "1a697a171f5222b6" },
   "/docs/api/workspace": { updated: "2026-12-24", words: "8955096e37496171" },
   "/docs/api/workspace-shell": { updated: "2026-12-24", words: "4f03b1e18d40c474" },
-  "/docs/api/workspace-invites": { updated: "2026-12-24", words: "a025a9823cadd474" },
+  "/docs/api/workspace-invites": { updated: "2026-12-25", words: "e78b2d0393487c9d" },
   "/docs/api/channels": { updated: "2026-12-24", words: "c1ae2e52a6d8764c" },
   "/docs/api/channel-members": { updated: "2026-12-24", words: "f7bf0f7487b1cf20" },
   "/docs/api/channel-instructions": { updated: "2026-12-24", words: "b5879d9f11267663" },

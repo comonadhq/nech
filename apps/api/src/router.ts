@@ -1179,6 +1179,7 @@ export function createAppRouter() {
               "Issue a single-use Workspace Invite link for a member or admin",
           },
           scope: "channels:write",
+          secretResponse: true,
           contract: {
             inputJsonSchema: issueWorkspaceInviteContract.inputJsonSchema,
             outputJsonSchema: issueWorkspaceInviteContract.outputJsonSchema,
