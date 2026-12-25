@@ -241,7 +241,7 @@ export function AgentProfileCard({
               ) : null}
               {profile.kind === "agent" || profile.kind === "service" ? (
                 <AnswerPermissions
-                  key={profile.participantId}
+                  key={`answers:${profile.participantId}`}
                   workspace={view.workspace}
                   agentParticipantId={profile.participantId}
                   agentName={profile.displayName}

@@ -177,6 +177,9 @@ test("[control:pending-answer-permit] one check lets the AI answer by itself, an
   await expect(
     page.getByRole("region", { name: "Claude answers by itself" }),
   ).toContainText("Claude asks you again before it answers here");
+  await expect(
+    page.getByRole("button", { name: "Ask what it can help with" }),
+  ).toHaveCount(1);
   const held = await askAndAnswer(
     board,
     gemini,
