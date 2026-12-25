@@ -1,6 +1,6 @@
 export const PROXY_TIME_HEADER = "x-nech-proxy-time";
 
-const PROXY_TIME = /^(\d+\.\d);(\d+)$/u;
+const PROXY_TIME = /^(\d{1,6}\.\d);(\d{13})$/u;
 const API_PART = /^(?:total|processor|database);dur=\d+\.\d(?:;desc="\d+")?$/u;
 
 export const proxyTimeSince = (startedAt: number): string =>

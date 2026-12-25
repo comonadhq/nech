@@ -137,6 +137,13 @@ test("[control:web-timing-only-numbers] a text that is no time of a known part d
     "total",
   ]);
   apiTiming = undefined;
+  for (const sent of [undefined, `${"9".repeat(400)}.9;1`, "9.9;1"])
+    expect([
+      sent,
+      namesIn(
+        await read(sent === undefined ? {} : { [PROXY_TIME_HEADER]: sent }),
+      )[0],
+    ]).toEqual([sent, "session"]);
   expect(namesIn(await read())).toEqual([
     "session",
     "workspaces-answer",
