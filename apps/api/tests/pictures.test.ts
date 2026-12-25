@@ -361,7 +361,7 @@ test("[control:files-ai-refusal] an AI reads in plain words why it cannot see a 
     }
   }));
 
-test("[control:files-picture-wait] a picture and the view of an AI may wait one minute, and no other read of a file may", () => {
+test("[control:files-picture-wait] a picture and each view of an AI can wait one minute, and a download has its own time", () => {
   const waits: number[] = [];
   const handle = createBunApiFetchHandler(new Hono());
   const target = {
@@ -375,5 +375,6 @@ test("[control:files-picture-wait] a picture and the view of an AI may wait one 
   ]) {
     void handle(new Request(`http://api/v1/artefacts/${path}`), target);
   }
-  expect(waits).toEqual([60, 60]);
+  void handle(new Request("http://api/mcp", { method: "POST" }), target);
+  expect(waits).toEqual([60, 60, 180, 60]);
 });

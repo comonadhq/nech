@@ -1378,6 +1378,11 @@ export function createBunApiFetchHandler(app: Hono) {
   ): Response | Promise<Response> => {
     if (needsTimeForFiles(request)) {
       server.timeout(request, LONGEST_FILE_REQUEST_SECONDS);
+    } else if (
+      request.method === "POST" &&
+      new URL(request.url).pathname === "/mcp"
+    ) {
+      server.timeout(request, PICTURE_WAIT_SECONDS);
     }
     if (request.method === "GET") {
       try {
