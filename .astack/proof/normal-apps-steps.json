@@ -84,6 +84,10 @@
       "obligation": "APPS-ONE-01"
     },
     {
+      "path": "apps/web/e2e/page-walk.spec.ts",
+      "obligation": "APPS-DAY-01"
+    },
+    {
       "path": "apps/web/src/components/public-page-view.tsx",
       "obligation": "APPS-DAY-01"
     },
