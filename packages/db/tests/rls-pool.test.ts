@@ -1309,6 +1309,8 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         join(migrationsDir, "20270108000100_message_read_rule.sql"),
         join(migrationsDir, "20270109000100_message_read_one_call.sql"),
         join(migrationsDir, "20270109000100_message_read_one_call.sql"),
+        join(migrationsDir, "20270112000100_work_read_rules.sql"),
+        join(migrationsDir, "20270112000100_work_read_rules.sql"),
       ];
       const reapply = Bun.spawnSync(
         [
