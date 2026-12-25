@@ -40,8 +40,12 @@ import { useDecisionGuard } from "../use-decision-guard";
 import { useItemDraft } from "../use-item-draft";
 import { usePressCheck } from "../use-press-check";
 import { useWorkspaceEvent } from "../workspace-chrome";
-import { DetailFailure, NoLongerWaits, RefreshFailure } from "./detail-states";
-import { AccessLostError, readWorkspace } from "./read-workspace";
+import {
+  DetailFailure,
+  NoLongerWaits,
+  RefreshFailure,
+} from "../list-page/detail-states";
+import { AccessLostError, readWorkspace } from "../list-page/read-workspace";
 
 interface UnsentAction {
   readonly action: ItemAction;

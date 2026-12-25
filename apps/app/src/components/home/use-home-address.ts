@@ -7,11 +7,11 @@ import {
   parseAsStringLiteral,
   useQueryStates,
 } from "nuqs";
-import * as React from "react";
 import {
   parseReportId,
   type ReportFilters,
 } from "../../lib/agent-reports-model";
+import { useOpenItemHistory } from "../list-page/use-open-item-history";
 
 const HOME_PARAMS = {
   whose: parseAsStringLiteral(["mine", "all"]).withDefault("mine"),
@@ -46,17 +46,12 @@ export function useHomeAddress(): HomeAddress {
     stage: url.stage,
   };
   const openId = parseReportId(url.report);
-  const [closingId, setClosingId] = React.useState<string | null>(null);
-  if (openId === null && closingId !== null) setClosingId(null);
-
-  const hasOwnHistoryEntry = React.useRef(false);
-  const isGoingBack = React.useRef(false);
-  const latestOpenId = React.useRef(openId);
-  React.useLayoutEffect(() => {
-    latestOpenId.current = openId;
-    isGoingBack.current = false;
-    if (openId === null) hasOwnHistoryEntry.current = false;
-  }, [openId]);
+  const history = useOpenItemHistory<string>({
+    openKey: openId,
+    addressOf: (base, id) => serializeHome(base, { ...url, report: id }),
+    write: (id) =>
+      void setUrl(id === null ? { report: null } : { ...url, report: id }),
+  });
 
   return {
     filters,
@@ -66,10 +61,10 @@ export function useHomeAddress(): HomeAddress {
       filters.stage !== null,
     viewKey: [url.whose, url.ai, url.in, url.stage].join(),
     openId,
-    isClosing: openId !== null && openId === closingId,
+    isClosing: history.isClosing,
     hrefOf: (id) => serializeHome({ ...url, report: id }),
     changeFilters: ({ conversation, ...others }) => {
-      hasOwnHistoryEntry.current = false;
+      history.forgetEntry();
       void setUrl({
         ...others,
         ...(conversation === undefined ? {} : { in: conversation }),
@@ -78,29 +73,8 @@ export function useHomeAddress(): HomeAddress {
     dropOpenRow: () => void setUrl({ report: null }),
     lookInAll: () =>
       void setUrl({ whose: "all", ai: null, in: null, stage: null }),
-    open: (id) => {
-      const next = { ...url, report: id };
-      if (openId !== null || hasOwnHistoryEntry.current) {
-        void setUrl(next);
-        return;
-      }
-      hasOwnHistoryEntry.current = true;
-      const listAddress = serializeHome(window.location.href, {
-        ...url,
-        report: null,
-      });
-      window.history.replaceState(null, "", listAddress);
-      window.history.pushState(null, "", serializeHome(listAddress, next));
-      queueMicrotask(() => void setUrl(next));
-    },
+    open: history.open,
     moveOpenTo: (id) => void setUrl({ report: id }),
-    goToList: () => {
-      setClosingId(latestOpenId.current);
-      if (hasOwnHistoryEntry.current) {
-        hasOwnHistoryEntry.current = false;
-        isGoingBack.current = true;
-        window.history.back();
-      } else if (!isGoingBack.current) void setUrl({ report: null });
-    },
+    goToList: history.goToList,
   };
 }

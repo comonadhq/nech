@@ -8,7 +8,7 @@ import {
   type HomeRow,
   type HomeSection,
 } from "../../lib/agent-reports-model";
-import { useStateForKey } from "./use-state-for-key";
+import { useStateForKey } from "../list-page/use-state-for-key";
 
 export interface HomeRows extends HeldRows {
   readonly rows: readonly HomeRow[];

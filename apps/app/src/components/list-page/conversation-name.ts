@@ -2,7 +2,7 @@ import type { AgentReportDto } from "@nech/contracts";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { formatDirectMessageLabel } from "../chrome/mobile-shell-model";
 
-export function formatReportConversation(
+export function formatConversationName(
   conversation: AgentReportDto["conversation"],
   view: Pick<WorkspaceShellView, "directMessages" | "viewer">,
 ): string {

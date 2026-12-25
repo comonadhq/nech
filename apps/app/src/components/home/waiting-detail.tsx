@@ -22,13 +22,17 @@ import {
 import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 import type { DecisionStore } from "./decision-store";
-import { DetailFailure, NoLongerWaits, RefreshFailure } from "./detail-states";
+import {
+  DetailFailure,
+  NoLongerWaits,
+  RefreshFailure,
+} from "../list-page/detail-states";
 import { ItemDecision } from "./item-decision";
-import { PaneFrame } from "./pane-frame";
-import { PaneParty } from "./pane-party";
-import { AccessLostError, readWorkspace } from "./read-workspace";
-import { formatReportConversation } from "./report-conversation";
-import { focusFromShortcut } from "./use-may-use-keys";
+import { PaneFrame } from "../list-page/pane-frame";
+import { PaneParty } from "../list-page/pane-party";
+import { AccessLostError, readWorkspace } from "../list-page/read-workspace";
+import { formatConversationName } from "../list-page/conversation-name";
+import { focusFromShortcut } from "../list-page/use-may-use-keys";
 
 function QuestionToAnswer({
   item,
@@ -213,7 +217,7 @@ export function WaitingDetail({
             viewerParticipantId={viewerParticipantId}
           />
           <span className="[overflow-wrap:anywhere]">
-            {formatReportConversation(item.conversation, view)}
+            {formatConversationName(item.conversation, view)}
           </span>
           {item.closesAt === null || item.kind === "approval" ? null : (
             <time dateTime={item.closesAt}>

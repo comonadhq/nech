@@ -5,7 +5,7 @@ import { READY_AFTER_MS } from "../../lib/decision-guard";
 
 const LATE_CLICK_REACH_PX = 24;
 
-export interface HomeFocus {
+export interface ListFocus {
   readonly listRef: React.RefObject<HTMLDivElement | null>;
   readonly headingRef: React.RefObject<HTMLHeadingElement | null>;
   readonly summaryRef: React.RefObject<HTMLHeadingElement | null>;
@@ -115,7 +115,7 @@ function useLastPress(): React.RefObject<PressPlace | null> {
 }
 
 function listRowLinks(list: HTMLElement | null): readonly HTMLElement[] {
-  return [...(list?.querySelectorAll<HTMLElement>("[data-report-row]") ?? [])];
+  return [...(list?.querySelectorAll<HTMLElement>("[data-list-row]") ?? [])];
 }
 
 function useFocusOfLeavingRow(
@@ -156,7 +156,7 @@ function useFocusOfLeavingRow(
       return;
     }
     const sameRow = rows.find(
-      ({ dataset }) => dataset.reportRow === row.dataset.reportRow,
+      ({ dataset }) => dataset.listRow === row.dataset.listRow,
     );
     const neighbour = rows[Math.min(place, rows.length - 1)];
     focused.current = null;
@@ -176,20 +176,20 @@ function useOpenRowInView(
   React.useEffect(() => {
     if (isDone.current || !hasRows) return;
     const row = listRowLinks(listRef.current).find(
-      ({ dataset }) => dataset.reportRow === openId,
+      ({ dataset }) => dataset.listRow === openId,
     );
     row?.scrollIntoView({ block: "center" });
     isDone.current = openId === null || row !== undefined;
   });
 }
 
-export function useHomeFocus({
+export function useListFocus({
   openId,
   hasRows,
 }: {
   readonly openId: string | null;
   readonly hasRows: boolean;
-}): HomeFocus {
+}): ListFocus {
   const listRef = React.useRef<HTMLDivElement>(null);
   const headingRef = React.useRef<HTMLHeadingElement>(null);
   const summaryRef = React.useRef<HTMLHeadingElement>(null);
@@ -209,7 +209,7 @@ export function useHomeFocus({
     }
     if (openId === null) {
       const closedRow = listRef.current?.querySelector<HTMLElement>(
-        `[data-report-row="${CSS.escape(closedId ?? "")}"]`,
+        `[data-list-row="${CSS.escape(closedId ?? "")}"]`,
       );
       if (closedRow !== null && closedRow !== undefined) closedRow.focus();
       else if (document.activeElement === document.body)

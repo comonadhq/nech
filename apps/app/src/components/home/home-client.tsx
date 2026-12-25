@@ -30,11 +30,11 @@ import { useNeedsYouCount } from "./needs-you-count";
 import { BandHours, BandScale } from "./time-band";
 import { useAgentReports } from "./use-agent-reports";
 import { useHomeAddress } from "./use-home-address";
-import { useHomeFocus } from "./use-home-focus";
+import { useListFocus } from "../list-page/use-list-focus";
 import { useHomeRows } from "./use-home-rows";
-import { useMayUseKeys } from "./use-may-use-keys";
+import { useMayUseKeys } from "../list-page/use-may-use-keys";
 import { useRowSearch } from "./use-row-search";
-import { useStateForKey } from "./use-state-for-key";
+import { useStateForKey } from "../list-page/use-state-for-key";
 
 function useLastKnown<T>(value: T | undefined): T | undefined {
   const [last, setLast] = React.useState(value);
@@ -97,7 +97,7 @@ export function HomeClient({
       (carried === "missing" || (active === undefined && carried === "no")),
     data,
   );
-  const focus = useHomeFocus({ openId, hasRows: firstPage !== undefined });
+  const focus = useListFocus({ openId, hasRows: firstPage !== undefined });
   const [news, changeNews] = useStateForKey(address.viewKey, NO_NEWS);
   const stores = useDecisionStores();
   const workspaceId = view.workspace.id;
