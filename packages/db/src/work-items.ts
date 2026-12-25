@@ -357,12 +357,15 @@ async function loadNewestRowsInTx(
 }
 
 function needsStateOfBothSides(
-  { row, conversationId }: StoredRow,
+  { row, conversationId, starterId, holderId }: StoredRow,
   { conversations }: HomePlaces,
+  viewerId: ParticipantId,
 ): boolean {
   return (
+    starterId === viewerId ||
+    holderId === viewerId ||
     isQuestionStatus(row.status) ||
-    (row.kind === "request" && row.isClaimable && row.status === "requested") ||
+    (row.kind === "request" && row.isClaimable) ||
     (row.kind === "handoff" && conversations.get(conversationId)?.kind === "dm")
   );
 }
@@ -558,7 +561,7 @@ export async function readWorkInTx(
 
   const place = (rows: readonly StoredRow[]) =>
     placeRowsInTx(tx, principal, places.value, rows, (row) =>
-      needsStateOfBothSides(row, places.value),
+      needsStateOfBothSides(row, places.value, principal.participantId),
     );
   const openItems = await place(open.value.slice(0, maxOpenItems));
   if (!openItems.ok) return openItems;

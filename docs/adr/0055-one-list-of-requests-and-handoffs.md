@@ -59,7 +59,9 @@ The database cuts a window by the millisecond and then by the ID, as the domain 
 
 The holder is who does the work: the assignee, the claimant or the recipient. Who must act comes from the rule of `ADR 0054 D1`, so Work and Home name the same items.
 When the side that must act is gone, the item waits for nobody. When the requester is gone, nobody can claim the Request.
-The list looks for the chat membership of both sides only for a question, a claim and a direct chat. An open item always looks for it.
+The list looks for the chat membership of both sides for each item of the viewer, each question, each claimable Request and each direct chat. An open item always looks for it.
+So a row never offers an action that the server refuses because a side left the chat. The access rule of the membership takes 1.4 ms for each row, so the list does not look for it at each item.
+For an item between two other people, the row can still name a person who left. The open item says that nobody must act.
 A filter by person has the ID of the person and never the word "me". A colleague who opens the same address sees the same items, when both can read them.
 A filter by group follows the viewer, as the groups do. The filter `show=waiting` with an ID names the same items for each reader.
 

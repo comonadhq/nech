@@ -136,6 +136,7 @@ describe("one list of Requests and Handoffs", () => {
         ["codex", "carol"],
         ["gone", "alice"],
         ["leaver", "alice"],
+        ["went", "carol"],
       ],
       chats: [
         ["states", "public_channel", ["alice", "bob", "codex"]],
@@ -149,6 +150,7 @@ describe("one list of Requests and Handoffs", () => {
         ["busy", "public_channel", ["alice", "bob", "codex"]],
         ["lines", "public_channel", ["alice", "bob"]],
         ["left", "public_channel", ["alice", "bob", "codex", "gone", "leaver"]],
+        ["went", "public_channel", ["alice", "bob", "went"]],
       ],
     });
   }, 60_000);
@@ -673,6 +675,74 @@ describe("one list of Requests and Handoffs", () => {
     ).toEqual(["from bob"]);
   });
 
+  test("[control:b06-row-equals-item] the button of a row is an allowed action of its open item, also after a side left the chat", async () => {
+    const LATE = new Date(Date.now() - 60 * MINUTE);
+    const kinds = [
+      { status: "requested" },
+      { status: "accepted", requiresReview: true },
+      { status: "needs_input", awaiting: "requester" },
+      { status: "needs_input", awaiting: "assignee" },
+      { status: "submitted" },
+      { status: "accepted", isPool: true, leaseExpiresAt: LATE },
+    ] as const;
+    for (const [starter, holder] of [
+      ["went", "alice"],
+      ["alice", "went"],
+      ["went", "bob"],
+      ["bob", "alice"],
+    ] as const) {
+      const sides = { chat: "went", starter, holder };
+      for (const [n, kind] of kinds.entries())
+        await request({
+          ...sides,
+          ...kind,
+          title: `${starter} to ${holder} ${n}`,
+        });
+      for (const status of [
+        "open",
+        "accepted",
+        "needs_clarification",
+        "returned",
+      ])
+        await handoff({
+          ...sides,
+          status,
+          title: `${starter} to ${holder} ${status}`,
+        });
+    }
+    await admin`update public.conversation_members set revoked_at = now(), removal_reason = 'voluntary_leave'
+      where conversation_id = ${world.chat("went")} and participant_id = ${world.person("went")}`;
+    const differences: string[] = [];
+    let buttons = 0;
+    for (const name of ["alice", "bob"]) {
+      const page = await readAs(name, { conversationId: world.chat("went") });
+      const { participantId } = world.principalOf(name);
+      for (const row of page.groups.flatMap(({ rows }) => rows)) {
+        const { item, actions } = openWorkItem(
+          must(await openAs(name, row.kind, row.itemId)),
+          { participantId, observedAt: page.observedAt },
+        );
+        if (row.nextAction !== null) buttons += 1;
+        const isOffered =
+          row.nextAction === null ||
+          actions.some(
+            ({ action, refusal }) =>
+              action === row.nextAction && refusal === null,
+          );
+        const isMine =
+          row.starter.participantId === participantId ||
+          row.holder?.participantId === participantId;
+        const isEqual =
+          item.waitsForParticipantId === row.waitsForParticipantId &&
+          item.goneSide === row.goneSide;
+        if (!isOffered || item.group !== row.group || (isMine && !isEqual))
+          differences.push(`${name}: ${row.title}, ${row.nextAction}`);
+      }
+    }
+    expect(differences).toEqual([]);
+    expect(buttons).toBeGreaterThan(20);
+  });
+
   test("[control:b06-blocked-guest] a blocked guest shares no chat, so the dialog offers none", async () => {
     const guest = must(parseParticipantId(randomUUID()));
     await admin`insert into public.participants ${admin({ id: guest, workspace_id: world.ws, kind: "external_contact", role: "contact", display_name: "Guest", handle: "guest" })}`;
@@ -708,6 +778,7 @@ describe("one list of Requests and Handoffs", () => {
       "left",
       "lines",
       "states",
+      "went",
       "windows",
     ]);
     await admin`update public.conversation_members set revoked_at = now(), removal_reason = 'voluntary_leave'
