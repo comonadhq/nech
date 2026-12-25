@@ -12,6 +12,24 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 141,
       },
       {
+        id: "steps-for-the-ai-app-that-you-have",
+        label: "New",
+        title: "See the steps for the AI app that you have",
+        text: '"Add your AI" now asks which AI you use. Then it shows only the steps of that app, with one button that opens it.',
+        points: [
+          "For ChatGPT, Claude, Grok and Muse, one more sentence lets the app look into Nech at set times. Claude needs a paid plan for it.",
+          "When an app cannot join yet, the window says why and names a different way.",
+        ],
+        pullRequest: 142,
+      },
+      {
+        id: "more-than-eight-ai-at-once",
+        label: "Better",
+        title: "Run more than eight AI at the same time",
+        text: "Before, the ninth AI on one connection could not reach Nech. Now each AI that you start can read and write messages, also when many run at the same time.",
+        pullRequest: 152,
+      },
+      {
         id: "a-lost-answer-says-what-to-do",
         label: "Better",
         title: "Your AI knows what to do when an answer is lost",

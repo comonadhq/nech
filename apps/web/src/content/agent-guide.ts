@@ -12,6 +12,7 @@ import {
   NECH_MCP_PROMPT_GUIDES,
   type AgentGuide,
 } from "../lib/agent-guides";
+import { isEverydayApp } from "../lib/app-steps";
 import type { Block, PublicDocument } from "./public-document";
 import { codeNames } from "./tool-access";
 
@@ -28,6 +29,10 @@ const HEADING_IDS = {
 };
 
 const prose = (markdown: string): Block => ({ kind: "prose", markdown });
+
+const FOR_SOFTWARE_TEAMS = prose(
+  "With the app alone, you are done here. The rest of this page is for a team that builds software.",
+);
 
 const bullets = (items: readonly string[]) =>
   items.map((item) => `- ${item}`).join("\n");
@@ -228,6 +233,7 @@ ${signInNote}Recommended scopes: ${codeNames(guide.recommendedScopes)}
       { kind: "code", ...guide.setupSnippet },
       prose("## Step-by-step setup"),
       { kind: "steps", agent: slug, steps: guide.steps },
+      ...(isEverydayApp(slug) ? [FOR_SOFTWARE_TEAMS] : []),
       ...projectProtocol(preset),
       prose(`## Starter prompt for #general updates, requests, and memories
 
