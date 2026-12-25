@@ -87,7 +87,7 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       readFileSync(join(root, "migrations/20270110000100_agent_topics.sql")),
     );
     expect(
-      readFileSync(join(root, "schemas/99x_artefact_picture_shape.sql")),
+      readFileSync(join(root, "schemas/99zd_artefact_picture_shape.sql")),
     ).toEqual(
       readFileSync(
         join(root, "migrations/20270115000100_artefact_picture_shape.sql"),

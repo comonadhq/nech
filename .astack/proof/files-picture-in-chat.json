@@ -424,7 +424,7 @@
       "obligation": "FILES-RULE-01"
     },
     {
-      "path": "packages/supabase/supabase/schemas/99x_artefact_picture_shape.sql",
+      "path": "packages/supabase/supabase/schemas/99zd_artefact_picture_shape.sql",
       "obligation": "FILES-RULE-01"
     },
     {
