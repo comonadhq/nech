@@ -1,6 +1,7 @@
 import { chargeContactMessage } from "./agent-connect";
 import type {
   ConversationId,
+  ParticipantId,
   MessageId,
   ParticipantPrincipal,
 } from "@nech/auth";
@@ -9,12 +10,21 @@ import {
   classifyAgentReport,
   pageAgentReports,
   selectWaitingItems,
+  type AgentReportConversation,
   type AgentReport,
   type AgentReportFactsSnapshot,
   type AgentReportListing,
   type AgentReportQuery,
+  type HandoffUnavailable,
+  type RequestUnavailable,
   type TaskReplies,
   type WaitingItemsSnapshot,
+  type WorkItemDetail,
+  type WorkItemRef,
+  type WorkLineQuery,
+  type WorkLineTexts,
+  type WorkQuery,
+  type WorkSnapshot,
 } from "@nech/domain";
 import { Forbidden, InvalidInput } from "@nech/domain";
 import type {
@@ -114,6 +124,9 @@ export class ParticipantInvocation extends Context.Service<
   ParticipantInvocationService
 >()("@nech/application/ParticipantInvocation") {}
 
+export type WorkReadFailure =
+  Forbidden | RequestUnavailable | HandoffUnavailable | StorageUnavailable;
+
 export interface MessageReadScope {
   readonly loadWorkspaceShell: (
     query: LoadWorkspaceShellQuery,
@@ -137,6 +150,18 @@ export interface MessageReadScope {
     },
     MessageQueryFailure | StorageUnavailable
   >;
+  readonly readWork: (
+    query: WorkQuery,
+  ) => Effect.Effect<WorkSnapshot, WorkReadFailure>;
+  readonly readWorkLines: (
+    lines: readonly WorkLineQuery[],
+  ) => Effect.Effect<WorkLineTexts, WorkReadFailure>;
+  readonly readWorkItem: (
+    ref: WorkItemRef,
+  ) => Effect.Effect<WorkItemDetail, WorkReadFailure>;
+  readonly listSharedChats: (
+    participantId: ParticipantId,
+  ) => Effect.Effect<readonly AgentReportConversation[], WorkReadFailure>;
   readonly listReportReplies: (
     reports: readonly AgentReport[],
   ) => Effect.Effect<

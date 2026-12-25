@@ -20,7 +20,7 @@ test("[control:b24-web-reference] the published reference matches every projecte
     schema: { type: "string", format: "uuid" },
   });
   const doors = listProjectedDoors(createAppRouter());
-  expect(doors).toHaveLength(163);
+  expect(doors).toHaveLength(166);
   const paths = new Map(
     Object.entries(REFERENCE.openapi.paths).map(([path, item]) => [
       path,
