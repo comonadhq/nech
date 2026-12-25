@@ -27,6 +27,10 @@ import {
 } from "../src/components/knowledge/pending-answer-text";
 import { DecisionNotice } from "../src/components/decision-notice";
 import { PendingAnswers } from "../src/components/knowledge/pending-answers";
+import {
+  wordsOf,
+  type PendingMessage,
+} from "../src/components/knowledge/pending-item";
 import { WorkspaceChromeProvider } from "../src/components/workspace-chrome";
 import { describeRefusal } from "../src/lib/item-actions";
 import {
@@ -125,6 +129,35 @@ function show(
   );
 }
 
+const MESSAGE: PendingMessage = {
+  id: id(20),
+  chat: ITEM.chat,
+  agent: ITEM.agent,
+  asker: DANA,
+  reason: "next",
+  askerText: "When do the 40 chairs arrive?",
+  askerTextAt: "2026-12-25T08:36:00.000Z",
+  answer: "On 6 February.",
+  filenames: ["plan.pdf"],
+  expiresAt: ITEM.expiresAt,
+  newerTextAt: null,
+  readers: [DANA],
+  mayPermitWorkspace: false,
+  blockedBy: null,
+  seenKey: ITEM.seenKey,
+  waitsSince: ITEM.waitsSince,
+};
+
+const showMessages = (messages: readonly PendingMessage[]) =>
+  show(
+    createElement(PendingAnswers, {
+      workspace: WORKSPACE,
+      onDecided: () => {},
+    }),
+    ["pending-answers", WORKSPACE.slug],
+    { items: [], messages, hasMore: false },
+  );
+
 const showAnswers = (items: readonly Item[]) =>
   show(
     createElement(PendingAnswers, {
@@ -155,7 +188,80 @@ describe("answers that need a yes", () => {
     expect(places).not.toContain(-1);
     expect(places).toEqual([...places].sort((a, b) => a - b));
     expect(html).not.toContain("Always answer everybody in Northwind Studio");
-    expect(html).toContain("1 answer needs your yes");
+    expect(html).toContain("1 text needs your yes");
+  });
+
+  test("[control:pending-message-card] the card of a message says who gets it and why it waits, and one press ends the question for this chat", () => {
+    const html = showMessages([MESSAGE]);
+    const places = [
+      "In #acme-order",
+      "Claude wants to send this to Dana Reed (guest)",
+      "It comes directly after a message of Dana Reed (guest), so Claude asks you first.",
+      "When do the 40 chairs arrive?",
+      "On 6 February.",
+      "Dana Reed (guest)</li>",
+      "plan.pdf",
+      ">Send message<",
+      ">Change it<",
+      ">Do not send<",
+      ">Send, and do not ask me again here<",
+      "Claude then answers Dana Reed (guest) in #acme-order without you.",
+      "After “Do not send”, nobody gets a message.",
+    ].map((text) => html.indexOf(text));
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    for (const absent of ["Always answer", "Source", "newer text"])
+      expect(html).not.toContain(absent);
+    expect(
+      showMessages([{ ...MESSAGE, newerTextAt: "2026-12-25T09:00:00.000Z" }]),
+    ).toContain(
+      "Claude has a newer text since 25 Dec 2026, 09:00 UTC. Nech keeps only this one. Ask Claude what changed before you send.",
+    );
+    const gone = showMessages([{ ...MESSAGE, blockedBy: "file_gone" }]);
+    expect(gone).toContain("A file of this message is not here any more");
+    expect(gone).not.toContain("do not ask me again");
+  });
+
+  test("[control:pending-message-words] each reason and each result of a message has its own sentence", () => {
+    const words = (item: Partial<PendingMessage>) =>
+      wordsOf({ kind: "message", item: { ...MESSAGE, ...item } });
+    const reasons = (
+      [
+        "answers",
+        "thread",
+        "mentions",
+        "next",
+        "question",
+        "no_answer",
+      ] as const
+    ).map((reason) => words({ reason }).details[0]);
+    expect(reasons).toEqual([
+      "It answers a message of Dana Reed (guest), so Claude asks you first.",
+      "Dana Reed (guest) wrote in this thread, so Claude asks you first.",
+      "It names Dana Reed (guest), so Claude asks you first.",
+      "It comes directly after a message of Dana Reed (guest), so Claude asks you first.",
+      "It stands below a question of Dana Reed (guest) that ended, so Claude asks you first.",
+      "The last question of Dana Reed (guest) got no answer, so Claude asks you first.",
+    ]);
+    const decided = {
+      knowledgeRequestId: null,
+      messageId: id(8),
+      decidedAt: MESSAGE.waitsSince,
+      replayed: false,
+    };
+    expect(
+      (["sent", "changed", "refused"] as const).map((status) =>
+        words({}).result({ ...decided, status }),
+      ),
+    ).toEqual([
+      "You sent the message of Claude to Dana Reed (guest).",
+      "You sent your own text to Dana Reed (guest), in the name of Claude.",
+      "You did not send the message. Nobody got it.",
+    ]);
+    expect(words({}).tryAgain("send")).toBe("Send message, try again");
+    expect(words({}).refusal("INVALID_TRANSITION", 409)).toBe(
+      "This message did not wait any more, so your press sent nothing.",
+    );
   });
 
   test("[control:pending-answer-reach] each permission names exactly whom it covers", () => {

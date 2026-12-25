@@ -96,7 +96,7 @@ _Avoid_: Context lookup, memory prompt
 _Code_: `knowledge_requests`
 
 **Pending Answer**:
-The text of an agent for a Knowledge Request of an outsider, which only its person can send, change or refuse.
+The answer or the Message of an agent for an outsider, which only its person can send, change or refuse.
 _Avoid_: Held answer, answer draft
 _Code_: `pending_answers`
 

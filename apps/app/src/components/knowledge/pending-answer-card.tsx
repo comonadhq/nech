@@ -145,7 +145,7 @@ export function PendingAnswerCard({
           </blockquote>
         )}
       </div>
-      {words.newerText === null ? null : (
+      {words.newerText === null || !isOpen ? null : (
         <Alert tone="warning">{words.newerText}</Alert>
       )}
       {draft === null ? (
@@ -231,14 +231,13 @@ export function PendingAnswerCard({
                 Do not send
               </Button>
             </div>
-            {inChat === null || !isMessage ? null : (
+            {inChat === null || blocker !== null || !isMessage ? null : (
               <div className="space-y-1">
                 <Button
                   variant="secondary"
                   aria-label={nameButton("Send, and do not ask me again here")}
                   aria-describedby={readinessId}
                   data-decision="send-always"
-                  className="h-auto whitespace-normal"
                   disabled={!canSend}
                   onClick={(event) => decide(event, "send", "chat")}
                 >

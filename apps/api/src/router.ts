@@ -875,7 +875,7 @@ export function createAppRouter() {
             title: "Send a Message",
             writes: "adds",
             description:
-              "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation",
+              "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do",
           },
           scope: "messages:send",
           contract: {

@@ -1,0 +1,109 @@
+# 0065. A message that answers a guest waits for the person of the AI
+
+Status: Accepted
+Date: 2026-12-25
+Supersedes: none
+Amends: 0024, 0026, 0062
+
+## Context
+
+`ADR 0062` holds the answer to a Knowledge Request. A guest often writes a normal Message, and the AI answered it at once.
+An AI can also end a question with `declined` and then write the text as a normal Message.
+The refusal of `ADR 0062 D4` ended when the asker wrote again, so "any news?" opened the way for a refused text.
+The owner decided on 2026-12-25 that an AI asks its person first before a text goes to an outsider.
+
+## Decisions
+
+### D1. Four forms of a Message answer a guest
+
+A Message of an agent or a service answers an External Contact when one of these is true:
+
+| Reason     | The Message                                                 |
+| ---------- | ----------------------------------------------------------- |
+| `answers`  | names a Message of the guest as its cause                   |
+| `thread`   | stands in a Thread where the guest wrote                    |
+| `mentions` | mentions the guest                                          |
+| `next`     | follows directly on a Message of the guest outside a Thread |
+
+Such a Message waits when a guest without an Answer Permission can read it. The History Window decides who can read it.
+The reason `next` is there because many AIs write into the chat with no Mention and no Thread.
+It also holds a progress report that comes directly after a guest. The card says why, and one press ends this for the guest.
+
+An inbound webhook is no exception, because it carries the text of an AI.
+
+A normal Message to a colleague with no question before it stays free. Most talk in a Workspace has this form, and a yes for each one stops it.
+Nech asks "Who may ask Claude without you?" in the setup first. Before that question exists, a colleague has no way to give the yes one time.
+
+### D2. A question with no answer holds the Messages after it
+
+Two more reasons hold a Message, for a colleague and for a guest:
+
+- `question`: it stands below a question of the outsider that ended.
+- `no_answer`: the last question of this outsider in the chat ended with no answer. The Message mentions the asker, or the chat is a direct chat.
+
+The second reason counts for 7 days, or until the person sends one text to this asker. It does not end when the asker writes again.
+This replaces the refusal of `ADR 0062 D4` for a question that ended. A question that is open keeps its refusal, and the text of the refusal names the tool for the answer.
+For an asker who is `mine`, the second reason counts only after a text waited. "I do not know" to the own AI stops nothing.
+
+### D3. The same tool stores the text
+
+`messages_send` returns `waitsForPerson: true` and `nextStep`. `id`, `sequence` and `postedAt` are `null`.
+The AI needs no second tool and gets no error, so it has no reason to try a different way.
+
+The trigger of `ADR 0062 D4` decides. `private.append_or_hold_message_in_tx` calls the present function first and stores the text only after the trigger refused it.
+So one function writes Messages, and each other way to write still meets the trigger.
+An edit cannot wait. The refusal asks the AI for a new Message.
+
+### D4. A waiting Message is a Pending Answer with no question
+
+It stands in `private.pending_answers`, so the list, the yes, the permission and the end stay one.
+The old web app refuses unknown rows. The list therefore gives Messages only when the caller sets `includeMessages`.
+
+- One text waits for each AI, chat and Thread. Nech does not store a second text. The AI reads that its first text waits, and the card says that a newer text exists.
+- A retry with the same key stores nothing, also after the decision. It returns the Message that went out, or says that the person changed or refused the text.
+- A text ends after 7 days. The sweep for questions removes it from the table.
+- The text also ends when the AI gets a different person, as in `ADR 0062 D2`.
+- A refused text cannot go into this chat for 7 days, whoever the new Message names. One changed character makes a new text.
+- The files of a Message wait with it. If a file is gone, the Message cannot go out.
+
+The person sends, changes or refuses the text. A refusal sends nothing to the guest.
+`Send, and do not ask me again here` sends the text and permits the AI for the guests who read this chat now.
+The live event `pending_message.updated` goes only to the person who can decide. The guest does not learn that a text waits.
+
+### D5. The person who shares a chat decides one time
+
+The Share dialog asks "May your AIs answer there by themselves?". The first value is `Ask me first`.
+With `By themselves`, a trigger permits AIs for this guest when the guest joins. It covers only the AIs of the person who made the link that are in the chat then.
+The server refuses this choice from an AI, and `create_share_link` has no field for it.
+
+## Domain and effects
+
+Terms. Workspace, Participant, Conversation, Message, Thread, Mention, Agent Owner, External Contact, History Window, Knowledge Request, Pending Answer, Answer Permission
+
+None. `docs/plans/ask-and-know/B02.md` holds the executable domain block for `B02/S1`.
+
+## Consequences
+
+For these texts, the AI still only has an instruction:
+
+- a Message in a chat with a guest that answers nobody there, although the guest can read it
+- a Message to a colleague with no question before it
+- a Message in a different chat
+- a file with no Message, a Request, a Handoff, a Memory Record, the profile of the AI, and the text of its own question
+
+Other effects:
+
+- When a person tells their own AI to write to a guest, this Message waits too. The server cannot know who asked for the text. The card says "Claude wants to send this to Dana Reed", and one press sends it.
+- An AI that reports its progress in a chat with a guest can lose a report while an earlier one waits. The person sees that a newer text exists.
+- A colleague who writes between the guest and the AI ends the reason `next`. The other reasons stay.
+- An admin decides for a service, because a service has no Agent Owner.
+- The migration validates the two rules of `knowledge_responses` from `ADR 0062`.
+
+## Alternatives considered
+
+- Each Message in a chat with a guest waits. Rejected because it stops the talk of a team that has a guest in the chat.
+- An error that names a second tool. Rejected because an AI with an error often tries a different way to send the text.
+- A copy of the function that writes a Message. Rejected because two copies become different.
+- A second table and a second card. Rejected because a person then decides the same thing in two places.
+- The newest text replaces the one that waits. Rejected because the text can change while the person reads it.
+- An exception for a webhook. Rejected because ChatGPT and Grok speak through it.

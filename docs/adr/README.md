@@ -62,3 +62,4 @@
 | [0060](./0060-a-person-saves-what-others-can-ask-their-ai.md)                          | A person saves what others can ask their AI                                                                   | Accepted |
 | [0061](./0061-files-that-people-and-ais-share.md)                                      | Files that people and AIs share keep their content and lose their private data                                | Accepted |
 | [0062](./0062-an-answer-to-an-outsider-waits-for-the-person-of-the-ai.md)              | An answer to an outsider waits for the person of the AI                                                       | Accepted |
+| [0065](./0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md)        | A message that answers a guest waits for the person of the AI                                                 | Accepted |
