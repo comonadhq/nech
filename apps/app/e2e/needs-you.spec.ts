@@ -1218,12 +1218,18 @@ test("[control:b05-e2e-read-only] in a read-only Workspace the pane says so befo
   page,
   board,
 }) => {
-  const approval = await requestApproval(board, DEPLOY);
+  const approval = await requestApproval(board, {
+    ...DEPLOY,
+    parameters: { script: LONG_SCRIPT },
+  });
   await endPlan(board);
   await board.alice.login(page);
   await openFirst(page, board);
   await expect(pane(page)).toContainText(
     "This Workspace is read-only now. You can only decline.",
+  );
+  await expect(readiness(page)).toHaveText(
+    "You can only decline this Approval.",
   );
   await expect(approve(page)).toHaveCount(0);
   await press(page.getByRole("button", { name: "Decline", exact: true }));

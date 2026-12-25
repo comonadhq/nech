@@ -37,6 +37,7 @@ function describeReadiness(
   card: ApprovalCardState,
   text: ApprovalText,
   guard: DecisionGuard,
+  { approve: canApprove }: ApprovalControls,
   isEndSeen: boolean,
   draft: DecisionDraft,
 ): string {
@@ -52,7 +53,7 @@ function describeReadiness(
   if (draft.notice?.kind === "refused") return "Not done. The reason is below.";
   if (!mayDecide(guard, card.approvalId))
     return "The buttons work in a moment.";
-  if (text.isRemoved) return "You can only decline this Approval.";
+  if (!canApprove) return "You can only decline this Approval.";
   if (!mayApprove(guard, card.approvalId, text))
     return "Show all of the text before you approve.";
   return isEndSeen ? "The buttons work now." : "There is more text below.";
@@ -175,7 +176,7 @@ export function ApprovalDecision({
             className="min-w-0 flex-1 text-xs text-ink-secondary [overflow-wrap:anywhere]"
           >
             {press.hint ??
-              describeReadiness(card, text, guard, isEndSeen, draft)}
+              describeReadiness(card, text, guard, controls, isEndSeen, draft)}
           </p>
           {mayReadOn ? (
             <CompactButton
