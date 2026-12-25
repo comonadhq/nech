@@ -502,7 +502,6 @@ export {
   readReportTag,
   STEP_NAME_RULE,
   REPORT_START_CHARACTERS,
-  REPORT_START_PATTERN,
   REPORT_GAP_MS,
   summarizeAgentReport,
   type AgentReportContent,
