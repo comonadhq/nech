@@ -333,6 +333,7 @@ export interface DecideApprovalResponseDto {
 }
 
 export interface ListPendingAnswersInputDto {
+  readonly includeMessages?: boolean;
   readonly limit?: number;
 }
 
@@ -400,6 +401,49 @@ export interface ListPendingAnswersResponseDto {
     readonly uncertainties: readonly (string)[];
     readonly waitsSince: string;
   })[];
+  readonly messages?: readonly ({
+    readonly agent: {
+      readonly displayName: string;
+      readonly kind: "human" | "agent" | "service" | "external_contact";
+      readonly ownerDisplayName: string | null;
+      readonly participantId: string;
+      readonly primaryProvider: string | null;
+    };
+    readonly answer: string;
+    readonly asker: {
+      readonly displayName: string;
+      readonly kind: "human" | "agent" | "service" | "external_contact";
+      readonly ownerDisplayName: string | null;
+      readonly participantId: string;
+      readonly primaryProvider: string | null;
+      readonly side: "mine" | "member" | "outside";
+    };
+    readonly askerText: string | null;
+    readonly askerTextAt: string | null;
+    readonly blockedBy: "chat_archived" | "agent_left" | "asker_left" | null;
+    readonly chat: {
+      readonly channelName: string | null;
+      readonly channelSlug: string | null;
+      readonly conversationId: string;
+      readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
+    };
+    readonly expiresAt: string;
+    readonly filenames: readonly (string)[];
+    readonly id: string;
+    readonly mayPermitWorkspace: boolean;
+    readonly newerTextAt: string | null;
+    readonly readers: readonly ({
+      readonly displayName: string;
+      readonly kind: "human" | "agent" | "service" | "external_contact";
+      readonly ownerDisplayName: string | null;
+      readonly participantId: string;
+      readonly primaryProvider: string | null;
+      readonly side: "mine" | "member" | "outside";
+    })[];
+    readonly reason: "answers" | "thread" | "mentions" | "next" | "question" | "no_answer";
+    readonly seenKey: string;
+    readonly waitsSince: string;
+  })[];
 }
 
 export interface DecidePendingAnswerInputDto {
@@ -413,7 +457,7 @@ export interface DecidePendingAnswerInputDto {
 
 export interface DecidePendingAnswerResponseDto {
   readonly decidedAt: string;
-  readonly knowledgeRequestId: string;
+  readonly knowledgeRequestId: string | null;
   readonly messageId: string | null;
   readonly replayed: boolean;
   readonly status: "sent" | "changed" | "refused";
@@ -836,6 +880,7 @@ export type ReleaseHeldWakeResponseDto = {
 
 export interface CreateInvitationInputDto {
   readonly accessMode?: "api" | "web_view";
+  readonly aisAnswerAlone?: boolean;
   readonly conversationId: string;
   readonly credentialTtlSeconds?: number;
   readonly expiresInSeconds?: number;

@@ -167,6 +167,8 @@ function planListRefresh(
       }
       return intents;
     }
+    case "pending_message.updated":
+      return ["knowledge"];
     case "knowledge_request.updated": {
       const intents: RefreshIntent[] =
         event.knowledgeRequestId === ctx.knowledgeRequestId

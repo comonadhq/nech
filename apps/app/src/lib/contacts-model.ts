@@ -190,6 +190,7 @@ export function parseInvitationInput(
     pinnedThreadRootId,
     topic,
     requireApproval,
+    aisAnswerAlone,
     note,
     credentialTtlSeconds,
     expiresInSeconds,
@@ -205,6 +206,7 @@ export function parseInvitationInput(
     (scopes !== undefined && !isGrantScopes(scopes)) ||
     (historyMode !== undefined && !isHistoryMode(historyMode)) ||
     (requireApproval !== undefined && typeof requireApproval !== "boolean") ||
+    (aisAnswerAlone !== undefined && typeof aisAnswerAlone !== "boolean") ||
     (note !== undefined &&
       (typeof note !== "string" ||
         note.length === 0 ||
@@ -263,6 +265,7 @@ export function parseInvitationInput(
     ...(pinnedThreadRootId === undefined ? {} : { pinnedThreadRootId }),
     ...(topic === undefined ? {} : { topic }),
     ...(requireApproval === undefined ? {} : { requireApproval }),
+    ...(aisAnswerAlone === undefined ? {} : { aisAnswerAlone }),
     ...(note === undefined ? {} : { note }),
     ...(credentialTtlSeconds === undefined ? {} : { credentialTtlSeconds }),
     ...(expiresInSeconds === undefined ? {} : { expiresInSeconds }),

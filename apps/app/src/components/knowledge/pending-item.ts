@@ -1,0 +1,158 @@
+import type { ListPendingAnswersResponseDto } from "@nech/contracts";
+import { showHiddenCharacters } from "../../lib/approval-text";
+import { describeRefusal } from "../../lib/item-actions";
+import { formatUtcDateTime } from "../../lib/shared";
+import {
+  afterRefusalText,
+  agentOf,
+  blockerText,
+  chatOf,
+  nameOf,
+  realTextOf,
+  refusalText,
+  resultText,
+  tryAgainText,
+  whyItWaits,
+  type PendingAnswer,
+} from "./pending-answer-text";
+
+export type PendingMessage = NonNullable<
+  ListPendingAnswersResponseDto["messages"]
+>[number];
+
+export type PendingItem =
+  | { readonly kind: "answer"; readonly item: PendingAnswer }
+  | { readonly kind: "message"; readonly item: PendingMessage };
+
+export interface PendingWords {
+  readonly place: string;
+  readonly title: string;
+  readonly details: readonly string[];
+  readonly askerText: string | null;
+  readonly text: string;
+  readonly afterTheChange: string;
+  readonly sendLabel: string;
+  readonly newerText: string | null;
+  readonly noLongerWaits: string;
+  readonly afterRefusal: (lastRefusal: string | null) => string;
+  readonly result: (decided: Parameters<typeof resultText>[0]) => string;
+  readonly refusal: (code: string | null, status: number | null) => string;
+  readonly tryAgain: typeof tryAgainText;
+}
+
+function reasonOf({ reason, asker }: PendingMessage): string {
+  const name = nameOf(asker);
+  switch (reason) {
+    case "answers":
+      return `It answers a message of ${name}`;
+    case "thread":
+      return `${name} wrote in this thread`;
+    case "mentions":
+      return `It names ${name}`;
+    case "next":
+      return `It comes directly after a message of ${name}`;
+    case "question":
+      return `It stands below a question of ${name} that ended`;
+    case "no_answer":
+      return `The last question of ${name} got no answer`;
+    default: {
+      const unhandled: never = reason;
+      return unhandled;
+    }
+  }
+}
+
+export const newerTextOf = ({
+  agent,
+  newerTextAt,
+}: Pick<PendingMessage, "agent" | "newerTextAt">): string | null =>
+  newerTextAt === null
+    ? null
+    : `${agentOf({ agent })} has a newer text since ${formatUtcDateTime(newerTextAt)} UTC. Nech keeps only this one. Ask ${agentOf({ agent })} what changed before you send.`;
+
+function messageRefusalText(
+  code: string | null,
+  status: number | null,
+): string {
+  switch (code) {
+    case "CONFLICT":
+      return "Something changed since you opened this. Read it again before you send.";
+    case "INVALID_TRANSITION":
+      return "This message did not wait any more, so your press sent nothing.";
+    case "QUOTA_EXCEEDED":
+      return "This Workspace is read-only now, so Nech can neither send nor refuse this message. The text stays private.";
+    case "POLICY_BUDGET_EXCEEDED":
+      return "This talk between AIs reached its limit of automatic messages, so the message cannot go out. You can write there yourself.";
+    default:
+      return describeRefusal(status);
+  }
+}
+
+function messageWords(item: PendingMessage): PendingWords {
+  const agent = agentOf(item);
+  const to = nameOf(item.asker);
+  const blocker = blockerText(item);
+  const nobody = "After “Do not send”, nobody gets a message.";
+  return {
+    place: `In ${chatOf(item.chat)}`,
+    title: `${agent} wants to send this to ${to}`,
+    details: [`${reasonOf(item)}, so ${agent} asks you first.`],
+    askerText:
+      item.askerText === null ? null : showHiddenCharacters(item.askerText),
+    text: item.answer,
+    afterTheChange:
+      item.filenames.length === 0
+        ? "Only this text goes out."
+        : "This text goes out with the files below.",
+    sendLabel: "Send message",
+    newerText: newerTextOf(item),
+    noLongerWaits:
+      "This message does not wait any more. Its time ended, or you decided it in a different window.",
+    afterRefusal: () => (blocker === null ? nobody : `${blocker} ${nobody}`),
+    result: ({ status }) => {
+      switch (status) {
+        case "sent":
+          return `You sent the message of ${agent} to ${to}.`;
+        case "changed":
+          return `You sent your own text to ${to}, in the name of ${agent}.`;
+        case "refused":
+          return "You did not send the message. Nobody got it.";
+        default: {
+          const unhandled: never = status;
+          return unhandled;
+        }
+      }
+    },
+    refusal: messageRefusalText,
+    tryAgain: (decision) =>
+      decision === "send" ? "Send message, try again" : tryAgainText(decision),
+  };
+}
+
+function answerWords(item: PendingAnswer): PendingWords {
+  const why = whyItWaits(item);
+  return {
+    place: `${nameOf(item.asker)} asks ${agentOf(item)} in ${chatOf(item.chat)}`,
+    title: showHiddenCharacters(item.question),
+    details: [
+      showHiddenCharacters(item.purpose),
+      ...(why === null ? [] : [why]),
+    ],
+    askerText: null,
+    text: realTextOf(item),
+    afterTheChange: "Only this text goes out, with no source.",
+    sendLabel: "Send answer",
+    newerText: null,
+    noLongerWaits:
+      "This answer does not wait any more. The question ended, or you decided it in a different window.",
+    afterRefusal: (lastRefusal) => afterRefusalText(item, lastRefusal),
+    result: (decided) => resultText(decided, item.asker),
+    refusal: refusalText,
+    tryAgain: tryAgainText,
+  };
+}
+
+export const wordsOf = (pending: PendingItem): PendingWords =>
+  pending.kind === "answer"
+    ? answerWords(pending.item)
+    : messageWords(pending.item);

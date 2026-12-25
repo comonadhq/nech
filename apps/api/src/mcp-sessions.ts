@@ -179,6 +179,7 @@ function matchFrame(event: RealtimeNotification): MatchFrame {
     case "auth.participant":
     case "auth.contact":
     case "auth.credential":
+    case "pending_message.updated":
     case "revoke_all":
       return { kind: "other" };
     default:

@@ -12,7 +12,7 @@ import {
   type ParticipantId,
   type Result,
 } from "@nech/auth";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { mapQuotaError, type DbFailure } from "./billing";
 import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
 import { toPgUuidArrayLiteral } from "./messaging";
@@ -89,7 +89,7 @@ export interface DecidePendingAnswerRecord {
 }
 
 export interface DecidedPendingAnswerRecord {
-  readonly knowledgeRequestId: KnowledgeRequestId;
+  readonly knowledgeRequestId: KnowledgeRequestId | null;
   readonly status: DecidedAnswerStatusRecord;
   readonly messageId: MessageId | null;
   readonly outboxId: OutboxId | null;
@@ -360,12 +360,27 @@ export async function listPendingAnswersInTx(
     : { ok: true, value: items };
 }
 
+const HOLD_REASONS = [
+  "answers",
+  "thread",
+  "mentions",
+  "next",
+  "question",
+  "no_answer",
+] as const;
+export type HoldReasonRecord = (typeof HOLD_REASONS)[number];
+
+function isHoldReason(value: unknown): value is HoldReasonRecord {
+  return HOLD_REASONS.some((reason) => reason === value);
+}
+
 export interface PendingMessageRecord {
   readonly id: string;
   readonly chat: AnswerChatRecord;
   readonly agentParticipantId: ParticipantId;
   readonly askerParticipantId: ParticipantId;
   readonly askerSide: ParticipantSideRecord;
+  readonly reason: HoldReasonRecord;
   readonly askerText: string | null;
   readonly askerTextAt: Date | null;
   readonly answer: string;
@@ -406,6 +421,7 @@ function readPendingMessage(row: unknown): PendingMessageRecord | undefined {
       askerSide === "member" ||
       askerSide === "outside"
     ) ||
+    !isHoldReason(row.reply_reason) ||
     !isTextOrNull(row.asker_text) ||
     typeof row.answer !== "string" ||
     !isTextList(row.filenames) ||
@@ -423,6 +439,7 @@ function readPendingMessage(row: unknown): PendingMessageRecord | undefined {
     agentParticipantId,
     askerParticipantId,
     askerSide,
+    reason: row.reply_reason,
     askerText: row.asker_text,
     askerTextAt: readDate(row.asker_text_at) ?? null,
     answer: row.answer,
@@ -454,52 +471,6 @@ export async function listPendingMessagesInTx(
   return items === undefined
     ? corrupt("pending message")
     : { ok: true, value: items };
-}
-
-export async function decidePendingMessageInTx(
-  tx: RlsTx,
-  input: DecidePendingAnswerRecord,
-): Promise<DbResult<Omit<DecidedPendingAnswerRecord, "knowledgeRequestId">>> {
-  let rows: Iterable<unknown>;
-  try {
-    await setTimeouts(tx);
-    rows = await tx.execute(
-      sql`select outcome, status, message_id, outbox_id, decided_at, replayed
-        from private.decide_pending_message_in_tx(
-          ${input.pendingAnswerId}::uuid,
-          ${input.decision}::text,
-          ${input.answer}::text,
-          ${input.always}::text,
-          ${input.seenKey}::text,
-          ${input.idempotencyKey}::text
-        )`,
-    );
-  } catch (error) {
-    return toFailure(error);
-  }
-  const [row] = Array.from(rows);
-  if (!isRecord(row)) return corrupt("decided message");
-  if (row.outcome !== "ok") return refuseDecision(row.outcome);
-  const decidedAt = readDate(row.decided_at);
-  const messageId = readId(row.message_id, parseMessageId) ?? null;
-  const { status } = row;
-  if (
-    decidedAt === undefined ||
-    !isDecidedAnswerStatus(status) ||
-    (messageId === null) !== (status === "refused") ||
-    typeof row.replayed !== "boolean"
-  )
-    return corrupt("decided message");
-  return {
-    ok: true,
-    value: {
-      status,
-      messageId,
-      outboxId: readId(row.outbox_id, parseOutboxId) ?? null,
-      decidedAt,
-      replayed: row.replayed,
-    },
-  };
 }
 
 function refuse(
@@ -574,17 +545,16 @@ function refuseDecision(outcome: unknown): {
   }
 }
 
-export async function decidePendingAnswerInTx(
+async function runDecisionInTx(
   tx: RlsTx,
   input: DecidePendingAnswerRecord,
+  decide: SQL,
 ): Promise<DbResult<DecidedPendingAnswerRecord>> {
-  let rows: Iterable<unknown>;
-  try {
-    await setTimeouts(tx);
-    rows = await tx.execute(
+  const rows = Array.from(
+    await tx.execute(
       sql`select outcome, knowledge_request_id, status, message_id,
           outbox_id, decided_at, replayed
-        from private.decide_pending_answer_in_tx(
+        from ${decide}(
           ${input.pendingAnswerId}::uuid,
           ${input.decision}::text,
           ${input.answer}::text,
@@ -592,22 +562,15 @@ export async function decidePendingAnswerInTx(
           ${input.seenKey}::text,
           ${input.idempotencyKey}::text
         )`,
-    );
-  } catch (error) {
-    return toFailure(error);
-  }
-  const [row] = Array.from(rows);
+    ),
+  );
+  const [row] = rows;
   if (!isRecord(row)) return corrupt("decided answer");
   if (row.outcome !== "ok") return refuseDecision(row.outcome);
-  const knowledgeRequestId = readId(
-    row.knowledge_request_id,
-    parseKnowledgeRequestId,
-  );
   const messageId = readId(row.message_id, parseMessageId) ?? null;
   const decidedAt = readDate(row.decided_at);
   const { status } = row;
   if (
-    knowledgeRequestId === undefined ||
     decidedAt === undefined ||
     !isDecidedAnswerStatus(status) ||
     (messageId === null && status !== "refused") ||
@@ -617,7 +580,8 @@ export async function decidePendingAnswerInTx(
   return {
     ok: true,
     value: {
-      knowledgeRequestId,
+      knowledgeRequestId:
+        readId(row.knowledge_request_id, parseKnowledgeRequestId) ?? null,
       status,
       messageId,
       outboxId: readId(row.outbox_id, parseOutboxId) ?? null,
@@ -625,6 +589,29 @@ export async function decidePendingAnswerInTx(
       replayed: row.replayed,
     },
   };
+}
+
+export async function decidePendingAnswerInTx(
+  tx: RlsTx,
+  input: DecidePendingAnswerRecord,
+): Promise<DbResult<DecidedPendingAnswerRecord>> {
+  try {
+    await setTimeouts(tx);
+    const answer = await runDecisionInTx(
+      tx,
+      input,
+      sql`private.decide_pending_answer_in_tx`,
+    );
+    return answer.ok || answer.error._tag !== "KnowledgeRequestUnavailable"
+      ? answer
+      : await runDecisionInTx(
+          tx,
+          input,
+          sql`private.decide_pending_message_in_tx`,
+        );
+  } catch (error) {
+    return toFailure(error);
+  }
 }
 
 export interface AnswerPartyRecord {

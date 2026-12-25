@@ -379,6 +379,7 @@ export {
   type MessageRevision,
   type MessageRevisionSnapshot,
   type MessageRevisionsListSnapshot,
+  type HeldMessage,
   type PostedMessage,
   type ReadCursorSnapshot,
   type RequestRefBlock,

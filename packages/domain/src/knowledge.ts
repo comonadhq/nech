@@ -1031,6 +1031,7 @@ export interface KnowledgeSweepResult {
   readonly busy: number;
   readonly notDue: number;
   readonly alreadyTerminal: number;
+  readonly messagesEnded: number;
   readonly stoppedBy: "drained" | "deadline";
 }
 

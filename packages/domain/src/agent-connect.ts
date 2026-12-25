@@ -256,6 +256,7 @@ export const CreateInvitationInputSchema = Schema.Struct({
       Schema.isMaxLength(50),
     ),
   ),
+  aisAnswerAlone: Schema.optionalKey(Schema.Boolean),
   requireApproval: Schema.optionalKey(Schema.Boolean),
   credentialTtlSeconds: Schema.optionalKey(
     Schema.Int.check(
@@ -276,8 +277,10 @@ export const CreateInvitationInputSchema = Schema.Struct({
     ),
   ),
 });
+const { aisAnswerAlone: _onlyAPersonDecides, ...shareLinkFields } =
+  CreateInvitationInputSchema.fields;
 export const CreateShareLinkMcpInputSchema = Schema.Struct({
-  ...CreateInvitationInputSchema.fields,
+  ...shareLinkFields,
   accessMode: Schema.optionalKey(Schema.Literal("web_view")),
   credentialTtlSeconds: Schema.optionalKey(
     Schema.Int.check(

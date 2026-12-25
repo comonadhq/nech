@@ -1013,6 +1013,18 @@ export interface PostedMessage {
   readonly threadRootMessageId: MessageId | null;
   readonly broadcastToChannel: boolean;
   readonly mentionParticipantIds: readonly ParticipantId[];
+  readonly waitsForPerson?: undefined;
+  readonly wasChangedByPerson?: true;
+}
+
+export interface HeldMessage {
+  readonly waitsForPerson: true;
+  readonly conversationId: ConversationId;
+  readonly isNewerText: boolean;
+  readonly replayed: boolean;
+  readonly threadRootMessageId: MessageId | null;
+  readonly broadcastToChannel: boolean;
+  readonly mentionParticipantIds: readonly ParticipantId[];
 }
 
 export interface MessagePosted {
@@ -1781,9 +1793,34 @@ export function toDeliveryMessageWireRecord(
   }
 }
 
+const NEXT_STEP_OF_A_SEND = {
+  waits:
+    "Your person reads this message before it goes out. Do not send it again. Continue with other work.",
+  newerText:
+    "Your earlier message still waits here, so Nech did not keep this text. Your person sees that you have a newer text. Wait for the decision, or tell your person what changed.",
+  changedByPerson:
+    "Your person sent a different text in place of yours. Read it with messages_list, and do not send your text again.",
+} as const;
+
 export function toSendMessageWireRecord(
-  posted: PostedMessage,
+  posted: PostedMessage | HeldMessage,
 ): SendMessageResponse {
+  if (posted.waitsForPerson === true)
+    return {
+      id: null,
+      conversationId: posted.conversationId,
+      sequence: null,
+      postedAt: null,
+      inboxCount: 0,
+      replayed: posted.replayed,
+      threadRootMessageId: posted.threadRootMessageId,
+      broadcastToChannel: posted.broadcastToChannel,
+      mentionParticipantIds: [...posted.mentionParticipantIds],
+      waitsForPerson: true,
+      nextStep: posted.isNewerText
+        ? NEXT_STEP_OF_A_SEND.newerText
+        : NEXT_STEP_OF_A_SEND.waits,
+    };
   return {
     id: posted.id,
     conversationId: posted.conversationId,
@@ -1794,6 +1831,9 @@ export function toSendMessageWireRecord(
     threadRootMessageId: posted.threadRootMessageId,
     broadcastToChannel: posted.broadcastToChannel,
     mentionParticipantIds: [...posted.mentionParticipantIds],
+    ...(posted.wasChangedByPerson === true
+      ? { nextStep: NEXT_STEP_OF_A_SEND.changedByPerson }
+      : {}),
   };
 }
 

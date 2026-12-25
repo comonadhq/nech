@@ -720,7 +720,6 @@ export {
   type DecidedPendingAnswerRecord,
   type DecidePendingAnswerRecord,
   decidePendingAnswerInTx,
-  decidePendingMessageInTx,
   endDuePendingMessagesForWorker,
   endAnswerPermissionInTx,
   listAnswerPermissionsInTx,

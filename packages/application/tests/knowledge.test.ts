@@ -542,6 +542,7 @@ describe("B14 application ParticipantProfileService, KnowledgeService, and sweep
             new StorageUnavailable({ reason: "transient failure" }),
           );
         },
+        endDueMessages: (limit) => Effect.succeed(limit + 1),
       }),
       Layer.succeed(KnowledgeSweepEnvironment, {
         nowMs: () => 1_700_000_050_000,
@@ -563,6 +564,7 @@ describe("B14 application ParticipantProfileService, KnowledgeService, and sweep
       busy: 1,
       notDue: 0,
       alreadyTerminal: 1,
+      messagesEnded: 3,
       stoppedBy: "drained",
     });
     expect(pageCalls).toEqual([
@@ -596,6 +598,7 @@ describe("B14 application ParticipantProfileService, KnowledgeService, and sweep
           }),
         expireKnowledgeRequest: () =>
           Effect.succeed<ExpireKnowledgeRequestOutcome>({ kind: "expired" }),
+        endDueMessages: () => Effect.succeed(0),
       }),
       Layer.succeed(KnowledgeSweepEnvironment, {
         nowMs: () => {

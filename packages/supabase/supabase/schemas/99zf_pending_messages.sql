@@ -633,12 +633,14 @@ begin
      and pa.agent_participant_id = v_agent_id
      and pa.thread_root_message_id is not distinct from p_thread_root_message_id
      and pa.knowledge_request_id is null
-     and pa.status = 'waiting';
+     and pa.status = 'waiting'
+  returning pa.answer_hash = v_answer_hash into replayed;
   if found then
-    outcome := 'message_already_waits';
+    outcome := case when replayed then 'waits_for_person' else 'message_already_waits' end;
     return next;
     return;
   end if;
+  replayed := false;
 
   insert into private.pending_answers (
     workspace_id, conversation_id, agent_participant_id, outcome, answer, as_of_at,
@@ -1017,6 +1019,7 @@ create or replace function private.decide_pending_message_in_tx(
 )
 returns table (
   outcome text,
+  knowledge_request_id uuid,
   status text,
   message_id uuid,
   sequence bigint,

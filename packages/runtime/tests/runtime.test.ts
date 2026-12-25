@@ -398,6 +398,8 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
     for (const exit of exits) {
       expect(Exit.isSuccess(exit)).toBe(true);
       if (Exit.isSuccess(exit)) {
+        if (exit.value.waitsForPerson === true)
+          throw new Error("the message waits");
         successes.push(exit.value);
       }
     }
@@ -534,13 +536,15 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
       expect(exit.value.before).toBe(caller.principal);
       expect(exit.value.after).toBe(caller.principal);
       expect(exit.value.finalPrincipal).toBe(caller.principal);
+      const { posted } = exit.value;
+      if (posted.waitsForPerson === true) throw new Error("the message waits");
 
       const [row] = await admin<
         { workspace_id: string; sender_participant_id: string }[]
       >`
         select workspace_id::text, sender_participant_id::text
         from public.messages
-        where id = ${exit.value.posted.id}::uuid`;
+        where id = ${posted.id}::uuid`;
       expect(row).toEqual({
         workspace_id: caller.principal.workspaceId,
         sender_participant_id: caller.principal.participantId,

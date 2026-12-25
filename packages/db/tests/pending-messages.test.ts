@@ -21,7 +21,7 @@ import {
   createDirectMessageInTx,
   createPgCredentialLookupStore,
   createRlsDb,
-  decidePendingMessageInTx,
+  decidePendingAnswerInTx,
   editMessageInTx,
   endDuePendingMessagesForWorker,
   listPendingMessagesInTx,
@@ -181,7 +181,7 @@ async function decide(
   input: Partial<DecidePendingAnswerRecord> = {},
 ) {
   const result = await withRlsTransaction(f.db, by.principal, (tx) =>
-    decidePendingMessageInTx(tx, {
+    decidePendingAnswerInTx(tx, {
       pendingAnswerId: item.id,
       decision: "send",
       answer: null,

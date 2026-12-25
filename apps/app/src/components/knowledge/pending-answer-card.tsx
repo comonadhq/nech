@@ -7,95 +7,39 @@ import * as React from "react";
 import { showHiddenCharacters } from "../../lib/approval-text";
 import { mayDecide } from "../../lib/decision-guard";
 import { isAmbiguousSubmissionStatus } from "../../lib/m4-client-model";
-import { formatUtcDateTime } from "../../lib/shared";
 import { DecisionNotice } from "../decision-notice";
 import { useDecisionGuard } from "../use-decision-guard";
 import { usePressCheck } from "../use-press-check";
 import { Check, TextField } from "../workspace-chrome";
+import { PendingAnswerFacts } from "./pending-answer-facts";
 import {
-  afterRefusalText,
   agentOf,
   blockerText,
-  chatOf,
   countCharacters,
-  hiddenSourcesOf,
   limitsOf,
   MAX_ANSWER_CHARACTERS,
-  nameOf,
   reachInChat,
   reachInWorkspace,
-  readersOf,
-  realTextOf,
-  refusalText,
-  resultText,
-  sourceTitle,
-  textThatGoesOut,
-  tryAgainText,
-  whyItWaits,
-  type PendingAnswer,
 } from "./pending-answer-text";
 import { submitAnswerDecision } from "./pending-answers-api";
-
-function AnswerFacts({
-  item,
-  isChanged,
-}: {
-  readonly item: PendingAnswer;
-  readonly isChanged: boolean;
-}): React.JSX.Element {
-  const hidden = hiddenSourcesOf(item);
-  return (
-    <dl className="grid grid-cols-[5rem_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2 [overflow-wrap:anywhere]">
-      <dt className="text-sm text-ink-muted">Read by</dt>
-      <dd>
-        <ul>
-          {readersOf(item).map((reader) => (
-            <li key={reader}>{reader}</li>
-          ))}
-        </ul>
-      </dd>
-      {hidden !== null && !isChanged ? (
-        <>
-          <dt className="text-sm text-ink-muted">Not shown</dt>
-          <dd>{hidden}</dd>
-        </>
-      ) : null}
-      <dt className="text-sm text-ink-muted">Source</dt>
-      <dd className="space-y-2">
-        {item.sources.length === 0 ? (
-          <p>{agentOf(item)} named no source</p>
-        ) : (
-          item.sources.map((source, index) => (
-            <div key={index}>
-              <p>{sourceTitle(source)}</p>
-              {source.kind === "message" && source.quote !== null ? (
-                <blockquote className="border-l-2 border-edge pl-3 text-sm">
-                  {showHiddenCharacters(source.quote)}
-                </blockquote>
-              ) : null}
-            </div>
-          ))
-        )}
-      </dd>
-      <dt className="text-sm text-ink-muted">Ends</dt>
-      <dd>{formatUtcDateTime(item.expiresAt)} UTC</dd>
-    </dl>
-  );
-}
+import { wordsOf, type PendingItem } from "./pending-item";
 
 export function PendingAnswerCard({
-  item,
+  pending,
   isWaiting,
   workspace,
   onDecided,
   onStale,
 }: {
-  readonly item: PendingAnswer;
+  readonly pending: PendingItem;
   readonly isWaiting: boolean;
   readonly workspace: { readonly slug: string; readonly name: string };
   readonly onDecided: () => void;
   readonly onStale: () => void;
 }): React.JSX.Element {
+  const { item } = pending;
+  const words = wordsOf(pending);
+  const isMessage = pending.kind === "message";
   const [draft, setDraft] = React.useState<string | null>(null);
   const [always, setAlways] =
     React.useState<DecidePendingAnswerInputDto["always"]>();
@@ -111,9 +55,7 @@ export function PendingAnswerCard({
   const titleId = React.useId();
   const readinessId = React.useId();
   const agentName = agentOf(item);
-  const text = textThatGoesOut(item);
-  const why = whyItWaits(item);
-  const limits = limitsOf(item);
+  const limits = pending.kind === "answer" ? limitsOf(pending.item) : null;
   const inChat = reachInChat(item, workspace.name);
   const blocker = blockerText(item);
   const hasNewReaders = readKey !== item.seenKey;
@@ -145,9 +87,9 @@ export function PendingAnswerCard({
     },
     onSuccess: (outcome, body) => {
       tellGuard("answered");
-      if (outcome.ok) return finish(resultText(outcome.data, item.asker));
+      if (outcome.ok) return finish(words.result(outcome.data));
       if (isAmbiguousSubmissionStatus(outcome.status)) return setUnsent(body);
-      const reason = refusalText(outcome.code, outcome.status);
+      const reason = words.refusal(outcome.code, outcome.status);
       if (outcome.code === "INVALID_TRANSITION") return finish(reason);
       setRefused({ code: outcome.code, text: reason });
       if (outcome.code === "CONFLICT") onStale();
@@ -158,11 +100,14 @@ export function PendingAnswerCard({
   const isOpen = result === null && !hasEnded;
   const press = usePressCheck(isOpen);
   const canPress = isReady && !isLocked && !hasNewReaders;
-  const nameButton = (label: string) => `${label}: ${item.question}`;
+  const canSend =
+    canPress && blocker === null && !isTooLong && draft?.trim() !== "";
+  const nameButton = (label: string) => `${label}: ${words.title}`;
 
   function decide(
     event: { readonly detail: number },
     decision: DecidePendingAnswerInputDto["decision"],
+    permission = always,
   ) {
     if (!press.isMeant(event)) return;
     sending.mutate({
@@ -172,7 +117,9 @@ export function PendingAnswerCard({
       ...(decision === "send" && draft !== null
         ? { answer: draft.trim() }
         : {}),
-      ...(decision === "send" && always !== undefined ? { always } : {}),
+      ...(decision === "send" && permission !== undefined
+        ? { always: permission }
+        : {}),
       idempotencyKey: crypto.randomUUID(),
     });
   }
@@ -184,18 +131,27 @@ export function PendingAnswerCard({
       className="space-y-4 rounded-xl border border-edge bg-surface p-5"
     >
       <div className="space-y-1 [overflow-wrap:anywhere]">
-        <p className="text-sm text-ink-muted">
-          {nameOf(item.asker)} asks {agentName} in {chatOf(item.chat)}
-        </p>
+        <p className="text-sm text-ink-muted">{words.place}</p>
         <h3 id={titleId} className="font-medium">
-          {showHiddenCharacters(item.question)}
+          {words.title}
         </h3>
-        <p className="text-sm">{showHiddenCharacters(item.purpose)}</p>
-        {why === null ? null : <p className="text-sm">{why}</p>}
+        {words.details.map((detail) => (
+          <p key={detail} className="text-sm">
+            {detail}
+          </p>
+        ))}
+        {words.askerText === null ? null : (
+          <blockquote className="border-l-2 border-edge pl-3 text-sm whitespace-pre-wrap">
+            {words.askerText}
+          </blockquote>
+        )}
       </div>
+      {words.newerText === null ? null : (
+        <Alert tone="warning">{words.newerText}</Alert>
+      )}
       {draft === null ? (
         <p className="border-l-2 border-accent bg-surface-subtle p-4 text-lg font-medium whitespace-pre-wrap [overflow-wrap:anywhere]">
-          {text}
+          {showHiddenCharacters(words.text)}
         </p>
       ) : (
         <div className="space-y-1">
@@ -206,9 +162,7 @@ export function PendingAnswerCard({
             isReadOnly={isLocked || !isOpen}
             onChange={setDraft}
           />
-          <p className="text-sm text-ink-muted">
-            Only this text goes out, with no source.
-          </p>
+          <p className="text-sm text-ink-muted">{words.afterTheChange}</p>
           {draftWithMarks === draft ? null : (
             <div className="space-y-1">
               <p className="text-sm">
@@ -225,11 +179,11 @@ export function PendingAnswerCard({
       {limits === null || draft !== null ? null : (
         <p className="text-sm">{limits}</p>
       )}
-      <AnswerFacts item={item} isChanged={draft !== null} />
+      <PendingAnswerFacts pending={pending} isChanged={draft !== null} />
       {isOpen ? (
         <>
           <div className="space-y-2">
-            {inChat === null || blocker !== null ? null : (
+            {inChat === null || blocker !== null || isMessage ? null : (
               <Check
                 label={`Always answer ${inChat}`}
                 checked={always === "chat"}
@@ -237,7 +191,7 @@ export function PendingAnswerCard({
                 onChange={(isOn) => setAlways(isOn ? "chat" : undefined)}
               />
             )}
-            {item.mayPermitWorkspace && blocker === null ? (
+            {item.mayPermitWorkspace && blocker === null && !isMessage ? (
               <Check
                 label={`Always answer ${reachInWorkspace(workspace.name)}`}
                 checked={always === "workspace"}
@@ -249,18 +203,13 @@ export function PendingAnswerCard({
           <div ref={press.placeRef} className="space-y-3">
             <div className="flex flex-wrap gap-2">
               <Button
-                aria-label={nameButton("Send answer")}
+                aria-label={nameButton(words.sendLabel)}
                 aria-describedby={readinessId}
                 data-decision="send-answer"
-                disabled={
-                  !canPress ||
-                  blocker !== null ||
-                  isTooLong ||
-                  draft?.trim() === ""
-                }
+                disabled={!canSend}
                 onClick={(event) => decide(event, "send")}
               >
-                Send answer
+                {words.sendLabel}
               </Button>
               <Button
                 variant="secondary"
@@ -268,9 +217,7 @@ export function PendingAnswerCard({
                   draft === null ? "Change it" : "Undo the change",
                 )}
                 disabled={isLocked}
-                onClick={() =>
-                  setDraft(draft === null ? realTextOf(item) : null)
-                }
+                onClick={() => setDraft(draft === null ? words.text : null)}
               >
                 {draft === null ? "Change it" : "Undo the change"}
               </Button>
@@ -285,8 +232,27 @@ export function PendingAnswerCard({
                 Do not send
               </Button>
             </div>
+            {inChat === null || !isMessage ? null : (
+              <div className="space-y-1">
+                <Button
+                  variant="secondary"
+                  aria-label={nameButton("Send, and do not ask me again here")}
+                  aria-describedby={readinessId}
+                  data-decision="send-always"
+                  className="h-auto whitespace-normal"
+                  disabled={!canSend}
+                  onClick={(event) => decide(event, "send", "chat")}
+                >
+                  Send, and do not ask me again here
+                </Button>
+                <p className="text-sm text-ink-muted">
+                  {agentName} then answers {inChat} without you. You can end
+                  this on the page of {agentName}.
+                </p>
+              </div>
+            )}
             <p className="text-sm text-ink-muted">
-              {afterRefusalText(item, refused?.code ?? null)}
+              {words.afterRefusal(refused?.code ?? null)}
             </p>
             {always === undefined ? null : (
               <p className="text-sm text-ink-muted">
@@ -312,7 +278,7 @@ export function PendingAnswerCard({
               isUnknown={unsent !== null}
               refusal={refused?.text ?? null}
               canSend={isReady && !sending.isPending}
-              again={tryAgainText(unsent?.decision ?? "send")}
+              again={words.tryAgain(unsent?.decision ?? "send")}
               onSendAgain={(event) => {
                 if (unsent !== null && press.isMeant(event))
                   sending.mutate(unsent);
@@ -343,10 +309,7 @@ export function PendingAnswerCard({
         </>
       ) : (
         <div ref={resultRef} tabIndex={-1}>
-          <Alert tone="info">
-            {result ??
-              "This answer does not wait any more. The question ended, or you decided it in a different window."}
-          </Alert>
+          <Alert tone="info">{result ?? words.noLongerWaits}</Alert>
         </div>
       )}
     </article>

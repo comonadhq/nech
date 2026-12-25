@@ -3283,7 +3283,7 @@ export function createProcessRuntime(
           });
         }),
         Effect.tap((posted) =>
-          posted.outboxId === undefined
+          posted.waitsForPerson === true || posted.outboxId === undefined
             ? Effect.void
             : enqueueDeliveryNotification({
                 workspaceId: principal.workspaceId,

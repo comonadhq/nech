@@ -339,6 +339,7 @@ export interface PostedMessage {
   readonly broadcastToChannel: boolean;
   readonly mentionParticipantIds: readonly ParticipantId[];
   readonly waitsForPerson?: undefined;
+  readonly wasChangedByPerson?: true;
 }
 
 export interface HeldMessage {
@@ -2323,6 +2324,7 @@ async function runAppendInTx(
       threadRootMessageId: parsedRoot.value,
       broadcastToChannel: row.broadcast_to_channel,
       mentionParticipantIds: parsedMentions.value,
+      ...(row.outcome === "person_changed" ? { wasChangedByPerson: true } : {}),
     },
   };
 }
