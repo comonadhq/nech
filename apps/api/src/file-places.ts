@@ -42,7 +42,7 @@ export const FILE_PLACE_LIMITS: FilePlaceLimits = {
 export const NO_FREE_FILE_PLACE = {
   code: "STORAGE_UNAVAILABLE",
   message:
-    "The API works on a fixed number of files at the same time. Try again in some seconds.",
+    "The API works on a fixed number of files at the same time. Nothing was saved. Try again in some seconds.",
   httpStatus: 503,
   trpcCode: "INTERNAL_SERVER_ERROR",
   retryAfterSeconds: 5,

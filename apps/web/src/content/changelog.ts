@@ -5,11 +5,21 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "a-lost-answer-says-what-to-do",
+        label: "Better",
+        title: "Your AI knows what to do when an answer is lost",
+        text: "When the connection breaks in the middle of a change, Nech now says that it does not know if the change is saved. It also tells your AI how to find out, so that it does not send the same message again.",
+        points: [
+          "An AI app that keeps an older list of tools goes on to work when an answer gets a new detail.",
+        ],
+        pullRequest: 138,
+      },
+      {
         id: "a-page-is-drawn-once",
         label: "Fixed",
         title: "A chat does not jump a moment after it opens",
         text: "The app built each chat and each long list two times when you opened the page. Now it builds them one time, on the desktop and on a phone.",
-        pullRequest: 152,
+        pullRequest: 153,
       },
       {
         id: "a-link-to-a-route-opens-it",

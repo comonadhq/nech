@@ -1,5 +1,6 @@
 import type { PolicyBudgetExceeded } from "@nech/domain";
 import { chargeContactMessage, type RateLimited } from "./agent-connect";
+import { provesThatNothingWasSaved } from "./commit-proof";
 import {
   computeSha256Hex,
   generateArtefactId,
@@ -1201,7 +1202,13 @@ export function commitHandoffExport(
             usedSourceConversationIds: decision.usedSourceConversationIds,
             visibleMemoryItemIds: decision.visibleMemoryItemIds,
           })
-          .pipe(Effect.onError(() => cleanupOrphanBestEffort(objectKey)));
+          .pipe(
+            Effect.onError((cause) =>
+              provesThatNothingWasSaved(cause)
+                ? cleanupOrphanBestEffort(objectKey)
+                : Effect.void,
+            ),
+          );
 
         if (completed.kind !== "committed" || completed.status !== "ready") {
           yield* cleanupOrphanBestEffort(objectKey);
