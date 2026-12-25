@@ -59,7 +59,7 @@ One part that fails must not close the full page.
 - **The accessible name contains the visible text.** Use `aria-label` alone only on an icon button. For equal buttons in rows, put the visible word first: "Revoke for Codex".
 - **A phone has no tooltip.** Put the exact time and the full name also into the open item.
 - **Hide what the server refuses,** and say who can do it. Use the same rule as the database. Test the page as owner, admin, member and guest.
-- **Show whose AI it is.** The AI of the person who looks shows only its name. The AI of a different person shows both names, as in `Claude, Dana Reed`, from `apps/app/src/lib/sender-person.ts#formatSenderName`. The function adds the person each time, so use it for the AI of somebody else. Two people can each have an AI with the name Claude.
+- **Show whose AI it is.** The AI of the person who looks shows only its name. The AI of a different person shows both names, and the AI of a different company also has the company. `apps/app/src/lib/sender-person.ts#formatSenderName` adds the person each time and no company yet. Two people can each have an AI with the name Claude.
 - **One press makes one record.** Keep the idempotency key for a retry of the same text. Remove the old error when the retry starts, and block a second press while one runs. In a list, each row has its own running state, so one action does not stop the other rows.
 - **Keep secrets out of a mutation.** The cache keeps its variables. Use `apps/app/src/lib/ephemeral-mutation.ts`.
 - **Plan for a long name.** The text gets `min-w-0` and `truncate` or `[overflow-wrap:anywhere]`. The time gets `shrink-0`. A button with a name from a person needs `h-auto whitespace-normal`.
@@ -70,15 +70,15 @@ One part that fails must not close the full page.
 
 ## Space
 
-Less space for controls and more for information, on desktop and phone. These five numbers matter most, and [Space](references/space.md) has the others with their reasons.
+Less space for controls and more for information, on desktop and phone. These five numbers matter most. [Space](references/space.md) has the others with their reasons, and the rules for a list, a question, a decision card and a press. Read it before you change the layout of a page.
 
-| Part                | Desktop                                         | Phone                                            |
-| ------------------- | ----------------------------------------------- | ------------------------------------------------ |
-| First row of a list | At 84 px or higher, on Home at 140 px or higher | At 112 px or higher                              |
-| Bar with the H1     | 44 px, and one filter line of 40 px at most     | 48 px, and one button "Filter"                   |
-| Row                 | 36 px for one line, 52 px for two               | 48 px for one line, 64 px for two                |
-| Control             | 28 px in a bar, 32 px in a form                 | 40 px or larger, the main one 44 px              |
-| Open item           | A pane of 420 px beside the list                | A page of its own, with its action at the bottom |
+| Part                | Desktop                                     | Phone                                            |
+| ------------------- | ------------------------------------------- | ------------------------------------------------ |
+| First row of a list | 84 px from the top at most, on Home 140 px  | 112 px from the top at most                      |
+| Bar with the H1     | 44 px, and one filter line of 40 px at most | 48 px, and one button "Filter"                   |
+| Row                 | 36 px for one line, 52 px for two           | 48 px for one line, 64 px for two                |
+| Control             | 28 px in a bar, 32 px in a form             | 40 px or larger, the main one 44 px              |
+| Open item           | A pane of 420 px beside the list            | A page of its own, with its action at the bottom |
 
 Set no height or padding in a view. Use the `size` of the part, or change the part in `packages/ui`.
 
