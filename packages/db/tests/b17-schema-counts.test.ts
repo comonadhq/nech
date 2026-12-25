@@ -84,11 +84,11 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       ),
     ).toHaveLength(50);
     for (const [schema, migration] of [
-      ["99za_conversation_read_rule", "20270113000100_conversation_read_rule"],
-      ["99zb_channel_read_rule", "20270113000200_channel_read_rule"],
+      ["99za_conversation_read_rule", "20270115000300_conversation_read_rule"],
+      ["99zb_channel_read_rule", "20270115000400_channel_read_rule"],
       [
         "99zc_conversation_member_read_rule",
-        "20270113000300_conversation_member_read_rule",
+        "20270115000500_conversation_member_read_rule",
       ],
     ])
       expect(readFileSync(join(root, `schemas/${schema}.sql`))).toEqual(

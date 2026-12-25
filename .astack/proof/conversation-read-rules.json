@@ -92,15 +92,15 @@
       "obligation": "CHATS-SAME-01"
     },
     {
-      "path": "packages/supabase/supabase/migrations/20270113000100_conversation_read_rule.sql",
+      "path": "packages/supabase/supabase/migrations/20270115000300_conversation_read_rule.sql",
       "obligation": "CHATS-SAME-01"
     },
     {
-      "path": "packages/supabase/supabase/migrations/20270113000200_channel_read_rule.sql",
+      "path": "packages/supabase/supabase/migrations/20270115000400_channel_read_rule.sql",
       "obligation": "CHATS-SAME-01"
     },
     {
-      "path": "packages/supabase/supabase/migrations/20270113000300_conversation_member_read_rule.sql",
+      "path": "packages/supabase/supabase/migrations/20270115000500_conversation_member_read_rule.sql",
       "obligation": "CHATS-SAME-01"
     },
     {

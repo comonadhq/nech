@@ -84,9 +84,9 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
       readTransitionsOnce !==
         "20270112000200_work_read_rule_request_transitions.sql" ||
       readHandoffsOnce !== "20270112000300_work_read_rule_handoffs.sql" ||
-      readChatsOnce !== "20270113000100_conversation_read_rule.sql" ||
-      readChannelsOnce !== "20270113000200_channel_read_rule.sql" ||
-      readMembersOnce !== "20270113000300_conversation_member_read_rule.sql"
+      readChatsOnce !== "20270115000300_conversation_read_rule.sql" ||
+      readChannelsOnce !== "20270115000400_channel_read_rule.sql" ||
+      readMembersOnce !== "20270115000500_conversation_member_read_rule.sql"
     )
       throw new Error(
         "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), event subscription access (39), Adapter account (40), Message read rule (41), Message read in one call (42), agent topics (43), temporary objects (44), Work read rules (45, 46, 47), and the read rules of Conversations (48), Channels (49) and members (50) migrations",

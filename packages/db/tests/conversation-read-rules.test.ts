@@ -558,9 +558,9 @@ describe("the rules that decide which Conversations, Channels and members a call
 
   test("[control:conversation-read-one-lock] each migration of the read rules locks one table, so it never waits for a page that waits for it", async () => {
     for (const [migration, table] of [
-      ["20270113000100_conversation_read_rule", "conversations"],
-      ["20270113000200_channel_read_rule", "channels"],
-      ["20270113000300_conversation_member_read_rule", "conversation_members"],
+      ["20270115000300_conversation_read_rule", "conversations"],
+      ["20270115000400_channel_read_rule", "channels"],
+      ["20270115000500_conversation_member_read_rule", "conversation_members"],
     ]) {
       const statements = readFileSync(
         join(

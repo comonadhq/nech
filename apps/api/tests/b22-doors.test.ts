@@ -19,7 +19,7 @@ test("[control:b22-door-counts] door totals and billing migration", () => {
     .sort();
   expect(migrations).toHaveLength(50);
   expect(migrations.at(-1)).toBe(
-    "20270113000300_conversation_member_read_rule.sql",
+    "20270115000500_conversation_member_read_rule.sql",
   );
   expect(migrations.filter((name) => name.includes("_b21_"))).toEqual([]);
 });
