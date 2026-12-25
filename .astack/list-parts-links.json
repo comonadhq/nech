@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/list-parts.md"],
+  "tests": [
+    "packages/ui/tests/list-parts.test.tsx",
+    "packages/design-tokens/tests/tokens.test.ts",
+    "apps/app/e2e/list-parts.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "PARTS-ROW-01",
+      "controls": [
+        "list-row-one-link",
+        "list-row-description",
+        "list-parts-press",
+        "list-row-current",
+        "list-group-name",
+        "list-group-empty",
+        "list-group-fold",
+        "filter-chip-name",
+        "page-fact-pressed",
+        "side-pane-name",
+        "list-parts-live"
+      ]
+    },
+    {
+      "criterion": "PARTS-WIDTH-01",
+      "controls": [
+        "list-parts-pane-place",
+        "list-parts-columns",
+        "list-parts-covered",
+        "list-parts-no-side-scroll",
+        "list-parts-plot",
+        "filter-line-order",
+        "list-parts-filter-press",
+        "list-parts-inside"
+      ]
+    },
+    {
+      "criterion": "PARTS-SIZE-01",
+      "controls": [
+        "list-parts-desktop-size",
+        "list-parts-phone-size",
+        "list-parts-touch-size",
+        "list-parts-notice-place",
+        "list-parts-sticky-header",
+        "notice-line-mounted",
+        "empty-slot",
+        "avatar-one-letter"
+      ]
+    },
+    {
+      "criterion": "PARTS-ANSWER-01",
+      "controls": ["list-parts-whole-answer", "answer-of-question"]
+    },
+    {
+      "criterion": "PARTS-LOOK-01",
+      "controls": [
+        "state-mark-contrast",
+        "state-mark-shape",
+        "selected-ground",
+        "person-ground",
+        "list-parts-forced-colors",
+        "list-parts-axe"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b01-theme-contrast",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/design-tokens/tests/tokens.test.ts."
+    },
+    {
+      "control": "b01-theme-scope",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/design-tokens/tests/tokens.test.ts."
+    },
+    {
+      "control": "b01-web-pinned",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/design-tokens/tests/tokens.test.ts."
+    }
+  ]
+}
