@@ -29,6 +29,7 @@ Done when. Each kind of run stops with no address, and CI passes with the docume
 - In. One command that reads a running stack and gives its addresses and keys to a run.
 - In. The documents and the skills that name these values.
 - In. The unit tests of the app, which compared the address of a browser run.
+- In. The browser tests of the docs parts, which looked at a hidden second copy (issue 132).
 - Out. The ports of the first local stack.
 - Out. `apps/api` and `apps/worker`. They already stop with no address.
 - Out. The default sign-in address of a local `apps/app`. The app stops with no key, and a ticket has the rest.
