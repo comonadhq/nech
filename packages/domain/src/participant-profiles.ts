@@ -413,6 +413,13 @@ export type DescribeAgentResponse = Schema.Schema.Type<
 export type DescribeAgentCommand = Omit<DescribeAgentInput, "participantId"> & {
   readonly participantId: ParticipantId;
 };
+const HIDDEN_CHARACTER_REFUSAL =
+  "description has a character that a person cannot see";
+
+function hasHiddenCharacter(text: string): boolean {
+  return removeHiddenCharacters(text) !== text;
+}
+
 export function parseDescribeAgentCommand(
   input: DescribeAgentInput,
 ): Effect.Effect<DescribeAgentCommand, InvalidInput> {
@@ -421,11 +428,8 @@ export function parseDescribeAgentCommand(
   if (input.expectedRevision > MAX_INT4)
     return failInvalid("invalid expectedRevision");
   const description = input.description?.trim() ?? null;
-  if (
-    description !== null &&
-    removeHiddenCharacters(description) !== description
-  )
-    return failInvalid("description has a character that a person cannot see");
+  if (description !== null && hasHiddenCharacter(description))
+    return failInvalid(HIDDEN_CHARACTER_REFUSAL);
   const knowledgeDomains = normalizeTags(
     input.knowledgeDomains,
     MAX_PROFILE_KNOWLEDGE_DOMAINS,
@@ -825,6 +829,9 @@ function parseProfilePatchFields(
       return failInvalid(
         `description must be between 1 and ${MAX_PROFILE_DESCRIPTION_CODE_POINTS} characters`,
       );
+    }
+    if (hasHiddenCharacter(trimmed)) {
+      return failInvalid(HIDDEN_CHARACTER_REFUSAL);
     }
     description = trimmed;
   }

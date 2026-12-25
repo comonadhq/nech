@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, Result, Schema } from "effect";
-import { DescribeAgentInputSchema, parseDescribeAgentCommand } from "../src";
+import {
+  DescribeAgentInputSchema,
+  parseAdminUpdateParticipantProfileCommand,
+  parseDescribeAgentCommand,
+  parseUpdateParticipantProfileCommand,
+} from "../src";
 
 const INPUT = {
   participantId: "20000000-0000-4000-8000-000000000001",
@@ -45,6 +50,35 @@ describe("[control:ai-topics-input] what the door for the topics accepts", () =>
       Effect.result(parseDescribeAgentCommand({ ...INPUT, ...input })),
     );
     expect(Result.isFailure(refused)).toBe(true);
+  });
+
+  test("[control:profile-text-seen] an AI and an admin write only characters that a person can see", () => {
+    const { participantId } = INPUT;
+    const accepted = ["I read mail.", "I read mail.\u{e0069}"].map(
+      (description) => [
+        Result.isSuccess(
+          Effect.runSync(
+            Effect.result(
+              parseUpdateParticipantProfileCommand({ description }),
+            ),
+          ),
+        ),
+        Result.isSuccess(
+          Effect.runSync(
+            Effect.result(
+              parseAdminUpdateParticipantProfileCommand({
+                participantId,
+                description,
+              }),
+            ),
+          ),
+        ),
+      ],
+    );
+    expect(accepted).toEqual([
+      [true, true],
+      [false, false],
+    ]);
   });
 
   test("a person can take the text out again", () => {
