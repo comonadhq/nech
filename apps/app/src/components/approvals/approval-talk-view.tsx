@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type * as React from "react";
 import type { ApprovalTalk } from "../../lib/approval-talk";
 import { showHiddenCharacters } from "../../lib/approval-text";
@@ -34,12 +35,12 @@ export function ApprovalTalkView({
         </p>
       ) : null}
       {threadHref === null ? null : (
-        <a
+        <Link
           className="inline-flex min-h-10 items-center text-accent underline"
           href={threadHref}
         >
           Open the Thread
-        </a>
+        </Link>
       )}
     </div>
   );

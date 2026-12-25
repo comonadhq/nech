@@ -910,9 +910,12 @@ test("[control:b05-e2e-question] a question goes to the AI, and the Approval com
   await expect(pane(page)).toContainText("Alpha Bot answered your question.");
   await expect(pane(page)).toContainText("Question: Is the backup ready?");
   await expect(pane(page)).toContainText("Answer: Yes, from 09:00");
-  await expect(
-    pane(page).getByRole("link", { name: "Open the Thread" }),
-  ).toHaveAttribute("href", new RegExp(`thread=${origin?.id}`));
+  await page.evaluate(() => Reflect.set(window, "__nechSamePage", true));
+  await pane(page).getByRole("link", { name: "Open the Thread" }).click();
+  await page.waitForURL((url) => url.searchParams.get("thread") === origin?.id);
+  expect(await page.evaluate(() => Reflect.get(window, "__nechSamePage"))).toBe(
+    true,
+  );
 });
 
 test("[control:b05-e2e-other-kinds] a person decides a Request, a Handoff and a question in the pane", async ({
