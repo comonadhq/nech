@@ -28,6 +28,7 @@ Done when. Each kind of run stops with no address, and CI passes with the docume
 - In. Each test, each tool and the browser run that took a local database, a file store or a sign-in key by default.
 - In. One command that reads a running stack and gives its addresses and keys to a run.
 - In. The documents and the skills that name these values.
+- In. The unit tests of the app, which compared the address of a browser run.
 - Out. The ports of the first local stack.
 - Out. `apps/api` and `apps/worker`. They already stop with no address.
 - Out. The default sign-in address of a local `apps/app`. The app stops with no key, and a ticket has the rest.
@@ -42,6 +43,7 @@ Done when. Each kind of run stops with no address, and CI passes with the docume
 | D4 | tech | The browser run holds its three ports from its start. One setting gives it different ports | One look before the build, which misses a second run that starts at that time. Free ports by themselves, which nobody can find again | two-way | delegated | plan |
 | D5 | tech | With more than one stack, the command stops and lists them | The stack of the checkout, which is the shared one on a busy machine | two-way | delegated | plan |
 | D6 | tech | A test reads only its own names. `SUPABASE_URL` and the names of the app give no value to it | The old names as a second source, which can name a different stack than the database | two-way | delegated | plan |
+| D7 | tech | The setup of the unit tests removes the three addresses of a browser run | The command removes them, and a direct browser run then tests the server on port 3700 | two-way | delegated | plan |
 
 ## Domain and effects
 
@@ -71,7 +73,7 @@ Proof. `bun run with-stack bun run check:all`
 |---|---|---|---|---|---|---|---|---|
 | 1 | Replace each default with a stop | W1 | d | tooling/stack-settings.ts, packages/, apps/api/tests/, apps/worker/tests/, apps/app/e2e/ | D1, D6 | `[control:stack-run-stops]`, `[control:stack-stops-first]` and `[control:stack-no-default]` pass | `bun test ./tests/named-stack.test.ts` | report |
 | 2 | Write the command, and use it in CI | W1 | d | tooling/with-stack.ts, tooling/pgtap.ts, .github/workflows/check.yml | D2, D3, D5 | `[control:stack-one-command]`, `[control:stack-choice]`, `[control:stack-no-mix]`, `[control:stack-pgtap]` and `[control:stack-in-ci]` pass | `bun test ./tests/named-stack.test.ts` | report |
-| 3 | Guard the ports of the browser run | W1 | d | tooling/run-web-e2e.ts | D4 | `[control:stack-own-ports]` and `[control:stack-other-ports]` pass | `bun test ./tests/named-stack.test.ts` | report |
+| 3 | Guard the ports of the browser run | W1 | d | tooling/run-web-e2e.ts | D4 | `[control:stack-own-ports]`, `[control:stack-other-ports]` and `[control:stack-unit-origins]` pass | `bun test ./tests/named-stack.test.ts` | report |
 | 4 | Correct the documents and the skills | W2 | integrator | docs/agents/finish-a-change.md, .agents/skills/ | D2 | Each named command exists | `bun test ./tests/repository-skills.test.ts` | report |
 
 ## Proof

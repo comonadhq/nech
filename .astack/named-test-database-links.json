@@ -18,7 +18,12 @@
     },
     {
       "criterion": "NAMED-STACK-03",
-      "controls": ["stack-no-mix", "stack-own-ports", "stack-other-ports"]
+      "controls": [
+        "stack-no-mix",
+        "stack-own-ports",
+        "stack-other-ports",
+        "stack-unit-origins"
+      ]
     }
   ],
   "exemptions": []

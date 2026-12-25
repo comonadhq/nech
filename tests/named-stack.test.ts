@@ -236,6 +236,19 @@ describe("the settings of a stack", () => {
     ).toBe("http://x");
   });
 
+  test("[control:stack-unit-origins] a unit test does not see the servers of a browser run", async () => {
+    const { text, exitCode } = await outcomeOf(
+      "bun test ./apps/app/tests/return-url.test.ts",
+      {
+        NECH_WEB_ORIGIN: "http://localhost:3730",
+        NECH_API_URL: "http://127.0.0.1:3731",
+        NECH_DOCS_ORIGIN: "http://127.0.0.1:3732",
+      },
+    );
+    expect(text).toMatch(/\n 0 fail\n/);
+    expect(exitCode).toBe(0);
+  }, 60_000);
+
   test("[control:stack-other-ports] two browser runs take different ports with one setting", () => {
     expect(firstPortOf({})).toBe(3700);
     expect(firstPortOf({ NECH_E2E_FIRST_PORT: "3730" })).toBe(3730);
