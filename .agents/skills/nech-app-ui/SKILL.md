@@ -81,7 +81,7 @@ The owner wants less space for controls and more for information, on desktop and
 ```sh
 bun run check:ui-sdk
 bun test ./packages/ui/tests ./packages/design-tokens/tests
-bun run typecheck
+bun run format
 bun run check
 ```
 

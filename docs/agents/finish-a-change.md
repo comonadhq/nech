@@ -38,7 +38,8 @@ These steps are the same for each kind of change. The [repository skills](../../
 
    A green `bun run check` says nothing about them. Write in the pull request which suites you did not run.
 
-6. When a test stops at its limit of 5 seconds on a busy machine, run its file alone. Do not raise the limit, skip the test or add a retry.
+6. Read `git status --short`, and add each file by its name. A type check or a dev server inside an app folder leaves files there, such as `tsconfig.tsbuildinfo` and an `AGENTS.md`. Remove them.
+7. When a test stops at its limit of 5 seconds on a busy machine, run its file alone. Do not raise the limit, skip the test or add a retry.
 
 ## The record of the change
 

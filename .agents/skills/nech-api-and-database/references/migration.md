@@ -53,6 +53,8 @@ A `create or replace` with the same parameters keeps its owner and grants.
 
 - **Two versions of one function.** For a new parameter, drop the old signature, create the new one with `default null`, and write owner, revoke and grant again.
 - **A check on a full table.** Add it as `not valid`, and validate it in a second migration. One step holds the lock for the full scan.
+- **Rows that already break the new rule.** The second migration then stops the release, and the first one already refuses each change of such a row. Look for them at the start of the first migration, and stop there with a clear text. Then nothing is half done.
+- **Test the old state too.** A database test starts with a row from before the rule. Then it tests an insert and an update, at the limit and one above it.
 - **A helper needs its own grant.** A writer role that calls `private.is_workspace_admin` or a similar function needs `grant execute` on it.
 - **The words of a grant.** The drift check reads `grant select on table public.x to role;`. Other forms look like no grant.
 - **The order of locks** is credential, connection or contact, participants, conversation, channel, members, messages, dependent rows, and then the outbox (ADR 0005 D1). Prove a new write with two sessions.

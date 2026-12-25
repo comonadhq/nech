@@ -66,6 +66,7 @@ bun test ./apps/api/tests/b22-doors.test.ts
 bun test ./apps/api/tests/b21-doors.test.ts -t "b21-door-counts|b21-openapi-secret"
 bun test ./apps/api/tests/cli-openapi-conformance.test.ts -t b16-cli-openapi
 bun test ./apps/api/tests/cli-wire-golden.test.ts
+bun run format
 bun run check
 ```
 
