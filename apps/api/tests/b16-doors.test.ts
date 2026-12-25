@@ -452,9 +452,9 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
     expect(Object.fromEntries(byAccess)).toEqual({
       participant: 87,
       self: 1,
-      "workspace-admin": 31,
+      "workspace-admin": 27,
       contact: 4,
-      human: 39,
+      human: 43,
     });
     expect(doors.filter((door) => "mcp" in door.meta)).toHaveLength(92);
     const me = doors.find((door) => door.procedurePath === "participants.me");

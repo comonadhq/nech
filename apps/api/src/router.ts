@@ -622,7 +622,7 @@ export function createAppRouter() {
     contacts: t.router({
       list: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: { method: "GET", path: "/v1/contacts", status: 200 },
           description: "List the external contacts visible to you",
 
@@ -642,7 +642,7 @@ export function createAppRouter() {
         ),
       approve: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: { method: "POST", path: "/v1/contacts/approve", status: 200 },
           description: "Approve a pending contact for a channel you manage",
 
@@ -723,7 +723,7 @@ export function createAppRouter() {
         ),
       rotateCredential: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: {
             method: "POST",
             path: "/v1/contacts/rotate-credential",
@@ -748,7 +748,7 @@ export function createAppRouter() {
         ),
       verifyDomain: authorizedProcedure
         .meta({
-          access: "workspace-admin",
+          access: "human",
           rest: {
             method: "POST",
             path: "/v1/contacts/verify-domain",

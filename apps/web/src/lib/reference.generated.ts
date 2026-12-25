@@ -5065,7 +5065,7 @@ export const REFERENCE = {
           "description": "List the external contacts visible to you",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -5080,11 +5080,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "responses": {
             "200": {
               "description": "Success",
@@ -5249,19 +5245,19 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "413": {
               "description": "Payload too large",
@@ -5555,7 +5551,31 @@ export const REFERENCE = {
               }
             },
             "429": {
-              "description": "Rate limited"
+              "description": "Rate limited",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "error"
+                    ],
+                    "properties": {
+                      "error": {
+                        "$ref": "#/components/schemas/ApiError"
+                      }
+                    }
+                  }
+                }
+              },
+              "headers": {
+                "Retry-After": {
+                  "schema": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
             },
             "503": {
               "description": "Storage unavailable"
@@ -5569,7 +5589,7 @@ export const REFERENCE = {
           "description": "Approve a pending contact for a channel you manage",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -5584,11 +5604,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "responses": {
             "200": {
               "description": "Success",
@@ -5750,7 +5766,7 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
@@ -5759,13 +5775,13 @@ export const REFERENCE = {
               "description": "Workspace quota exceeded or read-only"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "413": {
               "description": "Payload too large",
@@ -6413,7 +6429,7 @@ export const REFERENCE = {
           "description": "Replace the credential of a contact when you manage each channel of the contact",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -6428,11 +6444,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "x-nech-secret-response": true,
           "responses": {
             "200": {
@@ -6478,7 +6490,7 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
@@ -6487,13 +6499,13 @@ export const REFERENCE = {
               "description": "Workspace quota exceeded or read-only"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "413": {
               "description": "Payload too large",
@@ -6576,7 +6588,7 @@ export const REFERENCE = {
           "description": "Verify the current domain claim of an external contact",
           "security": [
             {
-              "humanJwtAuth": []
+              "humanParticipantJwtAuth": []
             }
           ],
           "parameters": [
@@ -6591,11 +6603,7 @@ export const REFERENCE = {
               }
             }
           ],
-          "x-nech-access": "workspace-admin",
-          "x-nech-roles": [
-            "owner",
-            "admin"
-          ],
+          "x-nech-access": "human",
           "responses": {
             "200": {
               "description": "Success",
@@ -6623,7 +6631,7 @@ export const REFERENCE = {
               }
             },
             "400": {
-              "description": "Invalid input or destination rejected"
+              "description": "Invalid input"
             },
             "401": {
               "description": "Unauthenticated"
@@ -6632,13 +6640,13 @@ export const REFERENCE = {
               "description": "Workspace quota exceeded or read-only"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Human participant session or scope authority required"
             },
             "404": {
               "description": "Resource unavailable"
             },
             "409": {
-              "description": "Conflict"
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "413": {
               "description": "Payload too large",
