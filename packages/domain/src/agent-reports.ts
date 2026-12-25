@@ -232,10 +232,12 @@ export function classifyAgentReport(
   };
 }
 
+export type TaskAuthor = "ai" | "other_ai" | "person";
+
 export interface TaskMessage {
   readonly tag: ReportTag | null;
   readonly stepName: string | null;
-  readonly isFromAi: boolean;
+  readonly author: TaskAuthor;
   readonly postedAt: Date;
 }
 
@@ -266,26 +268,32 @@ export function foldTaskMessages(
   const silences: ReportSilence[] = [];
   let activeAt: Date | null = null;
   let isLastStepOpen = false;
-  for (const { tag, stepName: name, isFromAi, postedAt } of messages) {
-    if (tag === null && !isFromAi) continue;
+  for (const { tag, stepName: name, author, postedAt } of messages) {
+    if (tag === null && author !== "ai") continue;
+    if (tag !== null && author === "person") {
+      steps.push({ tag, name, rounds: 1, firstAt: postedAt, lastAt: postedAt });
+      isLastStepOpen = false;
+      continue;
+    }
+    const at: Date =
+      activeAt !== null && activeAt > postedAt ? activeAt : postedAt;
     if (
       activeAt !== null &&
-      postedAt.getTime() - activeAt.getTime() >= REPORT_GAP_MS
+      at.getTime() - activeAt.getTime() >= REPORT_GAP_MS
     ) {
-      silences.push({ from: activeAt, to: postedAt });
+      silences.push({ from: activeAt, to: at });
       isLastStepOpen = false;
     }
-    activeAt = postedAt;
+    activeAt = at;
     if (tag === null) continue;
     const last = steps.at(-1);
     if (isLastStepOpen && last?.tag === tag && last.name === name)
       steps[steps.length - 1] = {
         ...last,
         rounds: last.rounds + 1,
-        lastAt: postedAt,
+        lastAt: at,
       };
-    else
-      steps.push({ tag, name, rounds: 1, firstAt: postedAt, lastAt: postedAt });
+    else steps.push({ tag, name, rounds: 1, firstAt: at, lastAt: at });
     isLastStepOpen = true;
   }
   return { steps, silences };
@@ -300,7 +308,7 @@ function foldTask(
   root: TaskMessage,
   { messages, isComplete }: TaskReplies,
 ): ReportHistory {
-  const newestFromAi = messages.findLast(({ isFromAi }) => isFromAi);
+  const newestFromAi = messages.findLast(({ author }) => author === "ai");
   if (isComplete)
     return {
       ...foldTaskMessages([root, ...messages]),
@@ -332,7 +340,7 @@ export function addReportHistories(
         ? report
         : {
             ...report,
-            history: foldTask({ ...root, isFromAi: true }, replies),
+            history: foldTask({ ...root, author: "ai" }, replies),
           };
     }),
   };

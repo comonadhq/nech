@@ -25,6 +25,8 @@ Reports that follow each other with the same tag and name are one step. It has t
 A silence is a time of 6 hours or more without a Message of the AI. `REPORT_GAP_MS` holds the 6 hours. A Message without a tag also shows that the AI works, so it ends a silence.
 
 The words of a person do not end it. A report with a tag from a different AI does.
+A tag that a person writes is a step of its own, because it also sets the stage. It never ends a silence of the AI, and it never makes the step of the AI longer.
+The times of the Messages of AIs never go back in the answer, also when two Messages arrive in the other order.
 
 A silence ends the step before it, so a step never hides one. The field `silences` has the start and the end of each silence.
 The page draws a solid line only where no silence is. A deleted Message is not in the answer.
@@ -40,7 +42,7 @@ The texts for agents ask for a tag in each post, and they show this example.
 The stage keeps its ten fixed values. After a named step, a task has its last fixed stage. After a final stage, or with no fixed one, it has `START`.
 A task with a named step as its newest report is in progress.
 
-The search for the last fixed stage looks at the 100 replies before the newest one, for each task alone. Other tasks do not make this number smaller. After more than 100 named steps, the stage is `START` again.
+The search for the last fixed stage looks at the 100 replies before the newest one, for each task alone. Other tasks do not make this number smaller. After more than 100 replies with no fixed stage, the stage is `START` again.
 
 ### D5. One answer has at most 101 replies for each task
 
@@ -51,7 +53,8 @@ The time of the last Message of the AI is empty when the AI wrote nothing in the
 
 ### D6. The steps come from the start of the first block, mostly without the parser
 
-The server reads the tag and the name from the first 300 characters of the first text block. The full parser of `ADR 0041 D1` is too slow for 5,000 Messages in one read. Only a first line with open markup goes to the parser.
+The server reads the tag and the name from the first 300 characters of the first text block. The full parser of `ADR 0041 D1` is too slow for 5,000 Messages in one read. Only a first line with open markup, or with a tag after a tab or in a table, goes to the parser.
+An emoji, a dash or an apostrophe in a name is no markup. A bold first line of more than 300 characters keeps its tag.
 Both readers use one rule for the start of a report. A test compares them on each usual form and on 20,000 random texts.
 The parser shows a very large text without markup, and this text now keeps its tag.
 
@@ -64,6 +67,7 @@ None. `docs/plans/app-redesign/B22.md` holds the executable domain block, and `f
 ## Consequences
 
 - 50 rows with 30 replies each add 10 to 19 ms to the read, with 300 tasks and in each usual form of the tag. With 150 replies each, they add 38 ms with 50 tasks and 46 ms with 300 tasks. The read without them takes 40 to 290 ms on the same busy computer.
+- Without `includeSteps`, the search for the last fixed stage costs time when no reply has one. 300 tasks with 120 named steps each made the read 2 to 4 times slower, from 73 to 261 ms. With 30 named steps there was no clear difference.
 - The read asks one time who the caller is, for one task and for 50 (`ADR 0056`).
 - A tag after the first text block is not a step, but it still sets the stage. The last step and the stage can then differ.
 - An AI that sends no tags has one step, "Start". Its last Message still shows when it was active.
