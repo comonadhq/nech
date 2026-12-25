@@ -132,6 +132,8 @@ import {
   WorkspaceServiceLive,
   type AiModelService,
   type DownloadedArtefactPayload,
+  type PictureMaker,
+  type ShownPicture,
   type OAuthAuthorizeValidationOutcome,
   type OAuthAuthorizeValidationRequest,
   type OAuthRegisterClientOutcome,
@@ -173,6 +175,8 @@ import {
   requiredScopeForMcpEvent,
   type McpEventCatalogItem,
   type OutputEncodingFailure,
+  type ArtefactNotAPicture,
+  type PictureSize,
   buildPublishArtefactCommand,
   InvalidInput,
   MAX_ARTEFACT_UPLOAD_BYTES,
@@ -592,6 +596,7 @@ import {
   makeUnitOfWorkLayer,
   makeWorkspaceBootstrapLayer,
 } from "./rls";
+import { PictureMakerLive } from "./picture-maker";
 import type { ArtefactObjectStoreClient } from "./storage-client";
 
 export { ParticipantInvocation, type ParticipantInvocationService };
@@ -774,6 +779,7 @@ export type ProcessRuntimeServices =
   | RequestUnitOfWork
   | ArtefactUnitOfWork
   | ArtefactObjectStore
+  | PictureMaker
   | HandoffUnitOfWork
   | ParticipantProfileUnitOfWork
   | KnowledgeUnitOfWork
@@ -1149,9 +1155,10 @@ export function createProcessLayer(
     RequestServiceLive,
     requestUnitOfWorkLayer,
   );
-  const artefactDeps = Layer.merge(
+  const artefactDeps = Layer.mergeAll(
     artefactUnitOfWorkLayer,
     artefactObjectStoreLayer,
+    PictureMakerLive,
   );
   const artefactServices = Layer.provideMerge(
     ArtefactServiceLive,
@@ -1978,6 +1985,18 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     },
     options?: RunInvocationOptions,
   ) => Promise<Result<DownloadedArtefactPayload, ArtefactOperationFailure>>;
+  readonly runShowPicture: (
+    principal: ParticipantPrincipal,
+    input: {
+      readonly artefactId: string;
+      readonly versionNumber: number | null;
+      readonly size: PictureSize;
+      readonly knownTag: string | null;
+    },
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<ShownPicture, ArtefactOperationFailure | ArtefactNotAPicture>
+  >;
   readonly runRevokeArtefact: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -4506,6 +4525,32 @@ export function createProcessRuntime(
         principal,
         program,
         "artefact download interrupted or failed",
+        options,
+      );
+    },
+
+    runShowPicture: (principal, input, options) => {
+      const artefactId = parseArtefactId(input.artefactId);
+      const program = artefactId.ok
+        ? Effect.gen(function* () {
+            const artefacts = yield* ArtefactService;
+            return yield* artefacts.picture({
+              artefactId: artefactId.value,
+              versionNumber: input.versionNumber,
+              size: input.size,
+              knownTag: input.knownTag,
+            });
+          })
+        : Effect.fail(
+            new InvalidInput({
+              reason: "invalid artefactId",
+              issues: ["invalid artefactId"],
+            }),
+          );
+      return runTenant(
+        principal,
+        program,
+        "picture interrupted or failed",
         options,
       );
     },

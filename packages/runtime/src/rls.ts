@@ -252,6 +252,7 @@ import {
   type OversightArtefactDownloadDbFailure,
   type OversightDbFailure,
   publishArtefactVersionInTx,
+  recordArtefactPictureShapeInTx,
   publishChannelInstructionsInTx,
   recordMemoryExtractionInTx,
   redeemWorkspaceInvite,
@@ -2149,11 +2150,19 @@ function createArtefactRepositoryScope(rlsTx: RlsTx): ArtefactRepository {
         mapArtefactMutationFailure,
       ),
 
-    publishVersion: (input) =>
-      runDbCall(
-        () => publishArtefactVersionInTx(rlsTx, input),
-        mapArtefactMutationFailure,
-      ),
+    publishVersion: ({ picture, ...input }) =>
+      runDbCall(async () => {
+        const published = await publishArtefactVersionInTx(rlsTx, input);
+        if (!published.ok || published.value.replayed || picture === null) {
+          return published;
+        }
+        const recorded = await recordArtefactPictureShapeInTx(rlsTx, {
+          versionId: input.versionId,
+          width: picture.width,
+          height: picture.height,
+        });
+        return recorded.ok ? published : recorded;
+      }, mapArtefactMutationFailure),
 
     resolveDownload: (input) =>
       runDbCall(

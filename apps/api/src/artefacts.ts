@@ -120,11 +120,27 @@ export function buildAuthDeps(deps: ApiAppDeps): RequestAuthDeps {
   };
 }
 
-function toResponseBody(bytes: Uint8Array): Buffer<ArrayBuffer> {
+export function toResponseBody(bytes: Uint8Array): Buffer<ArrayBuffer> {
   if (bytes.buffer instanceof ArrayBuffer) {
     return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   }
   return Buffer.from(bytes);
+}
+
+type VersionQuery =
+  | { readonly ok: true; readonly versionNumber: number | undefined }
+  | { readonly ok: false; readonly message: string };
+
+export function parseVersionQueryValue(
+  rawVersion: string | null,
+): VersionQuery {
+  if (rawVersion === null) return { ok: true, versionNumber: undefined };
+  const versionNumber = POSITIVE_VERSION_PATTERN.test(rawVersion)
+    ? Number(rawVersion)
+    : 0;
+  return versionNumber >= 1 && versionNumber <= MAX_INT32
+    ? { ok: true, versionNumber }
+    : { ok: false, message: "version must be a positive integer" };
 }
 
 export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
@@ -400,9 +416,7 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
 
   const parseDownloadVersionQuery = (
     searchParams: URLSearchParams,
-  ):
-    | { readonly ok: true; readonly versionNumber: number | undefined }
-    | { readonly ok: false; readonly message: string } => {
+  ): VersionQuery => {
     for (const key of searchParams.keys()) {
       if (key !== "version") {
         return { ok: false, message: "unknown query parameter" };
@@ -412,18 +426,7 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
     if (versionValues.length > 1) {
       return { ok: false, message: "duplicate query parameter" };
     }
-    if (versionValues.length === 0) {
-      return { ok: true, versionNumber: undefined };
-    }
-    const rawVersion = versionValues[0] ?? "";
-    if (!POSITIVE_VERSION_PATTERN.test(rawVersion)) {
-      return { ok: false, message: "version must be a positive integer" };
-    }
-    const parsed = Number.parseInt(rawVersion, 10);
-    if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > MAX_INT32) {
-      return { ok: false, message: "version must be a positive integer" };
-    }
-    return { ok: true, versionNumber: parsed };
+    return parseVersionQueryValue(versionValues[0] ?? null);
   };
 
   const buildDownloadResponse = (downloaded: {

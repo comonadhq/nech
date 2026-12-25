@@ -100,6 +100,7 @@ import {
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { Hono, type Context } from "hono";
 import { mountArtefactRoutes, readBoundedRequestBody } from "./artefacts";
+import { mountPictureRoutes } from "./pictures";
 import { mountConnectRoutes, type ConnectRateLimit } from "./connect";
 import {
   authenticateHttpRequest,
@@ -586,6 +587,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   mountAdapterRoutes(app, { ...deps, sharedLimiter });
   mountConnectRoutes(app, { ...deps, sharedLimiter, publicApiOrigin });
   mountArtefactRoutes(app, deps);
+  mountPictureRoutes(app, deps);
   mountComplianceDownload(app, deps);
   mountWaitlistRoutes(app, { ...deps, sharedLimiter });
 

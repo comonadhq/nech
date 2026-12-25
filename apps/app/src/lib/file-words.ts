@@ -1,9 +1,16 @@
+import type { ArtefactRefBlockDto } from "@nech/contracts";
 import type { ArtefactScanStatus } from "./m4-client-model";
 
 export const APP_UPLOAD_MAX_BYTES = 4_000_000;
 
 function megabytes(bytes: number): string {
   return `${Math.ceil(bytes / 100_000) / 10} MB`;
+}
+
+export function fileSizeWords(bytes: number): string {
+  if (bytes < 1_000) return bytes === 1 ? "1 byte" : `${bytes} bytes`;
+  const kilobytes = Math.round(bytes / 1_000);
+  return kilobytes < 1_000 ? `${kilobytes} KB` : megabytes(bytes);
 }
 
 export function appUploadRefusal(file: {
@@ -14,54 +21,99 @@ export function appUploadRefusal(file: {
   return `${file.name} has ${megabytes(file.size)}. The app takes files of up to ${megabytes(APP_UPLOAD_MAX_BYTES)}. Choose a smaller file.`;
 }
 
+export type SharedFileState = NonNullable<ArtefactRefBlockDto["state"]>;
+export type RefusedFileState = Exclude<SharedFileState, "checking" | "ready">;
+
+export const PICTURE_CHECK_WORDS = "Shows here after the virus check";
+export const FILE_CHECK_WORDS = "Opens after the virus check";
+
+interface RefusedFileWords {
+  readonly label: string;
+  readonly sentence: string;
+  readonly nextStep: string | null;
+}
+
+const REFUSED_FILE_WORDS: Readonly<Record<RefusedFileState, RefusedFileWords>> =
+  {
+    wrong_type: {
+      label: "wrong file type",
+      sentence:
+        "The content did not match the type of the file, so Nech deleted it",
+      nextStep:
+        "Upload the file again. If Nech deletes it again, save it in a different format first.",
+    },
+    program: {
+      label: "program file",
+      sentence:
+        "This file is a program for Windows, macOS or Linux, so Nech deleted it",
+      nextStep: null,
+    },
+    virus: {
+      label: "virus found",
+      sentence: "Nech found a virus and deleted the file",
+      nextStep: null,
+    },
+    check_failed: {
+      label: "check failed",
+      sentence:
+        "Nech could not check this file for viruses, so nobody can open it",
+      nextStep: "Upload the file again.",
+    },
+    revoked: {
+      label: "revoked",
+      sentence: "Somebody took this file back, so nobody can open it",
+      nextStep: null,
+    },
+  };
+
+export function refusedFileSentence(state: RefusedFileState): string {
+  return REFUSED_FILE_WORDS[state].sentence;
+}
+
 export interface FileStateWords {
   readonly label: string;
   readonly reason: string | null;
 }
 
-function refusedFileWords(scanVerdict: string | null): FileStateWords {
-  if (scanVerdict?.startsWith("MIME_SPOOFING_DETECTED") === true) {
-    return {
-      label: "wrong file type",
-      reason:
-        "The content did not match the type of the file, so Nech deleted it. Upload the file again. If Nech deletes it again, save it in a different format first.",
-    };
-  }
-  if (scanVerdict?.startsWith("MALWARE_EXECUTABLE") === true) {
-    return {
-      label: "program file",
-      reason:
-        "This file is a program for Windows, macOS or Linux. Nech does not share such files, so it deleted this one.",
-    };
-  }
-  return {
-    label: "virus found",
-    reason: "Nech found a virus in this file and deleted the file.",
-  };
-}
-
-export function fileStateWords(input: {
+interface FileScan {
   readonly scanStatus: ArtefactScanStatus;
   readonly scanVerdict: string | null;
   readonly revoked: boolean;
-}): FileStateWords {
-  if (input.revoked) return { label: "revoked", reason: null };
-  switch (input.scanStatus) {
+}
+
+function stateOfScan(scan: FileScan): SharedFileState {
+  if (scan.revoked) return "revoked";
+  switch (scan.scanStatus) {
     case "pending":
     case "scanning":
+      return "checking";
     case "clean":
-      return { label: input.scanStatus, reason: null };
-    case "quarantined":
-      return refusedFileWords(input.scanVerdict);
+      return "ready";
     case "scan_failed":
-      return {
-        label: "check failed",
-        reason:
-          "Nech could not check this file for viruses, so nobody can open it. Upload the file again.",
-      };
+      return "check_failed";
+    case "quarantined":
+      if (scan.scanVerdict?.startsWith("MIME_SPOOFING_DETECTED") === true) {
+        return "wrong_type";
+      }
+      return scan.scanVerdict?.startsWith("MALWARE_EXECUTABLE") === true
+        ? "program"
+        : "virus";
     default: {
-      const unhandled: never = input.scanStatus;
+      const unhandled: never = scan.scanStatus;
       return unhandled;
     }
   }
+}
+
+export function fileStateWords(scan: FileScan): FileStateWords {
+  const state = stateOfScan(scan);
+  if (state === "checking" || state === "ready") {
+    return { label: scan.scanStatus, reason: null };
+  }
+  const { label, sentence, nextStep } = REFUSED_FILE_WORDS[state];
+  if (state === "revoked") return { label, reason: null };
+  return {
+    label,
+    reason: nextStep === null ? `${sentence}.` : `${sentence}. ${nextStep}`,
+  };
 }

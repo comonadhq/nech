@@ -347,3 +347,8 @@ export {
   type OversightTxFailure,
   type OversightUnitOfWorkService,
 } from "./oversight";
+export {
+  PictureMaker,
+  type PictureMakerService,
+  type ShownPicture,
+} from "./pictures";

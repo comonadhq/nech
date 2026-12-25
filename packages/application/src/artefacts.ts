@@ -43,6 +43,7 @@ import {
   Unauthenticated,
   type AdminRevokeArtefactCommand,
   type ArtefactDueWorkItem,
+  type ArtefactNotAPicture,
   type ArtefactPreviewUnavailableReason,
   type ArtefactScanDecision,
   type ArtefactScanResultStatus,
@@ -56,6 +57,8 @@ import {
   type ListArtefactsSnapshot,
   type MalwareScanInput,
   type MalwareScanOutcome,
+  type PictureShape,
+  type PictureSize,
   type PublishArtefactCommand,
   type PublishedArtefactSnapshot,
   type RevokeArtefactCommand,
@@ -65,6 +68,12 @@ import {
 } from "@nech/domain";
 import { Context, Data, Effect, Layer } from "effect";
 import { ParticipantInvocation } from "./messaging";
+import {
+  createPictureView,
+  PictureMaker,
+  readStoredArtefact,
+  type ShownPicture,
+} from "./pictures";
 
 export type ArtefactMutationTxFailure =
   | InvalidInput
@@ -193,6 +202,7 @@ export interface PreflightPublishArtefactInput {
 export interface PublishArtefactVersionTxInput extends PreflightPublishArtefactInput {
   readonly artefactId: ArtefactId;
   readonly versionId: ArtefactVersionId;
+  readonly picture: PictureShape | null;
 }
 
 export type PreflightPublishOutcome =
@@ -296,6 +306,16 @@ export interface ArtefactServiceShape {
     Unauthenticated | ArtefactDownloadTxFailure,
     ParticipantInvocation
   >;
+  readonly picture: (input: {
+    readonly artefactId: ArtefactId;
+    readonly versionNumber: number | null;
+    readonly size: PictureSize;
+    readonly knownTag: string | null;
+  }) => Effect.Effect<
+    ShownPicture,
+    Unauthenticated | ArtefactDownloadTxFailure | ArtefactNotAPicture,
+    ParticipantInvocation
+  >;
   readonly revoke: (
     command: RevokeArtefactCommand,
   ) => Effect.Effect<
@@ -345,12 +365,13 @@ function mapDownloadFailureToPreviewReason(
 export const ArtefactServiceLive: Layer.Layer<
   ArtefactService,
   never,
-  ArtefactUnitOfWork | ArtefactObjectStore
+  ArtefactUnitOfWork | ArtefactObjectStore | PictureMaker
 > = Layer.effect(
   ArtefactService,
   Effect.gen(function* () {
     const uow = yield* ArtefactUnitOfWork;
     const objectStore = yield* ArtefactObjectStore;
+    const viewPicture = createPictureView(objectStore, yield* PictureMaker);
     let bucketEnsured = false;
 
     const ensureBucketReady = (): Effect.Effect<void, StorageUnavailable> =>
@@ -470,6 +491,7 @@ export const ArtefactServiceLive: Layer.Layer<
                     detectedMimeType: command.detectedMimeType,
                     sizeBytes: command.sizeBytes,
                     sha256: command.sha256,
+                    picture: command.picture,
                     idempotencyKey: command.idempotencyKey,
                   }),
                 )
@@ -668,46 +690,11 @@ export const ArtefactServiceLive: Layer.Layer<
             }),
           );
 
-          const fetched = yield* objectStore
-            .getObject(
-              resolved.storageBucket,
-              resolved.storageObjectKey,
-              MAX_ARTEFACT_STORAGE_BYTES,
-            )
-            .pipe(
-              Effect.mapError((error) => {
-                switch (error._tag) {
-                  case "ObjectNotFound":
-                    return new StorageUnavailable({
-                      reason: "stored artefact blob is missing",
-                    });
-                  case "ObjectTooLarge":
-                    return new StorageUnavailable({
-                      reason: "stored artefact blob exceeds download cap",
-                    });
-                  case "ObjectAlreadyExists":
-                  case "StorageUnavailable":
-                    return new StorageUnavailable({
-                      reason: "stored artefact blob is unavailable",
-                    });
-                  default: {
-                    const unhandled: never = error;
-                    return unhandled;
-                  }
-                }
-              }),
-            );
-
-          if (
-            fetched.bytes.length !== resolved.sizeBytes ||
-            computeSha256Hex(fetched.bytes) !== resolved.sha256
-          ) {
-            return yield* Effect.fail(
-              new StorageUnavailable({
-                reason: "stored artefact integrity verification failed",
-              }),
-            );
-          }
+          const bytes = yield* readStoredArtefact(
+            objectStore,
+            resolved,
+            MAX_ARTEFACT_STORAGE_BYTES,
+          );
 
           return {
             artefactId: resolved.artefactId,
@@ -717,8 +704,27 @@ export const ArtefactServiceLive: Layer.Layer<
             detectedMimeType: resolved.detectedMimeType,
             sizeBytes: resolved.sizeBytes,
             sha256: resolved.sha256,
-            bytes: fetched.bytes,
+            bytes,
           };
+        }),
+
+      picture: (input) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          if (!principal.scopes.includes("artefacts:read")) {
+            return yield* Effect.fail(
+              new Forbidden({ reason: "missing artefacts:read scope" }),
+            );
+          }
+          const resolved = yield* uow.transaction(principal, (repo) =>
+            repo.resolveDownload({
+              artefactId: input.artefactId,
+              versionNumber: input.versionNumber,
+              recordAudit: false,
+            }),
+          );
+          return yield* viewPicture(resolved, input.size, input.knownTag);
         }),
 
       revoke: (command) =>

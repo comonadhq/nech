@@ -1,0 +1,137 @@
+import { readPhotoRotation } from "./private-file-data";
+
+export const PICTURE_SIZE_VALUES = ["chat", "full"] as const;
+export type PictureSize = (typeof PICTURE_SIZE_VALUES)[number];
+
+export const PICTURE_LONGEST_SIDE = {
+  chat: 1024,
+  full: 2048,
+} as const satisfies Record<PictureSize, number>;
+
+export const MAX_PICTURE_POINTS = 50_000_000;
+export const SHOWN_PICTURE_MIME_TYPE = "image/webp" as const;
+
+const PICTURE_MIME_TYPES: ReadonlySet<string> = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/bmp",
+]);
+
+export interface PictureShape {
+  readonly width: number;
+  readonly height: number;
+}
+
+export function isPictureSize(value: string): value is PictureSize {
+  return PICTURE_SIZE_VALUES.some((size) => size === value);
+}
+
+export function canShowAsPicture(detectedMimeType: string): boolean {
+  return PICTURE_MIME_TYPES.has(detectedMimeType);
+}
+
+export function pictureTag(sha256: string, size: PictureSize): string {
+  return `${sha256}-${PICTURE_LONGEST_SIDE[size]}`;
+}
+
+export function fitPicture(
+  shape: PictureShape,
+  longestSide: number,
+): PictureShape {
+  const scale = Math.min(1, longestSide / Math.max(shape.width, shape.height));
+  return {
+    width: Math.max(1, Math.round(shape.width * scale)),
+    height: Math.max(1, Math.round(shape.height * scale)),
+  };
+}
+
+function jpegShape(bytes: Buffer): PictureShape | null {
+  let at = 2;
+  while (at + 9 <= bytes.length) {
+    if (bytes[at] !== 0xff) return null;
+    const marker = bytes[at + 1] ?? 0;
+    if (marker === 0xff) {
+      at += 1;
+      continue;
+    }
+    const isFrame =
+      marker >= 0xc0 &&
+      marker <= 0xcf &&
+      marker !== 0xc4 &&
+      marker !== 0xc8 &&
+      marker !== 0xcc;
+    if (isFrame) {
+      return {
+        width: bytes.readUInt16BE(at + 7),
+        height: bytes.readUInt16BE(at + 5),
+      };
+    }
+    at += 2 + Math.max(2, bytes.readUInt16BE(at + 2));
+  }
+  return null;
+}
+
+function webpShape(bytes: Buffer): PictureShape | null {
+  if (bytes.length < 30) return null;
+  const first = bytes.toString("latin1", 12, 16);
+  if (first === "VP8X") {
+    return {
+      width: bytes.readUIntLE(24, 3) + 1,
+      height: bytes.readUIntLE(27, 3) + 1,
+    };
+  }
+  if (first === "VP8 ") {
+    return {
+      width: bytes.readUInt16LE(26) & 0x3fff,
+      height: bytes.readUInt16LE(28) & 0x3fff,
+    };
+  }
+  if (first === "VP8L") {
+    const bits = bytes.readUInt32LE(21);
+    return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+  }
+  return null;
+}
+
+function storedShape(bytes: Buffer, mimeType: string): PictureShape | null {
+  switch (mimeType) {
+    case "image/jpeg":
+      return jpegShape(bytes);
+    case "image/png":
+      return bytes.length < 24
+        ? null
+        : { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+    case "image/gif":
+      return bytes.length < 10
+        ? null
+        : { width: bytes.readUInt16LE(6), height: bytes.readUInt16LE(8) };
+    case "image/webp":
+      return webpShape(bytes);
+    case "image/bmp":
+      return bytes.length < 26
+        ? null
+        : {
+            width: Math.abs(bytes.readInt32LE(18)),
+            height: Math.abs(bytes.readInt32LE(22)),
+          };
+    default:
+      return null;
+  }
+}
+
+export function readPictureShape(
+  bytes: Uint8Array,
+  detectedMimeType: string,
+): PictureShape | null {
+  const source = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const shape = storedShape(source, detectedMimeType);
+  if (shape === null || shape.width < 1 || shape.height < 1) return null;
+  if (shape.width * shape.height > MAX_PICTURE_POINTS) return null;
+  const rotation =
+    detectedMimeType === "image/jpeg" ? readPhotoRotation(source) : null;
+  return rotation !== null && rotation >= 5
+    ? { width: shape.height, height: shape.width }
+    : shape;
+}

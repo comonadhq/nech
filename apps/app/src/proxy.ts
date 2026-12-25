@@ -16,6 +16,7 @@ import {
 } from "./lib/oauth-cookie";
 import { getCanonicalWebOrigin, NO_STORE_HEADERS } from "./lib/origin";
 import { findPageToReopen } from "./lib/page-form";
+import { isPicturePath } from "./lib/picture-route";
 import { sanitizeReturnUrl } from "./lib/return-url";
 import {
   applyCookiesToResponse,
@@ -31,6 +32,17 @@ import {
 } from "./lib/tab-person";
 
 const CONNECT_PAGE_PATH = "/connect/" + CONNECT_PLACEHOLDER;
+
+const HEADERS_OF_PICTURE_ROUTE: ReadonlySet<string> = new Set([
+  "Cache-Control",
+  "Content-Security-Policy",
+  "Pragma",
+]);
+const GUEST_PICTURE_HEADERS = Object.fromEntries(
+  Object.entries(CONNECT_RESPONSE_HEADERS).filter(
+    ([name]) => !HEADERS_OF_PICTURE_ROUTE.has(name),
+  ),
+);
 
 function isGuestPath(pathname: string): boolean {
   return (
@@ -235,7 +247,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return unreachable;
   }
   if (isGuestPath(pathname)) {
-    return NextResponse.next({ headers: CONNECT_RESPONSE_HEADERS });
+    return NextResponse.next({
+      headers: isPicturePath(pathname)
+        ? GUEST_PICTURE_HEADERS
+        : CONNECT_RESPONSE_HEADERS,
+    });
   }
   const protectedPage = isProtectedPagePath(pathname);
   const protectedApi = isProtectedApiPath(pathname);
@@ -292,10 +308,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       applyCookiesToResponse(response, pendingCookies);
       return response;
     }
-    const response =
-      refuseOtherPerson(request, authenticatedUserId) ??
-      NextResponse.next({ request });
-    applySecurityHeaders(response, pathname);
+    const refusal = refuseOtherPerson(request, authenticatedUserId);
+    const response = refusal ?? NextResponse.next({ request });
+    if (refusal !== null || !isPicturePath(pathname)) {
+      applySecurityHeaders(response, pathname);
+    }
     applyCookiesToResponse(response, pendingCookies);
     return response;
   }

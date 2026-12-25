@@ -235,6 +235,7 @@ export {
 export {
   applyMessagePosted,
   ArtefactRefBlockSchema,
+  SHARED_FILE_STATE_VALUES,
   ArtefactVersionIdsInputSchema,
   Conflict,
   ConversationMessageSchema,
@@ -333,6 +334,7 @@ export {
   UuidStringSchema,
   type AppendFailure,
   type ArtefactRefBlock,
+  type SharedFileState,
   type Conversation,
   type ConversationFeedSnapshot,
   type ConversationMessage,
@@ -886,6 +888,7 @@ export {
   ARTEFACT_TERMINAL_SCAN_STATUSES,
   ArtefactContentEncodingSchema,
   ArtefactListItemWireSchema,
+  ArtefactNotAPicture,
   ArtefactNotReady,
   ArtefactPreviewUnavailableReasonSchema,
   ArtefactQuarantined,
@@ -945,6 +948,7 @@ export {
   RevokeArtefactResponseSchema,
   SAFE_ARTEFACT_PREVIEW_MIMES,
   scanBytesWithLocalScanner,
+  sharedFileState,
   toArtefactListItemWireRecord,
   toArtefactSummaryWireRecord,
   toArtefactVersionWireRecord,
@@ -1804,3 +1808,16 @@ export * from "./oversight";
 export * from "./share-links";
 export * from "./agent-reports";
 export * from "./waiting-items";
+export {
+  canShowAsPicture,
+  fitPicture,
+  isPictureSize,
+  MAX_PICTURE_POINTS,
+  PICTURE_LONGEST_SIDE,
+  PICTURE_SIZE_VALUES,
+  pictureTag,
+  readPictureShape,
+  SHOWN_PICTURE_MIME_TYPE,
+  type PictureShape,
+  type PictureSize,
+} from "./pictures";

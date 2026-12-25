@@ -53,6 +53,7 @@ import { shareThreadFactsOf, shareThreadRootsOf } from "./contacts/share-model";
 import { ThreadMemoryActions } from "./memory-client";
 import { MessageComposer, type ActiveMemberOption } from "./message-composer";
 import { FeedDayDivider, FeedNewLine } from "./feed/message-card-header";
+import { PictureGallery } from "./files/picture-gallery";
 import { useMessageScroll } from "./feed/use-message-scroll";
 import type { Reading } from "./feed/use-reading";
 import { MessageCard } from "./message-feed";
@@ -1076,95 +1077,101 @@ export function ThreadDrawer({
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : thread !== null ? (
-          <div ref={contentRef} className="space-y-4">
-            {error !== null ? (
-              <Alert tone="danger">
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            ) : null}
-            <ol aria-label="Thread root message" className="space-y-1">
-              <MessageCard
-                workspaceSlug={workspaceSlug}
-                view={view}
-                message={thread.root}
-                members={members}
-                inThreadView
-                timeContext={timeContext}
-                onOpenRevisions={onOpenRevisions}
-                onMutated={refreshBoth}
-              />
-            </ol>
-
-            <div className="border-t border-edge pt-3">
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                Replies
-              </h3>
-              {thread.replies.length === 0 ? (
-                <p className="text-xs text-ink-muted">
-                  No replies yet. Start the thread below.
-                </p>
-              ) : (
-                <ol aria-label="Thread replies" className="space-y-0.5">
-                  {replyRows.map((row) => {
-                    switch (row.kind) {
-                      case "day_divider":
-                        return (
-                          <FeedDayDivider
-                            key={`day-${row.dayKey}`}
-                            dayKey={row.dayKey}
-                            label={row.label}
-                          />
-                        );
-                      case "new_line":
-                        return <FeedNewLine key="new-line" />;
-                      case "message":
-                        return (
-                          <MessageCard
-                            key={row.message.id}
-                            workspaceSlug={workspaceSlug}
-                            view={view}
-                            message={row.message}
-                            members={members}
-                            inThreadView
-                            grouped={row.grouped}
-                            timeContext={timeContext}
-                            onOpenRevisions={onOpenRevisions}
-                            onMutated={refreshBoth}
-                          />
-                        );
-                      default: {
-                        const unhandled: never = row;
-                        return unhandled;
-                      }
-                    }
-                  })}
-                </ol>
-              )}
-              {loadMoreError !== null ? (
-                <Alert
-                  tone="danger"
-                  data-testid="thread-load-more-error"
-                  className="mt-3"
-                >
-                  <AlertDescription>{loadMoreError}</AlertDescription>
+          <PictureGallery
+            messages={[thread.root, ...thread.replies]}
+            surface={{ kind: "workspace", workspaceSlug }}
+            timeContext={timeContext}
+          >
+            <div ref={contentRef} className="space-y-4">
+              {error !== null ? (
+                <Alert tone="danger">
+                  <AlertDescription>{error}</AlertDescription>
                 </Alert>
               ) : null}
-              {thread.hasMore && thread.nextAfterSequence !== null ? (
-                <div className="mt-3 flex justify-center">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    data-testid="load-more-thread-replies"
-                    disabled={loading || loadingMore}
-                    onClick={handleLoadMoreReplies}
+              <ol aria-label="Thread root message" className="space-y-1">
+                <MessageCard
+                  workspaceSlug={workspaceSlug}
+                  view={view}
+                  message={thread.root}
+                  members={members}
+                  inThreadView
+                  timeContext={timeContext}
+                  onOpenRevisions={onOpenRevisions}
+                  onMutated={refreshBoth}
+                />
+              </ol>
+
+              <div className="border-t border-edge pt-3">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                  Replies
+                </h3>
+                {thread.replies.length === 0 ? (
+                  <p className="text-xs text-ink-muted">
+                    No replies yet. Start the thread below.
+                  </p>
+                ) : (
+                  <ol aria-label="Thread replies" className="space-y-0.5">
+                    {replyRows.map((row) => {
+                      switch (row.kind) {
+                        case "day_divider":
+                          return (
+                            <FeedDayDivider
+                              key={`day-${row.dayKey}`}
+                              dayKey={row.dayKey}
+                              label={row.label}
+                            />
+                          );
+                        case "new_line":
+                          return <FeedNewLine key="new-line" />;
+                        case "message":
+                          return (
+                            <MessageCard
+                              key={row.message.id}
+                              workspaceSlug={workspaceSlug}
+                              view={view}
+                              message={row.message}
+                              members={members}
+                              inThreadView
+                              grouped={row.grouped}
+                              timeContext={timeContext}
+                              onOpenRevisions={onOpenRevisions}
+                              onMutated={refreshBoth}
+                            />
+                          );
+                        default: {
+                          const unhandled: never = row;
+                          return unhandled;
+                        }
+                      }
+                    })}
+                  </ol>
+                )}
+                {loadMoreError !== null ? (
+                  <Alert
+                    tone="danger"
+                    data-testid="thread-load-more-error"
+                    className="mt-3"
                   >
-                    {loadingMore ? "Loading..." : "Load more replies"}
-                  </Button>
-                </div>
-              ) : null}
+                    <AlertDescription>{loadMoreError}</AlertDescription>
+                  </Alert>
+                ) : null}
+                {thread.hasMore && thread.nextAfterSequence !== null ? (
+                  <div className="mt-3 flex justify-center">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      data-testid="load-more-thread-replies"
+                      disabled={loading || loadingMore}
+                      onClick={handleLoadMoreReplies}
+                    >
+                      {loadingMore ? "Loading..." : "Load more replies"}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
             </div>
-          </div>
+          </PictureGallery>
         ) : null}
       </ScrollArea>
 

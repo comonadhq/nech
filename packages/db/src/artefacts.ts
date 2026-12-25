@@ -118,6 +118,12 @@ export interface PublishArtefactVersionInputRecord extends PreflightPublishArtef
   readonly versionId: ArtefactVersionId;
 }
 
+export interface ArtefactPictureShapeInputRecord {
+  readonly versionId: ArtefactVersionId;
+  readonly width: number;
+  readonly height: number;
+}
+
 export type PreflightPublishArtefactOutcome =
   | { readonly _tag: "Ready" }
   | { readonly _tag: "Replayed"; readonly value: PublishedArtefactRecord };
@@ -270,7 +276,9 @@ export type ArtefactDbFailure =
   | { readonly _tag: "Conflict"; readonly reason: string }
   | DbFailure;
 
-function isArtefactScanStatus(value: unknown): value is ArtefactScanStatus {
+export function isArtefactScanStatus(
+  value: unknown,
+): value is ArtefactScanStatus {
   return (
     value === "pending" ||
     value === "scanning" ||
@@ -628,6 +636,43 @@ export async function publishArtefactVersion(
   return withRlsTransaction(rlsDb, principal, (tx) =>
     publishArtefactVersionInTx(tx, input),
   );
+}
+
+export async function recordArtefactPictureShapeInTx(
+  tx: RlsTx,
+  input: ArtefactPictureShapeInputRecord,
+): Promise<Result<true, ArtefactDbFailure>> {
+  try {
+    const rows = await tx.execute(sql`
+      select outcome
+      from private.record_artefact_picture_shape_in_tx(
+        ${input.versionId}::uuid,
+        ${input.width}::integer,
+        ${input.height}::integer
+      )
+    `);
+    const first = rows[0];
+    if (!isRecord(first) || typeof first.outcome !== "string") {
+      return {
+        ok: false,
+        error: storageFailure(
+          "record_artefact_picture_shape_in_tx returned no row",
+        ),
+      };
+    }
+    return first.outcome === "ok"
+      ? { ok: true, value: true }
+      : { ok: false, error: mapPublishOutcomeFailure(first.outcome) };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `record_artefact_picture_shape_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
+    };
+  }
 }
 
 export async function resolveArtefactDownloadInTx(

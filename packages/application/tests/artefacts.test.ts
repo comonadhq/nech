@@ -39,6 +39,7 @@ import {
   commitArtefactScan,
   DEFAULT_ARTEFACT_SCAN_ENVIRONMENT,
   LocalMalwareScannerLive,
+  PictureMaker,
   ObjectAlreadyExists,
   ObjectNotFound,
   ParticipantInvocation,
@@ -164,6 +165,11 @@ function makeFakeObjectStore() {
     },
   };
 }
+
+const noPictures = Layer.succeed(PictureMaker, {
+  find: () => undefined,
+  make: ({ bytes }) => Effect.succeed(bytes),
+});
 
 describe("B12 Artefact application service and quarantine scan pipeline", () => {
   test("[control:b12-preflight-orphan] avoids Storage puts on denied/replayed preflight, cleans up orphans on DB failure or losing race, and enforces verified download and safe preview", async () => {
@@ -318,11 +324,12 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
 
     const layer = Layer.provideMerge(
       ArtefactServiceLive,
-      Layer.merge(
+      Layer.mergeAll(
         Layer.succeed(ArtefactUnitOfWork, {
           transaction: (_principal, run) => run(repo),
         }),
         Layer.succeed(ArtefactObjectStore, fakeStore.service),
+        noPictures,
       ),
     );
 
@@ -527,6 +534,7 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
       Layer.mergeAll(
         Layer.succeed(ArtefactUnitOfWork, interruptUow),
         Layer.succeed(ArtefactObjectStore, interruptStore.service),
+        noPictures,
       ),
     );
     const interruptCmdExit = Effect.runSyncExit(
@@ -625,6 +633,7 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
       Layer.mergeAll(
         Layer.succeed(ArtefactUnitOfWork, putInterruptUow),
         Layer.succeed(ArtefactObjectStore, putInterruptObjectStore),
+        noPictures,
       ),
     );
     const putInterruptProgram = Effect.gen(function* () {
@@ -685,6 +694,7 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
       Layer.mergeAll(
         Layer.succeed(ArtefactUnitOfWork, putInterruptUow),
         Layer.succeed(ArtefactObjectStore, ambiguousStore),
+        noPictures,
       ),
     );
     const timeoutExit = await Effect.runPromiseExit(

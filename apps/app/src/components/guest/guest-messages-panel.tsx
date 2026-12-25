@@ -18,23 +18,25 @@ import {
   ParticipantAvatar,
   Textarea,
 } from "@nech/ui";
-import { Download, Lock, MessageSquare, Paperclip, Send } from "lucide-react";
+import { Lock, MessageSquare, Paperclip, Send } from "lucide-react";
 import * as React from "react";
 import {
   resolveGuestThreadTarget,
   type GuestSessionPublicView,
 } from "../../lib/guest-session-model";
-import { formatByteSize } from "../../lib/m4-client-model";
+import { DEFAULT_CLIENT_TIME_CONTEXT } from "../../lib/message-feed-model";
 import {
   buildRichMessageView,
+  groupMessageBlockRuns,
   richTextDocumentAt,
+  type BlockBesideFiles,
 } from "../../lib/rich-message";
 import { formatUtcDateTime } from "../../lib/shared";
-import type {
-  WebConversationMessage,
-  WebStoredBlock,
-} from "../../lib/workspace-shell-model";
+import type { FileSurface } from "../../lib/shared-files";
+import type { WebConversationMessage } from "../../lib/workspace-shell-model";
 import { SenderBadge } from "../feed/sender-badge";
+import { MessageFiles } from "../files/message-files";
+import { PictureGallery } from "../files/picture-gallery";
 import { RichTextView } from "../rich-message/rich-text-view";
 import { useWorkspaceOrigins } from "../rich-message/use-workspace-origins";
 
@@ -56,8 +58,7 @@ export interface GuestMessagesPanelProps {
 }
 
 function renderGuestBlock(
-  block: WebStoredBlock,
-  contactId: string,
+  block: BlockBesideFiles,
   index: number,
   documents: readonly (RichTextDocument | null)[],
 ): React.JSX.Element {
@@ -70,34 +71,6 @@ function renderGuestBlock(
           surface="guest"
           className="text-sm text-ink"
         />
-      );
-    case "artefact_ref":
-      return (
-        <div
-          key={index}
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge bg-surface-subtle px-3 py-2 text-xs"
-        >
-          <div className="min-w-0">
-            <p className="truncate font-medium text-ink">{block.filename}</p>
-            <p className="text-ink-muted">
-              {block.detectedMimeType} · {formatByteSize(block.sizeBytes)} · v
-              {block.versionNumber}
-            </p>
-          </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            render={
-              <a
-                href={`/api/guest/artefacts/${encodeURIComponent(block.artefactId)}/download?version=${block.versionNumber}&contactId=${encodeURIComponent(contactId)}`}
-                download={block.filename}
-              />
-            }
-          >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Download</span>
-          </Button>
-        </div>
       );
     case "redacted":
       return (
@@ -166,6 +139,10 @@ export function GuestMessagesPanel({
   const [selectedVersionIds, setSelectedVersionIds] = React.useState<
     readonly string[]
   >([]);
+  const surface: FileSurface = {
+    kind: "guest",
+    contactId: session.contactId,
+  };
   const canSend = session.scopes.includes("messages:send");
   const isThreadOnly = session.historyMode === "thread_only";
   const targetThreadId = resolveGuestThreadTarget({
@@ -250,91 +227,122 @@ export function GuestMessagesPanel({
             No messages visible yet in this history window.
           </p>
         ) : (
-          <ul className="space-y-3" data-testid="guest-message-list">
-            {displayedMessages.map((msg) => {
-              const isRoot =
-                isThreadOnly && msg.id === session.pinnedThreadRootId;
-              const guestRich =
-                msg.status !== "deleted"
-                  ? buildRichMessageView({
-                      cacheId: `guest:${msg.id}:${msg.revisionCount}`,
-                      blocks: msg.blocks,
-                      mentions: msg.mentions,
-                      surface: {
-                        kind: "guest",
-                        workspaceOrigins,
-                        hasResolvedOrigin,
-                      },
-                    })
-                  : { documents: [], unlinkedChips: [] };
-              return (
-                <li
-                  key={msg.id}
-                  data-testid={`guest-message-${msg.id}`}
-                  className="space-y-2 rounded-lg border border-edge bg-surface p-3"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      <ParticipantAvatar
-                        participantId={msg.senderParticipantId}
-                        displayName={msg.senderDisplayName}
-                        senderKind={msg.senderKind}
-                        primaryProvider={msg.senderPrimaryProvider}
-                        senderHarness={msg.senderHarness}
-                        surface="guest"
-                        size="sm"
-                      />
-                      <span className="truncate text-sm font-medium text-ink">
-                        {msg.senderDisplayName}
+          <PictureGallery
+            messages={displayedMessages}
+            surface={surface}
+            timeContext={DEFAULT_CLIENT_TIME_CONTEXT}
+          >
+            <ul className="space-y-3" data-testid="guest-message-list">
+              {displayedMessages.map((msg) => {
+                const isRoot =
+                  isThreadOnly && msg.id === session.pinnedThreadRootId;
+                const guestRich =
+                  msg.status !== "deleted"
+                    ? buildRichMessageView({
+                        cacheId: `guest:${msg.id}:${msg.revisionCount}`,
+                        blocks: msg.blocks,
+                        mentions: msg.mentions,
+                        surface: {
+                          kind: "guest",
+                          workspaceOrigins,
+                          hasResolvedOrigin,
+                        },
+                      })
+                    : { documents: [], unlinkedChips: [] };
+                return (
+                  <li
+                    key={msg.id}
+                    data-testid={`guest-message-${msg.id}`}
+                    className="space-y-2 rounded-lg border border-edge bg-surface p-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <ParticipantAvatar
+                          participantId={msg.senderParticipantId}
+                          displayName={msg.senderDisplayName}
+                          senderKind={msg.senderKind}
+                          primaryProvider={msg.senderPrimaryProvider}
+                          senderHarness={msg.senderHarness}
+                          surface="guest"
+                          size="sm"
+                        />
+                        <span className="truncate text-sm font-medium text-ink">
+                          {msg.senderDisplayName}
+                        </span>
+                        <SenderBadge
+                          senderKind={msg.senderKind}
+                          senderPrimaryProvider={msg.senderPrimaryProvider}
+                          senderHarness={msg.senderHarness}
+                          surface="guest"
+                        />
+                        {isRoot ? (
+                          <Badge tone="accent">Pinned root</Badge>
+                        ) : null}
+                      </div>
+                      <span className="text-xs text-ink-muted">
+                        {formatUtcDateTime(msg.postedAt)} UTC
                       </span>
-                      <SenderBadge
-                        senderKind={msg.senderKind}
-                        senderPrimaryProvider={msg.senderPrimaryProvider}
-                        senderHarness={msg.senderHarness}
-                        surface="guest"
-                      />
-                      {isRoot ? <Badge tone="accent">Pinned root</Badge> : null}
                     </div>
-                    <span className="text-xs text-ink-muted">
-                      {formatUtcDateTime(msg.postedAt)} UTC
-                    </span>
-                  </div>
-                  <div className="space-y-2">
-                    {msg.status === "deleted" ? (
-                      <p className="text-xs italic text-ink-muted">
-                        Message deleted.
-                      </p>
-                    ) : (
-                      msg.blocks.map((block, index) =>
-                        renderGuestBlock(
-                          block,
-                          session.contactId,
-                          index,
-                          guestRich.documents,
-                        ),
-                      )
-                    )}
-                  </div>
-                  {!isThreadOnly &&
-                  msg.threadRootMessageId === null &&
-                  activeThreadRootId === null ? (
-                    <div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => onSelectThread(msg.id)}
-                      >
-                        {msg.replyCount > 0
-                          ? `Open thread (${msg.replyCount})`
-                          : "Reply in thread"}
-                      </Button>
+                    <div className="space-y-2">
+                      {msg.status === "deleted" ? (
+                        <p className="text-xs italic text-ink-muted">
+                          Message deleted.
+                        </p>
+                      ) : (
+                        groupMessageBlockRuns(msg.blocks).flatMap((run) => {
+                          switch (run.kind) {
+                            case "text_run":
+                              return run.entries.map(({ block, index }) =>
+                                renderGuestBlock(
+                                  block,
+                                  index,
+                                  guestRich.documents,
+                                ),
+                              );
+                            case "file_run":
+                              return (
+                                <MessageFiles
+                                  key={`files-${run.files[0]?.index}`}
+                                  messageId={msg.id}
+                                  files={run.files}
+                                  surface={surface}
+                                />
+                              );
+                            case "block":
+                              return renderGuestBlock(
+                                run.block,
+                                run.index,
+                                guestRich.documents,
+                              );
+                            default: {
+                              const unreachable: never = run;
+                              return unreachable;
+                            }
+                          }
+                        })
+                      )}
                     </div>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
+                    {!isThreadOnly &&
+                    msg.threadRootMessageId === null &&
+                    activeThreadRootId === null ? (
+                      <div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => onSelectThread(msg.id)}
+                        >
+                          {msg.replyCount > 0
+                            ? `Open thread (${msg.replyCount})`
+                            : "Reply in thread"}
+                        </Button>
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </PictureGallery>
         )}
 
         <div className="border-t border-edge pt-4">

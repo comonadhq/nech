@@ -1,6 +1,6 @@
 begin;
 
-select plan(1131);
+select plan(1133);
 
 select is(
   (
@@ -4185,6 +4185,13 @@ select throws_ok(
   'guard_artefact_version_update blocks changing terminal clean scan_status'
 );
 
+select throws_ok(
+  $$update public.artefact_versions set picture_width = 1, picture_height = 1 where id = current_setting('pgtap.b12_ver_id')::uuid$$,
+  '42501',
+  'artefact picture shape is immutable',
+  'guard_artefact_version_update takes no picture shape after the scan'
+);
+
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
 select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
 select set_config('nech.principal_kind', 'human', true);
@@ -4370,6 +4377,7 @@ select is(
       and p.proname in (
         'preflight_publish_artefact_in_tx',
         'publish_artefact_version_in_tx',
+        'record_artefact_picture_shape_in_tx',
         'resolve_artefact_download_in_tx',
         'revoke_artefact_in_tx',
         'admin_revoke_artefact_in_tx',
@@ -4382,8 +4390,8 @@ select is(
       )
       and p.provolatile = 'v'
   ),
-  11,
-  'all 11 B12 artefact RPCs are declared volatile'
+  12,
+  'all 12 B12 artefact RPCs are declared volatile'
 );
 
 select is(
@@ -7948,6 +7956,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.append_message_core_in_tx(uuid, uuid, uuid, text, text, jsonb, text, uuid, uuid, uuid, uuid, boolean, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_request_writer}'::text[]),
     ('private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.record_artefact_picture_shape_in_tx(uuid, integer, integer)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
     ('private.read_message_sender_harnesses_in_tx(uuid, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.create_request_in_tx(uuid, uuid, text, text, jsonb, boolean, integer, uuid, uuid, text, boolean, text[])'::regprocedure, 'nech_request_writer', true, '{nech_request_writer,nech_tenant}'::text[]),
     ('private.lock_governance_principal(uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer}'::text[]),

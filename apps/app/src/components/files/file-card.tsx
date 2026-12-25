@@ -1,0 +1,157 @@
+import type { ArtefactRefBlockDto } from "@nech/contracts";
+import { Button, cn } from "@nech/ui";
+import {
+  Download,
+  File,
+  FileArchive,
+  FileSpreadsheet,
+  FileText,
+  FileX,
+  Film,
+  Image,
+  Info,
+  Music,
+  Presentation,
+  Shield,
+  ShieldCheck,
+  type LucideIcon,
+} from "lucide-react";
+import Link from "next/link";
+import type * as React from "react";
+import { fileKindOf, type FileSign } from "../../lib/file-kinds";
+import {
+  FILE_CHECK_WORDS,
+  fileSizeWords,
+  refusedFileSentence,
+  type SharedFileState,
+} from "../../lib/file-words";
+import type { FileAddresses } from "../../lib/shared-files";
+
+const ICON_OF_SIGN: Readonly<Record<FileSign, LucideIcon>> = {
+  picture: Image,
+  film: Film,
+  sound: Music,
+  document: FileText,
+  table: FileSpreadsheet,
+  slides: Presentation,
+  archive: FileArchive,
+  other: File,
+};
+
+function signOf(
+  file: ArtefactRefBlockDto,
+  state: SharedFileState,
+): { readonly Icon: LucideIcon; readonly look: string } {
+  switch (state) {
+    case "ready":
+      return {
+        Icon: ICON_OF_SIGN[fileKindOf(file).sign],
+        look: "bg-surface-subtle text-ink-secondary",
+      };
+    case "checking":
+      return { Icon: ShieldCheck, look: "bg-surface-subtle text-accent" };
+    case "revoked":
+      return { Icon: FileX, look: "bg-surface-subtle text-ink-muted" };
+    case "wrong_type":
+    case "program":
+    case "virus":
+    case "check_failed":
+      return { Icon: Shield, look: "bg-danger-subtle text-danger" };
+    default: {
+      const unhandled: never = state;
+      return unhandled;
+    }
+  }
+}
+
+function sentenceOf(state: Exclude<SharedFileState, "ready">): string {
+  return state === "checking" ? FILE_CHECK_WORDS : refusedFileSentence(state);
+}
+
+const PRESS_AREA = "flex min-w-0 flex-1 items-center gap-3";
+
+export function FileCard({
+  file,
+  state,
+  addresses,
+}: {
+  readonly file: ArtefactRefBlockDto;
+  readonly state: SharedFileState;
+  readonly addresses: FileAddresses;
+}): React.JSX.Element {
+  const { Icon, look } = signOf(file, state);
+  const facts = `${fileKindOf(file).words}, ${fileSizeWords(file.sizeBytes)}`;
+  const content = (
+    <>
+      <span
+        className={cn(
+          "grid size-10 shrink-0 place-items-center rounded-lg",
+          look,
+        )}
+      >
+        <Icon className="size-5" aria-hidden="true" />
+      </span>
+      <span className="grid min-w-0 flex-1">
+        <span
+          data-testid="artefact-badge"
+          data-artefact-id={file.artefactId}
+          data-version-id={file.versionId}
+          className="flex min-w-0 text-[15px]/5 font-semibold text-ink md:text-[13px]/[18px]"
+        >
+          <span className="truncate group-hover/file:underline">
+            {file.filename}
+          </span>{" "}
+          <span className="ml-1 shrink-0 font-normal text-ink-muted">
+            (v{file.versionNumber})
+          </span>
+        </span>
+        {state === "ready" ? (
+          <span className="text-[13px]/[18px] text-ink-muted md:text-xs">
+            {facts}
+          </span>
+        ) : (
+          <span className="text-[13px]/[18px] text-ink-secondary">
+            {sentenceOf(state)}
+          </span>
+        )}
+      </span>
+    </>
+  );
+  return (
+    <div
+      data-testid="artefact-card"
+      data-artefact-id={file.artefactId}
+      data-version-id={file.versionId}
+      className="flex w-95 max-w-full items-center gap-2 rounded-lg border border-edge-strong bg-surface p-2"
+    >
+      {state === "ready" ? (
+        <a
+          href={addresses.download}
+          download={file.filename}
+          className={cn(PRESS_AREA, "group/file rounded-lg")}
+        >
+          {content}
+          <Download
+            className="size-4 shrink-0 text-ink-muted max-md:hidden"
+            aria-hidden="true"
+          />
+          <span className="sr-only">Download</span>
+        </a>
+      ) : (
+        <div className={PRESS_AREA}>{content}</div>
+      )}
+      {addresses.page !== null ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="shrink-0 max-md:size-10 max-md:p-0"
+          render={<Link href={addresses.page} />}
+        >
+          <Info className="size-4 md:hidden" aria-hidden="true" />
+          <span className="max-md:sr-only">Inspect</span>
+          <span className="sr-only"> {file.filename}</span>
+        </Button>
+      ) : null}
+    </div>
+  );
+}
