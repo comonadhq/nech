@@ -13,6 +13,7 @@ import { useDecisionGuard } from "../use-decision-guard";
 import { usePressCheck } from "../use-press-check";
 import { Check, TextField } from "../workspace-chrome";
 import {
+  agentOf,
   blockerText,
   chatOf,
   countCharacters,
@@ -59,7 +60,7 @@ function AnswerFacts({
       <dt className="text-sm text-ink-muted">Source</dt>
       <dd className="space-y-2">
         {item.sources.length === 0 ? (
-          <p>{item.agent.displayName} named no source</p>
+          <p>{agentOf(item)} named no source</p>
         ) : (
           item.sources.map((source, index) => (
             <div key={index}>
@@ -103,7 +104,7 @@ export function PendingAnswerCard({
   const resultRef = React.useRef<HTMLDivElement>(null);
   const titleId = React.useId();
   const readinessId = React.useId();
-  const agentName = item.agent.displayName;
+  const agentName = agentOf(item);
   const text = textThatGoesOut(item);
   const why = whyItWaits(item);
   const limits = limitsOf(item);

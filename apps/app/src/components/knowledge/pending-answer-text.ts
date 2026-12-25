@@ -24,22 +24,28 @@ export const MAX_ANSWER_CHARACTERS = 12_000;
 const ONE_DAY_MS = 86_400_000;
 
 export function nameOf(party: Party): string {
-  if (party.kind === "external_contact") return `${party.displayName} (guest)`;
+  const name = showHiddenCharacters(party.displayName);
+  if (party.kind === "external_contact") return `${name} (guest)`;
   return party.ownerDisplayName === null
-    ? party.displayName
-    : `${party.displayName}, ${party.ownerDisplayName}`;
+    ? name
+    : `${name}, ${showHiddenCharacters(party.ownerDisplayName)}`;
 }
 
 const listOf = (names: readonly string[]): string =>
   new Intl.ListFormat("en-GB", { type: "conjunction" }).format(names);
 
+const channelOf = (name: string): string => `#${showHiddenCharacters(name)}`;
+
+export const agentOf = ({ agent }: Pick<PendingAnswer, "agent">): string =>
+  showHiddenCharacters(agent.displayName);
+
 export function chatOf(chat: PendingAnswer["chat"]): string {
-  if (chat.channelName !== null) return `#${chat.channelName}`;
+  if (chat.channelName !== null) return channelOf(chat.channelName);
   return chat.kind === "dm" ? "a direct chat" : "a group chat";
 }
 
 const thisChat = (chat: PendingAnswer["chat"]): string => {
-  if (chat.channelName !== null) return `#${chat.channelName}`;
+  if (chat.channelName !== null) return channelOf(chat.channelName);
   return chat.kind === "dm" ? "this direct chat" : "this group chat";
 };
 
@@ -64,7 +70,7 @@ export function whyItWaits({
   const guests = guestsWho(readers);
   if (asker.side === "outside" || guests.length === 0) return null;
   const verb = guests.length === 1 ? "reads" : "read";
-  return `${listOf(guests)} ${verb} this chat, so ${agent.displayName} asks you first.`;
+  return `${listOf(guests)} ${verb} this chat, so ${agentOf({ agent })} asks you first.`;
 }
 
 export function reachInChat(
@@ -114,9 +120,11 @@ export function sourceTitle(source: Source): string {
     case "message":
       return source.senderDisplayName === null || source.postedAt === null
         ? "A message that is no longer here"
-        : `Message of ${source.senderDisplayName}, ${formatUtcDateTime(source.postedAt)} UTC`;
+        : `Message of ${showHiddenCharacters(source.senderDisplayName)}, ${formatUtcDateTime(source.postedAt)} UTC`;
     case "artefact_version":
-      return source.filename ?? "A file that is no longer here";
+      return source.filename === null
+        ? "A file that is no longer here"
+        : showHiddenCharacters(source.filename);
     default: {
       const unhandled: never = source;
       return unhandled;
@@ -197,7 +205,7 @@ export function blockerText({
     case "chat_archived":
       return "This chat is archived, so no answer can go out.";
     case "agent_left":
-      return `${agent.displayName} is not in this chat any more, so its answer cannot go out.`;
+      return `${agentOf({ agent })} is not in this chat any more, so its answer cannot go out.`;
     case "asker_left":
       return `${nameOf(asker)} is not in this chat any more and cannot read an answer.`;
     default: {

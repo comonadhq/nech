@@ -281,6 +281,31 @@ describe("answers that need a yes", () => {
     expect(refusalText(null, 403)).toBe(describeRefusal(403));
   });
 
+  test("[control:pending-answer-names] a name shows each character that nobody can see", () => {
+    const turned = "\u202E";
+    const dana = { ...DANA, displayName: `Dana${turned}` };
+    const html = showAnswers([
+      {
+        ...ITEM,
+        asker: dana,
+        readers: [dana, { ...GEMINI, ownerDisplayName: `Maya${turned}` }],
+        agent: { ...ITEM.agent, displayName: `Claude${turned}` },
+        chat: { ...ITEM.chat, channelName: `acme${turned}` },
+        sources: [
+          {
+            kind: "artefact_version",
+            artefactVersionId: id(11),
+            filename: `plan${turned}.pdf`,
+            isHiddenFromReaders: false,
+          },
+        ],
+      },
+    ]);
+    expect(html).not.toContain(turned);
+    for (const name of ["Dana", "Maya", "Claude", "acme", "plan"])
+      expect(html).toContain(`${name}[U+202E]`);
+  });
+
   test("[control:pending-answer-empty] nothing shows when no answer waits", () => {
     expect(showAnswers([])).toBe("");
     expect(
