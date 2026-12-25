@@ -319,5 +319,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 152,
     "merged": "2026-12-25",
     "title": "feat(api): a person can run more than eight AI on one connection"
+  },
+  {
+    "number": 155,
+    "merged": "2026-12-25",
+    "title": "feat(app): Nech asks if a new sign-in is the AI that you already have"
   }
 ];

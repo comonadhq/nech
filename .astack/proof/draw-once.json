@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "draw-once",
-  "base": "74276ae568650b09532b499f8a2565775d99c8b1",
+  "base": "40a79d6ba04f187431b34b5b86b270172be59a8f",
   "scope": [
     {
-      "path": ".astack/archive/normal-apps-steps.json",
+      "path": ".astack/archive/normal-apps-names.json",
       "obligation": "DRAW-ONCE-01"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "DRAW-ONCE-01"
     },
     {
-      "path": ".astack/proof/normal-apps-steps.json",
+      "path": ".astack/proof/normal-apps-names.json",
       "obligation": "DRAW-ONCE-01"
     },
     {
