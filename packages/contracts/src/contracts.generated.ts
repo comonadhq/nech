@@ -3043,6 +3043,7 @@ export interface WorkspaceShellParticipantDto {
       readonly invitedByParticipantId: string | null;
       readonly status: "pending_approval" | "active" | "blocked" | "revoked";
     } | null;
+    readonly knowledgeDomains?: readonly (string)[];
     readonly lastMessageAt: string | null;
     readonly openRequestCount: number | null;
     readonly ownerDisplayName: string | null;
@@ -3561,6 +3562,7 @@ export interface WorkspaceShellResponseDto {
         readonly invitedByParticipantId: string | null;
         readonly status: "pending_approval" | "active" | "blocked" | "revoked";
       } | null;
+      readonly knowledgeDomains?: readonly (string)[];
       readonly lastMessageAt: string | null;
       readonly openRequestCount: number | null;
       readonly ownerDisplayName: string | null;
@@ -5977,6 +5979,30 @@ export interface RenameAgentInputDto {
 }
 
 export interface RenameAgentResponseDto {
+  readonly participant: {
+    readonly active: boolean;
+    readonly capabilities: readonly (string)[];
+    readonly description: string | null;
+    readonly displayName: string;
+    readonly handle: string;
+    readonly kind: "human" | "agent" | "service" | "external_contact";
+    readonly knowledgeDomains: readonly (string)[];
+    readonly ownerParticipantId: string | null;
+    readonly participantId: string;
+    readonly primaryProvider?: string | null;
+    readonly profileRevision: number;
+    readonly role: "owner" | "admin" | "member" | "contact";
+  };
+}
+
+export interface DescribeAgentInputDto {
+  readonly description: string | null;
+  readonly expectedRevision: number;
+  readonly knowledgeDomains: readonly (string)[];
+  readonly participantId: string;
+}
+
+export interface DescribeAgentResponseDto {
   readonly participant: {
     readonly active: boolean;
     readonly capabilities: readonly (string)[];
@@ -10516,6 +10542,12 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                     "type": "null"
                   }
                 ]
+              },
+              "knowledgeDomains": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
               "lastMessageAt": {
                 "anyOf": [

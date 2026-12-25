@@ -23,6 +23,7 @@ export interface ParticipantDirectoryRecord {
   readonly ownerDisplayName: string | null;
   readonly description: string | null;
   readonly capabilities: readonly string[];
+  readonly knowledgeDomains: readonly string[];
   readonly providers: readonly string[];
   readonly lastMessageAt: Date | null;
   readonly openRequestCount: number | null;
@@ -104,6 +105,7 @@ export async function loadParticipantDirectoryInTx(
       ownerParticipantId: participants.ownerParticipantId,
       description: participants.description,
       capabilities: participants.capabilities,
+      knowledgeDomains: participants.knowledgeDomains,
     })
     .from(participants)
     .where(eq(participants.workspaceId, workspaceId));
@@ -198,6 +200,7 @@ export async function loadParticipantDirectoryInTx(
           ownerDisplayName: nameOf(row.ownerParticipantId),
           description: row.description,
           capabilities: row.capabilities,
+          knowledgeDomains: row.knowledgeDomains,
           providers: providersById.get(row.participantId) ?? [],
           lastMessageAt: lastMessageResult.value.get(row.participantId) ?? null,
           openRequestCount:

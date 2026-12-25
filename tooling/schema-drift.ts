@@ -1768,6 +1768,13 @@ async function checkLiveDatabase(
   const errors: string[] = [];
   const client = postgres(connectionString, { max: 1, prepare: false });
   try {
+    const publicTemporary = await client`
+      select from pg_database d
+      cross join lateral aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) held
+      where d.datname = current_database() and held.grantee = 0 and held.privilege_type = 'TEMPORARY'`;
+    if (publicTemporary.length > 0)
+      errors.push("live database gives TEMPORARY to PUBLIC");
+
     const rlsRows = await client<
       {
         nspname: string;

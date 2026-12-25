@@ -33,6 +33,7 @@ test("[control:b21-door-counts] the pre-billing doors retain their access and MC
       !d.procedurePath.startsWith("billing.") &&
       !d.procedurePath.startsWith("oversight.") &&
       d.procedurePath !== "participants.renameAgent" &&
+      d.procedurePath !== "participants.describeAgent" &&
       d.procedurePath !== "participants.revokeAgent",
   );
   expect(legacy).toHaveLength(141);

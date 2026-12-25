@@ -28,25 +28,27 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(43);
-    const addMetadata = files.at(-19);
-    const validateMetadata = files.at(-18);
-    const addCimd = files.at(-17);
-    const validateCimd = files.at(-16);
-    const addWorkspaceIdentity = files.at(-15);
-    const addSenderHarness = files.at(-14);
-    const validateSenderHarness = files.at(-13);
-    const addChatExperience = files.at(-12);
-    const addClientApprovals = files.at(-11);
-    const restrictConsent = files.at(-10);
-    const restrictExports = files.at(-9);
-    const endForeignAccess = files.at(-8);
-    const decideChannelPolicy = files.at(-7);
-    const replaceGuestToken = files.at(-6);
-    const limitEventSubscriptions = files.at(-5);
-    const keepAdapterAccount = files.at(-4);
-    const readOncePerStatement = files.at(-3);
-    const readWithOneCall = files.at(-2);
+    expect(files).toHaveLength(45);
+    const addMetadata = files.at(-21);
+    const validateMetadata = files.at(-20);
+    const addCimd = files.at(-19);
+    const validateCimd = files.at(-18);
+    const addWorkspaceIdentity = files.at(-17);
+    const addSenderHarness = files.at(-16);
+    const validateSenderHarness = files.at(-15);
+    const addChatExperience = files.at(-14);
+    const addClientApprovals = files.at(-13);
+    const restrictConsent = files.at(-12);
+    const restrictExports = files.at(-11);
+    const endForeignAccess = files.at(-10);
+    const decideChannelPolicy = files.at(-9);
+    const replaceGuestToken = files.at(-8);
+    const limitEventSubscriptions = files.at(-7);
+    const keepAdapterAccount = files.at(-6);
+    const readOncePerStatement = files.at(-5);
+    const readWithOneCall = files.at(-4);
+    const describeAgents = files.at(-3);
+    const limitTemporaryObjects = files.at(-2);
     const readWorkOnce = files.at(-1);
     if (
       addMetadata !== "20261226000100_mcp_connection_metadata.sql" ||
@@ -71,12 +73,14 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
       keepAdapterAccount !== "20270107000100_adapter_account.sql" ||
       readOncePerStatement !== "20270108000100_message_read_rule.sql" ||
       readWithOneCall !== "20270109000100_message_read_one_call.sql" ||
+      describeAgents !== "20270110000100_agent_topics.sql" ||
+      limitTemporaryObjects !== "20270111000100_temporary_objects.sql" ||
       readWorkOnce !== "20270112000100_work_read_rules.sql"
     )
       throw new Error(
-        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), event subscription access (39), Adapter account (40), Message read rule (41), Message read in one call (42), and Work read rules (43) migrations",
+        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), event subscription access (39), Adapter account (40), Message read rule (41), Message read in one call (42), agent topics (43), temporary objects (44), and Work read rules (45) migrations",
       );
-    for (const file of files.slice(0, -19)) await apply(file);
+    for (const file of files.slice(0, -21)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();
     const creatorUserId = crypto.randomUUID();
@@ -174,6 +178,8 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
     await apply(keepAdapterAccount);
     await apply(readOncePerStatement);
     await apply(readWithOneCall);
+    await apply(describeAgents);
+    await apply(limitTemporaryObjects);
     await apply(readWorkOnce);
     expect([
       ...(await db`select id,created_slug,created_name from public.workspaces where id=${workspaceId}`),

@@ -59,4 +59,6 @@
 | [0055](./0055-one-list-of-requests-and-handoffs.md)                                    | One list has the Requests and the Handoffs that a person can read                                             | Accepted |
 | [0056](./0056-one-call-answers-who-the-caller-is.md)                                   | One call answers which Conversations a caller is in, the scope and the kind of the caller                     | Accepted |
 | [0057](./0057-the-api-remembers-the-parameter-types-that-postgresql-gave.md)           | The API remembers the parameter types that PostgreSQL gave                                                    | Accepted |
+| [0058](./0058-only-the-roles-that-need-it-make-temporary-objects.md)                   | Only the roles that need it can make temporary objects                                                        | Accepted |
 | [0059](./0059-each-mcp-tool-says-what-it-does.md)                                      | Each MCP tool says if it reads, adds, changes or opens                                                        | Accepted |
+| [0060](./0060-a-person-saves-what-others-can-ask-their-ai.md)                          | A person saves what others can ask their AI                                                                   | Accepted |
