@@ -286,6 +286,11 @@ export const MERGED_PULL_REQUESTS: readonly {
     "title": "feat(files): a photo keeps its content and loses its place, and an honest file stays"
   },
   {
+    "number": 138,
+    "merged": "2026-12-25",
+    "title": "fix(api): an AI knows what to do when an answer is lost, and a file keeps its content"
+  },
+  {
     "number": 139,
     "merged": "2026-12-25",
     "title": "feat(app): the live app shows where the time of a page frame goes"

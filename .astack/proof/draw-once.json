@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "draw-once",
-  "base": "b79e8ea81bc09a3f6cfd2cad8b5e5544b5a82fcc",
+  "base": "ee21c5c7f501cb78e37f7ac81b98fb028af93197",
   "scope": [
     {
-      "path": ".astack/archive/file-places.json",
+      "path": ".astack/archive/lost-answer.json",
       "obligation": "DRAW-ONCE-01"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "DRAW-ONCE-01"
     },
     {
-      "path": ".astack/proof/file-places.json",
+      "path": ".astack/proof/lost-answer.json",
       "obligation": "DRAW-ONCE-01"
     },
     {
@@ -28,8 +28,24 @@
       "obligation": "DRAW-ONCE-01"
     },
     {
+      "path": "apps/app/e2e/rich-messages.spec.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/app/e2e/zz-measure.spec.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
       "path": "apps/app/src/components/workspace-shell-client.tsx",
       "obligation": "DRAW-ONCE-03"
+    },
+    {
+      "path": "apps/app/src/proxy.ts",
+      "obligation": "DRAW-ONCE-01"
+    },
+    {
+      "path": "apps/app/tests/proxy-encoded-headers.test.ts",
+      "obligation": "DRAW-ONCE-01"
     },
     {
       "path": "apps/web/src/content/changelog.ts",
