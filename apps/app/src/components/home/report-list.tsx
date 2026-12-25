@@ -119,7 +119,9 @@ function ReportRow({
               title={`${formatUtcDateTime(row.newestAt)} UTC`}
               className="shrink-0 pt-0.5 text-xs text-ink-secondary"
             >
-              {formatLastContact(row.newestAt, nowMs)}
+              {nowMs - Date.parse(row.newestAt) < 60_000
+                ? "now"
+                : formatLastContact(row.newestAt, nowMs)}
             </time>
           </span>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-secondary">
@@ -164,7 +166,7 @@ export function ReportList({
   view,
   nowMs,
   unknownResults,
-  isTyping,
+  mayUseKeys,
   activeId,
   onOpen,
 }: {
@@ -174,7 +176,7 @@ export function ReportList({
   readonly view: WorkspaceShellView;
   readonly nowMs: number;
   readonly unknownResults: ReadonlySet<string>;
-  readonly isTyping: () => boolean;
+  readonly mayUseKeys: () => boolean;
   readonly activeId: string | null;
   readonly onOpen: (row: HomeRow) => void;
 }): React.JSX.Element {
@@ -194,7 +196,7 @@ export function ReportList({
         : Math.min(rows.length - 1, Math.max(0, current + step));
     rows[target]?.focus();
   }
-  const options = { repeat: true, when: () => !isTyping() };
+  const options = { repeat: true, when: mayUseKeys };
   useShortcut("j", () => moveFocus(1), options);
   useShortcut("k", () => moveFocus(-1), options);
 
@@ -203,7 +205,16 @@ export function ReportList({
       {REPORT_GROUPS.map(({ id, title }) => {
         const rows =
           sections.find((section) => section.group === id)?.rows ?? [];
-        if (rows.length === 0 && (hasFilter || id !== "needs_you")) return null;
+        if (rows.length === 0)
+          return hasFilter || id !== "needs_you" ? null : (
+            <p
+              key={id}
+              data-testid={`report-group-${id}`}
+              className="px-5 text-sm text-ink-secondary"
+            >
+              Nothing needs you now.
+            </p>
+          );
         const headingId = `${headingPrefix}-${id}`;
         return (
           <section
@@ -221,27 +232,19 @@ export function ReportList({
                 {counts[id]}
               </span>
             </h2>
-            {rows.length === 0 ? (
-              <p className="px-3 pb-2 text-sm text-ink-secondary">
-                Nothing needs you now. Approvals, Requests, Handoffs and
-                questions that wait for you show here, and each task whose
-                newest Message mentions you, asks a question or is blocked.
-              </p>
-            ) : (
-              <ul className="divide-y divide-edge">
-                {rows.map((row) => (
-                  <ReportRow
-                    key={row.id}
-                    row={row}
-                    view={view}
-                    nowMs={nowMs}
-                    hasUnknownResult={unknownResults.has(row.id)}
-                    isSelected={row.id === activeId}
-                    onOpen={() => onOpen(row)}
-                  />
-                ))}
-              </ul>
-            )}
+            <ul className="divide-y divide-edge">
+              {rows.map((row) => (
+                <ReportRow
+                  key={row.id}
+                  row={row}
+                  view={view}
+                  nowMs={nowMs}
+                  hasUnknownResult={unknownResults.has(row.id)}
+                  isSelected={row.id === activeId}
+                  onOpen={() => onOpen(row)}
+                />
+              ))}
+            </ul>
           </section>
         );
       })}

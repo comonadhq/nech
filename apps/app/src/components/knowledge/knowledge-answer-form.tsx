@@ -23,6 +23,7 @@ import { Choice, TextField } from "../workspace-chrome";
 import { submitKnowledgeAnswer } from "./knowledge-api";
 import {
   buildKnowledgeAnswerPayload,
+  findAnswerProblem,
   isKnowledgeAnswerOutcome,
   KNOWLEDGE_OUTCOMES,
   OUTCOME_WORDS,
@@ -203,7 +204,13 @@ export function KnowledgeAnswerForm({
             (carriesContent && draft.answer.trim() === "")
           }
           onClick={(event) => {
-            if (press.isMeant(event)) void send();
+            if (!press.isMeant(event)) return;
+            const problem = findAnswerProblem(
+              draft,
+              new Date().toISOString().slice(0, 10),
+            );
+            press.setHint(problem);
+            if (problem === null) void send();
           }}
         >
           Send answer

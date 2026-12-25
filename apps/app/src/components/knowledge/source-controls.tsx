@@ -74,6 +74,7 @@ export function SourceEditor({
           <Button
             type="button"
             size="sm"
+            className="max-sm:min-h-10"
             variant="ghost"
             onClick={() => onChange(value.filter((_, i) => i !== index))}
           >
@@ -83,6 +84,7 @@ export function SourceEditor({
             <Button
               type="button"
               size="sm"
+              className="max-sm:min-h-10"
               variant="ghost"
               onClick={() =>
                 onChange([
@@ -103,10 +105,10 @@ export function SourceEditor({
         value={kind}
         onChange={setKind}
         options={[
-          "url",
-          "message",
-          "artefact_version",
-          ...(memory ? ["knowledge_request"] : []),
+          { id: "url", label: "Web address" },
+          { id: "message", label: "Message" },
+          { id: "artefact_version", label: "File version" },
+          ...(memory ? [{ id: "knowledge_request", label: "Question" }] : []),
         ]}
       />
       <TextField
@@ -118,6 +120,7 @@ export function SourceEditor({
         type="button"
         variant="secondary"
         size="sm"
+        className="max-sm:min-h-10"
         disabled={!valid || value.length >= 20}
         onClick={add}
       >

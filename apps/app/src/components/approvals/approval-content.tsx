@@ -11,7 +11,7 @@ import {
   Textarea,
 } from "@nech/ui";
 import * as React from "react";
-import type { ApprovalTalk } from "../../lib/approval-talk";
+import type { ApprovalTalk, RequesterPlace } from "../../lib/approval-talk";
 import type { ApprovalText } from "../../lib/approval-text";
 import {
   approvalViewControls,
@@ -26,7 +26,7 @@ import {
   type DecisionGuard,
 } from "../../lib/decision-guard";
 import { APPROVAL_WORDS, formatExpiry } from "../../lib/item-words";
-import { nameWhoLeft } from "../../lib/participant-name";
+import { nameWhoLeft, startSentence } from "../../lib/participant-name";
 import { formatUtcDateTime } from "../../lib/shared";
 import { DecisionNotice } from "../decision-notice";
 import { usePressCheck } from "../use-press-check";
@@ -47,6 +47,7 @@ function describeReadiness(
   if (draft.sending !== null || draft.isCancelling)
     return "Your decision is on its way.";
   if (draft.unresolved !== null) return "Send again, or check the state first.";
+  if (draft.notice?.kind === "refused") return "Not done. The reason is below.";
   if (!mayDecide(guard, card.approvalId))
     return "The buttons work in a moment.";
   if (text.isRemoved) return "You can only decline this Approval.";
@@ -70,7 +71,8 @@ export interface ApprovalContentProps {
   readonly hasReadFailed: boolean;
   readonly isClosed: boolean;
   readonly isReadOnly: boolean;
-  readonly isRequesterGone: boolean;
+  readonly requesterPlace: RequesterPlace;
+  readonly canAsk: boolean;
   readonly onOpenText: () => void;
   readonly setNote: (note: string) => void;
   readonly decide: (decision: DecisionPayload["decision"]) => void;
@@ -94,7 +96,8 @@ export function ApprovalContent({
   hasReadFailed,
   isClosed,
   isReadOnly,
-  isRequesterGone,
+  requesterPlace,
+  canAsk,
   onOpenText,
   setNote,
   decide,
@@ -114,7 +117,11 @@ export function ApprovalContent({
   const controls = {
     approve: open?.approve === true && !isReadOnly && text?.isRemoved === false,
     decline: open?.decline === true,
-    ask: open?.requestClarification === true && !isReadOnly && !isRequesterGone,
+    ask:
+      open?.requestClarification === true &&
+      !isReadOnly &&
+      canAsk &&
+      requesterPlace === "here",
     cancel: open?.cancel === true,
   };
   const press = usePressCheck(controls.decline || unresolved !== null);
@@ -143,16 +150,11 @@ export function ApprovalContent({
   }
   const words = APPROVAL_WORDS[card.status];
   const requester = nameOf(card.requesterParticipantId);
-  const isOpen =
-    !isClosed &&
-    (card.status === "pending" || card.status === "clarification_requested");
+  const isOpenState =
+    card.status === "pending" || card.status === "clarification_requested";
+  const isOpen = isOpenState && !isClosed;
   const isReady = mayDecide(guard, card.approvalId);
   const canPress = isReady && !isBusy && unresolved === null;
-  const canSendAgain =
-    !isBusy &&
-    (unresolved?.decision === "approve"
-      ? mayApprove(guard, card.approvalId, text)
-      : isReady);
   const Frame = place === "home" ? "div" : Card;
 
   function choose(
@@ -176,7 +178,7 @@ export function ApprovalContent({
       {place === "home" ? (
         isOpen ? null : (
           <p className="flex items-center gap-2 text-sm text-ink-secondary">
-            {isClosed ? null : <Badge tone={words.tone}>{words.text}</Badge>}{" "}
+            {isOpenState ? null : <Badge tone={words.tone}>{words.text}</Badge>}{" "}
             This Approval no longer waits for you.
           </p>
         )
@@ -206,15 +208,22 @@ export function ApprovalContent({
       {talk === null ? null : (
         <ApprovalTalkView talk={talk} threadHref={threadHref} />
       )}
-      {isRequesterGone && controls.decline ? (
+      {requesterPlace === "here" || !controls.approve ? null : (
         <p className="text-sm font-medium text-warning">
-          {nameWhoLeft(requester)} left. Nobody can use this Approval after you
-          approve it.
+          {requesterPlace === "removed"
+            ? `${nameWhoLeft(requester)} left. Nobody can use this Approval after you approve it.`
+            : `${startSentence(requester)} is not in this chat now. It can use this Approval if it comes back before the expiry.`}
         </p>
-      ) : null}
+      )}
       {isReadOnly && controls.decline ? (
         <p className="text-sm font-medium text-warning">
           This Workspace is read-only now. You can only decline.
+        </p>
+      ) : null}
+      {isReadOnly && controls.cancel ? (
+        <p className="text-sm font-medium text-warning">
+          This Workspace is read-only now. Nobody can answer or approve, and you
+          can cancel.
         </p>
       ) : null}
       {text.isRemoved ? (
@@ -236,7 +245,9 @@ export function ApprovalContent({
           title={
             controls.approve
               ? "You approve exactly this"
-              : "This Approval permits exactly this"
+              : isOpen
+                ? "This Approval permits exactly this"
+                : "This Approval was about this"
           }
         />
       )}
@@ -322,7 +333,7 @@ export function ApprovalContent({
           isUnknown={unresolved !== null}
           refusal={notice?.kind === "refused" ? notice.text : null}
           otherNews={notice?.text ?? null}
-          canSend={canSendAgain}
+          canSend={isReady && !isBusy}
           onSendAgain={(event) => {
             if (press.isMeant(event)) sendAgain();
           }}
@@ -358,7 +369,9 @@ export function ApprovalContent({
           ) : null}
         </DecisionNotice>
       </div>
-      {place === "home" && controls.decline ? <KeysHint /> : null}
+      {place === "home" && controls.decline ? (
+        <KeysHint first={controls.approve ? "Approve" : null} hasDecline />
+      ) : null}
     </Frame>
   );
 }

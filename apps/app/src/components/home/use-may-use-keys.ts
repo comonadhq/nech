@@ -1,16 +1,10 @@
 "use client";
 
 import * as React from "react";
+import { hasOpenPopup, isInField } from "../../lib/focus-place";
 import { isOtherLetter, isStillTyping } from "../../lib/typing-watch";
 
 const FROM_SHORTCUT = "data-from-shortcut";
-
-function isInField(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable || target.closest("input, textarea") !== null)
-  );
-}
 
 function findShortcutButton(): HTMLElement | null {
   const { activeElement } = document;
@@ -28,7 +22,7 @@ export function focusFromShortcut(button: HTMLElement): void {
   button.focus();
 }
 
-export function useTypingWatch(): () => boolean {
+export function useMayUseKeys(): () => boolean {
   const otherLetterAt = React.useRef<number | null>(null);
   React.useEffect(() => {
     const watch = (event: KeyboardEvent) => {
@@ -48,7 +42,9 @@ export function useTypingWatch(): () => boolean {
     };
   }, []);
   return React.useCallback(
-    () => isStillTyping(otherLetterAt.current, performance.now()),
+    () =>
+      !hasOpenPopup() &&
+      !isStillTyping(otherLetterAt.current, performance.now()),
     [],
   );
 }

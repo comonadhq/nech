@@ -313,6 +313,7 @@ function makeWaitingRequest(requestId: string): {
     status: "submitted",
     side: "asker",
     title: request.title,
+    about: null,
     from: {
       participantId: CONN_ID,
       displayName: "Codex",
@@ -696,7 +697,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         hasReadFailed: false,
         isClosed: false,
         isReadOnly: false,
-        isRequesterGone: false,
+        requesterPlace: "here",
+        canAsk: true,
         onOpenText: () => {},
         setNote: () => {},
         decide: () => {},
@@ -7642,6 +7644,7 @@ class FakeDomNode {
     this.tagName = nodeName;
     this.ownerDocument = ownerDocument;
   }
+  scrollIntoView(): void {}
   get value(): string {
     return this._value;
   }

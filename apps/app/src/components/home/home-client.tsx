@@ -14,6 +14,7 @@ import {
   parseAsStringLiteral,
   useQueryStates,
 } from "nuqs";
+import Link from "next/link";
 import * as React from "react";
 import {
   findNextNeed,
@@ -36,7 +37,7 @@ import { formatReportConversation } from "./report-conversation";
 import { ReportDetail } from "./report-detail";
 import { ReportList } from "./report-list";
 import { useAgentReports } from "./use-agent-reports";
-import { useTypingWatch } from "./use-typing-watch";
+import { useMayUseKeys } from "./use-may-use-keys";
 import {
   createHomeMemory,
   useUnknownResults,
@@ -123,7 +124,7 @@ export function HomeClient({
   const [addAiOpen, setAddAiOpen] = React.useState(false);
   const [memory] = React.useState(createHomeMemory);
   const unknownResults = useUnknownResults(memory);
-  const isTyping = useTypingWatch();
+  const mayUseKeys = useMayUseKeys();
   const [news, setNews] = React.useState(NO_NEWS);
   const ownNowMs = useNow();
   const nowMs = ownNowMs === null ? null : ownNowMs + data.clockOffsetMs;
@@ -153,12 +154,13 @@ export function HomeClient({
   const firstRow = rows[0] ?? null;
   const activeId = openId ?? kept?.id ?? firstRow?.id ?? null;
   const live = latest?.find((row) => row.id === activeId);
-  if (live !== undefined && live !== kept) setKept(live);
+  const isPaneShown = openId !== null || hasRoomForPane;
+  if (isPaneShown && live !== undefined && live !== kept) setKept(live);
+  if (!isPaneShown && kept !== null) setKept(null);
   const listed = rows.find((row) => row.id === activeId);
   const active = listed ?? (kept?.id === activeId ? kept : undefined);
   const hasLeftTheList =
     openId === null && kept !== null && listed === undefined && data.isComplete;
-  const isPaneShown = openId !== null || hasRoomForPane;
   const paneId = isPaneShown ? activeId : null;
 
   if (openId !== null && held === null && latest !== undefined)
@@ -347,6 +349,21 @@ export function HomeClient({
             >
               {summary}
             </p>
+            {data.isReadOnly ? (
+              <p className="text-sm font-medium text-warning">
+                This Workspace is read-only now.{" "}
+                {view.viewer.canManageWorkspace ? (
+                  <Link
+                    href={`/w/${view.workspace.slug}/billing`}
+                    className="underline"
+                  >
+                    See the plan
+                  </Link>
+                ) : (
+                  "Ask an owner to look at the plan."
+                )}
+              </p>
+            ) : null}
           </div>
           {shown.hasNewOrder ? (
             <Button
@@ -450,8 +467,8 @@ export function HomeClient({
       <div
         className={
           news.text === "" && !hasLeftTheList
-            ? "min-h-5"
-            : "sticky top-12 z-10 -mx-2 flex min-h-5 flex-wrap items-center gap-3 rounded-lg bg-canvas px-2"
+            ? "sr-only"
+            : "sticky top-12 z-10 -mx-2 flex flex-wrap items-center gap-3 rounded-lg bg-canvas px-2 py-1 md:top-0"
         }
       >
         <p
@@ -524,7 +541,7 @@ export function HomeClient({
                 view={view}
                 nowMs={nowMs ?? observedAtMs}
                 unknownResults={unknownResults}
-                isTyping={isTyping}
+                mayUseKeys={mayUseKeys}
                 activeId={activeId}
                 onOpen={open}
               />
@@ -592,7 +609,7 @@ export function HomeClient({
           ) : isPaneShown ? (
             <div
               key={active.id}
-              className="lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
+              className="lg:sticky lg:top-12 lg:max-h-[calc(100vh-4rem)] lg:overflow-y-auto"
             >
               {active.kind === "item" ? (
                 <WaitingDetail
@@ -601,7 +618,7 @@ export function HomeClient({
                     listed === undefined ? data.isComplete : active.isGone
                   }
                   isReadOnly={data.isReadOnly}
-                  isTyping={isTyping}
+                  mayUseKeys={mayUseKeys}
                   view={view}
                   nowMs={nowMs}
                   memory={memory}

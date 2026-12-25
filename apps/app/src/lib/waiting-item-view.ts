@@ -1,5 +1,6 @@
 import type { WaitingItemDto } from "@nech/contracts";
 import { listItemActions } from "./item-actions";
+import { REMOVED_TEXT } from "./approval-text";
 import { formatExpiry } from "./item-words";
 
 const KIND_WORDS = {
@@ -32,7 +33,7 @@ function joinChoices(labels: readonly string[]): string {
 }
 
 function describeNext(item: WaitingItemDto): string {
-  const { kind, status, side, isPeerGone, answer, from } = item;
+  const { kind, status, side, isPeerGone, about, answer, from } = item;
   if (status === "clarification_requested") {
     if (side === "asked")
       return answer === null
@@ -46,7 +47,9 @@ function describeNext(item: WaitingItemDto): string {
     return `${from.displayName} left. ${joinChoices(listItemActions(item).map(({ label }) => label))}`;
   switch (status) {
     case "pending":
-      return "Approve or decline";
+      return about === null || about === REMOVED_TEXT
+        ? "Approve or decline"
+        : about;
     case "requested":
       return "Accept or decline";
     case "submitted":
@@ -70,11 +73,14 @@ export function describeItem(
   item: WaitingItemDto,
   nowMs: number | null,
 ): ItemDescription {
+  const next = describeNext(item).replace(/\.$/u, "");
   const expiry =
-    item.closesAt === null ? "" : `. ${formatExpiry(item.closesAt, nowMs)}`;
+    item.closesAt === null ? null : formatExpiry(item.closesAt, nowMs);
   return {
     kindWord: KIND_WORDS[item.kind],
-    next: `${describeNext(item)}${expiry}`,
+    next: [next, ...(expiry === null ? [] : [expiry])].join(
+      next.endsWith("…") ? " " : ". ",
+    ),
   };
 }
 

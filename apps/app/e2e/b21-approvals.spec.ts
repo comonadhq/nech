@@ -5,6 +5,7 @@ import {
   choose,
   closeContext,
   field,
+  press,
   requestApproval,
   test,
 } from "./support/harness";
@@ -63,7 +64,7 @@ test.describe("[control:b21-e2e-approvals] Approvals", () => {
       const decision = page.waitForResponse(
         "**/approvals/" + approval.id + "/decide",
       );
-      await page.getByRole("button", { name: "Approve publish" }).click();
+      await press(page.getByRole("button", { name: "Approve publish" }));
       const receipt = await decision;
       expect(receipt.status()).toBe(200);
       expect(receipt.request().postDataJSON()).toMatchObject({
@@ -146,7 +147,7 @@ test.describe("[control:b21-e2e-approvals] Approvals", () => {
       await route.continue();
     });
     const stale = page.waitForResponse("**/approvals/" + expiring + "/decide");
-    await button("Approve publish").click();
+    await press(button("Approve publish"));
     await intercepted.promise;
     try {
       await expect

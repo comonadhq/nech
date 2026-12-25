@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
   closeContext,
   field,
+  PLACE_IS_STEADY_MS,
+  press,
   requestApproval,
   seedAgentToken,
   test,
@@ -33,14 +35,6 @@ const approve = (page: Page, action = DEPLOY.action) =>
 
 const readiness = (page: Page) =>
   page.getByTestId("approval-readiness").or(page.getByTestId("item-readiness"));
-const PLACE_IS_STEADY_MS = 900;
-
-async function press(button: Locator): Promise<void> {
-  await expect(button).toBeEnabled();
-  await button.scrollIntoViewIfNeeded();
-  await button.page().waitForTimeout(PLACE_IS_STEADY_MS);
-  await button.click();
-}
 const WORKS_NOW = "The buttons work now.";
 
 async function openHome(page: Page, board: Board, query = ""): Promise<void> {
@@ -142,7 +136,9 @@ test("[control:b05-e2e-each-kind] each person finds exactly the items that wait 
   ])
     await expect(row(page, title)).toHaveCount(1);
   await expect(row(page, "Order new chairs")).toHaveCount(0);
-  await expect(row(page, DEPLOY.action)).toContainText("Approve or decline");
+  await expect(row(page, DEPLOY.action)).toContainText(
+    "A write lock holds 4 minutes. Expires in",
+  );
   const context = await browser.newContext();
   try {
     const bob = await context.newPage();
@@ -399,6 +395,103 @@ test("[control:b05-e2e-typing] a person who goes on typing after the field went 
   await page.waitForTimeout(500);
   expect(await countDecisions(board, first.id)).toBe(1);
   expect(await countDecisions(board, second.id)).toBe(0);
+});
+
+test("[control:b05-e2e-open-menu] while a list or a menu is open, the letters A and D never go to a decision", async ({
+  page,
+  board,
+}) => {
+  const approval = await requestApproval(board, DEPLOY);
+  await board.alice.login(page);
+  await openHome(page, board);
+  await expect(approve(page)).toBeEnabled();
+  for (const open of [
+    page.getByRole("combobox", { name: "Stage", exact: true }),
+    page.getByRole("combobox", { name: "Channel", exact: true }),
+    page.getByRole("button", { name: "Account menu" }),
+  ]) {
+    await open.click();
+    await expect(open).toHaveAttribute("aria-expanded", "true");
+    for (const key of ["d", "a"]) {
+      await page.keyboard.press(key);
+      expect(
+        await page.evaluate(() =>
+          document.activeElement?.hasAttribute("data-decision"),
+        ),
+      ).toBe(false);
+    }
+    await page.keyboard.press("Escape");
+    await expect(open).toHaveAttribute("aria-expanded", "false");
+  }
+  expect(await countDecisions(board, approval.id)).toBe(0);
+});
+
+test("[control:b05-e2e-feed-moves] a new Message that moves the card in a chat during a scroll is a move, and the press on the old place sends nothing", async ({
+  page,
+  board,
+}) => {
+  for (let n = 0; n < 12; n += 1) await board.bob.message(`Message ${n}`);
+  const approval = await requestApproval(board, DEPLOY);
+  await board.alice.login(page);
+  const button = approve(page);
+  await press(page.getByRole("button", { name: "Technical details" }));
+  await expect(button).toBeEnabled();
+  await page.mouse.move(700, 400);
+  await page.mouse.wheel(0, 5_000);
+  await page.waitForTimeout(PLACE_IS_STEADY_MS);
+  const before = await button.boundingBox();
+  if (before === null) throw new Error("Expected the button");
+  const isMoved = async () =>
+    Math.abs(((await button.boundingBox())?.y ?? before.y) - before.y) > 10;
+  const sent = board.bob.message("One more\nwith two lines");
+  for (let turn = 0; turn < 200 && !(await isMoved()); turn += 1)
+    await page.mouse.wheel(0, 1);
+  await sent;
+  expect(await isMoved()).toBe(true);
+  const now = await button.boundingBox();
+  if (now === null) throw new Error("Expected the button");
+  await page.mouse.click(now.x + 40, now.y + now.height / 2);
+  await expect(readiness(page)).toHaveText("The page moved. Select again.");
+  expect(await countDecisions(board, approval.id)).toBe(0);
+});
+
+test("[control:b05-e2e-careful-press] a person who scrolls to the button with the wheel can press it soon after", async ({
+  page,
+  board,
+}) => {
+  for (let n = 0; n < 14; n += 1)
+    await board.bob.write("requests", {
+      conversationId: board.general,
+      assigneeParticipantId: board.alice.id,
+      title: `Request ${n}`,
+      body: "Please look",
+    });
+  const approval = await requestApproval(board, {
+    ...DEPLOY,
+    consequences: "Customers get the new version.\n".repeat(11),
+  });
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await board.alice.login(page);
+  await openHome(page, board);
+  await expect(approve(page)).toBeEnabled();
+  await expect(approve(page)).not.toBeInViewport();
+  const place = await pane(page).boundingBox();
+  if (place === null) throw new Error("Expected the pane");
+  await page.mouse.move(place.x + place.width / 2, 500);
+  for (let turn = 0; turn < 60; turn += 1) {
+    const box = await approve(page).boundingBox();
+    if (box !== null && box.y + box.height < 600) break;
+    await page.mouse.wheel(0, 60);
+    await page.waitForTimeout(30);
+  }
+  await page.waitForTimeout(300);
+  const box = await approve(page).boundingBox();
+  if (box === null) throw new Error("Expected the button");
+  await page.mouse.click(box.x + 40, box.y + box.height / 2);
+  await expect(page.getByTestId("home-decided")).toContainText(
+    "Approved deploy.production.",
+  );
+  expect(await countDecisions(board, approval.id)).toBe(1);
 });
 
 test("[control:b05-e2e-cancelled-while-typing] when the other side cancels, the text stays in its field and the next letters go nowhere", async ({
@@ -680,6 +773,9 @@ test("[control:b05-e2e-refused] a stale or refused decision keeps the row and sa
   );
   await press(approve(page));
   await expect(pane(page)).toContainText("The Workspace is read-only now");
+  await expect(
+    page.getByText("The Workspace is read-only now", { exact: false }),
+  ).toBeInViewport();
   await expect(row(page, DEPLOY.action)).toHaveCount(1);
   await page.unroute("**/decide");
   let release = () => {};
@@ -906,7 +1002,7 @@ test("[control:b05-e2e-claimed-request] a person answers, sends back and accepts
     await openHome(page, board);
     await expect(pane(page)).toContainText(text);
     await expect(pane(page)).toContainText("Data of the result");
-    await page.getByLabel("Note or question").fill(field);
+    await page.getByLabel("Note, or what must change").fill(field);
     await choose(action);
     await expect(decided).toHaveText(`${done}. ${title}`);
   }

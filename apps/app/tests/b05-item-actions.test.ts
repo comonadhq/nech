@@ -187,7 +187,7 @@ describe("the actions of a waiting item", () => {
       ),
     ).toEqual([
       "Reason, if you decline",
-      "Note or question",
+      "Note, or what must change",
       "Your answer",
       "Your answer",
       "Note or question",

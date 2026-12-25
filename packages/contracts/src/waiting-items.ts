@@ -73,7 +73,10 @@ export function resolveWaitingSide(item: WaitingFacts): WaitingSide | null {
   if (side === null || !isQuestionStatus(item.status)) return side;
   if (side === "asker" && item.isClaimed) return side;
   const isClosedForRequester =
-    item.kind === "approval" && side === "asker" && item.isArchived;
+    item.kind === "approval" &&
+    side === "asker" &&
+    item.isArchived &&
+    item.goneSide !== "asked";
   if (item.goneSide !== side && !isClosedForRequester) return side;
   return side === "asker" ? "asked" : "asker";
 }

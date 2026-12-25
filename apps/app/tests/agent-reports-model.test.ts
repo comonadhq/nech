@@ -128,6 +128,7 @@ function item(n: number, over: Partial<WaitingItemDto> = {}): WaitingItemDto {
     status: "pending",
     side: "asked",
     title: "deploy.production",
+    about: "Customers get the new version.",
     from: report(1, "quiet").ai,
     conversation: report(1, "quiet").conversation,
     originMessageId: null,

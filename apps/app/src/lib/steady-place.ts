@@ -9,7 +9,8 @@ export interface Place {
 
 export interface SeenPlace {
   readonly onScreen: Place;
-  readonly onPage: Place;
+  readonly inFrame: Place;
+  readonly roomToScroll: number;
 }
 
 export interface SteadyPlace {
@@ -28,6 +29,10 @@ function isSamePlace(a: Place, b: Place): boolean {
   );
 }
 
+function hasSameLayout(a: SeenPlace, b: SeenPlace): boolean {
+  return a.roomToScroll === b.roomToScroll && isSamePlace(a.inFrame, b.inFrame);
+}
+
 export function observePlace(
   steady: SteadyPlace,
   seen: SeenPlace | null,
@@ -38,7 +43,7 @@ export function observePlace(
     steady.seen !== null &&
     seen !== null &&
     (isSamePlace(steady.seen.onScreen, seen.onScreen) ||
-      (isPersonScrolling && isSamePlace(steady.seen.onPage, seen.onPage)));
+      (isPersonScrolling && hasSameLayout(steady.seen, seen)));
   return { seen, sinceMs: isSteady ? steady.sinceMs : nowMs };
 }
 

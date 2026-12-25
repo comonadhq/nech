@@ -1,6 +1,6 @@
 import type { ApprovalCardState } from "./approvals-model";
 
-const REMOVED_TEXT = "[redacted]";
+export const REMOVED_TEXT = "[redacted]";
 const MAX_FOLDED_CHARACTERS = 600;
 const MAX_FOLDED_LINES = 12;
 const MAX_FOLDED_PARAMETERS = 12;

@@ -212,6 +212,7 @@ const waitingItem = exact<Dto.WaitingItemDto>({
   status: oneOf(...WAITING_STATUSES),
   side: oneOf("asker", "asked"),
   title: string,
+  about: nullable(string),
   from: exact<Dto.WaitingItemDto["from"]>({
     ...reportAi,
     kind: oneOf("human", "agent", "service", "external_contact"),

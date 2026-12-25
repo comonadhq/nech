@@ -141,6 +141,7 @@ describe("who must act", () => {
       [{ ...approval, isArchived: true }, ASKED],
       [{ ...approval, goneSide: "asker" }, ASKED],
       [{ ...approval, goneSide: "asked" }, ASKER],
+      [{ ...approval, goneSide: "asked", isArchived: true }, ASKER],
       [{ ...approval, turn: "asked", goneSide: "asked" }, ASKER],
       [{ ...request, turn: "asker" }, ASKER],
       [{ ...request, turn: "asker", goneSide: "asker" }, ASKED],

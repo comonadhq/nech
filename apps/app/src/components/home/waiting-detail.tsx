@@ -27,7 +27,7 @@ import { DetailFailure, NoLongerWaits, RefreshFailure } from "./detail-states";
 import { ItemDecision, type ItemDraft } from "./item-decision";
 import { AccessLostError, readWorkspace } from "./read-workspace";
 import { formatReportConversation } from "./report-conversation";
-import { focusFromShortcut } from "./use-typing-watch";
+import { focusFromShortcut } from "./use-may-use-keys";
 
 export interface HomeMemory {
   readonly approvals: ItemMemory<DecisionDraft>;
@@ -101,6 +101,10 @@ function QuestionToAnswer({
       }),
   });
   useWorkspaceEvent(["knowledge"], () => void refetch());
+  const isAnswered = data !== undefined && data.request.status !== "open";
+  React.useEffect(() => {
+    if (isAnswered) memory.forget(item.itemId);
+  }, [isAnswered, memory, item.itemId]);
   const hasAccess = !(error instanceof AccessLostError);
   if (!hasAccess || (error !== null && data === undefined))
     return (
@@ -156,7 +160,7 @@ export function WaitingDetail({
   item,
   isGone,
   isReadOnly,
-  isTyping,
+  mayUseKeys,
   view,
   nowMs,
   memory,
@@ -170,7 +174,7 @@ export function WaitingDetail({
   readonly item: WaitingItemDto;
   readonly isGone: boolean;
   readonly isReadOnly: boolean;
-  readonly isTyping: () => boolean;
+  readonly mayUseKeys: () => boolean;
   readonly view: WorkspaceShellView;
   readonly nowMs: number | null;
   readonly memory: HomeMemory;
@@ -195,13 +199,13 @@ export function WaitingDetail({
       return;
     }
   };
-  const whenNotTyping = { when: () => !isTyping() };
+  const whenAllowed = { when: mayUseKeys };
   useShortcut(
     "a",
     () => focusButton("send-again", "approve", "open-text"),
-    whenNotTyping,
+    whenAllowed,
   );
-  useShortcut("d", () => focusButton("decline"), whenNotTyping);
+  useShortcut("d", () => focusButton("decline"), whenAllowed);
 
   return (
     <article
@@ -246,7 +250,7 @@ export function WaitingDetail({
               })}
             </span>
           </span>
-          {item.closesAt === null ? null : (
+          {item.closesAt === null || isGone ? null : (
             <time
               dateTime={item.closesAt}
               title={`${formatUtcDateTime(item.closesAt)} UTC`}
@@ -274,9 +278,7 @@ export function WaitingDetail({
           workspaceSlug={workspaceSlug}
           viewer={viewerParticipantId}
           place="home"
-          isClosed={isGone}
-          isReadOnly={isReadOnly}
-          nowMs={nowMs}
+          isGone={isGone}
           memory={memory.approvals}
           onEngage={onEngage}
           onChange={onChanged}

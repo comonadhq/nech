@@ -6,6 +6,7 @@ import {
   closeContext,
   field,
   isRecord,
+  press,
   test,
 } from "./support/harness";
 
@@ -106,7 +107,7 @@ test("[control:b16-agents-ui] [control:b16-knowledge-ui] edits profiles, asks in
       if (outcome !== "answered")
         await choose(page, "Outcome", OUTCOME_WORDS[outcome]);
       if (outcome === "answered") {
-        await choose(page, "Source type", "message");
+        await choose(page, "Source type", "Message");
         await page.getByLabel("Source ID").fill(privateMessage);
         await button("Add source").click();
         await assertZeroAxeViolations(page, "Knowledge answer");
@@ -119,7 +120,7 @@ test("[control:b16-agents-ui] [control:b16-knowledge-ui] edits profiles, asks in
           new URL(res.url()).pathname === base + "knowledge/" + id &&
           res.request().method() === "POST",
       );
-      await button("Send answer").click();
+      await press(button("Send answer"));
       const response = await receipt;
       expect(response.status()).toBe(201);
       const submitted: unknown = response.request().postDataJSON();

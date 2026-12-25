@@ -41,6 +41,7 @@ export interface WaitingItemFacts {
   readonly status: WaitingStatus;
   readonly turn: WaitingSide | null;
   readonly title: string;
+  readonly about: string | null;
   readonly conversation: AgentReportConversation;
   readonly originMessageId: MessageId | null;
   readonly asker: WaitingParty;
@@ -66,6 +67,7 @@ export interface WaitingItem {
   readonly status: WaitingStatus;
   readonly side: WaitingSide;
   readonly title: string;
+  readonly about: string | null;
   readonly from: WaitingParty;
   readonly conversation: AgentReportConversation;
   readonly originMessageId: MessageId | null;
@@ -107,6 +109,7 @@ export function selectWaitingItems(
         status: item.status,
         side,
         title: item.title,
+        about: item.about,
         from: side === "asked" ? item.asker : item.asked,
         conversation: item.conversation,
         originMessageId: item.originMessageId,

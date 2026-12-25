@@ -27,6 +27,7 @@ export function DecisionNotice({
     const { activeElement } = document;
     if (activeElement === null || activeElement === document.body)
       noticeRef.current?.focus({ preventScroll: true });
+    noticeRef.current?.scrollIntoView({ block: "nearest" });
   }, [news]);
   return (
     <div

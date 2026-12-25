@@ -31,7 +31,7 @@ import {
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { APPROVAL_WORDS, formatExpiry } from "../../lib/item-words";
 import { formatUtcDateTime } from "../../lib/shared";
-import { useKnownItems } from "../home/use-agent-reports";
+import { useKnownReports } from "../home/use-agent-reports";
 import { describeApprovalTalk } from "../../lib/approval-talk";
 import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
 import { useNow } from "../use-now";
@@ -76,14 +76,15 @@ export function ApprovalsClient({
   const queryClient = useOptionalQueryClient();
   const chrome = useWorkspaceChrome();
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
-  const nowMs = useNow();
+  const ownNowMs = useNow();
   const participants =
     chrome.status === "ready" ? chrome.sidebar.participants : [];
   const nameOf = (participantId: string) =>
     nameParticipant(participants, viewer, participantId);
-  const findKnownItem = useKnownItems(queryClient, workspaceScope);
+  const known = useKnownReports(queryClient, workspaceScope);
+  const nowMs = ownNowMs === null ? null : ownNowMs + known.clockOffsetMs;
   const describeState = (row: ApprovalCardState) =>
-    describeApprovalTalk(row, viewer, nameOf, findKnownItem(row.approvalId))
+    describeApprovalTalk(row, viewer, nameOf, known.find(row.approvalId))
       ?.state ?? null;
   const params = new URLSearchParams(query);
   const initialTabParam = params.get("tab");

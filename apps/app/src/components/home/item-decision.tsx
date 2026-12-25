@@ -334,9 +334,11 @@ export function ItemDecision({
                 : unresolved !== null
                   ? "Send again first."
                   : (press.hint ??
-                    (isReady
-                      ? "The buttons work now."
-                      : "The buttons work in a moment."))}
+                    (draft.refusal !== null
+                      ? "Not done. The reason is below."
+                      : isReady
+                        ? "The buttons work now."
+                        : "The buttons work in a moment."))}
             </p>
           </>
         )}
@@ -361,7 +363,14 @@ export function ItemDecision({
           )}
         </DecisionNotice>
       </div>
-      {actions.length > 0 ? <KeysHint /> : null}
+      <KeysHint
+        first={
+          actions[0] === undefined || actions[0].action === "decline"
+            ? null
+            : actions[0].label
+        }
+        hasDecline={actions.some(({ action }) => action === "decline")}
+      />
     </div>
   );
 }

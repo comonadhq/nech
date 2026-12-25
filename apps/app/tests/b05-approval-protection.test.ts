@@ -185,9 +185,13 @@ describe("the text of an Approval", () => {
 });
 
 describe("the place of the buttons", () => {
-  const at = (top: number, scrolled = 0): SeenPlace => ({
+  const at = (
+    top: number,
+    { topInFrame = 200, room = 2_000 } = {},
+  ): SeenPlace => ({
     onScreen: { left: 0, top, width: 300, height: 40 },
-    onPage: { left: 0, top: top + scrolled, width: 300, height: 40 },
+    inFrame: { left: 0, top: topInFrame, width: 300, height: 40 },
+    roomToScroll: room,
   });
   const see = (
     looks: readonly (readonly [number, SeenPlace | null, boolean?])[],
@@ -222,18 +226,18 @@ describe("the place of the buttons", () => {
   });
 
   test("[control:b05-whose-scroll] a scroll by the person does not start the time again, and a jump by the page does", () => {
-    const scroll = (isByPerson: boolean) =>
-      see([
-        [1000, at(500, 0)],
-        [2000, at(300, 200), isByPerson],
-      ]);
-    expect(isPlaceSteady(scroll(true), 2000)).toBe(true);
-    expect(isPlaceSteady(scroll(false), 2000)).toBe(false);
-    const movedWhileScrolling = see([
-      [1000, at(500, 0)],
-      [2000, at(300, 260), true],
-    ]);
-    expect(isPlaceSteady(movedWhileScrolling, 2000)).toBe(false);
+    const isSteadyAfter = (next: SeenPlace, isByPerson: boolean) =>
+      isPlaceSteady(
+        see([
+          [1000, at(500)],
+          [2000, next, isByPerson],
+        ]),
+        2000,
+      );
+    expect(isSteadyAfter(at(300), true)).toBe(true);
+    expect(isSteadyAfter(at(300), false)).toBe(false);
+    expect(isSteadyAfter(at(300, { topInFrame: 260 }), true)).toBe(false);
+    expect(isSteadyAfter(at(300, { room: 2_100 }), true)).toBe(false);
   });
 });
 
@@ -263,6 +267,7 @@ describe("the talk about an Approval", () => {
     status: "clarification_requested",
     side: "asked",
     title: "deploy.production",
+    about: null,
     from: {
       participantId: FIRST,
       displayName: "Codex",
@@ -348,6 +353,7 @@ describe("the row of an item that waits", () => {
         status: "needs_input",
         side: "asker",
         title: "t",
+        about: null,
         from: {
           participantId: FIRST,
           displayName: "Codex",
@@ -381,7 +387,15 @@ describe("the row of an item that waits", () => {
       status: "clarification_requested",
     } as const;
     const gone = { isPeerGone: true } as const;
+    const pending = {
+      kind: "approval",
+      status: "pending",
+      side: "asked",
+    } as const;
     expect([
+      next(pending),
+      next({ ...pending, about: "Customers get the new version." }),
+      next({ ...pending, about: "[redacted]" }),
       next({ ...approval, side: "asked", answer: "Yes" }),
       next({ ...approval, side: "asked" }),
       next({ ...approval, side: "asker" }),
@@ -398,6 +412,9 @@ describe("the row of an item that waits", () => {
         ...gone,
       }),
     ]).toEqual([
+      "Approve or decline",
+      "Customers get the new version",
+      "Approve or decline",
       "Your question has an answer. Approve or decline",
       "Nobody can answer your question. Approve or decline",
       "Answer the question about your Approval",

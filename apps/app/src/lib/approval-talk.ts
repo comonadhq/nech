@@ -17,6 +17,8 @@ export interface KnownItem {
   readonly isListComplete: boolean;
 }
 
+export type RequesterPlace = "here" | "away" | "removed";
+
 export function showMentions(
   text: string,
   nameOf: (participantId: string) => string,
@@ -84,18 +86,20 @@ export function describeDecision(
   decision: DecisionPayload["decision"],
   action: string,
   requester: string,
-  isRequesterGone: boolean,
+  place: RequesterPlace,
 ): string {
   const name = startSentence(requester);
   switch (decision) {
     case "approve":
-      return isRequesterGone
-        ? `Approved ${action}. ${nameWhoLeft(requester)} left and cannot use it.`
-        : `Approved ${action}. ${name} can do this once.`;
+      return {
+        here: `Approved ${action}. ${name} can do this once.`,
+        away: `Approved ${action}. ${name} is not in this chat now, and can do this once after a return.`,
+        removed: `Approved ${action}. ${nameWhoLeft(requester)} left and cannot use it.`,
+      }[place];
     case "decline":
-      return isRequesterGone
-        ? `Declined ${action}.`
-        : `Declined ${action}. ${name} gets a Message.`;
+      return place === "here"
+        ? `Declined ${action}. ${name} gets a Message.`
+        : `Declined ${action}.`;
     case "request_clarification":
       return `Question about ${action} sent. ${name} gets a Message.`;
     default: {

@@ -202,6 +202,8 @@ export function nameTextField(actions: readonly ItemAction[]): string {
   if (actions.every(({ worksReadOnly }) => worksReadOnly)) return "Reason";
   if (actions.some(({ textField }) => textField === null))
     return "Reason, if you decline";
+  if (actions.some(({ action }) => action === "return"))
+    return "Note, or what must change";
   return actions.some(({ needsText }) => needsText)
     ? "Note or question"
     : "Note";

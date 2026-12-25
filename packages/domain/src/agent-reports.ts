@@ -388,6 +388,7 @@ export const WaitingItemSchema = Schema.Struct({
   status: Schema.Literals(WAITING_STATUSES),
   side: Schema.Literals(WAITING_SIDES),
   title: Schema.String,
+  about: Schema.NullOr(Schema.String),
   from: Schema.Struct({
     ...participantRefFields,
     kind: Schema.Literals(WAITING_PARTY_KINDS),

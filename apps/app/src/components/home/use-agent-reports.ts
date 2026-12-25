@@ -2,6 +2,7 @@
 
 import {
   infiniteQueryOptions,
+  notifyManager,
   useInfiniteQuery,
   useQueryClient,
   type InfiniteData,
@@ -105,38 +106,49 @@ export function readablePages({
   return error instanceof AccessLostError ? undefined : data?.pages;
 }
 
-export function useKnownItems(
+export interface KnownReports {
+  readonly find: (itemId: string) => KnownItem;
+  readonly clockOffsetMs: number;
+  readonly isReadOnly: boolean;
+}
+
+export function useKnownReports(
   queryClient: QueryClient,
   workspaceScope: string,
-): (itemId: string) => KnownItem {
+): KnownReports {
   const cache = queryClient.getQueryCache();
-  const findLists = () =>
-    cache.findAll({ queryKey: ["agent-reports", workspaceScope] });
   React.useSyncExternalStore(
-    React.useCallback((listener) => cache.subscribe(listener), [cache]),
+    React.useCallback(
+      (listener) => cache.subscribe(notifyManager.batchCalls(listener)),
+      [cache],
+    ),
     () =>
-      findLists()
+      cache
+        .findAll({ queryKey: ["agent-reports", workspaceScope] })
         .map(({ state }) => state.dataUpdatedAt)
+        .filter((updatedAt) => updatedAt > 0)
         .join(),
     () => "",
   );
-  return (itemId) => ({
-    item: queryClient
-      .getQueriesData<InfiniteData<HomePage>>({
-        queryKey: ["agent-reports", workspaceScope],
-      })
-      .flatMap(([, data]) => data?.pages ?? [])
-      .flatMap(({ waiting }) => waiting ?? [])
-      .find((item) => item.itemId === itemId),
-    isListComplete:
-      queryClient
-        .getQueryData<InfiniteData<HomePage>>([
-          "agent-reports",
-          workspaceScope,
-          FOR_YOU,
-        ])
-        ?.pages.at(-1)?.nextCursor === null,
-  });
+  const forYou = queryClient.getQueryData<InfiniteData<HomePage>>([
+    "agent-reports",
+    workspaceScope,
+    FOR_YOU,
+  ])?.pages;
+  return {
+    find: (itemId) => ({
+      item: queryClient
+        .getQueriesData<InfiniteData<HomePage>>({
+          queryKey: ["agent-reports", workspaceScope],
+        })
+        .flatMap(([, data]) => data?.pages ?? [])
+        .flatMap(({ waiting }) => waiting ?? [])
+        .find((item) => item.itemId === itemId),
+      isListComplete: forYou?.at(-1)?.nextCursor === null,
+    }),
+    clockOffsetMs: findClockOffsetMs(forYou ?? []),
+    isReadOnly: forYou?.[0]?.isReadOnly === true,
+  };
 }
 
 export async function forgetDecidedItem(

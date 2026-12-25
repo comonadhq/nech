@@ -51,6 +51,7 @@ export interface WaitingItemFactsRecord {
   readonly status: WaitingStatus;
   readonly turn: WaitingSide | null;
   readonly title: string;
+  readonly about: string | null;
   readonly conversation: AgentReportConversationRecord;
   readonly originMessageId: MessageId | null;
   readonly asker: WaitingPartyRecord;
@@ -95,7 +96,7 @@ function mayWaitForViewer(
 
 const NEWEST_FIRST = sql`order by waits_since desc, id limit ${MAX_WAITING_ITEMS_PER_KIND + 1}`;
 
-const NO_TALK = sql`null::jsonb as question_blocks, null::jsonb as answer_blocks, 0 as answer_count`;
+const NO_TALK = sql`null::text as about, null::jsonb as question_blocks, null::jsonb as answer_blocks, 0 as answer_count`;
 
 function selectApprovals({
   workspaceId,
@@ -109,7 +110,7 @@ function selectApprovals({
   const inWorkspace = sql`workspace_id = ${workspaceId}::uuid`;
   return sql`with mine as materialized (
       select a.id, a.conversation_id, a.status, ${columns.asker} as asker_id, ${columns.asked} as asked_id,
-        a.action as title, coalesce(a.decided_at, a.created_at) as changed_at, a.expires_at
+        a.action as title, left(a.consequences, ${MAX_TITLE_CHARACTERS + 1}) as about, coalesce(a.decided_at, a.created_at) as changed_at, a.expires_at
       from public.approvals a
       where a.${inWorkspace} and ${mayWaitForViewer("approval", columns, participantId)}
     ), talk as materialized (
@@ -147,7 +148,7 @@ function selectApprovals({
     select mine.id, mine.conversation_id, mine.status,
       case when mine.status <> 'clarification_requested' then null
         when answer.posted_at is null then 'asker' else 'asked' end as turn, false as is_claimed,
-      mine.asker_id, mine.asked_id, mine.title,
+      mine.asker_id, mine.asked_id, mine.title, mine.about,
       coalesce(answer.posted_at, mine.changed_at) as waits_since, mine.expires_at as closes_at,
       talk.origin_message_id, talk.question_blocks, answer.blocks as answer_blocks, coalesce(answer.answer_count, 0) as answer_count
     from mine left join talk on talk.id = mine.id left join answer on answer.id = mine.id
@@ -221,6 +222,7 @@ interface StoredItem extends Pick<
   | "status"
   | "turn"
   | "title"
+  | "about"
   | "originMessageId"
   | "waitsSince"
   | "closesAt"
@@ -259,9 +261,9 @@ function readAnswer(
   };
 }
 
-function shortenTitle(title: string): string {
-  const characters = Array.from(title);
-  if (characters.length <= MAX_TITLE_CHARACTERS) return title;
+function shorten(text: string): string {
+  const characters = Array.from(text);
+  if (characters.length <= MAX_TITLE_CHARACTERS) return text;
   const start = characters.slice(0, MAX_TITLE_CHARACTERS).join("");
   return `${start.replace(/\s+\S*$/u, "")}…`;
 }
@@ -274,6 +276,7 @@ function parseStoredItem(row: unknown): StoredItem | undefined {
     typeof row.asker_id !== "string" ||
     typeof row.asked_id !== "string" ||
     typeof row.title !== "string" ||
+    !(row.about === null || typeof row.about === "string") ||
     typeof row.is_claimed !== "boolean" ||
     typeof row.answer_count !== "number" ||
     typeof row.waits_since_ms !== "number" ||
@@ -305,8 +308,8 @@ function parseStoredItem(row: unknown): StoredItem | undefined {
     itemId: row.id,
     status,
     turn: row.turn,
-    title:
-      row.kind === "knowledge_request" ? shortenTitle(row.title) : row.title,
+    title: row.kind === "knowledge_request" ? shorten(row.title) : row.title,
+    about: row.about === null ? null : shorten(row.about),
     originMessageId: origin?.value ?? null,
     waitsSince: new Date(row.waits_since_ms),
     closesAt: row.closes_at_ms === null ? null : new Date(row.closes_at_ms),
@@ -414,7 +417,7 @@ export async function listWaitingItemFactsInTx(
     const rows = await tx.execute(sql`
       select ${kind} as kind, id::text, conversation_id::text, status, turn, is_claimed, asker_id::text, asked_id::text, title,
         floor(extract(epoch from waits_since) * 1000)::float8 as waits_since_ms,
-        floor(extract(epoch from closes_at) * 1000)::float8 as closes_at_ms,
+        floor(extract(epoch from closes_at) * 1000)::float8 as closes_at_ms, about,
         origin_message_id::text, question_blocks, answer_blocks, answer_count
       from (${select(principal)}) item`);
     hasMoreItems ||= rows.length > MAX_WAITING_ITEMS_PER_KIND;

@@ -1804,6 +1804,7 @@ export interface AgentReportDto {
 }
 
 export interface WaitingItemDto {
+  readonly about: string | null;
   readonly answer: string | null;
   readonly closesAt: string | null;
   readonly conversation: {
@@ -1900,6 +1901,7 @@ export interface ListAgentReportsResponseDto {
     readonly title: string;
   })[];
   readonly waiting?: readonly ({
+    readonly about: string | null;
     readonly answer: string | null;
     readonly closesAt: string | null;
     readonly conversation: {

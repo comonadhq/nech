@@ -92,6 +92,35 @@ export function buildKnowledgeAnswerPayload(
   };
 }
 
+const MAX_ANSWER = 12_000;
+const MAX_NOTE = 2_000;
+const MAX_UNCERTAINTIES = 10;
+const MAX_UNCERTAINTY = 500;
+
+export function findAnswerProblem(
+  input: KnowledgeAnswerFormInput,
+  today: string,
+): string | null {
+  if (!outcomeCarriesContent(input.outcome)) return null;
+  const lines = input.uncertaintiesText
+    .split("\n")
+    .filter((line) => line.trim() !== "");
+  for (const [name, text, limit] of [
+    ["Your answer", input.answer, MAX_ANSWER],
+    ["Your note", input.note, MAX_NOTE],
+    ...lines.map((line) => ["One uncertainty", line, MAX_UNCERTAINTY] as const),
+  ] as const) {
+    const length = Array.from(text).length;
+    if (length > limit)
+      return `${name} has ${length.toLocaleString("en-GB")} characters. The limit is ${limit.toLocaleString("en-GB")}.`;
+  }
+  if (lines.length > MAX_UNCERTAINTIES)
+    return `Write at most ${MAX_UNCERTAINTIES} uncertainties.`;
+  return input.asOfDate > today
+    ? "Select a date that is not later than today."
+    : null;
+}
+
 export function shouldSyncStandaloneKnowledgeUrl(
   conversationId: string | undefined,
 ): boolean {

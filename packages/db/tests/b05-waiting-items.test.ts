@@ -844,6 +844,7 @@ describe("waiting item facts", () => {
         status: "clarification_requested",
         turn: "asker",
         title: "deploy.production",
+        about: "Consequences",
         originMessageId: origin,
         goneSide: null,
         isClaimed: false,
@@ -857,6 +858,13 @@ describe("waiting item facts", () => {
         asked: { participantId: alice, displayName: "alice", kind: "human" },
         conversation: { channelSlug: "general", archived: false },
       },
+    ]);
+  });
+
+  test("a long question has a short title that ends at a word", async () => {
+    await question({ title: `short ${"supplier ".repeat(30)}` });
+    expect(await titles(alice, "short ")).toEqual([
+      `short ${"supplier ".repeat(12).trim()}…`,
     ]);
   });
 });
