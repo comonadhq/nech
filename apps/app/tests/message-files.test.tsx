@@ -128,7 +128,7 @@ describe("[control:files-message-card] each other file inside its message", () =
       },
     ]);
     expect(visibleText(html)).toBe(
-      "stand-lisbon.pdf (v1) PDF, 2.1 MB Download Inspect stand-lisbon.pdf",
+      "stand-lisbon.pdf PDF, 2.1 MB Download Inspect stand-lisbon.pdf",
     );
     expect(html).toContain(
       `href="/api/workspaces/northwind/artefacts/${FILE.artefactId}/download?version=1"`,
@@ -137,6 +137,13 @@ describe("[control:files-message-card] each other file inside its message", () =
       `href="/w/northwind/artefacts?artefactId=${FILE.artefactId}"`,
     );
     expect(html).toContain('data-testid="artefact-badge"');
+  });
+
+  test("a file says its version only when it has more than one", () => {
+    expect(visibleText(show([FILE]))).not.toContain("version");
+    expect(visibleText(show([{ ...FILE, versionNumber: 3 }]))).toContain(
+      "Picture, 2.1 MB, version 3",
+    );
   });
 
   test("a refused file says why, and nobody can download it", () => {
@@ -159,7 +166,7 @@ describe("[control:files-message-card] each other file inside its message", () =
     ] as const) {
       const html = show([{ ...PICTURE, state }]);
       expect(visibleText(html)).toBe(
-        `window.jpg (v1) ${sentences[state]} Inspect window.jpg`,
+        `window.jpg ${sentences[state]} Inspect window.jpg`,
       );
       expect(html).not.toContain("/api/");
     }
@@ -168,22 +175,20 @@ describe("[control:files-message-card] each other file inside its message", () =
   test("a file that the reader may not open says so and offers nothing", () => {
     const { state: _, ...stored } = PICTURE;
     const html = show([stored]);
-    expect(visibleText(html)).toBe("window.jpg (v1) You cannot open this file");
+    expect(visibleText(html)).toBe("window.jpg You cannot open this file");
     expect(html).not.toContain("href");
     expect(html).not.toContain("<img");
   });
 
   test("a name cannot hide its ending with marks that turn the direction", () => {
     const html = show([{ ...FILE, filename: "invoice\u202egpj.exe" }]);
-    expect(visibleText(html)).toContain("invoicegpj.exe (v1)");
+    expect(visibleText(html)).toContain("invoicegpj.exe");
     expect(visibleText(html)).not.toContain("\u202e");
   });
 
   test("a document in the virus check cannot open yet", () => {
     const html = show([{ ...FILE, state: "checking" }], GUEST);
-    expect(visibleText(html)).toBe(
-      "window.jpg (v1) Opens after the virus check",
-    );
+    expect(visibleText(html)).toBe("window.jpg Opens after the virus check");
     expect(html).not.toContain("href");
   });
 

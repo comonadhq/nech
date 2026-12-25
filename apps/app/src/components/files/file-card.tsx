@@ -84,12 +84,14 @@ export function FileCard({
 }): React.JSX.Element {
   const { Icon, look } = signOf(file, state);
   const name = fileNameWords(file.filename);
-  const facts = `${fileKindOf(file).words}, ${fileSizeWords(file.sizeBytes)}`;
+  const version =
+    file.versionNumber > 1 ? `, version ${file.versionNumber}` : "";
+  const facts = `${fileKindOf(file).words}, ${fileSizeWords(file.sizeBytes)}${version}`;
   const content = (
     <>
       <span
         className={cn(
-          "grid size-10 shrink-0 place-items-center rounded-lg",
+          "grid size-9 shrink-0 place-items-center rounded-md",
           look,
         )}
       >
@@ -100,12 +102,9 @@ export function FileCard({
           data-testid="artefact-badge"
           data-artefact-id={file.artefactId}
           data-version-id={file.versionId}
-          className="flex min-w-0 text-[15px]/5 font-semibold text-ink md:text-[13px]/[18px]"
+          className="truncate text-[15px]/5 font-semibold text-ink group-hover/file:underline md:text-[13px]/[18px]"
         >
-          <span className="truncate group-hover/file:underline">{name}</span>{" "}
-          <span className="ml-1 shrink-0 font-normal text-ink-muted">
-            (v{file.versionNumber})
-          </span>
+          {name}
         </span>
         {state === "ready" ? (
           <span className="text-[13px]/[18px] text-ink-muted md:text-xs">
@@ -124,7 +123,7 @@ export function FileCard({
       data-testid="artefact-card"
       data-artefact-id={file.artefactId}
       data-version-id={file.versionId}
-      className="flex w-95 max-w-full items-center gap-2 rounded-lg border border-edge-strong bg-surface p-2"
+      className="flex min-h-16 w-100 max-w-full items-center gap-2 rounded-lg border border-edge-strong bg-surface px-2 py-1.5 md:min-h-13"
     >
       {state === "ready" ? (
         <a
