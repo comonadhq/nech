@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/temporary-objects.md"],
+  "tests": ["packages/db/tests/temporary-objects.test.ts"],
+  "links": [
+    {
+      "criterion": "TEMP-ROLES-01",
+      "controls": ["temporary-objects-roles", "temporary-objects-tenant"]
+    },
+    {
+      "criterion": "TEMP-OWNER-01",
+      "controls": ["temporary-objects-owner"]
+    },
+    {
+      "criterion": "TEMP-CHECK-01",
+      "controls": ["temporary-objects-live-check"]
+    }
+  ],
+  "exemptions": []
+}
