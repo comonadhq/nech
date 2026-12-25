@@ -277,7 +277,8 @@ describe("answers that need a yes", () => {
     expect(refusalText("POLICY_BUDGET_EXCEEDED", 409)).toContain(
       "reached its limit of automatic messages",
     );
-    expect(refusalText(null, 402)).toBe(describeRefusal(402));
+    expect(refusalText("QUOTA_EXCEEDED", 402)).toContain("read-only now");
+    expect(refusalText(null, 403)).toBe(describeRefusal(403));
   });
 
   test("[control:pending-answer-empty] nothing shows when no answer waits", () => {

@@ -90,7 +90,8 @@ The page shows the number of each character that nobody can see, so an AI cannot
 The buttons have the protection of `ADR 0054` against a press that nobody meant.
 The person can change the text. Then only the words of the person go out, with no note and no source.
 `Do not send` gives the asker the outcome `restricted`.
-It works in each state. In an archived chat, after the AI or the asker left, or at the limit of automatic Messages, no Message goes out. The question then stays open.
+It works while the Workspace can write. In an archived chat, after the AI or the asker left, or at the limit of automatic Messages, no Message goes out. The question then stays open.
+In a read-only Workspace, neither decision works. The text stays private, and the page says why.
 The page says why an answer cannot go out.
 The AI cannot send the refused text again for this question, also not with a permission, a new time or a new source. One changed character makes a new text.
 The answer names the person who decided, and says if the person sent, changed or refused it.

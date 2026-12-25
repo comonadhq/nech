@@ -216,6 +216,8 @@ export function refusalText(
       return "Something changed since you opened this. Read it again before you send.";
     case "INVALID_TRANSITION":
       return "This answer did not wait any more, so your press sent nothing.";
+    case "QUOTA_EXCEEDED":
+      return "This Workspace is read-only now, so Nech can neither send nor refuse this answer. The text stays private.";
     case "POLICY_BUDGET_EXCEEDED":
       return "This talk between AIs reached its limit of automatic messages, so the answer cannot go out. You can write to the asker yourself, or not send it.";
     default:

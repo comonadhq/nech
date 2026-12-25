@@ -1146,3 +1146,21 @@ test("[control:pending-answer-replay] a repeated call tells the AI what its pers
       ).toEqual([true, expected]);
     }
   }));
+
+test("[control:pending-answer-read-only] in a read-only Workspace each decision fails with the reason, and the text stays private", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const room = await chat(alice, bob, claude);
+    const question = await ask(f, bob, claude, room);
+    await answer(f, claude, question.id);
+    const item = await onlyWaiting(f, alice);
+    await f.admin`update public.workspaces set deletion_scheduled_at = now(), deletion_due_at = now() + interval '7 days', deletion_requested_by_participant_id = ${alice.id} where id = ${f.ws}`;
+    for (const decision of ["send", "refuse"] as const)
+      expect(tagOf(await decide(f, alice, item, { decision }))).toBe(
+        "QuotaExceeded",
+      );
+    expect((await onlyWaiting(f, alice)).answer).toBe(SECRET);
+    expect(await answerSeenBy(f, bob, question.id)).toEqual(OPEN);
+  }));
