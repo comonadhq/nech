@@ -60,13 +60,13 @@ Done when. One Claude Code session and one Codex session wait on one computer. A
 | D13 | rule | `whoami` and `catch_up` say first who the reader is | No name, where an AI asks itself | two-way | delegated | plan |
 | D14 | rule | `catch_up` has seven groups in one order: `questions`, `askYourPersonFirst`, `answers`, `mentions`, `work`, `openQuestions` and `threads` | One list, where an AI answers a stranger by mistake | two-way | delegated | plan |
 | D15 | rule | Each line says the side of its sender: `mine`, `member` or `outside`. Only a question of the side `mine` is in `questions` | The side as a hint in the text | two-way | delegated | plan |
-| D16 | rule | A write whose answer is lost says that the state is unknown. An AI also reads the next step, with or without an idempotency key | One text for a read and a write, where an AI sends a Message two times | two-way | delegated | plan |
+| D16 | rule | Only a commit with a lost answer says that the state is unknown, and the transaction decides that. An AI also reads the next step of its tool | One text for a read and a write, where an AI sends a Message two times | two-way | delegated | plan |
 
 ## Domain and effects
 
 ```domain
 context Communication
-agg  LostAnswer @ apps/api/src/lost-answer.ts: LostAnswerReader
+agg  LostAnswer @ apps/api/src/lost-answer.ts: NextStep
 inv  LA1 LostAnswer: no answer says that a call did not start when the database saved it
 inv  LA2 LostAnswer: the same key saves a change one time
 law  L1 LA1 a commit with a lost answer gives the text for an unknown state   check: prop lost-commit-person
@@ -95,7 +95,7 @@ Baseline. 0 of 2 answers say if the change is there.
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Say what a lost answer means | W1 | d | apps/api/src/lost-answer.ts, apps/api/src/errors.ts, apps/api/src/router.ts, apps/api/src/connect.ts, apps/api/src/main.ts, apps/api/tests/lost-answer.test.ts | D16 | `[control:lost-commit-key]` passes | `bun run test:rls` | report |
+| 1 | Say what a lost answer means | W1 | d | apps/api/src/lost-answer.ts, apps/api/src/errors.ts, apps/api/src/router.ts, apps/api/src/connect.ts, apps/api/src/main.ts, apps/api/tests/lost-answer.test.ts, packages/db/src/rls.ts, packages/application/src/artefacts.ts | D16 | `[control:lost-commit-key]` passes | `bun run test:rls` | report |
 | 2 | Mark the invite and write the titles | W2 | d | apps/api/src/router.ts | D1 | `[control:b21-openapi-secret]` passes | `bun run test:rls` | report |
 | 3 | Record the proof | W3 | integrator | docs/, formal/, .astack/, apps/web/src/content/changelog.ts | D16 | All gates pass | `bun run check:all` | report |
 

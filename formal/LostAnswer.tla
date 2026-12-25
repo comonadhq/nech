@@ -42,13 +42,13 @@ FailBeforeSave ==
   /\ step = "send"
   /\ sends < 2
   /\ sends' = sends + 1
-  /\ text' = "unknown"
+  /\ text' = "failed"
   /\ step' = "answered"
   /\ UNCHANGED <<hasKey, saved>>
 
 FollowTheText ==
   /\ step = "answered"
-  /\ step' = CASE text = "done" -> "end"
+  /\ step' = CASE text \in {"done", "failed"} -> "end"
                [] text = "did not start" -> "send"
                [] text = "unknown" /\ hasKey -> "send"
                [] OTHER -> "look"
@@ -77,7 +77,7 @@ Spec == Init /\ [][Next]_vars
 TypeOK ==
   /\ hasKey \in BOOLEAN
   /\ saved \in 0..2
-  /\ text \in {"none", "did not start", "done", "unknown"}
+  /\ text \in {"none", "did not start", "done", "failed", "unknown"}
   /\ step \in {"send", "answered", "look", "end"}
   /\ sends \in 0..2
 
@@ -85,5 +85,5 @@ TheChangeIsThereOneTimeAtMost == saved <= 1
 
 DoneMeansSaved == text = "done" => saved > 0
 
-AFirstRefusalSavedNothing == text = "did not start" /\ sends = 1 => saved = 0
+AFirstRefusalSavedNothing == text \in {"did not start", "failed"} /\ sends = 1 => saved = 0
 ====

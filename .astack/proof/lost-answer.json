@@ -36,6 +36,10 @@
       "obligation": "LOST-RELEASE-01"
     },
     {
+      "path": "apps/api/src/mcp.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
       "path": "apps/api/src/router.ts",
       "obligation": "LOST-TITLES-01"
     },
@@ -84,6 +88,34 @@
       "obligation": "LOST-RETRY-01"
     },
     {
+      "path": "packages/application/src/artefacts.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/application/tests/artefacts.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/contracts/src/commit-outcome.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/db/src/agent-connect.ts",
+      "obligation": "LOST-RETRY-01"
+    },
+    {
+      "path": "packages/db/src/rls.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/db/src/workspaces.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
       "path": "tests/gates.test.ts",
       "obligation": "LOST-WRITE-01"
     }
@@ -94,7 +126,7 @@
     "plan": "docs/plans/ai-listens.md",
     "aggregate": {
       "path": "apps/api/src/lost-answer.ts",
-      "symbol": "LostAnswerReader"
+      "symbol": "NextStep"
     },
     "terms": ["Message", "Invitation", "Workspace Invite", "Drain"],
     "invariants": [
@@ -152,8 +184,8 @@
     "relation": [
       {
         "concrete": {
-          "path": "apps/api/src/lost-answer.ts",
-          "symbol": "describeLostAnswer"
+          "path": "packages/db/src/rls.ts",
+          "symbol": "describeWriteFailure"
         },
         "modelAction": "SaveAndLoseAnswer"
       },
@@ -167,7 +199,7 @@
       {
         "concrete": {
           "path": "apps/api/src/router.ts",
-          "symbol": "takesIdempotencyKey"
+          "symbol": "nextStepAfterLostAnswer"
         },
         "modelAction": "FollowTheText"
       }
@@ -228,7 +260,7 @@
     {
       "file": "formal/LostAnswer.tla",
       "action": "FailBeforeSave",
-      "original": "text' = \"unknown\"",
+      "original": "text' = \"failed\"",
       "replacement": "text' = \"done\"",
       "defect": "N04: A failure that looks like success",
       "expect": {
@@ -240,7 +272,7 @@
   "limits": [
     "The model has an AI that follows the text. A different AI can ignore it.",
     "When the API stops in the middle of a call, the client gets no answer, and no text helps.",
-    "A failure before the save also says unknown, because the driver does not tell the two cases apart.",
+    "A new Workspace and an accepted invite say unknown for each lost connection, also before the commit.",
     "The tests cut the connection to PostgreSQL on one machine, and not the pooler of production."
   ]
 }
