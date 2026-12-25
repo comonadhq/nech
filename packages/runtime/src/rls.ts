@@ -220,6 +220,7 @@ import {
   listConnectionApprovalsInTx,
   listConnectionCredentialsInTx,
   listHomeFactsInTx,
+  listReportHistoriesInTx,
   listConversationMessagesInTx,
   listCorrelatedMessagesInTx,
   listConnectionSigningSecretsInTx,
@@ -379,6 +380,7 @@ import {
   type IssueWorkspaceInviteCommand,
   type LeftConversationSnapshot,
   type ListMessageRevisionsQuery,
+  type AgentReport,
   type AgentReportQuery,
   type ListMessagesQuery,
   type ListThreadMessagesQuery,
@@ -727,6 +729,20 @@ function createMessageReadScope(
     listHomeFacts: (query: AgentReportQuery) =>
       runDbCall(
         () => listHomeFactsInTx(rlsTx, principal, query),
+        mapMessageQueryFailure,
+      ),
+
+    listReportHistories: (reports: readonly AgentReport[]) =>
+      runDbCall(
+        () =>
+          listReportHistoriesInTx(
+            rlsTx,
+            principal,
+            reports.map(({ rootMessageId, conversation }) => ({
+              rootMessageId,
+              conversationId: conversation.conversationId,
+            })),
+          ),
         mapMessageQueryFailure,
       ),
 

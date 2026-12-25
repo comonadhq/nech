@@ -9,6 +9,7 @@ import {
 } from "@nech/auth";
 import {
   REPORT_GAP_MS,
+  REPORT_TAGS,
   WAITING_STATUSES,
   WORKFLOW_STATUS_TAGS,
   type AgentReportPullRequest,
@@ -115,6 +116,7 @@ export interface AgentReport {
   readonly nextActionIsLabelled: boolean;
   readonly startedAt: Date;
   readonly newestAt: Date;
+  readonly history?: ReportHistory;
 }
 
 export interface AgentReportCursor {
@@ -128,6 +130,7 @@ export interface AgentReportQuery {
   readonly _tag: "AgentReportQuery";
   readonly audience: AgentReportAudience;
   readonly includeWaiting: boolean;
+  readonly includeSteps: boolean;
   readonly aiParticipantId?: ParticipantId | undefined;
   readonly conversationId?: ConversationId | undefined;
   readonly stage?: WorkflowStatusTag | undefined;
@@ -258,6 +261,36 @@ export function foldReportSteps(
     };
   }
   return steps;
+}
+
+export interface ReportHistory {
+  readonly steps: readonly ReportStep[];
+  readonly lastReportAt: Date;
+  readonly isCut: boolean;
+}
+
+export interface ReportHistoryFacts {
+  readonly reports: readonly TaggedReport[];
+  readonly lastReportAt: Date;
+  readonly isCut: boolean;
+}
+
+export function addReportHistories(
+  page: AgentReportPage,
+  histories: ReadonlyMap<MessageId, ReportHistoryFacts>,
+): AgentReportPage {
+  return {
+    ...page,
+    reports: page.reports.map((report) => {
+      const facts = histories.get(report.rootMessageId);
+      if (facts === undefined) return report;
+      const { reports, lastReportAt, isCut } = facts;
+      return {
+        ...report,
+        history: { steps: foldReportSteps(reports), lastReportAt, isCut },
+      };
+    }),
+  };
 }
 
 type RowPosition = Pick<AgentReportCursor, "group" | "newestAt" | "rowId">;
@@ -411,6 +444,21 @@ const ReportConversationSchema = Schema.Struct({
   archived: Schema.Boolean,
 });
 
+const ReportHistorySchema = Schema.Struct({
+  steps: Schema.Array(
+    Schema.Struct({
+      tag: Schema.Literals(REPORT_TAGS),
+      name: Schema.NullOr(Schema.String),
+      rounds: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+      firstAt: IsoUtcTimestampSchema,
+      lastAt: IsoUtcTimestampSchema,
+      hasGap: Schema.Boolean,
+    }),
+  ),
+  lastReportAt: IsoUtcTimestampSchema,
+  isCut: Schema.Boolean,
+});
+
 export const AgentReportSchema = Schema.Struct({
   rootMessageId: UuidStringSchema,
   ai: ParticipantRefSchema,
@@ -426,6 +474,7 @@ export const AgentReportSchema = Schema.Struct({
   nextActionIsLabelled: Schema.Boolean,
   startedAt: IsoUtcTimestampSchema,
   newestAt: IsoUtcTimestampSchema,
+  history: Schema.optionalKey(ReportHistorySchema),
 });
 
 export const WaitingItemSchema = Schema.Struct({
@@ -452,6 +501,7 @@ export const WaitingItemSchema = Schema.Struct({
 export const ListAgentReportsInputSchema = Schema.Struct({
   audience: Schema.optionalKey(Schema.Literals(AGENT_REPORT_AUDIENCES)),
   includeWaiting: Schema.optionalKey(Schema.Boolean),
+  includeSteps: Schema.optionalKey(Schema.Boolean),
   aiParticipantId: Schema.optionalKey(UuidStringSchema),
   conversationId: Schema.optionalKey(UuidStringSchema),
   stage: Schema.optionalKey(Schema.Literals(WORKFLOW_STATUS_TAGS)),
@@ -574,6 +624,7 @@ export function parseAgentReportQuery(
       _tag: "AgentReportQuery",
       audience: input.audience ?? "mine",
       includeWaiting: input.includeWaiting === true,
+      includeSteps: input.includeSteps === true,
       aiParticipantId,
       conversationId,
       stage: input.stage,
@@ -592,10 +643,23 @@ export function toListAgentReportsWireRecord({
   return {
     ...page,
     observedAt: page.observedAt.toISOString(),
-    reports: page.reports.map((report) => ({
+    reports: page.reports.map(({ history, ...report }) => ({
       ...report,
       startedAt: report.startedAt.toISOString(),
       newestAt: report.newestAt.toISOString(),
+      ...(history === undefined
+        ? {}
+        : {
+            history: {
+              ...history,
+              steps: history.steps.map((step) => ({
+                ...step,
+                firstAt: step.firstAt.toISOString(),
+                lastAt: step.lastAt.toISOString(),
+              })),
+              lastReportAt: history.lastReportAt.toISOString(),
+            },
+          }),
     })),
     ...(includesWaiting
       ? {

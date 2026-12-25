@@ -86,6 +86,7 @@ const query = (over: Partial<AgentReportQuery> = {}): AgentReportQuery => ({
   _tag: "AgentReportQuery",
   audience: "all",
   includeWaiting: true,
+  includeSteps: false,
   limit: 50,
   ...over,
 });

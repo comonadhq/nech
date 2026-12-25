@@ -2,6 +2,7 @@ import {
   removeHiddenCharacters,
   RESERVED_MENTION_HANDLES,
   WAITING_STATUSES,
+  REPORT_TAGS,
   WORKFLOW_STATUS_TAGS,
 } from "@nech/contracts";
 import type * as Dto from "@nech/contracts";
@@ -151,7 +152,7 @@ function queryParser<T extends ListInput>(check: Guard<T>) {
       if (["limit", "beforeVersion"].includes(key)) {
         if (!/^[1-9]\d*$/.test(raw)) return undefined;
         fields[key] = Number(raw);
-      } else if (key === "includeWaiting") {
+      } else if (key === "includeWaiting" || key === "includeSteps") {
         if (raw !== "true") return undefined;
         fields[key] = true;
       } else if (
@@ -231,12 +232,28 @@ export const parseListAgentReportsInput = queryParser(
   exact<Dto.ListAgentReportsInputDto>({
     audience: optional(oneOf("mine", "all")),
     includeWaiting: optional(oneOf(true)),
+    includeSteps: optional(oneOf(true)),
     aiParticipantId: optional(id),
     conversationId: optional(id),
     stage: optional(oneOf(...WORKFLOW_STATUS_TAGS)),
     ...paging,
   }),
 );
+type ReportHistoryDto = NonNullable<Dto.AgentReportDto["history"]>;
+const reportHistory = exact<ReportHistoryDto>({
+  steps: array(
+    exact<ReportHistoryDto["steps"][number]>({
+      tag: oneOf(...REPORT_TAGS),
+      name: nullable(string),
+      rounds: nonNegative,
+      firstAt: timestamp,
+      lastAt: timestamp,
+      hasGap: bool,
+    }),
+  ),
+  lastReportAt: timestamp,
+  isCut: bool,
+});
 export const parseListAgentReportsResponse = parser(
   exact<Dto.ListAgentReportsResponseDto>({
     observedAt: timestamp,
@@ -260,6 +277,7 @@ export const parseListAgentReportsResponse = parser(
         nextActionIsLabelled: bool,
         startedAt: timestamp,
         newestAt: timestamp,
+        history: optional(reportHistory),
       }),
     ),
     waiting: optional(array(waitingItem)),
