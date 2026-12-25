@@ -283,6 +283,15 @@ test("[control:b18-setup-journey] a person copies one prompt, presses Allow, see
     ).toHaveValue("shop tests, deploys");
     await assertAccessible(page, "ready");
     await sentence.fill(SAVED);
+    await page.keyboard.press("Escape");
+    const question = page.getByRole("alertdialog", {
+      name: "Close without saving?",
+    });
+    await expect(question).toBeVisible();
+    await assertAccessible(page, "close without saving");
+    await question.getByRole("button", { name: "Keep writing" }).click();
+    await expect(question).not.toBeVisible();
+    await expect(sentence).toHaveValue(SAVED);
     await dialog.getByRole("button", { name: "Save" }).click();
     const saved = dialog.getByTestId("ai-topics-step");
     await expect(saved).toContainText("Saved. Others here see this:");

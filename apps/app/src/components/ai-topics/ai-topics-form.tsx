@@ -4,9 +4,6 @@ import {
   MAX_AI_SENTENCE_CODE_POINTS,
   readTopicList,
   removeHiddenCharacters,
-  topicLabel,
-  type AiTopics,
-  type ParticipantProfileDto,
 } from "@nech/contracts";
 import { Alert, Button } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
@@ -14,28 +11,17 @@ import * as React from "react";
 import { TextField } from "../chrome/workspace-controls";
 import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
 import { saveAiTopics } from "./ai-topics-api";
-
-export type AiTopicsProfile = Pick<
-  ParticipantProfileDto,
-  | "participantId"
-  | "displayName"
-  | "description"
-  | "knowledgeDomains"
-  | "profileRevision"
->;
-
-export function savedTopics(profile: AiTopicsProfile): AiTopics {
-  return {
-    sentence: profile.description ?? "",
-    topics: profile.knowledgeDomains.map(topicLabel),
-  };
-}
+import {
+  endTopic,
+  hasSavedText,
+  useAiTopicsDraft,
+  type AiTopicsDraft,
+  type AiTopicsProfile,
+} from "./ai-topics-draft";
 
 export interface AiTopicsFormProps {
   readonly workspaceSlug: string;
-  readonly profile: AiTopicsProfile;
-  readonly initial: AiTopics;
-  readonly hint: string;
+  readonly start: AiTopicsDraft;
   readonly takeFocus?: boolean;
   readonly onSaved: (profile: AiTopicsProfile) => void;
 }
@@ -52,18 +38,16 @@ function describeProblem(sentence: string, topicCount: number): string | null {
 
 export function AiTopicsForm({
   workspaceSlug,
-  profile,
-  initial,
-  hint,
+  start,
   takeFocus = false,
   onSaved,
 }: AiTopicsFormProps): React.JSX.Element {
   const client = useOptionalQueryClient();
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const hintRef = React.useRef<HTMLParagraphElement | null>(null);
-  const [seen, setSeen] = React.useState(profile);
-  const [sentenceText, setSentenceText] = React.useState(initial.sentence);
-  const [topicText, setTopicText] = React.useState(initial.topics.join(", "));
+  const [opened] = React.useState(start);
+  const kept = useAiTopicsDraft(opened.seen.participantId);
+  const draft = kept.draft ?? opened;
   React.useEffect(() => {
     if (takeFocus && document.activeElement === document.body) {
       hintRef.current?.focus();
@@ -72,12 +56,13 @@ export function AiTopicsForm({
   const save = useMutation(
     {
       mutationFn: saveAiTopics,
-      onSuccess: (result) => {
-        if (result.kind === "changed") {
-          setSeen(result.profile);
+      onSuccess: ({ kind, profile }) => {
+        if (kind === "changed") {
+          kept.write({ ...draft, seen: profile, newer: profile });
           return;
         }
-        onSaved(result.profile);
+        kept.forget();
+        onSaved(profile);
         void client.invalidateQueries({
           predicate: (query) => query.queryKey[1] === workspaceScope,
         });
@@ -85,49 +70,45 @@ export function AiTopicsForm({
     },
     client,
   );
-  const sentence = removeHiddenCharacters(sentenceText).trim();
-  const { topics, dropped } = readTopicList(topicText);
+  const { seen, newer } = draft;
+  const sentence = removeHiddenCharacters(draft.sentence).trim();
+  const { topics, dropped } = readTopicList(draft.topics);
   const problem = describeProblem(sentence, topics.length);
-  const newer = save.data?.kind === "changed" ? save.data.profile : null;
+  const isEmpty = sentence === "" && topics.length === 0;
+
+  const change = (typed: Partial<AiTopicsDraft>): void =>
+    kept.write({ ...draft, ...typed });
 
   return (
     <form
       method="post"
       data-testid="ai-topics-form"
       className="space-y-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (save.isPending || problem !== null) return;
-        save.mutate({
-          workspaceSlug,
-          participantId: seen.participantId,
-          description: sentence === "" ? null : sentence,
-          knowledgeDomains: topics,
-          expectedRevision: seen.profileRevision,
-        });
-      }}
+      onSubmit={(event) => event.preventDefault()}
     >
       <p
         ref={hintRef}
         tabIndex={-1}
-        className="text-sm text-ink-secondary focus:outline-none"
+        className="text-sm text-ink-secondary wrap-anywhere focus:outline-none"
       >
-        {hint}
+        {draft.hint} The people and AI here can read it, also guests in a shared
+        channel.
       </p>
       <TextField
         label={`What can others ask ${seen.displayName} about?`}
         multiline
-        value={sentenceText}
+        value={draft.sentence}
         disabled={save.isPending}
-        onChange={setSentenceText}
+        onChange={(sentenceText) => change({ sentence: sentenceText })}
       />
       <TextField
         label="Topics, with a comma between them"
-        value={topicText}
+        value={draft.topics}
         disabled={save.isPending}
-        onChange={setTopicText}
+        onChange={(topicText) => change({ topics: topicText })}
+        onEnter={() => change({ topics: endTopic(draft.topics) })}
       />
-      <div aria-live="polite" className="space-y-2 text-sm">
+      <div aria-live="polite" className="space-y-2 text-sm wrap-anywhere">
         {dropped.length > 0 ? (
           <p data-testid="ai-topics-dropped" className="text-warning">
             Nech cannot save these topics: {dropped.join(", ")}. A topic has
@@ -142,7 +123,7 @@ export function AiTopicsForm({
             Press Save to put your text in its place.
           </p>
         )}
-        {sentence === "" && topics.length === 0 && seen.description !== null ? (
+        {isEmpty && hasSavedText(seen) ? (
           <p className="text-ink-secondary">
             With no text, others cannot see what to ask {seen.displayName}.
           </p>
@@ -150,12 +131,19 @@ export function AiTopicsForm({
       </div>
       {save.isError ? <Alert tone="danger">{save.error.message}</Alert> : null}
       <Button
-        type="submit"
+        type="button"
         variant="primary"
         disabled={
-          save.isPending ||
-          problem !== null ||
-          (sentence === "" && seen.description === null)
+          save.isPending || problem !== null || (isEmpty && !hasSavedText(seen))
+        }
+        onClick={() =>
+          save.mutate({
+            workspaceSlug,
+            participantId: seen.participantId,
+            description: sentence === "" ? null : sentence,
+            knowledgeDomains: topics,
+            expectedRevision: seen.profileRevision,
+          })
         }
       >
         Save

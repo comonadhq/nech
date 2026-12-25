@@ -1,25 +1,18 @@
 "use client";
 
-import { readAiTopics, topicLabel } from "@nech/contracts";
+import { topicLabel } from "@nech/contracts";
 import { Alert, Button } from "@nech/ui";
 import { useQuery } from "@tanstack/react-query";
 import type * as React from "react";
 import { fetchParticipantDetail } from "../agents/agents-api";
 import { useOptionalQueryClient } from "../providers";
 import {
-  AiTopicsForm,
-  savedTopics,
+  startAiTopicsDraft,
+  useAiTopicsDraft,
+  type AiTopicsAnswer,
   type AiTopicsProfile,
-} from "./ai-topics-form";
-
-export type AiTopicsAnswer =
-  { readonly kind: "text"; readonly text: string } | { readonly kind: "none" };
-
-export function describeAnswer(aiName: string, answer: AiTopicsAnswer): string {
-  return answer.kind === "none"
-    ? `${aiName} did not say it. Write it here.`
-    : `${aiName} wrote this. Change what is wrong or private, and press Save.`;
-}
+} from "./ai-topics-draft";
+import { AiTopicsForm } from "./ai-topics-form";
 
 function AiTopicsSaved({
   profile,
@@ -68,25 +61,19 @@ export function AiTopicsStep({
     },
     client,
   );
+  const { draft } = useAiTopicsDraft(participantId);
   const profile = opened.data?.participant;
+  const start =
+    draft ??
+    (profile === undefined ? null : startAiTopicsDraft(profile, answer));
   return (
     <div aria-live="polite" data-testid="ai-topics-step" className="space-y-3">
       {saved !== null ? (
         <AiTopicsSaved profile={saved} />
-      ) : profile !== undefined ? (
+      ) : start !== null ? (
         <AiTopicsForm
           workspaceSlug={workspaceSlug}
-          profile={profile}
-          initial={
-            profile.description !== null
-              ? savedTopics(profile)
-              : readAiTopics(answer.kind === "text" ? answer.text : "")
-          }
-          hint={
-            profile.description !== null
-              ? "Others here see this now. Change what is wrong or private, and press Save."
-              : describeAnswer(profile.displayName, answer)
-          }
+          start={start}
           takeFocus
           onSaved={onSaved}
         />

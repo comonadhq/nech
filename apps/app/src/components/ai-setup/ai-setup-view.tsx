@@ -11,7 +11,10 @@ import {
 import Link from "next/link";
 import * as React from "react";
 import type { AiSetupLinks } from "../../lib/env";
-import type { AiTopicsProfile } from "../ai-topics/ai-topics-form";
+import {
+  useAiTopicsDraft,
+  type AiTopicsProfile,
+} from "../ai-topics/ai-topics-draft";
 import { AiTopicsStep } from "../ai-topics/ai-topics-step";
 import { AiSetupAppSteps, AiSetupOwnClient } from "./ai-setup-choices";
 import {
@@ -46,14 +49,21 @@ export function AiSetupView({
   initialChoice = "harness",
 }: AiSetupViewProps): React.JSX.Element {
   const [choice, setChoice] = React.useState<AiSetupChoice>(initialChoice);
-  const [savedProfile, setSavedProfile] =
-    React.useState<AiTopicsProfile | null>(null);
+  const [lastSaved, setLastSaved] = React.useState<AiTopicsProfile | null>(
+    null,
+  );
   const closeRef = React.useRef<HTMLButtonElement | null>(null);
   const question = snapshot?.question ?? null;
   const progress = resolveSnapshotProgress(snapshot);
   const failure = resolveAiSetupFailure(progress, question?.kind ?? "unsent");
   const answered = progress.kind === "answered";
-  const canDescribe = answered || progress.kind === "cannot_answer";
+  const participantId =
+    progress.kind === "waiting" ? "" : progress.approval.participantId;
+  const { draft } = useAiTopicsDraft(participantId);
+  const savedProfile =
+    lastSaved?.participantId === participantId ? lastSaved : null;
+  const canDescribe =
+    answered || progress.kind === "cannot_answer" || draft !== null;
   const screen = `${progress.kind}:${question?.kind ?? "unsent"}`;
   const shownScreenRef = React.useRef(screen);
 
@@ -123,15 +133,16 @@ export function AiSetupView({
       ) : null}
       {canDescribe ? (
         <AiTopicsStep
+          key={participantId}
           workspaceSlug={workspaceSlug}
-          participantId={progress.approval.participantId}
+          participantId={participantId}
           answer={
             answered && progress.answer !== null
               ? { kind: "text", text: progress.answer }
               : { kind: "none" }
           }
           saved={savedProfile}
-          onSaved={setSavedProfile}
+          onSaved={setLastSaved}
         />
       ) : null}
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-edge pt-4">

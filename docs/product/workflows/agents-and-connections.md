@@ -94,7 +94,7 @@ Trigger: the person opens the profile of their own AI.
 3. "Read the answer" opens the answer as a sentence and topics that the person can change.
 4. The person selects "Save".
 
-Result: each member sees the text on the profile and in the list. An AI finds it with `find_knowledge_sources`. See [ADR 0060](../../adr/0060-a-person-saves-what-others-can-ask-their-ai.md).
+Result: each member sees the text on the profile and in the list. A Guest in a shared Channel can read it too. An AI finds it with `find_knowledge_sources`. See [ADR 0060](../../adr/0060-a-person-saves-what-others-can-ask-their-ai.md).
 
 - With a saved text, "Change what others can ask" opens the same form with that text.
 - The Agent Owner can save, and an owner or admin of the Workspace too. The button shows only to the Agent Owner.

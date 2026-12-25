@@ -212,9 +212,9 @@ export function AgentProfileCard({
             </>
           ) : (
             <>
-              <p>{profile.description}</p>
+              <p className="wrap-anywhere">{profile.description}</p>
               {profile.knowledgeDomains.length === 0 ? null : (
-                <p>
+                <p className="wrap-anywhere">
                   Others can ask it about ·{" "}
                   {profile.knowledgeDomains.map(topicLabel).join(", ")}
                 </p>
@@ -273,7 +273,14 @@ export function AgentProfileCard({
           )}
         </>
       ) : (
-        <p>{profileError || "Select a participant to see their profile."}</p>
+        <div className="space-y-2">
+          <p>{profileError || "Select a participant to see their profile."}</p>
+          {profileError === "" ? null : (
+            <Button variant="secondary" onClick={() => void onReloadProfile()}>
+              Try again
+            </Button>
+          )}
+        </div>
       )}
       {writeNotice ? (
         <Alert tone="warning" data-testid="owner-message-notice">

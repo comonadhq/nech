@@ -120,3 +120,63 @@ test("[control:ai-topics-journey] a member asks the own AI, corrects its answer 
     await closeContext(other);
   }
 });
+
+test("[control:ai-topics-typed-text] Enter saves nothing, and the typed text stays after a different row and a failed read", async ({
+  board,
+  page,
+}) => {
+  await board.sql`
+    update public.participants
+       set owner_participant_id = ${board.bob.id}, description = 'I read the mail of Bob.', knowledge_domains = ${["mail"]}
+     where id = ${board.bot}`;
+  const saves: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/describe")) saves.push(request.url());
+  });
+  await board.bob.login(page, `agents?participantId=${board.bot}`);
+  const change = page.getByRole("button", {
+    name: "Change what others can ask",
+  });
+  await change.click();
+  const sentence = page.getByRole("textbox", {
+    name: "What can others ask Alpha Bot about?",
+  });
+  const topics = page.getByRole("textbox", {
+    name: "Topics, with a comma between them",
+  });
+  const typed = `I read ${"mail".repeat(20)}.`;
+  await sentence.fill(typed);
+  await topics.fill("mail, term dates");
+  await topics.press("Enter");
+  await expect(topics).toHaveValue("mail, term dates, ");
+  await expect(page.getByTestId("ai-topics-form")).toContainText(
+    "guests in a shared channel",
+  );
+
+  await page
+    .getByTestId("people-directory")
+    .getByRole("button", { name: /^Alice/ })
+    .click();
+  await expect(sentence).toHaveCount(0);
+  await page.route(`**/participants/${board.bot}`, (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: { code: "UNAVAILABLE", message: "Try again soon." } },
+    }),
+  );
+  await page.getByTestId("ai-row").filter({ hasText: "Alpha Bot" }).click();
+  await expect(page.getByText("Try again soon.")).toBeVisible();
+  await page.unroute(`**/participants/${board.bot}`);
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(sentence).toHaveValue(typed);
+  await expect(topics).toHaveValue("mail, term dates, ");
+  expect(saves).toEqual([]);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(change).toBeVisible();
+  expect(saves).toHaveLength(1);
+  const words = await page.getByText(typed).last().boundingBox();
+  expect((words?.x ?? 0) + (words?.width ?? 391)).toBeLessThanOrEqual(390);
+  await assertZeroAxeViolations(page, "profile with a long word");
+});

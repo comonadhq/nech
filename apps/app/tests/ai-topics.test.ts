@@ -10,7 +10,16 @@ import {
   fetchTopicsQuestion,
   saveAiTopics,
 } from "../src/components/ai-topics/ai-topics-api";
+import {
+  AiTopicsDraftsProvider,
+  endTopic,
+  isTyped,
+  startAiTopicsDraft,
+  type AiTopicsDraft,
+} from "../src/components/ai-topics/ai-topics-draft";
+import { AiTopicsPanel } from "../src/components/ai-topics/ai-topics-panel";
 import { AiTopicsStep } from "../src/components/ai-topics/ai-topics-step";
+import { createItemMemory } from "../src/lib/item-memory";
 import { renderPage } from "./render-page";
 
 const PERSON_ID = "11111111-1111-4111-8111-111111111111";
@@ -128,6 +137,52 @@ describe("what others can ask an AI", () => {
     expect(html).toContain(">I know the calendar of Mia.<");
     expect(html).toContain('value="school run"');
     expect(html).not.toContain("bank account");
+  });
+
+  test("[control:ai-topics-saved-topics] saved topics with no sentence stay in the form, and the AI gives only the sentence", () => {
+    const html = renderStep(
+      profileOf({ description: null, knowledgeDomains: ["school-run", "tax"] }),
+      "I can read the mail of Mia.\nTopics: mail",
+    );
+    expect(html).toContain('value="school run, tax"');
+    expect(html).toContain(">I can read the mail of Mia.<");
+    expect(html).toContain(
+      "Others here see these topics now. Claude wrote the sentence.",
+    );
+  });
+
+  test("[control:ai-topics-draft] the profile shows the typed text again after its form was gone", () => {
+    const { participant } = profileOf({
+      description: "I know the mail.",
+      knowledgeDomains: ["mail"],
+    });
+    const start = startAiTopicsDraft(participant, { kind: "not_asked" });
+    const typed = { ...start, sentence: "I know the mail of the shop." };
+    expect([start, typed].map(isTyped)).toEqual([false, true]);
+    const drafts = createItemMemory<AiTopicsDraft | null>();
+    drafts.write(AI_ID, typed);
+    const showPanel = (participantId: string) =>
+      renderPage(
+        createElement(
+          AiTopicsDraftsProvider,
+          { value: drafts },
+          createElement(AiTopicsPanel, {
+            workspaceSlug: "team",
+            profile: { ...participant, participantId },
+          }),
+        ),
+      );
+    expect(showPanel(AI_ID)).toContain(">I know the mail of the shop.<");
+    expect(showPanel(OTHER_AI_ID)).not.toContain("ai-topics-form");
+  });
+
+  test("[control:ai-topics-enter] Enter ends a topic with one comma", () => {
+    expect(["", "mail", "mail, tax ", "mail, "].map(endTopic)).toEqual([
+      "",
+      "mail, ",
+      "mail, tax, ",
+      "mail, ",
+    ]);
   });
 
   test.each([

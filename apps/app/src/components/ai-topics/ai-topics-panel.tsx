@@ -1,6 +1,5 @@
 "use client";
 
-import { readAiTopics } from "@nech/contracts";
 import { Alert, Button } from "@nech/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import * as React from "react";
@@ -11,16 +10,16 @@ import {
   type TopicsQuestion,
 } from "./ai-topics-api";
 import {
-  AiTopicsForm,
-  savedTopics,
-  type AiTopicsFormProps,
+  hasSavedText,
+  startAiTopicsDraft,
+  useAiTopicsDraft,
+  type AiTopicsAnswer,
+  type AiTopicsDraft,
   type AiTopicsProfile,
-} from "./ai-topics-form";
-import { describeAnswer } from "./ai-topics-step";
+} from "./ai-topics-draft";
+import { AiTopicsForm } from "./ai-topics-form";
 
 const ANSWER_POLL_MS = 5_000;
-
-type OpenForm = Pick<AiTopicsFormProps, "profile" | "initial" | "hint">;
 
 function describeQuestion(
   aiName: string,
@@ -47,7 +46,7 @@ function FindTopics({
 }: {
   readonly workspaceSlug: string;
   readonly profile: AiTopicsProfile;
-  readonly onOpen: (form: OpenForm) => void;
+  readonly onOpen: (answer: AiTopicsAnswer) => void;
 }): React.JSX.Element | null {
   const client = useOptionalQueryClient();
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
@@ -85,10 +84,6 @@ function FindTopics({
   }
   if (question.data.status === "answered") {
     const { answer } = question.data;
-    const hint = describeAnswer(
-      displayName,
-      answer === null ? { kind: "none" } : { kind: "text", text: answer },
-    );
     return (
       <div className="space-y-2">
         <p className="text-sm text-ink-secondary">
@@ -99,7 +94,11 @@ function FindTopics({
           type="button"
           variant="primary"
           onClick={() =>
-            onOpen({ profile, initial: readAiTopics(answer ?? ""), hint })
+            onOpen(
+              answer === null
+                ? { kind: "none" }
+                : { kind: "text", text: answer },
+            )
           }
         >
           Read the answer
@@ -132,13 +131,7 @@ function FindTopics({
         <Button
           type="button"
           variant="ghost"
-          onClick={() =>
-            onOpen({
-              profile,
-              initial: savedTopics(profile),
-              hint: "The people and AI here read this before they ask.",
-            })
-          }
+          onClick={() => onOpen({ kind: "not_asked" })}
         >
           Write it myself
         </Button>
@@ -155,41 +148,41 @@ export function AiTopicsPanel({
   readonly workspaceSlug: string;
   readonly profile: AiTopicsProfile;
 }): React.JSX.Element {
-  const [form, setForm] = React.useState<OpenForm | null>(null);
-  if (form !== null) {
+  const { draft, forget } = useAiTopicsDraft(profile.participantId);
+  const [opened, setOpened] = React.useState<AiTopicsDraft | null>(null);
+  const start = draft ?? opened;
+  const open = (answer: AiTopicsAnswer): void =>
+    setOpened(startAiTopicsDraft(profile, answer));
+  if (start !== null) {
     return (
       <div className="space-y-2">
         <AiTopicsForm
-          {...form}
           workspaceSlug={workspaceSlug}
-          onSaved={() => setForm(null)}
+          start={start}
+          onSaved={() => setOpened(null)}
         />
-        <Button type="button" variant="ghost" onClick={() => setForm(null)}>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            forget();
+            setOpened(null);
+          }}
+        >
           Close without saving
         </Button>
       </div>
     );
   }
-  return profile.description === null &&
-    profile.knowledgeDomains.length === 0 ? (
-    <FindTopics
-      workspaceSlug={workspaceSlug}
-      profile={profile}
-      onOpen={setForm}
-    />
-  ) : (
+  return hasSavedText(profile) ? (
     <Button
       type="button"
       variant="secondary"
-      onClick={() =>
-        setForm({
-          profile,
-          initial: savedTopics(profile),
-          hint: "The people and AI here read this before they ask.",
-        })
-      }
+      onClick={() => open({ kind: "not_asked" })}
     >
       Change what others can ask
     </Button>
+  ) : (
+    <FindTopics workspaceSlug={workspaceSlug} profile={profile} onOpen={open} />
   );
 }
