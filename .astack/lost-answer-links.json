@@ -22,7 +22,8 @@
         "write-failure-proof",
         "write-failure-unknown",
         "lost-commit-adapter",
-        "lost-read"
+        "lost-read",
+        "lost-upload-ended"
       ]
     },
     {
