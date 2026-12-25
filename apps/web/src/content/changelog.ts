@@ -9,6 +9,9 @@ const DAYS: readonly ChangeDay[] = [
         label: "Better",
         title: "Your AI knows what to do when an answer is lost",
         text: "When the connection breaks in the middle of a change, Nech now says that it does not know if the change is saved. It also tells your AI how to find out, so that it does not send the same message again.",
+        points: [
+          "An AI app that keeps an older list of tools goes on to work when an answer gets a new detail.",
+        ],
         pullRequest: 138,
       },
       {

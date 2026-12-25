@@ -6,6 +6,7 @@
     "apps/api/tests/b24-readiness.test.ts",
     "apps/api/tests/b21-doors.test.ts",
     "apps/api/tests/mcp-tool-hints.test.ts",
+    "apps/api/tests/mcp-answer-format.test.ts",
     "packages/application/tests/artefacts.test.ts",
     "packages/db/tests/write-failure.test.ts"
   ],
@@ -54,6 +55,15 @@
         "mcp-tool-hints",
         "mcp-effect-destructive",
         "mcp-read-writes-nothing"
+      ]
+    },
+    {
+      "criterion": "LOST-FIELD-01",
+      "controls": [
+        "mcp-new-field",
+        "mcp-known-field",
+        "mcp-open-answers",
+        "mcp-own-answer"
       ]
     }
   ],
