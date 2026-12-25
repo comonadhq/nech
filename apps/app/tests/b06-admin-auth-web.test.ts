@@ -2702,8 +2702,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         expect(deleteAttempts).toBe(1);
         expect(guestRef.current?.terminal).toBeNull();
         expect(guestRef.current?.session).not.toBeNull();
-        expect(guestRef.current?.logoutError).toContain(
-          "Logout service temporarily unavailable.",
+        expect(guestRef.current?.logoutError).toBe(
+          "Nech could not end your access, so this browser can still open the chat. Try again.",
         );
 
         await React.act(async () => {

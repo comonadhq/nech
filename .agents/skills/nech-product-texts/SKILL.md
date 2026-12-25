@@ -30,7 +30,7 @@ A person reads a text for one of three reasons: to decide, to act, or to know th
    git grep -n -F "<some words of the old text>" -- apps packages tests docs/product ':!*.generated.ts'
    ```
 
-   Search three or four words and not the full sentence, because a long text goes over two lines in the code. Change each place in the same commit, also in `docs/product`.
+   Search three or four words and not the full sentence, because a long text goes over two lines in the code. Change each place in the same commit, also in `docs/product`. Then search the name of the function or the state that holds the text, such as `logoutError`. A test can expect the message of the server there, and it does not have your old words.
 
 7. **Do the [last look](#last-look).**
 
@@ -69,8 +69,8 @@ A person reads a text for one of three reasons: to decide, to act, or to know th
 - **Punctuation.** Use a full stop or a comma between words, and no dash, arrow, middle dot or vertical bar. Tests refuse them on public pages.
 - **Capital letters.** Titles, buttons and labels have a capital only on the first word.
   - In documents, ADRs and commits, a term of `CONTEXT.md` has a capital.
-  - On `nech.ai`, write workspace, channel, thread and message with a small letter.
-  - In the app, follow the view that you change, and do not mix two forms in one view.
+  - On `nech.ai` and in the app, write channel, thread, message, request and approval with a small letter.
+  - An older page of the app still has capitals. It changes with its new layout, so do not mix two forms in one page.
 - **Say one fact in one place.** Import a sentence that already exists, such as `packages/contracts/src/ai-setup.ts#AI_SETUP_FAILURES`. Two copies become two different facts.
 
 ## A help text must earn its place

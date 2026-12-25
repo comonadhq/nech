@@ -146,7 +146,7 @@ export function GuestGuardrailsBanner({
             onClick={() => void handleLogout()}
           >
             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{loggingOut ? "Leaving..." : "End guest session"}</span>
+            <span>{loggingOut ? "Leaving..." : "Leave the chat"}</span>
           </Button>
         </div>
       </div>
@@ -157,7 +157,7 @@ export function GuestGuardrailsBanner({
           data-testid="guest-logout-error-alert"
         >
           <Alert tone="danger" className="w-full">
-            <AlertTitle>Could not end guest session</AlertTitle>
+            <AlertTitle>You did not leave the chat yet</AlertTitle>
             <AlertDescription>{logoutError}</AlertDescription>
           </Alert>
         </div>
