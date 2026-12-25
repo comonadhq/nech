@@ -220,6 +220,9 @@ const waitingItem = exact<Dto.WaitingItemDto>({
   originMessageId: nullable(id),
   newestAt: timestamp,
   closesAt: nullable(timestamp),
+  isPeerGone: bool,
+  question: nullable(string),
+  answer: nullable(string),
 });
 export const parseListAgentReportsInput = queryParser(
   exact<Dto.ListAgentReportsInputDto>({

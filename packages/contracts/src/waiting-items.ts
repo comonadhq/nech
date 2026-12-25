@@ -35,6 +35,7 @@ export interface WaitingFacts extends WaitingState {
   readonly closesAtMs: number | null;
   readonly isArchived: boolean;
   readonly isPeerGone: boolean;
+  readonly isDirectChat: boolean;
 }
 
 export function turnOfRequest(
@@ -56,10 +57,19 @@ export function findWaitingSide({
   return side === "turn" ? turn : side;
 }
 
+export function resolveWaitingSide(item: WaitingFacts): WaitingSide | null {
+  const side = findWaitingSide(item);
+  const canAskerAnswer = !item.isArchived && !item.isPeerGone;
+  return item.kind === "approval" && side === "asker" && !canAskerAnswer
+    ? "asked"
+    : side;
+}
+
 function acceptsActions({
   kind,
   isArchived,
   isPeerGone,
+  isDirectChat,
 }: WaitingFacts): boolean {
   switch (kind) {
     case "approval":
@@ -68,7 +78,7 @@ function acceptsActions({
       return !isArchived;
     case "handoff":
     case "knowledge_request":
-      return !isArchived && !isPeerGone;
+      return !isArchived && !(isDirectChat && isPeerGone);
     default: {
       const unhandled: never = kind;
       return unhandled;
@@ -83,7 +93,7 @@ export function isWaitingFor(
   if (item.closesAtMs !== null && item.closesAtMs <= viewer.observedAtMs)
     return false;
   if (!acceptsActions(item)) return false;
-  switch (findWaitingSide(item)) {
+  switch (resolveWaitingSide(item)) {
     case "asker":
       return item.askerParticipantId === viewer.participantId;
     case "asked":

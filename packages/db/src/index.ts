@@ -791,15 +791,15 @@ export {
 export { readRestoreSnapshot } from "./restore";
 export {
   listAgentReportFacts,
-  listAgentReportFactsInTx,
   MAX_CHECKED_ROOTS,
   type AgentReportFactsPage,
   type AgentReportFactsRecord,
 } from "./agent-reports";
 export {
   listWaitingItemFacts,
-  listWaitingItemFactsInTx,
+  listHomeFactsInTx,
   MAX_WAITING_ITEMS_PER_KIND,
+  type HomeFactsPage,
   type WaitingItemFactsPage,
   type WaitingItemFactsRecord,
 } from "./waiting-items";

@@ -5,6 +5,7 @@ import {
   type MessageId,
   type ParticipantId,
   type ParticipantPrincipal,
+  type Result,
 } from "@nech/auth";
 import {
   WAITING_SIDE_BY_STATUS,
@@ -16,17 +17,27 @@ import {
 import { sql, type SQL } from "drizzle-orm";
 import {
   corrupt,
-  loadAisInTx,
-  loadReadableConversationsInTx,
+  listAgentReportFactsInTx,
+  loadHomePlacesInTx,
   type AgentReportAiRecord,
   type AgentReportConversationRecord,
+  type AgentReportFactsPage,
+  type HomePlaces,
   type StorageResult,
 } from "./agent-reports";
-import { toPgUuidArrayLiteral } from "./messaging";
-import { isRecord, withRlsTransaction, type RlsDb, type RlsTx } from "./rls";
+import { toPgUuidArrayLiteral, type MessageQueryFailure } from "./messaging";
+import {
+  isRecord,
+  withRlsTransaction,
+  type RlsDb,
+  type RlsTx,
+  type StorageFailure,
+} from "./rls";
 
 export const MAX_WAITING_ITEMS_PER_KIND = 500;
 const MAX_TITLE_CHARACTERS = 300;
+const MAX_TALK_CHARACTERS = 2_000;
+const QUESTION_WITHOUT_TEXT = "request_clarification";
 
 export interface WaitingPartyRecord extends Omit<AgentReportAiRecord, "kind"> {
   readonly kind: AgentReportAiRecord["kind"] | "human";
@@ -45,6 +56,8 @@ export interface WaitingItemFactsRecord {
   readonly waitsSince: Date;
   readonly closesAt: Date | null;
   readonly isPeerGone: boolean;
+  readonly question: string | null;
+  readonly answer: string | null;
 }
 
 export interface WaitingItemFactsPage {
@@ -82,6 +95,13 @@ function mayWaitForViewer(
 
 const NEWEST_FIRST = sql`order by waits_since desc, id limit ${MAX_WAITING_ITEMS_PER_KIND + 1}`;
 
+const repliesOfRequester = sql`m.sequence, m.posted_at, m.blocks
+            from public.messages m
+            where m.workspace_id = a.workspace_id and m.conversation_id = a.conversation_id
+              and m.sequence > talk.asked_at
+              and (m.sender_participant_id = a.requester_participant_id) is true
+              and m.kind = 'message' and m.deleted_at is null`;
+
 function selectApprovals({
   workspaceId,
   participantId,
@@ -96,29 +116,30 @@ function selectApprovals({
         when answer.posted_at is null then 'asker' else 'asked' end as turn,
       ${columns.asker} as asker_id, ${columns.asked} as asked_id, a.action as title,
       coalesce(answer.posted_at, a.decided_at, a.created_at) as waits_since, a.expires_at as closes_at,
-      answer.origin_message_id
+      answer.origin_message_id, answer.question_blocks, answer.answer_blocks
     from public.approvals a
     left join lateral (
-      select talk.origin_message_id, reply.posted_at
+      select talk.origin_message_id, talk.question_blocks, reply.posted_at, reply.blocks as answer_blocks
       from (
         select max(said.sequence) as asked_at,
           (array_agg(said.id order by said.sequence))[1] as origin_message_id,
-          (array_agg(said.id order by said.sequence desc))[1] as question_message_id
+          (array_agg(said.id order by said.sequence desc))[1] as question_message_id,
+          (array_agg(said.blocks order by said.sequence desc)
+            filter (where said.kind = 'approval_response'))[1] as question_blocks
         from public.messages said
         where said.workspace_id = a.workspace_id and said.correlation_id = a.id
           and said.kind in ('approval_request', 'approval_response')
       ) talk
       left join lateral (
-        select m.posted_at from public.messages m
-        where m.workspace_id = a.workspace_id and m.conversation_id = a.conversation_id
-          and m.sequence > talk.asked_at
-          and m.sender_participant_id = a.requester_participant_id
-          and m.kind = 'message' and m.deleted_at is null
-          and (m.thread_root_message_id = talk.origin_message_id
-            or m.thread_root_message_id = talk.question_message_id
-            or m.causation_id = talk.origin_message_id
-            or m.causation_id = talk.question_message_id)
-        order by m.sequence desc limit 1
+        select found.posted_at, found.blocks from (
+          (select ${repliesOfRequester}
+            and m.thread_root_message_id = any(array[talk.origin_message_id, talk.question_message_id])
+            order by m.sequence desc limit 1)
+          union all
+          (select ${repliesOfRequester}
+            and (m.causation_id = talk.origin_message_id or m.causation_id = talk.question_message_id)
+            order by m.sequence desc limit 1)
+        ) found order by found.sequence desc limit 1
       ) reply on true
       where a.status = 'clarification_requested'
     ) answer on true
@@ -142,7 +163,7 @@ function selectRequests({
       case when r.status = 'requested' then r.created_at else r.updated_at end as waits_since,
       case when r.status = 'submitted' then null
         else least(r.expires_at, r.claim_lease_expires_at) end as closes_at,
-      null::uuid as origin_message_id
+      null::uuid as origin_message_id, null::jsonb as question_blocks, null::jsonb as answer_blocks
     from public.requests r
     where r.workspace_id = ${workspaceId}::uuid
       and ${mayWaitForViewer("request", columns, participantId)}
@@ -161,7 +182,8 @@ function selectHandoffs({
   return sql`select 'handoff' as kind, h.id, h.conversation_id, h.status, null as turn,
       ${columns.asker} as asker_id, ${columns.asked} as asked_id, h.title,
       case when h.status = 'open' then h.created_at else h.updated_at end as waits_since,
-      null::timestamptz as closes_at, h.origin_message_id
+      null::timestamptz as closes_at, h.origin_message_id,
+      null::jsonb as question_blocks, null::jsonb as answer_blocks
     from public.handoffs h
     where h.workspace_id = ${workspaceId}::uuid
       and ${mayWaitForViewer("handoff", columns, participantId)}
@@ -180,7 +202,8 @@ function selectKnowledgeRequests({
   return sql`select 'knowledge_request' as kind, k.id, k.conversation_id, k.status, null as turn,
       ${columns.asker} as asker_id, ${columns.asked} as asked_id,
       left(k.question, ${MAX_TITLE_CHARACTERS}) as title,
-      k.created_at as waits_since, k.expires_at as closes_at, k.origin_message_id
+      k.created_at as waits_since, k.expires_at as closes_at, k.origin_message_id,
+      null::jsonb as question_blocks, null::jsonb as answer_blocks
     from public.knowledge_requests k
     where k.workspace_id = ${workspaceId}::uuid
       and ${mayWaitForViewer("knowledge_request", columns, participantId)}
@@ -196,10 +219,24 @@ interface StoredItem extends Pick<
   | "originMessageId"
   | "waitsSince"
   | "closesAt"
+  | "question"
+  | "answer"
 > {
   readonly conversationId: string;
   readonly askerId: ParticipantId;
   readonly askedId: ParticipantId;
+}
+
+function readTalk(blocks: unknown): string | null {
+  if (!Array.isArray(blocks)) return null;
+  const text = blocks
+    .flatMap((block: unknown) =>
+      isRecord(block) && typeof block.text === "string" ? [block.text] : [],
+    )
+    .join("\n");
+  return text === "" || text === QUESTION_WITHOUT_TEXT
+    ? null
+    : Array.from(text).slice(0, MAX_TALK_CHARACTERS).join("");
 }
 
 function parseStoredItem(row: unknown): StoredItem | undefined {
@@ -243,6 +280,8 @@ function parseStoredItem(row: unknown): StoredItem | undefined {
     originMessageId: origin?.value ?? null,
     waitsSince: new Date(row.waits_since_ms),
     closesAt: row.closes_at_ms === null ? null : new Date(row.closes_at_ms),
+    question: readTalk(row.question_blocks),
+    answer: readTalk(row.answer_blocks),
     conversationId: conversationId.value,
     askerId: askerId.value,
     askedId: askedId.value,
@@ -283,31 +322,42 @@ async function loadPeopleInTx(
   return { ok: true, value: people };
 }
 
-async function loadDirectChatsWithoutPeerInTx(
+const peerKey = (conversationId: string, participantId: string) =>
+  `${conversationId}:${participantId}`;
+
+async function loadActivePeersInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
-  conversationIds: readonly string[],
+  items: readonly StoredItem[],
 ): Promise<ReadonlySet<string>> {
-  if (conversationIds.length === 0) return new Set();
+  const conversationIds = new Set(
+    items.map(({ conversationId }) => conversationId),
+  );
+  const participantIds = new Set(
+    items.flatMap(({ askerId, askedId }) => [askerId, askedId]),
+  );
   const rows = await tx.execute(sql`
-    select c.id::text as id from unnest(${toPgUuidArrayLiteral(conversationIds)}::uuid[]) c(id)
-    where not exists (
-      select 1 from public.conversation_members cm
-      join public.participants p on p.workspace_id = cm.workspace_id and p.id = cm.participant_id
-      where cm.workspace_id = ${principal.workspaceId}::uuid and cm.conversation_id = c.id
-        and cm.participant_id <> ${principal.participantId}::uuid
-        and cm.revoked_at is null and p.revoked_at is null)`);
-  return new Set(rows.map((row) => String(row.id)));
+    select cm.conversation_id::text as conversation_id, cm.participant_id::text as participant_id
+    from public.conversation_members cm
+    join public.participants p on p.workspace_id = cm.workspace_id and p.id = cm.participant_id
+    where cm.workspace_id = ${principal.workspaceId}::uuid
+      and cm.conversation_id = any(${toPgUuidArrayLiteral([...conversationIds])}::uuid[])
+      and cm.participant_id = any(${toPgUuidArrayLiteral([...participantIds])}::uuid[])
+      and cm.revoked_at is null and p.revoked_at is null`);
+  return new Set(
+    rows.map((row) =>
+      peerKey(String(row.conversation_id), String(row.participant_id)),
+    ),
+  );
 }
 
 export async function listWaitingItemFactsInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
+  places: HomePlaces,
 ): Promise<StorageResult<WaitingItemFactsPage>> {
-  const readable = await loadReadableConversationsInTx(tx, principal);
-  if (!readable.ok) return readable;
   const conversations = new Map<string, AgentReportConversationRecord>(
-    readable.value,
+    places.conversations,
   );
 
   const stored: (StoredItem & { readonly kind: WaitingKind })[] = [];
@@ -317,7 +367,7 @@ export async function listWaitingItemFactsInTx(
       select id::text, conversation_id::text, status, turn, asker_id::text, asked_id::text, title,
         floor(extract(epoch from waits_since) * 1000)::float8 as waits_since_ms,
         floor(extract(epoch from closes_at) * 1000)::float8 as closes_at_ms,
-        origin_message_id::text
+        origin_message_id::text, question_blocks, answer_blocks
       from (${select(principal)}) item`);
     hasMoreItems ||= rows.length > MAX_WAITING_ITEMS_PER_KIND;
     for (const row of rows.slice(0, MAX_WAITING_ITEMS_PER_KIND)) {
@@ -329,22 +379,14 @@ export async function listWaitingItemFactsInTx(
   if (stored.length === 0)
     return { ok: true, value: { facts: [], hasMoreItems } };
 
-  const ais = await loadAisInTx(tx, principal);
-  if (!ais.ok) return ais;
   const people = await loadPeopleInTx(tx, principal, [
     ...new Set(stored.flatMap(({ askerId, askedId }) => [askerId, askedId])),
   ]);
   if (!people.ok) return people;
-  const chatsWithoutPeer = await loadDirectChatsWithoutPeerInTx(tx, principal, [
-    ...new Set(
-      stored
-        .map(({ conversationId }) => conversationId)
-        .filter((id) => conversations.get(id)?.kind === "dm"),
-    ),
-  ]);
+  const activePeers = await loadActivePeersInTx(tx, principal, stored);
 
   const party = (id: ParticipantId): WaitingPartyRecord | undefined =>
-    people.value.get(id) ?? ais.value.get(id);
+    people.value.get(id) ?? places.ais.get(id);
   const facts: WaitingItemFactsRecord[] = [];
   for (const { conversationId, askerId, askedId, ...item } of stored) {
     const conversation = conversations.get(conversationId);
@@ -361,10 +403,45 @@ export async function listWaitingItemFactsInTx(
       conversation,
       asker,
       asked,
-      isPeerGone: chatsWithoutPeer.has(conversationId),
+      isPeerGone: [askerId, askedId].some(
+        (id) => !activePeers.has(peerKey(conversationId, id)),
+      ),
     });
   }
   return { ok: true, value: { facts, hasMoreItems } };
+}
+
+export interface HomeFactsPage {
+  readonly tasks: AgentReportFactsPage;
+  readonly items: WaitingItemFactsPage;
+}
+
+export async function listHomeFactsInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  query: {
+    readonly audience: "mine" | "all";
+    readonly includeWaiting: boolean;
+  },
+): Promise<Result<HomeFactsPage, MessageQueryFailure | StorageFailure>> {
+  const places = await loadHomePlacesInTx(tx, principal);
+  if (!places.ok) return places;
+  const tasks = await listAgentReportFactsInTx(
+    tx,
+    principal,
+    query.audience,
+    places.value,
+  );
+  if (!tasks.ok) return tasks;
+  if (!query.includeWaiting)
+    return {
+      ok: true,
+      value: { tasks: tasks.value, items: { facts: [], hasMoreItems: false } },
+    };
+  const items = await listWaitingItemFactsInTx(tx, principal, places.value);
+  return items.ok
+    ? { ok: true, value: { tasks: tasks.value, items: items.value } }
+    : items;
 }
 
 export async function listWaitingItemFacts(
@@ -374,7 +451,12 @@ export async function listWaitingItemFacts(
   return withRlsTransaction(
     rlsDb,
     principal,
-    (tx) => listWaitingItemFactsInTx(tx, principal),
+    async (tx) => {
+      const places = await loadHomePlacesInTx(tx, principal);
+      return places.ok
+        ? listWaitingItemFactsInTx(tx, principal, places.value)
+        : places;
+    },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
 }

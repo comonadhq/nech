@@ -10,6 +10,7 @@ import {
   createPgCredentialLookupStore,
   createRlsDb,
   listWaitingItemFacts,
+  MAX_WAITING_ITEMS_PER_KIND,
   type RlsDb,
 } from "@nech/db";
 import { selectWaitingItems } from "@nech/domain";
@@ -102,15 +103,18 @@ describe("waiting item facts", () => {
     readonly root?: string;
     readonly causation?: string;
     readonly at?: Date;
+    readonly text?: string;
+    readonly isDeleted?: boolean;
   }): Promise<string> {
     const id = randomUUID();
     const sequence = (sequences.get(input.conversationId) ?? 0) + 1;
     sequences.set(input.conversationId, sequence);
     await admin`insert into public.messages
-      (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, kind, approval_id, correlation_id, thread_root_message_id, causation_id, posted_at)
+      (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, kind, approval_id, correlation_id, thread_root_message_id, causation_id, posted_at, deleted_at, deleted_by_participant_id)
       values (${id}, ${ws}, ${input.conversationId}, ${input.sender}, ${sequence}, ${id}, ${HASH},
-        ${admin.json([{ type: "text", text: "text" }])}, ${input.kind ?? "message"}, ${input.approvalId ?? null},
-        ${input.approvalId ?? null}, ${input.root ?? null}, ${input.causation ?? null}, ${input.at ?? new Date()})`;
+        ${admin.json(input.isDeleted ? [] : [{ type: "text", text: input.text ?? "text" }])}, ${input.kind ?? "message"}, ${input.approvalId ?? null},
+        ${input.approvalId ?? null}, ${input.root ?? null}, ${input.causation ?? null}, ${input.at ?? new Date()},
+        ${input.isDeleted ? new Date() : null}, ${input.isDeleted ? input.sender : null})`;
     return id;
   }
 
@@ -410,6 +414,24 @@ describe("waiting item facts", () => {
           causation: asked,
         });
       },
+      "to.the.request": async (origin: string) => {
+        await message({
+          conversationId: general,
+          sender: codex,
+          causation: origin,
+        });
+      },
+      "in.the.question.thread": async (_origin: string, asked: string) => {
+        await message({ conversationId: general, sender: codex, root: asked });
+      },
+      deleted: async (origin: string) => {
+        await message({
+          conversationId: general,
+          sender: codex,
+          root: origin,
+          isDeleted: true,
+        });
+      },
       "by.somebody": async (origin: string) => {
         await message({ conversationId: general, sender: bob, root: origin });
       },
@@ -444,10 +466,122 @@ describe("waiting item facts", () => {
       await answer(origin, asked);
     }
     expect(await titles(alice, "answer.")).toEqual([
+      "answer.in.the.question.thread",
       "answer.in.thread",
       "answer.to.the.question",
+      "answer.to.the.request",
     ]);
   });
+
+  test("[control:b05-no-answer-possible-read] a question that nobody can answer gives the Approval back to its approver", async () => {
+    const asked = { status: "clarification_requested" } as const;
+    await approval({
+      title: "stuck.archived",
+      ...asked,
+      conversationId: archived,
+    });
+    await approval({
+      title: "stuck.gone",
+      ...asked,
+      asker: gone,
+      conversationId: goneDm,
+    });
+    expect(await titles(alice, "stuck.")).toEqual([
+      "stuck.archived",
+      "stuck.gone",
+    ]);
+    expect(await titles(bob, "stuck.")).toEqual([]);
+  });
+
+  test("[control:b05-item-talk] the question, the answer and the counterpart that left come with the item, and the newest event gives its time", async () => {
+    const at = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+    const id = await approval({
+      title: "talk.approval",
+      status: "clarification_requested",
+      asker: codex,
+    });
+    const common = { conversationId: general, approvalId: id } as const;
+    const origin = await message({
+      ...common,
+      sender: codex,
+      kind: "approval_request",
+      at: at(60),
+    });
+    await message({
+      ...common,
+      sender: alice,
+      kind: "approval_response",
+      text: "Is the backup ready?",
+      at: at(30),
+    });
+    const answeredAt = at(10);
+    await message({
+      conversationId: general,
+      sender: codex,
+      root: origin,
+      text: "Yes, from 09:00",
+      at: answeredAt,
+    });
+    await request({
+      title: "talk.request",
+      status: "needs_input",
+      awaiting: "requester",
+      asker: alice,
+      asked: gone,
+    });
+    const submittedAt = at(5);
+    await request({
+      title: "talk.submitted",
+      status: "submitted",
+      asker: alice,
+      asked: bob,
+    });
+    await admin`update public.requests set updated_at = ${submittedAt} where workspace_id = ${ws} and title = 'talk.submitted'`;
+    const principal = principals.get(alice);
+    if (principal === undefined) throw new Error("no principal");
+    const { facts } = must(await listWaitingItemFacts(db, principal));
+    const talk = (title: string) => {
+      const item = facts.find((fact) => fact.title === title);
+      return [
+        item?.question,
+        item?.answer,
+        item?.isPeerGone,
+        item?.waitsSince.getTime(),
+      ];
+    };
+    expect(talk("talk.approval")).toEqual([
+      "Is the backup ready?",
+      "Yes, from 09:00",
+      false,
+      answeredAt.getTime(),
+    ]);
+    expect(talk("talk.request").slice(0, 3)).toEqual([null, null, true]);
+    const { updated_at: storedAt } = (
+      await admin`select updated_at from public.requests where workspace_id = ${ws} and title = 'talk.submitted'`
+    )[0] ?? { updated_at: null };
+    expect(talk("talk.submitted")).toEqual([
+      null,
+      null,
+      false,
+      storedAt instanceof Date ? storedAt.getTime() : null,
+    ]);
+  });
+
+  test("[control:b05-item-limit] one read has at most 500 items of a kind, the newest ones, and says that there are more", async () => {
+    await admin`insert into public.knowledge_requests
+      (workspace_id, conversation_id, requester_participant_id, recipient_participant_id, question, purpose, domains, correlation_id, expires_at, created_at, create_idempotency_key, create_payload_hash)
+      select ${ws}, ${general}, ${alice}, ${carol}, 'limit.' || n, 'Purpose', '{}'::text[], gen_random_uuid(), now() + interval '1 day', now() - n * interval '1 second', 'limit' || n, ${HASH}
+      from generate_series(1, 501) n`;
+    const principal = principals.get(carol);
+    if (principal === undefined) throw new Error("no principal");
+    const { facts, hasMoreItems } = must(
+      await listWaitingItemFacts(db, principal),
+    );
+    expect(hasMoreItems).toBe(true);
+    expect(facts).toHaveLength(MAX_WAITING_ITEMS_PER_KIND);
+    expect(facts[0]?.title).toBe("limit.1");
+    expect(facts.at(-1)?.title).toBe("limit.500");
+  }, 20_000);
 
   test("[control:b05-item-access] a person who left the Conversation loses its items at once", async () => {
     await handoff({

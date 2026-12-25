@@ -54,6 +54,7 @@ function facts(over: Partial<WaitingFacts>): WaitingFacts {
     closesAtMs: null,
     isArchived: false,
     isPeerGone: false,
+    isDirectChat: false,
     ...over,
   };
 }
@@ -120,7 +121,26 @@ describe("who must act", () => {
         (kind) => waitsFor({ kind, status: open[kind], ...over }).length > 0,
       );
     expect(stillOpen({ isArchived: true })).toEqual(["approval"]);
-    expect(stillOpen({ isPeerGone: true })).toEqual(["approval", "request"]);
+    expect(stillOpen({ isPeerGone: true })).toEqual([...kinds]);
+    expect(stillOpen({ isPeerGone: true, isDirectChat: true })).toEqual([
+      "approval",
+      "request",
+    ]);
+  });
+
+  test("[control:b05-no-answer-possible] an Approval waits for its approver again when nobody can answer the question", () => {
+    const asked = { status: "clarification_requested", turn: "asker" } as const;
+    expect(waitsFor(asked)).toEqual([ASKER]);
+    expect(waitsFor({ ...asked, isArchived: true })).toEqual([ASKED]);
+    expect(waitsFor({ ...asked, isPeerGone: true })).toEqual([ASKED]);
+    expect(
+      waitsFor({
+        kind: "request",
+        status: "needs_input",
+        turn: "asker",
+        isPeerGone: true,
+      }),
+    ).toEqual([ASKER]);
   });
 
   test("a pool Request that nobody took waits for nobody", () => {

@@ -123,14 +123,11 @@ export interface MessageReadScope {
     ThreadMessagesSnapshot,
     MessageQueryFailure | StorageUnavailable
   >;
-  readonly listAgentReportFacts: (
-    query: AgentReportQuery,
-  ) => Effect.Effect<
-    AgentReportFactsSnapshot,
-    MessageQueryFailure | StorageUnavailable
-  >;
-  readonly listWaitingItemFacts: () => Effect.Effect<
-    WaitingItemsSnapshot,
+  readonly listHomeFacts: (query: AgentReportQuery) => Effect.Effect<
+    {
+      readonly tasks: AgentReportFactsSnapshot;
+      readonly items: WaitingItemsSnapshot;
+    },
     MessageQueryFailure | StorageUnavailable
   >;
   readonly pollInbox: (
@@ -336,15 +333,7 @@ export function listAgentReports(
     const unitOfWork = yield* UnitOfWork;
     const { tasks, items } = yield* unitOfWork.readSnapshot(
       principal,
-      (scope) =>
-        Effect.gen(function* () {
-          return {
-            tasks: yield* scope.listAgentReportFacts(query),
-            items: query.includeWaiting
-              ? yield* scope.listWaitingItemFacts()
-              : { facts: [], hasMoreItems: false },
-          };
-        }),
+      (scope) => scope.listHomeFacts(query),
     );
     const viewer = {
       participantId: principal.participantId,

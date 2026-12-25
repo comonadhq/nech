@@ -1804,6 +1804,7 @@ export interface AgentReportDto {
 }
 
 export interface WaitingItemDto {
+  readonly answer: string | null;
   readonly closesAt: string | null;
   readonly conversation: {
     readonly archived: boolean;
@@ -1820,10 +1821,12 @@ export interface WaitingItemDto {
     readonly participantId: string;
     readonly primaryProvider: string | null;
   };
+  readonly isPeerGone: boolean;
   readonly itemId: string;
   readonly kind: "approval" | "request" | "handoff" | "knowledge_request";
   readonly newestAt: string;
   readonly originMessageId: string | null;
+  readonly question: string | null;
   readonly side: "asker" | "asked";
   readonly status: "pending" | "clarification_requested" | "requested" | "submitted" | "needs_input" | "open" | "needs_clarification" | "returned";
   readonly title: string;
@@ -1895,6 +1898,7 @@ export interface ListAgentReportsResponseDto {
     readonly title: string;
   })[];
   readonly waiting?: readonly ({
+    readonly answer: string | null;
     readonly closesAt: string | null;
     readonly conversation: {
       readonly archived: boolean;
@@ -1911,10 +1915,12 @@ export interface ListAgentReportsResponseDto {
       readonly participantId: string;
       readonly primaryProvider: string | null;
     };
+    readonly isPeerGone: boolean;
     readonly itemId: string;
     readonly kind: "approval" | "request" | "handoff" | "knowledge_request";
     readonly newestAt: string;
     readonly originMessageId: string | null;
+    readonly question: string | null;
     readonly side: "asker" | "asked";
     readonly status: "pending" | "clarification_requested" | "requested" | "submitted" | "needs_input" | "open" | "needs_clarification" | "returned";
     readonly title: string;

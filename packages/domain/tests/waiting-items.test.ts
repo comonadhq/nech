@@ -14,6 +14,7 @@ import {
   selectWaitingItems,
   toListAgentReportsWireRecord,
   type AgentReport,
+  type AgentReportConversation,
   type AgentReportQuery,
   type WaitingItem,
   type WaitingItemFacts,
@@ -29,9 +30,9 @@ function must<T>(
 const uuid = (n: number) =>
   `10000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const person = (n: number) => must(parseParticipantId(uuid(n)));
-const conversation = (n: number) => ({
+const conversation = (n: number): AgentReportConversation => ({
   conversationId: must(parseConversationId(uuid(n))),
-  kind: "public_channel" as const,
+  kind: "public_channel",
   channelSlug: `channel-${n}`,
   channelName: `Channel ${n}`,
   archived: false,
@@ -72,6 +73,8 @@ function approval(over: Partial<WaitingItemFacts> = {}): WaitingItemFacts {
     waitsSince: minutes(-5),
     closesAt: minutes(30),
     isPeerGone: false,
+    question: null,
+    answer: null,
     ...over,
   };
 }
@@ -136,6 +139,9 @@ describe("waiting items", () => {
         originMessageId: must(parseMessageId(uuid(501))),
         newestAt: minutes(-5),
         closesAt: minutes(30),
+        isPeerGone: false,
+        question: null,
+        answer: null,
       },
     ]);
     expect(selectWaitingItems([approval()], asCodex)).toEqual([]);
@@ -160,7 +166,12 @@ describe("waiting items", () => {
       selectWaitingItems(
         [
           approval({ ...handoff, itemId: uuid(1), conversation: archived }),
-          approval({ ...handoff, itemId: uuid(2), isPeerGone: true }),
+          approval({
+            ...handoff,
+            itemId: uuid(2),
+            isPeerGone: true,
+            conversation: { ...conversation(10), kind: "dm" },
+          }),
           approval({ itemId: uuid(3), closesAt: NOW }),
           approval({ itemId: uuid(4), conversation: archived }),
         ],
@@ -266,6 +277,9 @@ describe("waiting items", () => {
         originMessageId: uuid(501),
         newestAt: NOW.toISOString(),
         closesAt: minutes(30).toISOString(),
+        isPeerGone: false,
+        question: null,
+        answer: null,
       },
     ]);
   });

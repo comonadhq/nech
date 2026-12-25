@@ -395,6 +395,9 @@ export const WaitingItemSchema = Schema.Struct({
   originMessageId: Schema.NullOr(UuidStringSchema),
   newestAt: IsoUtcTimestampSchema,
   closesAt: Schema.NullOr(IsoUtcTimestampSchema),
+  isPeerGone: Schema.Boolean,
+  question: Schema.NullOr(Schema.String),
+  answer: Schema.NullOr(Schema.String),
 });
 
 export const ListAgentReportsInputSchema = Schema.Struct({

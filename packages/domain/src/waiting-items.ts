@@ -1,7 +1,8 @@
 import type { MessageId, ParticipantId } from "@nech/auth";
 import {
-  findWaitingSide,
   isWaitingFor,
+  resolveWaitingSide,
+  type WaitingFacts,
   type WaitingKind,
   type WaitingSide,
   type WaitingStatus,
@@ -47,6 +48,8 @@ export interface WaitingItemFacts {
   readonly waitsSince: Date;
   readonly closesAt: Date | null;
   readonly isPeerGone: boolean;
+  readonly question: string | null;
+  readonly answer: string | null;
 }
 
 export interface WaitingItemsSnapshot {
@@ -65,34 +68,33 @@ export interface WaitingItem {
   readonly originMessageId: MessageId | null;
   readonly newestAt: Date;
   readonly closesAt: Date | null;
+  readonly isPeerGone: boolean;
+  readonly question: string | null;
+  readonly answer: string | null;
 }
 
 export function selectWaitingItems(
-  facts: readonly WaitingItemFacts[],
+  items: readonly WaitingItemFacts[],
   viewer: ReportViewer,
 ): readonly WaitingItem[] {
-  return facts.flatMap((item) => {
-    const side = findWaitingSide(item);
-    if (
-      side === null ||
-      !isWaitingFor(
-        {
-          kind: item.kind,
-          status: item.status,
-          turn: item.turn,
-          askerParticipantId: item.asker.participantId,
-          askedParticipantId: item.asked.participantId,
-          closesAtMs: item.closesAt?.getTime() ?? null,
-          isArchived: item.conversation.archived,
-          isPeerGone: item.isPeerGone,
-        },
-        {
-          participantId: viewer.participantId,
-          observedAtMs: viewer.observedAt.getTime(),
-        },
-      )
-    )
-      return [];
+  return items.flatMap((item) => {
+    const facts: WaitingFacts = {
+      kind: item.kind,
+      status: item.status,
+      turn: item.turn,
+      askerParticipantId: item.asker.participantId,
+      askedParticipantId: item.asked.participantId,
+      closesAtMs: item.closesAt?.getTime() ?? null,
+      isArchived: item.conversation.archived,
+      isPeerGone: item.isPeerGone,
+      isDirectChat: item.conversation.kind === "dm",
+    };
+    const side = resolveWaitingSide(facts);
+    const isForViewer = isWaitingFor(facts, {
+      participantId: viewer.participantId,
+      observedAtMs: viewer.observedAt.getTime(),
+    });
+    if (side === null || !isForViewer) return [];
     return [
       {
         itemId: item.itemId,
@@ -105,6 +107,9 @@ export function selectWaitingItems(
         originMessageId: item.originMessageId,
         newestAt: item.waitsSince,
         closesAt: item.closesAt,
+        isPeerGone: item.isPeerGone,
+        question: item.question,
+        answer: item.answer,
       },
     ];
   });

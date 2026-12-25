@@ -15031,6 +15031,29 @@ export const REFERENCE = {
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "isPeerGone": {
+                              "type": "boolean"
+                            },
+                            "question": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "answer": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -15043,7 +15066,10 @@ export const REFERENCE = {
                             "conversation",
                             "originMessageId",
                             "newestAt",
-                            "closesAt"
+                            "closesAt",
+                            "isPeerGone",
+                            "question",
+                            "answer"
                           ],
                           "additionalProperties": false
                         }

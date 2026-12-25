@@ -131,6 +131,9 @@ function item(n: number, over: Partial<WaitingItemDto> = {}): WaitingItemDto {
     originMessageId: null,
     newestAt: "2026-12-24T11:00:00.000Z",
     closesAt: "2026-12-26T11:00:00.000Z",
+    isPeerGone: false,
+    question: null,
+    answer: null,
     ...over,
   };
 }
