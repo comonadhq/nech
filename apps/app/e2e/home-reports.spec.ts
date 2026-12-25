@@ -544,3 +544,77 @@ test("[control:b22-e2e-more-is-busy] a screen reader hears that more rows load",
   release();
   await expect(row(page, "The task far below")).toBeVisible();
 });
+
+test("[control:b22-e2e-rows-in-view] a person with 20 tasks sees 13 of them at 1440 x 900, and on a phone the first one starts at the top", async ({
+  page,
+  board,
+}) => {
+  const codex = await addAi(board, "Codex", board.alice.id);
+  for (let n = 0; n < 20; n += 1) {
+    const root = await post(board, codex, {
+      text: `[START] Task number ${n}`,
+      hoursAgo: 6 + n / 10,
+    });
+    await post(board, codex, {
+      text: n < 3 ? "[QUESTION] Which one?" : "[PLAN] The next step",
+      hoursAgo: 1 + n / 10,
+      root,
+    });
+  }
+  await board.alice.login(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openHome(page, board);
+  const rows = page.locator("[data-slot=list-row]");
+  await expect(rows).toHaveCount(20);
+  expect(
+    await rows.evaluateAll((elements) => {
+      return elements.filter((element) => {
+        const { top, bottom } = element.getBoundingClientRect();
+        return top >= 0 && bottom <= window.innerHeight;
+      }).length;
+    }),
+  ).toBeGreaterThanOrEqual(13);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(async () => (await rows.first().boundingBox())?.y)
+    .toBeLessThanOrEqual(112);
+});
+
+test("[control:b22-e2e-band] a silence of 6 hours is a dashed line, and a screen reader hears it in words", async ({
+  page,
+  board,
+}) => {
+  const claude = await addAi(board, "Claude", board.alice.id);
+  const root = await post(board, claude, {
+    text: "[START] Insurance for the workshop",
+    hoursAgo: 20,
+  });
+  for (const [text, hoursAgo] of [
+    ["[STEP] Offers: the first one", 19],
+    ["[STEP] Offers: two came in", 17.5],
+    ["[QUESTION] Which offer do you want?", 2],
+  ] as const)
+    await post(board, claude, { text, hoursAgo, root });
+  await board.alice.login(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openHome(page, board);
+  const band = row(page, "Insurance for the workshop").getByTestId("time-band");
+  await expect(band.locator("line")).toHaveCount(4);
+  expect(
+    await band
+      .locator("line")
+      .evaluateAll((lines) =>
+        lines.map((line) => line.getAttribute("data-line")),
+      ),
+  ).toEqual(["solid", "solid", "dashed", "solid"]);
+  await expect(band.locator("text")).toHaveText([
+    "Question",
+    "Offers ×2",
+    "Started",
+  ]);
+  await expect(
+    rowLink(page, "Insurance for the workshop"),
+  ).toHaveAccessibleDescription(
+    "Claude, Alice Owner. #general. Started 20 h ago. Offers, 2 times, 17 h ago. Then nothing for 15 h. Question 2 h ago. Waits for you",
+  );
+});

@@ -344,6 +344,32 @@ export function HomeRows({
         const rows =
           sections.find((section) => section.group === id)?.rows ?? [];
         if (rows.length === 0 && (hasFilter || id !== "needs_you")) return null;
+        const items = rows.map((row) => (
+          <HomeListRow
+            key={row.id}
+            row={row}
+            group={id}
+            view={view}
+            nowMs={nowMs}
+            layout={layout}
+            href={hrefOf(row)}
+            hasUnknownResult={unknownResults.has(row.id)}
+            isCurrent={row.id === activeId}
+            hasPane={activeId !== null}
+            onOpen={() => onOpen(row)}
+          />
+        ));
+        if (layout.isPhone && id === "needs_you" && rows.length > 0)
+          return (
+            <section key={id} data-slot="list-group">
+              <h2 className="sr-only">
+                {title} {counts[id]}
+              </h2>
+              <ul role="list" aria-label={title}>
+                {items}
+              </ul>
+            </section>
+          );
         return (
           <ListGroup
             key={id}
@@ -356,21 +382,7 @@ export function HomeRows({
             }
             plot={plot}
           >
-            {rows.map((row) => (
-              <HomeListRow
-                key={row.id}
-                row={row}
-                group={id}
-                view={view}
-                nowMs={nowMs}
-                layout={layout}
-                href={hrefOf(row)}
-                hasUnknownResult={unknownResults.has(row.id)}
-                isCurrent={row.id === activeId}
-                hasPane={activeId !== null}
-                onOpen={() => onOpen(row)}
-              />
-            ))}
+            {items}
           </ListGroup>
         );
       })}

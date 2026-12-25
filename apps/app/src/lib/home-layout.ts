@@ -10,6 +10,7 @@ const MIN_BAND_UNITS = 4;
 const MAX_BAND_UNITS = 30;
 const WIDTH_FOR_WHO = 900;
 const WIDTH_FOR_PANE_BESIDE = 960;
+const WIDTH_ABOVE_PHONE = 512;
 const PANE = 420;
 const SCROLLBAR = 11;
 
@@ -19,6 +20,7 @@ export interface HomeLayout {
   readonly columns: readonly (ListColumn & { readonly id: HomeColumnId })[];
   readonly bandWidth: number;
   readonly hasWho: boolean;
+  readonly isPhone: boolean;
 }
 
 function widthOfTitle(hasPane: boolean, hasWho: boolean): number {
@@ -59,5 +61,6 @@ export function layoutHome(pageWidth: number, hasPane: boolean): HomeLayout {
     ],
     bandWidth,
     hasWho,
+    isPhone: pageWidth < WIDTH_ABOVE_PHONE,
   };
 }
