@@ -726,12 +726,11 @@ test("[control:b22-e2e-double-click-place] the late clicks of a double click lea
   }
   const label = await noteLabel.boundingBox();
   if (label === null) throw new Error("Expected the label of the note");
-  for (const [x, y] of [
-    middle,
-    middle,
-    [label.x + 10, label.y + label.height / 2] as const,
-  ]) {
-    await page.mouse.click(x, y, { clickCount: 2 });
+  for (const shift of [0, 0, middle[1] - label.y - label.height / 2]) {
+    await page.locator("article").evaluate((pane, top) => {
+      pane.style.marginTop = `${top}px`;
+    }, shift);
+    await page.mouse.click(...middle, { clickCount: 2 });
     await page.clock.runFor(100);
     await expect(title).toBeFocused();
   }
@@ -743,6 +742,62 @@ test("[control:b22-e2e-double-click-place] the late clicks of a double click lea
   await page.keyboard.press("a");
   await expect(approve(page, "delete.backups")).toBeFocused();
 });
+
+for (const [wanted, words] of [
+  ["note", "a click into the note goes there"],
+  ["row", "a click on a different row opens it"],
+] as const)
+  test(`[control:b22-e2e-wanted-click] right after a decision, ${words}`, async ({
+    page,
+    board,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 1100 });
+    await requestApproval(board, DEPLOY);
+    const second = await requestApproval(board, {
+      ...DEPLOY,
+      action: "delete.backups",
+    });
+    const third = await requestApproval(board, {
+      ...DEPLOY,
+      action: "send.invoice",
+    });
+    await makeOlder(board, second.id, 5);
+    await makeOlder(board, third.id, 10);
+    await page.clock.install();
+    await board.alice.login(page);
+    await openHome(page, board);
+    const title = page.getByTestId("report-title");
+    await expect(title).toHaveText(DEPLOY.action);
+    await expect(approve(page)).toBeEnabled();
+    await page.waitForTimeout(PLACE_IS_STEADY_MS);
+    const place = await approve(page).boundingBox();
+    if (place === null) throw new Error("Expected the button");
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
+    await page.mouse.click(
+      place.x + place.width / 2,
+      place.y + place.height / 2,
+    );
+    const isNextRead = async () =>
+      (await title.textContent()) === "delete.backups" &&
+      (await title.evaluate((node) => node === document.activeElement));
+    for (let step = 0; step < 300 && !(await isNextRead()); step += 1)
+      await page.clock.runFor(10);
+    await expect(title).toHaveText("delete.backups");
+    const note = page.getByLabel(/^Note or question/);
+    for (let look = 0; look < 100 && !(await note.isVisible()); look += 1) {
+      await page.waitForTimeout(20);
+      await page.clock.runFor(1);
+    }
+    await (wanted === "note" ? note : row(page, "send.invoice")).click();
+    await page.clock.runFor(100);
+    if (wanted === "note") {
+      await expect(note).toBeFocused();
+      await page.keyboard.type("Is it safe?");
+      await expect(note).toHaveValue("Is it safe?");
+      await expect(title).toHaveText("delete.backups");
+    } else await expect(title).toHaveText("send.invoice");
+    expect(await countDecisions(board, second.id)).toBe(0);
+  });
 
 test("[control:b05-e2e-second-click] the second click of a double click never sends the answer that waits in the next row", async ({
   page,

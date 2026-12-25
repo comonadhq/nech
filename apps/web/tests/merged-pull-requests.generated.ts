@@ -284,5 +284,40 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 137,
     "merged": "2026-12-25",
     "title": "feat(files): a photo keeps its content and loses its place, and an honest file stays"
+  },
+  {
+    "number": 138,
+    "merged": "2026-12-25",
+    "title": "fix(api): an AI knows what to do when an answer is lost, and a file keeps its content"
+  },
+  {
+    "number": 139,
+    "merged": "2026-12-25",
+    "title": "feat(app): the live app shows where the time of a page frame goes"
+  },
+  {
+    "number": 142,
+    "merged": "2026-12-25",
+    "title": "feat(app): connect the AI app that you have, with only its own steps"
+  },
+  {
+    "number": 148,
+    "merged": "2026-12-25",
+    "title": "test: a run that uses a local stack stops when nobody names the stack"
+  },
+  {
+    "number": 150,
+    "merged": "2026-12-25",
+    "title": "fix(app): an encoded address of a page asks a person to sign in"
+  },
+  {
+    "number": 151,
+    "merged": "2026-12-25",
+    "title": "fix(api): a file goes through the API in small parts"
+  },
+  {
+    "number": 152,
+    "merged": "2026-12-25",
+    "title": "feat(api): a person can run more than eight AI on one connection"
   }
 ];

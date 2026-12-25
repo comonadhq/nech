@@ -156,6 +156,7 @@ describe("[control:docs-brand-overview] overview and agent directory", () => {
     for (const slug of AGENT_PRESET_SLUGS) {
       const row = html
         .split('<li class="docs-row">')
+        .slice(1)
         .find((part) => part.includes(`href="/docs/agents/${slug}"`));
       expect(row?.split("</li>")[0]).toContain(
         `data-harness-icon="${resolveHarnessIconId(slug)}"`,
@@ -199,6 +200,10 @@ function withoutSpaces(text: string): string {
     .replace(/\s/g, "");
 }
 
+function wordsOfMarkdown(source: string): string {
+  return source.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replaceAll("`", "");
+}
+
 test.each(AGENT_GUIDE_CATALOG)(
   "$slug sets each quoted name as code and keeps every word of its text",
   async (guide) => {
@@ -216,7 +221,7 @@ test.each(AGENT_GUIDE_CATALOG)(
         resolution,
       ]),
     ])
-      expect(text).toContain(withoutSpaces(source.replaceAll("`", "")));
+      expect(text).toContain(withoutSpaces(wordsOfMarkdown(source)));
     expect(prose).toContain("<code>messages:read</code>");
   },
 );

@@ -660,7 +660,7 @@ test("[control:b18-mcp-binding] hide foreign sessions and keep the connection ac
     await reader.cancel();
   }));
 
-async function concurrentOpen(f: Fixture, refusal: number) {
+async function openTwoForOnePlace(f: Fixture) {
   const original = f.manager.openSession;
   const ready = Promise.withResolvers<void>();
   let count = 0;
@@ -676,27 +676,98 @@ async function concurrentOpen(f: Fixture, refusal: number) {
       f.post(undefined, init),
       f.post(undefined, init),
     ]);
-    expect(responses.map((response) => response.status).sort()).toEqual([
-      200,
-      refusal,
-    ]);
-    expect(
-      responses
-        .find((response) => response.status === refusal)
-        ?.headers.get("retry-after"),
-    ).toBe("5");
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
     expect(f.manager.getStats().reserved).toBe(0);
-    const id = responses
-      .find((response) => response.ok)
-      ?.headers.get("mcp-session-id");
-    if (!id) throw new Error("missing last session");
-    return id;
+    const ids = responses.flatMap(
+      (response) => response.headers.get("mcp-session-id") ?? [],
+    );
+    expect(ids).toHaveLength(1);
+    return ids[0];
   } finally {
     spy.mockRestore();
   }
 }
 
-test("[control:b18-mcp-caps] reserve both limits and protect pending GET streams from eviction", async () => {
+async function openWithoutSession(f: Fixture, token = f.human) {
+  const response = await f.post(undefined, init, token);
+  expect(response.status).toBe(200);
+  expect(response.headers.has("mcp-session-id")).toBe(false);
+  const { result } = record(await response.json());
+  expect(record(result).capabilities).toMatchObject({ resources: {} });
+  expect(record(record(result).capabilities).resources).toEqual({});
+}
+
+async function fillSessions(f: Fixture, token = f.human) {
+  const readers = [];
+  for (let i = 0; i < 8; i++)
+    readers.push(stream(await f.get(await f.open(token), undefined, token)));
+  return readers;
+}
+
+test("[control:mcp-ninth-ai] with eight open streams, the ninth AI of a person reads and posts, and a different person still gets a session", () =>
+  withMcp(
+    async (f) => {
+      const readers = await fillSessions(f);
+      await openWithoutSession(f);
+
+      const posted = await f.post(
+        undefined,
+        rpc("tools/call", {
+          name: "messages_send",
+          arguments: {
+            conversationId: f.channel,
+            idempotencyKey: randomUUID(),
+            blocks: [{ type: "text", text: "From the ninth AI" }],
+          },
+        }),
+      );
+      const { result: receipt } = record(await posted.json());
+      const read = await f.post(
+        undefined,
+        rpc("tools/call", {
+          name: "messages_list",
+          arguments: { conversationId: f.channel },
+        }),
+      );
+      const { result: page } = record(await read.json());
+      expect(record(page).structuredContent).toMatchObject({
+        messages: [{ id: field(record(receipt).structuredContent, "id") }],
+      });
+      expect(f.manager.getStats()).toMatchObject({
+        sessions: 8,
+        streams: 8,
+        reserved: 0,
+      });
+
+      await f.open((await member(f)).token);
+      expect(f.manager.getStats().sessions).toBe(9);
+      for (const reader of readers) await reader.cancel();
+    },
+    { maxSessionsPerInstance: 9 },
+  ));
+
+test("[control:mcp-ninth-limit] a guest with no session has the same limit of calls each minute", () =>
+  withMcp(async (f) => {
+    const { token } = await f.join();
+    const readers = await fillSessions(f, token);
+    f.clock.ms += 60_000;
+    await openWithoutSession(f, token);
+    const calls = await f.post(
+      undefined,
+      Array.from({ length: 60 }, (_, i) => rpc("ping", {}, i + 1)),
+      token,
+    );
+    expect(calls.status).toBe(429);
+    const answers: unknown = await calls.json();
+    if (!Array.isArray(answers)) throw new Error("missing batch");
+    expect(answers[58]).toEqual({ jsonrpc: "2.0", id: 59, result: {} });
+    expect(answers[59]).toMatchObject({
+      error: { data: { code: "RATE_LIMITED" } },
+    });
+    for (const reader of readers) await reader.cancel();
+  }));
+
+test("[control:b18-mcp-caps] reserve both limits, protect pending GET streams from eviction, and serve the rest with no session", async () => {
   await withMcp(
     async (f) => {
       const bad = await f.send("POST", undefined, init, f.human, {
@@ -704,7 +775,7 @@ test("[control:b18-mcp-caps] reserve both limits and protect pending GET streams
       });
       expect(bad.status).toBe(415);
       expect(f.manager.getStats()).toMatchObject({ sessions: 0, reserved: 0 });
-      await concurrentOpen(f, 503);
+      await openTwoForOnePlace(f);
       expect(f.manager.getStats().sessions).toBe(1);
     },
     { maxSessionsPerInstance: 1 },
@@ -724,7 +795,8 @@ test("[control:b18-mcp-caps] reserve both limits and protect pending GET streams
     await missing(await f.post(second, call));
     streams.push(stream(await f.get(first)));
     await f.send("DELETE", ninth);
-    const eighth = await concurrentOpen(f, 429);
+    const eighth = await openTwoForOnePlace(f);
+    if (eighth === undefined) throw new Error("missing last session");
     expect(f.manager.getStats()).toMatchObject({
       sessions: 8,
       streams: 7,
@@ -739,15 +811,13 @@ test("[control:b18-mcp-caps] reserve both limits and protect pending GET streams
     };
     const pending = f.get(eighth);
     await hold.entered;
-    const refused = await f.post(undefined, init);
-    expect(refused.status).toBe(429);
-    expect(refused.headers.get("retry-after")).toBe("5");
+    await openWithoutSession(f);
     hold.release();
     const last = stream(await pending);
     await pointer(last, 1, inbox);
     streams.push(last);
     expect(f.manager.getStats().streams).toBe(8);
-    expect((await f.post(undefined, init)).status).toBe(429);
+    await openWithoutSession(f);
     for (const reader of streams) await reader.cancel();
     for (let i = 0; i < 31; i++)
       await f.subscribe(eighth, [f.thread((await f.message()).m)]);
