@@ -9,7 +9,7 @@ import {
 } from "./work-words";
 
 export const WORK_VIEWS = ["list", "board", "approvals"] as const;
-export const WORK_STATES = [
+export const WORK_GROUPS = [
   "needs_you",
   "in_progress",
   "silent",
@@ -17,6 +17,9 @@ export const WORK_STATES = [
   "not_started",
   "finished",
   "closed",
+] as const satisfies readonly WorkGroupId[];
+export const WORK_STATES = [
+  ...WORK_GROUPS,
   "declined",
   "failed",
   "cancelled",
@@ -99,7 +102,7 @@ export function writeWorkAddress(
   };
 }
 
-const ROWS_PARAMETERS = [
+export const WORK_ROWS_PARAMETERS = [
   ["needs_you", "needsYouRows"],
   ["in_progress", "inProgressRows"],
   ["silent", "silentRows"],
@@ -127,7 +130,7 @@ export function buildWorkQuery(
   };
   for (const [name, value] of Object.entries(filters))
     if (value !== null) query.set(name, value);
-  for (const [group, name] of ROWS_PARAMETERS) {
+  for (const [group, name] of WORK_ROWS_PARAMETERS) {
     const count = rows[group];
     if (count !== undefined) query.set(name, String(count));
   }
