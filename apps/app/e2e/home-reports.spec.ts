@@ -599,23 +599,27 @@ test("[control:b22-e2e-band] a silence of 6 hours is a dashed line, and a screen
   await page.setViewportSize({ width: 1440, height: 900 });
   await openHome(page, board);
   const band = row(page, "Insurance for the workshop").getByTestId("time-band");
-  await expect(band.locator("line")).toHaveCount(4);
+  await expect(band.locator("line")).toHaveCount(3);
   expect(
     await band
       .locator("line")
       .evaluateAll((lines) =>
         lines.map((line) => line.getAttribute("data-line")),
       ),
-  ).toEqual(["solid", "solid", "dashed", "solid"]);
+  ).toEqual(["solid", "dashed", "solid"]);
   await expect(band.locator("text")).toHaveText([
     "Question",
     "Offers ×2",
     "Started",
   ]);
+  const place = await band.boundingBox();
+  if (place === null) throw new Error("Expected the band");
+  await page.mouse.click(place.x + place.width / 2, place.y + 10);
+  await expect(paneTitle(page)).toHaveText("Insurance for the workshop");
   await expect(
     rowLink(page, "Insurance for the workshop"),
   ).toHaveAccessibleDescription(
-    "Which offer do you want?. Claude, Alice Owner. #general. Started 20 h ago. Offers, 2 times, 17 h ago. Then nothing for 15 h. Question 2 h ago. Waits for you",
+    "Which offer do you want? Claude, Alice Owner. #general. Started 20 h ago. Offers, 2 times, 17 h ago. Then nothing for 15 h. Question 2 h ago. Waits for you.",
   );
 });
 

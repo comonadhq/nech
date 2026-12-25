@@ -71,10 +71,7 @@ export function useHomeRows({
 
   const hasNoOrderYet = openId !== null && held === null;
   const lacksOpenRow =
-    openId !== null &&
-    held !== null &&
-    active === undefined &&
-    latest?.length !== rows.length;
+    held !== null && live !== undefined && listed === undefined;
   if (latest !== undefined && (hasNoOrderYet || lacksOpenRow))
     changeHeld(() => groupRows(latest));
   if (openId === null && held !== null) changeHeld(() => null);

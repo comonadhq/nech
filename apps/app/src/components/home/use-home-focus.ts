@@ -73,6 +73,49 @@ function useLastPress(): React.RefObject<PressPlace | null> {
   return lastPress;
 }
 
+function listRowLinks(list: HTMLElement | null): readonly HTMLElement[] {
+  return [...(list?.querySelectorAll<HTMLElement>("[data-report-row]") ?? [])];
+}
+
+function useFocusOfLeavingRow(
+  listRef: React.RefObject<HTMLElement | null>,
+  summaryRef: React.RefObject<HTMLElement | null>,
+): void {
+  const focused = React.useRef<{
+    readonly row: Element;
+    readonly place: number;
+  } | null>(null);
+  React.useEffect(() => {
+    const list = listRef.current;
+    if (list === null) return;
+    const remember = () => {
+      const place = listRowLinks(list).findIndex(
+        (row) => row === document.activeElement,
+      );
+      const row = listRowLinks(list)[place];
+      focused.current = row === undefined ? null : { row, place };
+    };
+    const forget = () =>
+      queueMicrotask(() => {
+        if (focused.current?.row.isConnected === true) remember();
+      });
+    list.addEventListener("focusin", remember);
+    list.addEventListener("focusout", forget);
+    return () => {
+      list.removeEventListener("focusin", remember);
+      list.removeEventListener("focusout", forget);
+    };
+  }, [listRef]);
+  React.useEffect(() => {
+    if (focused.current === null || focused.current.row.isConnected) return;
+    const rows = listRowLinks(listRef.current);
+    const next = rows[Math.min(focused.current.place, rows.length - 1)];
+    focused.current = null;
+    if (document.activeElement === document.body)
+      (next ?? summaryRef.current)?.focus();
+  });
+}
+
 export function useHomeFocus({
   openId,
 }: {
@@ -85,6 +128,7 @@ export function useHomeFocus({
   const shouldReadNext = React.useRef(false);
   const lastOpenId = React.useRef(openId);
   const lastPress = useLastPress();
+  useFocusOfLeavingRow(listRef, summaryRef);
 
   React.useEffect(() => {
     const closedId = lastOpenId.current;

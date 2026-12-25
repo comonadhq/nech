@@ -80,6 +80,13 @@ interface RowView {
   readonly bandWords: string;
 }
 
+function joinSentences(parts: readonly string[]): string {
+  return parts
+    .filter((part) => part !== "")
+    .map((part) => (/[.!?]$/u.test(part) ? part : `${part}.`))
+    .join(" ");
+}
+
 function viewRow(
   row: HomeRow,
   view: WorkspaceShellView,
@@ -192,9 +199,7 @@ function HomeListRow({
         />
       }
       state={isWaiting ? "needs you" : undefined}
-      description={[news ?? "", name, place, bandWords]
-        .filter((part) => part !== "")
-        .join(". ")}
+      description={joinSentences([news ?? "", name, place, bandWords])}
       lead={
         <ParticipantAvatar
           size="row"

@@ -799,7 +799,7 @@ for (const [wanted, words] of [
       await page.clock.runFor(1);
     }
     await (wanted === "note" ? note : row(page, "send.invoice")).click();
-    await page.clock.runFor(100);
+    for (let step = 0; step < 30; step += 1) await page.clock.runFor(10);
     if (wanted === "note") {
       await expect(note).toBeFocused();
       await page.keyboard.type("Is it safe?");
