@@ -1,0 +1,417 @@
+"use client";
+
+import type { AgentReportDto } from "@nech/contracts";
+import {
+  Button,
+  ListCells,
+  ListGroup,
+  ListLine,
+  ListPlot,
+  ListRow,
+  ParticipantAvatar,
+  StateMark,
+  useShortcut,
+  type StateMarkState,
+} from "@nech/ui";
+import { ArrowRight } from "lucide-react";
+import Link from "next/link";
+import * as React from "react";
+import { formatAge } from "../../lib/age";
+import {
+  needsViewer,
+  REPORT_GROUPS,
+  type HomePage,
+  type HomeRow,
+  type HomeSection,
+  type ReportGroup,
+} from "../../lib/agent-reports-model";
+import type { HomeLayout } from "../../lib/home-layout";
+import { formatSenderName } from "../../lib/sender-person";
+import { formatUtcDateTime } from "../../lib/shared";
+import {
+  buildItemBand,
+  buildTimeBand,
+  describeTimeBand,
+  type BandState,
+  type BandTick,
+  type TimeBand,
+} from "../../lib/time-band";
+import { describeItem, verbOf } from "../../lib/waiting-item-view";
+import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { formatReportConversation } from "./report-conversation";
+import { BandHours, TimeBandLine } from "./time-band";
+
+export const GROUP_MARKS: Readonly<Record<ReportGroup, StateMarkState>> = {
+  needs_you: "need",
+  in_progress: "moving",
+  quiet: "silent",
+  finished: "done",
+};
+
+const BAND_STATES: Readonly<Record<ReportGroup, BandState>> = {
+  needs_you: "need",
+  in_progress: "moving",
+  quiet: "silent",
+  finished: "done",
+};
+
+const TASK_VERBS: Readonly<
+  Record<NonNullable<AgentReportDto["need"]>, string>
+> = {
+  mention: "Read",
+  question: "Answer",
+  blocked: "Read",
+};
+
+interface RowView {
+  readonly title: string;
+  readonly party: {
+    readonly participantId: string;
+    readonly displayName: string;
+    readonly kind: "human" | AgentReportDto["ai"]["kind"];
+    readonly primaryProvider: string | null;
+    readonly ownerDisplayName: string | null;
+  };
+  readonly place: string;
+  readonly next: string | null;
+  readonly verb: string | null;
+  readonly band: TimeBand | null;
+  readonly bandWords: string;
+}
+
+function viewRow(
+  row: HomeRow,
+  bandState: BandState,
+  view: WorkspaceShellView,
+  nowMs: number,
+): RowView {
+  if (row.kind === "task") {
+    const { report } = row;
+    const { history } = report;
+    return {
+      title: report.title,
+      party: report.ai,
+      place: formatReportConversation(report.conversation, view),
+      next: report.nextAction === report.title ? null : report.nextAction,
+      verb: report.need === null ? null : TASK_VERBS[report.need],
+      band:
+        history === undefined ? null : buildTimeBand(history, bandState, nowMs),
+      bandWords:
+        history === undefined
+          ? ""
+          : describeTimeBand(history, bandState, nowMs),
+    };
+  }
+  const { item } = row;
+  const { kindWord, next } = describeItem(item, nowMs);
+  return {
+    title: item.title,
+    party: item.from,
+    place: formatReportConversation(item.conversation, view),
+    next,
+    verb: verbOf(item),
+    band: buildItemBand(row.newestAt, kindWord, nowMs),
+    bandWords: kindWord,
+  };
+}
+
+function HomeListRow({
+  row,
+  group,
+  view,
+  nowMs,
+  layout,
+  href,
+  hasUnknownResult,
+  isCurrent,
+  hasPane,
+  onOpen,
+}: {
+  readonly row: HomeRow;
+  readonly group: ReportGroup;
+  readonly view: WorkspaceShellView;
+  readonly nowMs: number;
+  readonly layout: HomeLayout;
+  readonly href: string;
+  readonly hasUnknownResult: boolean;
+  readonly isCurrent: boolean;
+  readonly hasPane: boolean;
+  readonly onOpen: () => void;
+}): React.JSX.Element {
+  const isWaiting = needsViewer(row);
+  const wasDone = group === "needs_you" && !isWaiting;
+  const isOneLine = group === "finished";
+  const bandState = wasDone ? "moving" : BAND_STATES[group];
+  const { title, party, place, next, verb, band, bandWords } = React.useMemo(
+    () => viewRow(row, bandState, view, nowMs),
+    [row, bandState, view, nowMs],
+  );
+  const name = formatSenderName({
+    senderDisplayName: party.displayName,
+    senderKind: party.kind,
+    senderOwnerDisplayName: party.ownerDisplayName,
+  });
+  const age = formatAge(nowMs - Date.parse(row.newestAt));
+  const news = hasUnknownResult
+    ? "The result is unknown. Open it, and send again."
+    : wasDone
+      ? "No longer needs you"
+      : next;
+  const noteText = (
+    <>
+      {isWaiting || news === null ? null : (
+        <ArrowRight
+          aria-hidden="true"
+          className="mr-1.5 inline h-3 w-3 align-[-2px]"
+        />
+      )}
+      <span
+        data-testid={news === next ? "report-next" : undefined}
+        className={hasUnknownResult ? "font-medium text-warning" : undefined}
+      >
+        {news}
+      </span>
+    </>
+  );
+  return (
+    <ListRow
+      id={row.id}
+      title={title}
+      link={
+        <Link
+          href={href}
+          prefetch={false}
+          data-report-row={row.id}
+          data-row-kind={row.kind === "task" ? "task" : row.item.kind}
+          data-testid="report-row"
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+            event.preventDefault();
+            onOpen();
+          }}
+        />
+      }
+      state={isWaiting ? "needs you" : undefined}
+      description={[name, place, bandWords]
+        .filter((part) => part !== "")
+        .join(". ")}
+      lead={
+        <ParticipantAvatar
+          size="row"
+          displayName={party.displayName}
+          participantId={party.participantId}
+          senderKind={party.kind}
+          primaryProvider={party.primaryProvider}
+        />
+      }
+      aside={isOneLine && !layout.hasWho ? name : undefined}
+      note={
+        isOneLine ? undefined : layout.hasWho ? (
+          noteText
+        ) : (
+          <>
+            <span className="mr-2.5 text-ink-secondary">{name}</span>
+            {noteText}
+          </>
+        )
+      }
+      narrowNote={
+        <>
+          <span className="min-w-0 flex-1 truncate">
+            {isWaiting ? null : (
+              <span className="mr-2 text-ink-secondary">{name}</span>
+            )}
+            {news}
+          </span>
+          {isWaiting ? <StateMark state="need" className="h-3 w-3" /> : null}
+        </>
+      }
+      cells={
+        <ListCells
+          columns={layout.columns}
+          cells={{
+            who: (
+              <span className="grid min-w-0">
+                <span className="truncate">{name}</span>
+                {isOneLine ? null : (
+                  <span className="truncate text-ink-muted">{place}</span>
+                )}
+              </span>
+            ),
+            band:
+              band === null ? null : (
+                <TimeBandLine
+                  band={band}
+                  state={bandState}
+                  width={layout.bandWidth}
+                  isOneLine={isOneLine}
+                />
+              ),
+            action:
+              verb === null || !isWaiting || hasPane ? null : (
+                <Button
+                  size="bar"
+                  variant="attention"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  className="ml-2 w-20"
+                  onClick={onOpen}
+                >
+                  {verb}
+                </Button>
+              ),
+          }}
+        />
+      }
+      age={
+        <time
+          dateTime={row.newestAt}
+          title={`${formatUtcDateTime(row.newestAt)} UTC`}
+        >
+          {age}
+        </time>
+      }
+      isCurrent={isCurrent}
+      isQuiet={isOneLine}
+    />
+  );
+}
+
+function useRowKeys(
+  listRef: React.RefObject<HTMLDivElement | null>,
+  activeId: string | null,
+  mayUseKeys: () => boolean,
+): void {
+  function moveFocus(step: 1 | -1) {
+    const rows = [
+      ...(listRef.current?.querySelectorAll<HTMLElement>("[data-report-row]") ??
+        []),
+    ];
+    const focused = rows.findIndex((row) => row === document.activeElement);
+    const current =
+      focused === -1
+        ? rows.findIndex((row) => row.dataset.reportRow === activeId)
+        : focused;
+    const target =
+      focused === -1 && step === 1 && document.activeElement === document.body
+        ? Math.max(0, current)
+        : Math.min(rows.length - 1, Math.max(0, current + step));
+    rows[target]?.focus();
+  }
+  const options = { repeat: true, when: mayUseKeys };
+  useShortcut("j", () => moveFocus(1), options);
+  useShortcut("k", () => moveFocus(-1), options);
+}
+
+export function HomeRows({
+  listRef,
+  sections,
+  counts,
+  hasFilter,
+  view,
+  nowMs,
+  ticks,
+  layout,
+  unknownResults,
+  mayUseKeys,
+  hrefOf,
+  activeId,
+  onOpen,
+}: {
+  readonly listRef: React.RefObject<HTMLDivElement | null>;
+  readonly sections: readonly HomeSection[];
+  readonly counts: HomePage["counts"];
+  readonly hasFilter: boolean;
+  readonly view: WorkspaceShellView;
+  readonly nowMs: number;
+  readonly ticks: readonly BandTick[];
+  readonly layout: HomeLayout;
+  readonly unknownResults: ReadonlySet<string>;
+  readonly mayUseKeys: () => boolean;
+  readonly hrefOf: (row: HomeRow) => string;
+  readonly activeId: string | null;
+  readonly onOpen: (row: HomeRow) => void;
+}): React.JSX.Element {
+  useRowKeys(listRef, activeId, mayUseKeys);
+  const plot = (
+    <ListPlot columns={layout.columns}>
+      <BandHours ticks={ticks} />
+    </ListPlot>
+  );
+  return (
+    <>
+      {REPORT_GROUPS.map(({ id, title }) => {
+        const rows =
+          sections.find((section) => section.group === id)?.rows ?? [];
+        if (rows.length === 0 && (hasFilter || id !== "needs_you")) return null;
+        return (
+          <ListGroup
+            key={id}
+            title={title}
+            fact={rows.length === 0 ? "Nothing waits" : counts[id]}
+            mark={
+              <StateMark
+                state={rows.length === 0 ? "clear" : GROUP_MARKS[id]}
+              />
+            }
+            plot={plot}
+          >
+            {rows.map((row) => (
+              <HomeListRow
+                key={row.id}
+                row={row}
+                group={id}
+                view={view}
+                nowMs={nowMs}
+                layout={layout}
+                href={hrefOf(row)}
+                hasUnknownResult={unknownResults.has(row.id)}
+                isCurrent={row.id === activeId}
+                hasPane={activeId !== null}
+                onOpen={() => onOpen(row)}
+              />
+            ))}
+          </ListGroup>
+        );
+      })}
+    </>
+  );
+}
+
+export function HomeRowsEnd({
+  hasMore,
+  isLoadingMore,
+  leftCount,
+  hasOlderReports,
+  onLoadMore,
+}: {
+  readonly hasMore: boolean;
+  readonly isLoadingMore: boolean;
+  readonly leftCount: number;
+  readonly hasOlderReports: boolean;
+  readonly onLoadMore: () => Promise<void>;
+}): React.JSX.Element {
+  return (
+    <>
+      {hasMore ? (
+        <ListLine
+          action={
+            <Button
+              variant="ghost"
+              size="bar"
+              disabled={isLoadingMore}
+              onClick={onLoadMore}
+            >
+              {isLoadingMore ? "Loading more" : `Show more (${leftCount} left)`}
+            </Button>
+          }
+        />
+      ) : null}
+      {hasOlderReports ? (
+        <ListLine>
+          This workspace has much to show. Home has only the newest part.
+        </ListLine>
+      ) : null}
+    </>
+  );
+}

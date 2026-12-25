@@ -73,7 +73,7 @@ describe("The time band of a task", () => {
       {
         place: 0.25,
         atMs: NOW - 18 * 3_600_000,
-        text: "CI",
+        text: null,
         rounds: 1,
         isLast: false,
       },

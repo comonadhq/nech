@@ -430,7 +430,7 @@ describe("agent reports on Home", () => {
         { whose: "mine", ai: null, conversation: null, stage: "CI" },
         "",
       ).toString(),
-    ).toBe("audience=mine&includeWaiting=true&stage=CI");
+    ).toBe("audience=mine&includeWaiting=true&includeSteps=true&stage=CI");
     expect(waitingItemHref("team", item(1))).toBe("/w/team/channels/general");
     expect(waitingItemHref("team", item(1, { originMessageId: uuid(6) }))).toBe(
       `/w/team/channels/general?thread=${uuid(6)}`,

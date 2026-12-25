@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@nech/ui";
+import { Button, NoticeLine } from "@nech/ui";
 import type * as React from "react";
 
 export interface News {
@@ -10,40 +10,53 @@ export interface News {
 
 export const NO_NEWS: News = { text: "", isDone: true };
 
-export function HomeNews({
+function describeNewOrder(newNeeds: number): string {
+  if (newNeeds === 0) return "The order changed";
+  return `${newNeeds} more ${newNeeds === 1 ? "needs" : "need"} you`;
+}
+
+export function HomeNotice({
+  failure,
   news,
-  hasLeftTheList,
-  isPaneShown,
-  onShowNext,
+  newOrder,
 }: {
+  readonly failure: {
+    readonly text: string;
+    readonly onRetry: () => void;
+  } | null;
   readonly news: News;
-  readonly hasLeftTheList: boolean;
-  readonly isPaneShown: boolean;
-  readonly onShowNext: (() => void) | null;
+  readonly newOrder: {
+    readonly newNeeds: number;
+    readonly onShow: () => void;
+  } | null;
 }): React.JSX.Element {
-  const isRowGone = hasLeftTheList && isPaneShown;
+  if (failure !== null)
+    return (
+      <NoticeLine
+        text={failure.text}
+        action={
+          <Button variant="inverse" size="bar" onClick={failure.onRetry}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  const orderAction =
+    newOrder === null ? null : (
+      <Button variant="inverse" size="bar" onClick={newOrder.onShow}>
+        Show new order
+      </Button>
+    );
   return (
-    <div
-      className={
-        news.text === "" && !hasLeftTheList
-          ? "sr-only"
-          : "sticky top-12 z-10 -mx-2 flex flex-wrap items-center gap-3 rounded-lg bg-canvas px-2 py-1 md:top-0"
+    <NoticeLine
+      text={
+        news.text !== ""
+          ? news.text
+          : newOrder === null
+            ? ""
+            : describeNewOrder(newOrder.newNeeds)
       }
-    >
-      <p
-        aria-live="polite"
-        data-testid="home-decided"
-        className={`text-sm font-medium [overflow-wrap:anywhere] ${news.isDone && !hasLeftTheList ? "text-success" : "text-ink"}`}
-      >
-        {isRowGone && news.text === ""
-          ? "The row that you see left the list."
-          : news.text}
-      </p>
-      {isRowGone && onShowNext !== null ? (
-        <Button size="sm" variant="secondary" onClick={onShowNext}>
-          Show the next one
-        </Button>
-      ) : null}
-    </div>
+      action={orderAction}
+    />
   );
 }

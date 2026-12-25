@@ -83,7 +83,6 @@ export function ItemDecision({
   workspaceSlug,
   viewerParticipantId,
   memory,
-  onEngage,
   onDecided,
   onNotDecided,
   onChanged,
@@ -95,7 +94,6 @@ export function ItemDecision({
   readonly workspaceSlug: string;
   readonly viewerParticipantId: string;
   readonly memory: ItemMemory<ItemDraft>;
-  readonly onEngage: () => void;
   readonly onDecided: (text: string) => void;
   readonly onNotDecided: (text: string) => void;
   readonly onChanged: () => void;
@@ -185,7 +183,6 @@ export function ItemDecision({
 
   async function send(unsent: UnsentAction) {
     if (read().sending !== null || !isReady) return;
-    onEngage();
     write({ ...read(), sending: unsent, unresolved: null, refusal: null });
     const result = await sendAction(workspaceSlug, item, unsent);
     tellGuard("answered");

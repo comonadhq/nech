@@ -55,7 +55,6 @@ export interface ApprovalCardProps {
   readonly place?: ApprovalContentProps["place"];
   readonly isGone?: boolean;
   readonly memory?: ItemMemory<DecisionDraft>;
-  readonly onEngage?: () => void;
   readonly onChange?: () => void;
   readonly onDecided?: (text: string) => void;
   readonly onNotDecided?: (text: string) => void;
@@ -68,7 +67,6 @@ export function ApprovalCard({
   place = "chat",
   isGone = false,
   memory,
-  onEngage,
   onChange,
   onDecided,
   onNotDecided,
@@ -214,7 +212,6 @@ export function ApprovalCard({
         ? mayApprove(guard, approvalId, text) && !text.isRemoved
         : mayDecide(guard, approvalId);
     if (!isAllowed) return;
-    onEngage?.();
     const ledger = resolveDecisionKey(
       before.ledger,
       payload,
@@ -308,7 +305,6 @@ export function ApprovalCard({
 
   async function cancel() {
     if (read().isCancelling || card === undefined) return;
-    onEngage?.();
     write({ ...read(), isCancelling: true, notice: null });
     const { status, data } = await submitApprovalAction(
       workspaceSlug,
@@ -381,10 +377,7 @@ export function ApprovalCard({
       isReadOnly={isReadOnly}
       requesterPlace={requesterPlace}
       canAsk={known.item?.conversation.archived !== true}
-      onOpenText={() => {
-        onEngage?.();
-        tellGuard("text-opened");
-      }}
+      onOpenText={() => tellGuard("text-opened")}
       setNote={(next) => write({ ...read(), note: next })}
       decide={(decision) =>
         void decide({ approvalId, decision, note: note.trim() || null })

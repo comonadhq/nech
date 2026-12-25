@@ -1,8 +1,8 @@
 import { REPORT_GAP_MS, type AgentReportDto } from "@nech/contracts";
+import { formatAge } from "./age";
 import { nameStep } from "./agent-reports-model";
 
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
+const HOUR_MS = 3_600_000;
 const BAND_MS = 24 * HOUR_MS;
 const TICK_HOURS = 6;
 const LABEL_GAP = 6;
@@ -22,7 +22,7 @@ export interface BandLine {
 export interface BandPoint {
   readonly place: number;
   readonly atMs: number;
-  readonly text: string;
+  readonly text: string | null;
   readonly rounds: number;
   readonly isLast: boolean;
 }
@@ -47,13 +47,6 @@ export interface BandLabel {
 
 function placeOf(atMs: number, nowMs: number): number {
   return Math.min(1, Math.max(0, 1 - (nowMs - atMs) / BAND_MS));
-}
-
-export function formatAge(ageMs: number): string {
-  if (ageMs < MINUTE_MS) return "now";
-  if (ageMs < HOUR_MS) return `${Math.floor(ageMs / MINUTE_MS)} min`;
-  const hours = Math.floor(ageMs / HOUR_MS);
-  return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} d`;
 }
 
 function formOf(fromMs: number, toMs: number): BandLine["form"] {
@@ -84,7 +77,7 @@ export function buildTimeBand(
   };
   const mark = (
     atMs: number,
-    text: string,
+    text: string | null,
     rounds: number,
     isLast: boolean,
   ) => {
@@ -101,7 +94,7 @@ export function buildTimeBand(
     if (endMs !== null && !mayMissReports)
       draw(endMs, firstMs, formOf(endMs, firstMs), "state");
     draw(firstMs, lastMs, hasGap ? "dashed" : "solid", "state");
-    if (lastMs > firstMs) mark(firstMs, word, 1, false);
+    if (lastMs > firstMs) mark(firstMs, null, 1, false);
     mark(
       lastMs,
       rounds > 1 ? `${word} ×${rounds}` : word,
@@ -128,6 +121,22 @@ export function buildTimeBand(
     lastReport:
       lastMs === null || lastMs < startMs ? null : placeOf(lastMs, nowMs),
     earlier: isLastEarlier ? nameStep(last.tag, last.name) : null,
+  };
+}
+
+export function buildItemBand(
+  newestAt: string,
+  text: string,
+  nowMs: number,
+): TimeBand {
+  const atMs = Date.parse(newestAt);
+  const place = placeOf(atMs, nowMs);
+  const isEarlier = atMs < nowMs - BAND_MS;
+  return {
+    lines: [{ from: place, to: 1, form: "solid", tone: "wait" }],
+    points: isEarlier ? [] : [{ place, atMs, text, rounds: 1, isLast: true }],
+    lastReport: null,
+    earlier: isEarlier ? text : null,
   };
 }
 
@@ -207,6 +216,7 @@ export function placeLabels(
       ? inOrder.filter(({ isLast }) => isLast)
       : inOrder;
   return candidates.flatMap(({ place, text, isLast }) => {
+    if (text === null) return [];
     const x = place * width;
     const size = measure(text);
     const nextTaken = Math.min(
@@ -225,19 +235,25 @@ export function placeLabels(
   });
 }
 
+export function formatClock(atMs: number): string {
+  const at = new Date(atMs);
+  return [at.getHours(), at.getMinutes()]
+    .map((part) => String(part).padStart(2, "0"))
+    .join(":");
+}
+
 export function listTicks(nowMs: number): readonly BandTick[] {
   const ticks: BandTick[] = [];
   const at = new Date(nowMs);
   at.setHours(Math.floor(at.getHours() / TICK_HOURS) * TICK_HOURS, 0, 0, 0);
   while (at.getTime() > nowMs - BAND_MS) {
-    const hours = String(at.getHours()).padStart(2, "0");
     const day =
       at.getHours() === 0
         ? `${new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(at)} `
         : "";
     ticks.push({
       place: placeOf(at.getTime(), nowMs),
-      text: `${day}${hours}:00`,
+      text: `${day}${formatClock(at.getTime())}`,
     });
     at.setHours(at.getHours() - TICK_HOURS);
   }

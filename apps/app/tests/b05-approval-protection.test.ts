@@ -397,7 +397,7 @@ describe("the row of an item that waits", () => {
         isAnswerCut: false,
         ...over,
       },
-      null,
+      Date.parse("2026-12-25T01:00:00.000Z"),
     ).next;
 
   test("[control:b05-row-is-true] the row names only what the person can do now", () => {

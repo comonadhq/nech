@@ -85,7 +85,7 @@ import {
   ItemDecision,
   type ItemDraft,
 } from "../src/components/home/item-decision";
-import { ReportList } from "../src/components/home/report-list";
+import { HomeRows } from "../src/components/home/home-rows";
 import { WaitingDetail } from "../src/components/home/waiting-detail";
 import {
   KnowledgeAnswerForm,
@@ -120,6 +120,7 @@ import {
 import { NOTHING_SHOWN, READY_AFTER_MS } from "../src/lib/decision-guard";
 import { createItemMemory } from "../src/lib/item-memory";
 import type { ConnectPageManifest } from "../src/lib/contacts-model";
+import { layoutHome } from "../src/lib/home-layout";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
 
 const TEST_ROUTER: AppRouterInstance = {
@@ -1332,7 +1333,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
               workspaceSlug: "team",
               viewerParticipantId: PART_ID,
               memory,
-              onEngage: () => {},
               onDecided: (text) => reported.push(text),
               onNotDecided: (text) => notDecided.push(text),
               onChanged: () => {},
@@ -1440,7 +1440,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             workspaceSlug: "team",
             viewerParticipantId: PART_ID,
             memory,
-            onEngage: () => {},
             onDecided: () => {},
             onNotDecided: () => {},
             onChanged: () => {},
@@ -1544,7 +1543,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
               workspaceSlug: "team",
               viewerParticipantId: PART_ID,
               memory: createItemMemory<ItemDraft>(),
-              onEngage: () => {},
               onDecided: () => {},
               onNotDecided: () => {},
               onChanged: () => {},
@@ -1615,7 +1613,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             workspaceSlug: "team",
             viewerParticipantId: PART_ID,
             memory,
-            onEngage: () => {},
             onDecided: () => {},
             onNotDecided: () => {},
             onChanged: () => {},
@@ -1655,7 +1652,11 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     const { conversation, from } = item;
     const show = (group: "needs_you" | "in_progress") =>
       renderWithProviders(
-        React.createElement(ReportList, {
+        React.createElement(HomeRows, {
+          listRef: React.createRef<HTMLDivElement>(),
+          ticks: [],
+          layout: layoutHome(1200, false),
+          hrefOf: ({ id }) => `?report=${id}`,
           sections: [
             {
               group: "needs_you",
@@ -1723,8 +1724,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             nowMs: Date.now(),
             store,
             headingRef: null,
-            onBack: () => {},
-            onEngage: () => {},
+            onClose: () => {},
             onDecided: () => {},
             onNotDecided: () => {},
             onChanged: () => {},

@@ -16,7 +16,7 @@ export type ReportGroup = AgentReportDto["group"];
 export const REPORT_GROUPS = [
   { id: "needs_you", title: "Needs you" },
   { id: "in_progress", title: "In progress" },
-  { id: "quiet", title: "No news for a day" },
+  { id: "quiet", title: "Silent" },
   { id: "finished", title: "Finished" },
 ] as const satisfies readonly {
   readonly id: ReportGroup;
@@ -278,6 +278,7 @@ export function buildReportsQuery(
   const query = new URLSearchParams({
     audience: filters.whose,
     includeWaiting: "true",
+    includeSteps: "true",
   });
   if (filters.ai !== null) query.set("aiParticipantId", filters.ai);
   if (filters.conversation !== null)

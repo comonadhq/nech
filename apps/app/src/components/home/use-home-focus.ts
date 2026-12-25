@@ -11,6 +11,10 @@ export interface HomeFocus {
   readonly readNextRow: () => void;
 }
 
+function isOnScreen(element: Element | null): boolean {
+  return element?.checkVisibility({ visibilityProperty: true }) === true;
+}
+
 function keepFocusInPlace(event: Event): void {
   event.preventDefault();
 }
@@ -23,7 +27,7 @@ function ignoreLabelClick(event: Event): void {
 }
 
 function focusThroughLateClicks(target: HTMLElement): () => void {
-  const pane = target.closest("article");
+  const pane = target.closest("[data-slot=side-pane]");
   const takeBack = ({ relatedTarget }: FocusEvent) => {
     if (relatedTarget !== null) return;
     requestAnimationFrame(() => {
@@ -47,10 +51,8 @@ function focusThroughLateClicks(target: HTMLElement): () => void {
 
 export function useHomeFocus({
   openId,
-  activeId,
 }: {
   readonly openId: string | null;
-  readonly activeId: string | null;
 }): HomeFocus {
   const listRef = React.useRef<HTMLDivElement>(null);
   const headingRef = React.useRef<HTMLHeadingElement>(null);
@@ -72,8 +74,7 @@ export function useHomeFocus({
           `[data-report-row="${CSS.escape(closedId ?? "")}"]`,
         )
         ?.focus();
-    else if (listRef.current?.offsetParent === null)
-      headingRef.current?.focus();
+    else if (!isOnScreen(listRef.current)) headingRef.current?.focus();
   }, [openId]);
 
   React.useEffect(() => {
@@ -85,7 +86,7 @@ export function useHomeFocus({
         ? summaryRef.current
         : title;
     return target === null ? undefined : focusThroughLateClicks(target);
-  }, [activeId]);
+  }, [openId]);
 
   return {
     listRef,

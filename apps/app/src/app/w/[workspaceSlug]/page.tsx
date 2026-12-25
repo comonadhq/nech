@@ -47,7 +47,7 @@ export default async function WorkspacePage({
     case "ok": {
       if (rawChannel === undefined) {
         return (
-          <main>
+          <main className="h-[calc(100dvh-3rem)] md:h-dvh">
             <HomeClient
               view={outcome.view}
               aiSetupLinks={resolveAiSetupLinks()}

@@ -1,9 +1,9 @@
 import type { WaitingItemDto } from "@nech/contracts";
 import { listItemActions } from "./item-actions";
 import { REMOVED_TEXT } from "./approval-text";
-import { formatExpiry } from "./item-words";
+import { formatShortExpiry } from "./item-words";
 
-const KIND_WORDS = {
+export const KIND_WORDS = {
   approval: "Approval",
   request: "Request",
   handoff: "Handoff",
@@ -69,9 +69,36 @@ function describeNext(item: WaitingItemDto): string {
   }
 }
 
+export function verbOf({
+  kind,
+  status,
+  side,
+}: Pick<WaitingItemDto, "kind" | "status" | "side">): string {
+  switch (status) {
+    case "pending":
+    case "requested":
+      return "Decide";
+    case "clarification_requested":
+      return side === "asked" ? "Decide" : "Answer";
+    case "submitted":
+    case "returned":
+      return "Check";
+    case "needs_input":
+      return side === "asker" ? "Answer" : "Change";
+    case "open":
+      return kind === "handoff" ? "Decide" : "Answer";
+    case "needs_clarification":
+      return "Answer";
+    default: {
+      const unhandled: never = status;
+      return unhandled;
+    }
+  }
+}
+
 export function describeItem(
   item: WaitingItemDto,
-  nowMs: number | null,
+  nowMs: number,
 ): ItemDescription {
   const next = describeNext(item).replace(/\.$/u, "");
   return {
@@ -79,7 +106,7 @@ export function describeItem(
     next:
       item.closesAt === null
         ? next
-        : `${formatExpiry(item.closesAt, nowMs)}. ${next}`,
+        : `${formatShortExpiry(item.closesAt, nowMs)}. ${next}`,
   };
 }
 

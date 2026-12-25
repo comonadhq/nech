@@ -1,3 +1,4 @@
+import { formatAge } from "./age";
 import type {
   GetApprovalResponseDto,
   HandoffSummaryDto,
@@ -69,6 +70,11 @@ const TIME_UNITS = [
   ["hour", 3_600_000],
   ["minute", 60_000],
 ] as const;
+
+export function formatShortExpiry(iso: string, nowMs: number): string {
+  const leftMs = Date.parse(iso) - nowMs;
+  return leftMs <= 0 ? "Expired" : `Ends in ${formatAge(leftMs)}`;
+}
 
 export function formatExpiry(iso: string, nowMs: number | null): string {
   if (nowMs === null) return `Expires ${formatUtcDateTime(iso)} UTC`;

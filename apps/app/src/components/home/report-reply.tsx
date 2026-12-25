@@ -45,14 +45,12 @@ export function ReportReply({
   workspaceId,
   report,
   canSend,
-  onWrite,
   onSent,
 }: {
   readonly workspaceSlug: string;
   readonly workspaceId: string;
   readonly report: AgentReportDto;
   readonly canSend: boolean;
-  readonly onWrite: () => void;
   readonly onSent: () => void;
 }): React.JSX.Element {
   const { conversationId, channelSlug, channelName, archived } =
@@ -114,22 +112,36 @@ export function ReportReply({
   return (
     <form
       method="post"
-      className="space-y-2 border-t border-edge pt-4"
+      className="flex w-full flex-wrap items-end gap-2 py-1"
       onSubmit={(event) => {
         event.preventDefault();
         submit();
       }}
     >
-      <Label htmlFor={fieldId}>Steer {report.ai.displayName}</Label>
+      {pendingReply?.errorMessage ? (
+        <Alert tone="danger" className="basis-full">
+          {pendingReply.errorMessage} Your text is still here.
+        </Alert>
+      ) : null}
+      <Label htmlFor={fieldId} className="sr-only">
+        Reply to {report.ai.displayName}
+      </Label>
       <Textarea
         id={fieldId}
+        rows={1}
         value={text}
         disabled={isBlocked}
-        placeholder="Your text goes to the Thread as a reply"
+        placeholder={
+          archived
+            ? "This channel is archived, so nobody can reply"
+            : isBlocked
+              ? "You cannot send messages in this workspace now"
+              : `Reply to ${report.ai.displayName}`
+        }
+        className="field-sizing-content max-h-40 min-h-(--nech-size-form) min-w-0 flex-1 resize-none px-2.5 py-1.5"
         onChange={(event) => {
           setText(event.target.value);
           setWasSent(false);
-          onWrite();
         }}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -138,36 +150,23 @@ export function ReportReply({
           }
         }}
       />
-      {isBlocked ? (
-        <p className="text-sm text-ink-secondary">
-          {archived
-            ? "This Channel is archived, so nobody can reply."
-            : "You cannot send Messages in this Workspace now."}
-        </p>
-      ) : null}
-      {pendingReply?.errorMessage ? (
-        <Alert tone="danger">
-          {pendingReply.errorMessage} Your text is still here.
-        </Alert>
-      ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p aria-live="polite" className="text-sm text-ink-secondary">
-          {wasSent
-            ? "Reply sent. The AI reads it at its next pause."
-            : "A reply is not an Approval."}
-        </p>
-        <Button
-          type="submit"
-          size="lg"
-          disabled={isBlocked || isSending || text.trim() === ""}
-        >
-          {isSending
-            ? "Sending"
-            : pendingReply?.errorMessage
-              ? "Send again"
-              : "Send reply"}
-        </Button>
-      </div>
+      <Button
+        type="submit"
+        size="form"
+        disabled={isBlocked || isSending || text.trim() === ""}
+      >
+        {isSending
+          ? "Sending"
+          : pendingReply?.errorMessage
+            ? "Send again"
+            : "Send reply"}
+      </Button>
+      <p
+        aria-live="polite"
+        className={wasSent ? "basis-full text-ink-secondary" : "sr-only"}
+      >
+        {wasSent ? "Reply sent. The AI reads it at its next pause." : ""}
+      </p>
     </form>
   );
 }
