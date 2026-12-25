@@ -57,7 +57,7 @@ export function createMemoryCleaning({
   usedBytes = () => process.memoryUsage.rss(),
   clean = () => Bun.gc(true),
   limitBytes = 400_000_000,
-  pauseMs = 1_000,
+  pauseMs = 200,
 }: {
   readonly usedBytes?: () => number;
   readonly clean?: () => void;
