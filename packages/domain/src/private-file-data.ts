@@ -312,13 +312,15 @@ function emptyEarlyHeaders(
   cleaned: Buffer,
   data: MediaBox,
 ): void {
-  let at = bytes.indexOf(EARLY_HEADER, data.body);
-  while (at >= 0 && at < data.end) {
-    const end = at - 4 + uintAt(bytes, at - 4, 4);
+  const inside = bytes.subarray(data.body, data.end);
+  let at = inside.indexOf(EARLY_HEADER);
+  while (at >= 0) {
+    const from = at - 4;
+    const end = from + uintAt(inside, from, 4);
     const isHeader =
-      asciiAt(bytes, at + 8) === "mvhd" && end > at && end <= data.end;
-    if (isHeader) cleaned.fill(0, at + 4, end);
-    at = bytes.indexOf(EARLY_HEADER, isHeader ? end : at + 4);
+      asciiAt(inside, at + 8) === "mvhd" && end > at && end <= inside.length;
+    if (isHeader) cleaned.fill(0, data.body + at + 4, data.body + end);
+    at = inside.indexOf(EARLY_HEADER, isHeader ? end : at + 4);
   }
 }
 

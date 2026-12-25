@@ -1,5 +1,5 @@
 import { crc32 } from "node:zlib";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { computeSha256Hex } from "@nech/auth";
 import { Effect } from "effect";
 import {
@@ -585,6 +585,31 @@ describe("[control:files-bounded-work] The work for one file has a limit", () =>
     const started = performance.now();
     expect(removePrivateFileData(bytes, "image/heic").kind).toBe("unreadable");
     expect(performance.now() - started).toBeLessThan(LIMIT_MS);
+  });
+
+  test("the search for an early header stays inside its box", () => {
+    const empty = box("mdat");
+    const film = Buffer.concat([
+      box("ftyp", latin1("qt  \0\0\0\0")),
+      ...Array.from({ length: 200 }, () => empty),
+      box("mdat", box("hoov", box("mvhd"), box("udta", latin1(PLACE)))),
+      box("free", Buffer.alloc(100_000, 1)),
+    ]);
+    const search = spyOn(Buffer.prototype, "indexOf");
+    try {
+      const cleaned = removePrivateFileData(film, "video/quicktime");
+      if (cleaned.kind !== "removed") throw new Error("expected a change");
+      expect(Buffer.from(cleaned.bytes).includes(PLACE)).toBe(false);
+      const searched = search.mock.calls.reduce((sum, [, from], call) => {
+        const place = search.mock.contexts[call];
+        if (!Buffer.isBuffer(place)) throw new Error("expected a buffer");
+        return sum + place.length - Number(from ?? 0);
+      }, 0);
+      expect(searched).toBeGreaterThan(0);
+      expect(searched).toBeLessThan(film.length);
+    } finally {
+      search.mockRestore();
+    }
   });
 
   test("an item that points at the head of the file erases nothing", () => {
