@@ -96,6 +96,20 @@ The Share dialog asks "May your AIs answer there by themselves?". The first valu
 With `By themselves`, a trigger permits AIs for this guest when the guest joins. It covers only the AIs of the person who made the link that are in the chat then.
 The server refuses this choice from an AI, and `create_share_link` has no field for it.
 
+### D6. A removal of private data ends the question and each text below it
+
+`ADR 0062` ended only the waiting answer, and the question stayed open. An AI was then asked for something that nobody can read any more.
+
+- The removal ends the question as `cancelled`. A page that was open before the release knows this state.
+- It also ends each waiting Message whose Thread, cause or answered Message lost its text. The server deletes the waiting text at once.
+- The same rule covers the Message of a Request, a Handoff and an Approval.
+- The audit names the removal as the cause and the person who removed the data. It never has the text.
+- The deletion of a normal Message changes nothing. The card already says that the first Message of the Thread is gone.
+- A question that ends in this way has no answer. So D2 holds the next Messages to the asker.
+- The migration ends each open question whose data was removed before. The audit then names no person, because nobody removes data at that moment.
+
+A new call of the AI can put a text up again after the removal. The person sees it first, as each other text.
+
 ## Domain and effects
 
 Terms. Workspace, Participant, Conversation, Message, Thread, Mention, Agent Owner, External Contact, History Window, Knowledge Request, Pending Answer, Answer Permission

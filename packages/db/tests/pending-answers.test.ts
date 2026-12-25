@@ -822,7 +822,10 @@ test("[control:pending-answer-redacted] a redacted question no longer says that 
     const { request } = must(
       await getKnowledgeRequest(f.db, bob.principal, question.id),
     );
-    expect([request.status, request.waitsForPerson]).toEqual(["open", false]);
+    expect([request.status, request.waitsForPerson]).toEqual([
+      "cancelled",
+      false,
+    ]);
   }));
 
 test("[control:pending-answer-many] fifty waiting answers in a chat with twenty-five guests load in one read", () =>

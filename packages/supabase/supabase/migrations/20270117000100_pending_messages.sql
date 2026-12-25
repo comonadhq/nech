@@ -6,7 +6,7 @@ do $$ begin
     begin
       lock table private.pending_answers, public.conversation_members, public.invitations, public.message_mentions
         in access exclusive mode;
-      lock table public.conversations, public.participants
+      lock table public.conversations, public.messages, public.participants
         in share row exclusive mode;
       perform pg_catalog.set_config('lock_timeout', '5s', true);
       return;
@@ -996,6 +996,175 @@ begin
 end;
 $$;
 
+create or replace function private.end_pending_answer_with_question()
+returns trigger
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  if old.status <> 'open' or (new.status = 'open' and new.question = old.question) then
+    return null;
+  end if;
+  update private.pending_answers pa
+     set status = 'ended',
+         answer = null, note = null, sources = '[]'::jsonb, uncertainties = '{}'::text[],
+         decided_at = coalesce(new.terminal_at, new.updated_at)
+   where pa.workspace_id = new.workspace_id
+     and pa.knowledge_request_id = new.id
+     and pa.status = 'waiting';
+  if new.status = 'open' then
+    update public.knowledge_requests kr
+       set status = 'cancelled', terminal_at = new.updated_at, waiting_for_person_since = null
+     where kr.workspace_id = new.workspace_id
+       and kr.id = new.id;
+  end if;
+  return null;
+end;
+$$;
+
+create or replace function private.end_messages_below_removed_data()
+returns trigger
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  update private.pending_answers pa
+     set status = 'ended', answer = null, decided_at = new.redacted_at
+   where pa.workspace_id = new.workspace_id
+     and pa.conversation_id = new.conversation_id
+     and pa.knowledge_request_id is null
+     and pa.status = 'waiting'
+     and new.id in (pa.thread_root_message_id, pa.causation_id, pa.reply_to_message_id);
+  return null;
+end;
+$$;
+
+create or replace function private.record_knowledge_audit()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_is_removal boolean;
+  v_actor_id uuid;
+begin
+  if tg_table_name = 'knowledge_requests' then
+    if tg_op = 'INSERT' then
+      insert into public.audit_events (
+        workspace_id,
+        actor_kind,
+        actor_participant_id,
+        event_type,
+        entity_type,
+        entity_id,
+        metadata
+      ) values (
+        new.workspace_id,
+        'participant',
+        new.requester_participant_id,
+        'knowledge.asked',
+        'knowledge_request',
+        new.id,
+        pg_catalog.jsonb_build_object(
+          'conversation_id', new.conversation_id,
+          'recipient_participant_id', new.recipient_participant_id,
+          'persistence_preference', new.persistence_preference
+        )
+      );
+      return new;
+    end if;
+
+    if old.status is distinct from new.status and new.status = 'cancelled' then
+      v_is_removal := private.compliance_op_active('redact', new.workspace_id);
+      v_actor_id := case when v_is_removal then private.current_participant_id() else new.requester_participant_id end;
+      insert into public.audit_events (
+        workspace_id,
+        actor_kind,
+        actor_participant_id,
+        event_type,
+        entity_type,
+        entity_id,
+        metadata
+      ) values (
+        new.workspace_id,
+        case when v_actor_id is null then 'system_worker' else 'participant' end,
+        v_actor_id,
+        'knowledge.cancelled',
+        'knowledge_request',
+        new.id,
+        pg_catalog.jsonb_build_object(
+          'conversation_id', new.conversation_id,
+          'from', old.status,
+          'to', new.status
+        ) || case when v_is_removal then '{"cause": "data_removed"}'::jsonb else '{}'::jsonb end
+      );
+      return new;
+    end if;
+
+    if old.status is distinct from new.status and new.status = 'expired' then
+      insert into public.audit_events (
+        workspace_id,
+        actor_kind,
+        actor_participant_id,
+        event_type,
+        entity_type,
+        entity_id,
+        metadata
+      ) values (
+        new.workspace_id,
+        'system_worker',
+        null,
+        'knowledge.expired',
+        'knowledge_request',
+        new.id,
+        pg_catalog.jsonb_build_object(
+          'conversation_id', new.conversation_id,
+          'from', old.status,
+          'to', new.status,
+          'trigger', new.expiry_trigger
+        )
+      );
+      return new;
+    end if;
+
+    return new;
+  end if;
+
+  if tg_table_name = 'knowledge_responses' then
+    insert into public.audit_events (
+      workspace_id,
+      actor_kind,
+      actor_participant_id,
+      event_type,
+      entity_type,
+      entity_id,
+      metadata
+    ) values (
+      new.workspace_id,
+      'participant',
+      new.responder_participant_id,
+      'knowledge.answered:' || new.outcome,
+      'knowledge_request',
+      new.knowledge_request_id,
+      pg_catalog.jsonb_build_object(
+        'conversation_id', new.conversation_id,
+        'response_id', new.id,
+        'outcome', new.outcome,
+        'source_count', pg_catalog.jsonb_array_length(new.sources)
+      )
+    );
+    return new;
+  end if;
+
+  return new;
+end;
+$$;
+
 create or replace function private.record_pending_answer_audit()
 returns trigger
 language plpgsql
@@ -1020,7 +1189,8 @@ begin
     pg_catalog.jsonb_build_object(
       'conversation_id', new.conversation_id,
       'agent_participant_id', new.agent_participant_id
-    )
+    ) || case when new.status = 'ended' and private.compliance_op_active('redact', new.workspace_id)
+      then '{"cause": "data_removed"}'::jsonb else '{}'::jsonb end
   );
   return null;
 end;
@@ -1555,6 +1725,7 @@ alter function private.hash_message_text(jsonb) owner to nech_knowledge_writer;
 alter function private.end_due_pending_messages_for_worker(integer) owner to nech_knowledge_writer;
 alter function private.permit_ais_for_new_guest() owner to nech_knowledge_writer;
 alter function private.notify_pending_message() owner to nech_knowledge_writer;
+alter function private.end_messages_below_removed_data() owner to nech_knowledge_writer;
 alter function private.let_ais_answer_guest_in_tx(uuid) owner to nech_connect_writer;
 alter function private.record_pending_answer_audit() owner to nech_audit_writer;
 revoke create on schema private from nech_knowledge_writer, nech_connect_writer, nech_audit_writer, nech_message_writer;
@@ -1585,6 +1756,7 @@ revoke all on function
   private.end_due_pending_messages_for_worker(integer),
   private.permit_ais_for_new_guest(),
   private.notify_pending_message(),
+  private.end_messages_below_removed_data(),
   private.let_ais_answer_guest_in_tx(uuid),
   private.record_pending_answer_audit()
   from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime;
@@ -1622,7 +1794,15 @@ create trigger pending_answers_notify_message
   for each row
   execute function private.notify_pending_message();
 
+create or replace trigger messages_end_waiting_below_removed_data
+  after update of redacted_at on public.messages
+  for each row
+  when (old.redacted_at is null and new.redacted_at is not null)
+  execute function private.end_messages_below_removed_data();
+
 grant execute on function private.can_guest_read_place(uuid, uuid, uuid) to nech_knowledge_writer;
+grant execute on function private.current_participant_id() to nech_audit_writer;
+grant execute on function private.read_uuid_claim(text) to nech_audit_writer;
 grant select (workspace_id, id, conversation_id, created_by_participant_id, ais_answer_alone, created_at) on table public.invitations to nech_knowledge_writer;
 grant update (ais_answer_alone) on table public.invitations to nech_connect_writer;
 grant execute on function private.end_due_pending_messages_for_worker(integer) to nech_worker_runtime;
@@ -1635,5 +1815,32 @@ grant execute on function private.list_pending_messages_in_tx(integer) to nech_t
 grant execute on function private.decide_pending_message_in_tx(uuid, text, text, text, text, text) to nech_tenant;
 
 drop function if exists private.questions_ended_without_yes(uuid, uuid);
+
+do $removed$
+declare
+  v_workspace_id uuid;
+begin
+  for v_workspace_id in
+    select distinct kr.workspace_id
+      from public.knowledge_requests kr
+      join public.messages origin
+        on origin.workspace_id = kr.workspace_id
+       and origin.id = kr.origin_message_id
+     where kr.status = 'open'
+       and origin.redacted_at is not null
+  loop
+    perform private.begin_compliance_op('redact', v_workspace_id);
+    update public.knowledge_requests kr
+       set status = 'cancelled', terminal_at = pg_catalog.clock_timestamp(),
+           updated_at = pg_catalog.clock_timestamp(), waiting_for_person_since = null
+      from public.messages origin
+     where kr.workspace_id = v_workspace_id
+       and kr.status = 'open'
+       and origin.workspace_id = kr.workspace_id
+       and origin.id = kr.origin_message_id
+       and origin.redacted_at is not null;
+    perform private.end_compliance_op('redact', v_workspace_id);
+  end loop;
+end $removed$;
 
 reset lock_timeout;
