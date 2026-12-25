@@ -159,6 +159,28 @@ test("[control:b02-home-access] a member never sees a task of a Channel that the
   expect(await reports.text()).not.toContain("vault");
 });
 
+test("[control:b22-e2e-all-ai-needs] in All AI, a question for a different person never says that it needs you", async ({
+  page,
+  board,
+}) => {
+  const { claude } = await seedTasks(board);
+  const root = await post(board, claude, { text: "[START] Bob chooses" });
+  await post(board, claude, { text: "[QUESTION] Red or blue?", root });
+  await board.alice.login(page);
+  await openHome(page, board);
+  await chooseHomeAudience(page, "All AI");
+  await expect(row(page, "Bob chooses")).toBeVisible();
+  await expect(page.getByTestId("home-summary")).toHaveText("2 need you");
+  const waiting = page.locator("[data-slot=list-group]").first();
+  await expect(waiting.getByRole("heading")).toHaveText(/^Waits for a person/u);
+  await expect(waiting.getByTestId("report-row")).toHaveCount(3);
+  await expect(waiting.getByTestId("report-row")).toHaveText([
+    "Bob chooses, waits for a person",
+    "Bob needs Alice, needs you",
+    "Choose an index, needs you",
+  ]);
+});
+
 test("[control:b02-home-filters] filters by AI, Channel and stage stay in the URL after a reload", async ({
   page,
   board,

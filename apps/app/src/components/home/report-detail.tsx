@@ -6,7 +6,9 @@ import Link from "next/link";
 import * as React from "react";
 import {
   findLatestReport,
+  findWhoIsNeeded,
   foldReportTrace,
+  NEED_WORDS,
   REPORT_GROUPS,
   reportThreadHref,
   STAGE_LABELS,
@@ -104,6 +106,8 @@ export function ReportDetail({
     nextSource === undefined ? null : readAgentReport(nextSource.documents);
   const content =
     latest === undefined ? null : readAgentReport(latest.documents);
+  const needWords =
+    NEED_WORDS[findWhoIsNeeded(report, view.viewer.participantId)];
   const hasLabels =
     content !== null &&
     (content.facts.length > 0 || content.nextAction !== null);
@@ -119,7 +123,7 @@ export function ReportDetail({
 
   return (
     <PaneFrame
-      kind={need === null ? titleOfGroup(report.group) : "Needs you"}
+      kind={need === null ? titleOfGroup(report.group) : needWords.title}
       state={STAGE_LABELS[report.stage]}
       mark={need === null ? GROUP_MARKS[report.group] : "need"}
       title={report.title}
@@ -164,7 +168,7 @@ export function ReportDetail({
     >
       <div className="mt-4 space-y-5">
         <section
-          aria-label={need === null ? "Next action" : "Needs you"}
+          aria-label={need === null ? "Next action" : needWords.title}
           data-testid="report-next-action"
           className={
             need === null
@@ -177,7 +181,7 @@ export function ReportDetail({
               ? report.nextActionIsLabelled
                 ? "Next action"
                 : "Last news"
-              : `Needs you. ${NEED_TEXT[need]}`}
+              : `${needWords.title}. ${NEED_TEXT[need]}`}
           </h3>
           {nextContent !== null && nextContent.nextAction !== null ? (
             <RichTextView

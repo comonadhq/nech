@@ -15,7 +15,7 @@ export const homeGroup = (page: Page, id: keyof typeof GROUPS): Locator =>
 
 const isTitle = (title: string) =>
   new RegExp(
-    `^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(, needs you)?$`,
+    `^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(, needs you|, waits for a person)?$`,
     "u",
   );
 

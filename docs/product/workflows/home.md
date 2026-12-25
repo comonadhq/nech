@@ -152,6 +152,7 @@ Trigger: the person selects "All AI", an AI, a Channel or a stage.
 2. The URL keeps the filters, also after a reload and a sign-in.
 
 Edge: "All AI" has the tasks of each AI, but only your own items. A filter by stage has only tasks.
+Edge: in "All AI" the first group is "Waits for a person", because an AI can also ask its own person. Only a row that waits for you says "needs you".
 Edge: an open item stays while the new list has it, also on a later page. When the new list does not have it, the pane closes.
 Edge: with no match, the page offers "Clear filters".
 

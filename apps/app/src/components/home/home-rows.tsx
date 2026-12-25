@@ -18,6 +18,8 @@ import Link from "next/link";
 import * as React from "react";
 import { formatAge } from "../../lib/age";
 import {
+  findWhoIsNeeded,
+  NEED_WORDS,
   needsViewer,
   REPORT_GROUPS,
   type HomePage,
@@ -143,6 +145,7 @@ function HomeListRow({
   href,
   hasUnknownResult,
   hasTwin,
+  isAllAi,
   isCurrent,
   hasPane,
   onOpen,
@@ -155,10 +158,17 @@ function HomeListRow({
   readonly href: string;
   readonly hasUnknownResult: boolean;
   readonly hasTwin: boolean;
+  readonly isAllAi: boolean;
   readonly isCurrent: boolean;
   readonly hasPane: boolean;
   readonly onOpen: (event: { readonly detail: number }) => void;
 }): React.JSX.Element {
+  const needWords =
+    NEED_WORDS[
+      row.kind === "task" && isAllAi
+        ? findWhoIsNeeded(row.report, view.viewer.participantId)
+        : "viewer"
+    ];
   const isWaiting = needsViewer(row);
   const wasDone = group === "needs_you" && !isWaiting;
   const isOneLine = group === "finished";
@@ -185,7 +195,7 @@ function HomeListRow({
   const news = isUnknown
     ? "The result is unknown. Open it, and send again."
     : wasDone
-      ? "No longer needs you"
+      ? needWords.over
       : next;
   const noteText = (
     <>
@@ -221,7 +231,7 @@ function HomeListRow({
           }}
         />
       }
-      state={isWaiting ? "needs you" : undefined}
+      state={isWaiting ? needWords.state : undefined}
       description={joinSentences([
         news ?? "",
         namePartyFor(viewerParticipantId, party),
@@ -343,6 +353,7 @@ export function HomeRows({
   sections,
   counts,
   hasFilter,
+  isAllAi,
   view,
   nowMs,
   ticks,
@@ -357,6 +368,7 @@ export function HomeRows({
   readonly sections: readonly HomeSection[];
   readonly counts: HomePage["counts"];
   readonly hasFilter: boolean;
+  readonly isAllAi: boolean;
   readonly view: WorkspaceShellView;
   readonly nowMs: number;
   readonly ticks: readonly BandTick[];
@@ -386,7 +398,9 @@ export function HomeRows({
   );
   return (
     <>
-      {REPORT_GROUPS.map(({ id, title }) => {
+      {REPORT_GROUPS.map(({ id, title: usualTitle }) => {
+        const title =
+          isAllAi && id === "needs_you" ? NEED_WORDS.person.title : usualTitle;
         const rows =
           sections.find((section) => section.group === id)?.rows ?? [];
         if (rows.length === 0 && (hasFilter || id !== "needs_you")) return null;
@@ -401,6 +415,7 @@ export function HomeRows({
             href={hrefOf(row)}
             hasUnknownResult={unknownResults.has(row.id)}
             hasTwin={twins.has(row.id)}
+            isAllAi={isAllAi}
             isCurrent={row.id === activeId}
             hasPane={activeId !== null}
             onOpen={(event) => onOpen(row, event)}

@@ -321,7 +321,11 @@ export function HomeClient({
             }}
             newOrder={
               list.hasNewOrder
-                ? { newNeeds: list.newNeeds, onShow: list.takeNewOrder }
+                ? {
+                    newNeeds: list.newNeeds,
+                    isAllAi: filters.whose === "all",
+                    onShow: list.takeNewOrder,
+                  }
                 : null
             }
           />
@@ -362,6 +366,7 @@ export function HomeClient({
               sections={list.sections}
               counts={firstPage.counts}
               hasFilter={hasFilter}
+              isAllAi={filters.whose === "all"}
               view={view}
               nowMs={shownNowMs}
               ticks={ticks}

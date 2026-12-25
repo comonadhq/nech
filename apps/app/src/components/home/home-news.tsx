@@ -16,11 +16,14 @@ export const NO_NEWS: News = { kind: "done", text: "" };
 
 interface NewOrder {
   readonly newNeeds: number;
+  readonly isAllAi: boolean;
   readonly onShow: () => void;
 }
 
-function describeNewOrder({ newNeeds }: NewOrder): string {
+function describeNewOrder({ newNeeds, isAllAi }: NewOrder): string {
   if (newNeeds === 0) return "The order changed.";
+  if (isAllAi)
+    return `${newNeeds} more ${newNeeds === 1 ? "waits" : "wait"} for a person.`;
   return `${newNeeds} more ${newNeeds === 1 ? "needs" : "need"} you.`;
 }
 

@@ -23,6 +23,28 @@ export const REPORT_GROUPS = [
   readonly title: string;
 }[];
 
+export const NEED_WORDS = {
+  viewer: {
+    title: "Needs you",
+    state: "needs you",
+    over: "No longer needs you",
+  },
+  person: {
+    title: "Waits for a person",
+    state: "waits for a person",
+    over: "No longer waits for a person",
+  },
+} as const;
+
+export function findWhoIsNeeded(
+  { need, ai }: AgentReportDto,
+  viewerParticipantId: string,
+): keyof typeof NEED_WORDS {
+  return need === "mention" || ai.ownerParticipantId === viewerParticipantId
+    ? "viewer"
+    : "person";
+}
+
 export const STAGE_LABELS: Readonly<Record<WorkflowStatusTag, string>> = {
   START: "Started",
   PLAN: "Plan",
