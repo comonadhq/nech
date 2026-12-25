@@ -385,6 +385,48 @@ export function parseRenameAgentCommand(
   });
 }
 
+export const DescribeAgentInputSchema = Schema.Struct({
+  participantId: UuidStringSchema,
+  description: ProfileDescriptionSchema,
+  knowledgeDomains: Schema.Array(Schema.String).check(
+    Schema.isMaxLength(MAX_PROFILE_KNOWLEDGE_DOMAINS),
+  ),
+  expectedRevision: NonNegativeIntSchema,
+});
+export const DescribeAgentResponseSchema =
+  UpdateParticipantProfileResponseSchema;
+export type DescribeAgentInput = Schema.Schema.Type<
+  typeof DescribeAgentInputSchema
+>;
+export type DescribeAgentResponse = Schema.Schema.Type<
+  typeof DescribeAgentResponseSchema
+>;
+export type DescribeAgentCommand = Omit<DescribeAgentInput, "participantId"> & {
+  readonly participantId: ParticipantId;
+};
+export function parseDescribeAgentCommand(
+  input: DescribeAgentInput,
+): Effect.Effect<DescribeAgentCommand, InvalidInput> {
+  const participantId = parseParticipantId(input.participantId);
+  if (!participantId.ok) return failInvalid("invalid participantId");
+  if (input.expectedRevision > MAX_INT4)
+    return failInvalid("invalid expectedRevision");
+  const description = input.description.trim();
+  if (description === "") return failInvalid("description cannot be empty");
+  const knowledgeDomains = normalizeTags(
+    input.knowledgeDomains,
+    MAX_PROFILE_KNOWLEDGE_DOMAINS,
+    "knowledgeDomains",
+  );
+  if (!knowledgeDomains.ok) return failInvalid(knowledgeDomains.error);
+  return Effect.succeed({
+    participantId: participantId.value,
+    description,
+    knowledgeDomains: knowledgeDomains.value,
+    expectedRevision: input.expectedRevision,
+  });
+}
+
 export const AdminUpdateParticipantProfileInputSchema = Schema.Struct({
   participantId: UuidStringSchema,
   handle: Schema.optionalKey(Schema.String),

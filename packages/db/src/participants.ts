@@ -1232,14 +1232,11 @@ function mutationProfile(
   return { ok: true, value: parsed.value };
 }
 
-export async function renameAgentInTx(
+async function saveOwnedAgentProfile(
   tx: RlsTx,
   principal: ParticipantPrincipal,
-  input: {
-    readonly participantId: ParticipantId;
-    readonly displayName: string;
-    readonly expectedRevision: number;
-  },
+  statement: ReturnType<typeof sql>,
+  reasons: { readonly denied: string; readonly invalid: string },
 ): Promise<
   Result<ParticipantProfileRecord, ParticipantMutationFailure | StorageFailure>
 > {
@@ -1250,11 +1247,7 @@ export async function renameAgentInTx(
     };
   try {
     await applyParticipantTxTimeouts(tx);
-    const [row] = Array.from(
-      await tx.execute(
-        sql`select * from private.rename_agent_in_tx(${input.participantId}::uuid,${input.displayName}::text,${input.expectedRevision}::integer)`,
-      ),
-    );
+    const [row] = Array.from(await tx.execute(statement));
     if (!isRecord(row)) return storageFailure("Missing agent profile");
     switch (row.outcome) {
       case "ok":
@@ -1262,7 +1255,7 @@ export async function renameAgentInTx(
       case "forbidden":
         return {
           ok: false,
-          error: { _tag: "Forbidden", reason: "Agent rename denied" },
+          error: { _tag: "Forbidden", reason: reasons.denied },
         };
       case "participant_unavailable":
         return {
@@ -1275,10 +1268,7 @@ export async function renameAgentInTx(
       case "invalid_input":
         return {
           ok: false,
-          error: {
-            _tag: "InvalidInput",
-            reason: "Invalid nickname or revision",
-          },
+          error: { _tag: "InvalidInput", reason: reasons.invalid },
         };
       case "stale_revision":
         return {
@@ -1289,11 +1279,52 @@ export async function renameAgentInTx(
           },
         };
       default:
-        return storageFailure("Unexpected agent rename result");
+        return storageFailure("Unexpected agent profile result");
     }
   } catch (error) {
     return { ok: false, error: mapPgErrorToStorageFailure(error) };
   }
+}
+
+export function renameAgentInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: {
+    readonly participantId: ParticipantId;
+    readonly displayName: string;
+    readonly expectedRevision: number;
+  },
+): ReturnType<typeof saveOwnedAgentProfile> {
+  return saveOwnedAgentProfile(
+    tx,
+    principal,
+    sql`select * from private.rename_agent_in_tx(${input.participantId}::uuid,${input.displayName}::text,${input.expectedRevision}::integer)`,
+    {
+      denied: "Agent rename denied",
+      invalid: "Invalid nickname or revision",
+    },
+  );
+}
+
+export function describeAgentInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: {
+    readonly participantId: ParticipantId;
+    readonly description: string;
+    readonly knowledgeDomains: readonly string[];
+    readonly expectedRevision: number;
+  },
+): ReturnType<typeof saveOwnedAgentProfile> {
+  return saveOwnedAgentProfile(
+    tx,
+    principal,
+    sql`select * from private.describe_agent_in_tx(${input.participantId}::uuid,${input.description}::text,${toPgTextArrayLiteral(input.knowledgeDomains)}::text[],${input.expectedRevision}::integer)`,
+    {
+      denied: "Only the person of this AI or an admin can describe it",
+      invalid: "Invalid description, topic or revision",
+    },
+  );
 }
 
 export async function adminUpdateParticipantProfile(

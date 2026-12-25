@@ -37,6 +37,7 @@ function participant(
       ownerDisplayName: null,
       description: null,
       capabilities: [],
+      knowledgeDomains: [],
       providers: primaryProvider === null ? [] : [primaryProvider],
       lastMessageAt: null,
       openRequestCount: 0,
@@ -71,6 +72,7 @@ const PARTICIPANTS = [
       lastMessageAt: minutesAgo(3),
       providers: ["antigravity", "claude-code"],
       capabilities: ["deploy"],
+      knowledgeDomains: ["web-shop", "releases"],
     },
     "claude-code",
   ),
@@ -139,9 +141,10 @@ describe("People and AI directory", () => {
       kind: "Harness",
       worksThrough: ["Google Antigravity", "Claude Code"],
       personName: "Bob",
+      knows: "web shop, releases",
       invitedByName: null,
     });
-    expect(rows.get("Chat")?.kind).toBe("App");
+    expect(rows.get("Chat")).toMatchObject({ kind: "App", knows: null });
     expect(rows.get("Nightly")?.kind).toBe("Service");
     expect(rows.get("Lost")).toMatchObject({
       kind: "Agent",
@@ -159,6 +162,7 @@ describe("People and AI directory", () => {
     expect(outline({ query: " bob " })).toEqual([["Bob", ["Coder", "Chat"]]]);
     expect(outline({ query: "chatgpt" })).toEqual([["Bob", ["Chat"]]]);
     expect(outline({ query: "deploy" })).toEqual([["Bob", ["Coder"]]]);
+    expect(outline({ query: "web shop" })).toEqual([["Bob", ["Coder"]]]);
     expect(outline({ query: "nobody" })).toEqual([]);
     expect(outline({ filter: "outside" })).toEqual([["guests", ["Partner"]]]);
   });

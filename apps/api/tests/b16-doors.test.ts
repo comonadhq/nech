@@ -448,7 +448,7 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
     for (const door of doors) {
       byAccess.set(door.meta.access, (byAccess.get(door.meta.access) ?? 0) + 1);
     }
-    expect(doors).toHaveLength(162);
+    expect(doors).toHaveLength(163);
     expect(Object.fromEntries(byAccess)).toEqual({
       participant: 87,
       self: 1,

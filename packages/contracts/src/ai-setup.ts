@@ -27,8 +27,9 @@ export const AI_SETUP_ANSWER_SCOPES = [
 ] as const satisfies readonly ParticipantScopeDto[];
 
 export const AI_SETUP_QUESTION =
-  "Setup test: what is your name here, and which channels can you read?";
-export const AI_SETUP_QUESTION_PURPOSE = "Finish the setup of this AI.";
+  "What can you see or do for your person that the others here cannot? Write one sentence that names the areas and no private content. Then write a line that starts with Topics: and has 3 to 8 short topics.";
+export const AI_SETUP_QUESTION_PURPOSE =
+  "The people and AI here then know what they can ask you.";
 
 export const AI_SETUP_QUIET_AFTER_MS = 60_000;
 
