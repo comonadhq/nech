@@ -301,10 +301,7 @@ export function HomeClient({
         }
         pane={renderPane()}
       >
-        <div
-          ref={focus.listRef}
-          className="[&_[data-list-column=band]]:pointer-events-none"
-        >
+        <div ref={focus.listRef}>
           {isReadOnly ? <ReadOnlyLine view={view} /> : null}
           {firstPage === undefined ? (
             data.error === "" ? (

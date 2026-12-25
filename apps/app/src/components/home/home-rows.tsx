@@ -202,13 +202,7 @@ function HomeListRow({
           primaryProvider={party.primaryProvider}
         />
       }
-      aside={
-        isOneLine && !layout.hasWho ? (
-          <span className="inline-block max-w-40 truncate align-bottom">
-            {name}
-          </span>
-        ) : undefined
-      }
+      aside={isOneLine && !layout.hasWho ? name : undefined}
       note={
         isOneLine ? undefined : layout.hasWho ? (
           noteText
