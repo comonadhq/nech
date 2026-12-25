@@ -144,6 +144,10 @@
       "obligation": "WORK-HOME-01"
     },
     {
+      "path": "packages/db/src/agent-reports.ts",
+      "obligation": "WORK-ACCESS-01"
+    },
+    {
       "path": "packages/db/src/index.ts",
       "obligation": "WORK-LIST-01"
     },
