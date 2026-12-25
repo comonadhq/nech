@@ -59,6 +59,9 @@ One read has at most 500 items of each kind, and Home says when there are more.
 ### D5. The app shows all that an Approval permits before its buttons
 
 The action, the consequences, each parameter, the reason and the expiry stand above the buttons. The hash and the IDs are one step away.
+The app says whose words the consequences are, such as "What happens, in the words of Codex". The AI chooses them, and only the action and the parameters bind it.
+On Home, the buttons stand in the fixed foot of the pane, and the text moves above them. **Approve** works after the end of the text was on the screen one time, and "Show the rest" goes there.
+A notice has its own line between the text and the foot, so it never hides the end of the text. In a window lower than 480 px, the whole pane scrolls and the buttons stand after the text.
 Text of more than 12 lines or 600 characters is folded, and so are more than 12 parameters or 24 lines of parameters. The page says how much is hidden. **Approve** works only after the person opened all of it.
 The parameters stand in a box of their own, because an AI chooses their names. A name such as "Reason" cannot look like a fact of Nech.
 Control characters, invisible characters and characters that turn the text show as their number, such as `[U+202E]`. A text that reads like a number or `true` stands in quotes.
@@ -68,7 +71,8 @@ These rules hold on Home, on the page Approvals and on the card in a chat.
 ### D6. A press counts only on something that the person can have read
 
 The buttons work 0.7 s after a different Approval shows, after its long text opens, and after an answer of the server. Live data of the same Approval does not start this time again.
-A press in this time sends nothing. The page says when the buttons work, and a screen reader hears it.
+A press in this time sends nothing. The buttons show if they work, and a screen reader hears it. A line of text comes only when the person must do something first.
+After a decision, the focus goes to the title of the next item. A click on the place of the last press does not move it in this time, because the late click of a double click can land in the note of that item. A click on a different place works at once.
 A press of a finger or a mouse also counts only when the buttons stood still for 0.7 s. A Message that comes in, or a warning, can push a different button under the finger.
 A scroll by the person does not start this time again. A scroll that the page makes does. The app knows the person by the wheel, the finger, a scroll key or the scroll bar. The content must also keep its height, because a new Message can move a chat during that scroll.
 A refused press takes the focus off the button, so the next `Space` cannot press it.
@@ -85,7 +89,7 @@ The store forgets a result when the server shows a newer state of the item. It k
 When the person left Home, a refused or unknown answer shows as a notice with a link to the item.
 A pane that opens again never shows a state from before, and its buttons are off after a failed read. The server cannot see which result was on the screen.
 A stale or refused answer keeps the row and says why. Each answer from 400 to 499 is a refusal, except 408 and 429.
-From the first press or the first letter on, live data does not take the row away.
+Live data does not take an open row away.
 The pane never changes its item by itself. When the row leaves the list, the pane keeps it without buttons and offers "Show the next one". An AI can therefore not put a different Approval under the hand of a person.
 
 ### D8. The navigation shows the count of "For you"
@@ -109,7 +113,7 @@ None. `docs/plans/app-redesign/B05.md` holds the executable domain block for `B0
 - One pass finds the answers to all questions. 250 open questions in one Channel with 20,000 later Messages took 1.2 s together with 750 other items.
 - Decisions by email and Telegram do not have the protection of D5 and D6.
 - An item whose recipient left before an answer is in Needs you of nobody. Its sender can cancel it on its page. An Approval, a Request and a question expire, and a Handoff stays open. In a direct chat, only an owner or an admin can cancel such a Handoff.
-- When only the API goes back to a release from before this decision, it refuses `includeWaiting`. The app then reads one more time without it, so Home shows the tasks and no items.
+- When only the API goes back to a release from before this decision, it refuses `includeWaiting`, and Home says that it cannot load the reports. The app reads one more time only without `includeSteps`.
 - A requester who left a Channel can come back and use an Approval. The card says so. Only a removed requester cannot use it.
 
 ## Alternatives considered

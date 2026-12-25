@@ -13,7 +13,7 @@ import type { ApprovalText } from "../../lib/approval-text";
 import type { ApprovalCardState } from "../../lib/approvals-model";
 import { formatUtcDateTime } from "../../lib/shared";
 import { PlainParameters, PlainText } from "../plain-parameters";
-import { startSentence } from "../../lib/participant-name";
+import { nameWordsOf, startSentence } from "../../lib/participant-name";
 
 function Fact({
   label,
@@ -45,6 +45,7 @@ export function ApprovalTextView({
   requester,
   title,
   headingLevel: Heading,
+  endRef,
 }: {
   readonly card: ApprovalCardState;
   readonly text: ApprovalText;
@@ -54,6 +55,7 @@ export function ApprovalTextView({
   readonly requester: string;
   readonly title: string;
   readonly headingLevel: "h3" | "h4";
+  readonly endRef: React.Ref<HTMLSpanElement>;
 }): React.JSX.Element {
   const startRef = React.useRef<HTMLHeadingElement>(null);
   const { parameters } = text;
@@ -67,11 +69,8 @@ export function ApprovalTextView({
         {title}
       </Heading>
       <dl className="divide-y divide-edge" data-testid="approval-text">
-        <Fact label="Consequences">
+        <Fact label={`What happens, in ${nameWordsOf(requester)}`}>
           <PlainText text={text.consequences} isOpen={isOpen} />
-        </Fact>
-        <Fact label="Action">
-          <Code text={card.action} />
         </Fact>
         <Fact
           label={
@@ -107,6 +106,7 @@ export function ApprovalTextView({
         )}
         <Fact label="Reason">
           <PlainText text={text.reason} isOpen={isOpen} />
+          <span ref={endRef} aria-hidden="true" className="block h-px" />
         </Fact>
         <Fact label="Used once">
           {startSentence(requester)} cannot change this Approval or use it

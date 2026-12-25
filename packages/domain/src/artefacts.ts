@@ -30,7 +30,9 @@ import {
   StorageUnavailable,
   Unauthenticated,
   UuidStringSchema,
+  type SharedFileState,
 } from "./messaging";
+import { readPictureShape, type PictureShape } from "./pictures";
 import { isFilmWithNoBrand, removePrivateFileData } from "./private-file-data";
 import type { RequestUnavailable } from "./requests";
 
@@ -1103,6 +1105,9 @@ export interface LocalMalwareScanner {
   scan(input: MalwareScanInput): MalwareScanOutcome;
 }
 
+const WRONG_TYPE_VERDICT = "MIME_SPOOFING_DETECTED";
+const PROGRAM_VERDICT = "MALWARE_EXECUTABLE";
+
 const EICAR_BYTES = Buffer.from(EICAR_STANDARD_TEST_STRING, "ascii");
 
 function containsBytes(haystack: Uint8Array, needle: Uint8Array): boolean {
@@ -1129,13 +1134,13 @@ export function scanBytesWithLocalScanner(
     let code: string;
     switch (executableKind) {
       case "PE":
-        code = "MALWARE_EXECUTABLE_PE";
+        code = `${PROGRAM_VERDICT}_PE`;
         break;
       case "ELF":
-        code = "MALWARE_EXECUTABLE_ELF";
+        code = `${PROGRAM_VERDICT}_ELF`;
         break;
       case "MACH_O":
-        code = "MALWARE_EXECUTABLE_MACHO";
+        code = `${PROGRAM_VERDICT}_MACHO`;
         break;
       default: {
         const unhandled: never = executableKind;
@@ -1157,7 +1162,7 @@ export function scanBytesWithLocalScanner(
     return {
       kind: "quarantined",
       engine: LOCAL_MALWARE_SCANNER_ENGINE,
-      verdict: `MIME_SPOOFING_DETECTED:${input.declaredMimeType}!=${reDetectedMime}`,
+      verdict: `${WRONG_TYPE_VERDICT}:${input.declaredMimeType}!=${reDetectedMime}`,
     };
   }
 
@@ -1175,8 +1180,42 @@ export function createLocalMalwareScanner(): LocalMalwareScanner {
   });
 }
 
+export function sharedFileState(input: {
+  readonly scanStatus: ArtefactScanStatus;
+  readonly scanVerdict: string | null;
+  readonly revoked: boolean;
+}): SharedFileState {
+  if (input.revoked) return "revoked";
+  switch (input.scanStatus) {
+    case "pending":
+    case "scanning":
+      return "checking";
+    case "clean":
+      return "ready";
+    case "scan_failed":
+      return "check_failed";
+    case "quarantined":
+      if (input.scanVerdict?.startsWith(WRONG_TYPE_VERDICT) === true) {
+        return "wrong_type";
+      }
+      return input.scanVerdict?.startsWith(PROGRAM_VERDICT) === true
+        ? "program"
+        : "virus";
+    default: {
+      const unhandled: never = input.scanStatus;
+      return unhandled;
+    }
+  }
+}
+
 export class ArtefactUnavailable extends Data.TaggedError(
   "ArtefactUnavailable",
+)<{
+  readonly reason: string;
+}> {}
+
+export class ArtefactNotAPicture extends Data.TaggedError(
+  "ArtefactNotAPicture",
 )<{
   readonly reason: string;
 }> {}
@@ -1583,6 +1622,7 @@ export interface PublishArtefactCommand {
   readonly sizeBytes: number;
   readonly sha256: string;
   readonly bytes: Uint8Array;
+  readonly picture: PictureShape | null;
   readonly idempotencyKey: IdempotencyKey;
 }
 
@@ -1883,6 +1923,7 @@ export function buildPublishArtefactCommand(
     sizeBytes: shared.bytes.length,
     sha256: computeSha256Hex(shared.bytes),
     bytes: shared.bytes,
+    picture: readPictureShape(shared.bytes, detectedMimeType),
     idempotencyKey: idempotencyKey.value,
   });
 }

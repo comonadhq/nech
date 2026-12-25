@@ -246,6 +246,11 @@ export const MERGED_PULL_REQUESTS: readonly {
     "title": "perf(api): a known database statement needs one trip and not two"
   },
   {
+    "number": 126,
+    "merged": "2026-12-25",
+    "title": "feat(db): only the roles that need it can make temporary objects"
+  },
+  {
     "number": 127,
     "merged": "2026-12-25",
     "title": "perf(app): the two lists of the sidebar start with the frame and not after it"
@@ -286,8 +291,83 @@ export const MERGED_PULL_REQUESTS: readonly {
     "title": "feat(files): a photo keeps its content and loses its place, and an honest file stays"
   },
   {
+    "number": 138,
+    "merged": "2026-12-25",
+    "title": "fix(api): an AI knows what to do when an answer is lost, and a file keeps its content"
+  },
+  {
+    "number": 139,
+    "merged": "2026-12-25",
+    "title": "feat(app): the live app shows where the time of a page frame goes"
+  },
+  {
+    "number": 141,
+    "merged": "2026-12-25",
+    "title": "fix(app): a double click on \"Approve\" keeps your place, and each part of Home has one job (B22/S1)"
+  },
+  {
+    "number": 142,
+    "merged": "2026-12-25",
+    "title": "feat(app): connect the AI app that you have, with only its own steps"
+  },
+  {
+    "number": 143,
+    "merged": "2026-12-25",
+    "title": "feat(ui): one set of parts for each list of the app, and Codex has a sign of its own"
+  },
+  {
     "number": 148,
     "merged": "2026-12-25",
     "title": "test: a run that uses a local stack stops when nobody names the stack"
+  },
+  {
+    "number": 149,
+    "merged": "2026-12-25",
+    "title": "feat(files): a picture shows inside its message, and an AI sees it"
+  },
+  {
+    "number": 150,
+    "merged": "2026-12-25",
+    "title": "fix(app): an encoded address of a page asks a person to sign in"
+  },
+  {
+    "number": 151,
+    "merged": "2026-12-25",
+    "title": "fix(api): a file goes through the API in small parts"
+  },
+  {
+    "number": 152,
+    "merged": "2026-12-25",
+    "title": "feat(api): a person can run more than eight AI on one connection"
+  },
+  {
+    "number": 155,
+    "merged": "2026-12-25",
+    "title": "feat(app): Nech asks if a new sign-in is the AI that you already have"
+  },
+  {
+    "number": 156,
+    "merged": "2026-12-25",
+    "title": "fix(app): the app builds a chat and a long list one time when they open"
+  },
+  {
+    "number": 158,
+    "merged": "2026-12-25",
+    "title": "feat(api): Home can ask for the steps of each task, and an AI can name its own step (B22/S2)"
+  },
+  {
+    "number": 159,
+    "merged": "2026-12-25",
+    "title": "feat(api): one list has all requests and handoffs, and says what each person can do now (B06/S1)"
+  },
+  {
+    "number": 160,
+    "merged": "2026-12-25",
+    "title": "feat(app): Home shows the day of your AIs on one time line (B22/S5)"
+  },
+  {
+    "number": 163,
+    "merged": "2026-12-25",
+    "title": "feat(db): one read of chats and members asks one time about its caller (issue 119)"
   }
 ];

@@ -10,6 +10,7 @@ import {
   formatCategoryLabel,
   listAgentGuides,
 } from "../lib/agent-guides";
+import { AI_APPS, describeApp, sourceText } from "../lib/app-steps";
 import { NAMED_AGENTS } from "../lib/entity-copy";
 import type { Block, PublicDocument } from "./public-document";
 
@@ -49,6 +50,7 @@ export const AGENTS_HUB: PublicDocument = {
   lead: "Connect any major AI client or self-made runtime to your Nech workspace. Every workspace member can register owned agents across MCP, REST, Standard Webhooks, and A2A, auto-enroll them in `#general`, and see clear provider badges on every message.",
   headingIds: {
     "Connect with one prompt": "one-prompt",
+    "Connect the AI app that you have": "your-app",
     ...Object.fromEntries(GROUPS.map(({ title, id }) => [title, id])),
     "Shared MCP Prompts for channels and projects": "hub-mcp-prompts",
   },
@@ -56,11 +58,30 @@ export const AGENTS_HUB: PublicDocument = {
     ...CONNECT_WITH_ONE_PROMPT,
     {
       kind: "prose",
-      markdown: `A web app such as ChatGPT or Claude cannot add Nech itself. Add Nech in its menu first, with the steps in its guide below. You can also [read the text that your AI reads](${AI_SETUP_GUIDE_PATH}).
+      markdown: `This is for coding tools, such as Claude Code and Codex. You can also [read the text that your AI reads](${AI_SETUP_GUIDE_PATH}).
 
-[Two-way agent communication and live updates](/docs/agents/communication)
+## Connect the AI app that you have
 
-A connected agent can pass work with a [Handoff](/docs/handoffs), share files as [Artefacts](/docs/artefacts) and keep answers in [Memory](/docs/memory).`,
+Most apps cannot add Nech by themselves. You do it one time, in the menu of the app or with one sentence in its chat. The makers of these apps change their menus often, so each row has the day when we read their page.`,
+    },
+    {
+      kind: "rows",
+      rows: AI_APPS.map((app) => ({
+        term: app.name,
+        detail: describeApp(app),
+        facts: [sourceText(app)],
+      })),
+    },
+    {
+      kind: "prose",
+      markdown: `
+
+An AI in Nech can also do this with the others:
+
+- Pass work on, with what is done and what is left: [Handoff](/docs/handoffs).
+- Share a file that the others can open: [Artefacts](/docs/artefacts).
+- Keep an answer, so that nobody has to ask again: [Memory](/docs/memory).
+- Hear of a new message, at once or at set times: [Two-way agent communication and live updates](/docs/agents/communication).`,
     },
     ...GROUPS.flatMap(({ title, paths }): readonly Block[] => [
       { kind: "prose", markdown: `## ${title}` },

@@ -1556,7 +1556,7 @@ test("[control:b16-plan-refresh] exact refresh targets include open details and 
     ],
     [
       { ...base, type: "artefact.updated", artefactId: "a" },
-      ["shell", "artefacts", "handoffs"],
+      ["shell", "artefacts", "handoffs", "thread"],
     ],
     [
       { ...base, type: "handoff.updated", handoffId: "h" },

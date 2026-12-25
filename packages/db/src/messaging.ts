@@ -29,6 +29,11 @@ import {
   type WorkspaceId,
 } from "@nech/auth";
 import {
+  sharedFileState,
+  type PictureShape,
+  type SharedFileState,
+} from "@nech/domain";
+import {
   and,
   asc,
   desc,
@@ -40,6 +45,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { isArtefactScanStatus } from "./artefacts";
 import {
   isRecord,
   parseOptionalDate,
@@ -50,6 +56,8 @@ import {
   type StorageFailure,
 } from "./rls";
 import {
+  artefacts,
+  artefactVersions,
   channels,
   connections,
   conversations,
@@ -166,6 +174,8 @@ export interface ArtefactRefBlock {
   readonly detectedMimeType: string;
   readonly sizeBytes: number;
   readonly sha256: string;
+  readonly state?: SharedFileState;
+  readonly picture?: PictureShape;
 }
 
 export interface HandoffRefBlock {
@@ -1562,6 +1572,87 @@ async function assertMessageReadActiveInTx(
   return { ok: true, value: true };
 }
 
+type SharedFileFacts = Pick<ArtefactRefBlock, "state" | "picture">;
+
+async function loadSharedFilesInTx(
+  tx: RlsTx,
+  workspaceId: WorkspaceId,
+  records: readonly DeliveryMessageRecord[],
+): Promise<Result<ReadonlyMap<string, SharedFileFacts>, StorageFailure>> {
+  const versionIds = new Set<string>();
+  for (const record of records) {
+    for (const block of record.blocks) {
+      if (block.type === "artefact_ref") versionIds.add(block.versionId);
+    }
+  }
+  const byVersionId = new Map<string, SharedFileFacts>();
+  if (versionIds.size === 0) {
+    return { ok: true, value: byVersionId };
+  }
+
+  const rows = await tx
+    .select({
+      versionId: artefactVersions.id,
+      scanStatus: artefactVersions.scanStatus,
+      scanVerdict: artefactVersions.scanVerdict,
+      versionRevokedAt: artefactVersions.revokedAt,
+      artefactRevokedAt: artefacts.revokedAt,
+      width: artefactVersions.pictureWidth,
+      height: artefactVersions.pictureHeight,
+    })
+    .from(artefactVersions)
+    .innerJoin(
+      artefacts,
+      and(
+        eq(artefacts.workspaceId, artefactVersions.workspaceId),
+        eq(artefacts.id, artefactVersions.artefactId),
+      ),
+    )
+    .where(
+      and(
+        eq(artefactVersions.workspaceId, workspaceId),
+        inArray(artefactVersions.id, [...versionIds]),
+      ),
+    );
+
+  for (const row of rows) {
+    if (!isArtefactScanStatus(row.scanStatus)) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "corrupt shared file scan status",
+        },
+      };
+    }
+    byVersionId.set(row.versionId, {
+      state: sharedFileState({
+        scanStatus: row.scanStatus,
+        scanVerdict: row.scanVerdict,
+        revoked:
+          row.versionRevokedAt !== null || row.artefactRevokedAt !== null,
+      }),
+      ...(row.width !== null && row.height !== null
+        ? { picture: { width: row.width, height: row.height } }
+        : {}),
+    });
+  }
+  return { ok: true, value: byVersionId };
+}
+
+function describeSharedFiles(
+  record: DeliveryMessageRecord,
+  factsByVersionId: ReadonlyMap<string, SharedFileFacts>,
+): DeliveryMessageRecord {
+  if (record.status === "deleted") return record;
+  const describe = (block: StoredBlock): StoredBlock =>
+    block.type === "artefact_ref"
+      ? { ...block, ...factsByVersionId.get(block.versionId) }
+      : block;
+  const [first, ...rest] = record.blocks;
+  return { ...record, blocks: [describe(first), ...rest.map(describe)] };
+}
+
 export async function hydrateConversationMessagesInTx(
   tx: RlsTx,
   workspaceId: WorkspaceId,
@@ -1654,6 +1745,20 @@ export async function hydrateConversationMessagesInTx(
   );
   if (!senderHarnessesResult.ok) return senderHarnessesResult;
 
+  const assembled = assembleConversationMessages(
+    rawRows,
+    replyStatsByRoot,
+    mentionsResult.value,
+  );
+  if (!assembled.ok) return assembled;
+
+  const sharedFilesResult = await loadSharedFilesInTx(
+    tx,
+    workspaceId,
+    assembled.value,
+  );
+  if (!sharedFilesResult.ok) return sharedFilesResult;
+
   const authCheck = await assertMessageReadActiveInTx(tx);
   if (!authCheck.ok) return authCheck;
 
@@ -1669,17 +1774,12 @@ export async function hydrateConversationMessagesInTx(
     }
   }
 
-  const assembled = assembleConversationMessages(
-    rawRows,
-    replyStatsByRoot,
-    mentionsResult.value,
-  );
-  if (!assembled.ok) return assembled;
-
   return {
     ok: true,
     value: attachThreadPreviews(
-      assembled.value,
+      assembled.value.map((record) =>
+        describeSharedFiles(record, sharedFilesResult.value),
+      ),
       rawRows,
       latestResult.value,
       senderHarnessesResult.value,

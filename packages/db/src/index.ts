@@ -1,5 +1,8 @@
 export * from "./schema/workspaces";
-export { parseKnownParameterTypesSwitch } from "./known-parameter-types";
+export {
+  parseKnownParameterTypesSwitch,
+  type StatementTimer,
+} from "./known-parameter-types";
 export {
   bindWorkspace,
   createPgArtefactScanLookupStore,
@@ -461,6 +464,7 @@ export {
   preflightPublishArtefactInTx,
   publishArtefactVersion,
   publishArtefactVersionInTx,
+  recordArtefactPictureShapeInTx,
   resolveArtefactDownload,
   resolveArtefactDownloadInTx,
   revokeArtefact,
@@ -468,6 +472,7 @@ export {
   type ArtefactDbFailure,
   type ArtefactListCursorRecord,
   type ArtefactListItemRecord,
+  type ArtefactPictureShapeInputRecord,
   type ArtefactScanResultStatus,
   type ArtefactScanStatus,
   type ArtefactSummaryRecord,
@@ -823,6 +828,13 @@ export {
   type AgentReportFactsRecord,
 } from "./agent-reports";
 export {
+  listReportReplies,
+  listReportRepliesInTx,
+  MAX_STEP_REPLIES,
+  type TaskRepliesRecord,
+  type ReportPlace,
+} from "./report-histories";
+export {
   listWaitingItemFacts,
   listHomeFactsInTx,
   MAX_WAITING_ITEMS_PER_KIND,
@@ -830,3 +842,16 @@ export {
   type WaitingItemFactsPage,
   type WaitingItemFactsRecord,
 } from "./waiting-items";
+export {
+  listSharedChatsInTx,
+  MAX_OPEN_WORK_ITEMS,
+  readWorkInTx,
+  readWorkItemInTx,
+  readWorkLinesInTx,
+  type ReadWorkQueryRecord,
+  type WorkItemDetailRecord,
+  type WorkLineQueryRecord,
+  type WorkItemFactsRecord,
+  type WorkQueryFailure,
+  type WorkSnapshotRecord,
+} from "./work-items";

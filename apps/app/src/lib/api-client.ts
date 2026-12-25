@@ -173,6 +173,7 @@ import {
   type ParticipantScopeDto,
 } from "./connections-model";
 import { getApiBaseUrl } from "./env";
+import type { PictureSize } from "./picture-route";
 import {
   parseAdminCancelRequestResponse,
   parseAdminRevokeArtefactResponse,
@@ -263,6 +264,7 @@ async function callApi<T>(params: {
   readonly malformedMessage: string;
   readonly signal?: AbortSignal | undefined;
   readonly clientIp?: string | undefined;
+  readonly onAnswer?: ((headers: Headers) => void) | undefined;
 }): Promise<ApiCallResult<T>> {
   try {
     const url = new URL(params.path, getApiBaseUrl());
@@ -300,6 +302,7 @@ async function callApi<T>(params: {
       ...(params.signal !== undefined ? { signal: params.signal } : {}),
     });
     const raw = await readJsonSafe(response);
+    params.onAnswer?.(response.headers);
     if (!response.ok) {
       const err = parseErrorPayload(raw, response.status);
       const retryAfter = response.headers.get("Retry-After") ?? undefined;
@@ -586,7 +589,10 @@ function parseIssueStreamTicketResponse(
 
 export async function listWorkspaces(
   accessToken: string,
-  options?: { readonly signal?: AbortSignal | undefined },
+  options?: {
+    readonly signal?: AbortSignal | undefined;
+    readonly onAnswer?: ((headers: Headers) => void) | undefined;
+  },
 ): Promise<ApiCallResult<HumanWorkspacesResponseDto>> {
   return callApi({
     method: "GET",
@@ -595,6 +601,7 @@ export async function listWorkspaces(
     parse: parseHumanWorkspacesResponse,
     malformedMessage: "malformed workspace discovery response",
     signal: options?.signal,
+    onAnswer: options?.onAnswer,
   });
 }
 
@@ -668,7 +675,10 @@ export async function loadShell(
   accessToken: string,
   workspaceId: string,
   query?: WorkspaceShellInputDto,
-  options?: { readonly signal?: AbortSignal | undefined },
+  options?: {
+    readonly signal?: AbortSignal | undefined;
+    readonly onAnswer?: ((headers: Headers) => void) | undefined;
+  },
 ): Promise<ApiCallResult<WebWorkspaceShellResponse>> {
   return callApi({
     method: "GET",
@@ -688,6 +698,7 @@ export async function loadShell(
     parse: parseWorkspaceShellResponse,
     malformedMessage: "malformed workspace shell response",
     signal: options?.signal,
+    onAnswer: options?.onAnswer,
   });
 }
 
@@ -2250,28 +2261,36 @@ export function downloadWorkspaceExport(
     signal,
   );
 }
-async function downloadBinary(
-  accessToken: string,
-  workspaceId: string,
-  path: string,
-  versionNumber: number | undefined,
-  signal: AbortSignal | undefined,
-): Promise<ApiCallResult<DownloadedArtefactBinary>> {
+type ApiFailure = Extract<ApiCallResult<never>, { readonly ok: false }>;
+
+async function requestBinary(input: {
+  readonly accessToken: string;
+  readonly workspaceId: string;
+  readonly path: string;
+  readonly query: Readonly<Record<string, string | undefined>>;
+  readonly knownTag?: string | null | undefined;
+  readonly signal: AbortSignal | undefined;
+}): Promise<{ readonly ok: true; readonly response: Response } | ApiFailure> {
+  const { knownTag = null, signal } = input;
   try {
-    const url = new URL(path, getApiBaseUrl());
-    if (versionNumber !== undefined) {
-      url.searchParams.set("version", String(versionNumber));
+    const url = new URL(input.path, getApiBaseUrl());
+    for (const [name, value] of Object.entries(input.query)) {
+      if (value !== undefined) url.searchParams.set(name, value);
     }
     const response = await fetch(url.toString(), {
       method: "GET",
       headers: {
-        authorization: `Bearer ${accessToken}`,
-        "x-nech-workspace-id": workspaceId,
+        authorization: `Bearer ${input.accessToken}`,
+        "x-nech-workspace-id": input.workspaceId,
+        ...(knownTag !== null ? { "if-none-match": knownTag } : {}),
       },
       cache: "no-store",
       redirect: "manual",
       ...(signal !== undefined ? { signal } : {}),
     });
+    if (response.status === 304 && knownTag !== null) {
+      return { ok: true, response };
+    }
     if (response.status >= 300 && response.status < 400) {
       await response.body?.cancel().catch(() => undefined);
       return {
@@ -2286,28 +2305,7 @@ async function downloadBinary(
       const err = parseErrorPayload(raw, response.status);
       return { ok: false, status: response.status, ...err };
     }
-    const contentType =
-      response.headers.get("content-type") ?? "application/octet-stream";
-    const contentDisposition =
-      response.headers.get("content-disposition") ??
-      'attachment; filename="artefact.bin"';
-    const rawLength = response.headers.get("content-length");
-    const contentLength =
-      rawLength !== null && /^\d+$/.test(rawLength.trim())
-        ? rawLength.trim()
-        : null;
-    return {
-      ok: true,
-      status: response.status,
-      data: {
-        body: response.body,
-        contentLength,
-        contentType,
-        contentDisposition,
-        sha256: response.headers.get("x-nech-sha256"),
-        versionNumber: response.headers.get("x-nech-artefact-version"),
-      },
-    };
+    return { ok: true, response };
   } catch {
     return {
       ok: false,
@@ -2316,6 +2314,93 @@ async function downloadBinary(
       message: "workspace service temporarily unavailable",
     };
   }
+}
+
+async function downloadBinary(
+  accessToken: string,
+  workspaceId: string,
+  path: string,
+  versionNumber: number | undefined,
+  signal: AbortSignal | undefined,
+): Promise<ApiCallResult<DownloadedArtefactBinary>> {
+  const answer = await requestBinary({
+    accessToken,
+    workspaceId,
+    path,
+    query: { version: versionNumber?.toString() },
+    signal,
+  });
+  if (!answer.ok) return answer;
+  const { response } = answer;
+  const contentType =
+    response.headers.get("content-type") ?? "application/octet-stream";
+  const contentDisposition =
+    response.headers.get("content-disposition") ??
+    'attachment; filename="artefact.bin"';
+  const rawLength =
+    response.headers.get("content-length") ??
+    response.headers.get("x-nech-size");
+  const contentLength =
+    rawLength !== null && /^\d+$/.test(rawLength.trim())
+      ? rawLength.trim()
+      : null;
+  return {
+    ok: true,
+    status: response.status,
+    data: {
+      body: response.body,
+      contentLength,
+      contentType,
+      contentDisposition,
+      sha256: response.headers.get("x-nech-sha256"),
+      versionNumber: response.headers.get("x-nech-artefact-version"),
+    },
+  };
+}
+
+export type ArtefactPicture =
+  | { readonly kind: "unchanged"; readonly etag: string | null }
+  | {
+      readonly kind: "changed";
+      readonly etag: string | null;
+      readonly body: ReadableStream<Uint8Array> | null;
+    };
+
+export async function fetchArtefactPicture(
+  accessToken: string,
+  workspaceId: string,
+  artefactId: string,
+  picture: {
+    readonly size: PictureSize;
+    readonly versionNumber: number | undefined;
+    readonly knownTag: string | null;
+  },
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ArtefactPicture>> {
+  const answer = await requestBinary({
+    accessToken,
+    workspaceId,
+    path: `/v1/artefacts/${encodeURIComponent(artefactId)}/picture`,
+    query: { version: picture.versionNumber?.toString(), size: picture.size },
+    knownTag: picture.knownTag,
+    signal: options?.signal,
+  });
+  if (!answer.ok) return answer;
+  const { status, headers, body } = answer.response;
+  const etag = headers.get("etag");
+  if (status === 304) {
+    return { ok: true, status, data: { kind: "unchanged", etag } };
+  }
+  if (headers.get("content-type") !== "image/webp") {
+    await body?.cancel().catch(() => undefined);
+    return {
+      ok: false,
+      status: 503,
+      code: "STORAGE_UNAVAILABLE",
+      message: "malformed picture response",
+    };
+  }
+  return { ok: true, status, data: { kind: "changed", etag, body } };
 }
 
 export async function revokeArtefact(

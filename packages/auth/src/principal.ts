@@ -391,7 +391,7 @@ export type ParticipantPrincipal =
 export type Principal = ParticipantPrincipal | WorkerPrincipal;
 
 export type ContactLookupStatus = "pending_approval" | "active" | "blocked";
-export type ContactBudgetBucket = "request" | "message";
+export type ContactBudgetBucket = "request" | "message" | "picture";
 export type ContactBudgetDecision =
   | { readonly _tag: "Allowed" }
   | { readonly _tag: "Denied"; readonly retryAfterMs: number };

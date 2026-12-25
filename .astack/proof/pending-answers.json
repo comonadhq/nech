@@ -1,10 +1,14 @@
 {
   "version": 1,
   "change": "pending-answers",
-  "base": "fe24d3ad8665826e9b786c41c970cbfde8f87ade",
+  "base": "372758ef31f7ce13048ba034de8adf70fb98e9e2",
   "scope": [
     {
-      "path": ".astack/archive/files-keep-and-clean.json",
+      "path": ".agents/skills/nech-api-and-database/references/speed-and-release.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": ".astack/archive/conversation-read-rules.json",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -12,7 +16,7 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": ".astack/proof/files-keep-and-clean.json",
+      "path": ".astack/proof/conversation-read-rules.json",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -25,6 +29,14 @@
     },
     {
       "path": "apps/api/src/a2a.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/src/mcp-answer-format.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/src/mcp.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -69,6 +81,10 @@
     },
     {
       "path": "apps/api/tests/m5-b16-cli-acceptance.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/tests/mcp-answer-format.test.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -144,6 +160,10 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
+      "path": "apps/app/tests/b23-navigation.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
       "path": "apps/app/tests/pending-answers.test.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
@@ -177,6 +197,10 @@
     },
     {
       "path": "docs/adr/0042-ai-to-ai-shows-both-sides-and-the-live-state.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "docs/adr/0059-each-mcp-tool-says-what-it-does.md",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -293,6 +317,10 @@
     },
     {
       "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/tests/migration-locks.test.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {

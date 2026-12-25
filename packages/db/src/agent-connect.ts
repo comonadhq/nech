@@ -25,6 +25,7 @@ import {
 } from "@nech/auth";
 import { sql, type SQL } from "drizzle-orm";
 import {
+  describeWriteFailure,
   getInternalRlsClient,
   isRecord,
   parseOptionalDate,
@@ -619,7 +620,7 @@ export async function redeemInvitation(
       ok: false,
       error: {
         _tag: "StorageUnavailable",
-        reason: "invitation redemption failed",
+        reason: describeWriteFailure(error),
       },
     } as const;
   }

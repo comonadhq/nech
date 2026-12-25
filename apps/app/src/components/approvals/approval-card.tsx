@@ -13,7 +13,7 @@ import { waitingItemHref } from "../../lib/agent-reports-model";
 import {
   describeApprovalTalk,
   describeDecision,
-  type RequesterPlace,
+  findRequesterPlace,
 } from "../../lib/approval-talk";
 import { describeApprovalText } from "../../lib/approval-text";
 import {
@@ -32,6 +32,7 @@ import {
   type DecisionPayload,
 } from "../../lib/approvals-model";
 import { mayApprove, mayDecide } from "../../lib/decision-guard";
+import type { NotDecided } from "../../lib/decision-news";
 import { governanceResponses } from "../../lib/governance-model";
 import type { ItemMemory } from "../../lib/item-memory";
 import { forgetDecidedItem, useKnownReports } from "../home/use-agent-reports";
@@ -40,7 +41,11 @@ import { useDecisionGuard } from "../use-decision-guard";
 import { useItemDraft } from "../use-item-draft";
 import { useNow } from "../use-now";
 import { useWorkspaceChrome, useWorkspaceEvent } from "../workspace-chrome";
-import { ApprovalContent, type ApprovalContentProps } from "./approval-content";
+import {
+  ApprovalContent,
+  type ApprovalContentProps,
+  type ApprovalFrame,
+} from "./approval-content";
 import { fetchApprovalDetailRaw, submitApprovalAction } from "./approvals-api";
 import { nameParticipant } from "../../lib/participant-name";
 
@@ -55,10 +60,10 @@ export interface ApprovalCardProps {
   readonly place?: ApprovalContentProps["place"];
   readonly isGone?: boolean;
   readonly memory?: ItemMemory<DecisionDraft>;
-  readonly onEngage?: () => void;
   readonly onChange?: () => void;
   readonly onDecided?: (text: string) => void;
-  readonly onNotDecided?: (text: string) => void;
+  readonly onNotDecided?: (news: NotDecided) => void;
+  readonly frame?: ApprovalFrame;
 }
 
 export function ApprovalCard({
@@ -68,10 +73,10 @@ export function ApprovalCard({
   place = "chat",
   isGone = false,
   memory,
-  onEngage,
   onChange,
   onDecided,
   onNotDecided,
+  frame,
 }: ApprovalCardProps) {
   const queryClient = useOptionalQueryClient();
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
@@ -131,13 +136,7 @@ export function ApprovalCard({
     if (result.kind === "forbidden" || result.kind === "unavailable")
       showUnavailable();
     else setHasReadFailed(true);
-  }, [
-    detailQuery.data,
-    detailQuery.dataUpdatedAt,
-    read,
-    write,
-    showUnavailable,
-  ]);
+  }, [detailQuery.data, detailQuery.dataUpdatedAt, showUnavailable]);
 
   const { refetch } = detailQuery;
   const load = useCallback(async () => {
@@ -162,15 +161,12 @@ export function ApprovalCard({
     (card !== undefined &&
       nowMs !== null &&
       Date.parse(card.expiresAt) <= nowMs);
-  const requesterPlace: RequesterPlace =
-    card === undefined || chrome.status !== "ready"
-      ? "here"
-      : card.requesterParticipantId !== viewer &&
-          !isInWorkspace(card.requesterParticipantId)
-        ? "removed"
-        : known.item?.isPeerGone === true
-          ? "away"
-          : "here";
+  const requesterPlace = findRequesterPlace(card, {
+    viewer,
+    isKnown: chrome.status === "ready",
+    isInWorkspace,
+    isAway: known.item?.isPeerGone === true,
+  });
   const choice = [
     draft.sending !== null,
     isClosed,
@@ -189,6 +185,10 @@ export function ApprovalCard({
     const settled = settleDecisionDraft(now, card);
     if (settled !== now) write(settled);
   }, [card, draft.unresolved, read, write]);
+
+  function tellNotDecided(refusal: string | null) {
+    if (card !== undefined) onNotDecided?.({ itemName: card.action, refusal });
+  }
 
   function finish(done: string) {
     if (onDecided !== undefined) {
@@ -214,7 +214,6 @@ export function ApprovalCard({
         ? mayApprove(guard, approvalId, text) && !text.isRemoved
         : mayDecide(guard, approvalId);
     if (!isAllowed) return;
-    onEngage?.();
     const ledger = resolveDecisionKey(
       before.ledger,
       payload,
@@ -246,7 +245,7 @@ export function ApprovalCard({
     };
     const refuse = (reason: string) => {
       write({ ...sent, notice: { kind: "refused", text: reason } });
-      onNotDecided?.(`${card.action}: ${reason}`);
+      tellNotDecided(reason);
     };
     switch (outcome.kind) {
       case "applied": {
@@ -276,11 +275,11 @@ export function ApprovalCard({
           note: read().note,
           notice: { kind: "changed", text: outcome.reason },
         });
-        onNotDecided?.(`${card.action}: ${outcome.reason}`);
+        tellNotDecided(outcome.reason);
         break;
       case "unavailable":
         showUnavailable();
-        onNotDecided?.(`${card.action}: This Approval is no longer available.`);
+        tellNotDecided("This Approval is no longer available.");
         break;
       case "forbidden":
         refuse(
@@ -293,9 +292,7 @@ export function ApprovalCard({
         break;
       case "ambiguous":
         write({ ...sent, unresolved: payload });
-        onNotDecided?.(
-          `${card.action}: The result is unknown. Open it, and send again.`,
-        );
+        tellNotDecided(null);
         return;
       default: {
         const unhandled: never = outcome;
@@ -308,7 +305,6 @@ export function ApprovalCard({
 
   async function cancel() {
     if (read().isCancelling || card === undefined) return;
-    onEngage?.();
     write({ ...read(), isCancelling: true, notice: null });
     const { status, data } = await submitApprovalAction(
       workspaceSlug,
@@ -332,7 +328,7 @@ export function ApprovalCard({
               text: "The Approval is perhaps not cancelled. Look at its state, and try again.",
             };
       write({ ...read(), notice });
-      onNotDecided?.(`${card.action}: ${notice.text}`);
+      tellNotDecided(notice.text);
     }
     void load();
     onChange?.();
@@ -381,10 +377,9 @@ export function ApprovalCard({
       isReadOnly={isReadOnly}
       requesterPlace={requesterPlace}
       canAsk={known.item?.conversation.archived !== true}
-      onOpenText={() => {
-        onEngage?.();
-        tellGuard("text-opened");
-      }}
+      frame={frame}
+      onOpenText={() => tellGuard("text-opened")}
+      onMoveText={() => tellGuard("text-moved")}
       setNote={(next) => write({ ...read(), note: next })}
       decide={(decision) =>
         void decide({ approvalId, decision, note: note.trim() || null })

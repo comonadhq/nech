@@ -1255,6 +1255,8 @@ export const artefactVersions = pgTable(
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     revokedByParticipantId: uuid("revoked_by_participant_id"),
     revokeReason: text("revoke_reason"),
+    pictureWidth: integer("picture_width"),
+    pictureHeight: integer("picture_height"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),

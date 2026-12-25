@@ -329,7 +329,7 @@ const SELECT_BY_KIND = [
   ["knowledge_request", selectKnowledgeRequests],
 ] as const;
 
-async function loadPeopleInTx(
+export async function loadPeopleInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   participantIds: readonly ParticipantId[],
@@ -359,10 +359,24 @@ async function loadPeopleInTx(
 const peerKey = (conversationId: string, participantId: string) =>
   `${conversationId}:${participantId}`;
 
-async function loadActivePeersInTx(
+export interface ItemSides {
+  readonly conversationId: string;
+  readonly askerId: string;
+  readonly askedId: string;
+}
+
+export function goneSideOf(
+  { conversationId, askerId, askedId }: ItemSides,
+  activePeers: ReadonlySet<string>,
+): WaitingSide | null {
+  if (!activePeers.has(peerKey(conversationId, askerId))) return "asker";
+  return activePeers.has(peerKey(conversationId, askedId)) ? null : "asked";
+}
+
+export async function loadActivePeersInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
-  items: readonly StoredItem[],
+  items: readonly ItemSides[],
 ): Promise<ReadonlySet<string>> {
   const conversationIds = new Set(
     items.map(({ conversationId }) => conversationId),
@@ -388,7 +402,7 @@ async function loadActivePeersInTx(
   );
 }
 
-async function loadIsReadOnlyInTx(
+export async function loadIsReadOnlyInTx(
   tx: RlsTx,
   { workspaceId }: ParticipantPrincipal,
 ): Promise<boolean> {
@@ -441,6 +455,7 @@ export async function listWaitingItemFactsInTx(
     people.value.get(id) ?? places.ais.get(id);
   const facts: WaitingItemFactsRecord[] = [];
   for (const { conversationId, askerId, askedId, ...item } of stored) {
+    const sides = { conversationId, askerId, askedId };
     const conversation = conversations.get(conversationId);
     const asker = party(askerId);
     const asked = party(askedId);
@@ -455,11 +470,7 @@ export async function listWaitingItemFactsInTx(
       conversation,
       asker,
       asked,
-      goneSide: !activePeers.has(peerKey(conversationId, askerId))
-        ? "asker"
-        : !activePeers.has(peerKey(conversationId, askedId))
-          ? "asked"
-          : null,
+      goneSide: goneSideOf(sides, activePeers),
     });
   }
   return { ok: true, value: { facts, hasMoreItems, isReadOnly } };

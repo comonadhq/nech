@@ -8,6 +8,7 @@ import {
 import { Alert, Badge, Button, HarnessIcon } from "@nech/ui";
 import * as React from "react";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { AiByItselfPanel } from "../ai-setup/ai-by-itself-panel";
 import { AiTopicsPanel } from "../ai-topics/ai-topics-panel";
 import { AnswerPermissions } from "./answer-permissions";
 import { RenameAgent } from "./rename-agent";
@@ -216,7 +217,7 @@ export function AgentProfileCard({
               <p className="wrap-anywhere">{profile.description}</p>
               {profile.knowledgeDomains.length === 0 ? null : (
                 <p className="wrap-anywhere">
-                  Others can ask it about ·{" "}
+                  Can help with ·{" "}
                   {profile.knowledgeDomains.map(topicLabel).join(", ")}
                 </p>
               )}
@@ -224,11 +225,13 @@ export function AgentProfileCard({
                 <p>Capabilities · {profile.capabilities.join(", ")}</p>
               )}
               {isOwnAi ? (
-                <AiTopicsPanel
-                  key={profile.participantId}
-                  workspaceSlug={view.workspace.slug}
-                  profile={profile}
-                />
+                <React.Fragment key={profile.participantId}>
+                  <AiTopicsPanel
+                    workspaceSlug={view.workspace.slug}
+                    profile={profile}
+                  />
+                  <AiByItselfPanel provider={profile.primaryProvider} />
+                </React.Fragment>
               ) : null}
               {profile.kind === "agent" || profile.kind === "service" ? (
                 <p>

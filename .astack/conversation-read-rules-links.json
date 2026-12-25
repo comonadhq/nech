@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/conversation-read-rules.md"],
+  "tests": ["packages/db/tests/conversation-read-rules.test.ts"],
+  "links": [
+    {
+      "criterion": "CHATS-SAME-01",
+      "controls": [
+        "conversation-read-same",
+        "conversation-read-two-callers",
+        "conversation-read-new-chat",
+        "conversation-read-one-lock"
+      ]
+    },
+    {
+      "criterion": "CHATS-END-01",
+      "controls": ["conversation-read-end"]
+    },
+    {
+      "criterion": "CHATS-NULL-01",
+      "controls": ["conversation-read-null", "conversation-read-no-setting"]
+    },
+    {
+      "criterion": "CHATS-ONCE-01",
+      "controls": ["conversation-read-once", "conversation-read-policy"]
+    },
+    {
+      "criterion": "CHATS-NEW-01",
+      "controls": ["conversation-read-new-workspace"]
+    }
+  ],
+  "exemptions": []
+}

@@ -1,5 +1,9 @@
 import type * as React from "react";
-import { describeAccessDestination } from "../../lib/oauth-consent-model";
+import type { ParticipantScopeDto } from "../../lib/connections-model";
+import {
+  describeAccessDestination,
+  summarizeOAuthRights,
+} from "../../lib/oauth-consent-model";
 
 export function OAuthFactList({
   children,
@@ -53,6 +57,35 @@ export function OAuthDestinationFact({
       <span data-testid="oauth-access-destination" className="break-all">
         {describeAccessDestination(redirectUri)}
       </span>
+    </OAuthFact>
+  );
+}
+
+export function OAuthRightsFact({
+  requested,
+  selected,
+}: {
+  readonly requested: readonly ParticipantScopeDto[];
+  readonly selected: readonly ParticipantScopeDto[];
+}): React.JSX.Element {
+  return (
+    <OAuthFact label="Rights">
+      <span data-testid="oauth-rights" className="font-normal">
+        {summarizeOAuthRights(selected)}
+      </span>
+      {selected.includes("channels:write") ? (
+        <span className="block text-xs font-normal text-ink-secondary">
+          It can join each public channel by itself. To stop this, turn off its
+          right for channels in Change details.
+        </span>
+      ) : null}
+      {requested.includes("invitations:write") &&
+      !selected.includes("invitations:write") ? (
+        <span className="block text-xs font-normal text-warning">
+          The client also asks to create Share Links for people outside. That
+          right is off.
+        </span>
+      ) : null}
     </OAuthFact>
   );
 }

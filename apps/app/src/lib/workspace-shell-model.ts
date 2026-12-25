@@ -355,6 +355,43 @@ function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }
 
+type FileFacts = Pick<ArtefactRefBlockDto, "state" | "picture">;
+
+const FILE_STATES: Readonly<Record<NonNullable<FileFacts["state"]>, true>> = {
+  checking: true,
+  ready: true,
+  wrong_type: true,
+  program: true,
+  virus: true,
+  check_failed: true,
+  revoked: true,
+};
+
+function isFileState(value: unknown): value is NonNullable<FileFacts["state"]> {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(FILE_STATES, value)
+  );
+}
+
+function isPictureSide(value: unknown): value is number {
+  return isNonNegativeInt(value) && value >= 1;
+}
+
+function parseFileFacts({
+  state,
+  picture,
+}: Readonly<Record<string, unknown>>): FileFacts {
+  return {
+    ...(isFileState(state) ? { state } : {}),
+    ...(isRecord(picture) &&
+    isPictureSide(picture.width) &&
+    isPictureSide(picture.height)
+      ? { picture: { width: picture.width, height: picture.height } }
+      : {}),
+  };
+}
+
 function parseKnownStoredBlock(item: unknown): StoredBlockDto | undefined {
   if (!isRecord(item) || typeof item.type !== "string" || item.type === "") {
     return undefined;
@@ -401,6 +438,7 @@ function parseKnownStoredBlock(item: unknown): StoredBlockDto | undefined {
         detectedMimeType: item.detectedMimeType,
         sizeBytes: item.sizeBytes,
         sha256: item.sha256,
+        ...parseFileFacts(item),
       };
       return ref;
     }

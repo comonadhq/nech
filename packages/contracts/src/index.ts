@@ -242,6 +242,12 @@ export {
   type WaitingItemDto,
   type ListAgentReportsInputDto,
   type ListAgentReportsResponseDto,
+  type ListWorkChatsInputDto,
+  type ListWorkChatsResponseDto,
+  type OpenWorkItemInputDto,
+  type OpenWorkItemResponseDto,
+  type ReadWorkInputDto,
+  type ReadWorkResponseDto,
   type ListMessagesInputDto,
   type ListMessagesResponseDto,
   type ListRequestsInputDto,
@@ -468,7 +474,9 @@ export {
   RICH_TEXT_LIMITS,
   shortenUrlLabel,
   SMART_LINK_MAX_LABEL,
+  REPORT_TAGS,
   WORKFLOW_STATUS_TAGS,
+  type ReportTag,
   type ExternalHref,
   type RichAlign,
   type RichBlock,
@@ -500,15 +508,24 @@ export * from "./participant-access";
 export * from "./workspace-export-access";
 export * from "./ai-setup-guide";
 export * from "./ai-topics";
+export * from "./ai-apps";
 export {
   findReportTag,
   MAX_REPORT_NEXT_ACTION_CODE_POINTS,
   MAX_REPORT_TITLE_CODE_POINTS,
   readAgentReport,
+  readReportTag,
+  STEP_NAME_RULE,
+  REPORT_START_CHARACTERS,
+  REPORT_GAP_MS,
   summarizeAgentReport,
   type AgentReportContent,
   type AgentReportFact,
   type AgentReportPullRequest,
   type AgentReportSummary,
 } from "./agent-report";
+export {
+  COMMIT_OUTCOME_UNKNOWN,
+  isCommitOutcomeUnknown,
+} from "./commit-outcome";
 export * from "./waiting-items";

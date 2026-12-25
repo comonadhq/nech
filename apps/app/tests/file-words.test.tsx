@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { GetArtefactResponseDto } from "@nech/contracts";
 import { ArtefactDetailCard } from "../src/components/artefacts/artefact-detail-card";
-import { appUploadRefusal, fileStateWords } from "../src/lib/file-words";
+import {
+  appUploadRefusal,
+  fileStateWords,
+  refusedFileSentence,
+} from "../src/lib/file-words";
 
 const words = (
   scanStatus: "pending" | "clean" | "quarantined" | "scan_failed",
@@ -45,6 +49,23 @@ describe("[control:files-state-words] Words for the state of a file", () => {
       label: "revoked",
       reason: null,
     });
+  });
+
+  test("a message and the page of a file say the same reason", () => {
+    for (const [state, scanStatus, verdict] of [
+      ["wrong_type", "quarantined", "MIME_SPOOFING_DETECTED:a!=b"],
+      ["program", "quarantined", "MALWARE_EXECUTABLE_ELF"],
+      ["virus", "quarantined", "MALWARE_REMOTE:Win.Test"],
+      ["virus", "quarantined", null],
+      ["check_failed", "scan_failed", null],
+    ] as const) {
+      const { reason } = words(scanStatus, verdict);
+      expect(reason).toStartWith(`${refusedFileSentence(state)}.`);
+    }
+    expect(refusedFileSentence("virus")).toBe(
+      "Nech found a virus and deleted the file",
+    );
+    expect(refusedFileSentence("wrong_type")).not.toMatch(/virus|malware/i);
   });
 
   test("the page of a file shows the reason", () => {

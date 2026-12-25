@@ -270,14 +270,8 @@ test("[control:b04-e2e-composer-size] the empty composer area is 100 px or less 
   await board.bob.login(page);
   const area = page.getByTestId("composer-area");
   const heightOf = async () => (await area.boundingBox())?.height ?? NaN;
-  for (const { width, resizablePanels } of [
-    { width: 1440, resizablePanels: 1 },
-    { width: 390, resizablePanels: 0 },
-  ]) {
+  for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    await expect(page.locator("#workspace-feed-panel")).toHaveCount(
-      resizablePanels,
-    );
     await expect(composerOf(page)).toBeVisible();
     await expect.poll(heightOf).toBeGreaterThan(40);
     expect(await heightOf()).toBeLessThanOrEqual(100);

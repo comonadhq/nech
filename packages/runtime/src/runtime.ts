@@ -43,7 +43,11 @@ import {
   mayClaimAdapterEvent,
   type AdapterFailure,
 } from "@nech/application";
-import { TELEGRAM_REPLIES_OFF, TELEGRAM_TOKEN_REPLACED } from "@nech/contracts";
+import {
+  COMMIT_OUTCOME_UNKNOWN,
+  TELEGRAM_REPLIES_OFF,
+  TELEGRAM_TOKEN_REPLACED,
+} from "@nech/contracts";
 import {
   Forbidden,
   telegramBotAccount,
@@ -107,8 +111,12 @@ import {
   MemoryService,
   MemoryServiceLive,
   MemoryUnitOfWork,
+  listSharedChats,
   MessagingService,
   MessagingServiceLive,
+  readWork,
+  readWorkItem,
+  type WorkFailure,
   OAuthService,
   OAuthServiceLive,
   OAuthStore,
@@ -132,6 +140,8 @@ import {
   WorkspaceServiceLive,
   type AiModelService,
   type DownloadedArtefactPayload,
+  type PictureMaker,
+  type ShownPicture,
   type OAuthAuthorizeValidationOutcome,
   type OAuthAuthorizeValidationRequest,
   type OAuthRegisterClientOutcome,
@@ -173,6 +183,8 @@ import {
   requiredScopeForMcpEvent,
   type McpEventCatalogItem,
   type OutputEncodingFailure,
+  type ArtefactNotAPicture,
+  type PictureSize,
   buildPublishArtefactCommand,
   InvalidInput,
   MAX_ARTEFACT_UPLOAD_BYTES,
@@ -215,6 +227,8 @@ import {
   type FindAgentsResponse,
   type FindKnowledgeSourcesResponse,
   type GetArtefactResponse,
+  type ViewArtefactFailure,
+  type ViewArtefactResponse,
   type GetChannelInstructionsResponse,
   type GetHandoffExportResponse,
   type GetHandoffResponse,
@@ -248,6 +262,9 @@ import {
   type ListRequestsResponse,
   type ListSigningSecretsResponse,
   type ListAgentReportsResponse,
+  type ListWorkChatsResponse,
+  type OpenWorkItemResponse,
+  type ReadWorkResponse,
   type ListMessagesResponse,
   type ListThreadMessagesResponse,
   type ListWorkspaceInvitesResponse,
@@ -399,6 +416,8 @@ import {
   decodeFindAgentsInput,
   decodeFindKnowledgeSourcesInput,
   decodeGetArtefactInput,
+  decodeViewArtefactInput,
+  encodeViewArtefact,
   decodeGetChannelInstructionsInput,
   decodeGetHandoffExportInput,
   decodeGetHandoffInput,
@@ -423,6 +442,9 @@ import {
   decodeListMemoryVersionsInput,
   decodeListMessageRevisionsInput,
   decodeListAgentReportsInput,
+  decodeListWorkChatsInput,
+  decodeOpenWorkItemInput,
+  decodeReadWorkInput,
   decodeListMessagesInput,
   decodeListRequestsInput,
   decodeListSigningSecretsInput,
@@ -507,6 +529,9 @@ import {
   encodeListMemoryVersions,
   encodeListMessageRevisions,
   encodeListAgentReports,
+  encodeListWorkChats,
+  encodeOpenWorkItem,
+  encodeReadWork,
   encodeListMessages,
   encodeListRequests,
   encodeListSigningSecrets,
@@ -596,6 +621,7 @@ import {
   makeUnitOfWorkLayer,
   makeWorkspaceBootstrapLayer,
 } from "./rls";
+import { PictureMakerLive } from "./picture-maker";
 import type { ArtefactObjectStoreClient } from "./storage-client";
 
 export { ParticipantInvocation, type ParticipantInvocationService };
@@ -752,6 +778,9 @@ function mapVerificationEgressFailure(
   }
 }
 
+export type WorkOperationFailure =
+  WorkFailure | InvalidInput | OutputEncodingFailure | QuotaExceeded;
+
 export type ProcessRuntimeServices =
   | ComplianceStore
   | BillingStore
@@ -778,6 +807,7 @@ export type ProcessRuntimeServices =
   | RequestUnitOfWork
   | ArtefactUnitOfWork
   | ArtefactObjectStore
+  | PictureMaker
   | HandoffUnitOfWork
   | ParticipantProfileUnitOfWork
   | KnowledgeUnitOfWork
@@ -1153,9 +1183,10 @@ export function createProcessLayer(
     RequestServiceLive,
     requestUnitOfWorkLayer,
   );
-  const artefactDeps = Layer.merge(
+  const artefactDeps = Layer.mergeAll(
     artefactUnitOfWorkLayer,
     artefactObjectStoreLayer,
+    PictureMakerLive,
   );
   const artefactServices = Layer.provideMerge(
     ArtefactServiceLive,
@@ -1587,6 +1618,21 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<ListAgentReportsResponse, MessageOperationFailure>>;
+  readonly runReadWork: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ReadWorkResponse, WorkOperationFailure>>;
+  readonly runReadWorkItem: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<OpenWorkItemResponse, WorkOperationFailure>>;
+  readonly runListWorkChats: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListWorkChatsResponse, WorkOperationFailure>>;
   readonly runListMessages: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -1998,6 +2044,23 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     },
     options?: RunInvocationOptions,
   ) => Promise<Result<DownloadedArtefactPayload, ArtefactOperationFailure>>;
+  readonly runViewArtefact: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ViewArtefactResponse, ViewArtefactFailure>>;
+  readonly runShowPicture: (
+    principal: ParticipantPrincipal,
+    input: {
+      readonly artefactId: string;
+      readonly versionNumber: number | null;
+      readonly size: PictureSize;
+      readonly knownTag: string | null;
+    },
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<ShownPicture, ArtefactOperationFailure | ArtefactNotAPicture>
+  >;
   readonly runRevokeArtefact: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -2719,11 +2782,7 @@ export function createProcessRuntime(
           result.error._tag === "QuotaExceeded"
             ? new QuotaExceeded({ refusal: result.error.refusal })
             : result.error._tag === "StorageUnavailable"
-              ? result.error === outOfRange
-                ? outOfRange
-                : new StorageUnavailable({
-                    reason: "adapter storage failure",
-                  })
+              ? new StorageUnavailable({ reason: result.error.reason })
               : result.error,
         );
       return result.value;
@@ -3355,6 +3414,43 @@ export function createProcessRuntime(
         options,
       );
     },
+
+    runReadWork: (principal, rawInput, options) => {
+      const now = new Date();
+      return runTenant(
+        principal,
+        decodeReadWorkInput(rawInput).pipe(
+          Effect.flatMap((query) => readWork(query, now)),
+          Effect.flatMap(encodeReadWork),
+        ),
+        "work listing interrupted or failed",
+        options,
+      );
+    },
+
+    runReadWorkItem: (principal, rawInput, options) => {
+      const now = new Date();
+      return runTenant(
+        principal,
+        decodeOpenWorkItemInput(rawInput).pipe(
+          Effect.flatMap((ref) => readWorkItem(ref, now)),
+          Effect.flatMap(encodeOpenWorkItem),
+        ),
+        "work item read interrupted or failed",
+        options,
+      );
+    },
+
+    runListWorkChats: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        decodeListWorkChatsInput(rawInput).pipe(
+          Effect.flatMap(listSharedChats),
+          Effect.flatMap(encodeListWorkChats),
+        ),
+        "work chat listing interrupted or failed",
+        options,
+      ),
 
     runListMessages: (principal, rawInput, options) => {
       const program = decodeListMessagesInput(rawInput).pipe(
@@ -4440,12 +4536,7 @@ export function createProcessRuntime(
         ),
         Effect.flatMap(encodePublishedArtefact),
       );
-      return runTenant(
-        principal,
-        program,
-        "artefact upload interrupted or failed",
-        options,
-      );
+      return runTenant(principal, program, COMMIT_OUTCOME_UNKNOWN, options);
     },
 
     runListArtefacts: (principal, rawInput, options) => {
@@ -4554,6 +4645,50 @@ export function createProcessRuntime(
         principal,
         program,
         "artefact download interrupted or failed",
+        options,
+      );
+    },
+
+    runViewArtefact: (principal, rawInput, options) => {
+      const program = decodeViewArtefactInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const artefacts = yield* ArtefactService;
+            return yield* artefacts.view(query);
+          }),
+        ),
+        Effect.flatMap(encodeViewArtefact),
+      );
+      return runTenant(
+        principal,
+        program,
+        "artefact view interrupted or failed",
+        options,
+      );
+    },
+
+    runShowPicture: (principal, input, options) => {
+      const artefactId = parseArtefactId(input.artefactId);
+      const program = artefactId.ok
+        ? Effect.gen(function* () {
+            const artefacts = yield* ArtefactService;
+            return yield* artefacts.picture({
+              artefactId: artefactId.value,
+              versionNumber: input.versionNumber,
+              size: input.size,
+              knownTag: input.knownTag,
+            });
+          })
+        : Effect.fail(
+            new InvalidInput({
+              reason: "invalid artefactId",
+              issues: ["invalid artefactId"],
+            }),
+          );
+      return runTenant(
+        principal,
+        program,
+        "picture interrupted or failed",
         options,
       );
     },

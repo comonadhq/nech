@@ -28,26 +28,35 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(45);
-    const addMetadata = files.at(-21);
-    const validateMetadata = files.at(-20);
-    const addCimd = files.at(-19);
-    const validateCimd = files.at(-18);
-    const addWorkspaceIdentity = files.at(-17);
-    const addSenderHarness = files.at(-16);
-    const validateSenderHarness = files.at(-15);
-    const addChatExperience = files.at(-14);
-    const addClientApprovals = files.at(-13);
-    const restrictConsent = files.at(-12);
-    const restrictExports = files.at(-11);
-    const endForeignAccess = files.at(-10);
-    const decideChannelPolicy = files.at(-9);
-    const replaceGuestToken = files.at(-8);
-    const limitEventSubscriptions = files.at(-7);
-    const keepAdapterAccount = files.at(-6);
-    const readOncePerStatement = files.at(-5);
-    const readWithOneCall = files.at(-4);
-    const describeAgents = files.at(-3);
+    expect(files).toHaveLength(54);
+    const addMetadata = files.at(-30);
+    const validateMetadata = files.at(-29);
+    const addCimd = files.at(-28);
+    const validateCimd = files.at(-27);
+    const addWorkspaceIdentity = files.at(-26);
+    const addSenderHarness = files.at(-25);
+    const validateSenderHarness = files.at(-24);
+    const addChatExperience = files.at(-23);
+    const addClientApprovals = files.at(-22);
+    const restrictConsent = files.at(-21);
+    const restrictExports = files.at(-20);
+    const endForeignAccess = files.at(-19);
+    const decideChannelPolicy = files.at(-18);
+    const replaceGuestToken = files.at(-17);
+    const limitEventSubscriptions = files.at(-16);
+    const keepAdapterAccount = files.at(-15);
+    const readOncePerStatement = files.at(-14);
+    const readWithOneCall = files.at(-13);
+    const describeAgents = files.at(-12);
+    const limitTemporaryObjects = files.at(-11);
+    const readRequestsOnce = files.at(-10);
+    const readTransitionsOnce = files.at(-9);
+    const readHandoffsOnce = files.at(-8);
+    const keepPictureShape = files.at(-7);
+    const validatePictureShape = files.at(-6);
+    const readChatsOnce = files.at(-5);
+    const readChannelsOnce = files.at(-4);
+    const readMembersOnce = files.at(-3);
     const holdOutsideAnswers = files.at(-2);
     const holdOutsideMessages = files.at(-1);
     if (
@@ -74,13 +83,24 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
       readOncePerStatement !== "20270108000100_message_read_rule.sql" ||
       readWithOneCall !== "20270109000100_message_read_one_call.sql" ||
       describeAgents !== "20270110000100_agent_topics.sql" ||
+      limitTemporaryObjects !== "20270111000100_temporary_objects.sql" ||
+      readRequestsOnce !== "20270112000100_work_read_rule_requests.sql" ||
+      readTransitionsOnce !==
+        "20270112000200_work_read_rule_request_transitions.sql" ||
+      readHandoffsOnce !== "20270112000300_work_read_rule_handoffs.sql" ||
+      keepPictureShape !== "20270115000100_artefact_picture_shape.sql" ||
+      validatePictureShape !==
+        "20270115000200_artefact_picture_shape_validate.sql" ||
+      readChatsOnce !== "20270115000300_conversation_read_rule.sql" ||
+      readChannelsOnce !== "20270115000400_channel_read_rule.sql" ||
+      readMembersOnce !== "20270115000500_conversation_member_read_rule.sql" ||
       holdOutsideAnswers !== "20270116000100_pending_answers.sql" ||
       holdOutsideMessages !== "20270117000100_pending_messages.sql"
     )
       throw new Error(
-        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), event subscription access (39), Adapter account (40), Message read rule (41), Message read in one call (42), agent topics (43), Pending Answers (44), and waiting Messages (45) migrations",
+        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), event subscription access (39), Adapter account (40), Message read rule (41), Message read in one call (42), agent topics (43), temporary objects (44), Work read rules (45, 46, 47), picture shape (48, 49), the read rules of Conversations (50), Channels (51), members (52), and Pending Answers (53), and waiting Messages (54) migrations",
       );
-    for (const file of files.slice(0, -21)) await apply(file);
+    for (const file of files.slice(0, -30)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();
     const creatorUserId = crypto.randomUUID();
@@ -179,6 +199,28 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
     await apply(readOncePerStatement);
     await apply(readWithOneCall);
     await apply(describeAgents);
+    await apply(limitTemporaryObjects);
+    await apply(readRequestsOnce);
+    await apply(readTransitionsOnce);
+    await apply(readHandoffsOnce);
+    await apply(keepPictureShape);
+    const pictureChecks = () => db`
+      select conname as name, convalidated as "isValidated"
+        from pg_constraint
+       where conname in ('artefact_versions_picture_shape_check', 'contact_rate_limits_bucket_check')
+       order by conname`;
+    expect([...(await pictureChecks())]).toEqual([
+      { name: "artefact_versions_picture_shape_check", isValidated: false },
+      { name: "contact_rate_limits_bucket_check", isValidated: false },
+    ]);
+    await apply(validatePictureShape);
+    expect([...(await pictureChecks())]).toEqual([
+      { name: "artefact_versions_picture_shape_check", isValidated: true },
+      { name: "contact_rate_limits_bucket_check", isValidated: true },
+    ]);
+    await apply(readChatsOnce);
+    await apply(readChannelsOnce);
+    await apply(readMembersOnce);
     await apply(holdOutsideAnswers);
     await apply(holdOutsideMessages);
     expect([

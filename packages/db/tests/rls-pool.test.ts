@@ -29,15 +29,14 @@ import {
   type RlsDb,
 } from "../src";
 import { messages } from "../src/schema/workspaces";
+import { ANON_KEY, REST_URL } from "./file-store-env";
+import { SUPABASE_JWT_SECRET } from "./sign-in-env";
 import {
   ADMIN_URL,
-  ANON_KEY,
-  REST_URL,
   RUNTIME_URL,
   SUPABASE_WORKDIR,
   WORKER_RUNTIME_URL,
   createTestHumanJwtVerifier,
-  readLocalSupabaseJwtSecret,
   signHumanTestJwt,
   signTestJwt,
 } from "./test-env";
@@ -533,7 +532,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       }
     }
 
-    const supabaseJwtSecret = readLocalSupabaseJwtSecret();
+    const supabaseJwtSecret = SUPABASE_JWT_SECRET;
     const nowSec = Math.floor(Date.now() / 1000);
     const authenticatedJwt = signTestJwt(
       {
@@ -1311,6 +1310,36 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         join(migrationsDir, "20270109000100_message_read_one_call.sql"),
         join(migrationsDir, "20270110000100_agent_topics.sql"),
         join(migrationsDir, "20270110000100_agent_topics.sql"),
+        join(migrationsDir, "20270111000100_temporary_objects.sql"),
+        join(migrationsDir, "20270111000100_temporary_objects.sql"),
+        join(migrationsDir, "20270112000100_work_read_rule_requests.sql"),
+        join(migrationsDir, "20270112000100_work_read_rule_requests.sql"),
+        join(
+          migrationsDir,
+          "20270112000200_work_read_rule_request_transitions.sql",
+        ),
+        join(
+          migrationsDir,
+          "20270112000200_work_read_rule_request_transitions.sql",
+        ),
+        join(migrationsDir, "20270112000300_work_read_rule_handoffs.sql"),
+        join(migrationsDir, "20270112000300_work_read_rule_handoffs.sql"),
+        join(migrationsDir, "20270115000100_artefact_picture_shape.sql"),
+        join(migrationsDir, "20270115000100_artefact_picture_shape.sql"),
+        join(
+          migrationsDir,
+          "20270115000200_artefact_picture_shape_validate.sql",
+        ),
+        join(
+          migrationsDir,
+          "20270115000200_artefact_picture_shape_validate.sql",
+        ),
+        join(migrationsDir, "20270115000300_conversation_read_rule.sql"),
+        join(migrationsDir, "20270115000300_conversation_read_rule.sql"),
+        join(migrationsDir, "20270115000400_channel_read_rule.sql"),
+        join(migrationsDir, "20270115000400_channel_read_rule.sql"),
+        join(migrationsDir, "20270115000500_conversation_member_read_rule.sql"),
+        join(migrationsDir, "20270115000500_conversation_member_read_rule.sql"),
         join(migrationsDir, "20270116000100_pending_answers.sql"),
         join(migrationsDir, "20270116000100_pending_answers.sql"),
         join(migrationsDir, "20270117000100_pending_messages.sql"),
@@ -1354,6 +1383,9 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
 
     await admin.unsafe(
       `create database ${tempDbName} template ${migratedTemplateDb}`,
+    );
+    await admin.unsafe(
+      `revoke temporary on database ${tempDbName} from public`,
     );
     const tempUrl = ADMIN_URL.replace(/\/postgres$/, `/${tempDbName}`);
     const tempAdmin = postgres(tempUrl, {

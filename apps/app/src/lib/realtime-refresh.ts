@@ -155,8 +155,9 @@ function planListRefresh(
     }
     case "artefact.updated": {
       const intents: RefreshIntent[] = ["shell", "artefacts", "handoffs"];
-      if (ctx.oversight && ctx.conversationId === event.conversationId) {
-        intents.push("oversight-detail");
+      if (ctx.conversationId === event.conversationId) {
+        if (ctx.oversight) intents.push("oversight-detail");
+        if (ctx.threadRootMessageId) intents.push("thread");
       }
       return intents;
     }

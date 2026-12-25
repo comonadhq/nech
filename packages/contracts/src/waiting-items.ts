@@ -81,12 +81,11 @@ export function resolveWaitingSide(item: WaitingFacts): WaitingSide | null {
   return side === "asker" ? "asked" : "asker";
 }
 
-function acceptsActions({
-  kind,
-  isArchived,
-  goneSide,
-  isDirectChat,
-}: WaitingFacts): boolean {
+export function acceptsActions(
+  { kind, closesAtMs, isArchived, goneSide, isDirectChat }: WaitingFacts,
+  observedAtMs: number,
+): boolean {
+  if (closesAtMs !== null && closesAtMs <= observedAtMs) return false;
   switch (kind) {
     case "approval":
       return true;
@@ -106,9 +105,7 @@ export function isWaitingFor(
   item: WaitingFacts,
   viewer: { readonly participantId: string; readonly observedAtMs: number },
 ): boolean {
-  if (item.closesAtMs !== null && item.closesAtMs <= viewer.observedAtMs)
-    return false;
-  if (!acceptsActions(item)) return false;
+  if (!acceptsActions(item, viewer.observedAtMs)) return false;
   switch (resolveWaitingSide(item)) {
     case "asker":
       return item.askerParticipantId === viewer.participantId;

@@ -25,6 +25,7 @@ import { useFeedHistory } from "./feed/use-feed-history";
 import { useMessageScroll } from "./feed/use-message-scroll";
 import type { Reading } from "./feed/use-reading";
 import { useIsTouchScreen } from "./feed/use-touch-screen";
+import { PictureGallery } from "./files/picture-gallery";
 import { COMPOSER_INPUT_ID, type ActiveMemberOption } from "./message-composer";
 
 export { ArtefactAttachmentPicker, MessageCard };
@@ -228,69 +229,76 @@ export function MessageFeed({
           </Button>
         </div>
       ) : null}
-      <ol
-        data-testid="message-feed"
-        data-place={place.kind}
-        aria-label="Conversation messages"
-        aria-busy={place.kind === "seeking"}
-        className="space-y-0.5"
+      <PictureGallery
+        messages={orderedMessages}
+        hasMoreMessages={history.hasOlder}
+        surface={{ kind: "workspace", workspaceSlug }}
+        timeContext={timeContext}
       >
-        {feedRows.map((row) => {
-          switch (row.kind) {
-            case "day_divider":
-              return (
-                <FeedDayDivider
-                  key={`day-${row.dayKey}`}
-                  dayKey={row.dayKey}
-                  label={row.label}
-                />
-              );
-            case "new_line":
-              return <FeedNewLine key="new-line" />;
-            case "message":
-              return (
-                <MessageCard
-                  key={row.message.id}
-                  workspaceSlug={workspaceSlug}
-                  view={view}
-                  message={row.message}
-                  members={members}
-                  activeThreadRootId={activeThreadRootId}
-                  grouped={row.grouped}
-                  timeContext={timeContext}
-                  unreadReplyCount={
-                    reading.unreadThreads.get(row.message.id)?.count
-                  }
-                  onOpenThread={onOpenThread}
-                  onOpenRevisions={onOpenRevisions}
-                  onMutated={handleMutated}
-                />
-              );
-            case "unsent": {
-              const key = row.entry.submission.idempotencyKey;
-              return (
-                <UnsentMessage
-                  key={key}
-                  entry={row.entry}
-                  retriedCount={countRetried(outbox, key)}
-                  onRetry={() => {
-                    onRetryUnsent?.(key);
-                    keepFocus(null);
-                  }}
-                  onDelete={() => {
-                    onDeleteUnsent?.(key);
-                    keepFocus(nextFailedKey(outbox, key));
-                  }}
-                />
-              );
+        <ol
+          data-testid="message-feed"
+          data-place={place.kind}
+          aria-label="Conversation messages"
+          aria-busy={place.kind === "seeking"}
+          className="space-y-0.5"
+        >
+          {feedRows.map((row) => {
+            switch (row.kind) {
+              case "day_divider":
+                return (
+                  <FeedDayDivider
+                    key={`day-${row.dayKey}`}
+                    dayKey={row.dayKey}
+                    label={row.label}
+                  />
+                );
+              case "new_line":
+                return <FeedNewLine key="new-line" />;
+              case "message":
+                return (
+                  <MessageCard
+                    key={row.message.id}
+                    workspaceSlug={workspaceSlug}
+                    view={view}
+                    message={row.message}
+                    members={members}
+                    activeThreadRootId={activeThreadRootId}
+                    grouped={row.grouped}
+                    timeContext={timeContext}
+                    unreadReplyCount={
+                      reading.unreadThreads.get(row.message.id)?.count
+                    }
+                    onOpenThread={onOpenThread}
+                    onOpenRevisions={onOpenRevisions}
+                    onMutated={handleMutated}
+                  />
+                );
+              case "unsent": {
+                const key = row.entry.submission.idempotencyKey;
+                return (
+                  <UnsentMessage
+                    key={key}
+                    entry={row.entry}
+                    retriedCount={countRetried(outbox, key)}
+                    onRetry={() => {
+                      onRetryUnsent?.(key);
+                      keepFocus(null);
+                    }}
+                    onDelete={() => {
+                      onDeleteUnsent?.(key);
+                      keepFocus(nextFailedKey(outbox, key));
+                    }}
+                  />
+                );
+              }
+              default: {
+                const unhandled: never = row;
+                return unhandled;
+              }
             }
-            default: {
-              const unhandled: never = row;
-              return unhandled;
-            }
-          }
-        })}
-      </ol>
+          })}
+        </ol>
+      </PictureGallery>
       {place.kind === "ready" && !isAtEnd ? (
         <div className="pointer-events-none sticky bottom-2 z-10 -mt-8 flex h-8 justify-center">
           <Button

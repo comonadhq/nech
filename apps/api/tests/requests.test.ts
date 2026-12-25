@@ -45,16 +45,11 @@ import {
 import { QuotaExceeded } from "@nech/domain";
 import { RateLimited } from "@nech/application";
 import { ContactWebhookManagedByContact } from "@nech/domain";
+import { stackSetting } from "../../../tooling/stack-settings";
 
-const ADMIN_URL =
-  process.env.NECH_TEST_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-const RUNTIME_URL =
-  process.env.NECH_TEST_RUNTIME_DB_URL ??
-  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
-const WORKER_RUNTIME_URL =
-  process.env.NECH_TEST_WORKER_DB_URL ??
-  "postgresql://nech_worker_runtime:nech_local_worker_runtime@127.0.0.1:55322/postgres";
+const ADMIN_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
+const RUNTIME_URL = stackSetting("NECH_TEST_RUNTIME_DB_URL");
+const WORKER_RUNTIME_URL = stackSetting("NECH_TEST_WORKER_DB_URL");
 const TEST_ISSUER = "http://127.0.0.1:55321/auth/v1";
 const TEST_AUDIENCE = "authenticated";
 

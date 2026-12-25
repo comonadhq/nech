@@ -130,6 +130,7 @@ describe("GET /v1/reports", () => {
       "?cursor=abc",
       "?group=quiet",
       "?includeWaiting=yes",
+      "?includeSteps=yes",
     ])
       expect((await get(query)).status).toBe(400);
   });
@@ -157,6 +158,23 @@ describe("GET /v1/reports", () => {
       "New index",
       "Old index",
     ]);
+  });
+
+  test("[control:b22-door-steps] the steps of a task come only on request, and an answer without them is as before", async () => {
+    const plain = await page("");
+    for (const report of plain.reports)
+      expect(report).not.toHaveProperty("history");
+    const full = await page("?includeSteps=true");
+    const withoutSteps = full.reports.map(
+      ({ history: _history, ...report }) => report,
+    );
+    expect(withoutSteps).toEqual([...plain.reports]);
+    for (const { history, stage, newestAt } of full.reports) {
+      expect(history?.isComplete).toBe(true);
+      expect(history?.steps.at(-1)?.tag).toBe(stage);
+      expect(history?.lastFromAiAt).toBe(newestAt);
+      expect(history?.silences).toEqual([]);
+    }
   });
 
   test("[control:b02-door-people-only] the token of an AI cannot read the Home of its person", async () => {

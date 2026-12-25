@@ -3,7 +3,7 @@
 import {
   resolveBareSmartLink,
   type RichInline,
-  type WorkflowStatusTag,
+  type ReportTag,
 } from "@nech/contracts";
 import { Badge, HarnessIcon, LinkSiteIcon, type BadgeProps } from "@nech/ui";
 import Link from "next/link";
@@ -39,7 +39,7 @@ export interface RichInlineRenderContext {
     ReadonlyMap<string, RichMentionParticipantInfo> | undefined;
 }
 
-export function statusTagTone(tag: WorkflowStatusTag): BadgeProps["tone"] {
+export function statusTagTone(tag: ReportTag): BadgeProps["tone"] {
   switch (tag) {
     case "BLOCKED":
       return "danger";
@@ -54,6 +54,7 @@ export function statusTagTone(tag: WorkflowStatusTag): BadgeProps["tone"] {
     case "PR":
     case "REVIEW":
     case "CI":
+    case "STEP":
       return "accent";
     default: {
       const unhandled: never = tag;

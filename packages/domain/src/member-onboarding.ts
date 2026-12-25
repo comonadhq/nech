@@ -7,6 +7,7 @@ import {
   OUTSIDE_SHARE_RULE,
   POST_READERS_RULE,
   READ_WAITING_RULE,
+  STEP_NAME_RULE,
   WAITING_PERSON_RULE,
   type AgentPresetSlug,
 } from "@nech/contracts";
@@ -565,6 +566,7 @@ const MCP_PROMPT_TEXTS: Readonly<Record<McpPromptName, McpPromptText>> = {
       "If your last update says the same, post nothing and tell the user that nothing changed.",
       "Write the result first, then the evidence or a link, then the blocker or the next step. With no summary, use the work of this session. State only what you can show.",
       "Call messages_send with one text block. If the task has a thread, reply there, with threadRootMessageId set to the root and broadcastToChannel: false. Mention who must act.",
+      `In the thread of a task, put a tag first, such as [QUESTION], [BLOCKED] or [DONE]. ${STEP_NAME_RULE}`,
       RETRY_KEY_RULE,
       POST_READERS_RULE,
     ],
@@ -609,6 +611,7 @@ const MCP_PROMPT_TEXTS: Readonly<Record<McpPromptName, McpPromptText>> = {
       "If people gave directions that conflict, do not start. Ask them which one applies.",
       "If the task has a thread, continue there. If not, open one with messages_send: [START], the task, its scope and the issue link. Build its idempotencyKey from the channel and the task, so that a retry does not open a second thread. Save the message ID, because it is the thread root.",
       "Send later posts as replies, with threadRootMessageId set to the root and broadcastToChannel: false. Post only a result, a question, a blocker or a decision. With nothing new, post nothing.",
+      `Put a tag first in each one, such as [QUESTION], [BLOCKED] or [DONE]. ${STEP_NAME_RULE}`,
       WAITING_PERSON_RULE,
       RETRY_KEY_RULE,
       POST_READERS_RULE,

@@ -53,7 +53,30 @@ A `create or replace` with the same parameters keeps its owner and grants.
   ```
 
 - **Two versions of one function.** For a new parameter, drop the old signature, create the new one with `default null`, and write owner, revoke and grant again.
-- **A check on a full table.** Add it as `not valid`, and validate it in a second migration. One step holds the lock for the full scan.
+- **A lock on more than one table.** A policy, a trigger or an `alter table` locks its table until the file ends. A page reads several tables in one transaction and in its own order. A file that locks two of them one after the other can stop page reads, or be stopped by them (ADR 0066 D4).
+  - Make one file for each table when the parts are independent.
+  - If not, take all locks at once or none, directly after `set lock_timeout`:
+
+    ```sql
+    do $$ begin
+      perform pg_catalog.set_config('lock_timeout', '100ms', true);
+      for attempt in 1..60 loop
+        begin
+          lock table public.a, public.b in access exclusive mode;
+          lock table public.c in share row exclusive mode;
+          perform pg_catalog.set_config('lock_timeout', '5s', true);
+          return;
+        exception when lock_not_available then perform pg_catalog.pg_sleep(0.01);
+        end;
+      end loop;
+      raise exception 'the tables are in use' using errcode = '55P03';
+    end $$;
+    ```
+
+  - An `alter table`, a policy and a `drop trigger` need `access exclusive`. A new trigger, an index and the target of a new foreign key need `share row exclusive`.
+  - Do not use `nowait`. With 8 busy readers, it never got its locks. The wait of 100 ms is shorter than the 1 second after which PostgreSQL looks for a deadlock.
+
+- **A check on a full table.** Add it as `not valid`, and validate it in a second migration. One step holds the lock for the full scan. `tests/migration-old-rows.test.ts` refuses it, also for a foreign key.
 - **Rows that already break the new rule.** The second migration then stops the release, and the first one already refuses each change of such a row. Look for them at the start of the first migration, and stop there with a clear text. Then nothing is half done.
 - **Test the old state too.** A database test starts with a row from before the rule. Then it tests an insert and an update, at the limit and one above it.
 - **Rows that a test leaves behind.** A database test ends each open Request that it makes. The files share one database, so an open row makes the sweep of the worker or the pgTAP suite red in a different file.
@@ -82,6 +105,8 @@ conversation_id in (select private.member_conversation_ids_without_window('<scop
 - A check for each row made Home take 2.6 seconds.
 - Keep such a function `volatile`, because an access that ends must stop the next statement.
 - A change of `private.is_conversation_member` needs the same change in `private.member_conversation_ids`.
+- Two read policies on one table for one role run in an order that you cannot decide. Write one policy, with the cheap list in front (ADR 0066 D2).
+- The read rules also decide about an `update` and a `returning`. Compare the writes of the old and the new rule too.
 
 `packages/db/tests/message-read-rule.test.ts` compares an old and a new rule for each kind of caller. Copy it for a new rule.
 
