@@ -91,7 +91,7 @@ step pageMarkdown : PublicPage -> string
 law  L1 PP1 each output holds the title, the date and the words of the record in order, a read of written Markdown gives the same tree, and legal words equal the digest from main   check: prop public-one-record
 law  L2 PP2 for each Accept row, method and missing address, the proxy and the build give one format, status and canonical link, and no page reaches the size limit   check: prop public-accept
 law  L3 PageCopy the page is read before one clipboard write of exactly the .md text or its prompt, a failed read or a refused write leaves the clipboard as it was, and a second press only repeats that write   check: prop public-copy-text
-law  L4 IndexNow the word lists of the last announced deploy and of this deploy are read before one post, equal lists send no post, a refused post does not fail the deploy, and a retry sends the same addresses   check: prop public-index-now
+law  L4 IndexNow the word lists of the last announced deploy and of this deploy are read before one post, equal lists send no post, a refused post does not fail the deploy, and a retry of the newest deploy sends the same addresses   check: prop public-index-now
 abs  apps/web/src/lib/public-page/read.ts: hides parser policy, link form, placeholder rule and section ids, callers apps/web/src/lib/public-page/page-markdown.ts, apps/web/src/lib/public-page/prose-markdown.ts, apps/web/src/lib/public-page/reference.ts, apps/web/src/lib/public-page/site-files.ts, apps/web/src/components/public-page-view.tsx, apps/web/src/components/rich-prose.tsx, apps/web/src/components/page-frame/date-rail.tsx, tooling/page-dates.ts, deletion spreads 8, alt a Markdown parse in each renderer
 rung R4
 ```

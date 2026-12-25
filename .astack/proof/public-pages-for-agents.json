@@ -789,7 +789,7 @@
     },
     {
       "path": "apps/web/tests/written-docs-pages.test.ts",
-      "obligation": "PP-RECORD-01"
+      "obligation": "PP-CONTACT-01"
     },
     {
       "path": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
@@ -841,7 +841,7 @@
     },
     {
       "path": "packages/contracts/src/company.ts",
-      "obligation": "PP-RECORD-01"
+      "obligation": "PP-CONTACT-01"
     },
     {
       "path": "packages/contracts/src/harness-catalog.ts",
@@ -861,7 +861,7 @@
     },
     {
       "path": "packages/protocols/tests/resend-waitlist.test.ts",
-      "obligation": "PP-RECORD-01"
+      "obligation": "PP-CONTACT-01"
     },
     {
       "path": "tests/b24-release-smoke.test.ts",
@@ -970,7 +970,7 @@
         "modelRef": "TheClipboardHasTheLastFinishedText"
       },
       {
-        "name": "The same press again waits for the read that runs",
+        "name": "The same press two times in a row makes one read, while that read runs",
         "modelRef": "TheSamePressWaitsForItsRead"
       },
       {
@@ -986,7 +986,7 @@
         "modelRef": "APostNamesOnlyChangedPages"
       },
       {
-        "name": "A deploy that runs again sends the same addresses",
+        "name": "A deploy that runs again sends the same addresses when no other deploy ran after it",
         "modelRef": "ARepeatedAnnouncementSendsTheSamePages"
       },
       {
@@ -1154,9 +1154,9 @@
       "The words of a page are one of two values, because each rule compares only equal and not equal. The unit and browser controls prove the text.",
       "The three parts read only the live deploy and share nothing else, so each run of the model has one of them.",
       "A missing address and a page that a deploy does not have are the same missing words, which is status 404.",
-      "The menu button has its own answer while its files load. The browser control public-copy-after-deploy proves its failure.",
+      "The menu button has its own answer. It shows before the answer of a copy until the menu opens or the next copy starts. The browser control public-copy-after-deploy proves that its failure stays.",
       "A list of the last announced deploy with an earlier form counts as no list, as in pagesBefore. The control public-index-last-deploy proves it.",
-      "A page that leaves the site is in the model only when an old deploy runs again. The control public-index-changes proves its address."
+      "A page can leave the site in the model, but no invariant asks that the post names it. The control public-index-changes proves its address."
     ]
   },
   "model": {
@@ -1392,11 +1392,16 @@
     "No real iPhone opened the pages. The proof for Safari and for a phone is the WebKit of Playwright and a window of 390 px.",
     "IndexNow got no real post. The tests use a local server and a test address.",
     "The model takes from the browser that it writes two texts in the order in which they arrive.",
-    "An announcement can miss a page in two cases. In the first case, search engines took a post, but no green run confirms it, because its answer was lost or its run ran again and failed. Then a later deploy gives the page the words of the last announced deploy back.",
+    "An announcement can miss a page in two cases. In the first case, search engines took a post, but no green run shows it. Its answer did not arrive, or its run ran again and failed. Then a later deploy gives the page the words of the last announced deploy back.",
     "In the second case, an old deploy ran again and was announced, but 30 newer successful runs exist. GitHub sorts the runs by the time of their creation, so the search does not see it. The model has this case with its search of two runs, and the runbook forbids it.",
     "When none of the last 30 successful deploys announced its pages, the post names each present page and no page that is gone.",
-    "The model runs an old deploy again as a whole. The runbook forbids to run only its announcement again.",
+    "The model runs an old deploy again as a whole. The runbook forbids to run only the announcement of an old deploy again.",
+    "An old deploy that runs again after a newer one compares its words with that newer deploy. So it can send other addresses than the first time, or nothing.",
+    "The model has no rollback of Vercel. After a rollback, search engines can know words that are not live, until a person does the steps of the runbook.",
+    "The model does not show that a press ends. The controls public-copy-text, public-copy-slow-read and public-copy-failed-read show it.",
+    "An address with an escaped letter, such as /%74erms, has two statuses on the local server: 404 for a browser and 200 for an agent. Vercel must give 200 for both, but nobody measured it after the last change of the proxy.",
     "No test runs the public readability audit of PP-AGENT-01. Its result for the new pages is not in this proof, and it needs the live site after the deploy.",
+    "The scope rows for the archived proof, for the plan B04 and for tests/gates.test.ts are housekeeping. Their criterion PP-RECORD-01 does not prove them.",
     "The model does not show that the code does what the actions say. The controls of the matrix, the review and the relation above give that evidence."
   ]
 }
