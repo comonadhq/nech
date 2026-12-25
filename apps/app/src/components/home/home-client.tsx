@@ -2,11 +2,7 @@
 
 import { ColumnHeads, ListPage, ListPlot, useShortcut } from "@nech/ui";
 import * as React from "react";
-import {
-  findNextNeed,
-  type HomeRow,
-  type ReportFilters,
-} from "../../lib/agent-reports-model";
+import { findNextNeed, type HomeRow } from "../../lib/agent-reports-model";
 import type { AiSetupLinks } from "../../lib/env";
 import { layoutHome } from "../../lib/home-layout";
 import { formatClock, listTicks } from "../../lib/time-band";
@@ -18,7 +14,12 @@ import { HomeBar, HomeFilterLine } from "./home-header";
 import { HomeNotice, NO_NEWS } from "./home-news";
 import { HomePane, MissingRow } from "./home-pane";
 import { HomeRows, HomeRowsEnd } from "./home-rows";
-import { HomeEmpty, HomeLoading, ReadOnlyLine } from "./home-states";
+import {
+  HomeEmpty,
+  HomeFailed,
+  HomeLoading,
+  ReadOnlyLine,
+} from "./home-states";
 import { useNeedsYouCount } from "./needs-you-count";
 import { BandHours, BandScale } from "./time-band";
 import { useAgentReports } from "./use-agent-reports";
@@ -71,13 +72,17 @@ export function HomeClient({
   const { rows: latest, firstPage } = data;
   const list = useHomeRows({
     latest,
+    isLost: data.isLost,
     isComplete: data.isComplete,
     viewKey: address.viewKey,
     openId,
   });
-  const { active } = list;
+  const { active, hasLeftView } = list;
   const isSearching = useRowSearch(
-    openId !== null && active === undefined && !address.isClosing,
+    openId !== null &&
+      active === undefined &&
+      !hasLeftView &&
+      !address.isClosing,
     data,
   );
   const focus = useHomeFocus({ openId });
@@ -92,16 +97,21 @@ export function HomeClient({
   const nowMs = ownNowMs === null ? null : ownNowMs + data.clockOffsetMs;
   const [pageWidth, measurePage] = usePageWidth();
 
+  const { dropOpenRow } = address;
+  const dropLatest = React.useRef(dropOpenRow);
+  React.useLayoutEffect(() => {
+    dropLatest.current = dropOpenRow;
+  });
+  React.useEffect(() => {
+    if (hasLeftView) dropLatest.current();
+  }, [hasLeftView]);
+
   const isOnPage = useIsOnPage();
   const current = React.useRef({ sections: list.sections, openId });
   React.useLayoutEffect(() => {
     current.current = { sections: list.sections, openId };
   });
 
-  function changeFilters(next: Partial<ReportFilters>) {
-    if (openId !== null) focus.keepOnNextMove();
-    address.changeFilters(next);
-  }
   function open(row: HomeRow) {
     changeNews(() => NO_NEWS);
     address.open(row.id);
@@ -157,8 +167,9 @@ export function HomeClient({
   const filterProps = {
     view,
     filters,
+    hasFilter,
     choices: firstPage,
-    onChange: changeFilters,
+    onChange: address.changeFilters,
   };
 
   function renderPane(): React.ReactNode {
@@ -182,8 +193,8 @@ export function HomeClient({
           onChanged={() => void data.refresh()}
         />
       );
-    if (openId === null || address.isClosing || firstPage === undefined)
-      return null;
+    if (openId === null || address.isClosing || hasLeftView) return null;
+    if (firstPage === undefined) return null;
     return (
       <MissingRow
         isSearching={isSearching}
@@ -245,7 +256,7 @@ export function HomeClient({
         notice={
           <HomeNotice
             failure={
-              data.error === ""
+              data.error === "" || firstPage === undefined
                 ? null
                 : { text: data.error, onRetry: () => void data.refresh() }
             }
@@ -264,16 +275,25 @@ export function HomeClient({
           {firstPage === undefined ? (
             data.error === "" ? (
               <HomeLoading />
-            ) : null
+            ) : (
+              <HomeFailed
+                text={data.error}
+                onRetry={() => void data.refresh()}
+              />
+            )
           ) : isEmpty ? (
             <HomeEmpty
               hasFilter={hasFilter}
               onClearFilters={() =>
-                changeFilters({ ai: null, conversation: null, stage: null })
+                address.changeFilters({
+                  ai: null,
+                  conversation: null,
+                  stage: null,
+                })
               }
               onShowAll={
                 filters.whose === "mine"
-                  ? () => changeFilters({ whose: "all" })
+                  ? () => address.changeFilters({ whose: "all" })
                   : null
               }
               onAddAi={addAi}

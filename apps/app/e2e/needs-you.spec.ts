@@ -12,6 +12,13 @@ import {
   webOrigin,
   type Board,
 } from "./support/harness";
+import {
+  homeGroup,
+  homeNotice,
+  homeRow as row,
+  homeRowLink,
+  paneTitle,
+} from "./support/home";
 
 const DEPLOY = {
   action: "deploy.production",
@@ -23,11 +30,7 @@ const LONG_SCRIPT = Array.from({ length: 40 }, (_, n) => `step ${n}`).join(
   "\n",
 );
 
-const row = (page: Page, title: string) =>
-  page
-    .getByTestId("report-row")
-    .filter({ has: page.getByText(title, { exact: true }) });
-const needsYou = (page: Page) => page.getByTestId("report-group-needs_you");
+const needsYou = (page: Page) => homeGroup(page, "needs_you");
 const pane = (page: Page) => page.getByTestId("waiting-detail");
 const navCount = (page: Page) => page.getByTestId("needs-you-count");
 const approve = (page: Page, action = DEPLOY.action) =>
@@ -40,6 +43,12 @@ const WORKS_NOW = "The buttons work now.";
 async function openHome(page: Page, board: Board, query = ""): Promise<void> {
   await page.goto(`${webOrigin}/w/${board.slug}${query}`);
   await expect(page.getByTestId("home-summary")).toHaveText(/need/);
+}
+
+async function openFirst(page: Page, board: Board): Promise<void> {
+  await openHome(page, board);
+  await needsYou(page).getByTestId("report-row").first().click();
+  await expect(pane(page)).toBeVisible();
 }
 
 async function statusOf(board: Board, approvalId: string): Promise<unknown> {
@@ -137,7 +146,7 @@ test("[control:b05-e2e-each-kind] each person finds exactly the items that wait 
     await expect(row(page, title)).toHaveCount(1);
   await expect(row(page, "Order new chairs")).toHaveCount(0);
   await expect(row(page, DEPLOY.action)).toContainText(
-    "Expires in 23 hours. Customers get the new version.",
+    "Ends in 23 h. Customers get the new version.",
   );
   const context = await browser.newContext();
   try {
@@ -154,7 +163,7 @@ test("[control:b05-e2e-each-kind] each person finds exactly the items that wait 
   }
 });
 
-test("[control:b05-e2e-row-height] a row of an item is not taller than a row of a task, and a phone marks no row while no row is open", async ({
+test("[control:b05-e2e-row-height] a row of an item is not taller than a row of a task, and no row is marked while no row is open", async ({
   page,
   board,
 }) => {
@@ -170,19 +179,23 @@ test("[control:b05-e2e-row-height] a row of an item is not taller than a row of 
   expect(await heightOf(DEPLOY.action)).toBe(
     await heightOf("Make the report fast"),
   );
-  await expect(row(page, DEPLOY.action)).toHaveAttribute("aria-current");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(pane(page)).toHaveCount(0);
-  await expect(row(page, DEPLOY.action)).not.toHaveAttribute("aria-current");
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(pane(page)).toHaveCount(0);
+    await expect(homeRowLink(page, DEPLOY.action)).not.toHaveAttribute(
+      "aria-current",
+    );
+  }
 });
 
-test("[control:b05-e2e-two-steps] a person opens Nech and approves in 2 steps, after the full text", async ({
+test("[control:b05-e2e-two-steps] a person on Home approves in 2 steps, after the full text", async ({
   page,
   board,
 }) => {
   const approval = await requestApproval(board, DEPLOY);
   await board.alice.login(page, "agents");
   await page.getByRole("link", { name: /^Home\s*1 needs you$/ }).click();
+  await row(page, DEPLOY.action).click();
   const text = pane(page).getByTestId("approval-text");
   for (const part of [
     DEPLOY.consequences,
@@ -192,7 +205,9 @@ test("[control:b05-e2e-two-steps] a person opens Nech and approves in 2 steps, a
     "production",
   ])
     await expect(text).toContainText(part);
-  await expect(pane(page)).toContainText(/Expires in 23 hours/);
+  await expect(page.locator("[data-slot=side-pane] header")).toContainText(
+    /Expires in 23 hours/,
+  );
   await expect(pane(page)).not.toContainText(approval.hash);
   await pane(page).getByRole("button", { name: "Technical details" }).click();
   await expect(pane(page)).toContainText(approval.hash);
@@ -201,7 +216,7 @@ test("[control:b05-e2e-two-steps] a person opens Nech and approves in 2 steps, a
   );
   expect(below[0]).toBeLessThan(below[1] ?? 0);
   await press(approve(page));
-  await expect(page.getByTestId("home-decided")).toHaveText(
+  await expect(homeNotice(page)).toHaveText(
     "Approved deploy.production. Alpha Bot can do this once.",
   );
   await expect(page.getByTestId("home-summary")).toHaveText(
@@ -220,7 +235,7 @@ test("[control:b05-e2e-folded] Approve works only after all of a long text is op
     parameters: { script: LONG_SCRIPT, file: "safe\u202Egnp.exe" },
   });
   await board.alice.login(page);
-  await openHome(page, board);
+  await openFirst(page, board);
   await expect(pane(page)).toContainText("safe[U+202E]gnp.exe");
   await expect(pane(page)).toContainText("step 11");
   await expect(pane(page)).not.toContainText("step 39");
@@ -249,7 +264,7 @@ test("[control:b05-e2e-no-accident] a double click, a held key and the keys A an
   });
   await makeOlder(board, second.id, 5);
   await board.alice.login(page);
-  await openHome(page, board);
+  await openFirst(page, board);
   await expect(approve(page)).toBeEnabled();
   for (const key of ["a", "d"]) await page.keyboard.press(key);
   await expect(
@@ -258,10 +273,10 @@ test("[control:b05-e2e-no-accident] a double click, a held key and the keys A an
   expect(await countDecisions(board, first.id)).toBe(0);
   await page.waitForTimeout(PLACE_IS_STEADY_MS);
   await approve(page).click({ clickCount: 3, delay: 20 });
-  await expect(page.getByTestId("report-title")).toHaveText("delete.backups");
+  await expect(paneTitle(page)).toHaveText("delete.backups");
   await expect(approve(page, "delete.backups")).toBeDisabled();
   await expect(readiness(page)).toHaveText("The buttons work in a moment.");
-  await expect(page.getByTestId("report-title")).toBeFocused();
+  await expect(paneTitle(page)).toBeFocused();
   await page.mouse.click(0, 0);
   await expect(readiness(page)).toHaveText(WORKS_NOW);
   expect(await statusOf(board, first.id)).toBe("approved");
@@ -271,9 +286,7 @@ test("[control:b05-e2e-no-accident] a double click, a held key and the keys A an
   await page.keyboard.down("Enter");
   await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
-  await expect(page.getByTestId("home-decided")).toContainText(
-    "Approved delete.backups.",
-  );
+  await expect(homeNotice(page)).toContainText("Approved delete.backups.");
   expect(await countDecisions(board, second.id)).toBe(1);
 });
 
@@ -288,14 +301,16 @@ test("[control:b05-e2e-held-key] a key that stays down on the first of two Appro
   });
   await makeOlder(board, second.id, 5);
   await board.alice.login(page);
-  await openHome(page, board);
+  await openFirst(page, board);
   await expect(approve(page)).toBeEnabled();
   const newest = await requestApproval(board, {
     ...DEPLOY,
     action: "send.invoice",
   });
-  await expect(row(page, "send.invoice")).toHaveCount(1, { timeout: 25_000 });
-  await expect(page.getByTestId("report-title")).toHaveText(DEPLOY.action);
+  await expect(homeNotice(page)).toHaveText("1 more needs you", {
+    timeout: 25_000,
+  });
+  await expect(paneTitle(page)).toHaveText(DEPLOY.action);
   await expect(approve(page)).toBeEnabled();
   await page.keyboard.press("a");
   for (let turn = 0; turn < 60; turn += 1) {
@@ -303,9 +318,7 @@ test("[control:b05-e2e-held-key] a key that stays down on the first of two Appro
     await page.waitForTimeout(30);
   }
   await page.keyboard.up("Enter");
-  await expect(page.getByTestId("home-decided")).toContainText(
-    "Approved deploy.production.",
-  );
+  await expect(homeNotice(page)).toContainText("Approved deploy.production.");
   await expect(readiness(page)).toHaveText(WORKS_NOW);
   expect(await countDecisions(board, first.id)).toBe(1);
   expect(await countDecisions(board, second.id)).toBe(0);
@@ -397,7 +410,7 @@ test("[control:b05-e2e-text-on-other-page] a note and an unknown result stay whe
   await page.getByLabel(/^Note or question/).fill("Ship it");
   await press(approve(page));
   await expect(pane(page)).toContainText("The result is unknown.");
-  await pane(page).getByRole("link", { name: "Open the full page" }).click();
+  await page.getByRole("link", { name: "Open the full page" }).click();
   await expect(
     page.getByRole("dialog", { name: "Approval details" }),
   ).toBeVisible();
@@ -406,9 +419,7 @@ test("[control:b05-e2e-text-on-other-page] a note and an unknown result stay whe
   await expect(page.getByLabel(/^Note or question/)).toHaveValue("Ship it");
   await page.unroute("**/decide");
   await press(page.getByRole("button", { name: "Send again", exact: true }));
-  await expect(page.getByTestId("home-decided")).toContainText(
-    "Approved deploy.production.",
-  );
+  await expect(homeNotice(page)).toContainText("Approved deploy.production.");
   expect(keys).toHaveLength(2);
   expect(keys[1]).toBe(keys[0]);
   expect(await countDecisions(board, approval.id)).toBe(1);
@@ -478,7 +489,7 @@ test("[control:b05-e2e-typing] a person who goes on typing after the field went 
   await row(page, "a.first").click();
   await page.getByLabel(/^Note or question/).fill("Which customer?");
   await press(page.getByRole("button", { name: "Ask a question" }));
-  await expect(page.getByTestId("report-title")).toHaveText(DEPLOY.action);
+  await expect(paneTitle(page)).toHaveText(DEPLOY.action);
   await page.keyboard.type("and what is the amount of it", { delay: 60 });
   await page.keyboard.press("Enter");
   await expect(readiness(page)).toHaveText(WORKS_NOW);
@@ -497,11 +508,11 @@ test("[control:b05-e2e-open-menu] while a list or a menu is open, the letters A 
 }) => {
   const approval = await requestApproval(board, DEPLOY);
   await board.alice.login(page);
-  await openHome(page, board);
+  await openFirst(page, board);
   await expect(approve(page)).toBeEnabled();
   for (const open of [
-    page.getByRole("combobox", { name: "Stage", exact: true }),
-    page.getByRole("combobox", { name: "Channel", exact: true }),
+    page.getByRole("button", { name: "Filter", exact: true }),
+    page.getByRole("button", { name: "More", exact: true }),
     page.getByRole("button", { name: "Account menu" }),
   ]) {
     await open.click();
@@ -566,7 +577,7 @@ test("[control:b05-e2e-careful-press] a person who scrolls to the button with th
   });
   await page.setViewportSize({ width: 1280, height: 640 });
   await board.alice.login(page);
-  await openHome(page, board);
+  await openFirst(page, board);
   await expect(approve(page)).toBeEnabled();
   await expect(approve(page)).not.toBeInViewport();
   const place = await pane(page).boundingBox();
@@ -582,9 +593,7 @@ test("[control:b05-e2e-careful-press] a person who scrolls to the button with th
   const box = await approve(page).boundingBox();
   if (box === null) throw new Error("Expected the button");
   await page.mouse.click(box.x + 40, box.y + box.height / 2);
-  await expect(page.getByTestId("home-decided")).toContainText(
-    "Approved deploy.production.",
-  );
+  await expect(homeNotice(page)).toContainText("Approved deploy.production.");
   expect(await countDecisions(board, approval.id)).toBe(1);
 });
 
@@ -616,9 +625,7 @@ test("[control:b05-e2e-cancelled-while-typing] when the other side cancels, the 
     delay: 40,
   });
   await expect(text).toHaveValue("Not today");
-  await expect(page.getByTestId("report-title")).toHaveText(
-    "Check the invoice text",
-  );
+  await expect(paneTitle(page)).toHaveText("Check the invoice text");
   expect(await countDecisions(board, other.id)).toBe(0);
 });
 
@@ -636,18 +643,13 @@ test("[control:b05-e2e-no-swap] when the shown Approval leaves the list, the pan
   });
   await makeOlder(board, older.id, 5);
   await board.alice.login(page);
-  await openHome(page, board);
+  await openFirst(page, board);
   await expect(pane(page)).toContainText("keep");
   await cancelAsAi(board, newer.id);
-  await expect(page.getByTestId("home-decided")).toHaveText(
-    "The row that you see left the list.",
-    { timeout: 25_000 },
-  );
+  await expect(approve(page)).toHaveCount(0, { timeout: 25_000 });
   await expect(pane(page)).toContainText("keep");
-  await expect(approve(page)).toHaveCount(0);
-  await page.getByRole("button", { name: "Show the next one" }).click();
+  await needsYou(page).getByTestId("report-row").last().click();
   await expect(pane(page)).toContainText("drop");
-  await expect(page.getByTestId("report-title")).toBeFocused();
 });
 
 test("[control:b05-e2e-page-jumps] when the page jumps under the finger, a press on the old place of a button sends nothing", async ({
@@ -696,8 +698,8 @@ test("[control:b22-e2e-double-click-place] the late clicks of a double click lea
   await makeOlder(board, second.id, 5);
   await page.clock.install();
   await board.alice.login(page);
-  await openHome(page, board);
-  const title = page.getByTestId("report-title");
+  await openFirst(page, board);
+  const title = paneTitle(page);
   await expect(title).toHaveText(DEPLOY.action);
   await expect(approve(page)).toBeEnabled();
   await page.waitForTimeout(PLACE_IS_STEADY_MS);
@@ -761,9 +763,7 @@ test("[control:b05-e2e-second-click] the second click of a double click never se
   await page.getByLabel("Answer", { exact: true }).fill("The blue one, but");
   await row(page, DEPLOY.action).click();
   await press(approve(page));
-  await expect(page.getByTestId("report-title")).toHaveText(
-    "Which bank do we use?",
-  );
+  await expect(paneTitle(page)).toHaveText("Which bank do we use?");
   const send = page.getByRole("button", { name: "Send answer" });
   await expect(send).toBeDisabled();
   await send.click({ force: true });
@@ -791,7 +791,7 @@ test("[control:b05-e2e-start-of-text] a different row opens at its start, and ea
   });
   await board.alice.login(page);
   await openHome(page, board);
-  const title = page.getByTestId("report-title");
+  const title = paneTitle(page);
   for (const name of ["Second long Request", "First long Request"]) {
     await row(page, name).click();
     await expect(pane(page)).toContainText("Line 89");
@@ -830,15 +830,13 @@ test("[control:b05-e2e-read-only] in a read-only Workspace the pane says so befo
   const approval = await requestApproval(board, DEPLOY);
   await endPlan(board);
   await board.alice.login(page);
-  await openHome(page, board);
+  await openFirst(page, board);
   await expect(pane(page)).toContainText(
     "This Workspace is read-only now. You can only decline.",
   );
   await expect(approve(page)).toHaveCount(0);
   await press(page.getByRole("button", { name: "Decline", exact: true }));
-  await expect(page.getByTestId("home-decided")).toContainText(
-    "Declined deploy.production.",
-  );
+  await expect(homeNotice(page)).toContainText("Declined deploy.production.");
   expect(await statusOf(board, approval.id)).toBe("declined");
 });
 
@@ -865,10 +863,10 @@ test("[control:b05-e2e-back-to-list] on a phone a lost answer shows in the list,
   await page.goBack();
   await expect(pane(page)).toHaveCount(0);
   release();
-  await expect(page.getByTestId("home-decided")).toHaveText(
+  await expect(homeNotice(page)).toHaveText(
     "deploy.production: The result is unknown. Open it, and send again.",
   );
-  await expect(page.getByTestId("home-decided")).toBeInViewport();
+  await expect(homeNotice(page)).toBeInViewport();
   await expect(row(page, DEPLOY.action)).toContainText(
     "The result is unknown.",
   );
@@ -885,7 +883,7 @@ test("[control:b05-e2e-removed-person] a person who loses the Workspace sees no 
     body: "Six chairs",
   });
   await board.bob.login(page);
-  await openHome(page, board);
+  await openFirst(page, board);
   await expect(pane(page)).toContainText("Six chairs");
   await page.waitForTimeout(10_500);
   await board.sql`update public.participants set revoked_at = clock_timestamp() where id = ${board.bob.id}`;
@@ -939,11 +937,9 @@ test("[control:b05-e2e-unknown] after a lost answer the row stays, and a second 
   await expect(page.getByLabel(/^Note or question/)).toHaveValue("Ship it");
   await page.unroute("**/decide");
   await press(page.getByRole("button", { name: "Send again", exact: true }));
-  await expect(page.getByTestId("home-decided")).toContainText(
-    "Approved deploy.production.",
-  );
-  await expect(page.getByTestId("report-title")).toHaveText("send.invoice");
-  await expect(page.getByTestId("report-title")).toBeFocused();
+  await expect(homeNotice(page)).toContainText("Approved deploy.production.");
+  await expect(paneTitle(page)).toHaveText("send.invoice");
+  await expect(paneTitle(page)).toBeFocused();
   expect(keys).toHaveLength(2);
   expect(keys[1]).toBe(keys[0]);
   expect(await countDecisions(board, approval.id)).toBe(1);
@@ -955,7 +951,7 @@ test("[control:b05-e2e-refused] a stale or refused decision keeps the row and sa
 }) => {
   const approval = await requestApproval(board, DEPLOY);
   await board.alice.login(page);
-  await openHome(page, board);
+  await openFirst(page, board);
   await expect(approve(page)).toBeEnabled();
   await page.route("**/decide", (route) =>
     route.fulfill({
@@ -996,7 +992,7 @@ test("[control:b05-e2e-question] a question goes to the AI, and the Approval com
 }) => {
   const approval = await requestApproval(board, DEPLOY);
   await board.alice.login(page);
-  await openHome(page, board);
+  await openFirst(page, board);
   await press(page.getByRole("button", { name: "Ask a question" }));
   await expect(page.getByTestId("approval-readiness")).toHaveText(
     "Write your question first.",
@@ -1005,7 +1001,7 @@ test("[control:b05-e2e-question] a question goes to the AI, and the Approval com
   await expect(note).toBeFocused();
   await note.fill("Is the backup ready?");
   await press(page.getByRole("button", { name: "Ask a question" }));
-  await expect(page.getByTestId("home-decided")).toContainText(
+  await expect(homeNotice(page)).toContainText(
     "Question about deploy.production sent.",
   );
   await expect(page.getByTestId("home-summary")).toHaveText(
@@ -1042,6 +1038,7 @@ test("[control:b05-e2e-question] a question goes to the AI, and the Approval com
       timeout: 25_000,
     },
   );
+  await row(page, DEPLOY.action).click();
   await expect(pane(page)).toContainText("Alpha Bot answered your question.");
   await expect(pane(page)).toContainText("Question: Is the backup ready?");
   await expect(pane(page)).toContainText("Answer: Yes, from 09:00");
@@ -1064,12 +1061,10 @@ test("[control:b05-e2e-other-kinds] a person decides a Request, a Handoff and a 
     body: "Is the total right?",
   });
   await board.alice.login(page);
-  await openHome(page, board);
+  await openFirst(page, board);
   await expect(pane(page)).toContainText("Is the total right?");
   await press(page.getByRole("button", { name: "Decline", exact: true }));
-  await expect(page.getByTestId("home-decided")).toHaveText(
-    "Declined. Check the invoice text",
-  );
+  await expect(homeNotice(page)).toHaveText("Declined. Check the invoice text");
   const [declined] =
     await board.sql`select status from public.requests where id = ${field(request.request)}`;
   expect(declined?.status).toBe("declined");
@@ -1081,13 +1076,13 @@ test("[control:b05-e2e-other-kinds] a person decides a Request, a Handoff and a 
     summary: "The text is ready",
     expectedResult: "A live page",
   });
-  await openHome(page, board);
+  await openFirst(page, board);
   await expect(pane(page)).toContainText("A live page");
   await press(page.getByRole("button", { name: "Ask a question" }));
   await expect(page.getByLabel("Note or question")).toBeFocused();
   await page.getByLabel("Note or question").fill("Which address?");
   await press(page.getByRole("button", { name: "Ask a question" }));
-  await expect(page.getByTestId("home-decided")).toHaveText(
+  await expect(homeNotice(page)).toHaveText(
     "Question sent. Finish the launch page",
   );
   await board.bob.write("knowledge/requests", {
@@ -1096,7 +1091,7 @@ test("[control:b05-e2e-other-kinds] a person decides a Request, a Handoff and a 
     question: "Which bank do we use?",
     purpose: "Pay the supplier",
   });
-  await openHome(page, board);
+  await openFirst(page, board);
   await expect(pane(page)).toContainText("Pay the supplier");
   await page.getByLabel("Answer", { exact: true }).fill("The blue one");
   await press(page.getByRole("button", { name: "Send answer" }));
@@ -1143,7 +1138,7 @@ test("[control:b05-e2e-answer-is-kept] the answer to a question stays when the p
   await lookAway();
   await page.unroute(`**/knowledge/${id}`);
   await press(page.getByRole("button", { name: "Send again", exact: true }));
-  await expect(page.getByTestId("home-decided")).toHaveText(
+  await expect(homeNotice(page)).toHaveText(
     "Answer sent. Which bank do we use?",
   );
   expect(keys).toHaveLength(2);
@@ -1175,10 +1170,10 @@ test("[control:b05-e2e-claimed-request] a person answers, sends back and accepts
     question: "Which month?",
   });
   await board.alice.login(page);
-  await openHome(page, board);
+  await openFirst(page, board);
   const choose = (name: string) =>
     press(page.getByRole("button", { name, exact: true }));
-  const decided = page.getByTestId("home-decided");
+  const decided = homeNotice(page);
   await expect(pane(page)).toContainText("Which month?");
   await expect(pane(page).getByTestId("parameters")).toHaveText("year2026");
   await page.getByLabel("Your answer").fill("December");
@@ -1194,7 +1189,7 @@ test("[control:b05-e2e-claimed-request] a person answers, sends back and accepts
       text,
       data: { open: 7 },
     });
-    await openHome(page, board);
+    await openFirst(page, board);
     await expect(pane(page)).toContainText(text);
     await expect(pane(page)).toContainText("Data of the result");
     await page.getByLabel("Note, or what must change").fill(field);
@@ -1213,9 +1208,7 @@ test("[control:b05-e2e-filter] a filter hides rows, and Home still says how many
   await requestApproval(board, DEPLOY);
   await board.alice.login(page);
   await openHome(page, board, "?stage=BLOCKED");
-  await expect(page.getByTestId("home-summary")).toHaveText(
-    "1 needs you. This list has 0 rows.",
-  );
+  await expect(page.getByTestId("home-summary")).toHaveText("1 needs you");
   await expect(page.getByTestId("reports-empty")).toContainText(
     "matches these filters",
   );
@@ -1239,19 +1232,15 @@ test("[control:b05-e2e-count] with more than one page and a new item, the count,
   await expect(needsYou(page).getByTestId("report-row")).toHaveCount(60);
   await row(page, "step.55").click();
   await requestApproval(board, DEPLOY);
-  await expect(
-    page.getByRole("button", { name: "Show new order, 1 more needs you" }),
-  ).toBeVisible({
+  await expect(homeNotice(page)).toHaveText("1 more needs you", {
     timeout: 25_000,
   });
   await expect(needsYou(page).getByRole("heading", { level: 2 })).toHaveText(
     "Needs you 61",
   );
   await expect(navCount(page)).toHaveText("61");
-  await expect(page.getByTestId("report-title")).toHaveText("step.55");
-  await page
-    .getByRole("button", { name: "Show new order, 1 more needs you" })
-    .click();
+  await expect(paneTitle(page)).toHaveText("step.55");
+  await page.getByRole("button", { name: "Show new order" }).click();
   await expect(needsYou(page).getByTestId("report-row").first()).toContainText(
     DEPLOY.action,
   );
@@ -1318,7 +1307,7 @@ for (const theme of ["light", "dark"] as const) {
       await row(page, DEPLOY.action).click();
       await page.getByRole("button", { name: "Show all of the text" }).click();
       await press(approve(page));
-      await expect(page.getByTestId("home-decided")).toContainText(
+      await expect(homeNotice(page)).toContainText(
         "Approved deploy.production.",
       );
       await expect(page.getByTestId("home-summary")).toHaveText(

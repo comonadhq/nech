@@ -92,6 +92,7 @@ export function useReportsQuery(workspaceSlug: string, filters: ReportFilters) {
   const isLost = isRemoved || query.error instanceof AccessLostError;
   return {
     query,
+    isLost,
     pages: isLost ? undefined : query.data?.pages,
     failure: isRemoved
       ? "You cannot read this Workspace any more."
@@ -173,7 +174,10 @@ export async function forgetDecidedItem(
 export function useAgentReports(workspaceSlug: string, filters: ReportFilters) {
   const queryClient = useQueryClient();
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
-  const { query, pages, failure } = useReportsQuery(workspaceSlug, filters);
+  const { query, isLost, pages, failure } = useReportsQuery(
+    workspaceSlug,
+    filters,
+  );
   const rows = React.useMemo(
     () => (pages === undefined ? undefined : mergeHomePages(pages)),
     [pages],
@@ -185,6 +189,7 @@ export function useAgentReports(workspaceSlug: string, filters: ReportFilters) {
     isComplete: pages?.at(-1)?.nextCursor === null,
     pageCount: pages?.length ?? 0,
     rows,
+    isLost,
     error: failure,
     hasMore: query.hasNextPage,
     loadingMore: query.isFetchingNextPage,

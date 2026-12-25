@@ -28,10 +28,14 @@ function ignoreLabelClick(event: Event): void {
 
 function focusThroughLateClicks(target: HTMLElement): () => void {
   const pane = target.closest("[data-slot=side-pane]");
+  const isAroundTarget = (element: EventTarget | null) =>
+    element instanceof Element &&
+    element !== target &&
+    element.contains(target);
   const takeBack = ({ relatedTarget }: FocusEvent) => {
-    if (relatedTarget !== null) return;
+    if (relatedTarget !== null && !isAroundTarget(relatedTarget)) return;
     requestAnimationFrame(() => {
-      if (document.hasFocus() && document.activeElement === document.body)
+      if (document.hasFocus() && isAroundTarget(document.activeElement))
         target.focus({ preventScroll: true });
     });
   };

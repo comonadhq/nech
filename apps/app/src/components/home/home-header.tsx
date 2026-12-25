@@ -40,6 +40,7 @@ const NO_FILTER = { ai: null, conversation: null, stage: null } as const;
 export interface HomeFilterProps {
   readonly view: WorkspaceShellView;
   readonly filters: ReportFilters;
+  readonly hasFilter: boolean;
   readonly choices:
     Pick<ListAgentReportsResponseDto, "ais" | "conversations"> | undefined;
   readonly onChange: (next: Partial<ReportFilters>) => void;
@@ -77,6 +78,7 @@ function FilterPopover({
   filters,
   choices,
   onChange,
+  hasFilter,
   hasSwitch,
   trigger,
 }: HomeFilterProps & {
@@ -133,6 +135,15 @@ function FilterPopover({
             })
           }
         />
+        {hasFilter ? (
+          <Button
+            variant="secondary"
+            size="form"
+            onClick={() => onChange(NO_FILTER)}
+          >
+            Clear filters
+          </Button>
+        ) : null}
       </PopoverContent>
     </Popover>
   );
@@ -185,13 +196,17 @@ export function HomeBar({
       facts={
         needs === null ? null : (
           <>
-            <PageFact {...describeNeeds(needs)} />
-            {counts === undefined || counts.in_progress === 0 ? null : (
-              <PageFact value={counts.in_progress} label="in progress" />
-            )}
-            {counts === undefined || counts.quiet === 0 ? null : (
-              <PageFact value={counts.quiet} label="silent" />
-            )}
+            <span data-testid="home-summary" className="contents">
+              <PageFact {...describeNeeds(needs)} />
+            </span>
+            <span className="contents @max-[40rem]/page:hidden">
+              {counts === undefined || counts.in_progress === 0 ? null : (
+                <PageFact value={counts.in_progress} label="in progress" />
+              )}
+              {counts === undefined || counts.quiet === 0 ? null : (
+                <PageFact value={counts.quiet} label="silent" />
+              )}
+            </span>
           </>
         )
       }

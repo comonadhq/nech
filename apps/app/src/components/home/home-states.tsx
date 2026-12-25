@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, ListLine } from "@nech/ui";
+import { Alert, Button, ListLine } from "@nech/ui";
 import Link from "next/link";
 import type * as React from "react";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
@@ -21,6 +21,25 @@ export function HomeLoading(): React.JSX.Element {
           <span className="h-3 w-56 rounded-sm bg-surface-hover" />
         </div>
       ))}
+    </div>
+  );
+}
+
+export function HomeFailed({
+  text,
+  onRetry,
+}: {
+  readonly text: string;
+  readonly onRetry: () => void;
+}): React.JSX.Element {
+  return (
+    <div className="mx-auto max-w-md px-4 pt-24">
+      <Alert tone="danger" className="grid justify-items-start gap-3">
+        <span>{text}</span>
+        <Button variant="secondary" size="form" onClick={onRetry}>
+          Try again
+        </Button>
+      </Alert>
     </div>
   );
 }

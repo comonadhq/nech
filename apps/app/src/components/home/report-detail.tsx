@@ -7,6 +7,7 @@ import * as React from "react";
 import {
   findLatestReport,
   foldReportTrace,
+  REPORT_GROUPS,
   reportThreadHref,
   STAGE_LABELS,
   type ReportMessage,
@@ -30,6 +31,10 @@ const NEED_TEXT = {
   question: "The AI asks a question",
   blocked: "The AI is blocked",
 } as const;
+
+function titleOfGroup(group: AgentReportDto["group"]): string {
+  return REPORT_GROUPS.find(({ id }) => id === group)?.title ?? "Task";
+}
 
 function describeStep(step: TraceStep): string {
   if (step.kind === "stage")
@@ -104,7 +109,8 @@ export function ReportDetail({
 
   return (
     <PaneFrame
-      kind={need === null ? STAGE_LABELS[report.stage] : "Needs you"}
+      kind={need === null ? titleOfGroup(report.group) : "Needs you"}
+      state={STAGE_LABELS[report.stage]}
       mark={need === null ? GROUP_MARKS[report.group] : "need"}
       title={report.title}
       headingRef={headingRef}

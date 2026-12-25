@@ -33,6 +33,7 @@ export interface HomeAddress {
   readonly lookInAll: () => void;
   readonly open: (id: string) => void;
   readonly moveOpenTo: (id: string) => void;
+  readonly dropOpenRow: () => void;
   readonly goToList: () => void;
 }
 
@@ -72,9 +73,9 @@ export function useHomeAddress(): HomeAddress {
       void setUrl({
         ...others,
         ...(conversation === undefined ? {} : { in: conversation }),
-        report: null,
       });
     },
+    dropOpenRow: () => void setUrl({ report: null }),
     lookInAll: () =>
       void setUrl({ whose: "all", ai: null, in: null, stage: null }),
     open: (id) => {

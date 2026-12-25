@@ -2,11 +2,19 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
-  choose,
   test,
   webOrigin,
   type Board,
 } from "./support/harness";
+import {
+  chooseHomeAudience,
+  clearHomeFilters,
+  filterHome,
+  homeGroup as group,
+  homeRow as row,
+  homeRowLink as rowLink,
+  paneTitle,
+} from "./support/home";
 
 interface Post {
   readonly text: string;
@@ -103,11 +111,6 @@ async function openHome(page: Page, board: Board, query = ""): Promise<void> {
   await expect(page.getByTestId("reports-loading")).toHaveCount(0);
 }
 
-const group = (page: Page, id: string) =>
-  page.getByTestId(`report-group-${id}`);
-const row = (page: Page, title: string) =>
-  page.getByTestId("report-row").filter({ hasText: title });
-
 test("[control:b02-home-groups] Home is the first screen, with one row for each task in its group", async ({
   page,
   board,
@@ -130,7 +133,10 @@ test("[control:b02-home-groups] Home is the first screen, with one row for each 
   await expect(group(page, "quiet")).toContainText("Translate help");
   await expect(group(page, "finished")).toContainText("Old export");
   await expect(row(page, "Bob private plan")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Approvals" })).toBeVisible();
+  await page.getByRole("button", { name: "More" }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "All approvals" }),
+  ).toHaveAttribute("href", `/w/${board.slug}/approvals`);
 });
 
 test("[control:b02-home-access] a member never sees a task of a Channel that the member is not in", async ({
@@ -157,17 +163,17 @@ test("[control:b02-home-filters] filters by AI, Channel and stage stay in the UR
   const { claude } = await seedTasks(board);
   await board.alice.login(page);
   await openHome(page, board);
-  await page.getByRole("radio", { name: "All AI" }).click();
-  await choose(page, "AI", "Claude, Bob Member");
+  await chooseHomeAudience(page, "All AI");
+  await filterHome(page, "AI", "Claude, Bob Member");
   await expect(page.getByTestId("report-row")).toHaveCount(2);
-  await choose(page, "Stage", "Pull request");
+  await filterHome(page, "Stage", "Pull request");
   await expect(page.getByTestId("report-row")).toHaveCount(1);
   await expect(page).toHaveURL(new RegExp(`whose=all.*ai=${claude}.*stage=PR`));
   await page.reload();
   await expect(page.getByTestId("report-row")).toHaveCount(1);
   await expect(row(page, "Bob needs Alice")).toBeVisible();
-  await page.getByRole("button", { name: "Clear filters" }).click();
-  await choose(page, "Channel", "#vault");
+  await clearHomeFilters(page);
+  await filterHome(page, "Channel", "#vault");
   await expect(page.getByTestId("report-row")).toHaveCount(1);
   await expect(row(page, "Secret vault work")).toBeVisible();
 });
@@ -181,8 +187,10 @@ test("[control:b02-home-detail] a report shows its facts, next action, latest re
   await openHome(page, board);
   await row(page, "Make search fast").click();
   await expect(page).toHaveURL(new RegExp(`report=${search}`));
-  await expect(page.getByTestId("report-title")).toHaveText("Make search fast");
-  await expect(page.getByTestId("report-stage")).toHaveText("Review");
+  await expect(paneTitle(page)).toHaveText("Make search fast");
+  await expect(
+    page.locator("[data-slot=side-pane] header").getByText("Review"),
+  ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "github.com/acme/shop#7" }),
   ).toHaveAttribute("href", "https://github.com/acme/shop/pull/7");
@@ -197,15 +205,15 @@ test("[control:b02-home-detail] a report shows its facts, next action, latest re
   ]);
   const tops = await Promise.all(
     [
-      page.getByTestId("report-title"),
+      paneTitle(page),
       page.getByTestId("report-next-action"),
       latest,
       page.getByTestId("report-trace"),
-      page.getByLabel("Steer Codex"),
+      page.getByLabel("Reply to Codex"),
     ].map(async (part) => (await part.boundingBox())?.y ?? -1),
   );
   expect(tops).toEqual(tops.toSorted((a, b) => a - b));
-  await page.getByRole("link", { name: "Open Thread" }).click();
+  await page.getByRole("link", { name: "Open in chat" }).click();
   await expect(page).toHaveURL(
     new RegExp(`/channels/general\\?thread=${search}`),
   );
@@ -226,7 +234,7 @@ test("[control:b02-home-reply] a reply that failed goes to the Thread once, also
     await route.fetch();
     await route.abort();
   });
-  await page.getByLabel("Steer Codex").fill("Use the small one");
+  await page.getByLabel("Reply to Codex").fill("Use the small one");
   await page.getByRole("button", { name: "Send reply" }).click();
   await expect(page.getByText("Your text is still here.")).toBeVisible();
   await page.unroute("**/messages");
@@ -276,7 +284,7 @@ test("[control:b02-home-live] live data changes an open row in its place, and a 
   expect(await titles()).toEqual(before);
   await page.getByRole("button", { name: "Show new order" }).click();
   await expect(group(page, "needs_you")).toContainText("Make search fast");
-  await expect(page.getByTestId("report-title")).toHaveText("Make search fast");
+  await expect(paneTitle(page)).toHaveText("Make search fast");
 });
 
 test("[control:b02-home-answered] a reply to the AI of another person keeps the task open, and the next text stays in the new order", async ({
@@ -290,7 +298,7 @@ test("[control:b02-home-answered] a reply to the AI of another person keeps the 
   await expect(page.getByTestId("report-next-action")).toContainText(
     "Needs you",
   );
-  const field = page.getByLabel("Steer Claude");
+  const field = page.getByLabel("Reply to Claude");
   await field.fill("I approve the copy");
   await page.getByRole("button", { name: "Send reply" }).click();
   await expect(page.getByText("Reply sent.")).toBeVisible();
@@ -300,7 +308,7 @@ test("[control:b02-home-answered] a reply to the AI of another person keeps the 
   await field.fill("One more thing");
   await page.getByRole("button", { name: "Show new order" }).click();
   await expect(row(page, "Bob needs Alice")).toHaveCount(0);
-  await expect(page.getByTestId("report-title")).toHaveText("Bob needs Alice");
+  await expect(paneTitle(page)).toHaveText("Bob needs Alice");
   await expect(field).toHaveValue("One more thing");
 });
 
@@ -319,8 +327,8 @@ test("[control:b02-home-link] a link opens a task that is not on the first page"
     from generate_series(1, 60) g`;
   await board.alice.login(page);
   await openHome(page, board, `?report=${old}`);
-  await expect(page.getByTestId("report-title")).toHaveText("The oldest task");
-  await expect(row(page, "The oldest task")).toHaveAttribute(
+  await expect(paneTitle(page)).toHaveText("The oldest task");
+  await expect(rowLink(page, "The oldest task")).toHaveAttribute(
     "aria-current",
     "true",
   );
@@ -334,24 +342,24 @@ test("[control:b02-home-phone] on a phone a task opens over the list, and Back a
   await board.alice.login(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await openHome(page, board);
-  await expect(page.getByTestId("report-title")).toBeHidden();
+  await expect(paneTitle(page)).toBeHidden();
   await row(page, "Make search fast").click();
-  await expect(page.getByTestId("report-title")).toBeFocused();
+  await expect(paneTitle(page)).toBeFocused();
   await expect(row(page, "Make search fast")).toBeHidden();
-  await page.getByRole("button", { name: "All tasks" }).click();
-  await expect(row(page, "Make search fast")).toBeFocused();
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(rowLink(page, "Make search fast")).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("report-title")).toBeVisible();
+  await expect(paneTitle(page)).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(row(page, "Make search fast")).toBeFocused();
+  await expect(rowLink(page, "Make search fast")).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("report-title")).toBeFocused();
+  await expect(paneTitle(page)).toBeFocused();
   const entries = await page.evaluate(() => window.history.length);
   await page.goBack();
-  await expect(row(page, "Make search fast")).toBeFocused();
+  await expect(rowLink(page, "Make search fast")).toBeFocused();
   await page.keyboard.press("Enter");
-  await page.getByRole("button", { name: "All tasks" }).click();
-  await expect(row(page, "Make search fast")).toBeFocused();
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(rowLink(page, "Make search fast")).toBeFocused();
   expect(await page.evaluate(() => window.history.length)).toBe(entries);
 });
 
@@ -366,16 +374,16 @@ test("[control:b02-home-back-at-once] Back returns to the filtered list when the
   await board.alice.login(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await openHome(page, board);
-  await choose(page, "Stage", "Review");
+  await filterHome(page, "Stage", "Review");
   await row(page, "Make search fast").click();
-  await expect(page.getByTestId("report-title")).toBeFocused();
+  await expect(paneTitle(page)).toBeFocused();
   await page.goBack();
-  await expect(row(page, "Make search fast")).toBeFocused();
+  await expect(rowLink(page, "Make search fast")).toBeFocused();
   await expect(page).toHaveURL(`${webOrigin}/w/${board.slug}?stage=REVIEW`);
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("report-title")).toBeFocused();
+  await expect(paneTitle(page)).toBeFocused();
   await page.goBack();
-  await expect(row(page, "Make search fast")).toBeFocused();
+  await expect(rowLink(page, "Make search fast")).toBeFocused();
   await expect(page).toHaveURL(`${webOrigin}/w/${board.slug}?stage=REVIEW`);
 });
 
@@ -395,7 +403,7 @@ test("[control:b02-home-keyboard] J, K and Enter open a task, and the keys stay 
   await expect(page.getByTestId("report-row").nth(1)).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/report=/);
-  const field = page.getByRole("textbox", { name: /^Steer/ });
+  const field = page.getByRole("textbox", { name: /^Reply to/ });
   await field.fill("");
   await field.pressSequentially("jk");
   await expect(field).toHaveValue("jk");
@@ -462,7 +470,7 @@ async function seedManyTasks(board: Board): Promise<string> {
 }
 
 const chooseAudience = async (page: Page, name: "For you" | "All AI") => {
-  await page.getByRole("radio", { name, exact: true }).click();
+  await chooseHomeAudience(page, name);
   await expect(page.getByTestId("reports-loading")).toHaveCount(0);
 };
 
@@ -482,12 +490,10 @@ test("[control:b22-e2e-search-in-cached-list] a link finds its task on a later p
     window.history.pushState(null, "", `?report=${id}`);
   }, target);
   await page.getByRole("button", { name: "Look in all AI" }).click();
-  await expect(page.getByTestId("report-title")).toHaveText(
-    "The task far below",
-  );
+  await expect(paneTitle(page)).toHaveText("The task far below");
 });
 
-test("[control:b22-e2e-filter-keeps-row] a new filter keeps the open task and the text of the person when the task is in both lists", async ({
+test("[control:b22-e2e-filter-keeps-row] a new filter keeps the open task and the text of the person as long as the new list has the task", async ({
   page,
   board,
 }) => {
@@ -499,14 +505,21 @@ test("[control:b22-e2e-filter-keeps-row] a new filter keeps the open task and th
   await chooseAudience(page, "For you");
   await expect(row(page, "Bob private plan")).toHaveCount(0);
   await row(page, "Translate help").click();
-  const title = page.getByTestId("report-title");
+  const title = paneTitle(page);
   await expect(title).toHaveText("Translate help");
-  const steer = page.getByLabel("Steer Codex");
+  const steer = page.getByLabel("Reply to Codex");
   await steer.fill("Use the second plan");
   await chooseAudience(page, "All AI");
   await expect(row(page, "Bob private plan")).toBeVisible();
   await expect(title).toHaveText("Translate help");
   await expect(steer).toHaveValue("Use the second plan");
+  await filterHome(page, "Stage", "Started");
+  await expect(row(page, "Make search fast")).toHaveCount(0);
+  await expect(steer).toHaveValue("Use the second plan");
+  await filterHome(page, "Stage", "Done");
+  await expect(row(page, "Old export")).toBeVisible();
+  await expect(title).toHaveCount(0);
+  await expect(page).not.toHaveURL(/report=/);
 });
 
 test("[control:b22-e2e-more-is-busy] a screen reader hears that more rows load", async ({
