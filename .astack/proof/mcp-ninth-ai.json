@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "mcp-ninth-ai",
-  "base": "819b3ac9fde0261820a527b7d5f84afbf8425cb7",
+  "base": "ee21c5c7f501cb78e37f7ac81b98fb028af93197",
   "scope": [
     {
-      "path": ".astack/archive/app-redesign-b05.json",
+      "path": ".astack/archive/lost-answer.json",
       "obligation": "NINTH-WORKS-01"
     },
     {
@@ -12,7 +12,7 @@
       "obligation": "NINTH-WORKS-01"
     },
     {
-      "path": ".astack/proof/app-redesign-b05.json",
+      "path": ".astack/proof/lost-answer.json",
       "obligation": "NINTH-WORKS-01"
     },
     {
