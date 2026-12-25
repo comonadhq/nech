@@ -33,7 +33,12 @@
     },
     {
       "criterion": "APPS-SELF-01",
-      "controls": ["apps-check-rule", "apps-timer-later", "b18-setup-journey"]
+      "controls": [
+        "apps-check-rule",
+        "apps-same-promise",
+        "apps-timer-later",
+        "b18-setup-journey"
+      ]
     }
   ],
   "exemptions": []

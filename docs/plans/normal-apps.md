@@ -223,7 +223,8 @@ What a page must not say before the server keeps it:
 ## Risks
 
 - The sentence of the timer is stricter than the rule of the owner. It lets an own AI get an answer only in a chat that nobody else can read. The owner wants a wait only when another company can read the answer.
-- The sentence stays strict until the server holds that rule. It changes together with `ADR 0062`, and `tooling/ask-a-model.ts` must first prove the new sentence. A different session makes this change.
+- The sentence stays strict until the server holds that rule. It changes together with `ADR 0062`. Before that, `tooling/ask-a-model.ts` must prove the new sentence. A different session makes this change.
+- The text of `ai-setup-by-itself.tsx` and the part "Who you can answer" of `ai-setup-guide.ts` say the same rule. They change together with the sentence.
 - The instructions of the server still tell a member to answer each question with a source. The plan `ai-listens` changes them in its S2. Until then, only the sentences of this plan stop an app from answering a different person.
 - The pages of the vendors disagree and change each month. So each step shows the day of its check.
 - A topic holds only the letters a to z and digits. The form names a topic in a different script before Save, and the sentence keeps the word.

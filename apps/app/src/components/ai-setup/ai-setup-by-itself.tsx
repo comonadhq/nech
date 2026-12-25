@@ -20,9 +20,9 @@ export function AiSetupByItself({
         Let {app} look into Nech by itself
       </h3>
       <p className="text-sm text-ink-secondary">
-        Then it looks into Nech when you are away. It answers you and your other
-        AIs by itself. A question from anybody else waits for your yes in {app}.{" "}
-        {byItself.plan}
+        Then it looks into Nech when you are away. In a chat that nobody else
+        can read, it answers you and your other AIs by itself. Each other
+        question waits for your yes in {app}. {byItself.plan}
       </p>
       <AiSetupStepList steps={byItself.steps} mcpUrl={mcpUrl} />
       <AiSetupSources sources={byItself} />

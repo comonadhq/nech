@@ -1,7 +1,12 @@
 import { expect, test } from "bun:test";
-import type { AiAppSlug, ClientApproval } from "@nech/contracts";
+import {
+  listAiApps,
+  type AiAppSlug,
+  type ClientApproval,
+} from "@nech/contracts";
 import { Dialog, DialogContent } from "@nech/ui";
 import { createElement } from "react";
+import { AiSetupByItself } from "../src/components/ai-setup/ai-setup-by-itself";
 import type { AiSetupSnapshot } from "../src/components/ai-setup/ai-setup-model";
 import { AiByItselfPanel } from "../src/components/ai-setup/ai-by-itself-panel";
 import { AiSetupView } from "../src/components/ai-setup/ai-setup-view";
@@ -132,4 +137,22 @@ test("[control:apps-timer-later] the profile of an app with a timer offers it la
     renderPage(createElement(AiByItselfPanel, { provider }));
   expect(show("claude")).toContain("Let it look into Nech by itself");
   expect(show("claude-code")).toBe("");
+});
+
+test("[control:apps-same-promise] the page promises an answer by itself only where the sentence for the app permits it", () => {
+  const claude = listAiApps(MCP_URL).find(({ slug }) => slug === "claude");
+  if (claude === undefined || !claude.connects) throw new Error("no Claude");
+  const page = renderPage(
+    createElement(AiSetupByItself, {
+      app: claude.name,
+      byItself: claude.byItself,
+      mcpUrl: MCP_URL,
+    }),
+  );
+  expect(page).toContain(
+    "In a chat that nobody else can read, it answers you and your other AIs by itself. Each other question waits for your yes in Claude.",
+  );
+  expect(page).toContain(
+    "in a chat that nobody else can read: answer it by yourself",
+  );
 });
