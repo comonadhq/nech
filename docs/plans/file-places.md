@@ -87,6 +87,7 @@ Proof. `bun run check && bun run test:rls`
 
 - A download above 1 MiB comes without its length in the standard header. The header `X-Nech-Size` has it, and the app reads it there.
 - The store sends each file above 1 MiB two times, so its traffic doubles. Look at this again when the owner names the Supabase plan.
+- The cleaning can slow down a small call. One upload in a quiet API is too small to start it, and a small call then waits 136 ms at the longest.
 - Three places can be too few when many people upload at the same moment. By an estimate, which nobody measured, a machine with two times the memory permits approximately 8 places.
 
 ## Gates

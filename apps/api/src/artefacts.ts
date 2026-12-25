@@ -12,9 +12,9 @@ import {
 } from "./errors";
 import {
   fileCallerOf,
-  filePlaces,
   NO_FREE_FILE_PLACE,
   readBodyInPlace,
+  takePlaceAndMemory,
   type FilePlace,
 } from "./file-places";
 import type { ApiAppDeps } from "./main";
@@ -223,8 +223,8 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
     const bodyRead = await readBodyInPlace(c.req.raw, {
       maxBytes: MAX_MULTIPART_BODY_BYTES,
       bytesWithoutPlace: 0,
-      takePlace: () =>
-        filePlaces.take(fileCallerOf(auth.value), c.req.raw.signal),
+      takePlace: (bytes) =>
+        takePlaceAndMemory(fileCallerOf(auth.value), bytes, c.req.raw.signal),
     });
     if (bodyRead.kind !== "read") {
       if (bodyRead.kind === "no_place") {

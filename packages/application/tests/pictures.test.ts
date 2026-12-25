@@ -60,7 +60,12 @@ function setUp(
           : Effect.succeed({ bytes: found, contentType: null });
       }),
   };
+  const asked: { readonly bytes: number; readonly points: number }[] = [];
   const maker: PictureMakerService = {
+    withMemory: ({ bytes, points }, work) => {
+      asked.push({ bytes, points });
+      return work;
+    },
     find: (key) => made.get(key),
     make: ({ key, form }) =>
       Effect.sync(() => calls.push(`make ${form.longestSide}`)).pipe(
@@ -87,6 +92,7 @@ function setUp(
   const resolved = fileOf(bytes);
   const pictures = createPictureViews(objectStore, maker);
   return {
+    asked,
     calls,
     fileOf,
     resolved,
@@ -289,6 +295,18 @@ describe("[control:files-picture-queue] The work for the pictures of many worksp
       );
     }
     expect(calls).toEqual(["read", "make 1024", "read", "make 1024"]);
+  });
+
+  test("a picture asks for the memory of its points, and a large one asks two times", async () => {
+    const small = png(4_000, 3_000);
+    const { asked, fileOf, resolved, view } = setUp(png(7_000, 7_000));
+    await Effect.runPromise(view(fileOf(small), "chat", null));
+    await Effect.runPromise(view(resolved, "chat", null));
+    expect(asked).toEqual([
+      { bytes: small.length, points: 13_000_000 },
+      { bytes: resolved.sizeBytes, points: 13_000_000 },
+      { bytes: resolved.sizeBytes, points: 49_000_000 },
+    ]);
   });
 
   test("large pictures that wait leave the places to the small ones", async () => {

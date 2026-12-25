@@ -168,6 +168,7 @@ function makeFakeObjectStore() {
 }
 
 const noPictures = Layer.succeed(PictureMaker, {
+  withMemory: (_picture, work) => work,
   find: () => undefined,
   make: ({ bytes }) => Effect.succeed(bytes),
 });

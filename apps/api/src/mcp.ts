@@ -54,10 +54,10 @@ import {
 } from "@nech/domain";
 import {
   fileCallerOf,
-  filePlaces,
   JSON_BYTES_WITHOUT_PLACE,
   NO_FREE_FILE_PLACE,
   readBodyInPlace,
+  takePlaceAndMemory,
   type FilePlace,
 } from "./file-places";
 import {
@@ -245,7 +245,8 @@ export async function prepareMcpRequest(
   const body = await readBodyInPlace(request, {
     maxBytes: DEFAULT_MAX_REQUEST_BODY_SIZE,
     bytesWithoutPlace: JSON_BYTES_WITHOUT_PLACE,
-    takePlace: () => filePlaces.take(fileCallerOf(principal), request.signal),
+    takePlace: (bytes) =>
+      takePlaceAndMemory(fileCallerOf(principal), bytes, request.signal),
   });
   if (body.kind === "too_large")
     return mcpHttpError(

@@ -18,6 +18,14 @@ import type {
 export type PictureFailure = ArtefactNotAPicture | StorageUnavailable;
 
 export interface PictureMakerService {
+  readonly withMemory: <A, E, R>(
+    picture: {
+      readonly bytes: number;
+      readonly points: number;
+      readonly mimeType: string;
+    },
+    work: Effect.Effect<A, E, R>,
+  ) => Effect.Effect<A, E | StorageUnavailable, R>;
   readonly find: (key: string) => Uint8Array | undefined;
   readonly make: (input: {
     readonly key: string;
@@ -196,7 +204,7 @@ export function createPictureViews(
     const tag = pictureTag(resolved.sha256, form);
     const key = `${workspaceId}/${tag}`;
 
-    const make = (turn: "first" | "large") =>
+    const makeUpTo = (permittedPoints: number) =>
       Effect.gen(function* () {
         const bytes = yield* readStoredArtefact(
           objectStore,
@@ -204,31 +212,42 @@ export function createPictureViews(
           MAX_ARTEFACT_UPLOAD_BYTES,
         );
         const shape = readPictureShape(bytes, resolved.detectedMimeType);
-        if (
-          turn === "first" &&
-          shape !== null &&
-          shape.width * shape.height > LARGE_PICTURE_POINTS
-        ) {
-          return null;
+        const points = shape === null ? 0 : shape.width * shape.height;
+        if (points > permittedPoints) {
+          return { _tag: "NeedsMoreMemory", points } as const;
         }
         const made =
           shape === null
             ? Effect.fail(notAPicture())
             : maker.make({ key, bytes, form, shape });
-        return yield* made.pipe(
+        const picture = yield* made.pipe(
           Effect.tapError((failure) => failures.remember(key, failure)),
         );
-      });
+        return { _tag: "Made", picture } as const;
+      }).pipe((work) =>
+        maker.withMemory(
+          {
+            bytes: resolved.sizeBytes,
+            points: permittedPoints,
+            mimeType: resolved.detectedMimeType,
+          },
+          work,
+        ),
+      );
     const findOrMake = Effect.gen(function* () {
       const found = maker.find(key);
       if (found !== undefined) return found;
       yield* failures.refuseAgain(key);
-      const small = yield* places.withPermits(1)(make("first"));
-      if (small !== null) return small;
-      const large = yield* placeOfLarge.withPermits(1)(
-        places.withPermits(1)(make("large")),
+      const small = yield* places.withPermits(1)(
+        makeUpTo(LARGE_PICTURE_POINTS),
       );
-      return large ?? (yield* Effect.fail(notAPicture()));
+      if (small._tag === "Made") return small.picture;
+      const large = yield* placeOfLarge.withPermits(1)(
+        places.withPermits(1)(makeUpTo(small.points)),
+      );
+      return large._tag === "Made"
+        ? large.picture
+        : yield* Effect.fail(notAPicture());
     });
     const found = maker.find(key);
     return (

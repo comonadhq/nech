@@ -45,6 +45,45 @@ describe("[control:files-picture-maker] The child process that makes a small pic
     expect(picture.length).toBeLessThan(jpeg.length);
   });
 
+  test("a picture waits for its memory, gives it back when it fails, and says when there is none", async () => {
+    const taken: number[] = [];
+    let releases = 0;
+    let isFull = false;
+    const maker = createPictureMaker({
+      shares: {
+        take: (bytes) => {
+          taken.push(bytes);
+          return Promise.resolve(isFull ? null : () => void (releases += 1));
+        },
+      },
+    });
+    const run = <A, E>(work: Effect.Effect<A, E>) =>
+      Effect.runPromise(
+        Effect.result(
+          maker.withMemory(
+            { bytes: 1_000, points: 100, mimeType: "image/png" },
+            work,
+          ),
+        ),
+      );
+    expect(await run(Effect.succeed("picture"))).toMatchObject({
+      _tag: "Success",
+      success: "picture",
+    });
+    expect(await run(Effect.fail("broken"))).toMatchObject({
+      _tag: "Failure",
+      failure: "broken",
+    });
+    expect(releases).toBe(2);
+    isFull = true;
+    expect(await run(Effect.die("must not start"))).toMatchObject({
+      _tag: "Failure",
+      failure: { _tag: "StorageUnavailable" },
+    });
+    expect(releases).toBe(2);
+    expect(taken).toEqual([85_002_500, 85_002_500, 85_002_500]);
+  });
+
   test("a file that opens larger than its head says shows no picture", async () => {
     const bytes = await photo(1600, 900);
     const result = await Effect.runPromise(

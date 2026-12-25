@@ -5,6 +5,7 @@ import {
   createMemoryArtefactObjectStore,
   createProcessRuntime,
   createRlsProcessLayer,
+  type MemoryShares,
 } from "@nech/runtime";
 import {
   fixture,
@@ -16,10 +17,10 @@ import {
 } from "../../../packages/db/tests/test-env";
 import {
   createFilePlaces,
-  createMemoryCleaning,
   FILE_PLACE_LIMITS,
   filePlaces,
   readBodyInPlace,
+  takePlaceAndMemory,
   type FileCaller,
   type FilePlace,
   type FilePlaces,
@@ -108,6 +109,36 @@ describe("[control:file-places] The places for files in memory", () => {
   });
 });
 
+test("a call with a place and no memory gives the place back", async () => {
+  const alice = caller("w", "alice");
+  const places = createFilePlaces();
+  const asked: number[] = [];
+  let isFull = true;
+  let releases = 0;
+  const shares: MemoryShares = {
+    take: (bytes) => {
+      asked.push(bytes);
+      return Promise.resolve(isFull ? null : () => void (releases += 1));
+    },
+  };
+  const takeBoth = () =>
+    takePlaceAndMemory(
+      alice,
+      1_000,
+      new AbortController().signal,
+      places,
+      shares,
+    );
+  expect(await takeBoth()).toBeNull();
+  expect(await isFree(places, alice)).toBe(true);
+  isFull = false;
+  const both = await takeBoth();
+  expect(await isFree(places, alice)).toBe(false);
+  both?.release();
+  expect(await isFree(places, alice)).toBe(true);
+  expect({ asked, releases }).toEqual({ asked: [5_000, 5_000], releases: 1 });
+});
+
 describe("[control:file-places-body] The body of a request", () => {
   const alice = caller("w", "alice");
   const read = (places: FilePlaces, request: Request, bytesWithoutPlace = 0) =>
@@ -120,44 +151,6 @@ describe("[control:file-places-body] The body of a request", () => {
     body: BodyInit | null,
     headers: Record<string, string> = {},
   ): Request => new Request("http://api/", { method: "POST", body, headers });
-
-  test("each place that comes back starts the cleaning one time", async () => {
-    let cleanings = 0;
-    const places = createFilePlaces(FILE_PLACE_LIMITS, () => {
-      cleanings += 1;
-    });
-    const place = await take(places, caller("w", "c"));
-    expect(cleanings).toBe(0);
-    place.release();
-    place.release();
-    expect(cleanings).toBe(1);
-  });
-
-  test("the cleaning runs only above the limit, and at most one time in each pause", async () => {
-    let usedBytes = 100;
-    const cleanedAt: number[] = [];
-    const cleanSoon = createMemoryCleaning({
-      usedBytes: () => usedBytes,
-      clean: () => {
-        cleanedAt.push(performance.now());
-      },
-      limitBytes: 100,
-      pauseMs: 60,
-    });
-    cleanSoon();
-    await Bun.sleep(20);
-    expect(cleanedAt).toHaveLength(0);
-
-    usedBytes = 101;
-    for (let call = 0; call < 5; call += 1) cleanSoon();
-    await Bun.sleep(20);
-    expect(cleanedAt).toHaveLength(1);
-    for (let call = 0; call < 5; call += 1) cleanSoon();
-    await Bun.sleep(120);
-    expect(cleanedAt).toHaveLength(2);
-    const [first = 0, second = 0] = cleanedAt;
-    expect(second - first).toBeGreaterThanOrEqual(59);
-  });
 
   test("the head of a request that is too large refuses it before a place and before a byte", async () => {
     let calls = 0;

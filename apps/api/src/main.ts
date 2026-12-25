@@ -123,13 +123,13 @@ import {
 } from "./errors";
 import {
   fileCallerOf,
-  filePlaces,
   JSON_BYTES_WITHOUT_PLACE,
   LONGEST_FILE_REQUEST_SECONDS,
   MAX_JSON_BODY_BYTES,
   MAX_SMALL_JSON_BYTES,
   NO_FREE_FILE_PLACE,
   readBodyInPlace,
+  takePlaceAndMemory,
   type FilePlace,
 } from "./file-places";
 import {
@@ -1038,7 +1038,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       const body = await readBodyInPlace(trpcRequest, {
         maxBytes: MAX_JSON_BODY_BYTES,
         bytesWithoutPlace: JSON_BYTES_WITHOUT_PLACE,
-        takePlace: () => filePlaces.take(caller, trpcRequest.signal),
+        takePlace: (bytes) =>
+          takePlaceAndMemory(caller, bytes, trpcRequest.signal),
       });
       if (body.kind === "too_large") return jsonApiError(c, BODY_TOO_LARGE);
       if (body.kind === "no_place") return jsonApiError(c, NO_FREE_FILE_PLACE);
@@ -1152,7 +1153,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
         const body = await readBodyInPlace(c.req.raw, {
           maxBytes: MAX_JSON_BODY_BYTES,
           bytesWithoutPlace: JSON_BYTES_WITHOUT_PLACE,
-          takePlace: () => filePlaces.take(caller, c.req.raw.signal),
+          takePlace: (bytes) =>
+            takePlaceAndMemory(caller, bytes, c.req.raw.signal),
         });
         if (body.kind === "too_large") return jsonApiError(c, BODY_TOO_LARGE);
         if (body.kind === "no_place") {

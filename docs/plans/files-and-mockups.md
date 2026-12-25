@@ -54,9 +54,11 @@ agg  SharedPicture @ packages/application/src/pictures.ts: PictureView
 inv  FPC1 SharedPicture: each view asks for the access before Nech compares a tag or looks into its memory
 inv  FPC2 SharedPicture: one workspace holds two places at most
 inv  FPC3 SharedPicture: the place in the message has the shape of the picture before the picture arrives
+inv  FPC4 SharedPicture: uploads and pictures share one limit of memory, and neither kind stops the other for long
 law  L6 FPC1 a reader who lost the access gets no picture and no tag   check: prop files-picture-door
 law  L7 FPC2 a workspace whose files never end does not stop the others   check: prop files-picture-queue
 law  L8 FPC3 the check, the picture and the failure have one box   check: prop files-message-picture
+law  L9 FPC4 two hundred pieces of work stay inside the limit, and each one gets its turn   check: prop memory-shares
 rung R4
 ```
 
@@ -83,7 +85,7 @@ Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
 | 1 | Keep the shape and the state of each file | W1 | d | packages/supabase/, packages/db/ | D9 | `[control:files-read-rule]` and `[control:files-picture-shape]` pass | `bun run test:rls` | report |
-| 2 | Make the small copy in a child process | W1 | d | packages/domain/src/pictures.ts, packages/application/src/pictures.ts, packages/runtime/src/picture-maker.ts, apps/api/src/pictures.ts | D5, D9 | `[control:files-picture-maker]`, `[control:files-picture-view]`, `[control:files-picture-queue]`, `[control:files-picture-door]`, `[control:files-picture-refusal]` and `[control:files-picture-wait]` pass | `bun run test` | report |
+| 2 | Make the small copy in a child process | W1 | d | packages/domain/src/pictures.ts, packages/application/src/pictures.ts, packages/runtime/src/picture-maker.ts, packages/runtime/src/memory-shares.ts, apps/api/src/pictures.ts | D5, D9 | `[control:memory-shares]`, `[control:files-picture-maker]`, `[control:files-picture-view]`, `[control:files-picture-queue]`, `[control:files-picture-door]`, `[control:files-picture-refusal]` and `[control:files-picture-wait]` pass | `bun run test` | report |
 | 3 | Show the picture, the card and the large view | W2 | d | apps/app/src/components/files/, apps/app/src/lib/shared-files.ts | D9 | `[control:files-message-picture]`, `[control:files-message-card]`, `[control:files-chat-picture]` and `[control:files-picture-failure]` pass | `bun run test:e2e:ui` | report |
 | 4 | Give an AI the picture or the text | W2 | d | packages/domain/src/artefact-view.ts, apps/api/src/router.ts, apps/api/src/mcp.ts | D4 | `[control:files-ai-words]`, `[control:files-ai-door]`, `[control:files-ai-refusal]` and `[control:files-ai-limit]` pass | `bun run test` | report |
 | 5 | Record the model and the proof | W3 | integrator | docs/adr/0061-files-that-people-and-ais-share.md, formal/, .astack/ | D4, D5, D9 | All gates pass | `bun run check:all` | report |
@@ -101,6 +103,8 @@ State. later
 Depends on. S2, S3.
 Exit.
 - Three files go out with one Message, one of them fails, and the text of the person stays.
+- A reply that a person did not send stays when the window changes between desktop and phone width (issue 157). A browser test holds it.
+- A long chat opens at its right place with the first paint, and the text does not move after the load.
 
 ### S5 A PDF and an office file come as text with page numbers
 

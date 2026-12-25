@@ -12,6 +12,11 @@ import {
   type PictureShape,
 } from "@nech/domain";
 import { Effect, Layer } from "effect";
+import {
+  memoryOfPicture,
+  memoryShares,
+  type MemoryShares,
+} from "./memory-shares";
 
 const CHILD = fileURLToPath(new URL("./picture-child.ts", import.meta.url));
 const PICTURE_TIMEOUT_MS = 10_000;
@@ -68,6 +73,11 @@ function drawInChild(
 export function createPictureMaker({
   maxRememberedBytes = MAX_REMEMBERED_BYTES,
   timeoutMs = PICTURE_TIMEOUT_MS,
+  shares = memoryShares,
+}: {
+  readonly maxRememberedBytes?: number;
+  readonly timeoutMs?: number;
+  readonly shares?: MemoryShares;
 } = {}): PictureMakerService {
   const pictures = new Map<string, Uint8Array>();
   let rememberedBytes = 0;
@@ -84,6 +94,24 @@ export function createPictureMaker({
   };
 
   return {
+    withMemory: (picture, work) =>
+      Effect.acquireUseRelease(
+        Effect.promise((signal) =>
+          shares.take(memoryOfPicture(picture), signal),
+        ).pipe(
+          Effect.flatMap((release) =>
+            release === null
+              ? Effect.fail(
+                  new StorageUnavailable({
+                    reason: "the API works on other files at this moment",
+                  }),
+                )
+              : Effect.succeed(release),
+          ),
+        ),
+        () => work,
+        (release) => Effect.sync(release),
+      ),
     find: (key) => {
       const picture = pictures.get(key);
       if (picture === undefined) return undefined;
