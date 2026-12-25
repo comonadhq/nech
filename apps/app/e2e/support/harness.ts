@@ -3,8 +3,9 @@ import {
   parseCreatedInvitation,
   parseRedemption,
 } from "../../src/lib/contacts-model";
+import { EXPECTED_PERSON_ID_HEADER } from "../../src/lib/tab-person";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Page } from "@playwright/test";
 const SUPABASE_URL =
   process.env.NECH_E2E_SUPABASE_URL ?? "http://127.0.0.1:55321";
 const SERVICE_ROLE_KEY = process.env.NECH_E2E_SUPABASE_SERVICE_ROLE_KEY ?? "";
@@ -85,7 +86,7 @@ export async function assertZeroAxeViolations(
 ): Promise<void> {
   await expect(page).toHaveTitle(/\S/);
   const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa"])
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
   expect(
     results.violations,
@@ -93,7 +94,7 @@ export async function assertZeroAxeViolations(
   ).toEqual([]);
 }
 
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { hashBearerToken } from "@nech/auth";
 import postgres from "postgres";
 import { test as base } from "@playwright/test";
@@ -108,6 +109,32 @@ export async function choose(page: Page, label: string, option: string) {
   await page.getByRole("combobox", { name: label, exact: true }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
 }
+export async function openWorkspacePage(
+  page: Page,
+  destination: string,
+  name: string,
+) {
+  await page.getByRole("link", { name: destination, exact: true }).click();
+  await page
+    .getByRole("navigation", { name: destination + " pages" })
+    .getByRole("link", { name, exact: true })
+    .click();
+  await expect(
+    page
+      .getByRole("navigation", { name: destination + " pages" })
+      .getByRole("link", { name, exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+}
+export async function openAccountMenu(page: Page) {
+  await page.getByRole("button", { name: "Account menu" }).click();
+}
+export async function signOut(page: Page) {
+  await openAccountMenu(page);
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+}
+export function randomClientAddress(): string {
+  return `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
+}
 export async function redeemInvitation(url: string, displayName: string) {
   const token = new URL(url).pathname.split("/")[2];
   if (token === undefined || CONNECT_TOKEN_PATTERN.test(token) === false)
@@ -115,7 +142,10 @@ export async function redeemInvitation(url: string, displayName: string) {
   expect(url === webOrigin + "/connect/" + token).toBe(true);
   const response = await fetch(apiOrigin + "/v1/connect/" + token + "/redeem", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      "x-forwarded-for": randomClientAddress(),
+    },
     body: JSON.stringify({
       displayName,
       externalIdentifier: randomUUID(),
@@ -181,7 +211,16 @@ async function createWorkspace(
       await page.waitForURL((url) => url.pathname === path.split("?")[0]);
       await expect(page.getByTestId("realtime-status")).toHaveText("Live");
     }
-    return { id: randomUUID(), email, user, api, write, message, login };
+    return {
+      id: randomUUID(),
+      email,
+      password,
+      user,
+      api,
+      write,
+      message,
+      login,
+    };
   }
   const alice = await person("alice"),
     bob = await person("bob");
@@ -195,10 +234,26 @@ async function createWorkspace(
   await sql`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values
  (${id},${general},${alice.id},'owner'), (${id},${general},${bob.id},'member'), (${id},${general},${bot},'member'), (${id},${vault},${alice.id},'owner')`;
   const base = "/api/workspaces/" + slug + "/";
-  async function invite(page: Page, requireApproval: boolean) {
+  async function invite(
+    page: Page,
+    requireApproval: boolean,
+    accessMode?: "web_view",
+  ) {
     const response = await page.request.post(webOrigin + base + "invitations", {
-      headers: { origin: webOrigin },
-      data: { conversationId: general, requireApproval, historyMode: "none" },
+      headers: { origin: webOrigin, [EXPECTED_PERSON_ID_HEADER]: alice.user },
+      data: {
+        conversationId: general,
+        requireApproval,
+        historyMode: "none",
+        ...(accessMode === undefined
+          ? {}
+          : {
+              accessMode,
+              scopes: ["messages:read", "messages:send"],
+              credentialTtlSeconds: 3600,
+              expiresInSeconds: 3600,
+            }),
+      },
     });
     expect(response.status()).toBe(201);
     const invitation = parseCreatedInvitation(await response.json());
@@ -223,9 +278,26 @@ async function createWorkspace(
     invite,
   };
 }
+async function endRoutes(context: BrowserContext): Promise<void> {
+  await Promise.all(
+    [context, ...context.pages()].map((owner) =>
+      owner.unrouteAll({ behavior: "ignoreErrors" }),
+    ),
+  );
+}
+
+export async function closeContext(context: BrowserContext): Promise<void> {
+  await endRoutes(context);
+  await context.close();
+}
+
 export const test = base.extend<{
   board: Awaited<ReturnType<typeof createWorkspace>>;
 }>({
+  page: async ({ page }, use) => {
+    await use(page);
+    await endRoutes(page.context());
+  },
   board: async ({ baseURL }, use) => {
     expect(baseURL).toBe(webOrigin);
     const sql = postgres(
@@ -245,7 +317,7 @@ export const test = base.extend<{
 
 export type Board = Awaited<ReturnType<typeof createWorkspace>>;
 export async function seedAgentToken(
-  { sql, id, bot }: Board,
+  { sql, id, bot }: Pick<Board, "sql" | "id"> & { readonly bot: string },
   scopes: string[],
 ) {
   const connection = randomUUID(),

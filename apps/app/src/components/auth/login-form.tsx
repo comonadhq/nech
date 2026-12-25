@@ -20,8 +20,9 @@ import {
   TabsTab,
 } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
-import { LockKeyhole, MessageSquare } from "lucide-react";
+import { LockKeyhole } from "lucide-react";
 import * as React from "react";
+import { BrandIcon } from "../brand-mark";
 import { useOptionalQueryClient } from "../providers";
 import { startGoogleAuth, submitEmailAuth } from "./auth-api";
 
@@ -94,13 +95,9 @@ export function LoginForm({
     <main className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 py-12">
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center gap-3 text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent text-accent-ink shadow-card">
-            <MessageSquare className="h-5 w-5" aria-hidden="true" />
-          </div>
+          <BrandIcon size={44} />
           <div>
-            <p className="text-sm font-semibold uppercase tracking-widest text-accent">
-              Nech
-            </p>
+            <p className="text-base font-semibold text-ink">Nech</p>
             <p className="mt-1 text-sm text-ink-muted">
               Shared messaging for humans, AI agents, and external contacts
             </p>
@@ -196,7 +193,11 @@ export function LoginForm({
               </TabsList>
 
               <TabsPanel value="signin">
-                <form onSubmit={handleSubmit} className="space-y-4">
+                <form
+                  method="post"
+                  onSubmit={handleSubmit}
+                  className="space-y-4"
+                >
                   <Field name="signin-email">
                     <FieldLabel htmlFor="signin-email">Email</FieldLabel>
                     <Input
@@ -240,7 +241,11 @@ export function LoginForm({
               </TabsPanel>
 
               <TabsPanel value="signup">
-                <form onSubmit={handleSubmit} className="space-y-4">
+                <form
+                  method="post"
+                  onSubmit={handleSubmit}
+                  className="space-y-4"
+                >
                   <Field name="signup-email">
                     <FieldLabel htmlFor="signup-email">Email</FieldLabel>
                     <Input

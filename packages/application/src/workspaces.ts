@@ -22,6 +22,8 @@ import type {
   RateLimited,
   RedeemWorkspaceInviteCommand,
   RemoveConversationMemberCommand,
+  RenamedWorkspaceSnapshot,
+  RenameWorkspaceCommand,
   RevokeWorkspaceInviteCommand,
   StorageUnavailable,
   Unauthenticated,
@@ -38,6 +40,7 @@ import {
   type ConversationScopeFailure,
   type InviteScopeFailure,
   type MessageTransactionScope,
+  type WorkspaceRenameScopeFailure,
 } from "./messaging";
 
 export type BootstrapWorkspaceCreateFailure =
@@ -109,6 +112,13 @@ export interface WorkspaceServiceShape {
   ) => Effect.Effect<
     WorkspaceInviteSnapshot,
     Unauthenticated | InviteScopeFailure,
+    ParticipantInvocation
+  >;
+  readonly rename: (
+    command: RenameWorkspaceCommand,
+  ) => Effect.Effect<
+    RenamedWorkspaceSnapshot,
+    Unauthenticated | WorkspaceRenameScopeFailure,
     ParticipantInvocation
   >;
   readonly createChannel: (
@@ -213,6 +223,7 @@ export const WorkspaceServiceLive: Layer.Layer<
       listInvites: () => withUow((tx) => tx.listWorkspaceInvites()),
       revokeInvite: (command) =>
         withUow((tx) => tx.revokeWorkspaceInvite(command)),
+      rename: (command) => withUow((tx) => tx.renameWorkspace(command)),
       createChannel: (command) => withUow((tx) => tx.createChannel(command)),
       updateChannel: (command) => withUow((tx) => tx.updateChannel(command)),
       archiveChannel: (command) => withUow((tx) => tx.archiveChannel(command)),

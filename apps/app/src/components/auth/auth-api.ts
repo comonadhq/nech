@@ -1,5 +1,11 @@
 import { sanitizeReturnUrl } from "../../lib/return-url";
-import { isRecord, readApiError, readJsonSafe } from "../../lib/shared";
+import {
+  isRecord,
+  readApiError,
+  readApiErrorDto,
+  readJsonSafe,
+} from "../../lib/shared";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 
 export type AuthRedirectOutcome =
   | { readonly kind: "redirect"; readonly url: string }
@@ -103,7 +109,7 @@ export async function createWorkspaceRequest(input: {
   readonly idempotencyKey: string;
 }): Promise<CreateWorkspaceOutcome> {
   try {
-    const response = await fetch("/api/workspaces", {
+    const response = await fetchWorkspaceApi("/api/workspaces", {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -183,16 +189,20 @@ export type RedeemInviteOutcome =
   | { readonly kind: "joined"; readonly slug: string }
   | { readonly kind: "unauthenticated" }
   | { readonly kind: "already-member"; readonly message: string }
+  | { readonly kind: "refused"; readonly message: string }
   | { readonly kind: "error"; readonly message: string };
+
+const FINAL_REFUSAL_STATUSES: readonly number[] = [403, 404, 409, 428];
 
 export async function redeemWorkspaceInvite(input: {
   readonly rawToken?: string;
+  readonly pendingFingerprint?: string;
   readonly displayName: string;
   readonly fallbackSlug: string;
 }): Promise<RedeemInviteOutcome> {
   try {
     const trimmedName = input.displayName.trim();
-    const response = await fetch("/api/invites/redeem", {
+    const response = await fetchWorkspaceApi("/api/invites/redeem", {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -200,6 +210,9 @@ export async function redeemWorkspaceInvite(input: {
       },
       body: JSON.stringify({
         ...(input.rawToken !== undefined ? { token: input.rawToken } : {}),
+        ...(input.pendingFingerprint !== undefined
+          ? { pendingFingerprint: input.pendingFingerprint }
+          : {}),
         ...(trimmedName !== "" ? { displayName: trimmedName } : {}),
       }),
     });
@@ -212,10 +225,13 @@ export async function redeemWorkspaceInvite(input: {
         payload,
         "Unable to redeem this workspace invite.",
       );
-      if (response.status === 409) {
+      const isApiConflict =
+        response.status === 409 && readApiErrorDto(payload) !== null;
+      if (isApiConflict) {
         return { kind: "already-member", message };
       }
-      return { kind: "error", message };
+      const isFinal = FINAL_REFUSAL_STATUSES.includes(response.status);
+      return { kind: isFinal ? "refused" : "error", message };
     }
     const slug =
       isRecord(payload) && typeof payload.workspaceSlug === "string"

@@ -19,7 +19,7 @@ export const buttonVariants = cva(
         sidebar:
           "w-full justify-start bg-transparent text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink data-[active=true]:bg-sidebar-surface data-[active=true]:text-sidebar-ink data-[active=true]:font-semibold",
         danger:
-          "bg-danger text-accent-ink hover:opacity-90 border border-transparent",
+          "bg-danger text-danger-ink hover:opacity-90 border border-transparent",
       },
       size: {
         sm: "h-8 px-3 text-xs",

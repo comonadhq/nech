@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { ChatMemoryProvider } from "../src/components/chat-memory-provider";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -197,7 +198,11 @@ function renderWithAppContext(
       React.createElement(
         PathnameContext.Provider,
         { value: pathname },
-        React.createElement(QueryClientProvider, { client }, node),
+        React.createElement(
+          QueryClientProvider,
+          { client },
+          React.createElement(ChatMemoryProvider, null, node),
+        ),
       ),
     ),
   );
@@ -438,13 +443,11 @@ describe("B01 mobile shell model and chrome", () => {
         SAMPLE_VIEW,
         [SAMPLE_AGENT_DM],
       ),
-    ).toBe("Claude Ops, Sam Taylor");
+    ).toBe("Claude Ops (your AI) and Sam Taylor");
     expect(
       resolveMobileHeaderTitle("/w/acme/connections", SAMPLE_VIEW, []),
     ).toBe("Connections");
-    expect(resolveMobileHeaderTitle("/w/acme", SAMPLE_VIEW, [])).toBe(
-      "Acme HQ",
-    );
+    expect(resolveMobileHeaderTitle("/w/acme", SAMPLE_VIEW, [])).toBe("Home");
   });
 
   test("[control:b01-mobile-shell-ssr] renders single sidebar nav landmark, mobile top bar, and side-left navigation drawer", () => {
@@ -524,11 +527,10 @@ describe("B01 mobile shell model and chrome", () => {
     );
     expect(chromeHtml).toContain('data-testid="mobile-nav-trigger"');
     expect(chromeHtml).toContain('data-testid="sidebar-minimize-button"');
-    expect(chromeHtml).toContain('data-testid="sidebar-collapse-button"');
     expect(chromeHtml).toContain('data-testid="sidebar-section-channels"');
     expect(chromeHtml).toContain('data-testid="sidebar-section-dms"');
     expect(chromeHtml).toContain('data-testid="sidebar-section-agent-dms"');
-    expect(chromeHtml).toContain('data-testid="sidebar-section-workspace"');
+    expect(chromeHtml).toContain('data-testid="sidebar-destinations"');
     expect(chromeHtml).toContain("hidden md:flex");
     expect(
       chromeHtml.match(/<nav[^>]*aria-label="Workspace navigation"/g),

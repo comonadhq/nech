@@ -1,4 +1,7 @@
-import { RESERVED_MENTION_HANDLES } from "@nech/contracts";
+import {
+  RESERVED_MENTION_HANDLES,
+  WORKFLOW_STATUS_TAGS,
+} from "@nech/contracts";
 import type * as Dto from "@nech/contracts";
 import { isParticipantScopeDto } from "./connections-model";
 import {
@@ -108,6 +111,7 @@ const paging = {
 
 type ListInput =
   | Dto.FindAgentsInputDto
+  | Dto.ListAgentReportsInputDto
   | Dto.FindKnowledgeSourcesInputDto
   | Dto.ListMessagesInputDto
   | Dto.ListKnowledgeRequestsInputDto
@@ -175,6 +179,7 @@ const profileFields = {
   description: nullable(string),
   capabilities: array(tag, 32),
   knowledgeDomains: array(tag, 32),
+  primaryProvider: optional(nullable(string)),
 };
 const participant = exact<Dto.ParticipantProfileDto>(profileFields);
 const discovery = {
@@ -182,6 +187,71 @@ const discovery = {
   kinds: optional(array(discoveryKind, 3, 1)),
   limit: optional(integer(1, 50)),
 };
+const reportAi = {
+  participantId: id,
+  displayName: string,
+  kind: oneOf("agent", "service", "external_contact"),
+  primaryProvider: nullable(string),
+  ownerParticipantId: nullable(id),
+  ownerDisplayName: nullable(string),
+};
+const reportConversation = {
+  conversationId: id,
+  kind: oneOf("public_channel", "private_channel", "dm", "group_dm"),
+  channelSlug: nullable(string),
+  channelName: nullable(string),
+  archived: bool,
+};
+export const parseListAgentReportsInput = queryParser(
+  exact<Dto.ListAgentReportsInputDto>({
+    audience: optional(oneOf("mine", "all")),
+    aiParticipantId: optional(id),
+    conversationId: optional(id),
+    stage: optional(oneOf(...WORKFLOW_STATUS_TAGS)),
+    ...paging,
+  }),
+);
+export const parseListAgentReportsResponse = parser(
+  exact<Dto.ListAgentReportsResponseDto>({
+    observedAt: timestamp,
+    reports: array(
+      exact<Dto.AgentReportDto>({
+        rootMessageId: id,
+        ai: exact<Dto.AgentReportDto["ai"]>(reportAi),
+        conversation:
+          exact<Dto.AgentReportDto["conversation"]>(reportConversation),
+        title: string,
+        pullRequest: nullable(
+          exact<NonNullable<Dto.AgentReportDto["pullRequest"]>>({
+            href: string,
+            label: string,
+          }),
+        ),
+        stage: oneOf(...WORKFLOW_STATUS_TAGS),
+        group: oneOf("needs_you", "in_progress", "quiet", "finished"),
+        need: nullable(oneOf("mention", "question", "blocked")),
+        nextAction: string,
+        nextActionIsLabelled: bool,
+        startedAt: timestamp,
+        newestAt: timestamp,
+      }),
+    ),
+    counts: exact<Dto.ListAgentReportsResponseDto["counts"]>({
+      needs_you: nonNegative,
+      in_progress: nonNegative,
+      quiet: nonNegative,
+      finished: nonNegative,
+    }),
+    ais: array(exact<Dto.ListAgentReportsResponseDto["ais"][number]>(reportAi)),
+    conversations: array(
+      exact<Dto.ListAgentReportsResponseDto["conversations"][number]>(
+        reportConversation,
+      ),
+    ),
+    hasOlderReports: bool,
+    nextCursor: nullable(nonBlank(512)),
+  }),
+);
 const domains: Guard<readonly [string, ...string[]]> = (
   value,
 ): value is readonly [string, ...string[]] => array(tag, 8, 1)(value);
@@ -335,9 +405,49 @@ export function parseAdminUpdateParticipantProfileInput(
 }
 export {
   parseProfilePatch as parseUpdateParticipantProfileInput,
-  parseGetParticipantResponse as parseAdminUpdateParticipantProfileResponse,
   parseGetParticipantResponse as parseUpdateParticipantProfileResponse,
 };
+
+export const parseAdminUpdateParticipantProfileResponse = parser(
+  exact<Dto.AdminUpdateParticipantProfileResponseDto>({
+    participant,
+    ownerChange: optional(
+      exact<
+        NonNullable<Dto.AdminUpdateParticipantProfileResponseDto["ownerChange"]>
+      >({
+        effect: string,
+        messages: array(
+          exact<
+            NonNullable<
+              Dto.AdminUpdateParticipantProfileResponseDto["ownerChange"]
+            >["messages"][number]
+          >({ recipientParticipantId: id, text: string, sent: bool }),
+        ),
+      }),
+    ),
+  }),
+);
+
+export interface SavedProfileResponse extends Dto.GetParticipantResponseDto {
+  readonly unsentOwnerMessages?: readonly string[];
+}
+export const parseSavedProfileResponse = parser(
+  exact<SavedProfileResponse>({
+    participant,
+    unsentOwnerMessages: optional(array(id)),
+  }),
+);
+export function toSavedProfileResponse({
+  participant,
+  ownerChange,
+}: Dto.AdminUpdateParticipantProfileResponseDto): SavedProfileResponse {
+  const unsentOwnerMessages = (ownerChange?.messages ?? [])
+    .filter(({ sent }) => !sent)
+    .map(({ recipientParticipantId }) => recipientParticipantId);
+  return unsentOwnerMessages.length === 0
+    ? { participant }
+    : { participant, unsentOwnerMessages };
+}
 
 export const parseListMessagesInput = queryParser(
   exact<Dto.ListMessagesInputDto>({

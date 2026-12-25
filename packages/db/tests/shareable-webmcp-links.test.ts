@@ -612,6 +612,7 @@ test("[control:sl-agent-mcp-db] agent share links isolate own web_view links, re
     const lockHeld = Promise.withResolvers<void>();
     let sawBlockedCreate = false;
     const transferTx = f.admin.begin(async (tx) => {
+      await tx`select private.lock_agent_access(${f.ws}, ${agentB.participantId})`;
       await tx`select id from public.participants where workspace_id = ${f.ws} and id = ${agentB.participantId} for update`;
       lockHeld.resolve();
       const deadline = performance.now() + 2000;

@@ -25,12 +25,12 @@ import { GET as guestThreadGet } from "../src/app/api/guest/thread/route";
 import { AgentSetupGuideCard } from "../src/components/connections/agent-setup-guide-card";
 import { ConnectionCredentialsCard } from "../src/components/connections/connection-credentials-card";
 import { redeemConnectInvitation } from "../src/components/connect/connect-api";
-import { ShareChannelDialog } from "../src/components/contacts/share-channel-dialog";
+import { countActiveExternalAccess } from "../src/components/contacts/external-access";
+import { ShareDialog } from "../src/components/contacts/share-dialog";
 import {
-  buildShareChannelInput,
-  countActiveExternalAccess,
-  createDefaultShareChannelForm,
-} from "../src/components/contacts/share-channel-model";
+  buildShareInput,
+  createShareForm,
+} from "../src/components/contacts/share-model";
 import {
   fetchGuestThreadPages,
   logoutGuestSession,
@@ -611,16 +611,16 @@ describe("shareable-webmcp-links S2", () => {
             { status: 201 },
           ),
       ];
-      const redeemWithOptInRes = await redeemPost(
+      const redeemForTokenRes = await redeemPost(
         new NextRequest(`${ORIGIN}/api/connect/${INVITE_TOKEN}/redeem`, {
           method: "POST",
           headers: {
             origin: ORIGIN,
-            "x-real-ip": "guest-redeem-opt-in",
+            "x-real-ip": "guest-redeem-for-token",
             "content-type": "application/json",
           },
           body: JSON.stringify({
-            includeApiToken: true,
+            guestSession: false,
             idempotencyKey: "11111111-1111-4111-8111-111111111112",
             displayName: "Partner Agent",
             externalIdentifier: "partner@example.test",
@@ -628,14 +628,12 @@ describe("shareable-webmcp-links S2", () => {
         }),
         { params: Promise.resolve({ token: INVITE_TOKEN }) },
       );
-      expect(redeemWithOptInRes.status).toBe(201);
-      expect(redeemWithOptInRes.headers.get("set-cookie")).toContain(
-        "HttpOnly",
-      );
-      expect(await redeemWithOptInRes.json()).toMatchObject({
-        guestSessionEstablished: true,
-        credential: { token: TOKEN },
-      });
+      expect(redeemForTokenRes.status).toBe(201);
+      assertSixPrivacyHeaders(redeemForTokenRes);
+      expect(redeemForTokenRes.headers.get("set-cookie")).toBeNull();
+      const forTokenBody: unknown = await redeemForTokenRes.json();
+      expect(forTokenBody).toMatchObject({ credential: { token: TOKEN } });
+      expect(forTokenBody).not.toHaveProperty("guestSessionEstablished");
 
       calls.length = 0;
       nextHandlers = [
@@ -1976,8 +1974,10 @@ describe("shareable-webmcp-links S2", () => {
       targetDocument: { modelContext: docContext },
       tools,
     });
-    expect(docReg.surface).toBe("document");
-    expect(docReg.toolNames).toHaveLength(8);
+    expect(await docReg.ready).toEqual({
+      surface: "document",
+      toolNames: tools.map((tool) => tool.name),
+    });
     expect(signals.every((s) => !s.aborted)).toBe(true);
     docReg.cleanup();
     expect(signals.every((s) => s.aborted)).toBe(true);
@@ -1994,7 +1994,7 @@ describe("shareable-webmcp-links S2", () => {
       targetNavigator: { modelContext: navContext },
       tools,
     });
-    expect(navReg.surface).toBe("navigator");
+    expect((await navReg.ready).surface).toBe("navigator");
     navReg.cleanup();
     expect(unregisteredNav).toEqual(tools.map((t) => t.name));
   });
@@ -2012,7 +2012,9 @@ describe("shareable-webmcp-links S2", () => {
     expect(bannerHtml).toContain(
       "Safety and guardrails for external collaboration",
     );
-    expect(bannerHtml).toContain("External guest");
+    expect(bannerHtml).toMatch(
+      /data-testid="guest-external-badge"[^>]*>Guest</,
+    );
     expect(bannerHtml).toContain("Pinned thread only");
     expect(bannerHtml).toContain("4h 0m remaining");
     expect(bannerHtml).toContain("nech_post_message");
@@ -2063,7 +2065,7 @@ describe("shareable-webmcp-links S2", () => {
     expect(messagesHtml).toContain('toolname="nech_post_message_form"');
     expect(messagesHtml).not.toContain("toolautosubmit");
     expect(messagesHtml).toContain("Composer locked to pinned thread");
-    expect(messagesHtml).toContain("External");
+    expect(messagesHtml).toContain("Guest");
     expect(messagesHtml).not.toContain("/w/");
 
     const artefactsHtml = renderToStaticMarkup(
@@ -2165,22 +2167,14 @@ describe("shareable-webmcp-links S2", () => {
     expect(confirmHtml).toBe("");
   });
 
-  test("[control:sl-share-ui] enforces risky confirmation, 1h to 7d expiry, thread_only topic validation, active counts, and invitations:write opt-in badges", () => {
-    const base = createDefaultShareChannelForm(CONVERSATION_ID);
-    expect(buildShareChannelInput(base)).toBeUndefined();
-    expect(
-      buildShareChannelInput({
-        ...base,
-        topic: "Partner sync",
-        riskConfirmed: false,
-      }),
-    ).toBeUndefined();
+  test("[control:sl-share-ui] gives one end time from 1 hour to 7 days, thread_only topic validation, active counts, and invitations:write opt-in badges", () => {
+    const base = createShareForm({ conversationId: CONVERSATION_ID });
+    expect(buildShareInput(base)).toBeUndefined();
 
-    const built = buildShareChannelInput({
+    const built = buildShareInput({
       ...base,
       topic: "Partner sync",
       expiresInSeconds: "3600",
-      riskConfirmed: true,
     });
     expect(built).toEqual({
       conversationId: CONVERSATION_ID,
@@ -2274,7 +2268,7 @@ describe("shareable-webmcp-links S2", () => {
         ],
         nowMs: NOW_MS,
       }),
-    ).toEqual({ activeContacts: 1, liveShareLinks: 1 });
+    ).toEqual({ activeContacts: 1, liveLinks: 1 });
     expect(
       countActiveExternalAccess({
         contacts: [
@@ -2312,17 +2306,18 @@ describe("shareable-webmcp-links S2", () => {
         invitations: [],
         nowMs: Date.parse(FUTURE_ISO),
       }),
-    ).toEqual({ activeContacts: 1, liveShareLinks: 0 });
+    ).toEqual({ activeContacts: 1, liveLinks: 0 });
 
     const shareTriggerHtml = renderToStaticMarkup(
-      React.createElement(ShareChannelDialog, {
+      React.createElement(ShareDialog, {
         workspaceSlug: "acme",
         channels: [{ conversationId: CONVERSATION_ID, name: "general" }],
+        triggerLabel: "Share",
         activeExternalCount: 2,
       }),
     );
-    expect(shareTriggerHtml).toContain("Share link");
-    expect(shareTriggerHtml).toContain("2 external");
+    expect(shareTriggerHtml).toContain("<span>Share</span>");
+    expect(shareTriggerHtml).toContain("2 guests");
 
     const oauthHtml = renderToStaticMarkup(
       React.createElement(OAuthScopesFieldset, {
@@ -2337,6 +2332,7 @@ describe("shareable-webmcp-links S2", () => {
 
     const patHtml = renderToStaticMarkup(
       React.createElement(ConnectionCredentialsCard, {
+        canGiveAccess: true,
         connection: {
           connectionId: CONTACT_ID,
           workspaceId: WORKSPACE_ID,
@@ -2632,7 +2628,7 @@ describe("shareable-webmcp-links S2", () => {
           displayName: "Guest B",
           externalIdentifier: "guest-b@example.test",
         },
-        { guestSession: true },
+        true,
       );
       await Promise.resolve();
       await Promise.resolve();
@@ -2723,7 +2719,7 @@ describe("shareable-webmcp-links S2", () => {
           displayName: "Guest B",
           externalIdentifier: "guest-b@example.test",
         },
-        { guestSession: true },
+        true,
       );
       await Promise.resolve();
       await Promise.resolve();
@@ -2758,5 +2754,155 @@ describe("shareable-webmcp-links S2", () => {
         );
       }
     }
+  });
+
+  test("[control:rich-message-guest-ssr] GuestMessagesPanel SSR renders Markdown and external links with zero workspace href targets and zero raw mention UUIDs", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(GuestMessagesPanel, {
+        session: SAMPLE_PUBLIC_VIEW,
+        messages: [
+          {
+            id: PINNED_ROOT_ID,
+            conversationId: CONVERSATION_ID,
+            senderParticipantId: PARTICIPANT_ID,
+            senderDisplayName: "External Partner",
+            senderHandle: "partner",
+            senderKind: "external_contact",
+            senderPrimaryProvider: null,
+            sequence: "1",
+            postedAt: "2030-01-01T20:05:00.000Z",
+            threadRootMessageId: null,
+            broadcastToChannel: false,
+            replyCount: 0,
+            latestReplyAt: null,
+            status: "live",
+            revisionCount: 0,
+            editedAt: null,
+            deletedAt: null,
+            kind: "message",
+            requestId: null,
+            handoffId: null,
+            knowledgeRequestId: null,
+            correlationId: null,
+            causationId: null,
+            blocks: [
+              {
+                type: "text",
+                text: [
+                  "[START] **Partner update** for #general",
+                  `Ping @[nech:p:${PARTICIPANT_ID}]`,
+                  "[Secret](https://app.nech.ai/w/alex/channels/general)",
+                  "[Slashes](https://app.nech.ai//w/alex/channels/general)",
+                  "[Custom](https://custom-deploy.example/w/alex/channels/general)",
+                  "[Encoded](/%77/alex/channels/general)",
+                  "[Wiki](https://en.wikipedia.org/w/index.php?title=Nech)",
+                ].join("\n"),
+              },
+            ],
+            mentions: [
+              {
+                participantId: PARTICIPANT_ID,
+                displayName: "External Partner",
+                handle: "partner",
+                source: "inline",
+              },
+            ],
+            latestReply: null,
+          },
+        ],
+        pinnedRoot: null,
+        activeThreadRootId: PINNED_ROOT_ID,
+        loading: false,
+        sending: false,
+        error: null,
+        attachableArtefacts: [],
+        onSelectThread: () => undefined,
+        onSendMessage: async () => true,
+      }),
+    );
+
+    expect(html).toContain('data-testid="status-tag"');
+    expect(html).toContain(">Partner update</strong>");
+    expect(html).toContain("@partner");
+    expect(html).not.toContain(PARTICIPANT_ID);
+    expect(html).not.toContain('data-testid="channel-link"');
+    expect(html).not.toContain('data-testid="mention-link"');
+    expect(html).not.toContain('data-testid="workspace-link"');
+    expect(html).not.toMatch(/href="[^"]*\/w\/alex/);
+    expect(html).not.toContain('href="/w/');
+    expect(html).toContain(
+      'href="https://en.wikipedia.org/w/index.php?title=Nech"',
+    );
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
+  });
+
+  test("[control:sh-guest-ui-mask] [control:sender-harness-guest-mask] masks Sender Harness, provider badges, and link brand icons to generic icons in GuestMessagesPanel", () => {
+    const guestHtml = renderToStaticMarkup(
+      React.createElement(GuestMessagesPanel, {
+        session: SAMPLE_PUBLIC_VIEW,
+        messages: [
+          {
+            id: PINNED_ROOT_ID,
+            conversationId: CONVERSATION_ID,
+            senderParticipantId: PARTICIPANT_ID,
+            senderDisplayName: "Internal Agent",
+            senderHandle: "internal-agent",
+            senderKind: "agent",
+            senderPrimaryProvider: "claude-code",
+            senderHarness: "Google Antigravity",
+            sequence: "2",
+            postedAt: "2026-12-23T09:00:00.000Z",
+            threadRootMessageId: null,
+            broadcastToChannel: false,
+            replyCount: 0,
+            latestReplyAt: null,
+            status: "live",
+            revisionCount: 0,
+            editedAt: null,
+            deletedAt: null,
+            kind: "message",
+            requestId: null,
+            handoffId: null,
+            knowledgeRequestId: null,
+            correlationId: null,
+            causationId: null,
+            blocks: [
+              {
+                type: "text",
+                text: "See https://t3.codes/ and https://cohere.com/ or mailto:ops@example.org",
+              },
+            ],
+            mentions: [],
+            latestReply: null,
+          },
+        ],
+        pinnedRoot: null,
+        activeThreadRootId: PINNED_ROOT_ID,
+        loading: false,
+        sending: false,
+        error: null,
+        attachableArtefacts: [],
+        onSelectThread: () => undefined,
+        onSendMessage: async () => true,
+      }),
+    );
+
+    expect(guestHtml).toContain('data-testid="sender-badge"');
+    expect(guestHtml).toContain(">Agent<");
+    expect(guestHtml).not.toContain("Google Antigravity");
+    expect(guestHtml).not.toContain("Claude Code");
+    expect(guestHtml).not.toContain("data-harness-icon=");
+    expect(guestHtml).not.toContain("data-sender-harness=");
+    expect(guestHtml).toContain('data-link-icon="globe"');
+    expect(guestHtml).toContain('data-link-icon="mail"');
+    expect(guestHtml).not.toContain('data-link-icon="t3-code"');
+    expect(guestHtml).not.toContain('data-link-icon="cohere"');
+    expect(guestHtml).toContain('data-avatar-surface="guest"');
+    expect(guestHtml).toContain('data-avatar-variant="agent"');
+    expect(guestHtml).toContain('data-avatar-base-icon="bot"');
+    expect(guestHtml).not.toContain("data-avatar-corner-badge=");
+    expect(guestHtml).not.toContain('data-color-mode="brand"');
+    expect(guestHtml).not.toContain("style=");
   });
 });

@@ -11,6 +11,19 @@ import {
   type WorkspaceId,
   type WorkspaceInviteId,
 } from "@nech/auth";
+import {
+  countCodePoints,
+  describeWorkspaceNamingRejection,
+  MAX_WORKSPACE_NAME_CODE_POINTS,
+  MAX_WORKSPACE_SLUG_LENGTH,
+  MIN_WORKSPACE_SLUG_LENGTH,
+  normalizeLegacyWorkspaceSlugStructurally,
+  normalizeWorkspaceNameStructurally,
+  parseWorkspaceNaming,
+  WORKSPACE_SLUG_INPUT_CANONICAL_PATTERN,
+  WORKSPACE_SLUG_LEGACY_INPUT_PATTERN,
+  WORKSPACE_SLUG_LEGACY_PATTERN,
+} from "@nech/contracts";
 import { Effect, Schema } from "effect";
 import {
   Conflict,
@@ -32,80 +45,71 @@ export const MAX_INVITE_EXPIRY_HOURS = 168;
 export const DEFAULT_OWNER_DISPLAY_NAME = "Workspace Owner";
 export const DEFAULT_MEMBER_DISPLAY_NAME = "Workspace Member";
 
-export const RESERVED_WORKSPACE_SLUGS: ReadonlySet<string> = new Set([
-  "admin",
-  "api",
-  "auth",
-  "health",
-  "invite",
-  "invites",
-  "login",
-  "logout",
-  "mcp",
-  "new",
-  "onboarding",
-  "openapi",
-  "settings",
-  "signup",
-  "trpc",
-  "v1",
-  "webhooks",
-]);
-
-const RESERVED_WORKSPACE_SLUG_LIST: readonly string[] = [
-  ...RESERVED_WORKSPACE_SLUGS,
-].sort();
-
-function buildCaseInsensitiveReservedSlugPattern(
-  slugs: readonly string[],
-): string {
-  const branches = slugs.map((slug) =>
-    Array.from(slug)
-      .map((char) =>
-        /[a-z]/i.test(char)
-          ? `[${char.toLowerCase()}${char.toUpperCase()}]`
-          : char,
-      )
-      .join(""),
-  );
-  return `^\\s*(?:${branches.join("|")})\\s*$`;
-}
-
-const RESERVED_WORKSPACE_SLUG_PATTERN = buildCaseInsensitiveReservedSlugPattern(
-  RESERVED_WORKSPACE_SLUG_LIST,
-);
-
-const WORKSPACE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,62}$/;
-const WORKSPACE_SLUG_INPUT_PATTERN = /^\s*[a-zA-Z0-9][a-zA-Z0-9-]{1,62}\s*$/;
 const CHANNEL_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const CHANNEL_SLUG_INPUT_PATTERN = /^\s*[a-zA-Z0-9][a-zA-Z0-9-]{0,62}\s*$/;
 
-function codePointLength(value: string): number {
-  return Array.from(value).length;
-}
-
 export const WorkspaceSlugSchema = Schema.String.check(
-  Schema.isMinCodePoints(2),
-  Schema.isMaxCodePoints(63),
-  Schema.isPattern(WORKSPACE_SLUG_PATTERN, {
+  Schema.isMinCodePoints(MIN_WORKSPACE_SLUG_LENGTH),
+  Schema.isMaxCodePoints(MAX_WORKSPACE_SLUG_LENGTH),
+  Schema.isPattern(WORKSPACE_SLUG_LEGACY_PATTERN, {
     toJsonSchema: () => ({ pattern: "^[a-z0-9][a-z0-9-]{1,62}$" }),
   }),
 );
 
 export const WorkspaceSlugInputSchema = Schema.String.check(
-  Schema.isMinCodePoints(2),
-  Schema.isMaxCodePoints(63),
-  Schema.isPattern(WORKSPACE_SLUG_INPUT_PATTERN, {
+  Schema.isMinCodePoints(MIN_WORKSPACE_SLUG_LENGTH),
+  Schema.isMaxCodePoints(MAX_WORKSPACE_SLUG_LENGTH),
+  Schema.isPattern(WORKSPACE_SLUG_INPUT_CANONICAL_PATTERN, {
+    toJsonSchema: () => ({
+      pattern: "^\\s*[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*\\s*$",
+    }),
+  }),
+  Schema.makeFilter((value) => parseWorkspaceNaming({ slug: value }).ok, {
+    description: "workspace slug must satisfy canonical naming policy",
+    toJsonSchema: () => ({}),
+  }),
+);
+
+export const WorkspaceNameInputSchema = Schema.String.check(
+  Schema.isMinCodePoints(1),
+  Schema.isMaxCodePoints(MAX_WORKSPACE_NAME_CODE_POINTS),
+  Schema.isPattern(/^\s*\S[\s\S]*$/, {
+    toJsonSchema: () => ({ pattern: "^\\s*\\S[\\s\\S]*$" }),
+  }),
+  Schema.makeFilter((value) => parseWorkspaceNaming({ name: value }).ok, {
+    description: "workspace name must satisfy canonical naming policy",
+    toJsonSchema: () => ({}),
+  }),
+);
+
+const WorkspaceSlugRenameInputSchema = Schema.String.check(
+  Schema.isMinCodePoints(MIN_WORKSPACE_SLUG_LENGTH),
+  Schema.isMaxCodePoints(MAX_WORKSPACE_SLUG_LENGTH),
+  Schema.isPattern(WORKSPACE_SLUG_LEGACY_INPUT_PATTERN, {
     toJsonSchema: () => ({
       pattern: "^\\s*[a-zA-Z0-9][a-zA-Z0-9-]{1,62}\\s*$",
     }),
   }),
   Schema.makeFilter(
-    (value) => !RESERVED_WORKSPACE_SLUGS.has(value.trim().toLowerCase()),
+    (value) => normalizeLegacyWorkspaceSlugStructurally(value) !== undefined,
     {
-      toJsonSchema: () => ({
-        not: { pattern: RESERVED_WORKSPACE_SLUG_PATTERN },
-      }),
+      description: "workspace slug must be 2 to 63 ASCII slug characters",
+      toJsonSchema: () => ({}),
+    },
+  ),
+);
+
+const WorkspaceNameRenameInputSchema = Schema.String.check(
+  Schema.isMinCodePoints(1),
+  Schema.isMaxCodePoints(MAX_WORKSPACE_NAME_CODE_POINTS),
+  Schema.isPattern(/^\s*\S[\s\S]*$/, {
+    toJsonSchema: () => ({ pattern: "^\\s*\\S[\\s\\S]*$" }),
+  }),
+  Schema.makeFilter(
+    (value) => normalizeWorkspaceNameStructurally(value) !== undefined,
+    {
+      description: "workspace name must be 1 to 120 visible characters",
+      toJsonSchema: () => ({}),
     },
   ),
 );
@@ -186,7 +190,7 @@ export const ConversationMemberRoleSchema = Schema.Literals([
 
 export const CreateWorkspaceInputSchema = Schema.Struct({
   slug: WorkspaceSlugInputSchema,
-  name: NonBlankNameSchema,
+  name: WorkspaceNameInputSchema,
   displayName: Schema.optionalKey(NonBlankNameSchema),
   idempotencyKey: Schema.optionalKey(NonBlankTokenSchema),
 });
@@ -198,6 +202,26 @@ export const CreateWorkspaceResponseSchema = Schema.Struct({
   participantId: UuidStringSchema,
   defaultConversationId: UuidStringSchema,
   replayed: Schema.Boolean,
+});
+
+export const RenameWorkspaceInputSchema = Schema.Struct({
+  slug: Schema.optionalKey(WorkspaceSlugRenameInputSchema),
+  name: Schema.optionalKey(WorkspaceNameRenameInputSchema),
+}).check(
+  Schema.makeFilter(
+    (value) => value.slug !== undefined || value.name !== undefined,
+    {
+      description: "at least one of slug or name is required",
+      toJsonSchema: () => ({}),
+    },
+  ),
+);
+
+export const RenameWorkspaceResponseSchema = Schema.Struct({
+  workspaceId: UuidStringSchema,
+  workspaceSlug: WorkspaceSlugSchema,
+  workspaceName: NonBlankNameSchema,
+  unchanged: Schema.Boolean,
 });
 
 export const PreviewWorkspaceInviteInputSchema = Schema.Struct({
@@ -391,6 +415,12 @@ export type CreateWorkspaceInput = Schema.Schema.Type<
 export type CreateWorkspaceResponse = Schema.Schema.Type<
   typeof CreateWorkspaceResponseSchema
 >;
+export type RenameWorkspaceInput = Schema.Schema.Type<
+  typeof RenameWorkspaceInputSchema
+>;
+export type RenameWorkspaceResponse = Schema.Schema.Type<
+  typeof RenameWorkspaceResponseSchema
+>;
 export type PreviewWorkspaceInviteInput = Schema.Schema.Type<
   typeof PreviewWorkspaceInviteInputSchema
 >;
@@ -482,6 +512,15 @@ export type WorkspaceCreateDomainFailure =
   | StorageUnavailable
   | OutputEncodingFailure;
 
+export type WorkspaceRenameDomainFailure =
+  | QuotaExceeded
+  | InvalidInput
+  | Unauthenticated
+  | Forbidden
+  | Conflict
+  | StorageUnavailable
+  | OutputEncodingFailure;
+
 export type InvitePreviewDomainFailure =
   | InvalidInput
   | Unauthenticated
@@ -520,6 +559,7 @@ export type ConversationLifecycleDomainFailure =
 export type WorkspaceOperationFailure =
   | QuotaExceeded
   | WorkspaceCreateDomainFailure
+  | WorkspaceRenameDomainFailure
   | InvitePreviewDomainFailure
   | InviteRedeemDomainFailure
   | InviteManageDomainFailure
@@ -540,6 +580,19 @@ export interface CreatedWorkspaceSnapshot {
   readonly participantId: ParticipantId;
   readonly defaultConversationId: ConversationId;
   readonly replayed: boolean;
+}
+
+export interface RenameWorkspaceCommand {
+  readonly _tag: "RenameWorkspaceCommand";
+  readonly slug?: string | undefined;
+  readonly name?: string | undefined;
+}
+
+export interface RenamedWorkspaceSnapshot {
+  readonly workspaceId: WorkspaceId;
+  readonly workspaceSlug: string;
+  readonly workspaceName: string;
+  readonly unchanged: boolean;
 }
 
 export interface PreviewWorkspaceInviteCommand {
@@ -690,25 +743,17 @@ function failInvalid(reason: string): Effect.Effect<never, InvalidInput> {
 export function parseCreateWorkspaceCommand(
   input: CreateWorkspaceInput,
 ): Effect.Effect<CreateWorkspaceCommand, InvalidInput> {
-  const normalizedSlug = input.slug.trim().toLowerCase();
-  if (
-    codePointLength(input.slug) > 63 ||
-    !WORKSPACE_SLUG_PATTERN.test(normalizedSlug)
-  ) {
-    return failInvalid(
-      "workspace slug must use lowercase letters, digits, or hyphens (2-63 chars)",
-    );
+  const checked = parseWorkspaceNaming({
+    slug: input.slug,
+    name: input.name,
+  });
+  if (!checked.ok) {
+    return failInvalid(describeWorkspaceNamingRejection(checked.rejection));
   }
-  if (RESERVED_WORKSPACE_SLUGS.has(normalizedSlug)) {
-    return failInvalid("workspace slug is reserved");
-  }
-  const trimmedName = input.name.trim();
-  if (
-    trimmedName.length === 0 ||
-    codePointLength(input.name) > 120 ||
-    codePointLength(trimmedName) > 120
-  ) {
-    return failInvalid("workspace name must be 1 to 120 characters");
+  const normalizedSlug = checked.value.slug;
+  const trimmedName = checked.value.name;
+  if (normalizedSlug === undefined || trimmedName === undefined) {
+    return failInvalid("workspace slug and name are required");
   }
   const resolvedDisplayName =
     input.displayName === undefined
@@ -717,8 +762,8 @@ export function parseCreateWorkspaceCommand(
   if (
     resolvedDisplayName.length === 0 ||
     (input.displayName !== undefined &&
-      codePointLength(input.displayName) > 120) ||
-    codePointLength(resolvedDisplayName) > 120
+      countCodePoints(input.displayName) > 120) ||
+    countCodePoints(resolvedDisplayName) > 120
   ) {
     return failInvalid("display name must be 1 to 120 characters");
   }
@@ -736,6 +781,37 @@ export function parseCreateWorkspaceCommand(
     name: trimmedName,
     displayName: resolvedDisplayName,
     ...(parsedKey !== undefined ? { idempotencyKey: parsedKey } : {}),
+  });
+}
+
+export function parseRenameWorkspaceCommand(
+  input: RenameWorkspaceInput,
+): Effect.Effect<RenameWorkspaceCommand, InvalidInput> {
+  if (input.slug === undefined && input.name === undefined) {
+    return failInvalid("at least one of slug or name is required");
+  }
+  let normalizedSlug: string | undefined;
+  if (input.slug !== undefined) {
+    normalizedSlug = normalizeLegacyWorkspaceSlugStructurally(input.slug);
+    if (normalizedSlug === undefined) {
+      return failInvalid(
+        "workspace slug must be 2 to 63 lowercase letters, digits, or single interior hyphens",
+      );
+    }
+  }
+  let normalizedName: string | undefined;
+  if (input.name !== undefined) {
+    normalizedName = normalizeWorkspaceNameStructurally(input.name);
+    if (normalizedName === undefined) {
+      return failInvalid(
+        "workspace name must be 1 to 120 visible characters without control characters",
+      );
+    }
+  }
+  return Effect.succeed({
+    _tag: "RenameWorkspaceCommand",
+    ...(normalizedSlug !== undefined ? { slug: normalizedSlug } : {}),
+    ...(normalizedName !== undefined ? { name: normalizedName } : {}),
   });
 }
 
@@ -766,8 +842,8 @@ export function parseRedeemWorkspaceInviteCommand(
   if (
     resolvedDisplayName.length === 0 ||
     (input.displayName !== undefined &&
-      codePointLength(input.displayName) > 120) ||
-    codePointLength(resolvedDisplayName) > 120
+      countCodePoints(input.displayName) > 120) ||
+    countCodePoints(resolvedDisplayName) > 120
   ) {
     return failInvalid("display name must be 1 to 120 characters");
   }
@@ -816,7 +892,7 @@ export function parseCreateChannelCommand(
 ): Effect.Effect<CreateChannelCommand, InvalidInput> {
   const normalizedSlug = input.slug.trim().toLowerCase();
   if (
-    codePointLength(input.slug) > 63 ||
+    countCodePoints(input.slug) > 63 ||
     !CHANNEL_SLUG_PATTERN.test(normalizedSlug)
   ) {
     return failInvalid(
@@ -826,22 +902,22 @@ export function parseCreateChannelCommand(
   const trimmedName = input.name.trim();
   if (
     trimmedName.length === 0 ||
-    codePointLength(input.name) > 120 ||
-    codePointLength(trimmedName) > 120
+    countCodePoints(input.name) > 120 ||
+    countCodePoints(trimmedName) > 120
   ) {
     return failInvalid("channel name must be 1 to 120 characters");
   }
   const purpose = (input.purpose ?? "").trim();
   if (
-    (input.purpose !== undefined && codePointLength(input.purpose) > 1000) ||
-    codePointLength(purpose) > 1000
+    (input.purpose !== undefined && countCodePoints(input.purpose) > 1000) ||
+    countCodePoints(purpose) > 1000
   ) {
     return failInvalid("channel purpose must be 1000 characters or fewer");
   }
   if (
     input.initialInstructions !== undefined &&
     (input.initialInstructions.trim().length === 0 ||
-      codePointLength(input.initialInstructions) > 16000)
+      countCodePoints(input.initialInstructions) > 16000)
   ) {
     return failInvalid("channel instructions must be 1 to 16000 characters");
   }
@@ -887,7 +963,7 @@ export function parseUpdateChannelCommand(
   if (input.slug !== undefined) {
     normalizedSlug = input.slug.trim().toLowerCase();
     if (
-      codePointLength(input.slug) > 63 ||
+      countCodePoints(input.slug) > 63 ||
       !CHANNEL_SLUG_PATTERN.test(normalizedSlug)
     ) {
       return failInvalid(
@@ -900,8 +976,8 @@ export function parseUpdateChannelCommand(
     trimmedName = input.name.trim();
     if (
       trimmedName.length === 0 ||
-      codePointLength(input.name) > 120 ||
-      codePointLength(trimmedName) > 120
+      countCodePoints(input.name) > 120 ||
+      countCodePoints(trimmedName) > 120
     ) {
       return failInvalid("channel name must be 1 to 120 characters");
     }
@@ -910,8 +986,8 @@ export function parseUpdateChannelCommand(
   if (input.purpose !== undefined) {
     trimmedPurpose = input.purpose.trim();
     if (
-      codePointLength(input.purpose) > 1000 ||
-      codePointLength(trimmedPurpose) > 1000
+      countCodePoints(input.purpose) > 1000 ||
+      countCodePoints(trimmedPurpose) > 1000
     ) {
       return failInvalid("channel purpose must be 1000 characters or fewer");
     }
@@ -1001,7 +1077,7 @@ export function parsePublishChannelInstructionsCommand(
   if (!parsedConv.ok) {
     return failInvalid("invalid conversation identifier");
   }
-  if (input.body.trim().length === 0 || codePointLength(input.body) > 16000) {
+  if (input.body.trim().length === 0 || countCodePoints(input.body) > 16000) {
     return failInvalid("channel instructions must be 1 to 16000 characters");
   }
   return Effect.succeed({
@@ -1041,6 +1117,17 @@ export function toCreateWorkspaceWireRecord(
     participantId: record.participantId,
     defaultConversationId: record.defaultConversationId,
     replayed: record.replayed,
+  };
+}
+
+export function toRenameWorkspaceWireRecord(
+  record: RenamedWorkspaceSnapshot,
+): RenameWorkspaceResponse {
+  return {
+    workspaceId: record.workspaceId,
+    workspaceSlug: record.workspaceSlug,
+    workspaceName: record.workspaceName,
+    unchanged: record.unchanged,
   };
 }
 

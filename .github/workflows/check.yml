@@ -60,6 +60,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - name: Reserve the ports of local Supabase
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55329
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
         timeout-minutes: 3
@@ -81,7 +83,13 @@ jobs:
   web-e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [app-1, app-2, website-1, website-2]
     steps:
+      - name: Reserve the ports of local Supabase
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55329
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
         timeout-minutes: 3
@@ -94,10 +102,13 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Install Playwright Chromium
         run: bunx --no-install playwright install --with-deps chromium
+      - name: Install Playwright WebKit
+        if: matrix.part == 'website-2'
+        run: bunx --no-install playwright install --with-deps webkit
       - name: Start local Supabase
         run: bun run supabase:start
       - name: Run web E2E and axe-core baseline
-        run: bun run test:e2e:ui
+        run: bun run test:e2e:ui --part=${{ matrix.part }}
       - name: Stop local Supabase
         if: always()
         run: bun run supabase:stop

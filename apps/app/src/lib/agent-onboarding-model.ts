@@ -1,12 +1,19 @@
 import {
   AGENT_PRESETS_BY_SLUG,
+  canActAsParticipant,
+  getAgentHarness,
   getAgentPreset,
   isAgentPresetSlug,
+  resolveAgentHarness,
+  type AccessCaller,
+  type AccessTarget,
+  type AgentHarnessSlug,
   type AgentPreset,
   type AgentPresetSlug,
   type AgentPresetSnippet,
   type AgentPresetSnippetInput,
   type AgentPresetTransport,
+  type HarnessIconId,
   type ParticipantScopeDto,
   type WorkspaceShellChannelDto,
 } from "@nech/contracts";
@@ -157,12 +164,18 @@ export function shouldDismissCreatedGuide(
   connections: readonly {
     readonly connectionId: string;
     readonly status: "active" | "revoked";
+    readonly participantKind: AccessTarget["participantKind"];
+    readonly ownerParticipantId: string | null;
   }[],
+  viewer: AccessCaller,
 ): boolean {
   const match = connections.find(
     (item) => item.connectionId === createdConnectionId,
   );
-  return match !== undefined && match.status !== "active";
+  return (
+    match !== undefined &&
+    (match.status !== "active" || !canActAsParticipant(viewer, match))
+  );
 }
 
 export function buildAgentDocsUrl(
@@ -292,79 +305,231 @@ export function resolveAgentSetupSnippet(
   }
 }
 
-export function inferOAuthPresetSlug(
+const OAUTH_PROVIDER_TOKEN_PATTERNS: ReadonlyArray<
+  readonly [readonly string[], AgentHarnessSlug]
+> = [
+  [["claude", "code"], "claude-code"],
+  [["claude"], "claude"],
+  [["codex"], "codex"],
+  [["muse", "code"], "muse-code"],
+  [["muse"], "muse"],
+  [["cursor"], "cursor"],
+  [["gemini"], "gemini-cli"],
+  [["chatgpt"], "chatgpt"],
+  [["grok"], "grok"],
+  [["cocode"], "cocode"],
+  [["t3", "code"], "t3-code"],
+  [["t3code"], "t3-code"],
+  [["antigravity"], "antigravity"],
+  [["opencode"], "opencode"],
+  [["windsurf"], "windsurf"],
+  [["zed"], "zed"],
+];
+
+function hasTokenSequence(
+  tokens: readonly string[],
+  phrase: readonly string[],
+): boolean {
+  if (phrase.length === 0 || phrase.length > tokens.length) return false;
+  for (let start = 0; start <= tokens.length - phrase.length; start += 1) {
+    let matched = true;
+    for (let offset = 0; offset < phrase.length; offset += 1) {
+      if (tokens[start + offset] !== phrase[offset]) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return true;
+  }
+  return false;
+}
+
+export function inferOAuthProviderSlug(
   clientName: string,
   redirectUri: string,
-): AgentPresetSlug {
+): AgentHarnessSlug {
   const normalizedUri = redirectUri.trim().toLowerCase();
   if (normalizedUri.startsWith("cursor://")) {
     return "cursor";
   }
-  const normalizedName = clientName.trim().toLowerCase().replace(/[-_]+/g, " ");
-  if (normalizedName.includes("claude code")) return "claude-code";
-  if (normalizedName.includes("claude")) return "claude";
-  if (normalizedName.includes("codex")) return "codex";
-  if (normalizedName.includes("muse code")) return "muse-code";
-  if (normalizedName.includes("muse")) return "muse";
-  if (normalizedName.includes("cursor")) return "cursor";
-  if (normalizedName.includes("gemini")) return "gemini-cli";
-  if (normalizedName.includes("chatgpt")) return "chatgpt";
-  if (normalizedName.includes("grok")) return "grok";
+  const direct = resolveAgentHarness(clientName);
+  if (direct !== undefined) {
+    return direct.slug;
+  }
+  const tokens = clientName
+    .trim()
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((token) => token !== "");
+  for (const [phrase, slug] of OAUTH_PROVIDER_TOKEN_PATTERNS) {
+    if (hasTokenSequence(tokens, phrase)) {
+      return slug;
+    }
+  }
   return "custom";
 }
+
+export type SenderBadgeSurface = "member" | "guest";
 
 export interface SenderBadgeSpec {
   readonly kind: "agent" | "service" | "external_contact";
   readonly label: string;
   readonly presetSlug: AgentPresetSlug | null;
+  readonly harnessIconId: HarnessIconId | null;
+  readonly senderHarness: string | null;
   readonly tone: "accent" | "neutral" | "warning";
 }
 
 export function resolveSenderBadgeSpec(
   senderKind: SenderKind | undefined,
   senderPrimaryProvider: string | null | undefined,
+  senderHarness?: string | null | undefined,
+  surface: SenderBadgeSurface = "member",
 ): SenderBadgeSpec | null {
   if (senderKind === undefined || senderKind === "human") {
     return null;
   }
-  switch (senderKind) {
-    case "agent": {
-      const normalized = senderPrimaryProvider?.trim().toLowerCase() ?? "";
-      if (normalized !== "" && isAgentPresetSlug(normalized)) {
-        const preset = getAgentPreset(normalized);
-        if (preset !== undefined) {
-          return {
-            kind: "agent",
-            label: preset.shortLabel,
-            presetSlug: preset.slug,
-            tone: "accent",
-          };
-        }
-      }
+  if (senderKind === "external_contact") {
+    return {
+      kind: "external_contact",
+      label: "Guest",
+      presetSlug: null,
+      harnessIconId: null,
+      senderHarness: null,
+      tone: "warning",
+    };
+  }
+  const tone = senderKind === "agent" ? "accent" : "neutral";
+  const genericLabel = senderKind === "agent" ? "Agent" : "Service";
+  if (surface === "guest") {
+    return {
+      kind: senderKind,
+      label: genericLabel,
+      presetSlug: null,
+      harnessIconId: null,
+      senderHarness: null,
+      tone,
+    };
+  }
+
+  const trimmedHarness = senderHarness?.trim() ?? "";
+  if (trimmedHarness !== "") {
+    const matched = resolveAgentHarness(trimmedHarness);
+    if (matched !== undefined) {
       return {
-        kind: "agent",
-        label: "Agent",
-        presetSlug: null,
-        tone: "accent",
+        kind: senderKind,
+        label: matched.displayName,
+        presetSlug: matched.presetSlug,
+        harnessIconId: matched.iconId,
+        senderHarness: matched.displayName,
+        tone,
       };
     }
-    case "service":
+    return {
+      kind: senderKind,
+      label: trimmedHarness,
+      presetSlug: null,
+      harnessIconId: null,
+      senderHarness: trimmedHarness,
+      tone,
+    };
+  }
+
+  const normalizedProvider = senderPrimaryProvider?.trim().toLowerCase() ?? "";
+  if (senderKind === "agent") {
+    if (normalizedProvider !== "" && isAgentPresetSlug(normalizedProvider)) {
+      const preset = getAgentPreset(normalizedProvider);
+      if (preset !== undefined) {
+        return {
+          kind: "agent",
+          label: preset.shortLabel,
+          presetSlug: preset.slug,
+          harnessIconId: getAgentHarness(preset.slug)?.iconId ?? null,
+          senderHarness: null,
+          tone: "accent",
+        };
+      }
+    }
+    if (normalizedProvider !== "") {
+      const catalogEntry = resolveAgentHarness(normalizedProvider);
+      if (catalogEntry !== undefined) {
+        return {
+          kind: "agent",
+          label: catalogEntry.displayName,
+          presetSlug: catalogEntry.presetSlug,
+          harnessIconId: catalogEntry.iconId,
+          senderHarness: null,
+          tone: "accent",
+        };
+      }
+    }
+    return {
+      kind: "agent",
+      label: "Agent",
+      presetSlug: null,
+      harnessIconId: null,
+      senderHarness: null,
+      tone: "accent",
+    };
+  }
+
+  if (normalizedProvider !== "" && normalizedProvider !== "custom") {
+    const catalogEntry = resolveAgentHarness(normalizedProvider);
+    if (catalogEntry !== undefined) {
       return {
         kind: "service",
-        label: "Service",
-        presetSlug: null,
+        label: catalogEntry.displayName,
+        presetSlug: catalogEntry.presetSlug,
+        harnessIconId: catalogEntry.iconId,
+        senderHarness: null,
         tone: "neutral",
       };
-    case "external_contact":
-      return {
-        kind: "external_contact",
-        label: "External",
-        presetSlug: null,
-        tone: "warning",
-      };
-    default: {
-      const unhandled: never = senderKind;
-      return unhandled;
     }
   }
+  return {
+    kind: "service",
+    label: "Service",
+    presetSlug: null,
+    harnessIconId: null,
+    senderHarness: null,
+    tone: "neutral",
+  };
+}
+
+export function resolveCreatedGuideDisplay(
+  createdGuide: {
+    readonly connectionId: string;
+    readonly participantDisplayName: string;
+    readonly presetSlug: AgentPresetSlug;
+    readonly provider: string;
+  },
+  connections: readonly {
+    readonly connectionId: string;
+    readonly participantDisplayName: string;
+    readonly provider: string;
+  }[],
+): {
+  readonly agentName: string;
+  readonly provider: string;
+  readonly presetSlug: AgentPresetSlug;
+} {
+  const live = connections.find(
+    (item) => item.connectionId === createdGuide.connectionId,
+  );
+  if (live === undefined) {
+    return {
+      agentName: createdGuide.participantDisplayName,
+      provider: createdGuide.provider,
+      presetSlug: createdGuide.presetSlug,
+    };
+  }
+  const provider = live.provider;
+  const presetSlug: AgentPresetSlug = isAgentPresetSlug(provider)
+    ? provider
+    : (resolveAgentHarness(provider)?.presetSlug ?? "custom");
+  return {
+    agentName: live.participantDisplayName,
+    provider,
+    presetSlug,
+  };
 }

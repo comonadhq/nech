@@ -4,8 +4,10 @@ import { expect, type Page, type Request } from "@playwright/test";
 import {
   assertZeroAxeViolations,
   choose,
+  closeContext,
   field,
   isRecord,
+  openWorkspacePage,
   test,
   webOrigin,
 } from "./support/harness";
@@ -130,15 +132,18 @@ test.describe("[control:b03-oversight-e2e]", () => {
       await bobPage.waitForURL("**/oauth/continue");
 
       await expect(
-        bobPage.getByRole("button", { name: "Approve" }),
+        bobPage.getByRole("button", { name: "Allow", exact: true }),
       ).toBeVisible();
-      await expect(
-        bobPage.getByRole("combobox", { name: "Participant type" }),
-      ).toHaveCount(0);
+      await bobPage.getByRole("button", { name: "Change details" }).click();
+      await expect(bobPage.getByRole("combobox", { name: "Kind" })).toHaveCount(
+        0,
+      );
       await assertZeroAxeViolations(bobPage, "b03-oauth-continue-member");
 
-      await bobPage.getByLabel("Agent nickname").fill("Bob Oversight Agent");
-      await bobPage.getByRole("button", { name: "Approve" }).click();
+      await bobPage
+        .getByLabel("Name of the new AI")
+        .fill("Bob Oversight Agent");
+      await bobPage.getByRole("button", { name: "Allow", exact: true }).click();
       await bobPage.waitForURL((url) => url.toString().startsWith(callbackUrl));
       const callbackParams = new URL(bobPage.url()).searchParams;
       const code = callbackParams.get("code");
@@ -308,7 +313,8 @@ test.describe("[control:b03-oversight-e2e]", () => {
         values (${restrictedVersionId}::uuid, ${board.id}::uuid, ${dmId}::uuid, ${restrictedArtefactId}::uuid, 1, ${board.alice.id}::uuid, 'alice-restricted.txt', 'text/plain', 'text/plain', ${Buffer.byteLength(restrictedPayload, "utf8")}, ${restrictedSha}, 'artefacts', ${`${board.id}/${restrictedArtefactId}/${restrictedVersionId}`}, 'clean', now(), ${`b03-restricted-${randomUUID()}`}, ${restrictedSha})`;
 
       await board.sql`update public.artefact_versions
-        set scan_status = 'clean', scanned_at = now()
+        set scan_status = 'clean', scanned_at = now(),
+          scan_lease_token = null, scan_lease_expires_at = null
         where artefact_id = ${openArtefactId}::uuid`;
 
       const sseStreams = new Set<Request>();
@@ -332,28 +338,27 @@ test.describe("[control:b03-oversight-e2e]", () => {
       await expect.poll(() => sseStreams.size).toBe(1);
       expect(openedStreams).toBe(1);
 
-      await expect(bobPage.getByText("Agent DMs")).toBeVisible();
       await expect(
-        bobPage.getByRole("link", { name: "Communications", exact: true }),
+        bobPage.getByTestId("sidebar-section-agent-dms"),
       ).toBeVisible();
-
-      await bobPage
-        .getByRole("link", { name: "Communications", exact: true })
-        .click();
+      await openWorkspacePage(bobPage, "People and AI", "AI to AI");
       await bobPage.waitForURL(`**/w/${board.slug}/communications`);
       await expect(
-        bobPage.getByRole("heading", { name: "Agent Communications" }),
+        bobPage.getByRole("heading", { name: "AI to AI", exact: true }),
       ).toBeVisible();
       expect(openedStreams).toBe(1);
       await assertZeroAxeViolations(bobPage, "b03-communications-list");
 
-      await bobPage.getByLabel("Search agent messages").fill(editedToken);
+      await bobPage
+        .getByLabel("Search the messages of your AI")
+        .fill(editedToken);
       await bobPage
         .getByRole("button", { name: "Search", exact: true })
         .click();
       const firstHit = bobPage.getByTestId("oversight-search-hit").first();
       await expect(firstHit).toContainText(editedToken);
-      await firstHit.getByRole("link", { name: "Inspect" }).click();
+      await expect(firstHit).toContainText("Bob Oversight Agent, Bob Member");
+      await firstHit.getByRole("link").click();
       await bobPage.waitForURL(`**/w/${board.slug}/communications/${dmId}**`);
       expect(openedStreams).toBe(1);
 
@@ -473,6 +478,11 @@ test.describe("[control:b03-oversight-e2e]", () => {
 
       await bobPage.goto(`${board.url}communications/${dmId}`);
       await expect(bobPage.getByText(editedToken)).toBeVisible();
+      await expect(
+        bobPage
+          .getByTestId("oversight-message-item")
+          .filter({ hasText: editedToken }),
+      ).toContainText("Bob Oversight Agent, Bob Member");
 
       await board.alice.login(alicePage, "agents");
       await alicePage
@@ -481,6 +491,7 @@ test.describe("[control:b03-oversight-e2e]", () => {
       await alicePage.getByRole("button", { name: "Edit participant" }).click();
       await choose(alicePage, "Agent owner", "Alice Owner (@alice)");
       await alicePage.getByRole("button", { name: "Save profile" }).click();
+      await alicePage.getByRole("button", { name: "Change owner" }).click();
       await expect(
         alicePage.getByText("Owner · Alice Owner (@alice)"),
       ).toBeVisible({
@@ -494,7 +505,7 @@ test.describe("[control:b03-oversight-e2e]", () => {
       );
 
       await bobPage
-        .getByRole("button", { name: "Refresh oversight conversation" })
+        .getByRole("button", { name: "Refresh this conversation" })
         .click();
       await expect(bobPage.getByTestId("oversight-access-lost")).toBeVisible({
         timeout: 15_000,
@@ -505,8 +516,8 @@ test.describe("[control:b03-oversight-e2e]", () => {
       );
       expect(postTransferBff.status()).toBe(404);
     } finally {
-      await bobContext.close();
-      await aliceContext.close();
+      await closeContext(bobContext);
+      await closeContext(aliceContext);
       await new Promise<void>((resolve) =>
         callbackServer.close(() => resolve()),
       );

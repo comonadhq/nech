@@ -698,11 +698,11 @@ test("retention listing uses dedicated retention indexes without per-row effecti
     ]);
   }));
 
-test("workspace export download rejects another admin in the same workspace without recording a download audit", () =>
+test("workspace export download rejects another owner of the same workspace without recording a download audit", () =>
   fixture(async (f) => {
-    const otherAdminId = crypto.randomUUID();
-    const otherAdminUserId = crypto.randomUUID();
-    await f.admin`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values(${otherAdminId},${f.ws},'human','admin',${otherAdminUserId},'Second Admin')`;
+    const otherOwnerId = crypto.randomUUID();
+    const otherOwnerUserId = crypto.randomUUID();
+    await f.admin`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values(${otherOwnerId},${f.ws},'human','owner',${otherOwnerUserId},'Second Owner')`;
     const created = first(
       await f.tenant(
         (tx) =>
@@ -732,11 +732,11 @@ test("workspace export download rejects another admin in the same workspace with
         ),
       ).outcome,
     ).toBe("ready");
-    const otherAdminPrincipal = must(
+    const otherOwnerPrincipal = must(
       await authenticateHumanJwt(
         createTestHumanJwtVerifier(),
         createPgCredentialLookupStore(f.db),
-        signHumanTestJwt(otherAdminUserId, 3600),
+        signHumanTestJwt(otherOwnerUserId, 3600),
         f.ws,
       ),
     );
@@ -747,7 +747,7 @@ test("workspace export download rejects another admin in the same workspace with
             tx<
               { outcome: string }[]
             >`select outcome from private.list_workspace_exports_in_tx(${id},1)`,
-          otherAdminPrincipal,
+          otherOwnerPrincipal,
         ),
       ).outcome,
     ).toBe("ok");
@@ -758,7 +758,7 @@ test("workspace export download rejects another admin in the same workspace with
             tx<
               { outcome: string; storage_object_key: string | null }[]
             >`select outcome,storage_object_key from private.resolve_workspace_export_download_in_tx(${id})`,
-          otherAdminPrincipal,
+          otherOwnerPrincipal,
         ),
       ),
     ).toEqual({ outcome: "forbidden", storage_object_key: null });

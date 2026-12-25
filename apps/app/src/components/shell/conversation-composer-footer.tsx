@@ -1,141 +1,172 @@
 "use client";
 
-import { Alert, AlertDescription, AlertTitle, Button, Label } from "@nech/ui";
-import { RotateCcw, Send } from "lucide-react";
-import type * as React from "react";
+import { Alert, AlertDescription, Button, Label, useSendKey } from "@nech/ui";
+import { Paperclip, Send } from "lucide-react";
+import * as React from "react";
+import type { ChatScope } from "../../lib/chat-memory";
 import type { AttachableArtefactOption } from "../../lib/m4-client-model";
-import type { PendingSubmission } from "../../lib/pending-send";
-import { MessageComposer, type ActiveMemberOption } from "../message-composer";
+import { createPendingSubmission } from "../../lib/pending-send";
+import { describeSendKey } from "../../lib/send-key";
+import {
+  composeShellMessage,
+  type WorkspaceShellView,
+} from "../../lib/workspace-shell-model";
+import { useChatMemory, useDraft } from "../chat-memory-provider";
+import { useIsTouchScreen } from "../feed/use-touch-screen";
+import {
+  COMPOSER_INPUT_ID,
+  MessageComposer,
+  type ActiveMemberOption,
+} from "../message-composer";
 import { ArtefactAttachmentPicker } from "../message-feed";
 
 interface ConversationComposerFooterProps {
+  readonly scope: ChatScope;
+  readonly view: WorkspaceShellView;
   readonly activeLabel: string;
   readonly activeIsArchived: boolean;
-  readonly canSend: boolean;
   readonly conversationReady: boolean;
   readonly activeMemberOptions: readonly ActiveMemberOption[];
-  readonly attachableArtefacts: readonly AttachableArtefactOption[];
-  readonly draftText: string;
-  readonly selectedArtefactVersionIds: readonly string[];
-  readonly pendingSend: PendingSubmission | null;
-  readonly composerError: string | null;
-  readonly isSending: boolean;
-  readonly onDraftChange: (text: string) => void;
-  readonly onSelectedArtefactsChange: (ids: readonly string[]) => void;
-  readonly onRetryPending: (submission: PendingSubmission) => void;
-  readonly onDiscardPending: () => void;
-  readonly onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
+  readonly attachableArtefacts: readonly AttachableArtefactOption[] | null;
 }
 
+const subscribeNever = (): (() => void) => () => undefined;
+
 export function ConversationComposerFooter({
+  scope,
+  view,
   activeLabel,
   activeIsArchived,
-  canSend,
   conversationReady,
   activeMemberOptions,
   attachableArtefacts,
-  draftText,
-  selectedArtefactVersionIds,
-  pendingSend,
-  composerError,
-  isSending,
-  onDraftChange,
-  onSelectedArtefactsChange,
-  onRetryPending,
-  onDiscardPending,
-  onSubmit,
 }: ConversationComposerFooterProps): React.JSX.Element {
-  const inputDisabled =
-    !canSend ||
-    activeIsArchived ||
-    !conversationReady ||
-    pendingSend !== null ||
-    isSending;
+  const memory = useChatMemory();
+  const draft = useDraft(scope);
+  const [sendKey] = useSendKey();
+  const isTouch = useIsTouchScreen();
+  const isApple = React.useSyncExternalStore(
+    subscribeNever,
+    () => /Mac|iPhone|iPad/.test(navigator.userAgent),
+    () => false,
+  );
+  const [error, setError] = React.useState<string | null>(null);
+  const [isAttaching, setIsAttaching] = React.useState(false);
+  const formRef = React.useRef<HTMLFormElement | null>(null);
+  const isDisabled =
+    !view.viewer.canSend || activeIsArchived || !conversationReady;
+  const isPickerShown = isAttaching || draft.artefactVersionIds.length > 0;
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    if (isDisabled || draft.text.trim() === "") return;
+    const composed = composeShellMessage(
+      view,
+      draft.text,
+      crypto.randomUUID(),
+      draft.artefactVersionIds.length > 0
+        ? { artefactVersionIds: draft.artefactVersionIds }
+        : {},
+    );
+    if (!composed.ok) {
+      setError(composed.reason);
+      return;
+    }
+    memory.write(
+      scope,
+      createPendingSubmission({
+        ...composed.input,
+        channelSlug: view.activeChannel?.slug ?? activeLabel,
+        channelName: view.activeChannel?.name ?? activeLabel,
+        text: draft.text,
+      }),
+      view.messages.at(-1)?.sequence ?? "0",
+    );
+    memory.setDraft(scope, { text: "", artefactVersionIds: [] });
+    setIsAttaching(false);
+    formRef.current?.querySelector("textarea")?.focus();
+  }
 
   return (
-    <footer className="border-t border-edge bg-surface px-4 py-3 sm:px-6 sm:py-4">
-      {pendingSend !== null && pendingSend.errorMessage !== null ? (
-        <div className="mb-3">
-          <Alert tone="danger">
-            <AlertTitle>
-              Message to {pendingSend.channelSlug} not sent
-            </AlertTitle>
-            <AlertDescription>{pendingSend.errorMessage}</AlertDescription>
-            <p className="mt-1 truncate text-xs text-ink-secondary">
-              Queued text: &ldquo;{pendingSend.text}&rdquo;
-            </p>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                disabled={isSending}
-                onClick={() => onRetryPending(pendingSend)}
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>
-                  {isSending
-                    ? "Retrying..."
-                    : `Retry send to ${pendingSend.channelSlug}`}
-                </span>
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={isSending}
-                onClick={onDiscardPending}
-              >
-                Discard
-              </Button>
-            </div>
-          </Alert>
-        </div>
-      ) : null}
-
-      {composerError !== null ? (
-        <div className="mb-3">
+    <footer
+      data-testid="composer-area"
+      className="shrink-0 border-t border-edge bg-surface px-4 py-2 sm:px-6"
+    >
+      {error !== null ? (
+        <div className="mb-2">
           <Alert tone="warning">
-            <AlertDescription>{composerError}</AlertDescription>
+            <AlertDescription>{error}</AlertDescription>
           </Alert>
         </div>
       ) : null}
-
-      <form onSubmit={onSubmit} className="space-y-3">
-        <Label htmlFor="channel-message-input">Message {activeLabel}</Label>
-        <MessageComposer
-          members={activeMemberOptions}
-          id="channel-message-input"
-          placeholder={
-            activeIsArchived
-              ? "This channel is archived and read-only."
-              : "Write a message in " + activeLabel + "..."
-          }
-          value={draftText}
-          onChange={onDraftChange}
-          disabled={inputDisabled}
-        />
-        <ArtefactAttachmentPicker
-          artefacts={attachableArtefacts}
-          selectedVersionIds={selectedArtefactVersionIds}
-          disabled={inputDisabled}
-          onChange={onSelectedArtefactsChange}
-        />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-ink-muted">
-            {pendingSend !== null && pendingSend.errorMessage !== null
-              ? "Retry or discard the unsent message above before sending another."
-              : "Press Cmd/Ctrl + Enter to send"}
-          </p>
+      <form
+        method="post"
+        ref={formRef}
+        onSubmit={handleSubmit}
+        className="space-y-1"
+      >
+        <Label htmlFor={COMPOSER_INPUT_ID} className="sr-only">
+          Message {activeLabel}
+        </Label>
+        {isPickerShown && attachableArtefacts !== null ? (
+          <ArtefactAttachmentPicker
+            artefacts={attachableArtefacts}
+            selectedVersionIds={draft.artefactVersionIds}
+            disabled={isDisabled}
+            onChange={(artefactVersionIds) =>
+              memory.setDraft(scope, { ...draft, artefactVersionIds })
+            }
+          />
+        ) : null}
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <MessageComposer
+              members={activeMemberOptions}
+              id={COMPOSER_INPUT_ID}
+              placeholder={
+                activeIsArchived
+                  ? "This channel is archived and read-only."
+                  : `Write a message in ${activeLabel}...`
+              }
+              value={draft.text}
+              onChange={(text) => {
+                memory.setDraft(scope, { ...draft, text });
+                setError(null);
+              }}
+              disabled={isDisabled}
+            />
+          </div>
+          {attachableArtefacts !== null && attachableArtefacts.length > 0 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-10 w-10 shrink-0"
+              aria-label="Attach files"
+              aria-expanded={isPickerShown}
+              disabled={isDisabled}
+              onClick={() => setIsAttaching(!isAttaching)}
+            >
+              <Paperclip className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          ) : null}
           <Button
             type="submit"
             variant="primary"
-            disabled={inputDisabled || draftText.trim() === ""}
+            size="lg"
+            className="shrink-0 px-3"
+            aria-label="Send message"
+            disabled={isDisabled || draft.text.trim() === ""}
           >
             <Send className="h-4 w-4" aria-hidden="true" />
-            <span>{isSending ? "Sending..." : "Send message"}</span>
+            <span className="hidden sm:inline">Send</span>
           </Button>
         </div>
+        {isTouch ? null : (
+          <p className="text-xs text-ink-muted">
+            {describeSendKey({ sendKey, isTouch, isApple })}
+          </p>
+        )}
       </form>
     </footer>
   );

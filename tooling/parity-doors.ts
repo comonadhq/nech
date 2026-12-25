@@ -310,9 +310,9 @@ async function main(): Promise<number> {
     const toolCount = doors.filter((d) => "mcp" in d.meta).length;
     if (
       !report.ok ||
-      doors.length !== 159 ||
+      doors.length !== 162 ||
       toolCount !== 92 ||
-      report.cases.length !== 150
+      report.cases.length !== 152
     ) {
       console.error(
         `FAIL parity:doors (openApi=${String(report.openApiHasSendPath)}, b17=${String(report.openApiHasB17Paths)}, doors=${doors.length}, tools=${toolCount}, cases=${report.cases.length}, mcpTools=${String(report.mcpListsSendTool)}, leakedSentinels=${report.leakedSentinels.length})`,

@@ -12,37 +12,44 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import * as React from "react";
-import { mergePaginatedItems, pinFirstSelection } from "../../lib/list-sync";
+import { mergePaginatedItems } from "../../lib/list-sync";
+import { useListSelection } from "../../lib/use-list-selection";
 import { createDirectMessage } from "../knowledge/knowledge-api";
+import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceChrome, useWorkspaceEvent } from "../workspace-chrome";
 import {
-  fetchAgentsDirectoryPage,
+  fetchKnowledgeSourcesPage,
   fetchParticipantDetail,
   fetchSelfProfile,
   submitProfilePatch,
 } from "./agents-api";
 import {
-  isDirectoryQueryEnabled,
+  isSourcesQueryEnabled,
   resolveProfileSavePatch,
   type AgentDirectoryTab,
+  type UnsentOwnerMessages,
 } from "./agents-model";
 
 export interface UseAgentsDataParams {
   readonly workspaceSlug: string;
   readonly selectedId: string | null;
+  readonly firstAiId: string | undefined;
   readonly onSelect: (nextId: string | null) => void;
+  readonly onDirectoryChange: () => Promise<void>;
 }
 
 export function useAgentsData({
   workspaceSlug,
   selectedId,
+  firstAiId,
   onSelect,
+  onDirectoryChange,
 }: UseAgentsDataParams) {
   const chrome = useWorkspaceChrome();
   const queryClient = useQueryClient();
-  const [tab, setTab] = React.useState<AgentDirectoryTab>("agents");
-  const [text, setText] = React.useState("");
-  const [filters, setFilters] = React.useState<readonly string[]>([]);
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
+  const [tab, setTab] = React.useState<AgentDirectoryTab>("people");
+  const [domains, setDomains] = React.useState<readonly string[]>([]);
   const [kinds, setKinds] = React.useState<readonly string[]>([
     "agent",
     "service",
@@ -53,7 +60,11 @@ export function useAgentsData({
   const [self, setSelf] = React.useState(false);
   const [asking, setAsking] = React.useState(false);
   const [writeError, setWriteError] = React.useState("");
-  const originalRef = React.useRef<ParticipantProfileDto | null>(null);
+  const [unsentOwnerMessages, setUnsentOwnerMessages] =
+    React.useState<UnsentOwnerMessages | null>(null);
+  const [original, setOriginal] = React.useState<ParticipantProfileDto | null>(
+    null,
+  );
   const prevSelectedIdRef = React.useRef<string | null>(selectedId);
   const pendingInternalIdRef = React.useRef<string | null | undefined>(
     undefined,
@@ -73,28 +84,24 @@ export function useAgentsData({
     setWriteError("");
   }, [selectedId]);
 
-  const queryEnabled = isDirectoryQueryEnabled({ tab, kinds, filters });
-  const directoryQueryKey = [
-    "agents-directory",
-    workspaceSlug,
-    tab,
+  const queryEnabled = isSourcesQueryEnabled({ tab, kinds, domains });
+  const sourcesQueryKey = [
+    "knowledge-sources",
+    workspaceScope,
     kinds.join(","),
-    filters.join(","),
-    tab === "agents" ? text.trim() : "",
+    domains.join(","),
   ] as const;
 
-  const directoryQuery = useInfiniteQuery({
-    queryKey: directoryQueryKey,
+  const sourcesQuery = useInfiniteQuery({
+    queryKey: sourcesQueryKey,
     initialPageParam: "",
     enabled: queryEnabled,
     retry: false,
     queryFn: ({ pageParam, signal }) =>
-      fetchAgentsDirectoryPage({
+      fetchKnowledgeSourcesPage({
         workspaceSlug,
-        tab,
         kinds,
-        filters,
-        queryText: text,
+        domains,
         cursor: pageParam !== "" ? pageParam : undefined,
         signal,
       }),
@@ -104,7 +111,7 @@ export function useAgentsData({
 
   const rows = React.useMemo<readonly ParticipantProfileDto[]>(() => {
     if (!queryEnabled) return [];
-    const pages = directoryQuery.data?.pages ?? [];
+    const pages = sourcesQuery.data?.pages ?? [];
     let merged: readonly ParticipantProfileDto[] = [];
     for (const page of pages) {
       merged = mergePaginatedItems(
@@ -114,22 +121,16 @@ export function useAgentsData({
       );
     }
     return merged;
-  }, [queryEnabled, directoryQuery.data]);
+  }, [queryEnabled, sourcesQuery.data]);
 
-  const pinnedParticipantId = pinFirstSelection(
+  const { activeId, select: selectRow } = useListSelection({
     selectedId,
-    rows[0]?.participantId,
-  );
-  React.useEffect(() => {
-    if (selectedId === null && pinnedParticipantId !== null) {
-      pendingInternalIdRef.current = pinnedParticipantId.toLowerCase();
-      onSelect(pinnedParticipantId);
-    }
-  }, [selectedId, pinnedParticipantId, onSelect]);
-
-  const participantId = pinnedParticipantId ?? undefined;
+    firstRowId: tab === "people" ? firstAiId : rows[0]?.participantId,
+    onSelect,
+  });
+  const participantId = activeId ?? undefined;
   const detailQuery = useQuery<GetParticipantResponseDto, Error>({
-    queryKey: ["agent-detail", workspaceSlug, participantId ?? ""] as const,
+    queryKey: ["agent-detail", workspaceScope, participantId ?? ""] as const,
     enabled: participantId !== undefined,
     gcTime: 0,
     retry: false,
@@ -142,7 +143,7 @@ export function useAgentsData({
   });
 
   const meQuery = useQuery<GetSelfProfileResponseDto, Error>({
-    queryKey: ["agent-self", workspaceSlug] as const,
+    queryKey: ["agent-self", workspaceScope] as const,
     enabled: self,
     gcTime: 0,
     retry: false,
@@ -155,43 +156,45 @@ export function useAgentsData({
 
   const refresh = React.useCallback(() => {
     void queryClient.invalidateQueries({
-      queryKey: ["agents-directory", workspaceSlug],
+      queryKey: ["knowledge-sources", workspaceScope],
     });
     void queryClient.invalidateQueries({
-      queryKey: ["agent-detail", workspaceSlug],
+      queryKey: ["agent-detail", workspaceScope],
     });
     if (self) {
       void queryClient.invalidateQueries({
-        queryKey: ["agent-self", workspaceSlug],
+        queryKey: ["agent-self", workspaceScope],
       });
     }
-  }, [queryClient, workspaceSlug, self]);
+  }, [queryClient, workspaceScope, self]);
 
   useWorkspaceEvent(["agents"], refresh);
 
+  const openCountRef = React.useRef(0);
   const open = React.useCallback(
     (id: string | null, own = false) => {
+      openCountRef.current += 1;
       const normalized = id !== null ? id.toLowerCase() : null;
       if (normalized !== prevSelectedIdRef.current) {
         pendingInternalIdRef.current = normalized;
       }
       if (!own) {
         queryClient.removeQueries({
-          queryKey: ["agent-self", workspaceSlug],
+          queryKey: ["agent-self", workspaceScope],
           exact: true,
         });
       }
       setSelf(own);
-      onSelect(normalized);
+      selectRow(normalized);
       setEditing(null);
       setAsking(false);
       setWriteError("");
     },
-    [onSelect, queryClient, workspaceSlug],
+    [selectRow, queryClient, workspaceScope],
   );
 
   const startEdit = React.useCallback((item: ParticipantProfileDto) => {
-    originalRef.current = item;
+    setOriginal(item);
     setEditing(item);
   }, []);
 
@@ -203,12 +206,12 @@ export function useAgentsData({
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      if (!originalRef.current || !editing) {
+      if (!original || !editing) {
         return { ok: false as const, status: 400, message: "" };
       }
       const patch = resolveProfileSavePatch({
         self,
-        observed: originalRef.current,
+        observed: original,
         edited: editing,
       });
       if (!patch) {
@@ -227,14 +230,24 @@ export function useAgentsData({
     },
     onMutate: () => {
       setWriteError("");
+      setUnsentOwnerMessages(null);
+      return { openCount: openCountRef.current };
     },
-    onSuccess: (result) => {
+    onSuccess: (result, _variables, { openCount }) => {
+      const isStillOpen = openCount === openCountRef.current;
       if (!result.ok) {
-        if (result.message) setWriteError(result.message);
+        if (result.message && isStillOpen) setWriteError(result.message);
         return;
       }
-      open(result.data.participant.participantId, false);
+      const { participant, unsentOwnerMessages: recipientIds = [] } =
+        result.data;
+      if (isStillOpen) open(participant.participantId, false);
+      setUnsentOwnerMessages({
+        agentName: participant.displayName,
+        recipientIds,
+      });
       refresh();
+      void onDirectoryChange();
       if (chrome.status === "ready") void chrome.refreshSidebar();
     },
   });
@@ -265,15 +278,16 @@ export function useAgentsData({
 
   return {
     tab,
-    text,
-    filters,
+    domains,
     kinds,
     rows,
+    activeId,
     profile,
+    original,
     editing,
     self,
     asking,
-    directoryError: directoryQuery.isError ? directoryQuery.error.message : "",
+    sourcesError: sourcesQuery.isError ? sourcesQuery.error.message : "",
     profileError: self
       ? meQuery.isError
         ? meQuery.error.message
@@ -282,23 +296,23 @@ export function useAgentsData({
         ? detailQuery.error.message
         : "",
     writeError,
+    unsentOwnerMessages,
     writeBusy: saveMutation.isPending || dmMutation.isPending,
-    hasMore: queryEnabled && Boolean(directoryQuery.hasNextPage),
-    loadingMore: directoryQuery.isFetchingNextPage,
+    hasMore: queryEnabled && Boolean(sourcesQuery.hasNextPage),
+    loadingMore: sourcesQuery.isFetchingNextPage,
     setTab: (next: AgentDirectoryTab) => {
       setTab(next);
-      setFilters([]);
+      setDomains([]);
       open(null, false);
     },
-    setText,
-    setFilters,
+    setDomains,
     setKinds,
     setEditing,
     setAsking,
     open,
     openSelfProfile: (viewerParticipantId: string) => {
       queryClient.removeQueries({
-        queryKey: ["agent-self", workspaceSlug],
+        queryKey: ["agent-self", workspaceScope],
         exact: true,
       });
       open(viewerParticipantId, true);
@@ -314,8 +328,8 @@ export function useAgentsData({
     },
     reloadProfile,
     loadMore: () => {
-      if (directoryQuery.hasNextPage && !directoryQuery.isFetchingNextPage) {
-        void directoryQuery.fetchNextPage();
+      if (sourcesQuery.hasNextPage && !sourcesQuery.isFetchingNextPage) {
+        void sourcesQuery.fetchNextPage();
       }
     },
   };

@@ -33,6 +33,10 @@ import {
 } from "@nech/runtime";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import postgres from "postgres";
+import {
+  newestNoticeOf,
+  noticeQueue,
+} from "../../../packages/runtime/tests/notices";
 import { createApiApp, createJoseJwtVerifier } from "../src";
 import {
   mapAuthFailureToApiError,
@@ -56,18 +60,6 @@ const TEST_AUDIENCE = "authenticated";
 
 function parseJson(text: string): unknown {
   return JSON.parse(text);
-}
-
-async function waitForCount(
-  read: () => number,
-  expected: number,
-  timeoutMs = 2_000,
-): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (read() >= expected) return;
-    await Bun.sleep(15);
-  }
 }
 
 describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, delivery notifications, and webhook payloads", () => {
@@ -116,15 +108,13 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
   let requesterJwt: string;
   let assigneeJwt: string;
   let otherJwt: string;
-  const deliveryNotifications: DeliveryEnqueueNotification[] = [];
+  const deliveryNotices = noticeQueue<DeliveryEnqueueNotification>();
 
   beforeAll(async () => {
     runtimeDb = createRlsDb({ connectionString: RUNTIME_URL, max: 8 });
     workerDb = createRlsDb({ connectionString: WORKER_RUNTIME_URL, max: 4 });
     processRuntime = createProcessRuntime(createRlsProcessLayer(runtimeDb), {
-      deliveryNotifier: async (notification) => {
-        deliveryNotifications.push(notification);
-      },
+      deliveryNotifier: async (notice) => deliveryNotices.push(notice),
     });
 
     const { publicKey, privateKey } = await generateKeyPair("ES256");
@@ -160,6 +150,7 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
       (${preB11AgentPartId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'PreB11 Agent'),
       (${mcpAgentPartId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'MCP Agent'),
       (${otherPartId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${otherUserId}::uuid, 'Other Owner')`;
+    await admin`update public.participants set owner_participant_id = ${ownerPartId}::uuid where workspace_id = ${wsAId}::uuid and id = ${webhookAgentPartId}::uuid`;
 
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider, status, destination_url) values
       (${writeOnlyConnId}::uuid, ${wsAId}::uuid, ${writeOnlyAgentPartId}::uuid, 'rest', 'custom', 'active', null),
@@ -261,7 +252,6 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
   }
 
   test("[control:b11-doors-parity] [control:b11-read-compat] [control:b11-webhook-payload] exercises all 13 request doors across REST, tRPC, and real MCP SDK Client with immediate delivery notifications and webhook payload validation", async () => {
-    const startNotifyCount = deliveryNotifications.length;
     const createKey = `api-full-${randomUUID()}`;
     const createRes = await app.fetch(
       new Request("http://localhost/v1/requests", {
@@ -281,18 +271,16 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
     );
     expect(createRes.status).toBe(201);
     const createdBody = parseJson(await createRes.text());
-    expect(isRecord(createdBody)).toBe(true);
-    if (!isRecord(createdBody) || !isRecord(createdBody.request)) return;
+    if (!isRecord(createdBody) || !isRecord(createdBody.request))
+      throw new Error("the answer has no request");
     const requestId = String(createdBody.request.id);
     const originMessageId = String(createdBody.messageId);
     expect(createdBody.replayed).toBe(false);
-    await waitForCount(
-      () => deliveryNotifications.length,
-      startNotifyCount + 1,
+    const createdOutbox = await deliveryNotices.next();
+    expect<unknown>(createdOutbox).toEqual(
+      await newestNoticeOf(admin, originMessageId),
     );
-    expect(deliveryNotifications.length).toBe(startNotifyCount + 1);
 
-    const replayNotifyBefore = deliveryNotifications.length;
     const replayRes = await app.fetch(
       new Request("http://localhost/v1/requests", {
         method: "POST",
@@ -312,63 +300,57 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
     expect(replayRes.status).toBe(201);
     const replayedBody = parseJson(await replayRes.text());
     expect(isRecord(replayedBody) && replayedBody.replayed).toBe(true);
-    await Bun.sleep(30);
-    expect(deliveryNotifications.length).toBe(replayNotifyBefore);
 
-    const createdOutbox = deliveryNotifications[startNotifyCount];
-    expect(createdOutbox).toBeDefined();
-    if (createdOutbox !== undefined) {
-      const wsBrand = parseWorkspaceId(wsAId);
-      const obBrand = parseOutboxId(createdOutbox.outboxId);
-      expect(wsBrand.ok && obBrand.ok).toBe(true);
-      if (wsBrand.ok && obBrand.ok) {
-        const workerLookup = createPgCredentialLookupStore(workerDb);
-        const wAuth = await authorizeWorkerOutbox(
-          workerLookup,
-          wsBrand.value,
+    const wsBrand = parseWorkspaceId(wsAId);
+    const obBrand = parseOutboxId(createdOutbox.outboxId);
+    expect(wsBrand.ok && obBrand.ok).toBe(true);
+    if (wsBrand.ok && obBrand.ok) {
+      const workerLookup = createPgCredentialLookupStore(workerDb);
+      const wAuth = await authorizeWorkerOutbox(
+        workerLookup,
+        wsBrand.value,
+        obBrand.value,
+      );
+      expect(wAuth.ok).toBe(true);
+      if (wAuth.ok) {
+        await expandOutbox(workerDb, wAuth.value, obBrand.value);
+        const claimed = await claimDelivery(
+          workerDb,
+          wAuth.value,
           obBrand.value,
         );
-        expect(wAuth.ok).toBe(true);
-        if (wAuth.ok) {
-          await expandOutbox(workerDb, wAuth.value, obBrand.value);
-          const claimed = await claimDelivery(
+        expect(claimed.ok && claimed.value.kind === "claimed").toBe(true);
+        if (claimed.ok && claimed.value.kind === "claimed") {
+          const { delivery } = claimed.value;
+          const payload = await withRlsTransaction(
             workerDb,
             wAuth.value,
-            obBrand.value,
+            (tx) =>
+              loadDeliveryPayloadInTx(
+                tx,
+                delivery.deliveryId,
+                delivery.leaseToken,
+              ),
           );
-          expect(claimed.ok && claimed.value.kind === "claimed").toBe(true);
-          if (claimed.ok && claimed.value.kind === "claimed") {
-            const { delivery } = claimed.value;
-            const payload = await withRlsTransaction(
-              workerDb,
-              wAuth.value,
-              (tx) =>
-                loadDeliveryPayloadInTx(
-                  tx,
-                  delivery.deliveryId,
-                  delivery.leaseToken,
-                ),
+          expect(payload.ok && payload.value?.mode === "full").toBe(true);
+          if (payload.ok && payload.value?.mode === "full") {
+            const built = buildDeliveryWebhookBody(
+              wsBrand.value,
+              payload.value.record,
             );
-            expect(payload.ok && payload.value?.mode === "full").toBe(true);
-            if (payload.ok && payload.value?.mode === "full") {
-              const built = buildDeliveryWebhookBody(
-                wsBrand.value,
-                payload.value.record,
-              );
-              expect(built.ok).toBe(true);
-              if (built.ok) {
-                const parsedHook = parseJson(built.rawBody);
-                expect(
-                  isRecord(parsedHook) &&
-                    parsedHook.type === "message.appended" &&
-                    isRecord(parsedHook.data) &&
-                    isRecord(parsedHook.data.message) &&
-                    parsedHook.data.message.kind === "request" &&
-                    parsedHook.data.message.requestId === requestId &&
-                    Array.isArray(parsedHook.data.message.blocks) &&
-                    parsedHook.data.message.blocks.length === 2,
-                ).toBe(true);
-              }
+            expect(built.ok).toBe(true);
+            if (built.ok) {
+              const parsedHook = parseJson(built.rawBody);
+              expect(
+                isRecord(parsedHook) &&
+                  parsedHook.type === "message.appended" &&
+                  isRecord(parsedHook.data) &&
+                  isRecord(parsedHook.data.message) &&
+                  parsedHook.data.message.kind === "request" &&
+                  parsedHook.data.message.requestId === requestId &&
+                  Array.isArray(parsedHook.data.message.blocks) &&
+                  parsedHook.data.message.blocks.length === 2,
+              ).toBe(true);
             }
           }
         }
@@ -657,12 +639,10 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
       isRecord(privParsed) && isRecord(privParsed.request)
         ? String(privParsed.request.id)
         : "";
-    await waitForCount(
-      () => deliveryNotifications.length,
-      startNotifyCount + 14,
+    const noticesAfterReplay = await deliveryNotices.take(13);
+    expect<unknown>(noticesAfterReplay.at(-1)).toEqual(
+      await newestNoticeOf(admin, isRecord(privParsed) && privParsed.messageId),
     );
-    expect(deliveryNotifications.length).toBe(startNotifyCount + 14);
-    const notifyBeforeAdminCancel = deliveryNotifications.length;
     const adminCancelRes = await app.fetch(
       new Request("http://localhost/v1/requests/admin-cancel", {
         method: "POST",
@@ -683,9 +663,6 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
         adminCancelBody.replayed === false &&
         !("messageId" in adminCancelBody),
     ).toBe(true);
-    await Bun.sleep(30);
-    expect(deliveryNotifications.length).toBe(notifyBeforeAdminCancel);
-
     const participantCancelTarget = await app.fetch(
       new Request("http://localhost/v1/requests", {
         method: "POST",
@@ -700,6 +677,9 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
       }),
     );
     const pcParsed = parseJson(await participantCancelTarget.text());
+    expect<unknown>(await deliveryNotices.next()).toEqual(
+      await newestNoticeOf(admin, isRecord(pcParsed) && pcParsed.messageId),
+    );
     const pcId =
       isRecord(pcParsed) && isRecord(pcParsed.request)
         ? String(pcParsed.request.id)

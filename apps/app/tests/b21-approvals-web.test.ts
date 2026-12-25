@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { STILL_READING } from "./still-reading";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ApprovalContent } from "../src/components/approval-card";
@@ -252,6 +253,7 @@ test("approval_response renders decision note blocks alongside the Approval Card
       WorkspaceChromeProvider,
       { value: chrome },
       createElement(MessageFeed, {
+        reading: STILL_READING,
         workspaceSlug: "acme",
         view,
         activeLabel: "#general",

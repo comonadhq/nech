@@ -51,11 +51,34 @@ export async function PATCH(
   const mode = body.deliveryPayloadMode;
   if (mode !== undefined && mode !== "full" && mode !== "pointer")
     return jsonError(400, "INVALID_INPUT", "Invalid delivery payload mode");
+  const rawProvider = body.provider;
   if (
-    (body.destinationUrl === undefined && mode === undefined) ||
-    (body.destinationUrl !== undefined &&
-      body.destinationUrl !== null &&
-      typeof body.destinationUrl !== "string")
+    rawProvider !== undefined &&
+    (typeof rawProvider !== "string" || rawProvider.trim() === "")
+  ) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "provider must be a non-empty string",
+    );
+  }
+  const normalizedProvider =
+    typeof rawProvider === "string" ? rawProvider.trim() : undefined;
+  if (
+    body.destinationUrl === undefined &&
+    mode === undefined &&
+    normalizedProvider === undefined
+  ) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "provide a destinationUrl, deliveryPayloadMode, or provider",
+    );
+  }
+  if (
+    body.destinationUrl !== undefined &&
+    body.destinationUrl !== null &&
+    typeof body.destinationUrl !== "string"
   ) {
     return jsonError(
       400,
@@ -77,6 +100,9 @@ export async function PATCH(
         ? { destinationUrl: normalizedUrl }
         : {}),
       ...(mode !== undefined ? { deliveryPayloadMode: mode } : {}),
+      ...(normalizedProvider !== undefined
+        ? { provider: normalizedProvider }
+        : {}),
     },
     { signal: request.signal },
   );

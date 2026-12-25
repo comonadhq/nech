@@ -1,0 +1,226 @@
+@layer components {
+  .marketing {
+    --mk-gutter: clamp(1.25rem, 3.4vw, 3rem);
+  }
+
+  .mk-gutter {
+    padding-inline: var(--mk-gutter);
+  }
+
+  .mk-display-row {
+    font-family: var(--mk-font-display);
+    font-size: clamp(1.75rem, 1.2rem + 1.6vw, 2.5rem);
+    font-weight: 600;
+    letter-spacing: -0.035em;
+    line-height: 1.02;
+    text-wrap: balance;
+  }
+
+  .mk-text-link {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+
+  .mk-text-link:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  .mk-directory-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    padding-block: 0.875rem;
+  }
+
+  .mk-directory-leader {
+    flex: 1;
+    min-width: 1rem;
+    border-bottom: 2px dotted var(--nech-color-edge-strong);
+    translate: 0 -0.2em;
+  }
+
+  .mk-directory-link:hover .mk-directory-leader {
+    border-color: var(--nech-color-accent);
+  }
+
+  .mk-relay {
+    --p: 1;
+    position: relative;
+  }
+
+  .mk-relay-stage {
+    padding: clamp(3.5rem, 8vh, 6rem) var(--mk-gutter) 4.5rem;
+  }
+
+  .mk-relay-scene {
+    margin-top: 2.5rem;
+  }
+
+  .mk-relay-cords {
+    display: none;
+  }
+
+  .mk-relay-cards {
+    display: grid;
+    gap: 2.125rem;
+  }
+
+  .mk-relay-card {
+    position: relative;
+    border-radius: 1.25rem;
+    padding: 1.125rem 1.25rem;
+  }
+
+  .mk-relay-card:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: calc(50% - 0.28125rem);
+    width: 0.5625rem;
+    height: 2.125rem;
+    background: var(--mk-tone);
+  }
+
+  .mk-relay-cord path {
+    fill: none;
+    stroke: var(--mk-tone);
+    stroke-width: 13;
+    stroke-linecap: round;
+  }
+
+  .mk-relay-cord path:first-child {
+    stroke: color-mix(in srgb, var(--mk-tone) 68%, black);
+    stroke-width: 17;
+  }
+
+  @media (min-width: 1081px) and (min-height: 700px) {
+    .mk-relay[data-pinned] {
+      height: 320vh;
+    }
+
+    .mk-relay[data-pinned] .mk-relay-stage {
+      position: sticky;
+      top: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .mk-relay-scene {
+      position: relative;
+      width: min(100%, 100rem, calc((100vh - 26rem) * 3.46));
+      aspect-ratio: 1344 / 388;
+    }
+
+    .mk-relay-cords {
+      display: block;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .mk-relay-card,
+    .mk-relay-cord {
+      --shown: clamp(
+        0,
+        (var(--p) - var(--from)) / (var(--to) - var(--from)),
+        1
+      );
+      --eased: calc(
+        1 - (1 - var(--shown)) * (1 - var(--shown)) * (1 - var(--shown))
+      );
+    }
+
+    .mk-relay-card {
+      position: absolute;
+      top: var(--top);
+      left: var(--left);
+      width: 25.3%;
+      opacity: calc(var(--eased) * 3);
+      transform: translateY(calc((1 - var(--eased)) * -4.375rem))
+        rotate(calc((1 - var(--eased)) * 6deg));
+    }
+
+    .mk-relay-card:not(:last-child)::after {
+      display: none;
+    }
+
+    .mk-relay-cord {
+      opacity: calc(var(--shown) * 1000);
+    }
+
+    .mk-relay-cord path {
+      stroke-dasharray: 1 1.1;
+      stroke-dashoffset: calc((1 - var(--eased)) * 1px);
+    }
+  }
+
+  .mk-woven {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 13rem;
+    min-height: 100svh;
+    overflow: hidden;
+    padding: 5.25rem var(--mk-gutter) 2.5rem;
+  }
+
+  .mk-woven-cords {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .mk-woven-title {
+    position: relative;
+    margin-left: -0.04em;
+  }
+
+  .mk-woven-title > span {
+    display: block;
+  }
+
+  .mk-woven-end {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: grid;
+    place-items: center;
+    width: 3.75rem;
+    height: 3.75rem;
+    border-radius: 1.125rem;
+    pointer-events: none;
+    visibility: hidden;
+  }
+
+  .mk-woven-content {
+    position: relative;
+    display: grid;
+    gap: 1.25rem;
+    max-width: 32.5rem;
+  }
+
+  @media (min-width: 64rem) {
+    .mk-woven {
+      gap: 5rem;
+    }
+
+    .mk-woven-title > span + span {
+      padding-left: 0.62em;
+    }
+
+    .mk-woven-end {
+      width: 5.75rem;
+      height: 5.75rem;
+      border-radius: 1.625rem;
+    }
+  }
+}

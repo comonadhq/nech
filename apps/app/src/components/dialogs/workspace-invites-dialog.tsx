@@ -28,6 +28,8 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, Trash2, UserPlus } from "lucide-react";
 import * as React from "react";
+import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import {
   beginEphemeralMutation,
   cancelEphemeralMutation,
@@ -55,15 +57,23 @@ interface PendingInviteIssue {
   readonly expiresInHours: number;
   readonly session: number;
   readonly targetWorkspaceSlug: string;
+  readonly targetWorkspaceId: string;
 }
 
 export function WorkspaceInvitesDialog({
   view,
+  open: controlledOpen,
+  onOpenChange: controlledOnOpenChange,
+  hideTrigger = false,
 }: {
   readonly view: WorkspaceShellView;
+  readonly open?: boolean | undefined;
+  readonly onOpenChange?: ((open: boolean) => void) | undefined;
+  readonly hideTrigger?: boolean | undefined;
 }): React.JSX.Element {
   const queryClient = useQueryClient();
   const workspaceSlug = view.workspace.slug;
+  const workspaceId = view.workspace.id;
   const isOwner = view.viewer.role === "owner";
   const [inviteSession, setInviteSession] =
     React.useState<InviteSecretSessionState>(() =>
@@ -115,14 +125,33 @@ export function WorkspaceInvitesDialog({
     setMutationError(null);
   }, [workspaceSlug, applyInviteSession]);
 
+  React.useEffect(() => {
+    if (controlledOpen === undefined) return;
+    if (controlledOpen) {
+      applyInviteSession((previous) =>
+        previous.open && previous.workspaceSlug === workspaceSlug
+          ? previous
+          : openInviteSecretSession(previous, workspaceSlug),
+      );
+    } else {
+      applyInviteSession((previous) =>
+        !previous.open && previous.workspaceSlug === workspaceSlug
+          ? previous
+          : closeInviteSecretSession(previous, workspaceSlug),
+      );
+      setCopied(false);
+      setMutationError(null);
+    }
+  }, [controlledOpen, workspaceSlug, applyInviteSession]);
+
   const visibleSession = resolveVisibleInviteSession(
     inviteSession,
     workspaceSlug,
   );
-  const open = visibleSession.open;
+  const open = controlledOpen ?? visibleSession.open;
   const issuedLink = visibleSession.issuedLink;
   const workspaceMatches = inviteSession.workspaceSlug === workspaceSlug;
-  const invitesQueryKey = ["workspace-invites", workspaceSlug] as const;
+  const invitesQueryKey = ["workspace-invites", workspaceId] as const;
 
   const invitesQuery = useQuery<readonly WorkspaceInviteSummaryDto[], Error>({
     queryKey: invitesQueryKey,
@@ -131,9 +160,14 @@ export function WorkspaceInvitesDialog({
     queryFn: async ({ signal }) => {
       let response: Response;
       try {
-        response = await fetch(
+        response = await fetchWorkspaceApi(
           `/api/workspaces/${encodeURIComponent(workspaceSlug)}/invites`,
-          { method: "GET", cache: "no-store", signal },
+          {
+            method: "GET",
+            cache: "no-store",
+            headers: { [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId },
+            signal,
+          },
         );
       } catch (err: unknown) {
         if (err instanceof DOMException && err.name === "AbortError") {
@@ -165,13 +199,14 @@ export function WorkspaceInvitesDialog({
 
       let response: Response;
       try {
-        response = await fetch(
+        response = await fetchWorkspaceApi(
           `/api/workspaces/${encodeURIComponent(pending.targetWorkspaceSlug)}/invites`,
           {
             method: "POST",
             headers: {
               "content-type": "application/json",
               accept: "application/json",
+              [EXPECTED_WORKSPACE_ID_HEADER]: pending.targetWorkspaceId,
             },
             body: JSON.stringify({
               role: pending.role,
@@ -205,7 +240,7 @@ export function WorkspaceInvitesDialog({
         }
       }
       await queryClient.invalidateQueries({
-        queryKey: ["workspace-invites", pending.targetWorkspaceSlug],
+        queryKey: ["workspace-invites", pending.targetWorkspaceId],
       });
     },
   });
@@ -214,9 +249,15 @@ export function WorkspaceInvitesDialog({
     mutationFn: async (inviteId) => {
       let response: Response;
       try {
-        response = await fetch(
+        response = await fetchWorkspaceApi(
           `/api/workspaces/${encodeURIComponent(workspaceSlug)}/invites?inviteId=${encodeURIComponent(inviteId)}`,
-          { method: "DELETE", headers: { accept: "application/json" } },
+          {
+            method: "DELETE",
+            headers: {
+              accept: "application/json",
+              [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId,
+            },
+          },
         );
       } catch {
         throw new Error("Network error while revoking invite.");
@@ -239,6 +280,7 @@ export function WorkspaceInvitesDialog({
   });
 
   function handleOpenChange(nextOpen: boolean): void {
+    controlledOnOpenChange?.(nextOpen);
     if (nextOpen) {
       applyInviteSession((previous) =>
         openInviteSecretSession(previous, workspaceSlug),
@@ -269,6 +311,7 @@ export function WorkspaceInvitesDialog({
       expiresInHours: Number.isSafeInteger(hours) ? hours : 72,
       session: requestSession,
       targetWorkspaceSlug: requestWorkspaceSlug,
+      targetWorkspaceId: workspaceId,
     });
     if (!started.accepted) return;
     issueSlotRef.current = started.state;
@@ -315,12 +358,14 @@ export function WorkspaceInvitesDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger
-        aria-label="Invite members"
-        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink cursor-pointer"
-      >
-        <UserPlus className="h-4 w-4" aria-hidden="true" />
-      </DialogTrigger>
+      {!hideTrigger ? (
+        <DialogTrigger
+          aria-label="Invite members"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink cursor-pointer"
+        >
+          <UserPlus className="h-4 w-4" aria-hidden="true" />
+        </DialogTrigger>
+      ) : null}
       <DialogBackdrop />
       <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
         <DialogTitle>Invite to {view.workspace.name}</DialogTitle>
@@ -373,7 +418,7 @@ export function WorkspaceInvitesDialog({
           </div>
         ) : null}
 
-        <form onSubmit={handleIssue} className="mt-4 space-y-4">
+        <form method="post" onSubmit={handleIssue} className="mt-4 space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <Select

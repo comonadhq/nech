@@ -136,7 +136,7 @@ export function ChannelInstructionsPanel({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handlePublish} className="space-y-3">
+            <form method="post" onSubmit={handlePublish} className="space-y-3">
               <Label htmlFor="channel-instructions-editor">
                 Instruction body
               </Label>

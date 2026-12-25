@@ -102,6 +102,8 @@ import {
   CreateRequestResponseSchema,
   CreateWorkspaceInputSchema,
   CreateWorkspaceResponseSchema,
+  RenameWorkspaceInputSchema,
+  RenameWorkspaceResponseSchema,
   DeclineHandoffInputSchema,
   DeclineRequestInputSchema,
   DeleteMessageInputSchema,
@@ -154,6 +156,8 @@ import {
   LeaveConversationResponseSchema,
   ListArtefactsInputSchema,
   ListArtefactsResponseSchema,
+  ListConnectionApprovalsInputSchema,
+  ListConnectionApprovalsResponseSchema,
   ListConnectionCredentialsInputSchema,
   ListConnectionCredentialsResponseSchema,
   ListConnectionsInputSchema,
@@ -255,6 +259,7 @@ import {
   parseCreateMemoryCommand,
   parseCreateRequestCommand,
   parseCreateWorkspaceCommand,
+  parseRenameWorkspaceCommand,
   parseDeclineRequestCommand,
   parseDeleteMessageCommand,
   parseDisputeMemoryCommand,
@@ -285,6 +290,7 @@ import {
   parseListMessageRevisionsQuery,
   parseListRequestsQuery,
   parseListSigningSecretsCommand,
+  parseAgentReportQuery,
   parseListMessagesQuery,
   parseListThreadMessagesQuery,
   parseMarkConversationReadCommand,
@@ -373,6 +379,7 @@ import {
   toCreateHandoffWireRecord,
   toCreateRequestWireRecord,
   toCreateWorkspaceWireRecord,
+  toRenameWorkspaceWireRecord,
   toDeleteMessageWireRecord,
   toEditMessageWireRecord,
   toExportHandoffWireRecord,
@@ -390,6 +397,7 @@ import {
   toIssueStreamTicketWireRecord,
   toIssueWorkspaceInviteWireRecord,
   toListArtefactsWireRecord,
+  toListConnectionApprovalsWireRecord,
   toListConnectionCredentialsWireRecord,
   toListConnectionsWireRecord,
   toListDeliveriesWireRecord,
@@ -401,6 +409,7 @@ import {
   toListMessageRevisionsWireRecord,
   toListRequestsWireRecord,
   toListSigningSecretsWireRecord,
+  toListAgentReportsWireRecord,
   toListMessagesWireRecord,
   toListThreadMessagesWireRecord,
   toMarkConversationReadWireRecord,
@@ -486,6 +495,7 @@ import {
   type CompleteHandoffInput,
   type CompleteRequestInput,
   type ConfirmMemoryInput,
+  type ConnectionApprovalsSnapshot,
   type ConnectionSummarySnapshot,
   type ConversationMembershipResponse,
   type ConversationMembershipSnapshot,
@@ -514,6 +524,10 @@ import {
   type CreateWorkspaceCommand,
   type CreateWorkspaceInput,
   type CreateWorkspaceResponse,
+  type RenameWorkspaceCommand,
+  type RenameWorkspaceInput,
+  type RenameWorkspaceResponse,
+  type RenamedWorkspaceSnapshot,
   type CredentialSummarySnapshot,
   type DeclineHandoffInput,
   type DeclineRequestInput,
@@ -622,6 +636,7 @@ import {
   type MemorySearchResponse,
   type MemoryWriteResponse,
   type MemoryWriteResult,
+  type AdminUpdatedParticipantSnapshot,
   type ParticipantProfileSnapshot,
   type SelfProfileSnapshot,
   type PayloadTooLarge,
@@ -653,6 +668,8 @@ import {
   type LeaveConversationInput,
   type LeaveConversationResponse,
   type LeftConversationSnapshot,
+  type ListConnectionApprovalsInput,
+  type ListConnectionApprovalsResponse,
   type ListConnectionCredentialsCommand,
   type ListConnectionCredentialsInput,
   type ListConnectionCredentialsResponse,
@@ -673,6 +690,12 @@ import {
   type ListSigningSecretsInput,
   type ListSigningSecretsResponse,
   type ListMessagesInput,
+  ListAgentReportsInputSchema,
+  ListAgentReportsResponseSchema,
+  type AgentReportListing,
+  type AgentReportQuery,
+  type ListAgentReportsInput,
+  type ListAgentReportsResponse,
   type ListMessagesQuery,
   type ListMessagesResponse,
   type ListThreadMessagesInput,
@@ -1592,6 +1615,16 @@ export const listThreadMessagesContract: ContractBridge<
   { input: "ListThreadMessagesInput", output: "ListThreadMessagesResponse" },
 );
 
+export const listAgentReportsContract: ContractBridge<
+  ListAgentReportsInput,
+  ListAgentReportsResponse
+> = createContractBridge(
+  "reports.list",
+  ListAgentReportsInputSchema,
+  ListAgentReportsResponseSchema,
+  { input: "ListAgentReportsInput", output: "ListAgentReportsResponse" },
+);
+
 export const listMessagesContract: ContractBridge<
   ListMessagesInput,
   ListMessagesResponse
@@ -1666,6 +1699,16 @@ export const createWorkspaceContract: ContractBridge<
   CreateWorkspaceInputSchema,
   CreateWorkspaceResponseSchema,
   { input: "CreateWorkspaceInput", output: "CreateWorkspaceResponse" },
+);
+
+export const renameWorkspaceContract: ContractBridge<
+  RenameWorkspaceInput,
+  RenameWorkspaceResponse
+> = createContractBridge(
+  "workspaces.rename",
+  RenameWorkspaceInputSchema,
+  RenameWorkspaceResponseSchema,
+  { input: "RenameWorkspaceInput", output: "RenameWorkspaceResponse" },
 );
 
 export const previewWorkspaceInviteContract: ContractBridge<
@@ -1949,6 +1992,19 @@ export const listConnectionCredentialsContract: ContractBridge<
   {
     input: "ListConnectionCredentialsInput",
     output: "ListConnectionCredentialsResponse",
+  },
+);
+
+export const listConnectionApprovalsContract: ContractBridge<
+  ListConnectionApprovalsInput,
+  ListConnectionApprovalsResponse
+> = createContractBridge(
+  "connections.listApprovals",
+  ListConnectionApprovalsInputSchema,
+  ListConnectionApprovalsResponseSchema,
+  {
+    input: "ListConnectionApprovalsInput",
+    output: "ListConnectionApprovalsResponse",
   },
 );
 
@@ -3162,6 +3218,34 @@ export function encodeListThreadMessages(
   );
 }
 
+export function decodeListAgentReportsInput(
+  raw: unknown,
+): Effect.Effect<AgentReportQuery, InvalidInput> {
+  return listAgentReportsContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseAgentReportQuery));
+}
+
+export function encodeListAgentReports(
+  page: AgentReportListing,
+): Effect.Effect<ListAgentReportsResponse, OutputEncodingFailure> {
+  if (
+    !isValidDate(page.observedAt) ||
+    !page.reports.every(
+      (report) => isValidDate(report.startedAt) && isValidDate(report.newestAt),
+    )
+  ) {
+    return Effect.fail(
+      new OutputEncodingFailure({
+        reason: "report contains invalid timestamp",
+      }),
+    );
+  }
+  return listAgentReportsContract.encodeOutput(
+    toListAgentReportsWireRecord(page),
+  );
+}
+
 export function decodeListMessagesInput(
   raw: unknown,
 ): Effect.Effect<ListMessagesQuery, InvalidInput> {
@@ -3263,6 +3347,22 @@ export function encodeCreatedWorkspace(
 ): Effect.Effect<CreateWorkspaceResponse, OutputEncodingFailure> {
   return createWorkspaceContract.encodeOutput(
     toCreateWorkspaceWireRecord(record),
+  );
+}
+
+export function decodeRenameWorkspaceInput(
+  raw: unknown,
+): Effect.Effect<RenameWorkspaceCommand, InvalidInput> {
+  return renameWorkspaceContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseRenameWorkspaceCommand));
+}
+
+export function encodeRenamedWorkspace(
+  record: RenamedWorkspaceSnapshot,
+): Effect.Effect<RenameWorkspaceResponse, OutputEncodingFailure> {
+  return renameWorkspaceContract.encodeOutput(
+    toRenameWorkspaceWireRecord(record),
   );
 }
 
@@ -3685,6 +3785,27 @@ export function encodeConnectionCredentialsList(
   }
   return listConnectionCredentialsContract.encodeOutput(
     toListConnectionCredentialsWireRecord(snapshots),
+  );
+}
+
+export function encodeConnectionApprovalsList(
+  snapshot: ConnectionApprovalsSnapshot,
+): Effect.Effect<ListConnectionApprovalsResponse, OutputEncodingFailure> {
+  for (const item of snapshot.approvals) {
+    if (
+      !isValidDate(item.approvedAt) ||
+      !isValidDate(item.signedInAt) ||
+      !isValidDate(item.codeExpiresAt)
+    ) {
+      return Effect.fail(
+        new OutputEncodingFailure({
+          reason: "client approval contains invalid timestamp",
+        }),
+      );
+    }
+  }
+  return listConnectionApprovalsContract.encodeOutput(
+    toListConnectionApprovalsWireRecord(snapshot),
   );
 }
 
@@ -4595,10 +4716,24 @@ export function decodeAdminUpdateParticipantProfileInput(
 }
 
 export function encodeAdminUpdateParticipantProfile(
-  snapshot: ParticipantProfileSnapshot,
+  snapshot: AdminUpdatedParticipantSnapshot,
 ): Effect.Effect<AdminUpdateParticipantProfileResponse, OutputEncodingFailure> {
   return adminUpdateParticipantProfileContract.encodeOutput({
     participant: toParticipantProfileWireRecord(snapshot),
+    ...(snapshot.ownerChange === undefined
+      ? {}
+      : {
+          ownerChange: {
+            effect: snapshot.ownerChange.effect,
+            messages: snapshot.ownerChange.messages.map(
+              ({ recipientParticipantId, text, sent }) => ({
+                recipientParticipantId,
+                text,
+                sent,
+              }),
+            ),
+          },
+        }),
   });
 }
 
@@ -5444,6 +5579,21 @@ export function renderContractsGeneratedSource(): string {
       listThreadMessagesContract.outputJsonSchema,
     ),
     renderNamedInterface(
+      "AgentReportDto",
+      extractArrayItemSchema(
+        listAgentReportsContract.outputJsonSchema,
+        "reports",
+      ),
+    ),
+    renderNamedInterface(
+      "ListAgentReportsInputDto",
+      listAgentReportsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListAgentReportsResponseDto",
+      listAgentReportsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
       "ListMessagesInputDto",
       listMessagesContract.inputJsonSchema,
     ),
@@ -5506,6 +5656,14 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "CreateWorkspaceResponseDto",
       createWorkspaceContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RenameWorkspaceInputDto",
+      renameWorkspaceContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RenameWorkspaceResponseDto",
+      renameWorkspaceContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "PreviewWorkspaceInviteInputDto",
@@ -5753,6 +5911,17 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "ListConnectionCredentialsResponseDto",
       listConnectionCredentialsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ConnectionApprovalDto",
+      extractArrayItemSchema(
+        listConnectionApprovalsContract.outputJsonSchema,
+        "approvals",
+      ),
+    ),
+    renderNamedInterface(
+      "ListConnectionApprovalsResponseDto",
+      listConnectionApprovalsContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "RotateCredentialInputDto",

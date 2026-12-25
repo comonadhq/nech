@@ -4,6 +4,10 @@ import { getTableConfig, PgDialect, type PgTable } from "drizzle-orm/pg-core";
 import postgres from "postgres";
 import { publicSchema } from "../packages/db/src/schema/workspaces";
 import type { Result } from "./result";
+import {
+  renderWorkspaceBlockedTermsBody,
+  WORKSPACE_BLOCKED_TERMS_FUNCTION_SIGNATURE,
+} from "./workspace-naming-sql";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 export const DEFAULT_SCHEMAS_DIR = join(
@@ -1282,7 +1286,9 @@ export function extractFunctionSpecs(
 }
 
 function normalizeTriggerDef(rawDef: string): string {
-  const collapsed = normalizeSqlOutsideStrings(rawDef, { lowercase: true });
+  const collapsed = normalizeSqlOutsideStrings(rawDef, {
+    lowercase: true,
+  }).replace(/^create or replace trigger /, "create trigger ");
   return collapsed.replace(
     /^(create trigger [a-z_][a-z0-9_]* (?:before|after|instead of) )(.+?)( on [a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*\b)/,
     (_full, prefix: string, events: string, suffix: string) => {
@@ -1301,7 +1307,7 @@ function extractTriggerSpecsFromStatements(
 ): ReadonlyMap<string, TriggerSpec> {
   const specs = new Map<string, TriggerSpec>();
   const triggerPattern =
-    /^create\s+(?:constraint\s+)?trigger\s+([a-z_][a-z0-9_]*)\s+(?:before|after|instead\s+of)\s+[\s\S]+?\s+on\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\b/i;
+    /^create\s+(?:or\s+replace\s+)?(?:constraint\s+)?trigger\s+([a-z_][a-z0-9_]*)\s+(?:before|after|instead\s+of)\s+[\s\S]+?\s+on\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\b/i;
 
   for (const stmt of statements) {
     const match = triggerPattern.exec(stmt);
@@ -2615,10 +2621,42 @@ function analyzeStaticSchema(
   }
 
   const statements = splitTopLevelStatements(strippedSchema);
+  const migrationStatements = splitTopLevelStatements(
+    stripSqlComments(migrationSql),
+  );
   const sqlTables = parseSqlTablesFromStripped(strippedSchema, statements);
   const drizzleMap = extractDrizzleTables(drizzleTables);
   const expectedGrants = extractGrantSpecsFromStatements(statements);
   const expectedPolicySpecs = extractPolicySpecsFromStatements(statements);
+  const expectedFunctionSpecs = extractFunctionSpecsFromStatements(statements);
+  const migrationFunctionSpecs =
+    extractFunctionSpecsFromStatements(migrationStatements);
+
+  const expectedTermsBody = normalizeSqlBody(renderWorkspaceBlockedTermsBody());
+  const schemaTermsFn = expectedFunctionSpecs.get(
+    WORKSPACE_BLOCKED_TERMS_FUNCTION_SIGNATURE,
+  );
+  if (schemaTermsFn === undefined) {
+    staticErrors.push(
+      `declarative schema is missing ${WORKSPACE_BLOCKED_TERMS_FUNCTION_SIGNATURE}`,
+    );
+  } else if (schemaTermsFn.body !== expectedTermsBody) {
+    staticErrors.push(
+      `declarative schema ${WORKSPACE_BLOCKED_TERMS_FUNCTION_SIGNATURE} drifted from packages/contracts/src/workspace-naming-terms.ts`,
+    );
+  }
+  const migrationTermsFn = migrationFunctionSpecs.get(
+    WORKSPACE_BLOCKED_TERMS_FUNCTION_SIGNATURE,
+  );
+  if (migrationTermsFn === undefined) {
+    staticErrors.push(
+      `migrations are missing ${WORKSPACE_BLOCKED_TERMS_FUNCTION_SIGNATURE}`,
+    );
+  } else if (migrationTermsFn.body !== expectedTermsBody) {
+    staticErrors.push(
+      `migrations ${WORKSPACE_BLOCKED_TERMS_FUNCTION_SIGNATURE} drifted from packages/contracts/src/workspace-naming-terms.ts`,
+    );
+  }
 
   staticErrors.push(
     ...checkSqlSecurityInvariants(
@@ -2641,6 +2679,7 @@ function analyzeStaticSchema(
     staticErrors,
     expectedGrants,
     expectedPolicySpecs,
+    expectedFunctionSpecs,
   };
   cachedStaticAnalysis = analysis;
   return analysis;

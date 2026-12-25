@@ -3,11 +3,15 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     ".": "./src/index.ts",
     "./styles.css": "./src/styles/ui.css"
   },
   "dependencies": {
+    "@nech/contracts": "workspace:*",
     "@nech/design-tokens": "workspace:*",
     "@ui-sdk/core": "catalog:",
     "@ui-sdk/react": "catalog:",

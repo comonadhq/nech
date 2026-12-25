@@ -1,6 +1,9 @@
 "use client";
 
-import type { HumanWorkspaceMembershipDto } from "@nech/contracts";
+import {
+  formatWorkspaceUrl,
+  type HumanWorkspaceMembershipDto,
+} from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -18,6 +21,7 @@ import { useMutation } from "@tanstack/react-query";
 import { ArrowRight, Building2, LogOut, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import type * as React from "react";
+import { BrandIcon } from "../brand-mark";
 import { useOptionalQueryClient } from "../providers";
 import { submitSignOut } from "./auth-api";
 import { CreateWorkspaceForm } from "./create-workspace-form";
@@ -50,9 +54,7 @@ export function OnboardingView({
       <header className="border-b border-edge bg-surface">
         <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-2 px-4 py-2 sm:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-sm font-bold text-accent-ink">
-              N
-            </span>
+            <BrandIcon size={32} />
             <div className="min-w-0">
               <p className="text-sm font-semibold text-ink">Nech</p>
               {email !== null ? (
@@ -146,7 +148,7 @@ export function OnboardingView({
                               {ws.workspaceName}
                             </h2>
                             <p className="truncate font-mono text-xs text-ink-muted">
-                              /{ws.workspaceSlug}
+                              {formatWorkspaceUrl(ws.workspaceSlug)}
                             </p>
                           </div>
                         </div>

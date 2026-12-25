@@ -6,7 +6,10 @@ Use this procedure for automated `main` releases through `.github/workflows/depl
 
 ## Steps
 
-1. Merge verified pull requests into `main` after `.github/workflows/check.yml` passes (`static`, `test`, `rls`, `web-e2e`, `secret-scan`, `check`). The `Protect main` ruleset enforces the `check` status and blocks force pushes.
+1. Merge verified pull requests into `main` after `.github/workflows/check.yml` passes (`static`, `test`, `rls`, `web-e2e`, `secret-scan`, `check`). The job `web-e2e` has four parts that run at the same time: `app-1`, `app-2`, `website-1` and `website-2`. `check` needs all four. The `Protect main` ruleset enforces the `check` status and blocks force pushes.
+   - The owner gave agents a standing permission to merge on 2026-12-24. The key is `merge.authority` in `.astack/profile.json`. The merge guard still refuses a PR with a check that is not green or an open review thread.
+   - A merge with `--admin` always needs the words of the owner.
+   - To stop this permission, set `merge.authority` to `turn` in a new PR. Until that PR is on `main`, the permission stays active.
 2. GitHub Actions automatically triggers `.github/workflows/deploy.yml` through `workflow_run` when `check` succeeds on a `main` push. All deploy credentials live inside the GitHub `production` environment locked to branch `main`.
 3. `deploy.yml` serializes runs with `concurrency: deploy-production` (`cancel-in-progress: false`) and rolls out one verified SHA in order:
    - `prepare` resolves the last successful `deploy.yml` run SHA on `main` and runs `bun tooling/deploy.ts plan` to check trigger authorization, `infrastructure/scanner/**` diffs, and unpublished `@nech/cli` semver versions.
@@ -16,15 +19,52 @@ Use this procedure for automated `main` releases through `.github/workflows/depl
    - `deploy-worker` deploys `apps/worker` (`node-22`) to Trigger.dev prod.
    - `deploy-app` and `deploy-web` deploy `comonad/nech-app` and `comonad/nech-web` to Vercel `lhr1` in parallel.
    - `publish-cli` builds, runs `bun run test:pack`, and runs `npm publish --provenance --access public` in `packages/sdk/cli` only when the package version is not yet on npm.
-   - `smoke` runs `bun tooling/release-smoke.ts --target https://api.nech.ai --docs https://docs.nech.ai` and `bun tooling/deploy.ts verify`.
+   - `smoke` runs `bun tooling/release-smoke.ts --target https://api.nech.ai --docs https://nech.ai` and `bun tooling/deploy.ts verify`. The first command also reads `/terms.md`, and `/terms` as Markdown and as HTML.
+   - `announce-pages` runs `bun tooling/index-now.ts` after a green `smoke`. It tells IndexNow which public pages have new words. A red `announce-pages` does not fail the release.
 4. To trigger a manual release on `main`, run `workflow_dispatch` on `deploy.yml` with `force_scanner`, `skip_migrations`, or `publish_cli` inputs as needed. Set `publish_cli` to `false` if an npm outage blocks the registry lookup. Set `force_scanner` to `true` to redeploy `nech-scanner`.
 5. If a release fails, restore the previous Fly image with `fly deploy -a nech-api -c infrastructure/fly/fly.toml --image <previous-image>` and revert `nech-scanner` if it changed.
 6. Restore each affected Vercel deployment with `vercel rollback <previous-deployment-url>` in `comonad/nech-app` or `comonad/nech-web`. In `apps/worker`, promote the previous Trigger.dev version with `npx trigger.dev@4.9.1 promote <previous-version> --env prod`.
-7. Keep additive database migrations in place unless a separate forward-fix migration is approved.
+7. End each Vercel rollback when the release with the fix is deployed. A rollback turns off the [automatic assignment of the production domains](https://vercel.com/docs/instant-rollback), so a new deployment does not go live until you do this:
+   - Take the address of the new deployment from the job `deploy-app` or `deploy-web` of the newest `deploy` run.
+   - Run `vercel promote <new-deployment-url>` in the same project. This also turns the automatic assignment on again.
+   - Run the job `smoke` of that run again. `announce-pages` then runs again too, so search engines read the new pages. Before this step, `smoke` read the website of the rollback, so its result says nothing about the new one. Search engines that followed an earlier announcement also read the old pages.
+8. Keep additive database migrations in place unless a separate forward-fix migration is approved.
+
+A website from before the Markdown copies has no `/terms.md`. While a rollback keeps such a website live, `smoke` is red for each release. This includes a release that changes only the API or the app.
+
+### Public pages in two formats
+
+Each Public Page of `nech.ai` gives HTML to a browser and Markdown to a client that asks for it. [ADR 0046](../adr/0046-one-record-for-each-public-page.md) gives the rules.
+
+To see that both formats work on the live site:
+
+1. Run `bun tooling/page-formats.ts https://nech.ai`. It reads pages and missing addresses in both formats.
+2. Look at the last lines. The command ends with exit code `0` when each answer has the expected status and format. Otherwise it lists each problem and ends with exit code `1`.
+3. Ignore the line about HTML answers that do not name `Accept` in `Vary` while Vercel is the only cache. Vercel removes the name, and its own cache keeps the formats apart. When a different cache is in front of the site, this line is a warning.
+
+When a browser gets Markdown at a page address, or a client that asks for Markdown gets HTML there, a cache mixes the formats:
+
+1. Restore the previous web deployment with `vercel rollback <previous-deployment-url>` in `comonad/nech-web`, if that deployment did not have the fault.
+2. Otherwise make a new PR that changes `apps/web/src/proxy.ts`:
+   - Remove the lines that answer with `copyOf`, and the entry of `config.matcher` with `has`.
+   - Keep the other lines and entries. They answer 404 for the internal addresses, such as `/md/home`. Without them, a browser gets Markdown there and `web-e2e` is red.
+   - In the same PR, remove each check that sends `Accept: text/markdown`. These checks are in `tooling/page-formats.ts`, `tooling/release-smoke.ts`, `tests/page-formats.test.ts`, `tests/b24-release-smoke.test.ts`, `apps/web/tests/markdown-delivery.test.ts` and `apps/web/e2e/page-formats.spec.ts`. If a check stays in one of the tests, `check` is red. If it stays in `tooling/release-smoke.ts`, the release fails.
+3. After the deploy, open `https://nech.ai/terms` in a browser and `https://nech.ai/terms.md` in a client. Each page address now gives only HTML. The `.md` addresses stay, because they are rewrites in `apps/web/next.config.ts`.
+
+To announce the changed pages to search engines again:
+
+1. Open the `deploy` run and read the output of the job `announce-pages`. It lists each address that it sent, or the reason why it sent nothing.
+2. When the job is red, get its number with `gh run view <run-id> --json jobs --jq '.jobs[] | {name, databaseId}'`.
+3. When that run is the newest deploy, run the job again with `gh run rerun --job <databaseId>`. It sends the same addresses. If you do nothing, the next deploy sends them.
+4. When a newer deploy exists, do not run the old job again. It counts as the newest announcement, so the next deploy compares with the wrong list. Look at the job `announce-pages` of the newest deploy:
+   - When it is green, do nothing. It already sent the addresses.
+   - When it is red, run that job again.
+   - When it did not run, correct the red `smoke` first. The next green `announce-pages` sends the addresses.
+5. Do not run a complete `deploy` run again when 30 newer runs exist. `announce-pages` reads only the 30 newest successful runs, so the next deploy does not see the old run. Then a page can keep its old words in the search engines. Use the rollback steps above.
 
 ## Verify
 
 Examine the GitHub Actions `deploy` run summary and confirm `smoke` passed on the target commit SHA.
-Confirm `bun tooling/release-smoke.ts --target https://api.nech.ai --docs https://docs.nech.ai` and `bun tooling/deploy.ts verify --api https://api.nech.ai --app https://app.nech.ai --web https://nech.ai` return exit code `0`.
+Confirm `bun tooling/release-smoke.ts --target https://api.nech.ai --docs https://nech.ai` and `bun tooling/deploy.ts verify --api https://api.nech.ai --app https://app.nech.ai --web https://nech.ai` return exit code `0`.
 
 For a local round trip, set `NECH_TOKEN` to a local human access token and run `bun tooling/release-smoke.ts` after starting the local API and export workers.

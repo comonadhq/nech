@@ -128,6 +128,7 @@ export const REFERENCE = {
       "/connect/{token}": {
         "get": {
           "operationId": "connect.instructions",
+          "description": "Read an Invitation as a web page, a text guide or a JSON manifest, as the Accept header asks",
           "parameters": [
             {
               "name": "token",
@@ -141,7 +142,7 @@ export const REFERENCE = {
           "security": [],
           "responses": {
             "200": {
-              "description": "Invitation instructions or JSON manifest",
+              "description": "Invitation page, text guide or JSON manifest",
               "content": {
                 "application/json": {
                   "schema": {
@@ -409,6 +410,11 @@ export const REFERENCE = {
                     "additionalProperties": false
                   }
                 },
+                "text/plain": {
+                  "schema": {
+                    "type": "string"
+                  }
+                },
                 "text/html": {
                   "schema": {
                     "type": "string"
@@ -488,6 +494,11 @@ export const REFERENCE = {
                         "$ref": "#/components/schemas/ApiError"
                       }
                     }
+                  }
+                },
+                "text/plain": {
+                  "schema": {
+                    "type": "string"
                   }
                 }
               }
@@ -582,6 +593,7 @@ export const REFERENCE = {
       "/v1/connect/{token}/manifest": {
         "get": {
           "operationId": "connect.manifest",
+          "description": "Read the JSON manifest of an Invitation, with its scopes, end date and endpoints",
           "parameters": [
             {
               "name": "token",
@@ -1031,6 +1043,7 @@ export const REFERENCE = {
       "/v1/connect/{token}/redeem": {
         "post": {
           "operationId": "connect.redeem",
+          "description": "Redeem an Invitation and get the access token of the new contact one time",
           "parameters": [
             {
               "name": "token",
@@ -1126,6 +1139,11 @@ export const REFERENCE = {
                       "contactStatus"
                     ],
                     "additionalProperties": false
+                  }
+                },
+                "text/plain": {
+                  "schema": {
+                    "type": "string"
                   }
                 }
               }
@@ -1323,6 +1341,11 @@ export const REFERENCE = {
                       "domainVerification"
                     ],
                     "additionalProperties": false
+                  }
+                },
+                "text/plain": {
+                  "schema": {
+                    "type": "string"
                   }
                 }
               }
@@ -1596,20 +1619,15 @@ export const REFERENCE = {
                       "type": "string",
                       "minLength": 2,
                       "maxLength": 63,
-                      "pattern": "^\\s*[a-zA-Z0-9][a-zA-Z0-9-]{1,62}\\s*$",
-                      "allOf": [
-                        {
-                          "not": {
-                            "pattern": "^\\s*(?:[aA][dD][mM][iI][nN]|[aA][pP][iI]|[aA][uU][tT][hH]|[hH][eE][aA][lL][tT][hH]|[iI][nN][vV][iI][tT][eE]|[iI][nN][vV][iI][tT][eE][sS]|[lL][oO][gG][iI][nN]|[lL][oO][gG][oO][uU][tT]|[mM][cC][pP]|[nN][eE][wW]|[oO][nN][bB][oO][aA][rR][dD][iI][nN][gG]|[oO][pP][eE][nN][aA][pP][iI]|[sS][eE][tT][tT][iI][nN][gG][sS]|[sS][iI][gG][nN][uU][pP]|[tT][rR][pP][cC]|[vV]1|[wW][eE][bB][hH][oO][oO][kK][sS])\\s*$"
-                          }
-                        }
-                      ]
+                      "pattern": "^\\s*[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*\\s*$",
+                      "description": "workspace slug must satisfy canonical naming policy"
                     },
                     "name": {
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 120,
-                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                      "pattern": "^\\s*\\S[\\s\\S]*$",
+                      "description": "workspace name must satisfy canonical naming policy"
                     },
                     "displayName": {
                       "type": "string",
@@ -2866,7 +2884,7 @@ export const REFERENCE = {
       "/v1/exports/{exportId}/download": {
         "get": {
           "operationId": "exports.download",
-          "description": "Download the published workspace ZIP",
+          "description": "Download the published workspace ZIP. Only the Workspace owner who made it",
           "security": [
             {
               "humanJwtAuth": []
@@ -2874,8 +2892,7 @@ export const REFERENCE = {
           ],
           "x-nech-access": "workspace-admin",
           "x-nech-roles": [
-            "owner",
-            "admin"
+            "owner"
           ],
           "parameters": [
             {
@@ -2924,7 +2941,7 @@ export const REFERENCE = {
               "description": "Missing JWT or query authentication"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Workspace owner required"
             },
             "404": {
               "description": "Export unavailable"
@@ -7416,6 +7433,12 @@ export const REFERENCE = {
                       },
                       "maxItems": 40,
                       "description": "at most 10 deduplicated artefact version attachments"
+                    },
+                    "senderHarness": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "description": "senderHarness must normalize to 1..40 visible characters without control, bidi, or separator characters"
                     }
                   },
                   "required": [
@@ -9169,6 +9192,31 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -9198,6 +9246,52 @@ export const REFERENCE = {
                                               "maxLength": 32,
                                               "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                               "description": "handle must not be reserved"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -9410,6 +9504,31 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -9439,6 +9558,52 @@ export const REFERENCE = {
                                               "maxLength": 32,
                                               "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                               "description": "handle must not be reserved"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -10405,6 +10570,31 @@ export const REFERENCE = {
                                   }
                                 ]
                               },
+                              "senderHarness": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 40
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "senderOwnerDisplayName": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120,
+                                    "pattern": "^\\s*\\S[\\s\\S]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "latestReply": {
                                 "anyOf": [
                                   {
@@ -10434,6 +10624,52 @@ export const REFERENCE = {
                                             "maxLength": 32,
                                             "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                             "description": "handle must not be reserved"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderKind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "human",
+                                          "agent",
+                                          "service",
+                                          "external_contact"
+                                        ]
+                                      },
+                                      "senderPrimaryProvider": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderHarness": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 40
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderOwnerDisplayName": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120,
+                                            "pattern": "^\\s*\\S[\\s\\S]*$"
                                           },
                                           {
                                             "type": "null"
@@ -10646,6 +10882,31 @@ export const REFERENCE = {
                                   }
                                 ]
                               },
+                              "senderHarness": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 40
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "senderOwnerDisplayName": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120,
+                                    "pattern": "^\\s*\\S[\\s\\S]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "latestReply": {
                                 "anyOf": [
                                   {
@@ -10675,6 +10936,52 @@ export const REFERENCE = {
                                             "maxLength": 32,
                                             "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                             "description": "handle must not be reserved"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderKind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "human",
+                                          "agent",
+                                          "service",
+                                          "external_contact"
+                                        ]
+                                      },
+                                      "senderPrimaryProvider": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderHarness": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 40
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderOwnerDisplayName": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120,
+                                            "pattern": "^\\s*\\S[\\s\\S]*$"
                                           },
                                           {
                                             "type": "null"
@@ -11521,6 +11828,31 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -11550,6 +11882,52 @@ export const REFERENCE = {
                                               "maxLength": 32,
                                               "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                               "description": "handle must not be reserved"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -11762,6 +12140,31 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -11791,6 +12194,52 @@ export const REFERENCE = {
                                               "maxLength": 32,
                                               "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                               "description": "handle must not be reserved"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -13266,6 +13715,28 @@ export const REFERENCE = {
                               "maxLength": 120,
                               "pattern": "^\\s*\\S[\\s\\S]*$"
                             },
+                            "senderKind": {
+                              "type": "string",
+                              "enum": [
+                                "human",
+                                "agent",
+                                "service",
+                                "external_contact"
+                              ]
+                            },
+                            "senderOwnerDisplayName": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120,
+                                  "pattern": "^\\s*\\S[\\s\\S]*$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "sequence": {
                               "type": "string",
                               "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
@@ -14021,6 +14492,535 @@ export const REFERENCE = {
           }
         }
       },
+      "/v1/reports": {
+        "get": {
+          "operationId": "reports.list",
+          "description": "List the tasks that AI Participants report in the Conversations of the signed-in person, one row for each Thread, with the count of each group",
+          "security": [
+            {
+              "humanParticipantJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "aiParticipantId",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "audience",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "mine",
+                  "all"
+                ]
+              }
+            },
+            {
+              "name": "conversationId",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "cursor",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              }
+            },
+            {
+              "name": "stage",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "START",
+                  "PLAN",
+                  "QUESTION",
+                  "BLOCKED",
+                  "PR",
+                  "REVIEW",
+                  "CI",
+                  "MERGED",
+                  "RELEASED",
+                  "DONE"
+                ]
+              }
+            }
+          ],
+          "x-nech-access": "human",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "ListAgentReportsResponse",
+                    "type": "object",
+                    "properties": {
+                      "observedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "reports": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "rootMessageId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "ai": {
+                              "type": "object",
+                              "properties": {
+                                "participantId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "displayName": {
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "agent",
+                                    "service",
+                                    "external_contact"
+                                  ]
+                                },
+                                "primaryProvider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "ownerParticipantId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "ownerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "participantId",
+                                "displayName",
+                                "kind",
+                                "primaryProvider",
+                                "ownerParticipantId",
+                                "ownerDisplayName"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "conversation": {
+                              "type": "object",
+                              "properties": {
+                                "conversationId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "public_channel",
+                                    "private_channel",
+                                    "dm",
+                                    "group_dm"
+                                  ]
+                                },
+                                "channelSlug": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "channelName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "archived": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "conversationId",
+                                "kind",
+                                "channelSlug",
+                                "channelName",
+                                "archived"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "pullRequest": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "href": {
+                                      "type": "string"
+                                    },
+                                    "label": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "href",
+                                    "label"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "stage": {
+                              "type": "string",
+                              "enum": [
+                                "START",
+                                "PLAN",
+                                "QUESTION",
+                                "BLOCKED",
+                                "PR",
+                                "REVIEW",
+                                "CI",
+                                "MERGED",
+                                "RELEASED",
+                                "DONE"
+                              ]
+                            },
+                            "group": {
+                              "type": "string",
+                              "enum": [
+                                "needs_you",
+                                "in_progress",
+                                "quiet",
+                                "finished"
+                              ]
+                            },
+                            "need": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "mention",
+                                    "question",
+                                    "blocked"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "nextAction": {
+                              "type": "string"
+                            },
+                            "nextActionIsLabelled": {
+                              "type": "boolean"
+                            },
+                            "startedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "newestAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "rootMessageId",
+                            "ai",
+                            "conversation",
+                            "title",
+                            "pullRequest",
+                            "stage",
+                            "group",
+                            "need",
+                            "nextAction",
+                            "nextActionIsLabelled",
+                            "startedAt",
+                            "newestAt"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "counts": {
+                        "type": "object",
+                        "properties": {
+                          "needs_you": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "in_progress": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "quiet": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "finished": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "needs_you",
+                          "in_progress",
+                          "quiet",
+                          "finished"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "ais": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "participantId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "displayName": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "agent",
+                                "service",
+                                "external_contact"
+                              ]
+                            },
+                            "primaryProvider": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "ownerParticipantId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "ownerDisplayName": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "participantId",
+                            "displayName",
+                            "kind",
+                            "primaryProvider",
+                            "ownerParticipantId",
+                            "ownerDisplayName"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "conversations": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "conversationId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "public_channel",
+                                "private_channel",
+                                "dm",
+                                "group_dm"
+                              ]
+                            },
+                            "channelSlug": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "channelName": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "archived": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "conversationId",
+                            "kind",
+                            "channelSlug",
+                            "channelName",
+                            "archived"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "hasOlderReports": {
+                        "type": "boolean"
+                      },
+                      "nextCursor": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "observedAt",
+                      "reports",
+                      "counts",
+                      "ais",
+                      "conversations",
+                      "hasOlderReports",
+                      "nextCursor"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "403": {
+              "description": "Human participant session or scope authority required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict, version conflict, or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
       "/v1/workspace/deletion": {
         "delete": {
           "operationId": "workspaces.cancelDeletion",
@@ -14044,8 +15044,7 @@ export const REFERENCE = {
           ],
           "x-nech-access": "workspace-admin",
           "x-nech-roles": [
-            "owner",
-            "admin"
+            "owner"
           ],
           "responses": {
             "200": {
@@ -14096,7 +15095,7 @@ export const REFERENCE = {
               "description": "Unauthenticated"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Workspace owner required"
             },
             "404": {
               "description": "Resource unavailable"
@@ -14177,8 +15176,7 @@ export const REFERENCE = {
           ],
           "x-nech-access": "workspace-admin",
           "x-nech-roles": [
-            "owner",
-            "admin"
+            "owner"
           ],
           "responses": {
             "201": {
@@ -14229,7 +15227,7 @@ export const REFERENCE = {
               "description": "Unauthenticated"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Workspace owner required"
             },
             "404": {
               "description": "Resource unavailable"
@@ -14303,6 +15301,173 @@ export const REFERENCE = {
           }
         }
       },
+      "/v1/workspace": {
+        "patch": {
+          "operationId": "workspaces.rename",
+          "description": "Rename the workspace name and or slug as an owner",
+          "security": [
+            {
+              "humanJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "workspace-admin",
+          "x-nech-roles": [
+            "owner"
+          ],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "RenameWorkspaceResponse",
+                    "type": "object",
+                    "properties": {
+                      "workspaceId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "workspaceSlug": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 63,
+                        "pattern": "^[a-z0-9][a-z0-9-]{1,62}$"
+                      },
+                      "workspaceName": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120,
+                        "pattern": "^\\s*\\S[\\s\\S]*$"
+                      },
+                      "unchanged": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "workspaceId",
+                      "workspaceSlug",
+                      "workspaceName",
+                      "unchanged"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input or destination rejected"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "402": {
+              "description": "Workspace quota exceeded or read-only"
+            },
+            "403": {
+              "description": "Workspace owner required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict"
+            },
+            "413": {
+              "description": "Payload too large",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "error"
+                    ],
+                    "properties": {
+                      "error": {
+                        "$ref": "#/components/schemas/ApiError"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "429": {
+              "description": "Rate limited",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "error"
+                    ],
+                    "properties": {
+                      "error": {
+                        "$ref": "#/components/schemas/ApiError"
+                      }
+                    }
+                  }
+                }
+              },
+              "headers": {
+                "Retry-After": {
+                  "schema": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          },
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "title": "RenameWorkspaceInput",
+                  "type": "object",
+                  "properties": {
+                    "slug": {
+                      "type": "string",
+                      "minLength": 2,
+                      "maxLength": 63,
+                      "pattern": "^\\s*[a-zA-Z0-9][a-zA-Z0-9-]{1,62}\\s*$",
+                      "description": "workspace slug must be 2 to 63 ASCII slug characters"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "pattern": "^\\s*\\S[\\s\\S]*$",
+                      "description": "workspace name must be 1 to 120 visible characters"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "description": "at least one of slug or name is required"
+                }
+              }
+            }
+          }
+        }
+      },
       "/v1/workspace-shell": {
         "get": {
           "operationId": "workspaces.shell",
@@ -14342,6 +15507,22 @@ export const REFERENCE = {
                 "type": "string",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                 "format": "uuid"
+              }
+            },
+            {
+              "name": "includeDirectory",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            },
+            {
+              "name": "includeUnread",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean"
               }
             },
             {
@@ -14766,6 +15947,170 @@ export const REFERENCE = {
                                 "member",
                                 "contact"
                               ]
+                            },
+                            "primaryProvider": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "directory": {
+                              "type": "object",
+                              "properties": {
+                                "ownerParticipantId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "ownerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "description": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "capabilities": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "providers": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  }
+                                },
+                                "lastMessageAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "openRequestCount": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "guest": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "status": {
+                                          "type": "string",
+                                          "enum": [
+                                            "pending_approval",
+                                            "active",
+                                            "blocked",
+                                            "revoked"
+                                          ]
+                                        },
+                                        "invitedByParticipantId": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                              "format": "uuid"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "invitedByDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "accessEndsAt": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "status",
+                                        "invitedByParticipantId",
+                                        "invitedByDisplayName",
+                                        "accessEndsAt"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "ownerParticipantId",
+                                "ownerDisplayName",
+                                "description",
+                                "capabilities",
+                                "providers",
+                                "lastMessageAt",
+                                "openRequestCount",
+                                "guest"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -15152,6 +16497,18 @@ export const REFERENCE = {
                                         "member",
                                         "guest"
                                       ]
+                                    },
+                                    "primaryProvider": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 64
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -15317,6 +16674,18 @@ export const REFERENCE = {
                                         "owner",
                                         "member",
                                         "guest"
+                                      ]
+                                    },
+                                    "primaryProvider": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 64
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
                                       ]
                                     }
                                   },
@@ -16129,6 +17498,31 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -16158,6 +17552,52 @@ export const REFERENCE = {
                                               "maxLength": 32,
                                               "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                               "description": "handle must not be reserved"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -16370,6 +17810,31 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -16399,6 +17864,52 @@ export const REFERENCE = {
                                               "maxLength": 32,
                                               "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                               "description": "handle must not be reserved"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -16471,6 +17982,110 @@ export const REFERENCE = {
                             "type": "null"
                           }
                         ]
+                      },
+                      "unread": {
+                        "type": "object",
+                        "properties": {
+                          "messages": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "messageId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "sequence": {
+                                  "type": "string",
+                                  "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                                },
+                                "threadRootMessageId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "broadcastToChannel": {
+                                  "type": "boolean"
+                                },
+                                "mentionsViewer": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "messageId",
+                                "sequence",
+                                "threadRootMessageId",
+                                "broadcastToChannel",
+                                "mentionsViewer"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "firstInFeed": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "messageId": {
+                                    "type": "string",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                    "format": "uuid"
+                                  },
+                                  "sequence": {
+                                    "type": "string",
+                                    "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                                  },
+                                  "threadRootMessageId": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                        "format": "uuid"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "broadcastToChannel": {
+                                    "type": "boolean"
+                                  },
+                                  "mentionsViewer": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "messageId",
+                                  "sequence",
+                                  "threadRootMessageId",
+                                  "broadcastToChannel",
+                                  "mentionsViewer"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "hasMore": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "messages",
+                          "firstInFeed",
+                          "hasMore"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -19333,7 +20948,7 @@ export const REFERENCE = {
       "/v1/connections": {
         "post": {
           "operationId": "connections.create",
-          "description": "Create a Connection bound to a new or existing agent or service Participant; members may create owned agent Connections across mcp, rest, webhook, and a2a with optional channel enrollment",
+          "description": "Create a Connection bound to a new or existing agent or service Participant across mcp, rest, webhook, and a2a with optional channel enrollment; on an existing Participant, only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -19821,7 +21436,7 @@ export const REFERENCE = {
         },
         "patch": {
           "operationId": "connections.update",
-          "description": "Update or clear an active Connection outbound destination URL after egress policy validation; members may update owned active agent Connections",
+          "description": "Update an active Connection outbound destination URL, delivery payload mode, or provider slug; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -19854,6 +21469,12 @@ export const REFERENCE = {
                         "type": "string",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                         "format": "uuid"
+                      },
+                      "provider": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^\\s*[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}\\s*$"
                       },
                       "destinationUrl": {
                         "anyOf": [
@@ -19939,6 +21560,12 @@ export const REFERENCE = {
                           "type": "null"
                         }
                       ]
+                    },
+                    "provider": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^\\s*[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}\\s*$"
                     }
                   },
                   "required": [
@@ -20051,7 +21678,7 @@ export const REFERENCE = {
       "/v1/connection-credentials": {
         "post": {
           "operationId": "connections.issueCredential",
-          "description": "Mint a one-time nech_pat_ bearer credential for an active Connection with explicit participant scopes; members may issue credentials on owned active agent Connections",
+          "description": "Mint a one-time nech_pat_ bearer credential for an active Connection with explicit participant scopes; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -20607,10 +22234,190 @@ export const REFERENCE = {
           }
         }
       },
+      "/v1/connection-approvals": {
+        "get": {
+          "operationId": "connections.listApprovals",
+          "description": "List the newest approval that the caller gave each OAuth client on active MCP Connections of agents and services that the caller owns",
+          "security": [
+            {
+              "humanParticipantJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "human",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "ListConnectionApprovalsResponse",
+                    "type": "object",
+                    "properties": {
+                      "approvals": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "connectionId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "participantId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "participantDisplayName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 120,
+                              "pattern": "^\\s*\\S[\\s\\S]*$"
+                            },
+                            "provider": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
+                            },
+                            "clientName": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "clientIdUri": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 2048
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "redirectUri": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 2048
+                            },
+                            "scopes": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "messages:send",
+                                  "messages:read",
+                                  "channels:write",
+                                  "conversations:write",
+                                  "requests:read",
+                                  "requests:write",
+                                  "artefacts:read",
+                                  "artefacts:write",
+                                  "handoffs:read",
+                                  "handoffs:write",
+                                  "knowledge:read",
+                                  "knowledge:write",
+                                  "memory:read",
+                                  "memory:write",
+                                  "approvals:read",
+                                  "approvals:write",
+                                  "invitations:write"
+                                ]
+                              },
+                              "minItems": 1,
+                              "maxItems": 17
+                            },
+                            "approvedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "signedInAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "codeExpiresAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "connectionId",
+                            "participantId",
+                            "participantDisplayName",
+                            "provider",
+                            "clientName",
+                            "clientIdUri",
+                            "redirectUri",
+                            "scopes",
+                            "approvedAt",
+                            "signedInAt",
+                            "codeExpiresAt"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "observedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    },
+                    "required": [
+                      "approvals",
+                      "observedAt"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "403": {
+              "description": "Human participant session or scope authority required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict, version conflict, or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
       "/v1/connection-credentials/rotate": {
         "post": {
           "operationId": "connections.rotateCredential",
-          "description": "Rotate a live bearer credential into a new nech_pat_ successor with bounded overlap and at most two live tokens per lineage; members may rotate credentials on owned active agent Connections",
+          "description": "Rotate a live bearer credential into a new nech_pat_ successor with bounded overlap and at most two live tokens per lineage; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -20805,7 +22612,7 @@ export const REFERENCE = {
       "/v1/connection-signing-secrets": {
         "post": {
           "operationId": "connections.setSigningSecret",
-          "description": "Store an encrypted inbound_verify provider secret or mint an encrypted outbound_sign whsec_ secret with bounded 2-secret overlap; members may manage secrets on owned active agent Connections",
+          "description": "Store an encrypted inbound_verify provider secret or mint an encrypted outbound_sign whsec_ secret with bounded 2-secret overlap; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -22111,6 +23918,31 @@ export const REFERENCE = {
                                         }
                                       ]
                                     },
+                                    "senderHarness": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 40
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "senderOwnerDisplayName": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120,
+                                          "pattern": "^\\s*\\S[\\s\\S]*$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
                                     "latestReply": {
                                       "anyOf": [
                                         {
@@ -22140,6 +23972,52 @@ export const REFERENCE = {
                                                   "maxLength": 32,
                                                   "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                                   "description": "handle must not be reserved"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "senderKind": {
+                                              "type": "string",
+                                              "enum": [
+                                                "human",
+                                                "agent",
+                                                "service",
+                                                "external_contact"
+                                              ]
+                                            },
+                                            "senderPrimaryProvider": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 64
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "senderHarness": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 40
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "senderOwnerDisplayName": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 120,
+                                                  "pattern": "^\\s*\\S[\\s\\S]*$"
                                                 },
                                                 {
                                                   "type": "null"
@@ -22352,6 +24230,31 @@ export const REFERENCE = {
                                         }
                                       ]
                                     },
+                                    "senderHarness": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 40
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "senderOwnerDisplayName": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120,
+                                          "pattern": "^\\s*\\S[\\s\\S]*$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
                                     "latestReply": {
                                       "anyOf": [
                                         {
@@ -22381,6 +24284,52 @@ export const REFERENCE = {
                                                   "maxLength": 32,
                                                   "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                                   "description": "handle must not be reserved"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "senderKind": {
+                                              "type": "string",
+                                              "enum": [
+                                                "human",
+                                                "agent",
+                                                "service",
+                                                "external_contact"
+                                              ]
+                                            },
+                                            "senderPrimaryProvider": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 64
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "senderHarness": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 40
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "senderOwnerDisplayName": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 120,
+                                                  "pattern": "^\\s*\\S[\\s\\S]*$"
                                                 },
                                                 {
                                                   "type": "null"
@@ -23596,7 +25545,7 @@ export const REFERENCE = {
       "/v1/adapters": {
         "get": {
           "operationId": "adapters.list",
-          "description": "ListAdapters",
+          "description": "List the email and Telegram Adapters of the workspace, also the disabled ones",
           "security": [
             {
               "humanJwtAuth": []
@@ -23774,7 +25723,7 @@ export const REFERENCE = {
         },
         "post": {
           "operationId": "adapters.set",
-          "description": "SetAdapter",
+          "description": "Create an email or Telegram Adapter, or change one at its expected version",
           "security": [
             {
               "humanJwtAuth": []
@@ -23975,7 +25924,7 @@ export const REFERENCE = {
       "/v1/adapters/{adapterId}/credentials": {
         "post": {
           "operationId": "adapters.setCredential",
-          "description": "SetAdapterCredential",
+          "description": "Set or replace one sealed credential of an Adapter, such as its bot token or webhook secret",
           "security": [
             {
               "humanJwtAuth": []
@@ -24134,7 +26083,7 @@ export const REFERENCE = {
       "/v1/adapters/{adapterId}/bindings": {
         "get": {
           "operationId": "adapters.listBindings",
-          "description": "ListAdapterBindings",
+          "description": "List the Adapter Bindings of an Adapter, with the email address or Telegram user of each person",
           "security": [
             {
               "humanJwtAuth": []
@@ -24333,7 +26282,7 @@ export const REFERENCE = {
       "/v1/adapter-bindings/{bindingId}/revoke": {
         "post": {
           "operationId": "adapters.revokeBinding",
-          "description": "RevokeAdapterBinding",
+          "description": "Revoke the Adapter Binding of a person",
           "security": [
             {
               "humanJwtAuth": []
@@ -24475,7 +26424,7 @@ export const REFERENCE = {
       "/v1/me/adapters": {
         "get": {
           "operationId": "adapters.listAvailable",
-          "description": "ListAvailableAdapters",
+          "description": "List the active Adapters that you can bind to your account",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -24591,7 +26540,7 @@ export const REFERENCE = {
       "/v1/me/adapter-bindings": {
         "get": {
           "operationId": "adapters.listMine",
-          "description": "ListMyAdapterBindings",
+          "description": "List your own Adapter Bindings, also the revoked ones",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -24734,7 +26683,7 @@ export const REFERENCE = {
       "/v1/me/adapters/{adapterId}/email-binding": {
         "post": {
           "operationId": "adapters.bindEmail",
-          "description": "BindMyEmailAdapter",
+          "description": "Bind the confirmed email address of your account to an email Adapter",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -24839,7 +26788,7 @@ export const REFERENCE = {
       "/v1/me/adapters/{adapterId}/link-code": {
         "post": {
           "operationId": "adapters.createLinkCode",
-          "description": "CreateMyAdapterLinkCode",
+          "description": "Create a single-use Link Code that binds your Telegram user within 10 minutes",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -24939,7 +26888,7 @@ export const REFERENCE = {
       "/v1/me/adapter-bindings/{bindingId}/revoke": {
         "post": {
           "operationId": "adapters.revokeMine",
-          "description": "RevokeMyAdapterBinding",
+          "description": "Revoke one of your own Adapter Bindings",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -26648,7 +28597,7 @@ export const REFERENCE = {
       "/v1/deliveries/redrive": {
         "post": {
           "operationId": "deliveries.redrive",
-          "description": "Explicitly redrive a single dead-letter Delivery or a bounded batch up to 50 for an active Connection with audit logging; members may redrive owned active agent Deliveries",
+          "description": "Explicitly redrive a single dead-letter Delivery or a bounded batch up to 50 for an active Connection with audit logging; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -26820,7 +28769,7 @@ export const REFERENCE = {
       "/v1/oauth/approve": {
         "post": {
           "operationId": "oauth.approve",
-          "description": "Approve an MCP OAuth 2.1 authorization request as an active human participant for an owned agent MCP Connection or as a Workspace admin",
+          "description": "Approve an MCP OAuth 2.1 authorization request as the Agent Owner of the agent, or as a Workspace owner or admin for a service",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -40414,7 +42363,7 @@ export const REFERENCE = {
       "/v1/exports/{exportId}": {
         "get": {
           "operationId": "exports.get",
-          "description": "Read the status of a workspace export",
+          "description": "Read the status of a workspace export. Only a Workspace owner",
           "security": [
             {
               "humanJwtAuth": []
@@ -40443,8 +42392,7 @@ export const REFERENCE = {
           ],
           "x-nech-access": "workspace-admin",
           "x-nech-roles": [
-            "owner",
-            "admin"
+            "owner"
           ],
           "responses": {
             "200": {
@@ -40568,7 +42516,7 @@ export const REFERENCE = {
               "description": "Unauthenticated"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Workspace owner required"
             },
             "404": {
               "description": "Resource unavailable"
@@ -40631,7 +42579,7 @@ export const REFERENCE = {
       "/v1/exports": {
         "get": {
           "operationId": "exports.list",
-          "description": "List workspace exports",
+          "description": "List workspace exports. Only a Workspace owner",
           "security": [
             {
               "humanJwtAuth": []
@@ -40661,8 +42609,7 @@ export const REFERENCE = {
           ],
           "x-nech-access": "workspace-admin",
           "x-nech-roles": [
-            "owner",
-            "admin"
+            "owner"
           ],
           "responses": {
             "200": {
@@ -40798,7 +42745,7 @@ export const REFERENCE = {
               "description": "Unauthenticated"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Workspace owner required"
             },
             "404": {
               "description": "Resource unavailable"
@@ -40859,7 +42806,7 @@ export const REFERENCE = {
         },
         "post": {
           "operationId": "exports.create",
-          "description": "Request a workspace export",
+          "description": "Request a workspace export. Only a Workspace owner",
           "security": [
             {
               "humanJwtAuth": []
@@ -40879,8 +42826,7 @@ export const REFERENCE = {
           ],
           "x-nech-access": "workspace-admin",
           "x-nech-roles": [
-            "owner",
-            "admin"
+            "owner"
           ],
           "responses": {
             "200": {
@@ -40986,7 +42932,7 @@ export const REFERENCE = {
               "description": "Unauthenticated"
             },
             "403": {
-              "description": "Workspace owner or admin required"
+              "description": "Workspace owner required"
             },
             "404": {
               "description": "Resource unavailable"
@@ -42055,6 +44001,18 @@ export const REFERENCE = {
                             },
                             "active": {
                               "type": "boolean"
+                            },
+                            "primaryProvider": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -42244,6 +44202,18 @@ export const REFERENCE = {
                           },
                           "active": {
                             "type": "boolean"
+                          },
+                          "primaryProvider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -42464,6 +44434,18 @@ export const REFERENCE = {
                           },
                           "active": {
                             "type": "boolean"
+                          },
+                          "primaryProvider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -42691,6 +44673,18 @@ export const REFERENCE = {
                             "active": {
                               "type": "boolean"
                             },
+                            "primaryProvider": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "matchedDomains": {
                               "type": "array",
                               "items": {
@@ -42885,6 +44879,18 @@ export const REFERENCE = {
                           },
                           "active": {
                             "type": "boolean"
+                          },
+                          "primaryProvider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -43105,6 +45111,18 @@ export const REFERENCE = {
                           },
                           "active": {
                             "type": "boolean"
+                          },
+                          "primaryProvider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -43194,7 +45212,7 @@ export const REFERENCE = {
       "/v1/participants/admin-profile": {
         "post": {
           "operationId": "participants.adminUpdateProfile",
-          "description": "Update an agent or service Participant profile, including its handle, as a Workspace owner or admin",
+          "description": "Update an agent or service Participant profile, including its handle, as a Workspace owner or admin. A new ownerParticipantId of an agent ends each sign-in, token, signing secret and webhook address that the new owner did not make, and Nech sends the owners a message in the name of the caller",
           "security": [
             {
               "humanJwtAuth": []
@@ -43312,6 +45330,18 @@ export const REFERENCE = {
                           },
                           "active": {
                             "type": "boolean"
+                          },
+                          "primaryProvider": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -43326,6 +45356,44 @@ export const REFERENCE = {
                           "knowledgeDomains",
                           "profileRevision",
                           "active"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "ownerChange": {
+                        "type": "object",
+                        "properties": {
+                          "effect": {
+                            "type": "string"
+                          },
+                          "messages": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "recipientParticipantId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "text": {
+                                  "type": "string"
+                                },
+                                "sent": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "recipientParticipantId",
+                                "text",
+                                "sent"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "effect",
+                          "messages"
                         ],
                         "additionalProperties": false
                       }
@@ -55798,6 +57866,31 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -55827,6 +57920,52 @@ export const REFERENCE = {
                                               "maxLength": 32,
                                               "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                               "description": "handle must not be reserved"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -56039,6 +58178,31 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -56068,6 +58232,52 @@ export const REFERENCE = {
                                               "maxLength": 32,
                                               "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                               "description": "handle must not be reserved"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -57045,6 +59255,31 @@ export const REFERENCE = {
                                   }
                                 ]
                               },
+                              "senderHarness": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 40
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "senderOwnerDisplayName": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120,
+                                    "pattern": "^\\s*\\S[\\s\\S]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "latestReply": {
                                 "anyOf": [
                                   {
@@ -57074,6 +59309,52 @@ export const REFERENCE = {
                                             "maxLength": 32,
                                             "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                             "description": "handle must not be reserved"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderKind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "human",
+                                          "agent",
+                                          "service",
+                                          "external_contact"
+                                        ]
+                                      },
+                                      "senderPrimaryProvider": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderHarness": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 40
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderOwnerDisplayName": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120,
+                                            "pattern": "^\\s*\\S[\\s\\S]*$"
                                           },
                                           {
                                             "type": "null"
@@ -57286,6 +59567,31 @@ export const REFERENCE = {
                                   }
                                 ]
                               },
+                              "senderHarness": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 40
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "senderOwnerDisplayName": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120,
+                                    "pattern": "^\\s*\\S[\\s\\S]*$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "latestReply": {
                                 "anyOf": [
                                   {
@@ -57315,6 +59621,52 @@ export const REFERENCE = {
                                             "maxLength": 32,
                                             "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                             "description": "handle must not be reserved"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderKind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "human",
+                                          "agent",
+                                          "service",
+                                          "external_contact"
+                                        ]
+                                      },
+                                      "senderPrimaryProvider": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderHarness": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 40
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "senderOwnerDisplayName": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120,
+                                            "pattern": "^\\s*\\S[\\s\\S]*$"
                                           },
                                           {
                                             "type": "null"
@@ -58161,6 +60513,31 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -58190,6 +60567,52 @@ export const REFERENCE = {
                                               "maxLength": 32,
                                               "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                               "description": "handle must not be reserved"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -58402,6 +60825,31 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "senderOwnerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "latestReply": {
                                   "anyOf": [
                                     {
@@ -58431,6 +60879,52 @@ export const REFERENCE = {
                                               "maxLength": 32,
                                               "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
                                               "description": "handle must not be reserved"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderKind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "senderPrimaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 64
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderHarness": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "senderOwnerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
                                             },
                                             {
                                               "type": "null"
@@ -61257,6 +63751,28 @@ export const REFERENCE = {
                               "maxLength": 120,
                               "pattern": "^\\s*\\S[\\s\\S]*$"
                             },
+                            "senderKind": {
+                              "type": "string",
+                              "enum": [
+                                "human",
+                                "agent",
+                                "service",
+                                "external_contact"
+                              ]
+                            },
+                            "senderOwnerDisplayName": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120,
+                                  "pattern": "^\\s*\\S[\\s\\S]*$"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "sequence": {
                               "type": "string",
                               "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
@@ -62349,6 +64865,12 @@ export const REFERENCE = {
             },
             "maxItems": 40,
             "description": "at most 10 deduplicated artefact version attachments"
+          },
+          "senderHarness": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "senderHarness must normalize to 1..40 visible characters without control, bidi, or separator characters"
           }
         },
         "required": [
@@ -62646,6 +65168,12 @@ export const REFERENCE = {
             "type": "integer",
             "minimum": 1,
             "maximum": 100
+          },
+          "includeDirectory": {
+            "type": "boolean"
+          },
+          "includeUnread": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -66708,6 +69236,19 @@ export const REFERENCE = {
       "idempotencyKey": false
     },
     {
+      "id": "workspaces.rename",
+      "method": "PATCH",
+      "path": "/v1/workspace",
+      "scopes": [],
+      "requiredInputFields": [],
+      "inputFields": [
+        "slug",
+        "name"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
       "id": "approvals.request",
       "method": "POST",
       "path": "/v1/approvals",
@@ -67173,7 +69714,8 @@ export const REFERENCE = {
         "blocks",
         "threadRootMessageId",
         "broadcastToChannel",
-        "mentionParticipantIds"
+        "mentionParticipantIds",
+        "senderHarness"
       ],
       "readsOutputFields": [],
       "idempotencyKey": true

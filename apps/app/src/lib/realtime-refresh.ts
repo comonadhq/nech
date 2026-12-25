@@ -28,10 +28,12 @@ export type RefreshIntent =
   | "oversight-detail"
   | "thread"
   | "revisions"
+  | "history"
   | "router";
 export interface RefreshContext {
   readonly governance?: boolean;
   readonly oversight?: boolean;
+  readonly history?: boolean;
   readonly approvalId?: string | null;
   readonly conversationId?: string | null;
   readonly threadRootMessageId?: string | null;
@@ -41,7 +43,43 @@ export interface RefreshContext {
   readonly memoryId?: string | null;
   readonly replacementId?: string | null;
 }
+function changesLoadedHistory(
+  event: RealtimeEvent,
+  conversationId: string | null | undefined,
+): boolean {
+  switch (event.type) {
+    case "resync":
+    case "membership.changed":
+      return true;
+    case "message.created":
+      return (
+        event.conversationId === conversationId &&
+        event.threadRootMessageId !== undefined
+      );
+    case "message.updated":
+    case "message.deleted":
+    case "approval.updated":
+    case "request.updated":
+    case "artefact.updated":
+    case "handoff.updated":
+    case "knowledge_request.updated":
+      return event.conversationId === conversationId;
+    default:
+      return false;
+  }
+}
+
 export function planRefresh(
+  event: RealtimeEvent,
+  ctx: RefreshContext,
+): readonly RefreshIntent[] {
+  const intents = planListRefresh(event, ctx);
+  return ctx.history === true && changesLoadedHistory(event, ctx.conversationId)
+    ? [...intents, "history"]
+    : intents;
+}
+
+function planListRefresh(
   event: RealtimeEvent,
   ctx: RefreshContext,
 ): readonly RefreshIntent[] {
@@ -220,6 +258,7 @@ function bindingForIntent(
     case "agents":
     case "contacts":
     case "invitations":
+    case "history":
     case "router":
       return { kind: "unscoped" };
   }
@@ -264,6 +303,7 @@ export function createRefreshConsumer(
       const target = readTarget();
       for (const intent of planRefresh(event, {
         ...target.context,
+        history: target.intents.includes("history"),
         governance: governanceIntents.some((i) => target.intents.includes(i)),
         oversight:
           target.intents.includes("oversight") ||

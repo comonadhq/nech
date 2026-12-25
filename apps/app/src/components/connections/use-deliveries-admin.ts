@@ -13,7 +13,7 @@ import {
   type DeliveryFilterState,
   type DeliveryStatusFilter,
 } from "../../lib/connections-model";
-import { useOptionalQueryClient } from "../providers";
+import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
 import { fetchDeliveriesPage, redriveDeliveries } from "./connections-api";
 import type { AdminConnectionsTab } from "./connections-view-model";
 
@@ -24,6 +24,7 @@ export function useDeliveriesAdmin(
   connections: readonly ConnectionSummaryDto[],
 ) {
   const queryClient = useOptionalQueryClient();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const [deliveryStatusFilter, setDeliveryStatusFilter] =
     React.useState<DeliveryStatusFilter>("dead_letter");
   const [deliveryConnectionFilter, setDeliveryConnectionFilter] =
@@ -55,7 +56,7 @@ export function useDeliveriesAdmin(
     {
       queryKey: [
         "admin-deliveries",
-        workspaceSlug,
+        workspaceScope,
         deliveryStatusFilter,
         deliveryConnectionFilter,
       ],
@@ -127,13 +128,13 @@ export function useDeliveriesAdmin(
       await queryClient.invalidateQueries({
         queryKey: [
           "admin-deliveries",
-          workspaceSlug,
+          workspaceScope,
           filters.status,
           filters.connectionId,
         ],
       });
     },
-    [queryClient, workspaceSlug],
+    [queryClient, workspaceScope],
   );
 
   async function handleRedriveSingle(deliveryId: string): Promise<void> {

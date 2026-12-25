@@ -84,6 +84,7 @@ export {
   type CompleteRequestInputDto,
   type ConfirmMemoryInputDto,
   type ConflictDetectionReportDto,
+  type ConnectionApprovalDto,
   type ConnectionSummaryDto,
   type ConversationMembershipResponseDto,
   type ConversationMessageDto,
@@ -98,6 +99,8 @@ export {
   type CreateRequestResponseDto,
   type CreateWorkspaceInputDto,
   type CreateWorkspaceResponseDto,
+  type RenameWorkspaceInputDto,
+  type RenameWorkspaceResponseDto,
   type CredentialSummaryDto,
   type DeclineHandoffInputDto,
   type DeclineRequestInputDto,
@@ -161,6 +164,7 @@ export {
   type LeaveConversationResponseDto,
   type ListArtefactsInputDto,
   type ListArtefactsResponseDto,
+  type ListConnectionApprovalsResponseDto,
   type ListConnectionCredentialsInputDto,
   type ListConnectionCredentialsResponseDto,
   type ListConnectionsResponseDto,
@@ -224,6 +228,9 @@ export {
   type ListMemoryVersionsResponseDto,
   type ListMessageRevisionsInputDto,
   type ListMessageRevisionsResponseDto,
+  type AgentReportDto,
+  type ListAgentReportsInputDto,
+  type ListAgentReportsResponseDto,
   type ListMessagesInputDto,
   type ListMessagesResponseDto,
   type ListRequestsInputDto,
@@ -338,21 +345,63 @@ export {
 } from "./contracts.generated";
 export type { MemoryVersionConflictDetailsDto as ApiErrorDetailsDto } from "./contracts.generated";
 export {
+  AGENT_PRESET_SLUGS,
+  isAgentPresetSlug,
+  type AgentPresetSlug,
+} from "./agent-preset-slugs";
+export {
   AGENT_PRESETS,
   AGENT_PRESETS_BY_SLUG,
-  AGENT_PRESET_SLUGS,
   DEFAULT_AGENT_COLLABORATION_SCOPES,
   getAgentPreset,
-  isAgentPresetSlug,
   type AgentPreset,
   type AgentPresetAuthKind,
   type AgentPresetCategory,
-  type AgentPresetSlug,
   type AgentPresetSnippet,
   type AgentPresetSnippetInput,
   type AgentPresetStarterPromptInput,
   type AgentPresetTransport,
 } from "./agent-presets";
+export {
+  SITE_ICON_IDS,
+  isSiteIconId,
+  resolveLinkIconId,
+  type LinkIconId,
+  type SiteIconId,
+} from "./link-icons";
+export {
+  AGENT_HARNESS_CATALOG,
+  AGENT_HARNESS_SLUGS,
+  HARNESS_ICON_IDS,
+  MAX_MCP_CLIENT_INFO_LENGTH,
+  MAX_SENDER_HARNESS_CODE_POINTS,
+  getAgentHarness,
+  isAgentHarnessSlug,
+  isHarnessIconId,
+  normalizeSenderHarness,
+  resolveAgentHarness,
+  resolveHarnessIconId,
+  resolveMcpClientInfoHarness,
+  type AgentHarnessCatalogEntry,
+  type AgentHarnessCategory,
+  type AgentHarnessEntry,
+  type AgentHarnessSlug,
+  type HarnessIconId,
+  type McpClientInfoLike,
+  type SenderHarnessRejection,
+  type SenderHarnessResult,
+} from "./harness-catalog";
+export {
+  HUMAN_AVATAR_TONE_IDS,
+  extractAvatarInitials,
+  resolveParticipantAvatarSpec,
+  selectHumanAvatarTone,
+  type AvatarSurface,
+  type HumanAvatarToneId,
+  type ParticipantAvatarInput,
+  type ParticipantAvatarSenderKind,
+  type ParticipantAvatarSpec,
+} from "./participant-avatar";
 export {
   scanInlineMentions,
   inlineMentionTokens,
@@ -365,6 +414,87 @@ export {
   type InlineMentionScan,
 } from "./mentions";
 export * from "./project-steering";
+export * from "./connect-guide";
+export * from "./mcp-instructions";
 export * from "./mcp-prompts";
+export * from "./brand-mark";
 export * from "./mcp-identity";
+export * from "./company";
+export * from "./share-images";
+export * from "./waitlist";
+export {
+  countCodePoints,
+  describeWorkspaceNamingRejection,
+  foldWorkspaceText,
+  formatWorkspaceUrl,
+  hasDisallowedWorkspaceNameChars,
+  MAX_WORKSPACE_NAME_CODE_POINTS,
+  MAX_WORKSPACE_SLUG_LENGTH,
+  MIN_WORKSPACE_SLUG_LENGTH,
+  normalizeLegacyWorkspaceSlugStructurally,
+  normalizeWorkspaceNameStructurally,
+  parseWorkspaceNaming,
+  slugifyWorkspaceName,
+  WORKSPACE_SLUG_CANONICAL_PATTERN,
+  WORKSPACE_SLUG_INPUT_CANONICAL_PATTERN,
+  WORKSPACE_SLUG_LEGACY_INPUT_PATTERN,
+  WORKSPACE_SLUG_LEGACY_PATTERN,
+  WORKSPACE_URL_HOST,
+  type NormalizedWorkspaceNaming,
+  type WorkspaceNamingInput,
+  type WorkspaceNamingRejection,
+  type WorkspaceNamingResult,
+} from "./workspace-naming";
 export { AGENT_WAKE_GUIDANCE } from "./agent-presets";
+export {
+  collectRenderedMentionIds,
+  DEFAULT_WORKSPACE_ORIGINS,
+  formatSmartLinkLabel,
+  parseRichMessageBlocks,
+  parseRichText,
+  resolveBareSmartLink,
+  resolveRichLink,
+  RICH_TEXT_LIMITS,
+  shortenUrlLabel,
+  SMART_LINK_MAX_LABEL,
+  WORKFLOW_STATUS_TAGS,
+  type ExternalHref,
+  type RichAlign,
+  type RichBlock,
+  type RichCell,
+  type RichCodeSpan,
+  type RichInline,
+  type RichLinkDecision,
+  type RichMark,
+  type RichMentionAtom,
+  type RichPhrase,
+  type RichTextDocument,
+  type RichTextInput,
+  type RichTextPolicy,
+  type RichTextRun,
+  type SmartLinkKind,
+  type SmartLinkLabel,
+  type WorkflowStatusTag,
+  type WorkspaceHref,
+} from "./rich-text";
+export {
+  toPlainMessagePreview,
+  type PlainMessagePreviewInput,
+  type PreviewMentionLike,
+} from "./rich-text-preview";
+export * from "./ai-setup";
+export * from "./agent-owner-change";
+export * from "./participant-access";
+export * from "./workspace-export-access";
+export * from "./ai-setup-guide";
+export {
+  findReportTag,
+  MAX_REPORT_NEXT_ACTION_CODE_POINTS,
+  MAX_REPORT_TITLE_CODE_POINTS,
+  readAgentReport,
+  summarizeAgentReport,
+  type AgentReportContent,
+  type AgentReportFact,
+  type AgentReportPullRequest,
+  type AgentReportSummary,
+} from "./agent-report";

@@ -108,6 +108,7 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
   door("exports.get", "GET", "/v1/exports/{exportId}", [], ["exportId"]),
   door("workspaces.requestDeletion", "POST", "/v1/workspace/deletion", [], []),
   door("workspaces.cancelDeletion", "DELETE", "/v1/workspace/deletion", [], []),
+  door("workspaces.rename", "PATCH", "/v1/workspace", [], [], ["slug", "name"]),
   door(
     "approvals.request",
     "POST",
@@ -319,7 +320,12 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
     "/v1/messages",
     ["messages:send"],
     ["conversationId", "idempotencyKey", "blocks"],
-    ["threadRootMessageId", "broadcastToChannel", "mentionParticipantIds"],
+    [
+      "threadRootMessageId",
+      "broadcastToChannel",
+      "mentionParticipantIds",
+      "senderHarness",
+    ],
   ),
   door(
     "messages.search",

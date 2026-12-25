@@ -21,6 +21,9 @@ import {
   verifyApiReadiness,
   verifyLiveHealthAndReadiness,
 } from "../tooling/deploy";
+import { isRecord } from "@nech/runtime";
+import { gitEnvironment } from "../tooling/git-environment";
+import { ANNOUNCE_JOB } from "../tooling/index-now";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 const VALID_SHA = "6d42260be57bc191862da1be71a6884dce0f1ace";
@@ -186,7 +189,7 @@ describe("production deploy planner and trigger authorization", () => {
           cwd: tempRepo,
           encoding: "utf8",
           env: {
-            ...process.env,
+            ...gitEnvironment(),
             GIT_AUTHOR_NAME: "Test",
             GIT_AUTHOR_EMAIL: "test@example.com",
             GIT_COMMITTER_NAME: "Test",
@@ -399,6 +402,8 @@ describe("deploy workflow security and rollout ordering", () => {
     expect(deployYml).toContain("FLY_API_TOKEN_SCANNER");
     expect(deployYml).toContain("npm publish --provenance --access public");
     expect(deployYml).toContain("bun tooling/release-smoke.ts");
+    expect(deployYml).toContain('--docs "${NECH_WEB_ORIGIN}"');
+    expect(deployYml).not.toContain("NECH_DOCS_ORIGIN");
     expect(deployYml).toContain("bun tooling/deploy.ts verify-api");
     expect(deployYml).toContain("bun tooling/deploy.ts verify");
 
@@ -481,7 +486,7 @@ describe("deploy workflow security and rollout ordering", () => {
       "(needs.publish-cli.result == 'success' || needs.publish-cli.result == 'skipped')",
     );
     const jobSections = deployYml.split(/\n  (?=[a-z0-9-]+:\n)/).slice(1);
-    expect(jobSections).toHaveLength(9);
+    expect(jobSections).toHaveLength(10);
     const byName = new Map<string, string>();
     for (const section of jobSections) {
       const name = section.split(":", 1)[0] ?? "";
@@ -529,6 +534,56 @@ describe("deploy workflow security and rollout ordering", () => {
         directory: "packages/sdk/cli",
       },
     });
+  });
+});
+
+describe("[control:public-index-job] the job that tells IndexNow about a deploy", () => {
+  const deployYml = readFileSync(
+    join(REPO_ROOT, ".github", "workflows", "deploy.yml"),
+    "utf8",
+  );
+  const workflow: unknown = Bun.YAML.parse(deployYml);
+  const jobs =
+    isRecord(workflow) && isRecord(workflow.jobs) ? workflow.jobs : {};
+  const job = jobs[ANNOUNCE_JOB];
+  if (!isRecord(job) || !Array.isArray(job.steps))
+    throw new Error(`The workflow has no job ${ANNOUNCE_JOB} with steps`);
+  const steps = job.steps.filter(isRecord);
+  const commands = steps.flatMap(({ run }) =>
+    typeof run === "string" ? [run] : [],
+  );
+
+  test("it runs only after a green smoke test, on the commit that is live, and no job waits for it", () => {
+    expect(job.needs).toEqual(["prepare", "smoke"]);
+    expect(job.if).toContain("needs.smoke.result == 'success'");
+    expect(job.if).not.toContain("needs.smoke.result == 'skipped'");
+    expect(steps[0]?.with).toEqual({
+      ref: "${{ needs.prepare.outputs.sha }}",
+      "fetch-depth": 0,
+      "persist-credentials": false,
+    });
+    for (const other of Object.values(jobs))
+      if (isRecord(other))
+        expect(other.needs ?? []).not.toContain(ANNOUNCE_JOB);
+  });
+
+  test("a red or slow announcement leaves the deploy green, so it stays the last successful deploy", () => {
+    expect(job["continue-on-error"]).toBe(true);
+    const minutes = steps.map((step) => Number(step["timeout-minutes"]));
+    const total = minutes.reduce((sum, minute) => sum + minute, 0);
+    expect(total).toBeLessThan(Number(job["timeout-minutes"]));
+    expect(Number(job["timeout-minutes"])).toBeLessThanOrEqual(10);
+  });
+
+  test("it reads the repository and the runs, has no secret and puts no expression in a shell command", () => {
+    expect(job.permissions).toEqual({ contents: "read", actions: "read" });
+    expect(job.name).toBeUndefined();
+    expect(job.environment).toBeUndefined();
+    expect(JSON.stringify(job)).not.toMatch(/secrets\.|vars\.|inputs\./);
+    expect(commands).toEqual([
+      "bun install --frozen-lockfile",
+      "bun tooling/index-now.ts --endpoint https://api.indexnow.org/indexnow",
+    ]);
   });
 });
 
@@ -630,5 +685,6 @@ describe("live health, readiness, npm registry, and runbook checks", () => {
     expect(runbook).toContain("comonad/nech-web");
     expect(runbook).toContain("npm publish --provenance --access public");
     expect(runbook).toContain("vercel rollback");
+    expect(runbook).toContain("vercel promote <new-deployment-url>");
   });
 });

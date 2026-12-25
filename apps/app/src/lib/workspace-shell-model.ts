@@ -28,7 +28,12 @@ import type {
   WorkspaceShellParticipantDto,
   WorkspaceShellResponseDto,
 } from "@nech/contracts";
+import { type UnreadMessage, type UnreadMessages } from "./read-position";
 import { isRecord } from "./shared";
+
+type ParticipantDirectoryFacts = NonNullable<
+  WorkspaceShellParticipantDto["directory"]
+>;
 
 export interface UnsupportedBlock {
   readonly type: "unsupported";
@@ -71,6 +76,8 @@ export type WebConversationMessage =
       readonly senderHandle: string | null;
       readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderPrimaryProvider?: string | null;
+      readonly senderHarness?: string | null;
+      readonly senderOwnerDisplayName?: string | null;
       readonly latestReply: WebThreadReplyPreview | null;
     }
   | {
@@ -100,6 +107,8 @@ export type WebConversationMessage =
       readonly senderHandle: string | null;
       readonly senderKind?: "human" | "agent" | "service" | "external_contact";
       readonly senderPrimaryProvider?: string | null;
+      readonly senderHarness?: string | null;
+      readonly senderOwnerDisplayName?: string | null;
       readonly latestReply: WebThreadReplyPreview | null;
     };
 
@@ -114,6 +123,7 @@ export interface WebWorkspaceShellResponse {
   readonly activeConversation: WorkspaceShellResponseDto["activeConversation"];
   readonly messages: readonly WebConversationMessage[];
   readonly nextBeforeSequence: string | null;
+  readonly unread?: UnreadMessages | undefined;
 }
 
 export interface WorkspaceShellView extends WebWorkspaceShellResponse {
@@ -608,8 +618,46 @@ function isThreadReplyPreview(value: unknown): value is WebThreadReplyPreview {
     typeof value.senderParticipantId === "string" &&
     typeof value.senderDisplayName === "string" &&
     isNullableString(value.senderHandle) &&
+    (value.senderKind === undefined || isParticipantKind(value.senderKind)) &&
+    (value.senderPrimaryProvider === undefined ||
+      isNullableString(value.senderPrimaryProvider)) &&
+    (value.senderHarness === undefined ||
+      isNullableString(value.senderHarness)) &&
+    (value.senderOwnerDisplayName === undefined ||
+      isNullableString(value.senderOwnerDisplayName)) &&
     typeof value.snippet === "string" &&
     typeof value.postedAt === "string"
+  );
+}
+
+function isDirectoryGuest(
+  value: unknown,
+): value is ParticipantDirectoryFacts["guest"] {
+  return (
+    value === null ||
+    (isRecord(value) &&
+      (value.status === "pending_approval" ||
+        value.status === "active" ||
+        value.status === "blocked" ||
+        value.status === "revoked") &&
+      isNullableString(value.invitedByParticipantId) &&
+      isNullableString(value.invitedByDisplayName) &&
+      isNullableString(value.accessEndsAt))
+  );
+}
+
+function isDirectoryFacts(value: unknown): value is ParticipantDirectoryFacts {
+  return (
+    isRecord(value) &&
+    isNullableString(value.ownerParticipantId) &&
+    isNullableString(value.ownerDisplayName) &&
+    isNullableString(value.description) &&
+    isStringArray(value.capabilities) &&
+    isStringArray(value.providers) &&
+    isNullableString(value.lastMessageAt) &&
+    (value.openRequestCount === null ||
+      isNonNegativeInt(value.openRequestCount)) &&
+    isDirectoryGuest(value.guest)
   );
 }
 
@@ -622,7 +670,10 @@ function isShellParticipant(
     typeof value.handle === "string" &&
     typeof value.displayName === "string" &&
     isParticipantKind(value.kind) &&
-    isWorkspaceRole(value.role)
+    isWorkspaceRole(value.role) &&
+    (value.primaryProvider === undefined ||
+      isNullableString(value.primaryProvider)) &&
+    (value.directory === undefined || isDirectoryFacts(value.directory))
   );
 }
 
@@ -691,7 +742,9 @@ function isConversationMember(value: unknown): value is WebConversationMember {
     typeof value.displayName === "string" &&
     isParticipantKind(value.kind) &&
     isWorkspaceRole(value.workspaceRole) &&
-    isConversationMemberRole(value.conversationRole)
+    isConversationMemberRole(value.conversationRole) &&
+    (value.primaryProvider === undefined ||
+      isNullableString(value.primaryProvider))
   );
 }
 
@@ -766,6 +819,10 @@ export function parseConversationMessage(
     (value.senderKind !== undefined && !isParticipantKind(value.senderKind)) ||
     (value.senderPrimaryProvider !== undefined &&
       !isNullableString(value.senderPrimaryProvider)) ||
+    (value.senderHarness !== undefined &&
+      !isNullableString(value.senderHarness)) ||
+    (value.senderOwnerDisplayName !== undefined &&
+      !isNullableString(value.senderOwnerDisplayName)) ||
     (value.latestReply !== null && !isThreadReplyPreview(value.latestReply))
   ) {
     return undefined;
@@ -773,6 +830,8 @@ export function parseConversationMessage(
   const senderHandle = value.senderHandle;
   const senderKind = value.senderKind;
   const senderPrimaryProvider = value.senderPrimaryProvider;
+  const senderHarness = value.senderHarness;
+  const senderOwnerDisplayName = value.senderOwnerDisplayName;
   const latestReply = value.latestReply;
 
   const kind = parseMessageKind(value.kind);
@@ -839,6 +898,10 @@ export function parseConversationMessage(
       senderHandle,
       ...(senderKind === undefined ? {} : { senderKind }),
       ...(senderPrimaryProvider === undefined ? {} : { senderPrimaryProvider }),
+      ...(senderHarness === undefined ? {} : { senderHarness }),
+      ...(senderOwnerDisplayName === undefined
+        ? {}
+        : { senderOwnerDisplayName }),
       latestReply,
     };
   }
@@ -886,11 +949,46 @@ export function parseConversationMessage(
       senderHandle,
       ...(senderKind === undefined ? {} : { senderKind }),
       ...(senderPrimaryProvider === undefined ? {} : { senderPrimaryProvider }),
+      ...(senderHarness === undefined ? {} : { senderHarness }),
+      ...(senderOwnerDisplayName === undefined
+        ? {}
+        : { senderOwnerDisplayName }),
       latestReply,
     };
   }
 
   return undefined;
+}
+
+const POSITIVE_SEQUENCE_PATTERN = /^[1-9][0-9]*$/;
+
+function isUnreadMessage(raw: unknown): raw is UnreadMessage {
+  return (
+    isRecord(raw) &&
+    typeof raw.messageId === "string" &&
+    typeof raw.sequence === "string" &&
+    POSITIVE_SEQUENCE_PATTERN.test(raw.sequence) &&
+    isNullableString(raw.threadRootMessageId) &&
+    typeof raw.broadcastToChannel === "boolean" &&
+    typeof raw.mentionsViewer === "boolean"
+  );
+}
+
+function parseUnreadMessages(raw: unknown): UnreadMessages | undefined {
+  if (
+    !isRecord(raw) ||
+    !Array.isArray(raw.messages) ||
+    !raw.messages.every(isUnreadMessage) ||
+    typeof raw.hasMore !== "boolean" ||
+    (raw.firstInFeed !== null && !isUnreadMessage(raw.firstInFeed))
+  ) {
+    return undefined;
+  }
+  return {
+    messages: raw.messages,
+    firstInFeed: raw.firstInFeed,
+    hasMore: raw.hasMore,
+  };
 }
 
 export function parseWorkspaceShellResponse(
@@ -962,6 +1060,9 @@ export function parseWorkspaceShellResponse(
     if (parsedMsg === undefined) return undefined;
     messages.push(parsedMsg);
   }
+  const unread =
+    raw.unread === undefined ? undefined : parseUnreadMessages(raw.unread);
+  if (raw.unread !== undefined && unread === undefined) return undefined;
   return {
     workspace: {
       id: raw.workspace.id,
@@ -991,6 +1092,7 @@ export function parseWorkspaceShellResponse(
     activeConversation: parsedActiveConv.value,
     messages,
     nextBeforeSequence: raw.nextBeforeSequence,
+    ...(unread !== undefined ? { unread } : {}),
   };
 }
 
@@ -1224,6 +1326,9 @@ export function parseSearchMessagesResponse(
       typeof item.broadcastToChannel !== "boolean" ||
       typeof item.postedAt !== "string" ||
       (item.editedAt !== null && typeof item.editedAt !== "string") ||
+      (item.senderKind !== undefined && !isParticipantKind(item.senderKind)) ||
+      (item.senderOwnerDisplayName !== undefined &&
+        !isNullableString(item.senderOwnerDisplayName)) ||
       typeof item.snippet !== "string"
     ) {
       return undefined;
@@ -1252,6 +1357,10 @@ export function parseSearchMessagesResponse(
       channelName: item.channelName,
       senderParticipantId: item.senderParticipantId,
       senderDisplayName: item.senderDisplayName,
+      ...(item.senderKind === undefined ? {} : { senderKind: item.senderKind }),
+      ...(item.senderOwnerDisplayName === undefined
+        ? {}
+        : { senderOwnerDisplayName: item.senderOwnerDisplayName }),
       sequence: item.sequence,
       threadRootMessageId: item.threadRootMessageId,
       broadcastToChannel: item.broadcastToChannel,

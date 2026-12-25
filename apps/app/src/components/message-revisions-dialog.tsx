@@ -1,6 +1,9 @@
 "use client";
 
-import type { ListMessageRevisionsResponseDto } from "@nech/contracts";
+import type {
+  ListMessageRevisionsResponseDto,
+  StoredBlockDto,
+} from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -15,11 +18,85 @@ import {
 } from "@nech/ui";
 import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
+import { buildRichMessageView, richTextDocumentAt } from "../lib/rich-message";
 import { formatUtcDateTime, readApiError, readJsonSafe } from "../lib/shared";
+import { fetchWorkspaceApi } from "../lib/workspace-fetch";
 import { parseListMessageRevisionsResponse } from "../lib/workspace-shell-model";
+import { useOptionalWorkspaceId } from "./providers";
+import { RichTextView } from "./rich-message/rich-text-view";
+import { useWorkspaceOrigins } from "./rich-message/use-workspace-origins";
+
+export interface RevisionBlocksViewProps {
+  readonly cacheId?: string | undefined;
+  readonly workspaceSlug: string;
+  readonly accessibleChannelSlugs?: readonly string[] | undefined;
+  readonly workspaceOrigins: readonly string[];
+  readonly blocks: readonly StoredBlockDto[];
+  readonly keyPrefix: string;
+  readonly className?: string | undefined;
+}
+
+export function RevisionBlocksView({
+  cacheId,
+  workspaceSlug,
+  accessibleChannelSlugs = [],
+  workspaceOrigins,
+  blocks,
+  keyPrefix,
+  className,
+}: RevisionBlocksViewProps): React.JSX.Element {
+  const richView = buildRichMessageView({
+    cacheId,
+    blocks,
+    mentions: [],
+    surface: {
+      kind: "workspace",
+      workspaceSlug,
+      workspaceOrigins,
+      accessibleChannelSlugs,
+      linkMentions: false,
+    },
+  });
+
+  return (
+    <div className={className}>
+      {blocks.map((block, index) => {
+        if (block.type === "text") {
+          return (
+            <RichTextView
+              key={`${keyPrefix}-${index}`}
+              document={richTextDocumentAt(
+                richView.documents,
+                index,
+                block.text,
+              )}
+            />
+          );
+        }
+        return (
+          <p
+            key={`${keyPrefix}-${index}`}
+            className="whitespace-pre-wrap break-words"
+          >
+            {block.type === "redacted"
+              ? "Content redacted"
+              : block.type === "artefact_ref"
+                ? `[Artefact: ${block.filename} v${block.versionNumber}]`
+                : block.type === "handoff_ref"
+                  ? `[Handoff: ${block.status}]`
+                  : block.type === "knowledge_ref"
+                    ? `[Knowledge: ${block.status}]`
+                    : `[Request: ${block.status}]`}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
 
 interface MessageRevisionsDialogProps {
   readonly workspaceSlug: string;
+  readonly accessibleChannelSlugs?: readonly string[] | undefined;
   readonly conversationId: string;
   readonly messageId: string | null;
   readonly refreshTick?: number | undefined;
@@ -29,16 +106,19 @@ interface MessageRevisionsDialogProps {
 
 export function MessageRevisionsDialog({
   workspaceSlug,
+  accessibleChannelSlugs = [],
   conversationId,
   messageId,
   refreshTick = 0,
   oversight = false,
   onClose,
 }: MessageRevisionsDialogProps): React.JSX.Element {
+  const { origins: workspaceOrigins } = useWorkspaceOrigins();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const revisionsQuery = useQuery<ListMessageRevisionsResponseDto>({
     queryKey: [
       oversight ? "oversight-revisions" : "message-revisions",
-      workspaceSlug,
+      workspaceScope,
       conversationId,
       messageId,
       refreshTick,
@@ -48,7 +128,7 @@ export function MessageRevisionsDialog({
       const prevKey = previousQuery?.queryKey;
       if (
         Array.isArray(prevKey) &&
-        prevKey[1] === workspaceSlug &&
+        prevKey[1] === workspaceScope &&
         prevKey[2] === conversationId &&
         prevKey[3] === messageId
       ) {
@@ -64,7 +144,7 @@ export function MessageRevisionsDialog({
       const targetUrl = oversight
         ? `/api/workspaces/${encodedSlug}/oversight/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/revisions`
         : `/api/workspaces/${encodedSlug}/messages/revisions?conversationId=${encodeURIComponent(conversationId)}&messageId=${encodeURIComponent(messageId)}`;
-      const response = await fetch(targetUrl, {
+      const response = await fetchWorkspaceApi(targetUrl, {
         method: "GET",
         cache: "no-store",
         headers: { accept: "application/json" },
@@ -136,26 +216,15 @@ export function MessageRevisionsDialog({
                       </time>
                     ) : null}
                   </div>
-                  <div className="mt-2 space-y-1 text-sm text-ink">
-                    {data.currentBlocks.map((block, index) => (
-                      <p
-                        key={`current-${index}`}
-                        className="whitespace-pre-wrap break-words"
-                      >
-                        {block.type === "text"
-                          ? block.text
-                          : block.type === "redacted"
-                            ? "Content redacted"
-                            : block.type === "artefact_ref"
-                              ? `[Artefact: ${block.filename} v${block.versionNumber}]`
-                              : block.type === "handoff_ref"
-                                ? `[Handoff: ${block.status}]`
-                                : block.type === "knowledge_ref"
-                                  ? `[Knowledge: ${block.status}]`
-                                  : `[Request: ${block.status}]`}
-                      </p>
-                    ))}
-                  </div>
+                  <RevisionBlocksView
+                    cacheId={`rev-cur:${messageId ?? ""}:${data.revisionCount}`}
+                    workspaceSlug={workspaceSlug}
+                    accessibleChannelSlugs={accessibleChannelSlugs}
+                    workspaceOrigins={workspaceOrigins}
+                    blocks={data.currentBlocks}
+                    keyPrefix="current"
+                    className="mt-2 space-y-1 text-sm text-ink"
+                  />
                 </div>
 
                 {data.revisions.length === 0 ? (
@@ -185,26 +254,15 @@ export function MessageRevisionsDialog({
                             {formatUtcDateTime(rev.createdAt)} UTC
                           </time>
                         </div>
-                        <div className="mt-1.5 space-y-1 text-sm text-ink-secondary">
-                          {rev.previousBlocks.map((block, index) => (
-                            <p
-                              key={`${rev.id}-${index}`}
-                              className="whitespace-pre-wrap break-words"
-                            >
-                              {block.type === "text"
-                                ? block.text
-                                : block.type === "redacted"
-                                  ? "Content redacted"
-                                  : block.type === "artefact_ref"
-                                    ? `[Artefact: ${block.filename} v${block.versionNumber}]`
-                                    : block.type === "handoff_ref"
-                                      ? `[Handoff: ${block.status}]`
-                                      : block.type === "knowledge_ref"
-                                        ? `[Knowledge: ${block.status}]`
-                                        : `[Request: ${block.status}]`}
-                            </p>
-                          ))}
-                        </div>
+                        <RevisionBlocksView
+                          cacheId={`rev-hist:${rev.id}`}
+                          workspaceSlug={workspaceSlug}
+                          accessibleChannelSlugs={accessibleChannelSlugs}
+                          workspaceOrigins={workspaceOrigins}
+                          blocks={rev.previousBlocks}
+                          keyPrefix={rev.id}
+                          className="mt-1.5 space-y-1 text-sm text-ink-secondary"
+                        />
                       </li>
                     ))}
                   </ol>

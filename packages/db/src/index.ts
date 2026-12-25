@@ -126,6 +126,7 @@ export {
   listWorkspaceInvitesInTx,
   previewWorkspaceInvite,
   redeemWorkspaceInvite,
+  renameWorkspaceInTx,
   revokeWorkspaceInviteInTx,
   type CreateWorkspaceInput,
   type InviteManageFailure,
@@ -133,6 +134,8 @@ export {
   type InviteTokenRecord,
   type IssueInviteInput,
   type RedeemInviteInput,
+  type RenamedWorkspaceRecord,
+  type RenameWorkspaceInput,
   type WorkspaceCreateFailure,
   type WorkspaceInvitePreview,
   type WorkspaceInviteRole,
@@ -140,6 +143,7 @@ export {
   type WorkspaceInviteSummary,
   type WorkspaceMembership,
   type WorkspaceRecord,
+  type WorkspaceRenameFailure,
 } from "./workspaces";
 export {
   addConversationMemberInTx,
@@ -222,6 +226,8 @@ export {
   issueCredential,
   issueCredentialInTx,
   isWorkspaceAdminInTx,
+  listConnectionApprovals,
+  listConnectionApprovalsInTx,
   listConnectionCredentials,
   listConnectionCredentialsInTx,
   listConnectionSigningSecretsInTx,
@@ -245,7 +251,12 @@ export {
   setConnectionSecretInTx,
   updateConnectionDestination,
   updateConnectionDestinationInTx,
+  updateConnectionProvider,
+  updateConnectionProviderInTx,
+  type UpdateConnectionProviderInput,
+  type UpdatedConnectionProvider,
   type ConnectionAdminFailure,
+  type ConnectionApproval,
   type ConnectionParticipantKind,
   type ConnectionSecretSummary,
   type ConnectionStatus,
@@ -547,7 +558,6 @@ export {
 export {
   adminUpdateParticipantProfile,
   renameAgentInTx,
-  adminUpdateParticipantProfileInTx,
   DEFAULT_PARTICIPANT_DISCOVERY_LIMIT,
   findAgents,
   findAgentsInTx,
@@ -576,6 +586,10 @@ export {
   type ParticipantRoleRecord,
   type ProfilePatchInputRecord,
 } from "./participants";
+export {
+  adminUpdateParticipantInTx,
+  type AdminUpdatedParticipantRecord,
+} from "./agent-owner-change";
 export {
   answerKnowledgeRequest,
   answerKnowledgeRequestInTx,
@@ -775,3 +789,10 @@ export {
   type OversightVerifyRealtimeDbQuery,
 } from "./oversight";
 export { readRestoreSnapshot } from "./restore";
+export {
+  listAgentReportFacts,
+  listAgentReportFactsInTx,
+  MAX_CHECKED_ROOTS,
+  type AgentReportFactsPage,
+  type AgentReportFactsRecord,
+} from "./agent-reports";

@@ -26,6 +26,7 @@ import { signingSecretBadgeTone } from "./connections-view-model";
 
 export interface ConnectionSecretsCardProps {
   readonly connection: ConnectionSummaryDto;
+  readonly canGiveAccess: boolean;
   readonly secrets: readonly SigningSecretMetadataDto[];
   readonly loading: boolean;
   readonly error: string | null;
@@ -53,6 +54,7 @@ export interface ConnectionSecretsCardProps {
 
 export function ConnectionSecretsCard({
   connection,
+  canGiveAccess,
   secrets,
   loading,
   error,
@@ -88,7 +90,7 @@ export function ConnectionSecretsCard({
           </Alert>
         ) : null}
 
-        {connection.status === "active" ? (
+        {canGiveAccess && connection.status === "active" ? (
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-3 rounded-lg border border-edge bg-surface-subtle p-3">
               <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
@@ -153,6 +155,7 @@ export function ConnectionSecretsCard({
                 </>
               ) : (
                 <form
+                  method="post"
                   onSubmit={(e) => {
                     e.preventDefault();
                     void onSubmitOutbound("import");
@@ -193,6 +196,7 @@ export function ConnectionSecretsCard({
             </div>
 
             <form
+              method="post"
               onSubmit={(e) => void onSetInbound(e)}
               className="space-y-2 rounded-lg border border-edge bg-surface-subtle p-3"
             >

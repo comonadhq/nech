@@ -15,7 +15,7 @@ import {
   type DecisionPayload,
 } from "../../lib/approvals-model";
 import { governanceResponses } from "../../lib/governance-model";
-import { useOptionalQueryClient } from "../providers";
+import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 import { ApprovalContent } from "./approval-content";
 import { fetchApprovalDetailRaw, submitApprovalAction } from "./approvals-api";
@@ -36,6 +36,7 @@ export function ApprovalCard({
   readonly onChange?: () => void;
 }) {
   const queryClient = useOptionalQueryClient();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const [view, setView] = useState<ApprovalCardView>();
   const [note, setNote] = useState("");
   const [notice, setNotice] = useState("");
@@ -45,7 +46,7 @@ export function ApprovalCard({
 
   const detailQuery = useQuery<ApprovalDetailSnapshot, Error>(
     {
-      queryKey: ["approval-detail", workspaceSlug, approvalId],
+      queryKey: ["approval-detail", workspaceScope, approvalId],
       gcTime: 0,
       networkMode: "always",
       queryFn: ({ signal }) =>

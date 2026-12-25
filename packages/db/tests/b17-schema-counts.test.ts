@@ -55,7 +55,7 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       tables: 71,
       roles: 25,
       owners: 21,
-      migrations: 28,
+      migrations: 36,
     });
     expect(Object.keys(publicSchema)).toHaveLength(44);
     const actions = Object.fromEntries(
@@ -82,7 +82,69 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       readdirSync(join(root, "migrations")).filter((name) =>
         name.endsWith(".sql"),
       ),
-    ).toHaveLength(28);
+    ).toHaveLength(36);
+    expect(
+      readFileSync(join(root, "schemas/99q_agent_owner_change.sql")),
+    ).toEqual(
+      readFileSync(
+        join(root, "migrations/20270103000100_agent_owner_change.sql"),
+      ),
+    );
+    expect(readFileSync(join(root, "schemas/99p_owner_exports.sql"))).toEqual(
+      readFileSync(join(root, "migrations/20270102000100_owner_exports.sql")),
+    );
+    expect(
+      readFileSync(join(root, "schemas/99o_agent_owner_access.sql")),
+    ).toEqual(
+      readFileSync(
+        join(root, "migrations/20270101000100_agent_owner_access.sql"),
+      ),
+    );
+    expect(
+      readFileSync(join(root, "schemas/99n_client_approvals.sql")),
+    ).toEqual(
+      readFileSync(
+        join(root, "migrations/20261231000100_client_approvals.sql"),
+      ),
+    );
+    expect(
+      readFileSync(
+        join(root, "schemas/99m_chat_experience_and_connection_provider.sql"),
+      ),
+    ).toEqual(
+      readFileSync(
+        join(
+          root,
+          "migrations/20261230000100_chat_experience_and_connection_provider.sql",
+        ),
+      ),
+    );
+    expect(
+      readFileSync(
+        join(root, "schemas/99l_message_sender_harness_validate.sql"),
+      ),
+    ).toEqual(
+      readFileSync(
+        join(
+          root,
+          "migrations/20261229000200_message_sender_harness_validate.sql",
+        ),
+      ),
+    );
+    expect(
+      readFileSync(join(root, "schemas/99k_message_sender_harness.sql")),
+    ).toEqual(
+      readFileSync(
+        join(root, "migrations/20261229000100_message_sender_harness.sql"),
+      ),
+    );
+    expect(
+      readFileSync(join(root, "schemas/99j_workspace_identity.sql")),
+    ).toEqual(
+      readFileSync(
+        join(root, "migrations/20261228000100_workspace_identity.sql"),
+      ),
+    );
     expect(
       readFileSync(join(root, "schemas/99i_oauth_cimd_validate.sql")),
     ).toEqual(

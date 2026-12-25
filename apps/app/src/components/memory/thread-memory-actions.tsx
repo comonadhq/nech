@@ -14,6 +14,7 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
 import * as React from "react";
+import { formatSenderName } from "../../lib/sender-person";
 import {
   isAmbiguousSubmissionStatus,
   resolveSubmissionKey,
@@ -28,9 +29,11 @@ import { EMPTY_MEMORY_HEAD } from "./memory-model";
 export function ThreadMemoryActions({
   conversationId,
   messages,
+  layout = "inline",
 }: {
   readonly conversationId: string;
   readonly messages: readonly WebConversationMessage[];
+  readonly layout?: "inline" | "header" | undefined;
 }): React.JSX.Element | null {
   const { workspaceSlug } = useWorkspaceChrome();
   const live = messages.filter((message) => message.status === "live");
@@ -88,7 +91,13 @@ export function ThreadMemoryActions({
       .trim();
 
   return (
-    <div className="my-3 flex flex-wrap gap-2">
+    <div
+      className={
+        layout === "header"
+          ? "flex flex-wrap items-center gap-1.5"
+          : "my-3 flex flex-wrap gap-2"
+      }
+    >
       <Button
         size="sm"
         variant="secondary"
@@ -153,7 +162,7 @@ export function ThreadMemoryActions({
               <Check
                 key={item.id}
                 label={
-                  item.senderDisplayName + " · " + text(item).slice(0, 100)
+                  formatSenderName(item) + " · " + text(item).slice(0, 100)
                 }
                 checked={selected.includes(item.id)}
                 disabled={selected.length >= 50 && !selected.includes(item.id)}

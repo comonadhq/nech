@@ -9,11 +9,14 @@ import {
   runGuardedConnectionEffect,
 } from "../../lib/connections-model";
 import { useCopyOnce } from "../copy-once-dialog";
-import { useOptionalQueryClient, useServerSeededQuery } from "../providers";
+import {
+  useOptionalQueryClient,
+  useOptionalWorkspaceId,
+  useServerSeededQuery,
+} from "../providers";
 import {
   fetchAdminConnections,
   revokeAdminConnection,
-  updateConnectionDestination,
 } from "./connections-api";
 import {
   ADMIN_CONNECTIONS_TABS,
@@ -26,6 +29,7 @@ import {
   useConnectionCredentials,
 } from "./use-connection-credentials";
 import { useConnectionSecrets } from "./use-connection-secrets";
+import { useConnectionSettings } from "./use-connection-settings";
 
 export function useConnectionsAdmin(
   workspaceSlug: string,
@@ -33,6 +37,7 @@ export function useConnectionsAdmin(
   initialTab: AdminConnectionsTab,
 ) {
   const queryClient = useOptionalQueryClient();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const [urlTab, setUrlTab] = useQueryState(
     "tab",
     parseAsStringLiteral(ADMIN_CONNECTIONS_TABS).withOptions({
@@ -60,12 +65,6 @@ export function useConnectionsAdmin(
   const [connectionsNotice, setConnectionsNotice] = React.useState<
     string | null
   >(null);
-  const [editDestinationUrl, setEditDestinationUrl] = React.useState(
-    initialConnections[0]?.destinationUrl ?? "",
-  );
-  const [destinationError, setDestinationError] = React.useState<string | null>(
-    null,
-  );
   const [revokeConnDialogOpen, setRevokeConnDialogOpen] = React.useState(false);
   const [secretMintPending, setSecretMintPending] = React.useState(false);
   const secretMintPendingRef = React.useRef(false);
@@ -85,11 +84,6 @@ export function useConnectionsAdmin(
   const selectedConnection =
     connections.find((item) => item.connectionId === selectedConnectionId) ??
     null;
-
-  React.useEffect(() => {
-    setEditDestinationUrl(selectedConnection?.destinationUrl ?? "");
-    setDestinationError(null);
-  }, [selectedConnection?.connectionId, selectedConnection?.destinationUrl]);
 
   const refreshConnections = React.useCallback(
     async (
@@ -135,16 +129,16 @@ export function useConnectionsAdmin(
         queryClient.invalidateQueries({
           queryKey: [
             "admin-connection-credentials",
-            workspaceSlug,
+            workspaceScope,
             connectionId,
           ],
         }),
         queryClient.invalidateQueries({
-          queryKey: ["admin-connection-secrets", workspaceSlug, connectionId],
+          queryKey: ["admin-connection-secrets", workspaceScope, connectionId],
         }),
       ]);
     },
-    [queryClient, workspaceSlug],
+    [queryClient, workspaceScope],
   );
 
   const credentialsState = useConnectionCredentials({
@@ -185,20 +179,17 @@ export function useConnectionsAdmin(
     returnedSecret: undefined,
   }).blocked;
 
-  const destinationMutation = useMutation(
-    {
-      mutationFn: (input: {
-        readonly connectionId: string;
-        readonly destinationUrl: string | null;
-      }) =>
-        updateConnectionDestination(
-          workspaceSlug,
-          input.connectionId,
-          input.destinationUrl,
-        ),
-    },
+  const settingsState = useConnectionSettings({
     queryClient,
-  );
+    workspaceSlug,
+    initialConnection: initialConnections[0],
+    selectedConnection,
+    selectedConnectionIdRef,
+    refreshConnections,
+    setConnectionsError,
+    setConnectionsNotice,
+  });
+
   const revokeConnMutation = useMutation(
     {
       mutationFn: (connectionId: string) =>
@@ -213,7 +204,7 @@ export function useConnectionsAdmin(
     setRevokeConnDialogOpen(false);
     secretsState.setInboundSecretInput("");
     setConnectionsNotice(null);
-    setDestinationError(null);
+    settingsState.clearFieldErrors();
     credentialsState.setCredentialsActionError(null);
     credentialsState.setIssueScopes(DEFAULT_PAT_ISSUE_SCOPES);
     secretsState.setSecretsActionError(null);
@@ -225,45 +216,6 @@ export function useConnectionsAdmin(
     activeTabRef.current =
       nextTab === "deliveries" ? "deliveries" : "connections";
     void setUrlTab(nextTab);
-  }
-
-  async function handleUpdateDestination(
-    event: React.FormEvent<HTMLFormElement>,
-  ): Promise<void> {
-    event.preventDefault();
-    if (selectedConnection === null || destinationMutation.isPending) return;
-    const targetConnectionId = selectedConnection.connectionId;
-    const targetConnectionName = selectedConnection.participantDisplayName;
-    setDestinationError(null);
-    setConnectionsNotice(null);
-    const trimmed = editDestinationUrl.trim();
-    const outcome = await destinationMutation.mutateAsync({
-      connectionId: targetConnectionId,
-      destinationUrl: trimmed === "" ? null : trimmed,
-    });
-    if (!outcome.ok) {
-      if (
-        isSelectedConnectionCurrent(
-          selectedConnectionIdRef.current,
-          targetConnectionId,
-        )
-      ) {
-        setDestinationError(outcome.error);
-      } else {
-        setConnectionsError(`${targetConnectionName}: ${outcome.error}`);
-      }
-      return;
-    }
-    await runGuardedConnectionEffect({
-      targetConnectionId,
-      getSelectedConnectionId: () => selectedConnectionIdRef.current,
-      refreshList: () => refreshConnections(),
-      onCurrentSelected: () => setConnectionsNotice("Destination URL updated."),
-      onSwitchedAway: () =>
-        setConnectionsNotice(
-          `Destination URL updated for ${targetConnectionName}.`,
-        ),
-    });
   }
 
   async function handleRevokeConnection(): Promise<void> {
@@ -310,11 +262,16 @@ export function useConnectionsAdmin(
     refreshDetails,
     connectionsError,
     connectionsNotice,
-    editDestinationUrl,
-    setEditDestinationUrl,
-    updatingDestination: destinationMutation.isPending,
-    destinationError,
-    handleUpdateDestination,
+    editDestinationUrl: settingsState.editDestinationUrl,
+    setEditDestinationUrl: settingsState.setEditDestinationUrl,
+    updatingDestination: settingsState.updatingDestination,
+    destinationError: settingsState.destinationError,
+    handleUpdateDestination: settingsState.handleUpdateDestination,
+    editProvider: settingsState.editProvider,
+    setEditProvider: settingsState.setEditProvider,
+    updatingProvider: settingsState.updatingProvider,
+    providerError: settingsState.providerError,
+    handleUpdateProvider: settingsState.handleUpdateProvider,
     revokeConnDialogOpen,
     setRevokeConnDialogOpen,
     revokingConn: revokeConnMutation.isPending,

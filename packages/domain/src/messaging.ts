@@ -16,6 +16,12 @@ import {
   type ParticipantId,
   type WorkspaceId,
 } from "@nech/auth";
+import {
+  MAX_SENDER_HARNESS_CODE_POINTS,
+  normalizeSenderHarness,
+  toPlainMessagePreview,
+  type PreviewMentionLike,
+} from "@nech/contracts";
 import { Data, Effect, Schema } from "effect";
 import type { ArtefactUnavailable } from "./artefacts";
 
@@ -375,17 +381,6 @@ export const DeliveryMessageSchema = Schema.Union([
   DeletedDeliveryMessageSchema,
 ]);
 
-export const ThreadReplyPreviewSchema = Schema.Struct({
-  messageId: UuidStringSchema,
-  senderParticipantId: UuidStringSchema,
-  senderDisplayName: NonBlankDisplayNameSchema,
-  senderHandle: Schema.NullOr(HandleSchema),
-  snippet: Schema.String.check(
-    Schema.isMaxCodePoints(MAX_REPLY_SNIPPET_CODE_POINTS),
-  ),
-  postedAt: IsoUtcTimestampSchema,
-});
-
 export const MESSAGE_SENDER_KIND_VALUES = [
   "human",
   "agent",
@@ -397,13 +392,53 @@ export const MessageSenderKindSchema = Schema.Literals([
 ]);
 export type MessageSenderKind = (typeof MESSAGE_SENDER_KIND_VALUES)[number];
 
+export const PrimaryProviderSchema = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(64),
+);
+
+export const SenderHarnessSchema = Schema.String.check(
+  Schema.isMinCodePoints(1),
+  Schema.isMaxCodePoints(MAX_SENDER_HARNESS_CODE_POINTS),
+);
+
+export const SenderHarnessInputSchema = Schema.String.check(
+  Schema.isMinCodePoints(1),
+  Schema.isMaxCodePoints(120),
+  Schema.makeFilter((value: string) => normalizeSenderHarness(value).ok, {
+    description: `senderHarness must normalize to 1..${MAX_SENDER_HARNESS_CODE_POINTS} visible characters without control, bidi, or separator characters`,
+    toJsonSchema: () => ({}),
+  }),
+);
+
+export const ThreadReplyPreviewSchema = Schema.Struct({
+  messageId: UuidStringSchema,
+  senderParticipantId: UuidStringSchema,
+  senderDisplayName: NonBlankDisplayNameSchema,
+  senderHandle: Schema.NullOr(HandleSchema),
+  senderKind: Schema.optionalKey(MessageSenderKindSchema),
+  senderPrimaryProvider: Schema.optionalKey(
+    Schema.NullOr(PrimaryProviderSchema),
+  ),
+  senderHarness: Schema.optionalKey(Schema.NullOr(SenderHarnessSchema)),
+  senderOwnerDisplayName: Schema.optionalKey(
+    Schema.NullOr(NonBlankDisplayNameSchema),
+  ),
+  snippet: Schema.String.check(
+    Schema.isMaxCodePoints(MAX_REPLY_SNIPPET_CODE_POINTS),
+  ),
+  postedAt: IsoUtcTimestampSchema,
+});
+
 const HYDRATED_MESSAGE_FIELDS = {
   senderHandle: Schema.NullOr(HandleSchema),
   senderKind: Schema.optionalKey(MessageSenderKindSchema),
   senderPrimaryProvider: Schema.optionalKey(
-    Schema.NullOr(
-      Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
-    ),
+    Schema.NullOr(PrimaryProviderSchema),
+  ),
+  senderHarness: Schema.optionalKey(Schema.NullOr(SenderHarnessSchema)),
+  senderOwnerDisplayName: Schema.optionalKey(
+    Schema.NullOr(NonBlankDisplayNameSchema),
   ),
   latestReply: Schema.NullOr(ThreadReplyPreviewSchema),
 };
@@ -468,6 +503,7 @@ export const SendMessageInputSchema = Schema.Struct({
   broadcastToChannel: Schema.optionalKey(Schema.Boolean),
   mentionParticipantIds: Schema.optionalKey(MentionParticipantIdsInputSchema),
   artefactVersionIds: Schema.optionalKey(ArtefactVersionIdsInputSchema),
+  senderHarness: Schema.optionalKey(SenderHarnessInputSchema),
 });
 
 export const SendMessageResponseSchema = Schema.Struct({
@@ -616,6 +652,10 @@ export const SearchMessageHitSchema = Schema.Struct({
   channelName: Schema.NullOr(Schema.String),
   senderParticipantId: UuidStringSchema,
   senderDisplayName: NonBlankDisplayNameSchema,
+  senderKind: Schema.optionalKey(MessageSenderKindSchema),
+  senderOwnerDisplayName: Schema.optionalKey(
+    Schema.NullOr(NonBlankDisplayNameSchema),
+  ),
   sequence: SequenceStringSchema,
   kind: MessageKindSchema,
   requestId: Schema.NullOr(UuidStringSchema),
@@ -903,6 +943,11 @@ export interface ThreadReplyPreviewSnapshot {
   readonly senderParticipantId: ParticipantId;
   readonly senderDisplayName: string;
   readonly senderHandle: string | null;
+  readonly senderKind?: MessageSenderKind | undefined;
+  readonly senderPrimaryProvider?: string | null | undefined;
+  readonly senderHarness?: string | null | undefined;
+  readonly senderOwnerDisplayName?: string | null | undefined;
+  readonly mentions?: readonly MessageMentionSnapshot[] | undefined;
   readonly postedAt: Date;
   readonly blocks: readonly [StoredBlock, ...StoredBlock[]];
 }
@@ -911,6 +956,8 @@ interface HydratedMessageSnapshotFields {
   readonly senderHandle: string | null;
   readonly senderKind?: MessageSenderKind | undefined;
   readonly senderPrimaryProvider?: string | null | undefined;
+  readonly senderHarness?: string | null | undefined;
+  readonly senderOwnerDisplayName?: string | null | undefined;
   readonly latestReply: ThreadReplyPreviewSnapshot | null;
 }
 
@@ -948,6 +995,7 @@ export interface SendMessage {
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
   readonly artefactVersionIds?: readonly ArtefactVersionId[] | undefined;
+  readonly senderHarness?: string | undefined;
   readonly adapterEvent?: import("./adapters").AdapterEventClaim;
   readonly webhookEvent?: WebhookEventClaim | undefined;
 }
@@ -1071,6 +1119,8 @@ export interface SearchMessageHitSnapshot {
   readonly channelName: string | null;
   readonly senderParticipantId: ParticipantId;
   readonly senderDisplayName: string;
+  readonly senderKind?: MessageSenderKind | undefined;
+  readonly senderOwnerDisplayName?: string | null | undefined;
   readonly sequence: bigint;
   readonly kind: MessageKind;
   readonly requestId: string | null;
@@ -1200,6 +1250,17 @@ export function parseSendMessageCommand(
       issues,
     );
   }
+  let parsedSenderHarness: string | undefined;
+  if (input.senderHarness !== undefined) {
+    const normalizedHarness = normalizeSenderHarness(input.senderHarness);
+    if (!normalizedHarness.ok) {
+      issues.push(
+        `senderHarness must normalize to 1..${MAX_SENDER_HARNESS_CODE_POINTS} visible characters without control, bidi, or separator characters`,
+      );
+    } else {
+      parsedSenderHarness = normalizedHarness.value;
+    }
+  }
   if (
     !parsedConversation.ok ||
     !parsedKey.ok ||
@@ -1229,6 +1290,9 @@ export function parseSendMessageCommand(
       : {}),
     ...(parsedArtefacts !== undefined && parsedArtefacts.length > 0
       ? { artefactVersionIds: parsedArtefacts }
+      : {}),
+    ...(parsedSenderHarness !== undefined
+      ? { senderHarness: parsedSenderHarness }
       : {}),
   });
 }
@@ -1563,19 +1627,15 @@ export function applyMessagePosted(
   };
 }
 
-export function toReplySnippet(blocks: readonly StoredBlock[]): string {
-  const firstText = blocks.find(
-    (block): block is TextBlock => block.type === "text",
-  );
-  if (firstText === undefined) {
-    return "";
-  }
-  const collapsed = firstText.text.replace(/\s+/g, " ").trim();
-  const codePoints = Array.from(collapsed);
-  if (codePoints.length <= MAX_REPLY_SNIPPET_CODE_POINTS) {
-    return collapsed;
-  }
-  return `${codePoints.slice(0, MAX_REPLY_SNIPPET_CODE_POINTS - 1).join("")}…`;
+export function toReplySnippet(
+  blocks: readonly StoredBlock[],
+  mentions?: readonly PreviewMentionLike[] | undefined,
+): string {
+  return toPlainMessagePreview({
+    blocks,
+    mentions,
+    maxCodePoints: MAX_REPLY_SNIPPET_CODE_POINTS,
+  });
 }
 
 function toThreadReplyPreviewWireRecord(
@@ -1586,7 +1646,19 @@ function toThreadReplyPreviewWireRecord(
     senderParticipantId: preview.senderParticipantId,
     senderDisplayName: preview.senderDisplayName,
     senderHandle: preview.senderHandle,
-    snippet: toReplySnippet(preview.blocks),
+    ...(preview.senderKind !== undefined
+      ? { senderKind: preview.senderKind }
+      : {}),
+    ...(preview.senderPrimaryProvider !== undefined
+      ? { senderPrimaryProvider: preview.senderPrimaryProvider }
+      : {}),
+    ...(preview.senderHarness !== undefined
+      ? { senderHarness: preview.senderHarness }
+      : {}),
+    ...(preview.senderOwnerDisplayName !== undefined
+      ? { senderOwnerDisplayName: preview.senderOwnerDisplayName }
+      : {}),
+    snippet: toReplySnippet(preview.blocks, preview.mentions),
     postedAt: preview.postedAt.toISOString(),
   };
 }
@@ -1602,6 +1674,12 @@ export function toConversationMessageWireRecord(
       : {}),
     ...(message.senderPrimaryProvider !== undefined
       ? { senderPrimaryProvider: message.senderPrimaryProvider }
+      : {}),
+    ...(message.senderHarness !== undefined
+      ? { senderHarness: message.senderHarness }
+      : {}),
+    ...(message.senderOwnerDisplayName !== undefined
+      ? { senderOwnerDisplayName: message.senderOwnerDisplayName }
       : {}),
     latestReply:
       message.latestReply === null
@@ -1798,6 +1876,10 @@ export function toSearchMessagesWireRecord(
       channelName: hit.channelName,
       senderParticipantId: hit.senderParticipantId,
       senderDisplayName: hit.senderDisplayName,
+      ...(hit.senderKind !== undefined ? { senderKind: hit.senderKind } : {}),
+      ...(hit.senderOwnerDisplayName !== undefined
+        ? { senderOwnerDisplayName: hit.senderOwnerDisplayName }
+        : {}),
       sequence: hit.sequence.toString(),
       kind: hit.kind,
       requestId: hit.requestId,

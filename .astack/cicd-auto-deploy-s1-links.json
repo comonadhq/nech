@@ -1,7 +1,12 @@
 {
   "version": 1,
   "specs": ["docs/plans/cicd-auto-deploy.md"],
-  "tests": ["tests/deploy.test.ts", "tests/gates.test.ts"],
+  "tests": [
+    "packages/db/tests/b20-migration-resume.test.ts",
+    "tests/b24-release-smoke.test.ts",
+    "tests/deploy.test.ts",
+    "tests/gates.test.ts"
+  ],
   "links": [
     {
       "criterion": "CD-PLAN-01",
@@ -13,7 +18,7 @@
     },
     {
       "criterion": "CD-VERIFY-01",
-      "controls": ["cd-live-verify"]
+      "controls": ["cd-live-verify", "b24-release-smoke"]
     },
     {
       "criterion": "CD-RUNBOOK-01",
@@ -44,6 +49,26 @@
       "control": "web-e2e-lifecycle",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "migration-resume-rollback",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b20-migration-resume.test.ts."
+    },
+    {
+      "control": "migration-resume-converges",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b20-migration-resume.test.ts."
+    },
+    {
+      "control": "migration-reapply-noop",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b20-migration-resume.test.ts."
+    },
+    {
+      "control": "public-index-job",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/deploy.test.ts."
     }
   ]
 }

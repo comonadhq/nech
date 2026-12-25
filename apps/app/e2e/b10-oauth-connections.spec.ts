@@ -1,14 +1,19 @@
 import {
-  isRecord,
+  assertZeroAxeViolations,
+  closeContext,
   createSupabaseUser,
   deleteSupabaseUser,
-  assertZeroAxeViolations,
+  isRecord,
+  openWorkspacePage,
+  test,
 } from "./support/harness";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import * as http from "node:http";
 
-import { expect, test, type Page } from "@playwright/test";
+import { AI_SETUP_FAILURES } from "@nech/contracts";
+import { expect, type Page } from "@playwright/test";
 import postgres from "postgres";
+import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
@@ -187,7 +192,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       ).toBeVisible();
       await assertZeroAxeViolations(badPage, "oauth-authorize-invalid");
     } finally {
-      await badContext.close();
+      await closeContext(badContext);
     }
 
     const outsiderOAuthContext = await browser.newContext();
@@ -223,7 +228,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       await outsiderOAuthPage.goto(authUrl.toString());
       await expect(
         outsiderOAuthPage.getByRole("heading", {
-          name: /Sign in to authorize Playwright MCP Client/,
+          name: /Sign in to connect Playwright MCP Client/,
         }),
       ).toBeVisible();
       await expect(
@@ -297,7 +302,9 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       await signInForm(outsiderOAuthPage, outsiderEmail, outsiderPassword);
       await outsiderOAuthPage.waitForURL("**/oauth/continue");
       await expect(
-        outsiderOAuthPage.getByText("Workspace membership required"),
+        outsiderOAuthPage.getByRole("heading", {
+          name: AI_SETUP_FAILURES.workspace_missing.title,
+        }),
       ).toBeVisible();
       await expect(
         outsiderOAuthPage.getByText("Client-declared details"),
@@ -320,7 +327,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         },
       ]);
       await expect(
-        outsiderOAuthPage.getByRole("button", { name: "Approve" }),
+        outsiderOAuthPage.getByRole("button", { name: "Allow", exact: true }),
       ).toHaveCount(0);
       await assertZeroAxeViolations(
         outsiderOAuthPage,
@@ -328,16 +335,19 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       );
 
       await outsiderOAuthPage
-        .getByRole("button", { name: "Deny request" })
+        .getByRole("button", { name: "Deny", exact: true })
         .click();
       await outsiderOAuthPage.waitForURL((url) =>
         url.toString().startsWith(callbackUrl),
       );
       const deniedParams = new URL(outsiderOAuthPage.url()).searchParams;
       expect(deniedParams.get("error")).toBe("access_denied");
+      expect(deniedParams.get("error_description")).toBe(
+        `${AI_SETUP_FAILURES.denied.title}. ${AI_SETUP_FAILURES.denied.nextStep}`,
+      );
       expect(deniedParams.get("state")).toBe(outsiderState);
     } finally {
-      await outsiderOAuthContext.close();
+      await closeContext(outsiderOAuthContext);
     }
 
     const logoutContext = await browser.newContext();
@@ -375,7 +385,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         }),
       ).toBeVisible();
     } finally {
-      await logoutContext.close();
+      await closeContext(logoutContext);
     }
 
     const ownerContext = await browser.newContext();
@@ -402,18 +412,22 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
 
       await expect(
         ownerPage.getByRole("heading", {
-          name: "Authorize Playwright MCP Client",
+          name: `Allow Playwright MCP Client to join ${wsName}?`,
         }),
       ).toBeVisible();
-      const workspaceSelectTrigger = ownerPage.getByRole("combobox", {
-        name: "Workspace",
-      });
-      await expect(workspaceSelectTrigger).toContainText(`/${wsSlug}`);
-      await expect(workspaceSelectTrigger).not.toContainText(wsId);
+      await expect(
+        ownerPage.getByTestId("oauth-access-destination"),
+      ).toHaveText("This device");
       await assertZeroAxeViolations(ownerPage, "oauth-continue-admin");
 
-      await ownerPage.getByLabel("Agent nickname").fill("E2E OAuth MCP Bot");
-      await ownerPage.getByRole("button", { name: "Approve" }).click();
+      await ownerPage.getByRole("button", { name: "Change details" }).click();
+      await ownerPage
+        .getByLabel("Name of the new AI")
+        .fill("E2E OAuth MCP Bot");
+      await assertZeroAxeViolations(ownerPage, "oauth-continue-admin-details");
+      await ownerPage
+        .getByRole("button", { name: "Allow", exact: true })
+        .click();
       await ownerPage.waitForURL((url) =>
         url.toString().startsWith(callbackUrl),
       );
@@ -502,7 +516,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       });
       expect(revokedMcp.status).toBe(401);
     } finally {
-      await ownerContext.close();
+      await closeContext(ownerContext);
     }
   });
 
@@ -514,10 +528,9 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
     try {
       await memberPage.goto(`${WEB_ORIGIN}/login`);
       await signInForm(memberPage, memberEmail, memberPassword);
-      await memberPage.waitForURL(`**/w/${wsSlug}/**`);
-      await expect(
-        memberPage.getByRole("link", { name: "Connections" }),
-      ).toBeVisible();
+      await memberPage.waitForURL(`**/w/${wsSlug}`);
+      await openWorkspacePage(memberPage, "People and AI", "Connections");
+      await memberPage.waitForURL(`**/w/${wsSlug}/connections`);
 
       const memberConnResp = await memberPage.goto(
         `${WEB_ORIGIN}/w/${wsSlug}/connections`,
@@ -539,7 +552,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       const probeId = randomUUID();
       const probeSecretId = randomUUID();
       const memberStatuses = await memberPage.evaluate(
-        async ({ slug, targetId, secretId }) => {
+        async ({ slug, targetId, secretId, headers }) => {
           const listRes = await fetch(`/api/workspaces/${slug}/connections`);
           const listBody: unknown = await listRes.json();
           const deliveriesRes = await fetch(
@@ -550,7 +563,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
             `/api/workspaces/${slug}/connections/${targetId}`,
             {
               method: "PATCH",
-              headers: { "content-type": "application/json" },
+              headers,
               body: JSON.stringify({
                 destinationUrl: "https://hooks.example.com/blocked",
               }),
@@ -560,7 +573,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
             `/api/workspaces/${slug}/connections/${targetId}/secrets`,
             {
               method: "POST",
-              headers: { "content-type": "application/json" },
+              headers,
               body: JSON.stringify({ purpose: "outbound_sign" }),
             },
           );
@@ -568,7 +581,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
             `/api/workspaces/${slug}/connections/${targetId}/secrets/${secretId}/revoke`,
             {
               method: "POST",
-              headers: { "content-type": "application/json" },
+              headers,
               body: JSON.stringify({}),
             },
           );
@@ -582,7 +595,15 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
             revokeSecret: revokeSecretRes.status,
           };
         },
-        { slug: wsSlug, targetId: probeId, secretId: probeSecretId },
+        {
+          slug: wsSlug,
+          targetId: probeId,
+          secretId: probeSecretId,
+          headers: {
+            "content-type": "application/json",
+            [EXPECTED_PERSON_ID_HEADER]: memberUserId,
+          },
+        },
       );
       expect(memberStatuses.list).toBe(200);
       expect(memberStatuses.listBody).toEqual({ connections: [] });
@@ -596,7 +617,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       expect([403, 404]).toContain(memberStatuses.secrets);
       expect([403, 404]).toContain(memberStatuses.revokeSecret);
     } finally {
-      await memberContext.close();
+      await closeContext(memberContext);
     }
 
     const outsiderContext = await browser.newContext();
@@ -610,7 +631,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       );
       expect(notFoundResp?.status()).toBe(404);
     } finally {
-      await outsiderContext.close();
+      await closeContext(outsiderContext);
     }
 
     const ownerContext = await browser.newContext();
@@ -618,9 +639,9 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
     try {
       await ownerPage.goto(`${WEB_ORIGIN}/login`);
       await signInForm(ownerPage, ownerEmail, ownerPassword);
-      await ownerPage.waitForURL(`**/w/${wsSlug}/**`);
+      await ownerPage.waitForURL(`**/w/${wsSlug}`);
 
-      await ownerPage.getByRole("link", { name: "Connections" }).click();
+      await openWorkspacePage(ownerPage, "People and AI", "Connections");
       await ownerPage.waitForURL(`**/w/${wsSlug}/connections`);
       await expect(
         ownerPage.getByRole("heading", { name: "Connections and Deliveries" }),
@@ -732,8 +753,8 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       const mcpHash = createHash("sha256")
         .update(`nech_mcp_e2e_${randomUUID()}`, "utf8")
         .digest("hex");
-      await admin`insert into public.participants (id, workspace_id, kind, role, display_name)
-        values (${mcpPartId}::uuid, ${wsId}::uuid, 'agent', 'member', 'E2E MCP OAuth Bot')`;
+      await admin`insert into public.participants (id, workspace_id, kind, role, display_name, owner_participant_id)
+        values (${mcpPartId}::uuid, ${wsId}::uuid, 'agent', 'member', 'E2E MCP OAuth Bot', ${ownerPartId}::uuid)`;
       await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider, status)
         values (${mcpConnId}::uuid, ${wsId}::uuid, ${mcpPartId}::uuid, 'mcp', 'custom', 'active')`;
       await admin`insert into private.credentials (
@@ -879,7 +900,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         );
       }
     } finally {
-      await ownerContext.close();
+      await closeContext(ownerContext);
     }
   });
 
@@ -1011,10 +1032,13 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       );
       await assertZeroAxeViolations(cimdPage, "oauth-cimd-continue");
 
+      await cimdPage.getByRole("button", { name: "Change details" }).click();
       await cimdPage
-        .getByLabel("Agent nickname")
+        .getByLabel("Name of the new AI")
         .fill(`CIMD Bot ${cimdSuffix}`);
-      await cimdPage.getByRole("button", { name: "Approve" }).click();
+      await cimdPage
+        .getByRole("button", { name: "Allow", exact: true })
+        .click();
       await cimdPage.waitForURL((url) =>
         url.toString().startsWith(callbackUrl),
       );

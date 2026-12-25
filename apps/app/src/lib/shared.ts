@@ -1,4 +1,8 @@
-import { isApiErrorCode, type ApiErrorDto } from "@nech/contracts";
+import {
+  extractAvatarInitials,
+  isApiErrorCode,
+  type ApiErrorDto,
+} from "@nech/contracts";
 import type { CookieOptions } from "@supabase/ssr";
 import { UUID_PATTERN } from "./return-url";
 
@@ -116,6 +120,12 @@ export function mergeCookies(
   }
 }
 
+export function describeConnectLimit(retryAfter: string | null): string {
+  return retryAfter === null
+    ? "Too many people use this service now. Try again in one minute."
+    : `Too many people use this service now. Try again in ${retryAfter} seconds.`;
+}
+
 export function formatUtcDateTime(iso: string | null): string {
   if (iso === null) return "None";
   const date = new Date(iso);
@@ -132,10 +142,7 @@ export function formatUtcDateTime(iso: string | null): string {
 }
 
 export function initialsFor(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0]?.[0] ?? "N";
-  const second = parts[1]?.[0] ?? parts[0]?.[1] ?? "";
-  return `${first}${second}`.toUpperCase();
+  return extractAvatarInitials(name);
 }
 
 export function formatUtcTime(isoString: string): string {

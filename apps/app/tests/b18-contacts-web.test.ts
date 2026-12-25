@@ -18,21 +18,29 @@ import {
 } from "../src/components/workspace-chrome";
 import { CONTACT_SCOPES } from "@nech/domain";
 import * as shell from "../src/lib/workspace-shell";
-import { workspaceViews } from "../src/components/quick-switcher";
+import { workspaceNavigation } from "../src/lib/navigation-model";
 import {
   canOpenContactsView,
   contactActionsFor,
   CONTACT_SCOPE_OPTIONS,
-  invitationInput,
-  defaultInvitationForm,
   type ContactRow,
 } from "../src/lib/contacts-model";
+import {
+  buildShareInput,
+  createShareForm,
+} from "../src/components/contacts/share-model";
 import { expect, test, spyOn } from "bun:test";
 import {
   planRefresh,
   createRefreshConsumer,
 } from "../src/lib/realtime-refresh";
 import { sanitizeReturnUrl } from "../src/lib/return-url";
+
+function navigationViews(view: shell.WorkspaceShellView) {
+  return workspaceNavigation({ view, hasOwnedAgents: false }).flatMap(
+    ({ views }) => views,
+  );
+}
 
 const workspaceId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const conversationId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -162,7 +170,7 @@ test("[control:b18-contacts-gating] workspace navigation and actions require pos
   };
   for (const view of [admin, owner, otherOwner]) {
     expect(canOpenContactsView(view)).toBe(true);
-    expect(workspaceViews(view).find((v) => v.name === "Contacts")?.href).toBe(
+    expect(navigationViews(view).find((v) => v.name === "Contacts")?.href).toBe(
       "/w/acme-team/contacts",
     );
   }
@@ -171,7 +179,9 @@ test("[control:b18-contacts-gating] workspace navigation and actions require pos
     { ...member, channels: [{ ...owned, archivedAt: contact.createdAt }] },
   ]) {
     expect(canOpenContactsView(view)).toBe(false);
-    expect(workspaceViews(view).some((v) => v.name === "Contacts")).toBe(false);
+    expect(navigationViews(view).some((v) => v.name === "Contacts")).toBe(
+      false,
+    );
   }
   const actions = (view: shell.WorkspaceShellView, row: ContactRow) =>
     [...contactActionsFor(view, row)].sort();
@@ -247,45 +257,15 @@ test("[control:b18-contacts-gating] workspace navigation and actions require pos
   }
 });
 
-test("[control:b18-invite-dialog-model] fix the channel, require one to fifty selected roots and drop stale selections", () => {
+test("[control:b18-invite-dialog-model] fix the channel and send each contact scope that the domain knows", () => {
   expect(CONTACT_SCOPE_OPTIONS).toEqual(CONTACT_SCOPES);
-  const defaults = {
-    conversationId,
-    scopes: ["messages:read", "messages:send"],
-    historyMode: "none",
-    requireApproval: true,
-    expiresInSeconds: 259200,
-  } as const;
-  const roots = Array.from({ length: 51 }, () => crypto.randomUUID());
-  expect(
-    invitationInput(conversationId, { ...defaultInvitationForm, roots }),
-  ).toEqual(defaults);
-  const selected = {
-    ...defaultInvitationForm,
-    historyMode: "selected",
-    credentialDays: "30",
-    expiresDays: "7",
-    requireApproval: false,
-    note: "  Follow up  ",
-  } as const;
-  for (const size of [0, 1, 50, 51]) {
-    const chosen = roots.slice(0, size);
-    expect(
-      invitationInput(conversationId, { ...selected, roots: chosen }),
-    ).toEqual(
-      size === 0 || size === 51
-        ? undefined
-        : {
-            ...defaults,
-            historyMode: "selected",
-            credentialTtlSeconds: 2592000,
-            expiresInSeconds: 604800,
-            requireApproval: false,
-            note: "Follow up",
-            selectedRootMessageIds: chosen,
-          },
-    );
-  }
+  const input = buildShareInput({
+    ...createShareForm({ conversationId }),
+    mode: "channel_new",
+    extraScopes: CONTACT_SCOPES,
+  });
+  expect(input?.conversationId).toBe(conversationId);
+  expect(input?.scopes).toEqual(CONTACT_SCOPES);
 });
 
 test("[control:b18-workspace-write-delete] send only defined query parameters, preserve the first error and never mint a key", async () => {

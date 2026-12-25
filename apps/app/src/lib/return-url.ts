@@ -1,5 +1,6 @@
+import { WORKFLOW_STATUS_TAGS } from "@nech/contracts";
 import { statuses } from "./approvals-model";
-export const DEFAULT_AUTH_RETURN_PATH = "/onboarding";
+export const DEFAULT_AUTH_RETURN_PATH = "/";
 
 export const WORKSPACE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,62}$/;
 export const CHANNEL_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -106,6 +107,10 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
     return DEFAULT_AUTH_RETURN_PATH;
   }
 
+  if (parsed.pathname === "/") {
+    return "/";
+  }
+
   if (parsed.pathname === "/onboarding") {
     return "/onboarding";
   }
@@ -209,10 +214,17 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
   }
   if (WORKSPACE_PATH_PATTERN.test(parsed.pathname)) {
     const channel = parsed.searchParams.get("channel");
-    if (channel !== null && CHANNEL_SLUG_PATTERN.test(channel)) {
-      return `${parsed.pathname}?channel=${encodeURIComponent(channel)}`;
+    if (channel !== null) {
+      return CHANNEL_SLUG_PATTERN.test(channel)
+        ? `${parsed.pathname}?channel=${encodeURIComponent(channel)}`
+        : parsed.pathname;
     }
-    return parsed.pathname;
+    keepEnum("whose", ["all"]);
+    keepId("ai");
+    keepId("in");
+    keepEnum("stage", WORKFLOW_STATUS_TAGS);
+    keepId("report");
+    return target(parsed.pathname);
   }
 
   return DEFAULT_AUTH_RETURN_PATH;

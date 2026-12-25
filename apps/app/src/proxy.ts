@@ -4,8 +4,10 @@ import {
   CONNECT_RESPONSE_HEADERS,
   CONNECT_TOKEN_HEADER,
   connectHeadersFor,
+  GUIDE_CONTENT_TYPE,
   INVITATION_UNAVAILABLE,
 } from "./lib/connect-route";
+import { CONNECT_UNAVAILABLE_TEXT } from "@nech/contracts";
 import { NextResponse, type NextRequest } from "next/server";
 import {
   buildClearPendingOAuthCookieOptions,
@@ -13,6 +15,7 @@ import {
   getPendingOAuthCookieName,
 } from "./lib/oauth-cookie";
 import { getCanonicalWebOrigin, NO_STORE_HEADERS } from "./lib/origin";
+import { findPageToReopen } from "./lib/page-form";
 import { sanitizeReturnUrl } from "./lib/return-url";
 import {
   applyCookiesToResponse,
@@ -21,6 +24,13 @@ import {
   mergeCookies,
   type CookieToSet,
 } from "./lib/supabase-server";
+import {
+  checkTabPerson,
+  EXPECTED_PERSON_ID_HEADER,
+  SESSION_REPLACED_CODE,
+} from "./lib/tab-person";
+
+const CONNECT_PAGE_PATH = "/connect/" + CONNECT_PLACEHOLDER;
 
 function isGuestPath(pathname: string): boolean {
   return (
@@ -70,6 +80,58 @@ function isOAuthPath(pathname: string): boolean {
   );
 }
 
+const LIVE_TICKET_PATH = /^\/api\/workspaces\/[^/]+\/realtime\/ticket$/;
+
+function mayOmitPerson({ method, nextUrl }: NextRequest): boolean {
+  return (
+    method === "GET" ||
+    method === "HEAD" ||
+    LIVE_TICKET_PATH.test(nextUrl.pathname)
+  );
+}
+
+function refuseOtherPerson(
+  request: NextRequest,
+  signedInPersonId: string,
+): NextResponse | null {
+  const check = checkTabPerson({
+    expectedPersonId: request.headers.get(EXPECTED_PERSON_ID_HEADER),
+    signedInPersonId,
+  });
+  switch (check) {
+    case "same":
+      return null;
+    case "missing":
+      return mayOmitPerson(request)
+        ? null
+        : NextResponse.json(
+            {
+              error: {
+                code: "INVALID_INPUT",
+                message:
+                  "Nech changed after you opened this page, so it saved nothing. Copy each text that you did not send, load the page again, and then repeat the step.",
+              },
+            },
+            { status: 428 },
+          );
+    case "different":
+      return NextResponse.json(
+        {
+          error: {
+            code: SESSION_REPLACED_CODE,
+            message:
+              "A different person is signed in to this browser now. Nech saved nothing. Load the page again.",
+          },
+        },
+        { status: 409 },
+      );
+    default: {
+      const unhandled: never = check;
+      return unhandled;
+    }
+  }
+}
+
 function applySecurityHeaders(response: NextResponse, pathname: string): void {
   for (const [key, value] of Object.entries(NO_STORE_HEADERS)) {
     response.headers.set(key, value);
@@ -104,6 +166,15 @@ function buildLoginRedirect(
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname, search } = request.nextUrl;
+  const pageToReopen = findPageToReopen(request);
+  if (pageToReopen !== null) {
+    const response = NextResponse.redirect(pageToReopen, {
+      status: 303,
+      headers: CONNECT_RESPONSE_HEADERS,
+    });
+    applySecurityHeaders(response, pathname);
+    return response;
+  }
   if (pathname === "/connect" || pathname.startsWith("/connect/")) {
     const route = classifyConnectRequest({
       method: request.method,
@@ -113,13 +184,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     const headers = connectHeadersFor(route);
     switch (route.kind) {
       case "page":
+      case "guide":
       case "manifest": {
         const forwarded = new Headers(request.headers);
         forwarded.set(CONNECT_TOKEN_HEADER, route.token);
         const destination =
           route.kind === "page"
-            ? "/connect/" + CONNECT_PLACEHOLDER
-            : "/api/connect/" + CONNECT_PLACEHOLDER + "/manifest";
+            ? CONNECT_PAGE_PATH
+            : "/api" + CONNECT_PAGE_PATH + "/manifest";
         return NextResponse.rewrite(new URL(destination, request.url), {
           headers,
           request: { headers: forwarded },
@@ -128,10 +200,26 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       case "passthrough":
         return NextResponse.next({ headers });
       case "not_found":
-        return NextResponse.json(INVITATION_UNAVAILABLE, {
-          status: 404,
-          headers,
-        });
+        switch (route.format) {
+          case "page": {
+            const forwarded = new Headers(request.headers);
+            forwarded.delete(CONNECT_TOKEN_HEADER);
+            return NextResponse.rewrite(
+              new URL(CONNECT_PAGE_PATH, request.url),
+              { headers, request: { headers: forwarded } },
+            );
+          }
+          case "guide":
+            return new NextResponse(CONNECT_UNAVAILABLE_TEXT, {
+              status: 404,
+              headers: { ...headers, "Content-Type": GUIDE_CONTENT_TYPE },
+            });
+          case "manifest":
+            return NextResponse.json(INVITATION_UNAVAILABLE, {
+              status: 404,
+              headers,
+            });
+        }
       case "method_not_allowed":
         return NextResponse.json(
           {
@@ -204,7 +292,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       applyCookiesToResponse(response, pendingCookies);
       return response;
     }
-    const response = NextResponse.next({ request });
+    const response =
+      refuseOtherPerson(request, authenticatedUserId) ??
+      NextResponse.next({ request });
     applySecurityHeaders(response, pathname);
     applyCookiesToResponse(response, pendingCookies);
     return response;
@@ -240,14 +330,16 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
 
   if (pathname === "/") {
-    if (authUnavailable) {
-      return buildLoginRedirect(pathname, search, "auth_unavailable");
+    if (!authUnavailable && authenticatedUserId === null) {
+      const response = NextResponse.redirect(
+        new URL("/login", getCanonicalWebOrigin()),
+        307,
+      );
+      applySecurityHeaders(response, pathname);
+      applyCookiesToResponse(response, pendingCookies);
+      return response;
     }
-    const destination =
-      authenticatedUserId !== null
-        ? new URL("/onboarding", getCanonicalWebOrigin())
-        : new URL("/login", getCanonicalWebOrigin());
-    const response = NextResponse.redirect(destination, 307);
+    const response = NextResponse.next({ request });
     applySecurityHeaders(response, pathname);
     applyCookiesToResponse(response, pendingCookies);
     return response;

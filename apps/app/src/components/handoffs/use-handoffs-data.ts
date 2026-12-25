@@ -21,6 +21,7 @@ import {
   type PendingSubmissionKey,
 } from "../../lib/m4-client-model";
 import { readApiErrorDto } from "../../lib/shared";
+import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 import {
   fetchHandoffDetail,
@@ -88,8 +89,9 @@ export function useHandoffsData({
     filter.role === INITIAL_HANDOFF_FILTER.role &&
     filter.status === INITIAL_HANDOFF_FILTER.status;
 
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const listQuery = useInfiniteQuery({
-    queryKey: ["handoffs", workspaceSlug, filter.role, filter.status] as const,
+    queryKey: ["handoffs", workspaceScope, filter.role, filter.status] as const,
     initialPageParam: "",
     retry: false,
     refetchOnMount: isInitialList ? false : "always",
@@ -121,7 +123,7 @@ export function useHandoffsData({
   });
 
   const detailQuery = useQuery<GetHandoffResponseDto, Error>({
-    queryKey: ["handoff-detail", workspaceSlug, selectedId] as const,
+    queryKey: ["handoff-detail", workspaceScope, selectedId] as const,
     enabled: selectedId !== null,
     gcTime: 0,
     retry: false,
@@ -136,7 +138,7 @@ export function useHandoffsData({
   });
 
   const pickerArtefactsQuery = useQuery({
-    queryKey: ["handoffs-picker-artefacts", workspaceSlug] as const,
+    queryKey: ["handoffs-picker-artefacts", workspaceScope] as const,
     initialData: initialArtefacts,
     staleTime: Infinity,
     retry: false,
@@ -144,7 +146,7 @@ export function useHandoffsData({
   });
 
   const pickerRequestsQuery = useQuery({
-    queryKey: ["handoffs-picker-requests", workspaceSlug] as const,
+    queryKey: ["handoffs-picker-requests", workspaceScope] as const,
     initialData: initialRequests,
     staleTime: Infinity,
     retry: false,
@@ -187,14 +189,14 @@ export function useHandoffsData({
       queryClient.removeQueries({
         queryKey: [
           "handoffs",
-          workspaceSlug,
+          workspaceScope,
           nextFilter.role,
           nextFilter.status,
         ],
       });
       setFilter(nextFilter);
     },
-    [queryClient, workspaceSlug],
+    [queryClient, workspaceScope],
   );
 
   const refreshAll = React.useCallback(() => {

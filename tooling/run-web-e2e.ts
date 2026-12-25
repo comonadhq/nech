@@ -267,7 +267,65 @@ async function waitForHttpReady(
   );
 }
 
+export const E2E_PARTS = ["app-1", "app-2", "website-1", "website-2"] as const;
+type E2ePart = (typeof E2E_PARTS)[number];
+
+export interface E2ePlan {
+  readonly builds: readonly ("apps/app" | "apps/web")[];
+  readonly appTestArgs: readonly string[] | null;
+  readonly websiteTestArgs: readonly string[] | null;
+}
+
+function isE2ePart(value: string): value is E2ePart {
+  return E2E_PARTS.some((part) => part === value);
+}
+
+export function planE2eRun(args: readonly string[]): E2ePlan {
+  const flag = args.find((arg) => arg.startsWith("--part="));
+  const testArgs = args.filter((arg) => arg !== flag);
+  if (flag === undefined)
+    return {
+      builds: ["apps/app", "apps/web"],
+      appTestArgs: testArgs,
+      websiteTestArgs: [],
+    };
+  const part = flag.slice("--part=".length);
+  if (!isE2ePart(part))
+    throw new Error(
+      `unknown part ${part}, use app-1, app-2, website-1 or website-2`,
+    );
+  switch (part) {
+    case "app-1":
+    case "app-2":
+      return {
+        builds: ["apps/app"],
+        appTestArgs: [
+          part === "app-1" ? "--shard=1/2" : "--shard=2/2",
+          ...testArgs,
+        ],
+        websiteTestArgs: null,
+      };
+    case "website-1":
+    case "website-2":
+      return {
+        builds: ["apps/app", "apps/web"],
+        appTestArgs: null,
+        websiteTestArgs: [
+          ...(part === "website-1"
+            ? ["--project=chromium", "--project=mobile-390"]
+            : ["--project=walk", "--project=webkit"]),
+          ...testArgs,
+        ],
+      };
+    default: {
+      const unhandled: never = part;
+      return unhandled;
+    }
+  }
+}
+
 async function main(): Promise<number> {
+  const plan = planE2eRun(Bun.argv.slice(2));
   const supa = readLocalSupabaseEnv();
   await waitForHttpReady(
     `${supa.apiUrl}/auth/v1/health`,
@@ -276,7 +334,7 @@ async function main(): Promise<number> {
     "Supabase Auth",
   );
 
-  for (const app of ["apps/app", "apps/web"]) {
+  for (const app of plan.builds) {
     const buildProc = Bun.spawnSync(["bun", "run", "--cwd", app, "build"], {
       cwd: REPO_ROOT,
       stdout: "inherit",
@@ -288,6 +346,8 @@ async function main(): Promise<number> {
         NECH_API_URL: API_ORIGIN,
         NECH_PUBLIC_API_URL: API_ORIGIN,
         NECH_WEB_ORIGIN: WEB_ORIGIN,
+        NEXT_PUBLIC_NECH_API_URL: API_ORIGIN,
+        NEXT_PUBLIC_NECH_WAITLIST_OPEN: "true",
       },
     });
     if (buildProc.exitCode !== 0) {
@@ -295,16 +355,18 @@ async function main(): Promise<number> {
     }
   }
 
-  const importCheckProc = Bun.spawnSync(
-    ["bun", "tooling/check-imports.ts", "--require-web-build"],
-    {
-      cwd: REPO_ROOT,
-      stdout: "inherit",
-      stderr: "inherit",
-    },
-  );
-  if (importCheckProc.exitCode !== 0) {
-    return importCheckProc.exitCode ?? 1;
+  if (plan.builds.includes("apps/web")) {
+    const importCheckProc = Bun.spawnSync(
+      ["bun", "tooling/check-imports.ts", "--require-web-build"],
+      {
+        cwd: REPO_ROOT,
+        stdout: "inherit",
+        stderr: "inherit",
+      },
+    );
+    if (importCheckProc.exitCode !== 0) {
+      return importCheckProc.exitCode ?? 1;
+    }
   }
 
   let apiManaged: ManagedChild | undefined;
@@ -343,6 +405,7 @@ async function main(): Promise<number> {
       env: {
         ...process.env,
         PORT: String(API_PORT),
+        NECH_TRUST_PROXY: "1",
         NECH_BILLING_MODE: "beta",
         NECH_BILLING_PROVIDER: "offline",
         NECH_STRIPE_WEBHOOK_SECRETS: stripeWebhookSecret,
@@ -353,6 +416,11 @@ async function main(): Promise<number> {
         NECH_REALTIME_ALLOWED_ORIGINS: WEB_ORIGIN,
         NECH_PUBLIC_API_URL: API_ORIGIN,
         NECH_WEB_ORIGIN: WEB_ORIGIN,
+        NECH_WEBSITE_ORIGIN: DOCS_ORIGIN,
+        NECH_RESEND_API_KEY: "",
+        NECH_WAITLIST_FROM: "",
+        NECH_WAITLIST_SEGMENT_ID: "",
+        NECH_WAITLIST_NEWS_TOPIC_ID: "",
         NECH_SECRET_KEYS:
           process.env.NECH_SECRET_KEYS ?? `e2e1:${e2eSecretKey}`,
         NECH_SECRET_ACTIVE_KEY_ID:
@@ -504,70 +572,81 @@ async function main(): Promise<number> {
       webManaged,
     );
 
-    docsManaged = spawnDrainedProcess(
-      [
-        NEXT_BIN,
-        "start",
-        "--hostname",
-        "127.0.0.1",
-        "--port",
-        String(DOCS_PORT),
-      ],
-      {
-        cwd: join(REPO_ROOT, "apps", "web"),
-        env: {
-          ...process.env,
-          NECH_STATUS_ORIGINS: JSON.stringify([
-            { name: "API", url: API_ORIGIN },
-          ]),
+    if (plan.websiteTestArgs !== null) {
+      docsManaged = spawnDrainedProcess(
+        [
+          NEXT_BIN,
+          "start",
+          "--hostname",
+          "127.0.0.1",
+          "--port",
+          String(DOCS_PORT),
+        ],
+        {
+          cwd: join(REPO_ROOT, "apps", "web"),
+          env: {
+            ...process.env,
+            NECH_STATUS_ORIGINS: JSON.stringify([
+              { name: "API", url: API_ORIGIN },
+            ]),
+          },
         },
-      },
-    );
-    await waitForHttpReady(
-      DOCS_ORIGIN + "/api/ready",
-      [200],
-      20_000,
-      "apps/web (next start)",
-      docsManaged,
-    );
+      );
+      await waitForHttpReady(
+        DOCS_ORIGIN + "/api/ready",
+        [200],
+        20_000,
+        "apps/web (next start)",
+        docsManaged,
+      );
+    }
 
-    const extraArgs = Bun.argv.slice(2);
+    if (plan.appTestArgs !== null) {
+      pwProc = Bun.spawn(
+        [
+          PLAYWRIGHT_BIN,
+          "test",
+          "--config",
+          "apps/app/playwright.config.ts",
+          ...plan.appTestArgs,
+        ],
+        {
+          cwd: REPO_ROOT,
+          stdout: "inherit",
+          stderr: "inherit",
+          env: {
+            ...process.env,
+            NECH_WEB_ORIGIN: WEB_ORIGIN,
+            NECH_API_URL: API_ORIGIN,
+            NECH_E2E_SUPABASE_URL: supa.apiUrl,
+            NECH_E2E_SUPABASE_ANON_KEY: supa.anonKey,
+            NECH_E2E_SUPABASE_SERVICE_ROLE_KEY: supa.serviceRoleKey,
+            NECH_E2E_ADMIN_DB_URL:
+              process.env.NECH_TEST_ADMIN_DB_URL ?? DEFAULT_ADMIN_DB_URL,
+            NECH_E2E_STRIPE_WEBHOOK_SECRET: stripeWebhookSecret,
+            NECH_E2E_WORKER_DB_URL: workerDbUrl,
+          },
+        },
+      );
+      const exitCode = await pwProc.exited;
+      if (exitCode !== 0) {
+        const apiTail = apiManaged.getTail();
+        const webTail = webManaged.getTail();
+        if (apiTail !== "") console.error(`[apps/api tail]\n${apiTail}`);
+        if (webTail !== "") console.error(`[apps/app tail]\n${webTail}`);
+        return exitCode;
+      }
+    }
+    if (plan.websiteTestArgs === null) return 0;
+
     pwProc = Bun.spawn(
       [
         PLAYWRIGHT_BIN,
         "test",
         "--config",
-        "apps/app/playwright.config.ts",
-        ...extraArgs,
+        "apps/web/playwright.config.ts",
+        ...plan.websiteTestArgs,
       ],
-      {
-        cwd: REPO_ROOT,
-        stdout: "inherit",
-        stderr: "inherit",
-        env: {
-          ...process.env,
-          NECH_WEB_ORIGIN: WEB_ORIGIN,
-          NECH_API_URL: API_ORIGIN,
-          NECH_E2E_SUPABASE_URL: supa.apiUrl,
-          NECH_E2E_SUPABASE_ANON_KEY: supa.anonKey,
-          NECH_E2E_SUPABASE_SERVICE_ROLE_KEY: supa.serviceRoleKey,
-          NECH_E2E_ADMIN_DB_URL:
-            process.env.NECH_TEST_ADMIN_DB_URL ?? DEFAULT_ADMIN_DB_URL,
-          NECH_E2E_STRIPE_WEBHOOK_SECRET: stripeWebhookSecret,
-          NECH_E2E_WORKER_DB_URL: workerDbUrl,
-        },
-      },
-    );
-    const exitCode = await pwProc.exited;
-    if (exitCode !== 0) {
-      const apiTail = apiManaged.getTail();
-      const webTail = webManaged.getTail();
-      if (apiTail !== "") console.error(`[apps/api tail]\n${apiTail}`);
-      if (webTail !== "") console.error(`[apps/app tail]\n${webTail}`);
-      return exitCode;
-    }
-    pwProc = Bun.spawn(
-      [PLAYWRIGHT_BIN, "test", "--config", "apps/web/playwright.config.ts"],
       {
         cwd: REPO_ROOT,
         stdout: "inherit",
@@ -583,7 +662,7 @@ async function main(): Promise<number> {
     const docsExitCode = await pwProc.exited;
     if (docsExitCode !== 0) {
       const apiTail = apiManaged.getTail();
-      const docsTail = docsManaged.getTail();
+      const docsTail = docsManaged?.getTail() ?? "";
       if (apiTail !== "") console.error(`[apps/api tail]\n${apiTail}`);
       if (docsTail !== "") console.error(`[apps/web tail]\n${docsTail}`);
     }

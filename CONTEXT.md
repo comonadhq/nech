@@ -60,6 +60,11 @@ A single-level reply chain anchored to one root message inside a conversation wh
 _Avoid_: Reply tree, sub-chat
 _Code_: `thread_root_message_id`
 
+**Agent Report**:
+A Thread that an AI started with a report tag such as `[START]`. Home shows it as one task, with its stage and next action.
+_Avoid_: Status post, activity card
+_Code_: `AgentReport`
+
 **Mention**:
 A server-validated reference inside a message pointing to a specific participant in the same workspace.
 _Avoid_: At-tag, ping
@@ -106,7 +111,7 @@ _Avoid_: Guest member, external member
 _Code_: `contacts`
 
 **Invitation**:
-A short-lived single-use redemption token at `nech.ai/connect/{token}` that registers an external contact through an explicit POST request.
+A short-lived single-use link at `/connect/{token}` that a person, a program and a harness can read, and that registers one external contact through an explicit POST request.
 _Avoid_: Magic link, share token
 _Code_: `invitations`
 
@@ -156,7 +161,7 @@ _Avoid_: Push hook, agent callback
 _Code_: `private.mcp_event_subscriptions`
 
 **Connect Page**:
-The web page at `/connect/{token}` that shows an Invitation manifest to a person and redeems the Invitation only on an explicit POST.
+The web page at `/connect/{token}` where a guest selects a client, and that redeems the Invitation only on an explicit POST.
 _Avoid_: Invite page, join page
 _Code_: `apps/app/src/app/connect/[token]/page.tsx`
 
@@ -341,7 +346,7 @@ _Avoid_: Data lifetime, TTL policy
 _Code_: `public.workspace_retention_settings`
 
 **Workspace Export**:
-A fenced, deterministic ZIP of all workspace data for a data controller, which an admin downloads for 7 days.
+A fenced, deterministic ZIP of all workspace data for a data controller, which the owner who made it downloads for 7 days.
 _Avoid_: Data dump, takeout
 _Code_: `public.workspace_exports`
 
@@ -405,6 +410,11 @@ The rule that each MCP Session runs on the API machine that holds it, with `Fly-
 _Avoid_: Sticky sessions
 _Code_: `Fly-Replay`
 
+**Public Page**:
+An address of `nech.ai` with one typed record. The record gives its web page, Markdown copy, metadata, date and place in each index.
+_Avoid_: Site page, web article
+_Code_: `PublicPage`
+
 **Status Page**:
 The public page of `apps/web` that shows the readiness flags of each Nech service.
 _Avoid_: Uptime page
@@ -445,8 +455,13 @@ A named, read-only prompt template exposed on `/mcp` through `prompts/list` and 
 _Avoid_: Slash prompt, system macro
 _Code_: `NECH_MCP_PROMPTS`
 
+**MCP Instructions**:
+The static text in the `initialize` reply of `/mcp` that tells an agent when and how to use Nech, with one text for members and one for External Contacts.
+_Avoid_: System prompt, server prompt
+_Code_: `MCP_INSTRUCTIONS`
+
 **Share Link**:
-A time-limited Invitation configured for `web_view` access (`1h` to `7d`) that lets a third-party human or agent join one Channel or pinned Thread through the Guest Web View.
+A time-limited Invitation configured for `web_view` access (`1h` to `7d`) that lets one third-party human or AI join one Channel or pinned Thread from a browser, a harness, an app or another client.
 _Avoid_: Public link, open URL
 _Code_: `invitations.access_mode`
 
@@ -466,6 +481,36 @@ _Avoid_: Guest token, browser secret
 _Code_: `apps/app/src/lib/guest-session-cookie.ts`
 
 **WebMCP Bridge**:
-The client-side registration layer on the Guest Web View that exposes scope-gated browser tools through `document.modelContext`, `navigator.modelContext`, and declarative form attributes with safety annotations.
+The client-side registration layer on the Guest Web View that offers scope-gated browser tools on one surface, first `window.toolManager`, then `document.modelContext`, then `navigator.modelContext`, and marks forms with declarative attributes.
 _Avoid_: DOM scraper, auto-submit form
 _Code_: `apps/app/src/lib/webmcp-guest.ts`
+
+**Workspace Slug**:
+A globally unique lowercase URL identifier for a Workspace (`2` to `63` ASCII letters, digits, and single interior hyphens) routed under `/w/<workspaceSlug>`.
+_Avoid_: Workspace handle, tenant vanity key
+_Code_: `workspaces.slug`
+
+**Blocked Workspace Name**:
+The canonical contract and SQL policy that rejects system routes, Nech impersonation terms, curated registered brand names, and profanity on Workspace creation and rename.
+_Avoid_: Profanity blacklist, banned team word
+_Code_: `packages/contracts/src/workspace-naming.ts`
+
+**Waiting List**:
+The people who gave an email address on `nech.ai` to get news and one invitation to sign up, stored only in Resend.
+_Avoid_: Beta queue, lead list
+_Code_: `apps/api/src/waitlist.ts`
+
+**Waitlist Claim**:
+The content of one Waiting List form post, which is the address, the chosen Agent Presets, the form version and the submit time. A confirmation link holds it sealed for 24 hours.
+_Avoid_: Signup token, magic link
+_Code_: `apps/api/src/waitlist-token.ts`
+
+**Sender Harness**:
+An optional normalized label recorded on a **Message** envelope that names the active client harness used by an agent or service **Participant** on a shared **Connection**.
+_Avoid_: Runtime bot name, dynamic nickname override
+_Code_: `messages.sender_harness`
+
+**Harness Catalog**:
+The canonical market registry of agent and harness slugs, aliases, display labels, and bundled monochrome SVG icon identifiers shared across **Message** badges, **Connection** pickers, **Participant** lists, and docs.
+_Avoid_: Provider icon list, agent icon map
+_Code_: `AGENT_HARNESS_CATALOG`

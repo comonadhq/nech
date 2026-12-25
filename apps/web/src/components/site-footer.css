@@ -1,0 +1,113 @@
+@layer components {
+  .site-footer {
+    display: grid;
+    gap: 2.5rem;
+    padding-block: 3rem;
+    border-top: 1px solid var(--nech-color-edge);
+    font-size: 0.9375rem;
+    color: var(--nech-color-ink-muted);
+  }
+
+  .site-footer-home {
+    justify-self: start;
+    color: var(--nech-color-ink);
+  }
+
+  .site-footer-groups {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2rem 1.5rem;
+  }
+
+  .site-footer-groups h2 {
+    margin-bottom: 0.25rem;
+    font-size: 0.875rem;
+    line-height: 1.5rem;
+  }
+
+  .site-footer-groups a {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    color: var(--nech-color-ink);
+  }
+
+  .site-footer-groups a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .site-footer-company {
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+
+  .site-footer-company address {
+    display: grid;
+    justify-items: start;
+    gap: 0.25rem;
+    font-style: normal;
+  }
+
+  .site-footer-company a,
+  .site-footer-home {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+
+  .site-footer-company a {
+    color: var(--nech-color-ink);
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+
+  .site-footer-company a:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  @media (min-width: 48rem) {
+    .site-footer-groups {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .site-footer-groups a,
+    .site-footer-company a,
+    .site-footer-home {
+      min-height: 2rem;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .site-footer {
+      grid-template-columns: var(--page-rail) minmax(0, 1fr);
+      column-gap: var(--page-rail-gap);
+    }
+
+    .site-footer {
+      grid-template-rows: auto 1fr;
+      row-gap: 1.5rem;
+    }
+
+    .site-footer-groups {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+    }
+
+    .site-footer-company {
+      grid-column: 1;
+      grid-row: 2;
+      font-size: 0.8125rem;
+    }
+  }
+}
+
+@media print {
+  .site-footer-groups {
+    display: none;
+  }
+
+  .site-footer {
+    break-inside: avoid;
+  }
+}

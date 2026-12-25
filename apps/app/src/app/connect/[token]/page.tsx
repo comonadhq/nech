@@ -1,17 +1,21 @@
+import { PORTAL_PREVIEWS } from "@nech/contracts";
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Alert, AlertDescription, AlertTitle } from "@nech/ui";
+import { BrandLockup } from "../../../components/brand-mark";
 import { ConnectRedeemClient } from "../../../components/connect-redeem-client";
 import { readConnectManifestForPage } from "../../../lib/api-client";
 import { clientKeyOf, CONNECT_TOKEN_HEADER } from "../../../lib/connect-route";
 import { parseConnectPageManifest } from "../../../lib/contacts-model";
 import { getCanonicalWebOrigin } from "../../../lib/origin";
-import { readApiError } from "../../../lib/shared";
+import { describeConnectLimit, readApiError } from "../../../lib/shared";
 
 export const dynamic = "force-dynamic";
-export function generateMetadata() {
-  return { title: "Connect an agent", robots: { index: false, follow: false } };
-}
+export const metadata: Metadata = {
+  ...PORTAL_PREVIEWS.connect,
+  robots: { index: false, follow: false },
+};
 
 export default async function ConnectPage() {
   const requestHeaders = await headers();
@@ -28,17 +32,17 @@ export default async function ConnectPage() {
       : undefined;
   if (!manifest)
     return (
-      <main className="mx-auto max-w-lg px-5 py-12">
+      <main className="mx-auto max-w-lg space-y-6 px-5 py-12">
+        <BrandLockup />
         <Alert tone="danger">
           <AlertTitle>Cannot open this invitation</AlertTitle>
           <AlertDescription>
-            {readApiError(
-              result.body,
-              "The invitation service is unavailable.",
-            )}
-            {result.status === 429 && result.retryAfter
-              ? " Try again in " + result.retryAfter + " seconds."
-              : ""}
+            {result.status === 429
+              ? describeConnectLimit(result.retryAfter)
+              : readApiError(
+                  result.body,
+                  "The invitation service is unavailable.",
+                )}
           </AlertDescription>
         </Alert>
       </main>

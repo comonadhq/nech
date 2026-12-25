@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import {
+  openWorkspacePage,
   test,
   assertZeroAxeViolations,
   field,
@@ -332,7 +333,7 @@ test.describe("[control:b16-memory-ui]", () => {
       });
       pins.push({ title, memoryId: field(data.record) });
     }
-    await page.getByRole("link", { name: "Handoffs" }).click();
+    await openWorkspacePage(page, "Work", "Handoffs");
     for (const label of ["Title", "Objective", "Summary", "Expected result"])
       await page
         .getByLabel(label, { exact: true })

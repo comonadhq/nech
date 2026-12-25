@@ -1,5 +1,6 @@
 "use client";
 
+import { EXPORT_REQUESTER_ONLY } from "@nech/contracts";
 import type { ListWorkspaceExportsResponseDto } from "@nech/contracts/schemas";
 import { Button } from "@nech/ui";
 import { complianceBase } from "./activity-api";
@@ -14,7 +15,7 @@ export function ExportsTabPanel({
 }: {
   readonly workspaceSlug: string;
   readonly viewerParticipantId: string;
-  readonly exportsList: ListWorkspaceExportsResponseDto["exports"];
+  readonly exportsList: ListWorkspaceExportsResponseDto["exports"] | null;
   readonly busy: boolean;
   readonly onCreate: () => Promise<void>;
   readonly onRefresh: () => Promise<void>;
@@ -28,7 +29,14 @@ export function ExportsTabPanel({
       <Button disabled={busy} onClick={() => void onRefresh()}>
         Refresh exports
       </Button>
-      {exportsList.map((row) => (
+      {exportsList === null && (
+        <p>
+          {busy
+            ? "Loading the exports."
+            : "The list of exports is not available now."}
+        </p>
+      )}
+      {exportsList?.map((row) => (
         <section key={row.exportId}>
           <h2>{row.status}</h2>
           <p>
@@ -49,7 +57,7 @@ export function ExportsTabPanel({
                 Download ZIP
               </Button>
             ) : (
-              <p>Only the requesting admin can download this archive.</p>
+              <p>{EXPORT_REQUESTER_ONLY}</p>
             ))}
         </section>
       ))}

@@ -129,6 +129,7 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
       (${partAgentAId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Existing Agent A'),
       (${partOwnerBId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${ownerBUserId}::uuid, 'Owner B'),
       (${partAgentBId}::uuid, ${wsBId}::uuid, 'agent', 'member', null, 'Foreign Agent B')`;
+    await admin`update public.participants set owner_participant_id = ${partOwnerAId}::uuid where workspace_id = ${wsAId}::uuid and id = ${partAgentAId}::uuid`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connMachineAId}::uuid, ${wsAId}::uuid, ${partAgentAId}::uuid, 'rest', 'custom'),
       (${connForeignBId}::uuid, ${wsBId}::uuid, ${partAgentBId}::uuid, 'webhook', 'chatgpt')`;
@@ -752,5 +753,128 @@ describe("apps/api B08 workspace-admin connection, credential, and secret doors"
       }),
     );
     expect([401, 403]).toContain(crossWsRes.status);
+  });
+
+  test("[control:ce-conn-provider-api] [control:connection-provider-update-auth] updates provider across REST and tRPC, enforces 409 inbound_verify lock with atomic rollback, and blocks non-owners", async () => {
+    const createRes = await app.fetch(
+      new Request("http://localhost/v1/connections", {
+        method: "POST",
+        headers: authHeaders(ownerAJwt, wsAId),
+        body: JSON.stringify({
+          displayName: "Provider Edit Bot",
+          participantKind: "agent",
+          transport: "webhook",
+          provider: "custom",
+          destinationUrl: "https://initial.hooks.nech.dev/events",
+        }),
+      }),
+    );
+    expect(createRes.status).toBe(201);
+    const created = await readJsonObj(createRes);
+    const connId = String(created.connectionId);
+
+    const restPatchRes = await app.fetch(
+      new Request("http://localhost/v1/connections", {
+        method: "PATCH",
+        headers: authHeaders(ownerAJwt, wsAId),
+        body: JSON.stringify({
+          connectionId: connId,
+          provider: "CoCode",
+        }),
+      }),
+    );
+    expect(restPatchRes.status).toBe(200);
+    expect(await readJsonObj(restPatchRes)).toMatchObject({
+      connectionId: connId,
+      provider: "cocode",
+      destinationUrl: "https://initial.hooks.nech.dev/events",
+    });
+
+    const trpcUpdateRes = await app.fetch(
+      new Request("http://localhost/trpc/connections.update", {
+        method: "POST",
+        headers: authHeaders(ownerAJwt, wsAId),
+        body: JSON.stringify({
+          connectionId: connId,
+          provider: "claude-code",
+        }),
+      }),
+    );
+    expect(trpcUpdateRes.status).toBe(200);
+    expect(await readJsonObj(trpcUpdateRes)).toMatchObject({
+      result: {
+        data: {
+          connectionId: connId,
+          provider: "claude-code",
+        },
+      },
+    });
+
+    const memberForbiddenRes = await app.fetch(
+      new Request("http://localhost/v1/connections", {
+        method: "PATCH",
+        headers: authHeaders(memberAJwt, wsAId),
+        body: JSON.stringify({
+          connectionId: connId,
+          provider: "cursor",
+        }),
+      }),
+    );
+    expect(memberForbiddenRes.status).toBe(403);
+
+    const badSlugRes = await app.fetch(
+      new Request("http://localhost/v1/connections", {
+        method: "PATCH",
+        headers: authHeaders(ownerAJwt, wsAId),
+        body: JSON.stringify({
+          connectionId: connId,
+          provider: "Bad Slug!",
+        }),
+      }),
+    );
+    expect(badSlugRes.status).toBe(400);
+
+    const secretRes = await app.fetch(
+      new Request("http://localhost/v1/connection-signing-secrets", {
+        method: "POST",
+        headers: authHeaders(ownerAJwt, wsAId),
+        body: JSON.stringify({
+          connectionId: connId,
+          purpose: "inbound_verify",
+          secret: "provider-lock-inbound-secret-16",
+          overlapSeconds: 0,
+        }),
+      }),
+    );
+    expect(secretRes.status).toBe(201);
+
+    const lockedRes = await app.fetch(
+      new Request("http://localhost/v1/connections", {
+        method: "PATCH",
+        headers: authHeaders(ownerAJwt, wsAId),
+        body: JSON.stringify({
+          connectionId: connId,
+          destinationUrl: "https://must-rollback.hooks.nech.dev/events",
+          provider: "chatgpt",
+        }),
+      }),
+    );
+    expect(lockedRes.status).toBe(409);
+
+    const listAfterLock = await readJsonObj(
+      await app.fetch(
+        new Request("http://localhost/v1/connections", {
+          method: "GET",
+          headers: authHeaders(ownerAJwt, wsAId),
+        }),
+      ),
+    );
+    const stored = (
+      Array.isArray(listAfterLock.connections) ? listAfterLock.connections : []
+    ).find((c) => isRecord(c) && c.connectionId === connId);
+    expect(stored).toMatchObject({
+      provider: "claude-code",
+      destinationUrl: "https://initial.hooks.nech.dev/events",
+    });
   });
 });

@@ -1,5 +1,12 @@
+import { workspaceNavigation } from "../src/lib/navigation-model";
 import { describe, expect, spyOn, test } from "bun:test";
+import { STILL_READING } from "./still-reading";
+import { ChatMemoryProvider } from "../src/components/chat-memory-provider";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  AppRouterContext,
+  type AppRouterInstance,
+} from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { NextRequest, NextResponse } from "next/server";
 import { isRecord } from "../src/lib/shared";
@@ -11,20 +18,30 @@ import { loadOAuthWorkspaces } from "../src/lib/oauth-workspaces";
 import { buildAdminProfilePatch } from "../src/lib/m5-client-model";
 import { OAuthConsentClient } from "../src/components/oauth-consent-client";
 import { MemberConnectionsClient } from "../src/components/member-connections-client";
-import { workspaceViews } from "../src/components/quick-switcher";
+import { QuickSwitcher } from "../src/components/quick-switcher";
+import { CommunicationsListClient } from "../src/components/oversight/communications-list-client";
 import { SearchDialog } from "../src/components/search-dialog";
-import { MessageRevisionsDialog } from "../src/components/message-revisions-dialog";
+import { DEFAULT_WORKSPACE_ORIGINS } from "@nech/contracts";
+import {
+  MessageRevisionsDialog,
+  RevisionBlocksView,
+} from "../src/components/message-revisions-dialog";
 import {
   resolveDisplayedThread,
   ThreadDrawer,
 } from "../src/components/thread-drawer";
-import type { WebListThreadMessagesResponse } from "../src/lib/workspace-shell-model";
+import type {
+  WebConversationMessage,
+  WebListThreadMessagesResponse,
+  WorkspaceShellView,
+} from "../src/lib/workspace-shell-model";
+import { WorkspaceMenu } from "../src/components/chrome/workspace-menu";
+import { WorkspaceChromeProvider } from "../src/components/workspace-chrome";
 import {
   ChannelSettingsDialog,
   CreateChannelDialog,
   NewDirectMessageDialog,
   WorkspaceInvitesDialog,
-  WorkspaceSwitcherDialog,
 } from "../src/components/workspace-dialogs";
 import { ConversationHeader } from "../src/components/shell/conversation-header";
 import { ConversationComposerFooter } from "../src/components/shell/conversation-composer-footer";
@@ -32,14 +49,14 @@ import { Resizable, ResizableHandle, ResizablePanel } from "@nech/ui";
 import { OversightEntitiesPanel } from "../src/components/oversight/oversight-entities-panel";
 import { OversightMessageCard } from "../src/components/oversight/oversight-message-blocks";
 import { purgeOversightConversationCache } from "../src/components/oversight/oversight-conversation-client";
-import { isOversightThreadAccessLoss } from "../src/components/oversight/oversight-thread-drawer";
+import { isOversightThreadAccessLoss } from "../src/components/oversight/oversight-thread-api";
 import * as shell from "../src/lib/workspace-shell";
 import DmPage from "../src/app/w/[workspaceSlug]/dm/[conversationId]/page";
 import ChannelPage from "../src/app/w/[workspaceSlug]/channels/[channelSlug]/page";
 import { getCanonicalWebOrigin } from "../src/lib/origin";
 import { sanitizeReturnUrl } from "../src/lib/return-url";
 import { handleRealtimeTicketPost } from "../src/lib/realtime-ticket-route";
-import { planRefresh } from "../src/lib/realtime-refresh";
+import { planRefresh, type RefreshConsumer } from "../src/lib/realtime-refresh";
 import {
   OVERSIGHT_SIDEBAR_DM_LIMIT,
   canDownloadOversightArtefact,
@@ -84,6 +101,12 @@ import {
   handleRotateCredentialPost,
   handleSetSigningSecretPost,
 } from "../src/lib/connections-bff-routes";
+
+function navigationViews(
+  ...args: Parameters<typeof workspaceNavigation>
+): readonly { readonly name: string; readonly href: string }[] {
+  return workspaceNavigation(...args).flatMap(({ views }) => views);
+}
 
 const WS_ID = "11111111-1111-4111-8111-111111111111";
 const OWNER_ID = "22222222-2222-4222-8222-222222222222";
@@ -331,7 +354,7 @@ describe("B03 oversight model and return-url rules", () => {
 
     expect(formatOversightConversationLabel(chanConv)).toBe("#ops-private");
     expect(formatOversightConversationLabel(dmConv)).toBe(
-      "Scout Bot, Peer Human",
+      "Scout Bot (your AI) and Peer Human",
     );
 
     const baseArtefact = {
@@ -513,9 +536,7 @@ describe("B03 oversight model and return-url rules", () => {
         `/w/team/communications/${CONV_ID}?tab=invalid&message=${ARTEFACT_ID}`,
       ),
     ).toBe(`/w/team/communications/${CONV_ID}`);
-    expect(sanitizeReturnUrl("/w/team/communications/not-a-uuid")).toBe(
-      "/onboarding",
-    );
+    expect(sanitizeReturnUrl("/w/team/communications/not-a-uuid")).toBe("/");
   });
 });
 
@@ -769,7 +790,9 @@ describe("B03 oversight and member connection BFF routes", () => {
 
         const emptySearch = await searchOversightRoute(
           makeRequest("oversight/search?query=%20"),
-          { params: Promise.resolve({ workspaceSlug: "team" }) },
+          {
+            params: Promise.resolve({ workspaceSlug: "team" }),
+          },
         );
         expect(emptySearch.status).toBe(400);
 
@@ -1261,7 +1284,7 @@ describe("B03 oversight and member connection BFF routes", () => {
 });
 
 describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
-  test("[control:b03-member-oauth-ui] loads active member workspaces for OAuth consent and renders Approve for members while blocking zero-workspace callers", async () => {
+  test("[control:b03-member-oauth-ui] loads active member workspaces for OAuth consent and renders Allow for members while blocking zero-workspace callers", async () => {
     const sampleConnection = {
       connectionId: CONN_ID,
       workspaceId: WS_ID,
@@ -1280,7 +1303,25 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
       revokedAt: null,
       revokeReason: null,
     };
-    const loaded = await loadOAuthWorkspaces("jwt-token", {
+    const summary = {
+      clientId: "client-1",
+      clientName: "MCP Desktop",
+      redirectUri: "http://127.0.0.1:9999/cb",
+      resource: "https://api.nech.test/mcp",
+      codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+      scopes: ["messages:read", "messages:send"] as const,
+    };
+    const loadInput = {
+      accessToken: "jwt-token",
+      client: summary,
+      activeWorkspaceCookie: undefined,
+    };
+    const loaded = await loadOAuthWorkspaces(loadInput, {
+      listConnectionApprovals: async () => ({
+        ok: true,
+        status: 200,
+        data: { approvals: [], observedAt: "2026-12-19T00:00:00.000Z" },
+      }),
       listWorkspaces: async () => ({
         ok: true,
         status: 200,
@@ -1316,14 +1357,6 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
     expect(loaded?.[0]?.role).toBe("member");
     expect(loaded?.[0]?.mcpConnections).toHaveLength(1);
 
-    const summary = {
-      clientId: "client-1",
-      clientName: "MCP Desktop",
-      redirectUri: "http://127.0.0.1:9999/cb",
-      resource: "https://api.nech.test/mcp",
-      codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
-      scopes: ["messages:read", "messages:send"] as const,
-    };
     const memberHtml = renderToStaticMarkup(
       React.createElement(OAuthConsentClient, {
         state: {
@@ -1335,8 +1368,7 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
         },
       }),
     );
-    expect(memberHtml).toContain("Approve");
-    expect(memberHtml).toContain("Active members authorize MCP access");
+    expect(memberHtml).toContain("<span>Allow</span>");
     expect(memberHtml).not.toContain("Admin role required");
 
     const outsiderHtml = renderToStaticMarkup(
@@ -1350,9 +1382,9 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
         },
       }),
     );
-    expect(outsiderHtml).toContain("Workspace membership required");
-    expect(outsiderHtml).toContain("Deny request");
-    expect(outsiderHtml).not.toContain(">Approve<");
+    expect(outsiderHtml).toContain("You have no Workspace yet");
+    expect(outsiderHtml).toContain("<span>Deny</span>");
+    expect(outsiderHtml).not.toContain("<span>Allow</span>");
   });
 
   test("[control:b03-member-connections-ui] renders full-transport member Connections with 10 presets, PATs, secrets, deliveries, agent-only lock, and builds admin owner patches", () => {
@@ -1384,6 +1416,8 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
           { client: queryClient },
           React.createElement(MemberConnectionsClient, {
             workspaceSlug: "team",
+            viewerParticipantId: OWNER_ID,
+            people: [],
             initialConnections: [sampleConnection],
           }),
         ),
@@ -1463,12 +1497,14 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       messages: [],
       nextBeforeSequence: null,
     };
-    const withoutOwned = workspaceViews(baseView, {
+    const withoutOwned = navigationViews({
+      view: baseView,
       hasOwnedAgents: false,
     }).map((v) => v.href);
-    const withOwned = workspaceViews(baseView, { hasOwnedAgents: true }).map(
-      (v) => v.href,
-    );
+    const withOwned = navigationViews({
+      view: baseView,
+      hasOwnedAgents: true,
+    }).map((v) => v.href);
     expect(withoutOwned).not.toContain("/w/team/communications");
     expect(withOwned).toContain("/w/team/communications");
 
@@ -1477,6 +1513,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
         "ol",
         null,
         React.createElement(OversightMessageCard, {
+          workspaceSlug: "team",
           message: {
             id: MSG_ID,
             conversationId: CONV_ID,
@@ -1587,6 +1624,9 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       pages: [],
       pageParams: [],
     });
+    cache.setQueryData(["oversight", "team", "answer", CONV_ID, MSG_ID], {
+      replies: [],
+    });
     cache.setQueryData(["oversight-revisions", "team", CONV_ID, MSG_ID, 0], {
       revisions: [],
     });
@@ -1609,6 +1649,9 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
     ).toBeUndefined();
     expect(
       cache.getQueryData(["oversight", "team", "thread", CONV_ID, MSG_ID]),
+    ).toBeUndefined();
+    expect(
+      cache.getQueryData(["oversight", "team", "answer", CONV_ID, MSG_ID]),
     ).toBeUndefined();
     expect(
       cache.getQueryData(["oversight-revisions", "team", CONV_ID, MSG_ID, 0]),
@@ -1878,9 +1921,12 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       QueryClientProvider,
       { client: queryClient },
       React.createElement(
-        "div",
+        ChatMemoryProvider,
         null,
-        React.createElement(WorkspaceSwitcherDialog, { view: shellView }),
+        React.createElement(WorkspaceMenu, {
+          view: shellView,
+          variant: "header",
+        }),
         React.createElement(WorkspaceInvitesDialog, { view: shellView }),
         React.createElement(CreateChannelDialog, {
           view: shellView,
@@ -1915,13 +1961,9 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
           activeChannel: channelDto,
           activeDm: null,
           activeIsArchived: false,
-          activeUnreadCount: 0,
-          canMarkLoadedRead: false,
-          markingRead: false,
           canManageActiveChannel: true,
           hasActiveConversation: true,
           onSelectSearchHit: () => undefined,
-          onMarkActiveRead: () => undefined,
           onChannelUpdated: () => undefined,
           onChannelArchived: () => undefined,
           onRefresh: () => undefined,
@@ -1934,22 +1976,20 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
             ResizablePanel,
             { id: "workspace-feed-panel", minSize: 35 },
             React.createElement(ConversationComposerFooter, {
+              scope: {
+                workspaceId: shellView.workspace.id,
+                workspaceSlug: "team",
+                conversationId: CONV_ID,
+                participantId: "viewer",
+                label: "Conversation",
+                href: "/w/conversation",
+              },
+              view: shellView,
               activeLabel: "#general",
               activeIsArchived: false,
-              canSend: true,
               conversationReady: true,
               activeMemberOptions: [memberDto],
               attachableArtefacts: [],
-              draftText: "",
-              selectedArtefactVersionIds: [],
-              pendingSend: null,
-              composerError: null,
-              isSending: false,
-              onDraftChange: () => undefined,
-              onSelectedArtefactsChange: () => undefined,
-              onRetryPending: () => undefined,
-              onDiscardPending: () => undefined,
-              onSubmit: () => undefined,
             }),
           ),
           React.createElement(ResizableHandle, {
@@ -1959,6 +1999,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
             ResizablePanel,
             { id: "workspace-thread-panel", defaultSize: 40, minSize: 25 },
             React.createElement(ThreadDrawer, {
+              reading: STILL_READING,
               workspaceSlug: "team",
               view: shellView,
               conversationId: CONV_ID,
@@ -1974,6 +2015,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
           ),
         ),
         React.createElement(ThreadDrawer, {
+          reading: STILL_READING,
           workspaceSlug: "team",
           view: shellView,
           conversationId: CONV_ID,
@@ -1989,11 +2031,25 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       ),
     );
 
+    const testRouter: AppRouterInstance = {
+      back: () => {},
+      forward: () => {},
+      refresh: () => {},
+      push: () => {},
+      replace: () => {},
+      prefetch: () => {},
+      bfcacheId: "test",
+    };
+
     const markup = renderToStaticMarkup(
-      React.createElement(NuqsTestingAdapter, {
-        searchParams: { thread: MSG_ID },
-        children: inner,
-      }),
+      React.createElement(
+        AppRouterContext.Provider,
+        { value: testRouter },
+        React.createElement(NuqsTestingAdapter, {
+          searchParams: { thread: MSG_ID },
+          children: inner,
+        }),
+      ),
     );
 
     expect(markup).toContain('data-testid="open-search-button"');
@@ -2068,5 +2124,469 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
         threadKey,
       }),
     ).toEqual(loadedThread);
+  });
+
+  test("[control:rich-message-surfaces] Oversight links joined channels and stored mentions read-only while Revisions renders rich blocks with plain mentions and no raw UUIDs", () => {
+    const oversightHtml = renderToStaticMarkup(
+      React.createElement(
+        "ol",
+        null,
+        React.createElement(OversightMessageCard, {
+          workspaceSlug: "team",
+          accessibleChannelSlugs: ["general"],
+          message: {
+            id: MSG_ID,
+            conversationId: CONV_ID,
+            senderParticipantId: AGENT_ID,
+            senderDisplayName: "Scout Bot",
+            senderHandle: "scout",
+            sequence: "1",
+            postedAt: "2026-12-19T00:00:00.000Z",
+            threadRootMessageId: null,
+            broadcastToChannel: false,
+            replyCount: 0,
+            latestReplyAt: null,
+            latestReply: null,
+            revisionCount: 0,
+            editedAt: null,
+            deletedAt: null,
+            status: "live",
+            kind: "message",
+            requestId: null,
+            handoffId: null,
+            knowledgeRequestId: null,
+            correlationId: null,
+            causationId: null,
+            blocks: [
+              {
+                type: "text",
+                text: "[REVIEW] See **#general**, #unjoined, and @scout",
+              },
+            ],
+            mentions: [
+              {
+                participantId: AGENT_ID,
+                displayName: "Scout Bot",
+                handle: "scout",
+                source: "inline",
+              },
+              {
+                participantId: ARTEFACT_ID,
+                displayName: "Reviewer",
+                handle: "reviewer",
+                source: "explicit",
+              },
+            ],
+          },
+        }),
+      ),
+    );
+    expect(oversightHtml).toContain('data-testid="status-tag"');
+    expect(oversightHtml).toContain('href="/w/team/channels/general"');
+    expect(oversightHtml).not.toContain('href="/w/team/channels/unjoined"');
+    expect(oversightHtml).toContain(
+      `href="/w/team/agents?participantId=${AGENT_ID}"`,
+    );
+    expect(oversightHtml).toContain('data-testid="mention-chip"');
+    expect(oversightHtml).toContain("@reviewer");
+    expect(oversightHtml).not.toContain("Delete");
+    expect(oversightHtml).not.toContain("Send message");
+
+    const revisionHtml = renderToStaticMarkup(
+      React.createElement(RevisionBlocksView, {
+        workspaceSlug: "team",
+        accessibleChannelSlugs: ["general"],
+        workspaceOrigins: DEFAULT_WORKSPACE_ORIGINS,
+        blocks: [
+          {
+            type: "text",
+            text: [
+              `Updated @[nech:p:${AGENT_ID}] and \\@[nech:p:${AGENT_ID}] in #general with [docs](https://example.com)`,
+              `\`@[nech:p:${AGENT_ID}]\``,
+              `\`\`\`@[nech:p:${AGENT_ID}]`,
+              `@[nech:p:${AGENT_ID}]`,
+              "```",
+            ].join("\n"),
+          },
+        ],
+        keyPrefix: "rev-test",
+      }),
+    );
+    expect(revisionHtml).toContain('href="/w/team/channels/general"');
+    expect(revisionHtml).toContain('href="https://example.com/"');
+    expect(revisionHtml).toContain("@Participant");
+    expect(revisionHtml).not.toContain(AGENT_ID);
+    expect(revisionHtml).not.toContain('data-testid="mention-link"');
+
+    const harnessOversightHtml = renderToStaticMarkup(
+      React.createElement(OversightMessageCard, {
+        workspaceSlug: "team",
+        accessibleChannelSlugs: ["general"],
+        participants: [
+          {
+            participantId: AGENT_ID,
+            handle: "scout",
+            displayName: "Scout Bot",
+            kind: "agent",
+            role: "member",
+            primaryProvider: "codex",
+          },
+          {
+            participantId: ARTEFACT_ID,
+            handle: "reviewer",
+            displayName: "Reviewer Bot",
+            kind: "agent",
+            role: "member",
+            primaryProvider: "claude-code",
+          },
+        ],
+        message: {
+          status: "live",
+          id: MSG_ID,
+          conversationId: CONV_ID,
+          senderParticipantId: AGENT_ID,
+          senderDisplayName: "Shared Runner",
+          senderHandle: "shared-runner",
+          senderKind: "agent",
+          senderPrimaryProvider: "custom",
+          senderHarness: "T3 Code",
+          sequence: "12",
+          postedAt: "2026-12-23T09:10:00.000Z",
+          threadRootMessageId: null,
+          broadcastToChannel: false,
+          replyCount: 0,
+          latestReplyAt: null,
+          revisionCount: 0,
+          editedAt: null,
+          deletedAt: null,
+          kind: "message",
+          requestId: null,
+          handoffId: null,
+          knowledgeRequestId: null,
+          correlationId: null,
+          causationId: null,
+          latestReply: null,
+          blocks: [{ type: "text", text: "See https://t3.codes/ with @scout" }],
+          mentions: [
+            {
+              participantId: AGENT_ID,
+              displayName: "Scout Bot",
+              handle: "scout",
+              source: "inline",
+            },
+            {
+              participantId: ARTEFACT_ID,
+              displayName: "Reviewer Bot",
+              handle: "reviewer",
+              source: "explicit",
+            },
+          ],
+        },
+      }),
+    );
+    expect(harnessOversightHtml).toContain('data-sender-harness="T3 Code"');
+    expect(harnessOversightHtml).toContain('data-harness-icon="t3-code"');
+    expect(harnessOversightHtml).toContain('data-link-icon="t3-code"');
+    expect(harnessOversightHtml).toContain('data-harness-icon="codex"');
+    expect(harnessOversightHtml).toContain('data-harness-icon="claude-code"');
+  });
+
+  test("[control:ce-oversight-avatars-and-replies] renders dual-layer ParticipantAvatar and rich latestReply summary bar on OversightMessageCard", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(OversightMessageCard, {
+        workspaceSlug: "acme",
+        accessibleChannelSlugs: ["general"],
+        onOpenThread: () => {},
+        message: {
+          status: "live",
+          id: MSG_ID,
+          conversationId: CONV_ID,
+          senderParticipantId: AGENT_ID,
+          senderDisplayName: "Shared Runner",
+          senderHandle: "shared-runner",
+          senderKind: "agent",
+          senderPrimaryProvider: "claude-code",
+          senderHarness: "Codex",
+          sequence: "14",
+          postedAt: "2026-12-23T09:15:00.000Z",
+          threadRootMessageId: null,
+          broadcastToChannel: false,
+          replyCount: 2,
+          latestReplyAt: "2026-12-23T09:16:00.000Z",
+          revisionCount: 0,
+          editedAt: null,
+          deletedAt: null,
+          kind: "message",
+          requestId: null,
+          handoffId: null,
+          knowledgeRequestId: null,
+          correlationId: null,
+          causationId: null,
+          blocks: [{ type: "text", text: "Oversight root update" }],
+          mentions: [],
+          latestReply: {
+            messageId: ARTEFACT_ID,
+            senderParticipantId: AGENT_ID,
+            senderDisplayName: "Shared Runner",
+            senderHandle: "shared-runner",
+            senderKind: "agent",
+            senderPrimaryProvider: "custom",
+            senderHarness: "T3 Code",
+            snippet: "Clean oversight reply preview",
+            postedAt: "2026-12-23T09:16:00.000Z",
+          },
+        },
+      }),
+    );
+    expect(html).toContain('data-avatar-base-icon="claude-code"');
+    expect(html).toContain('data-avatar-corner-badge="codex"');
+    expect(html).toContain('data-testid="oversight-latest-reply-bar"');
+    expect(html).toContain('data-testid="latest-reply"');
+    expect(html).toContain("Shared Runner · Clean oversight reply preview");
+    expect(html).toContain('data-avatar-base-icon="t3-code"');
+    expect(html).toContain('data-color-mode="brand"');
+  });
+
+  test("secondary preview items in QuickSwitcher and CommunicationsListClient enforce single-line truncation without flex overflow", () => {
+    const queryClient = new QueryClient();
+    const router: AppRouterInstance = {
+      back: () => {},
+      forward: () => {},
+      refresh: () => {},
+      push: () => {},
+      replace: () => {},
+      prefetch: () => {},
+      bfcacheId: "test",
+    };
+    const longPreview = "Oversight long preview ".repeat(12) + "ending-marker";
+    const listHtml = renderToStaticMarkup(
+      React.createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        React.createElement(
+          NuqsTestingAdapter,
+          null,
+          React.createElement(CommunicationsListClient, {
+            workspaceSlug: "acme",
+            ownedAgents: [],
+            initialList: {
+              conversations: [
+                makeConversation(1, {
+                  latestMessagePreview: {
+                    messageId: MSG_ID,
+                    sequence: "1",
+                    senderParticipantId: AGENT_ID,
+                    senderDisplayName: "Scout Bot",
+                    senderHandle: "scout",
+                    postedAt: "2026-12-23T09:00:00.000Z",
+                    snippet: longPreview,
+                  },
+                }),
+              ],
+              hasMore: false,
+              nextCursor: null,
+            },
+          }),
+        ),
+      ),
+    );
+    expect(listHtml).toMatch(
+      /class="[^"]*\bmin-w-0\b[^"]*\bflex-1\b[^"]*\btruncate\b[^"]*"[^>]*data-testid="oversight-latest-preview"|data-testid="oversight-latest-preview"[^>]*class="[^"]*\bmin-w-0\b[^"]*\bflex-1\b[^"]*\btruncate\b/,
+    );
+
+    const switcherHtml = renderToStaticMarkup(
+      React.createElement(
+        AppRouterContext.Provider,
+        { value: router },
+        React.createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          React.createElement(QuickSwitcher, {
+            open: true,
+            onOpenChange: () => {},
+            view: {
+              workspace: { id: WS_ID, slug: "acme", name: "Acme" },
+              viewer: {
+                participantId: OWNER_ID,
+                displayName: "Owner",
+                handle: "owner",
+                kind: "human",
+                role: "owner",
+                canCreateChannel: true,
+                canCreateDm: true,
+                canManageWorkspace: true,
+                canSend: true,
+                capabilities: [],
+                description: null,
+                knowledgeDomains: [],
+                profileRevision: 1,
+              },
+              channels: [
+                {
+                  conversationId: CONV_ID,
+                  slug: "general",
+                  name: "General",
+                  purpose: "Workspace updates",
+                  kind: "public_channel",
+                  archivedAt: null,
+                  lastSequence: "1",
+                  lastReadSequence: "1",
+                  unreadCount: 0,
+                  unreadMentionCount: 0,
+                  viewerRole: "owner",
+                  instructionVersion: 1,
+                },
+              ],
+              discoverableChannels: [],
+              directMessages: [],
+              participants: [],
+              activeChannel: null,
+              activeConversation: null,
+              messages: [],
+              nextBeforeSequence: null,
+              memberships: [],
+            },
+          }),
+        ),
+      ),
+    );
+    expect(switcherHtml).toMatch(
+      /data-slot="command-item-text"[^>]*class="[^"]*\btruncate\b|class="[^"]*\btruncate\b[^"]*"[^>]*data-slot="command-item-text"/,
+    );
+  });
+
+  test("ThreadDrawer renders day dividers across midnight replies at 23:59 and 00:01", () => {
+    const queryClient = new QueryClient();
+    const rootMessage: WebConversationMessage = {
+      status: "live",
+      id: MSG_ID,
+      conversationId: CONV_ID,
+      senderParticipantId: OWNER_ID,
+      senderDisplayName: "Owner",
+      senderHandle: "owner",
+      senderKind: "human",
+      senderPrimaryProvider: null,
+      senderHarness: null,
+      sequence: "1",
+      postedAt: "2026-12-22T23:50:00.000Z",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 2,
+      latestReplyAt: "2026-12-23T00:01:00.000Z",
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      kind: "message",
+      requestId: null,
+      handoffId: null,
+      knowledgeRequestId: null,
+      approvalId: null,
+      correlationId: null,
+      causationId: null,
+      latestReply: null,
+      blocks: [{ type: "text", text: "Root thread message" }],
+      mentions: [],
+    };
+    const replyLate: WebConversationMessage = {
+      ...rootMessage,
+      id: ARTEFACT_ID,
+      sequence: "2",
+      postedAt: "2026-12-22T23:59:00.000Z",
+      threadRootMessageId: MSG_ID,
+      replyCount: 0,
+      latestReplyAt: null,
+      blocks: [{ type: "text", text: "Late night reply" }],
+    };
+    const replyEarly: WebConversationMessage = {
+      ...rootMessage,
+      id: CONN_ID,
+      sequence: "3",
+      postedAt: "2026-12-23T00:01:00.000Z",
+      threadRootMessageId: MSG_ID,
+      replyCount: 0,
+      latestReplyAt: null,
+      blocks: [{ type: "text", text: "After midnight reply" }],
+    };
+    queryClient.setQueryData(["workspace-thread", "acme", CONV_ID, MSG_ID, 0], {
+      thread: {
+        root: rootMessage,
+        replies: [replyLate, replyEarly],
+        hasMore: false,
+        nextAfterSequence: null,
+      },
+      pageError: null,
+      wasLoadingMore: false,
+      completedTick: 0,
+      fulfilledDrainTicket: null,
+    });
+
+    const view: WorkspaceShellView = {
+      workspace: { id: WS_ID, slug: "acme", name: "Acme" },
+      viewer: {
+        participantId: OWNER_ID,
+        displayName: "Owner",
+        handle: "owner",
+        kind: "human" as const,
+        role: "owner" as const,
+        canCreateChannel: true,
+        canCreateDm: true,
+        canManageWorkspace: true,
+        canSend: true,
+        capabilities: [],
+        description: null,
+        knowledgeDomains: [],
+        profileRevision: 1,
+      },
+      channels: [],
+      discoverableChannels: [],
+      directMessages: [],
+      participants: [],
+      activeChannel: null,
+      activeConversation: null,
+      messages: [rootMessage],
+      nextBeforeSequence: null,
+      memberships: [],
+    };
+    const html = renderToStaticMarkup(
+      React.createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        React.createElement(
+          WorkspaceChromeProvider,
+          {
+            value: {
+              workspaceSlug: "acme",
+              status: "ready",
+              sidebar: view,
+              viewerRole: "owner",
+              viewer: view.viewer,
+              workspace: view.workspace,
+              realtimeStatus: "connected",
+              refreshSidebar: async () => {},
+              listeners: new Set<RefreshConsumer>(),
+            },
+          },
+          React.createElement(ThreadDrawer, {
+            reading: STILL_READING,
+            workspaceSlug: "acme",
+            view,
+            conversationId: CONV_ID,
+            threadRootMessageId: MSG_ID,
+            isChannel: true,
+            isArchived: false,
+            members: [],
+            onClose: () => {},
+            onOpenRevisions: () => {},
+            onMutated: async () => {},
+          }),
+        ),
+      ),
+    );
+    const dividers = Array.from(
+      html.matchAll(/data-testid="feed-day-divider"/g),
+    );
+    expect(dividers).toHaveLength(2);
+    expect(html).toContain('data-day-key="2026-12-22"');
+    expect(html).toContain('data-day-key="2026-12-23"');
   });
 });

@@ -28,26 +28,45 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(28);
-    const addMetadata = files.at(-4);
-    const validateMetadata = files.at(-3);
-    const addCimd = files.at(-2);
-    const validateCimd = files.at(-1);
+    expect(files).toHaveLength(36);
+    const addMetadata = files.at(-12);
+    const validateMetadata = files.at(-11);
+    const addCimd = files.at(-10);
+    const validateCimd = files.at(-9);
+    const addWorkspaceIdentity = files.at(-8);
+    const addSenderHarness = files.at(-7);
+    const validateSenderHarness = files.at(-6);
+    const addChatExperience = files.at(-5);
+    const addClientApprovals = files.at(-4);
+    const restrictConsent = files.at(-3);
+    const restrictExports = files.at(-2);
+    const endForeignAccess = files.at(-1);
     if (
       addMetadata !== "20261226000100_mcp_connection_metadata.sql" ||
       validateMetadata !==
         "20261226000200_mcp_connection_metadata_validate.sql" ||
       addCimd !== "20261227000100_oauth_cimd.sql" ||
-      validateCimd !== "20261227000200_oauth_cimd_validate.sql"
+      validateCimd !== "20261227000200_oauth_cimd_validate.sql" ||
+      addWorkspaceIdentity !== "20261228000100_workspace_identity.sql" ||
+      addSenderHarness !== "20261229000100_message_sender_harness.sql" ||
+      validateSenderHarness !==
+        "20261229000200_message_sender_harness_validate.sql" ||
+      addChatExperience !==
+        "20261230000100_chat_experience_and_connection_provider.sql" ||
+      addClientApprovals !== "20261231000100_client_approvals.sql" ||
+      restrictConsent !== "20270101000100_agent_owner_access.sql" ||
+      restrictExports !== "20270102000100_owner_exports.sql" ||
+      endForeignAccess !== "20270103000100_agent_owner_change.sql"
     )
       throw new Error(
-        "expected metadata (25, 26) and CIMD (27, 28) add and validate migrations",
+        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), and Agent Owner change (36) migrations",
       );
-    for (const file of files.slice(0, -4)) await apply(file);
+    for (const file of files.slice(0, -12)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();
+    const creatorUserId = crypto.randomUUID();
     const legacyClientId = crypto.randomUUID();
-    await db`insert into public.workspaces(id,slug,name) values (${workspaceId},'old-workspace','Old Workspace')`;
+    await db`insert into public.workspaces(id,slug,name,created_by_user_id,creation_idempotency_key) values (${workspaceId},'old-workspace','Old Workspace',${creatorUserId},'legacy-create-key')`;
     await db`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values (${owner},${workspaceId},'human','owner',gen_random_uuid(),'Owner')`;
     await db`insert into private.oauth_clients(id,client_name,redirect_uris,scopes) values (${legacyClientId},'Legacy Pre-M25',array['http://127.0.0.1/cb'],array['messages:read'])`;
     await apply(addMetadata);
@@ -104,6 +123,45 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
         convalidated: true,
       })),
     );
+    await apply(addWorkspaceIdentity);
+    await apply(addSenderHarness);
+    const senderHarnessConstraints = [
+      "messages_sender_harness_check",
+      "messages_sender_harness_purged_check",
+    ];
+    const afterM30 = await db<
+      { readonly conname: string; readonly convalidated: boolean }[]
+    >`select conname, convalidated from pg_constraint where conrelid = 'public.messages'::regclass and conname in ${db(senderHarnessConstraints)} order by conname`;
+    expect([...afterM30]).toEqual(
+      senderHarnessConstraints.map((conname) => ({
+        conname,
+        convalidated: false,
+      })),
+    );
+    await apply(validateSenderHarness);
+    const afterM31 = await db<
+      { readonly conname: string; readonly convalidated: boolean }[]
+    >`select conname, convalidated from pg_constraint where conrelid = 'public.messages'::regclass and conname in ${db(senderHarnessConstraints)} order by conname`;
+    expect([...afterM31]).toEqual(
+      senderHarnessConstraints.map((conname) => ({
+        conname,
+        convalidated: true,
+      })),
+    );
+    await apply(addChatExperience);
+    await apply(addClientApprovals);
+    await apply(restrictConsent);
+    await apply(restrictExports);
+    await apply(endForeignAccess);
+    expect([
+      ...(await db`select id,created_slug,created_name from public.workspaces where id=${workspaceId}`),
+    ]).toEqual([
+      {
+        id: workspaceId,
+        created_slug: "old-workspace",
+        created_name: "Old Workspace",
+      },
+    ]);
     expect([
       ...(await db`select id,display_name from public.participants where workspace_id=${workspaceId}`),
     ]).toEqual([{ id: owner, display_name: "Owner" }]);

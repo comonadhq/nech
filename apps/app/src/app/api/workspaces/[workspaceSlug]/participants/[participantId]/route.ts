@@ -63,13 +63,16 @@ export async function PATCH(request: NextRequest, context: RouteParams) {
     request.signal,
   );
   if (!ctx.ok) return ctx.response;
+  const saved = await writeWorkspaceData(
+    ctx,
+    request.signal,
+    "/v1/participants/admin-profile",
+    { ...input, participantId },
+    model.parseAdminUpdateParticipantProfileResponse,
+  );
   return relayApiResult(
-    await writeWorkspaceData(
-      ctx,
-      request.signal,
-      "/v1/participants/admin-profile",
-      { ...input, participantId },
-      model.parseAdminUpdateParticipantProfileResponse,
-    ),
+    saved.ok
+      ? { ...saved, data: model.toSavedProfileResponse(saved.data) }
+      : saved,
   );
 }

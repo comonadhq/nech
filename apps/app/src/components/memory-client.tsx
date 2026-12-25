@@ -97,7 +97,7 @@ function MemoryPanelBody({
   const listQuery = useInfiniteQuery({
     queryKey: [
       "memories-list",
-      view.workspace.slug,
+      view.workspace.id,
       isSearch ? "search" : "list",
       filterKey,
     ] as const,
@@ -128,9 +128,9 @@ function MemoryPanelBody({
 
   const reloadList = React.useCallback(() => {
     void queryClient.invalidateQueries({
-      queryKey: ["memories-list", view.workspace.slug],
+      queryKey: ["memories-list", view.workspace.id],
     });
-  }, [queryClient, view.workspace.slug]);
+  }, [queryClient, view.workspace.id]);
 
   useWorkspaceEvent(["memory"], reloadList);
 

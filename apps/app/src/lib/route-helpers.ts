@@ -1,8 +1,90 @@
 import type { ApiErrorCode, ApiErrorDetailsDto } from "@nech/contracts";
+import { headers } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
+import { EXPECTED_WORKSPACE_ID_HEADER } from "./active-workspace";
 import { listWorkspaces, type ApiCallResult } from "./api-client";
 import { assertSameOriginMutation, NO_STORE_HEADERS } from "./origin";
+import { UUID_PATTERN } from "./return-url";
 import { getAccessToken } from "./supabase-server";
+
+export { EXPECTED_WORKSPACE_ID_HEADER };
+
+export type ExpectedWorkspaceCheckResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly status: 400 | 409;
+      readonly code: "INVALID_INPUT" | "CONFLICT";
+      readonly message: string;
+    };
+
+export type ExpectedWorkspaceHeaderParseResult =
+  | { readonly ok: true; readonly workspaceId: string | null }
+  | {
+      readonly ok: false;
+      readonly status: 400;
+      readonly code: "INVALID_INPUT";
+      readonly message: string;
+    };
+
+export function parseExpectedWorkspaceHeader(
+  rawExpectedHeader: string | null | undefined,
+): ExpectedWorkspaceHeaderParseResult {
+  if (rawExpectedHeader === null || rawExpectedHeader === undefined) {
+    return { ok: true, workspaceId: null };
+  }
+  const trimmed = rawExpectedHeader.trim();
+  if (trimmed === "") {
+    return { ok: true, workspaceId: null };
+  }
+  if (!UUID_PATTERN.test(trimmed)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_INPUT",
+      message: "invalid expected workspace identifier",
+    };
+  }
+  return { ok: true, workspaceId: trimmed.toLowerCase() };
+}
+
+export function checkExpectedWorkspaceId(
+  resolvedWorkspaceId: string,
+  rawExpectedHeader: string | null | undefined,
+): ExpectedWorkspaceCheckResult {
+  const parsed = parseExpectedWorkspaceHeader(rawExpectedHeader);
+  if (!parsed.ok) {
+    return parsed;
+  }
+  if (
+    parsed.workspaceId !== null &&
+    parsed.workspaceId !== resolvedWorkspaceId.toLowerCase()
+  ) {
+    return {
+      ok: false,
+      status: 409,
+      code: "CONFLICT",
+      message:
+        "workspace slug now points to a different workspace; reload the page",
+    };
+  }
+  return { ok: true };
+}
+
+async function readExpectedWorkspaceHeader(): Promise<string | null> {
+  try {
+    const requestHeaders = await headers();
+    return requestHeaders.get(EXPECTED_WORKSPACE_ID_HEADER);
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      err.message.toLowerCase().includes("request scope")
+    ) {
+      return null;
+    }
+    throw err;
+  }
+}
 
 export function jsonError(
   status: number,
@@ -128,6 +210,7 @@ export async function resolveWorkspaceRouteContext(
   workspaceSlug: string,
   signal?: AbortSignal,
   extraHeaders?: Readonly<Record<string, string>>,
+  expectedWorkspaceId?: string | null,
 ): Promise<
   | {
       readonly ok: true;
@@ -139,6 +222,23 @@ export async function resolveWorkspaceRouteContext(
     }
   | { readonly ok: false; readonly response: NextResponse }
 > {
+  const rawExpected =
+    expectedWorkspaceId !== undefined
+      ? expectedWorkspaceId
+      : await readExpectedWorkspaceHeader();
+  const parsedExpected = parseExpectedWorkspaceHeader(rawExpected);
+  if (!parsedExpected.ok) {
+    return {
+      ok: false,
+      response: jsonError(
+        parsedExpected.status,
+        parsedExpected.code,
+        parsedExpected.message,
+        extraHeaders,
+      ),
+    };
+  }
+
   const session = await getAccessToken();
   if (!session.authenticated) {
     if (session.reason === "auth_unavailable") {
@@ -191,6 +291,22 @@ export async function resolveWorkspaceRouteContext(
     };
   }
 
+  const expectedCheck = checkExpectedWorkspaceId(
+    membership.workspaceId,
+    rawExpected,
+  );
+  if (!expectedCheck.ok) {
+    return {
+      ok: false,
+      response: jsonError(
+        expectedCheck.status,
+        expectedCheck.code,
+        expectedCheck.message,
+        extraHeaders,
+      ),
+    };
+  }
+
   return {
     ok: true,
     accessToken: session.accessToken,
@@ -206,6 +322,7 @@ export async function resolveWorkspaceAdminRouteContext(
   workspaceSlug: string,
   signal?: AbortSignal,
   extraHeaders?: Readonly<Record<string, string>>,
+  expectedWorkspaceId?: string | null,
 ): Promise<
   | {
       readonly ok: true;
@@ -220,6 +337,7 @@ export async function resolveWorkspaceAdminRouteContext(
     workspaceSlug,
     signal,
     extraHeaders,
+    expectedWorkspaceId,
   );
   if (!resolved.ok) {
     return resolved;

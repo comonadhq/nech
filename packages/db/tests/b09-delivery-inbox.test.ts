@@ -117,7 +117,6 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
   const conv2Id = must(parseConversationId(randomUUID()));
 
   let owner: HumanPrincipal;
-  let adminPrincipal: HumanPrincipal;
   let member: HumanPrincipal;
 
   async function authWorker(
@@ -227,23 +226,16 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       signHumanTestJwt(ownerUserId),
       wsId,
     );
-    const adminAuth = await authenticateHumanJwt(
-      jwtVerifier,
-      runtimeLookup,
-      signHumanTestJwt(adminUserId),
-      wsId,
-    );
     const memberAuth = await authenticateHumanJwt(
       jwtVerifier,
       runtimeLookup,
       signHumanTestJwt(memberUserId),
       wsId,
     );
-    if (!ownerAuth.ok || !adminAuth.ok || !memberAuth.ok) {
+    if (!ownerAuth.ok || !memberAuth.ok) {
       throw new Error("failed to authenticate B09 human fixtures");
     }
     owner = ownerAuth.value;
-    adminPrincipal = adminAuth.value;
     member = memberAuth.value;
   });
 
@@ -997,7 +989,7 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
         mode: "single",
         deliveryId: convADead.id,
       }),
-      redriveDeliveries(rlsDb, adminPrincipal, {
+      redriveDeliveries(rlsDb, owner, {
         mode: "single",
         deliveryId: convADead.id,
       }),
@@ -1768,6 +1760,60 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       await tempAdmin.unsafe(
         readFileSync(
           join(migrationsDir, "20261227000200_oauth_cimd_validate.sql"),
+          "utf8",
+        ),
+      );
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(migrationsDir, "20261228000100_workspace_identity.sql"),
+          "utf8",
+        ),
+      );
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(migrationsDir, "20261229000100_message_sender_harness.sql"),
+          "utf8",
+        ),
+      );
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(
+            migrationsDir,
+            "20261229000200_message_sender_harness_validate.sql",
+          ),
+          "utf8",
+        ),
+      );
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(
+            migrationsDir,
+            "20261230000100_chat_experience_and_connection_provider.sql",
+          ),
+          "utf8",
+        ),
+      );
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(migrationsDir, "20261231000100_client_approvals.sql"),
+          "utf8",
+        ),
+      );
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(migrationsDir, "20270101000100_agent_owner_access.sql"),
+          "utf8",
+        ),
+      );
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(migrationsDir, "20270102000100_owner_exports.sql"),
+          "utf8",
+        ),
+      );
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(migrationsDir, "20270103000100_agent_owner_change.sql"),
           "utf8",
         ),
       );

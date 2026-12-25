@@ -1,9 +1,12 @@
 import { notFound, redirect } from "next/navigation";
+import { HomeClient } from "../../../components/home/home-client";
 import { WorkspaceShellClient } from "../../../components/workspace-shell-client";
 import { WorkspaceUnavailable } from "../../../components/workspace-unavailable";
+import { resolveAiSetupLinks } from "../../../lib/env";
 import {
   CHANNEL_SLUG_PATTERN,
   sanitizeReturnUrl,
+  workspaceTarget,
 } from "../../../lib/return-url";
 import { readFirst } from "../../../lib/shared";
 import {
@@ -15,9 +18,9 @@ export const dynamic = "force-dynamic";
 
 interface WorkspacePageProps {
   readonly params: Promise<{ readonly workspaceSlug: string }>;
-  readonly searchParams: Promise<{
-    readonly channel?: string | readonly string[] | undefined;
-  }>;
+  readonly searchParams: Promise<
+    Readonly<Record<string, string | readonly string[] | undefined>>
+  >;
 }
 
 export default async function WorkspacePage({
@@ -42,6 +45,16 @@ export default async function WorkspacePage({
         );
   switch (outcome.kind) {
     case "ok": {
+      if (rawChannel === undefined) {
+        return (
+          <main>
+            <HomeClient
+              view={outcome.view}
+              aiSetupLinks={resolveAiSetupLinks()}
+            />
+          </main>
+        );
+      }
       if (outcome.view.activeChannel !== null) {
         redirect(
           sanitizeReturnUrl(
@@ -54,9 +67,7 @@ export default async function WorkspacePage({
       );
     }
     case "unauthenticated": {
-      const nextTarget = sanitizeReturnUrl(
-        `/w/${workspaceSlug}${validChannelSlug !== undefined ? `?channel=${encodeURIComponent(validChannelSlug)}` : ""}`,
-      );
+      const nextTarget = workspaceTarget(`/w/${workspaceSlug}`, queryParams);
       redirect(`/login?next=${encodeURIComponent(nextTarget)}`);
     }
     case "not_found":

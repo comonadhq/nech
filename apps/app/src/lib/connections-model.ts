@@ -1,8 +1,10 @@
 import type {
+  ClientApproval,
   ConnectionSummaryDto,
   CreateConnectionResponseDto,
   CredentialSummaryDto,
   DeliverySummaryDto,
+  ListConnectionApprovalsResponseDto,
   ListConnectionCredentialsResponseDto,
   ListConnectionsResponseDto,
   ListDeliveriesResponseDto,
@@ -623,4 +625,63 @@ export function extractOutboundEphemeralSecret(
     return undefined;
   }
   return data.signingSecret.length > 0 ? data.signingSecret : undefined;
+}
+
+function parseClientApproval(raw: unknown): ClientApproval | undefined {
+  if (!isRecord(raw)) return undefined;
+  const scopes = parseScopeArray(raw.scopes);
+  if (
+    scopes === undefined ||
+    typeof raw.connectionId !== "string" ||
+    typeof raw.participantId !== "string" ||
+    typeof raw.participantDisplayName !== "string" ||
+    typeof raw.provider !== "string" ||
+    typeof raw.clientName !== "string" ||
+    (raw.clientIdUri !== null && typeof raw.clientIdUri !== "string") ||
+    typeof raw.redirectUri !== "string" ||
+    typeof raw.approvedAt !== "string" ||
+    (raw.signedInAt !== null && typeof raw.signedInAt !== "string") ||
+    typeof raw.codeExpiresAt !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    connectionId: raw.connectionId,
+    participantId: raw.participantId,
+    participantDisplayName: raw.participantDisplayName,
+    provider: raw.provider,
+    clientName: raw.clientName,
+    clientIdUri: raw.clientIdUri,
+    redirectUri: raw.redirectUri,
+    scopes,
+    approvedAt: raw.approvedAt,
+    signedInAt: raw.signedInAt,
+    codeExpiresAt: raw.codeExpiresAt,
+  };
+}
+
+export type ConnectionApprovalsView = Pick<
+  ListConnectionApprovalsResponseDto,
+  "observedAt"
+> & {
+  readonly approvals: readonly ClientApproval[];
+};
+
+export function parseConnectionApprovals(
+  raw: unknown,
+): ConnectionApprovalsView | undefined {
+  if (
+    !isRecord(raw) ||
+    !Array.isArray(raw.approvals) ||
+    typeof raw.observedAt !== "string"
+  ) {
+    return undefined;
+  }
+  const approvals: ClientApproval[] = [];
+  for (const item of raw.approvals) {
+    const parsed = parseClientApproval(item);
+    if (parsed === undefined) return undefined;
+    approvals.push(parsed);
+  }
+  return { approvals, observedAt: raw.observedAt };
 }

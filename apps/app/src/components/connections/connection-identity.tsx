@@ -19,10 +19,12 @@ import { createGuidedAgentConnection } from "./agent-onboarding-api";
 export function ConnectionIdentity({
   connection,
   workspaceSlug,
+  canAddConnection,
   onCreated,
 }: {
   readonly connection: ConnectionSummaryDto;
   readonly workspaceSlug: string;
+  readonly canAddConnection: boolean;
   readonly onCreated: (id: string, originConnectionId: string) => Promise<void>;
 }) {
   const client = useOptionalQueryClient();
@@ -77,8 +79,9 @@ export function ConnectionIdentity({
           workspaceSlug={workspaceSlug}
           profile={profile.data?.participant}
         />
-        {open ? (
+        {!canAddConnection ? null : open ? (
           <form
+            method="post"
             className="space-y-3"
             onSubmit={(event) => {
               event.preventDefault();

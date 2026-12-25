@@ -1,10 +1,13 @@
 import { parseArgs } from "node:util";
 import { INVITATION_TOKEN_PATTERN } from "@nech/auth";
+import { NECH_WEBSITE_URL } from "@nech/contracts";
 import { isRecord } from "@nech/runtime";
+import { BROWSER } from "./page-formats";
 
 type SmokeOptions =
   { mode: "local" } | { mode: "target"; target: string; docs: string };
 type Transport = (request: Request) => Promise<Response>;
+type Pause = (ms: number) => Promise<void>;
 
 function origin(value: string) {
   const url = new URL(value);
@@ -48,7 +51,7 @@ function send(
   const request = new Request(url, {
     method: body === undefined ? "GET" : "POST",
     headers: new Headers(headers),
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(15000),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
@@ -83,7 +86,43 @@ const pollInbox = {
   params: { name: "inbox_poll", arguments: { unreadOnly: true } },
 };
 
-async function publicSmoke(target: string, docs: string, transport: Transport) {
+async function markdownProblem(
+  response: Response,
+  canonical: string,
+  heading: string,
+) {
+  const { status, headers } = response;
+  const text = await response.text();
+  if (status !== 200) return "expected HTTP 200, received " + status;
+  const type = headers.get("content-type");
+  if (!type?.startsWith("text/markdown"))
+    return "expected text/markdown, received " + type;
+  if (!headers.get("link")?.includes(`<${canonical}>; rel="canonical"`))
+    return "expected the canonical link " + canonical;
+  return /^# (.*)$/m.exec(text)?.[1] === heading
+    ? null
+    : "expected the first heading " + heading;
+}
+
+async function waitForNoProblem(
+  step: string,
+  read: () => Promise<string | null>,
+  pause: Pause,
+) {
+  for (let attempt = 1; ; attempt++) {
+    const problem = await read();
+    if (problem === null) return;
+    if (attempt === 6) throw new Error(step + ": " + problem);
+    await pause(5000);
+  }
+}
+
+async function publicSmoke(
+  target: string,
+  docs: string,
+  transport: Transport,
+  pause: Pause,
+) {
   await probe(transport, new URL("/health", target));
   await probe(transport, new URL("/ready", target));
   const spec = await json(
@@ -93,8 +132,8 @@ async function publicSmoke(target: string, docs: string, transport: Transport) {
   );
   if (spec.openapi !== "3.1.0") throw new Error("Expected OpenAPI 3.1.0");
 
-  async function page(path: string, heading: string) {
-    const response = await send(transport, new URL(path, docs));
+  async function page(path: string, heading: string, headers?: HeadersInit) {
+    const response = await send(transport, new URL(path, docs), headers);
     requireStatus(response, 200, path);
     if (
       !response.headers.get("content-type")?.startsWith("text/html") ||
@@ -103,9 +142,39 @@ async function publicSmoke(target: string, docs: string, transport: Transport) {
       throw new Error(path + ": expected " + heading);
   }
   await page("/docs", "Documentation");
+  const termsHeading = "Terms of service";
+  const termsProblem = async (path: string, headers?: HeadersInit) =>
+    markdownProblem(
+      await send(transport, new URL(path, docs), headers),
+      NECH_WEBSITE_URL + "/terms",
+      termsHeading,
+    );
+  await waitForNoProblem("/terms.md", () => termsProblem("/terms.md"), pause);
+  const problem = await termsProblem("/terms", { accept: "text/markdown" });
+  if (problem !== null) throw new Error("/terms as text/markdown: " + problem);
+  await page("/terms", termsHeading, { accept: BROWSER });
+  if (docs === "https://nech.ai") {
+    const moved = await send(transport, new URL("https://docs.nech.ai/docs"));
+    requireStatus(moved, 301, "https://docs.nech.ai/docs");
+    const docsLocation = moved.headers.get("location") ?? "";
+    if (
+      docsLocation !== "https://nech.ai/docs" &&
+      docsLocation !== "https://nech.ai/docs/"
+    )
+      throw new Error(
+        "https://docs.nech.ai/docs: expected https://nech.ai/docs",
+      );
+  }
   await probe(transport, new URL("/api/health", docs));
   await probe(transport, new URL("/api/ready", docs));
-  await page("/status", "System status");
+  const status = await send(transport, new URL("/status", docs));
+  requireStatus(status, 301, "/status");
+  const location = status.headers.get("location") ?? "";
+  if (
+    location !== "https://status.nech.ai" &&
+    location !== "https://status.nech.ai/"
+  )
+    throw new Error("/status: expected https://status.nech.ai");
   const unauthenticated = await send(
     transport,
     new URL("/mcp", target),
@@ -306,12 +375,17 @@ async function localSmoke(transport: Transport, token: string) {
 
 export async function runReleaseSmoke(
   options: SmokeOptions,
-  inputs: { fetch?: Transport; token?: string | undefined } = {},
+  inputs: { fetch?: Transport; token?: string | undefined; pause?: Pause } = {},
 ) {
   const transport = inputs.fetch ?? fetch;
   switch (options.mode) {
     case "target":
-      return publicSmoke(options.target, options.docs, transport);
+      return publicSmoke(
+        options.target,
+        options.docs,
+        transport,
+        inputs.pause ?? Bun.sleep,
+      );
     case "local": {
       if (!inputs.token)
         throw new Error("Set NECH_TOKEN to a local human access token");

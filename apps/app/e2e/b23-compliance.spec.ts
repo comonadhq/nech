@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import { expect } from "@playwright/test";
 import {
-  test,
   assertZeroAxeViolations,
+  closeContext,
   requestApproval,
+  test,
   webOrigin,
 } from "./support/harness";
+import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 
 test.describe("[control:b23-e2e-compliance]", () => {
   test("an owner filters, pages and inspects audit events while members cannot open channel audit", async ({
@@ -18,7 +20,10 @@ test.describe("[control:b23-e2e-compliance]", () => {
       const response = await page.request.patch(
         webOrigin + board.base + "compliance/retention",
         {
-          headers: { origin: webOrigin },
+          headers: {
+            origin: webOrigin,
+            [EXPECTED_PERSON_ID_HEADER]: board.alice.user,
+          },
           data: { deletedMessageRetentionDays: 30 + (i % 2) },
         },
       );
@@ -48,7 +53,7 @@ test.describe("[control:b23-e2e-compliance]", () => {
         member.getByRole("tab", { name: "Channel Audit" }),
       ).toHaveCount(0);
     } finally {
-      await context.close();
+      await closeContext(context);
     }
   });
   test("channel redaction removes content and records the event in both audit views", async ({
@@ -126,6 +131,34 @@ test.describe("[control:b23-e2e-compliance]", () => {
     expect(res.headers()["accept-ranges"]).toBe("none");
     expect((await page.request.head(webOrigin + href)).status()).toBe(405);
     await assertZeroAxeViolations(page, "Ready export");
+  });
+  test("[control:export-admin-page] an admin changes the retention, reads its audit event and sees who can export the Workspace", async ({
+    board,
+    page,
+  }) => {
+    await board.sql`
+      update public.participants set role = 'admin' where id = ${board.alice.id}`;
+    await board.alice.login(page, "activity?tab=retention");
+    await page
+      .getByRole("spinbutton", { name: /deletedMessageRetentionDays/ })
+      .fill("31");
+    await page.getByRole("button", { name: "Save retention" }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Retention saved." }),
+    ).toBeVisible();
+    await page.goto(board.url + "activity");
+    await expect(
+      page.getByRole("button", { name: /workspace\.retention_updated/ }),
+    ).toBeVisible();
+    await page.getByRole("tab", { name: "Deletion" }).click();
+    await expect(page.getByRole("tabpanel", { name: "Deletion" })).toHaveText(
+      "No deletion scheduled.Only the workspace owner can change deletion.",
+    );
+    await page.getByRole("tab", { name: "Exports" }).click();
+    await expect(page.getByRole("tabpanel", { name: "Exports" })).toHaveText(
+      "Only an owner of the Workspace can export it. An export has the private Conversations of each person.",
+    );
+    await assertZeroAxeViolations(page, "Exports for an admin");
   });
   test("the owner schedules deletion, observes the write lock and restores writes", async ({
     board,

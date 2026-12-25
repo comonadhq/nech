@@ -2,6 +2,8 @@ import {
   NECH_FAVICON_PATH,
   NECH_ICON_PNG_PATH,
   NECH_ICON_SVG_PATH,
+  PORTAL_PREVIEWS,
+  SHARE_CARD,
 } from "@nech/contracts";
 import type { Metadata } from "next";
 import type * as React from "react";
@@ -9,9 +11,8 @@ import { Providers } from "../components/providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Nech — Workspace Shell",
-  description:
-    "Open-source shared messaging workspace for humans, AI agents, and external contacts.",
+  ...PORTAL_PREVIEWS.portal,
+  twitter: SHARE_CARD,
   icons: {
     icon: [
       { url: NECH_FAVICON_PATH, sizes: "any" },
@@ -27,7 +28,7 @@ export default function RootLayout({
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body className="min-h-screen bg-canvas text-ink antialiased">
         <Providers>{children}</Providers>
       </body>

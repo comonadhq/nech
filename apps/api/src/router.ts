@@ -25,6 +25,7 @@ import {
   getWorkspaceExportContract,
   requestWorkspaceDeletionContract,
   cancelWorkspaceDeletionContract,
+  renameWorkspaceContract,
   getBillingContract,
   listBillingPlansContract,
   createBillingCheckoutContract,
@@ -111,6 +112,7 @@ import {
   joinChannelContract,
   leaveConversationContract,
   listArtefactsContract,
+  listConnectionApprovalsContract,
   listConnectionCredentialsContract,
   listConnectionsContract,
   listDeliveriesContract,
@@ -120,6 +122,7 @@ import {
   listMemoryConflictsContract,
   listMemoryVersionsContract,
   listMessageRevisionsContract,
+  listAgentReportsContract,
   listMessagesContract,
   listRequestsContract,
   listSigningSecretsContract,
@@ -1011,6 +1014,29 @@ export function createAppRouter() {
         ),
     }),
 
+    reports: t.router({
+      list: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: { method: "GET", path: "/v1/reports", status: 200 },
+          description:
+            "List the tasks that AI Participants report in the Conversations of the signed-in person, one row for each Thread, with the count of each group",
+          contract: {
+            inputJsonSchema: listAgentReportsContract.inputJsonSchema,
+            outputJsonSchema: listAgentReportsContract.outputJsonSchema,
+          },
+        })
+        .input(listAgentReportsContract.inputStandardSchema)
+        .output(listAgentReportsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListAgentReports(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+    }),
+
     workspaces: t.router({
       cancelDeletion: authorizedProcedure
         .meta({
@@ -1055,6 +1081,26 @@ export function createAppRouter() {
               input,
               { signal: ctx.signal },
             ),
+          ),
+        ),
+
+      rename: authorizedProcedure
+        .meta({
+          access: "workspace-admin",
+          rest: { method: "PATCH", path: "/v1/workspace", status: 200 },
+          description: "Rename the workspace name and or slug as an owner",
+          contract: {
+            inputJsonSchema: renameWorkspaceContract.inputJsonSchema,
+            outputJsonSchema: renameWorkspaceContract.outputJsonSchema,
+          },
+        })
+        .input(renameWorkspaceContract.inputStandardSchema)
+        .output(renameWorkspaceContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRenameWorkspace(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
           ),
         ),
 
@@ -1546,7 +1592,7 @@ export function createAppRouter() {
           access: "human",
           rest: { method: "POST", path: "/v1/connections", status: 201 },
           description:
-            "Create a Connection bound to a new or existing agent or service Participant; members may create owned agent Connections across mcp, rest, webhook, and a2a with optional channel enrollment",
+            "Create a Connection bound to a new or existing agent or service Participant across mcp, rest, webhook, and a2a with optional channel enrollment; on an existing Participant, only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           contract: {
             inputJsonSchema: createConnectionContract.inputJsonSchema,
             outputJsonSchema: createConnectionContract.outputJsonSchema,
@@ -1588,7 +1634,7 @@ export function createAppRouter() {
           access: "human",
           rest: { method: "PATCH", path: "/v1/connections", status: 200 },
           description:
-            "Update or clear an active Connection outbound destination URL after egress policy validation; members may update owned active agent Connections",
+            "Update an active Connection outbound destination URL, delivery payload mode, or provider slug; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           contract: {
             inputJsonSchema: updateConnectionContract.inputJsonSchema,
             outputJsonSchema: updateConnectionContract.outputJsonSchema,
@@ -1634,7 +1680,7 @@ export function createAppRouter() {
             status: 201,
           },
           description:
-            "Mint a one-time nech_pat_ bearer credential for an active Connection with explicit participant scopes; members may issue credentials on owned active agent Connections",
+            "Mint a one-time nech_pat_ bearer credential for an active Connection with explicit participant scopes; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           secretResponse: true,
           contract: {
             inputJsonSchema: issueCredentialContract.inputJsonSchema,
@@ -1681,6 +1727,31 @@ export function createAppRouter() {
           ),
         ),
 
+      listApprovals: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "GET",
+            path: "/v1/connection-approvals",
+            status: 200,
+          },
+          description:
+            "List the newest approval that the caller gave each OAuth client on active MCP Connections of agents and services that the caller owns",
+          contract: {
+            inputJsonSchema: listConnectionApprovalsContract.inputJsonSchema,
+            outputJsonSchema: listConnectionApprovalsContract.outputJsonSchema,
+          },
+        })
+        .input(listConnectionApprovalsContract.inputStandardSchema)
+        .output(listConnectionApprovalsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListConnectionApprovals(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
       rotateCredential: authorizedProcedure
         .meta({
           access: "human",
@@ -1690,7 +1761,7 @@ export function createAppRouter() {
             status: 201,
           },
           description:
-            "Rotate a live bearer credential into a new nech_pat_ successor with bounded overlap and at most two live tokens per lineage; members may rotate credentials on owned active agent Connections",
+            "Rotate a live bearer credential into a new nech_pat_ successor with bounded overlap and at most two live tokens per lineage; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           secretResponse: true,
           contract: {
             inputJsonSchema: rotateCredentialContract.inputJsonSchema,
@@ -1741,7 +1812,7 @@ export function createAppRouter() {
             status: 201,
           },
           description:
-            "Store an encrypted inbound_verify provider secret or mint an encrypted outbound_sign whsec_ secret with bounded 2-secret overlap; members may manage secrets on owned active agent Connections",
+            "Store an encrypted inbound_verify provider secret or mint an encrypted outbound_sign whsec_ secret with bounded 2-secret overlap; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           secretResponse: true,
           contract: {
             inputJsonSchema: setSigningSecretContract.inputJsonSchema,
@@ -1979,7 +2050,8 @@ export function createAppRouter() {
         .meta({
           access: "workspace-admin",
           rest: { method: "GET", path: "/v1/adapters", status: 200 },
-          description: "ListAdapters",
+          description:
+            "List the email and Telegram Adapters of the workspace, also the disabled ones",
           contract: {
             inputJsonSchema: listAdaptersContract.inputJsonSchema,
             outputJsonSchema: listAdaptersContract.outputJsonSchema,
@@ -1998,7 +2070,8 @@ export function createAppRouter() {
         .meta({
           access: "workspace-admin",
           rest: { method: "POST", path: "/v1/adapters", status: 200 },
-          description: "SetAdapter",
+          description:
+            "Create an email or Telegram Adapter, or change one at its expected version",
           contract: {
             inputJsonSchema: setAdapterContract.inputJsonSchema,
             outputJsonSchema: setAdapterContract.outputJsonSchema,
@@ -2021,7 +2094,8 @@ export function createAppRouter() {
             path: "/v1/adapters/{adapterId}/credentials",
             status: 200,
           },
-          description: "SetAdapterCredential",
+          description:
+            "Set or replace one sealed credential of an Adapter, such as its bot token or webhook secret",
           contract: {
             inputJsonSchema: setAdapterCredentialContract.inputJsonSchema,
             outputJsonSchema: setAdapterCredentialContract.outputJsonSchema,
@@ -2044,7 +2118,8 @@ export function createAppRouter() {
             path: "/v1/adapters/{adapterId}/bindings",
             status: 200,
           },
-          description: "ListAdapterBindings",
+          description:
+            "List the Adapter Bindings of an Adapter, with the email address or Telegram user of each person",
           contract: {
             inputJsonSchema: listAdapterBindingsContract.inputJsonSchema,
             outputJsonSchema: listAdapterBindingsContract.outputJsonSchema,
@@ -2067,7 +2142,7 @@ export function createAppRouter() {
             path: "/v1/adapter-bindings/{bindingId}/revoke",
             status: 200,
           },
-          description: "RevokeAdapterBinding",
+          description: "Revoke the Adapter Binding of a person",
           contract: {
             inputJsonSchema: revokeAdapterBindingContract.inputJsonSchema,
             outputJsonSchema: revokeAdapterBindingContract.outputJsonSchema,
@@ -2086,7 +2161,8 @@ export function createAppRouter() {
         .meta({
           access: "human",
           rest: { method: "GET", path: "/v1/me/adapters", status: 200 },
-          description: "ListAvailableAdapters",
+          description:
+            "List the active Adapters that you can bind to your account",
           contract: {
             inputJsonSchema: listAvailableAdaptersContract.inputJsonSchema,
             outputJsonSchema: listAvailableAdaptersContract.outputJsonSchema,
@@ -2105,7 +2181,7 @@ export function createAppRouter() {
         .meta({
           access: "human",
           rest: { method: "GET", path: "/v1/me/adapter-bindings", status: 200 },
-          description: "ListMyAdapterBindings",
+          description: "List your own Adapter Bindings, also the revoked ones",
           contract: {
             inputJsonSchema: listMyAdapterBindingsContract.inputJsonSchema,
             outputJsonSchema: listMyAdapterBindingsContract.outputJsonSchema,
@@ -2128,7 +2204,8 @@ export function createAppRouter() {
             path: "/v1/me/adapters/{adapterId}/email-binding",
             status: 200,
           },
-          description: "BindMyEmailAdapter",
+          description:
+            "Bind the confirmed email address of your account to an email Adapter",
           contract: {
             inputJsonSchema: bindMyEmailAdapterContract.inputJsonSchema,
             outputJsonSchema: bindMyEmailAdapterContract.outputJsonSchema,
@@ -2152,7 +2229,8 @@ export function createAppRouter() {
             status: 200,
           },
           secretResponse: true,
-          description: "CreateMyAdapterLinkCode",
+          description:
+            "Create a single-use Link Code that binds your Telegram user within 10 minutes",
           contract: {
             inputJsonSchema: createMyAdapterLinkCodeContract.inputJsonSchema,
             outputJsonSchema: createMyAdapterLinkCodeContract.outputJsonSchema,
@@ -2175,7 +2253,7 @@ export function createAppRouter() {
             path: "/v1/me/adapter-bindings/{bindingId}/revoke",
             status: 200,
           },
-          description: "RevokeMyAdapterBinding",
+          description: "Revoke one of your own Adapter Bindings",
           contract: {
             inputJsonSchema: revokeMyAdapterBindingContract.inputJsonSchema,
             outputJsonSchema: revokeMyAdapterBindingContract.outputJsonSchema,
@@ -2326,7 +2404,7 @@ export function createAppRouter() {
           access: "human",
           rest: { method: "POST", path: "/v1/deliveries/redrive", status: 200 },
           description:
-            "Explicitly redrive a single dead-letter Delivery or a bounded batch up to 50 for an active Connection with audit logging; members may redrive owned active agent Deliveries",
+            "Explicitly redrive a single dead-letter Delivery or a bounded batch up to 50 for an active Connection with audit logging; only the Agent Owner may do this for an agent, and only a Workspace owner or admin for a service",
           contract: {
             inputJsonSchema: redriveDeliveriesContract.inputJsonSchema,
             outputJsonSchema: redriveDeliveriesContract.outputJsonSchema,
@@ -2349,7 +2427,7 @@ export function createAppRouter() {
           access: "human",
           rest: { method: "POST", path: "/v1/oauth/approve", status: 201 },
           description:
-            "Approve an MCP OAuth 2.1 authorization request as an active human participant for an owned agent MCP Connection or as a Workspace admin",
+            "Approve an MCP OAuth 2.1 authorization request as the Agent Owner of the agent, or as a Workspace owner or admin for a service",
           secretResponse: true,
           contract: {
             inputJsonSchema: approveOAuthContract.inputJsonSchema,
@@ -3351,7 +3429,8 @@ export function createAppRouter() {
         .meta({
           access: "workspace-admin",
           rest: { method: "GET", path: "/v1/exports/{exportId}", status: 200 },
-          description: "Read the status of a workspace export",
+          description:
+            "Read the status of a workspace export. Only a Workspace owner",
           contract: {
             inputJsonSchema: getWorkspaceExportContract.inputJsonSchema,
             outputJsonSchema: getWorkspaceExportContract.outputJsonSchema,
@@ -3371,7 +3450,7 @@ export function createAppRouter() {
         .meta({
           access: "workspace-admin",
           rest: { method: "GET", path: "/v1/exports", status: 200 },
-          description: "List workspace exports",
+          description: "List workspace exports. Only a Workspace owner",
           contract: {
             inputJsonSchema: listWorkspaceExportsContract.inputJsonSchema,
             outputJsonSchema: listWorkspaceExportsContract.outputJsonSchema,
@@ -3391,7 +3470,7 @@ export function createAppRouter() {
         .meta({
           access: "workspace-admin",
           rest: { method: "POST", path: "/v1/exports", status: 201 },
-          description: "Request a workspace export",
+          description: "Request a workspace export. Only a Workspace owner",
           contract: {
             inputJsonSchema: createWorkspaceExportContract.inputJsonSchema,
             outputJsonSchema: createWorkspaceExportContract.outputJsonSchema,
@@ -3689,7 +3768,7 @@ export function createAppRouter() {
             status: 200,
           },
           description:
-            "Update an agent or service Participant profile, including its handle, as a Workspace owner or admin",
+            "Update an agent or service Participant profile, including its handle, as a Workspace owner or admin. A new ownerParticipantId of an agent ends each sign-in, token, signing secret and webhook address that the new owner did not make, and Nech sends the owners a message in the name of the caller",
           contract: {
             inputJsonSchema:
               adminUpdateParticipantProfileContract.inputJsonSchema,

@@ -1,4 +1,5 @@
 import { ComplianceStore } from "@nech/application";
+import { EXPORT_OWNER_ONLY, EXPORT_REQUESTER_ONLY } from "@nech/contracts";
 import {
   listAuditEventsInTx,
   getAuditEventInTx,
@@ -143,6 +144,7 @@ import {
   type SemanticSearchPortService,
   type UnitOfWorkService,
   type WorkspaceBootstrapService,
+  type WorkspaceRenameScopeFailure,
 } from "@nech/application";
 import type {
   ParticipantPrincipal,
@@ -175,7 +177,7 @@ import {
   adminCancelRequestInTx,
   adminRevokeArtefactInTx,
   renameAgentInTx,
-  adminUpdateParticipantProfileInTx,
+  adminUpdateParticipantInTx,
   answerKnowledgeRequestInTx,
   appendMessageInTx,
   archiveChannelInTx,
@@ -214,7 +216,9 @@ import {
   leaveConversationInTx,
   listArtefactsInTx,
   listChannelInstructionsInTx,
+  listConnectionApprovalsInTx,
   listConnectionCredentialsInTx,
+  listAgentReportFactsInTx,
   listConversationMessagesInTx,
   listCorrelatedMessagesInTx,
   listConnectionSigningSecretsInTx,
@@ -254,6 +258,7 @@ import {
   refreshToken,
   registerOAuthClient,
   removeConversationMemberInTx,
+  renameWorkspaceInTx,
   renewRequestLeaseInTx,
   requestHandoffExportInTx,
   resolveArtefactDownloadInTx,
@@ -278,6 +283,7 @@ import {
   setConnectionPayloadModeInTx,
   getWorkspaceConnectionInTx,
   updateConnectionDestinationInTx,
+  updateConnectionProviderInTx,
   updateParticipantProfileInTx,
   withRlsTransaction,
   type AppendFailure as DbAppendFailure,
@@ -306,6 +312,7 @@ import {
   type StorageFailure,
   type TransitionMemoryDbInput,
   type WorkspaceCreateFailure as DbWorkspaceCreateFailure,
+  type WorkspaceRenameFailure as DbWorkspaceRenameFailure,
   type WorkspaceShellLoadFailure as DbShellLoadFailure,
 } from "@nech/db";
 import {
@@ -371,6 +378,8 @@ import {
   type IssueWorkspaceInviteCommand,
   type LeftConversationSnapshot,
   type ListMessageRevisionsQuery,
+  type AgentReportFactsSnapshot,
+  type AgentReportQuery,
   type ListMessagesQuery,
   type ListThreadMessagesQuery,
   type LoadWorkspaceShellQuery,
@@ -384,6 +393,8 @@ import {
   type ReadCursorSnapshot,
   type RedeemWorkspaceInviteCommand,
   type RemoveConversationMemberCommand,
+  type RenamedWorkspaceSnapshot,
+  type RenameWorkspaceCommand,
   type RevokeWorkspaceInviteCommand,
   type SearchMessagesQueryCommand,
   type SearchMessagesResultSnapshot,
@@ -566,6 +577,27 @@ function mapWorkspaceCreateFailure(
   }
 }
 
+function mapWorkspaceRenameFailure(
+  error: DbWorkspaceRenameFailure | DbFailure,
+): WorkspaceRenameScopeFailure {
+  switch (error._tag) {
+    case "InvalidInput":
+      return new InvalidInput({ reason: error.reason, issues: [error.reason] });
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "SlugConflict":
+      return new Conflict({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
 function mapInviteRedeemFailure(
   error: DbInviteRedeemFailure | StorageFailure,
 ): BootstrapInviteRedeemFailure {
@@ -661,6 +693,8 @@ function createMessageReadScope(
               ? { conversationId: query.conversationId }
               : {}),
             messageLimit: query.messageLimit,
+            includeDirectory: query.includeDirectory,
+            includeUnread: query.includeUnread,
           }),
         mapShellDbFailure,
       ),
@@ -687,6 +721,17 @@ function createMessageReadScope(
                   ? { beforeSequence: query.beforeSequence }
                   : {}),
               }),
+        mapMessageQueryFailure,
+      ),
+
+    listAgentReportFacts: (
+      query: AgentReportQuery,
+    ): Effect.Effect<
+      AgentReportFactsSnapshot,
+      MessageQueryFailure | StorageUnavailable
+    > =>
+      runDbCall(
+        () => listAgentReportFactsInTx(rlsTx, principal, query.audience),
         mapMessageQueryFailure,
       ),
 
@@ -861,6 +906,18 @@ function createMessageTransactionScope(
       runDbCall(
         () => revokeWorkspaceInviteInTx(rlsTx, principal, command.inviteId),
         mapInviteManageFailure,
+      ),
+
+    renameWorkspace: (
+      command: RenameWorkspaceCommand,
+    ): Effect.Effect<RenamedWorkspaceSnapshot, WorkspaceRenameScopeFailure> =>
+      runDbCall(
+        () =>
+          renameWorkspaceInTx(rlsTx, {
+            ...(command.slug !== undefined ? { slug: command.slug } : {}),
+            ...(command.name !== undefined ? { name: command.name } : {}),
+          }),
+        mapWorkspaceRenameFailure,
       ),
 
     createChannel: (
@@ -1346,6 +1403,15 @@ function createConnectionAdminScope(
           command.connectionId,
         );
       }, mapConnectionAdminFailure),
+    updateConnectionProvider: (command) =>
+      runDbCall(
+        () =>
+          updateConnectionProviderInTx(rlsTx, principal, {
+            connectionId: command.connectionId,
+            provider: command.provider,
+          }),
+        mapConnectionAdminFailure,
+      ),
     updateConnection: (command) =>
       runDbCall(
         () =>
@@ -1388,6 +1454,12 @@ function createConnectionAdminScope(
       runDbCall(
         () =>
           listConnectionCredentialsInTx(rlsTx, principal, command.connectionId),
+        mapConnectionAdminFailure,
+      ),
+
+    listConnectionApprovals: () =>
+      runDbCall(
+        () => listConnectionApprovalsInTx(rlsTx, principal),
         mapConnectionAdminFailure,
       ),
 
@@ -2705,7 +2777,7 @@ function createParticipantProfileRepositoryScope(
     adminUpdateParticipantProfile: (command) =>
       runDbCall(
         () =>
-          adminUpdateParticipantProfileInTx(rlsTx, principal, {
+          adminUpdateParticipantInTx(rlsTx, principal, {
             participantId: command.participantId,
             setHandle: command.setHandle,
             handle: command.handle,
@@ -4004,14 +4076,17 @@ export function makeComplianceStore(db: RlsDb | undefined) {
             () => withRlsTransaction(db, principal, action),
             storageError,
           );
-        function receipt(row: {
-          readonly outcome: string;
-          readonly [key: string]: unknown;
-        }) {
+        function receipt(
+          row: {
+            readonly outcome: string;
+            readonly [key: string]: unknown;
+          },
+          refusal = "forbidden",
+        ) {
           const { outcome, ...fields } = row;
           switch (outcome) {
             case "forbidden":
-              return Effect.fail(new Forbidden({ reason: outcome }));
+              return Effect.fail(new Forbidden({ reason: refusal }));
             case "not_found":
               return Effect.fail(new MessageUnavailable({ reason: outcome }));
             case "out_of_bounds":
@@ -4101,7 +4176,7 @@ export function makeComplianceStore(db: RlsDb | undefined) {
               createWorkspaceExportInTx(tx, command),
             );
             return {
-              ...(yield* receipt(row)),
+              ...(yield* receipt(row, EXPORT_OWNER_ONLY)),
               replayed: row.outcome === "replayed",
             };
           }
@@ -4116,7 +4191,8 @@ export function makeComplianceStore(db: RlsDb | undefined) {
               }),
             );
             const exports = [];
-            for (const row of rows) exports.push(yield* receipt(row));
+            for (const row of rows)
+              exports.push(yield* receipt(row, EXPORT_OWNER_ONLY));
             if (command.type === "exports.list") return { exports };
             const item = exports[0];
             if (item === undefined)
@@ -4128,6 +4204,7 @@ export function makeComplianceStore(db: RlsDb | undefined) {
               yield* run((tx) =>
                 resolveWorkspaceExportDownloadInTx(tx, command),
               ),
+              EXPORT_REQUESTER_ONLY,
             );
           case "workspaces.requestDeletion":
             return yield* receipt(yield* run(requestWorkspaceDeletionInTx));

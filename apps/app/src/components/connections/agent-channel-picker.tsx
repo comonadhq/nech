@@ -19,7 +19,6 @@ export interface AgentChannelPickerProps {
   readonly selectedChannelIds: readonly string[];
   readonly onToggleChannel: (conversationId: string, checked: boolean) => void;
   readonly disabled?: boolean | undefined;
-  readonly idPrefix?: string | undefined;
 }
 
 export function AgentChannelPicker({
@@ -29,9 +28,8 @@ export function AgentChannelPicker({
   selectedChannelIds,
   onToggleChannel,
   disabled = false,
-  idPrefix = "conn",
 }: AgentChannelPickerProps): React.JSX.Element {
-  const generalId = `${idPrefix}-join-general`;
+  const generalId = "conn-join-general";
   const capReached = selectedChannelIds.length >= plan.maxExtraChannels;
 
   return (
@@ -79,7 +77,7 @@ export function AgentChannelPicker({
                 const isChecked = selectedChannelIds.includes(
                   channel.conversationId,
                 );
-                const checkboxId = `${idPrefix}-channel-${channel.conversationId}`;
+                const checkboxId = `conn-channel-${channel.conversationId}`;
                 return (
                   <div
                     key={channel.conversationId}

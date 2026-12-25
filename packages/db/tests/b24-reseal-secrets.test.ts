@@ -71,6 +71,8 @@ test("reseal-secrets reseals connection secrets and adapter credentials across t
       (${agentA},${workspaceA},'agent','member',null,'Agent A'),
       (${ownerB},${workspaceB},'human','owner',${userB},'Owner B'),
       (${agentB},${workspaceB},'agent','member',null,'Agent B')`;
+    await admin`update public.participants set owner_participant_id = ${ownerA} where workspace_id = ${workspaceA} and id = ${agentA}`;
+    await admin`update public.participants set owner_participant_id = ${ownerB} where workspace_id = ${workspaceB} and id = ${agentB}`;
     await admin`insert into public.connections(id,workspace_id,participant_id,transport,provider) values
       (${connectionA},${workspaceA},${agentA},'mcp','chatgpt'),
       (${connectionB},${workspaceB},${agentB},'mcp','chatgpt')`;
@@ -351,6 +353,7 @@ test("reseal-secrets excludes expired secrets, skips mid-run expiry, and isolate
     await admin`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values
       (${ownerId},${workspaceId},'human','owner',${userId},'Owner'),
       (${agentId},${workspaceId},'agent','member',null,'Agent')`;
+    await admin`update public.participants set owner_participant_id = ${ownerId} where workspace_id = ${workspaceId} and id = ${agentId}`;
     await admin`insert into public.connections(id,workspace_id,participant_id,transport,provider) values
       (${connectionId},${workspaceId},${agentId},'mcp','chatgpt'),
       (${connectionId2},${workspaceId},${agentId},'mcp','chatgpt'),

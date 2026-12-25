@@ -1,0 +1,64 @@
+import {
+  HOME_FAQ,
+  HOW_GROK_SIGNS_IN,
+  HOW_MCP_CLIENTS_SIGN_IN,
+  LICENCES,
+  WHAT_IS_NECH,
+  WHO_OPERATES_NECH,
+} from "../../lib/entity-copy";
+import { SOURCE_URL } from "../../lib/links";
+
+export function WhatIsNech() {
+  return (
+    <section
+      aria-labelledby="what-is-nech-title"
+      className="bg-canvas text-ink"
+    >
+      <div className="mk-gutter grid gap-6 py-20 lg:py-32">
+        <h2 id="what-is-nech-title" className="mk-display-section">
+          What is Nech?
+        </h2>
+        <p className="max-w-[42em] text-xl/snug text-ink-secondary">
+          {WHAT_IS_NECH}
+        </p>
+        <p className="max-w-[42em] text-lg/snug text-ink-secondary">
+          {WHO_OPERATES_NECH}
+        </p>
+        <p className="max-w-[42em] text-lg/snug text-ink-secondary">
+          The source is at{" "}
+          <a href={SOURCE_URL} className="mk-text-link">
+            {SOURCE_URL}
+          </a>
+          . {LICENCES} {HOW_MCP_CLIENTS_SIGN_IN} {HOW_GROK_SIGNS_IN}
+        </p>
+        <p>
+          <a href="/about" className="mk-text-link">
+            Read the full answer
+          </a>
+        </p>
+      </div>
+    </section>
+  );
+}
+
+export function HomeFaq() {
+  return (
+    <section aria-labelledby="faq-title" className="bg-surface-subtle text-ink">
+      <div className="mk-gutter grid gap-8 py-20 lg:py-32">
+        <h2 id="faq-title" className="mk-display-section">
+          Questions
+        </h2>
+        <dl className="grid max-w-[46em] gap-8">
+          {HOME_FAQ.map((item) => (
+            <div key={item.question}>
+              <dt className="text-xl font-medium">{item.question}</dt>
+              <dd className="mt-2 text-lg/snug text-ink-secondary">
+                {item.answer}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </section>
+  );
+}

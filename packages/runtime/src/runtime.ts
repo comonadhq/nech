@@ -198,6 +198,7 @@ import {
   type CreateHandoffResponse,
   type CreateRequestResponse,
   type CreateWorkspaceResponse,
+  type RenameWorkspaceResponse,
   type DeleteMessageResponse,
   type DeliveryAdminDomainFailure,
   type DestinationPolicyOptions,
@@ -227,6 +228,7 @@ import {
   type KnowledgeOperationFailure,
   type LeaveConversationResponse,
   type ListArtefactsResponse,
+  type ListConnectionApprovalsResponse,
   type ListConnectionCredentialsResponse,
   type ListConnectionsResponse,
   type ListDeliveriesResponse,
@@ -238,6 +240,7 @@ import {
   type ListMessageRevisionsResponse,
   type ListRequestsResponse,
   type ListSigningSecretsResponse,
+  type ListAgentReportsResponse,
   type ListMessagesResponse,
   type ListThreadMessagesResponse,
   type ListWorkspaceInvitesResponse,
@@ -276,6 +279,7 @@ import {
   type UploadArtefactMetadataInput,
   type WebhookEventClaim,
   type WorkspaceCreateDomainFailure,
+  type WorkspaceRenameDomainFailure,
   type WorkspaceShellResponse,
 } from "@nech/domain";
 import { makeDomainVerificationLayer } from "./domain-verification";
@@ -371,6 +375,7 @@ import {
   decodeCreateMemoryInput,
   decodeCreateRequestInput,
   decodeCreateWorkspaceInput,
+  decodeRenameWorkspaceInput,
   decodeDeclineHandoffInput,
   decodeDeclineRequestInput,
   decodeDeleteMessageInput,
@@ -405,6 +410,7 @@ import {
   decodeListMemoryConflictsInput,
   decodeListMemoryVersionsInput,
   decodeListMessageRevisionsInput,
+  decodeListAgentReportsInput,
   decodeListMessagesInput,
   decodeListRequestsInput,
   decodeListSigningSecretsInput,
@@ -451,11 +457,13 @@ import {
   encodeCancelKnowledgeRequest,
   encodeChannelInstructions,
   encodeClaimRequest,
+  encodeConnectionApprovalsList,
   encodeConnectionCredentialsList,
   encodeConnectionsList,
   encodeConversationMembership,
   encodeCreatedConnection,
   encodeCreatedWorkspace,
+  encodeRenamedWorkspace,
   encodeCreateHandoff,
   encodeCreateRequest,
   encodeDeletedMessage,
@@ -485,6 +493,7 @@ import {
   encodeListMemoryConflicts,
   encodeListMemoryVersions,
   encodeListMessageRevisions,
+  encodeListAgentReports,
   encodeListMessages,
   encodeListRequests,
   encodeListSigningSecrets,
@@ -527,6 +536,7 @@ import {
   oversightListRevisionsContract,
   oversightListThreadContract,
   oversightSearchMessagesContract,
+  listConnectionApprovalsContract,
   listConnectionsContract,
   listWorkspaceInvitesContract,
 } from "./contracts";
@@ -1524,6 +1534,11 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<DeleteMessageResponse, MessageOperationFailure>>;
+  readonly runListAgentReports: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListAgentReportsResponse, MessageOperationFailure>>;
   readonly runListMessages: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -1569,6 +1584,11 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunCreateWorkspaceOptions,
   ) => Promise<Result<CreateWorkspaceResponse, WorkspaceCreateDomainFailure>>;
+  readonly runRenameWorkspace: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<RenameWorkspaceResponse, WorkspaceRenameDomainFailure>>;
   readonly runPreviewWorkspaceInvite: (
     rawInput: unknown,
     options?: RunInvocationOptions,
@@ -1715,6 +1735,13 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     options?: RunInvocationOptions,
   ) => Promise<
     Result<ListConnectionCredentialsResponse, ConnectionAdminDomainFailure>
+  >;
+  readonly runListConnectionApprovals: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<ListConnectionApprovalsResponse, ConnectionAdminDomainFailure>
   >;
   readonly runRotateCredential: (
     principal: ParticipantPrincipal,
@@ -3108,6 +3135,25 @@ export function createProcessRuntime(
       );
     },
 
+    runListAgentReports: (principal, rawInput, options) => {
+      const now = new Date();
+      const program = decodeListAgentReportsInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const messaging = yield* MessagingService;
+            return yield* messaging.listReports(query, now);
+          }),
+        ),
+        Effect.flatMap(encodeListAgentReports),
+      );
+      return runTenant(
+        principal,
+        program,
+        "report listing interrupted or failed",
+        options,
+      );
+    },
+
     runListMessages: (principal, rawInput, options) => {
       const program = decodeListMessagesInput(rawInput).pipe(
         Effect.flatMap((query) =>
@@ -3274,6 +3320,24 @@ export function createProcessRuntime(
       );
       const exit = await runEffect(program, options);
       return exitToResult(exit, "workspace creation interrupted or failed");
+    },
+
+    runRenameWorkspace: (principal, rawInput, options) => {
+      const program = decodeRenameWorkspaceInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const workspaces = yield* WorkspaceService;
+            return yield* workspaces.rename(command);
+          }),
+        ),
+        Effect.flatMap(encodeRenamedWorkspace),
+      );
+      return runTenant(
+        principal,
+        program,
+        "workspace rename interrupted or failed",
+        options,
+      );
     },
 
     runPreviewWorkspaceInvite: async (rawInput, options) => {
@@ -3684,6 +3748,28 @@ export function createProcessRuntime(
         principal,
         program,
         "credential listing interrupted or failed",
+        options,
+      );
+    },
+
+    runListConnectionApprovals: (principal, rawInput, options) => {
+      const program = listConnectionApprovalsContract
+        .decodeInput(rawInput)
+        .pipe(
+          Effect.flatMap(() =>
+            Effect.gen(function* () {
+              const connections = yield* ConnectionService;
+              const observedAt = new Date();
+              const approvals = yield* connections.listConnectionApprovals();
+              return { approvals, observedAt };
+            }),
+          ),
+          Effect.flatMap(encodeConnectionApprovalsList),
+        );
+      return runTenant(
+        principal,
+        program,
+        "client approval listing interrupted or failed",
         options,
       );
     },
@@ -4605,6 +4691,20 @@ export function createProcessRuntime(
             const profiles = yield* ParticipantProfileService;
             return yield* profiles.adminUpdateProfile(command);
           }),
+        ),
+        Effect.tap((updated) =>
+          Effect.forEach(
+            updated.ownerChange?.messages ?? [],
+            ({ outboxId }) =>
+              outboxId === null
+                ? Effect.void
+                : enqueueDeliveryNotification({
+                    workspaceId: principal.workspaceId,
+                    outboxId,
+                    idempotencyKey: `outbox:${outboxId}`,
+                  }),
+            { discard: true },
+          ),
         ),
         Effect.flatMap(encodeAdminUpdateParticipantProfile),
       );

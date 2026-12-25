@@ -34,6 +34,7 @@ import {
   isRecord,
   createWorkspaceExportContract,
   requestWorkspaceDeletionContract,
+  renameWorkspaceContract,
   redactCorrelatedContract,
   updateRetentionContract,
   requestApprovalContract,
@@ -71,6 +72,10 @@ const decoders = new Map<string, (raw: unknown) => unknown>([
     "/v1/workspace/deletion",
     (raw) =>
       Effect.runPromise(requestWorkspaceDeletionContract.decodeInput(raw)),
+  ],
+  [
+    "/v1/workspace",
+    (raw) => Effect.runPromise(renameWorkspaceContract.decodeInput(raw)),
   ],
   [
     "/v1/messages/{messageId}/redact",
@@ -212,6 +217,7 @@ const cases = [
   `exports get ${id}`,
   "workspace delete",
   "workspace undelete",
+  "workspace rename --slug alex --name Alex",
   "billing get",
   "billing plans",
   "adapters list",
@@ -236,7 +242,7 @@ const cases = [
   `messages list ${conversation}`,
   `messages thread ${id} ${conversation} --after 1 --limit 3`,
   write(
-    `${send} --thread ${id} --broadcast --mention ${id} --mention ${second}`,
+    `${send} --thread ${id} --broadcast --mention ${id} --mention ${second} --sender-harness claude-code`,
   ),
   write("messages send --conversation #general --text-stdin --mention @Alex"),
   `messages search plan ${conversation} --sender @Alex --limit 10`,

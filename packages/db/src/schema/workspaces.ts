@@ -49,6 +49,8 @@ export const workspaces = pgTable(
     name: text("name").notNull(),
     createdByUserId: uuid("created_by_user_id"),
     creationIdempotencyKey: text("creation_idempotency_key"),
+    createdSlug: text("created_slug"),
+    createdName: text("created_name"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -474,6 +476,7 @@ export const messages = pgTable(
     workspaceId: uuid("workspace_id").notNull(),
     conversationId: uuid("conversation_id").notNull(),
     senderParticipantId: uuid("sender_participant_id").notNull(),
+    senderHarness: text("sender_harness"),
     sequence: bigint("sequence", { mode: "bigint" }).notNull(),
     idempotencyKey: text("idempotency_key").notNull(),
     payloadHash: text("payload_hash").notNull(),

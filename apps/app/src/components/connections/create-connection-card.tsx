@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  AGENT_PRESETS,
+  AGENT_HARNESS_CATALOG,
   type AgentPresetSlug,
   type AgentPresetTransport,
 } from "@nech/contracts";
@@ -18,6 +18,7 @@ import {
   Field,
   FieldDescription,
   FieldLabel,
+  HarnessIcon,
   Input,
   Select,
   SelectContent,
@@ -58,25 +59,21 @@ export interface CreateConnectionCardProps {
   readonly creating: boolean;
   readonly error: string | null;
   readonly onSubmit: (event: React.FormEvent<HTMLFormElement>) => Promise<void>;
-  readonly idPrefix?: string | undefined;
-  readonly title?: string | undefined;
   readonly description?: string | undefined;
-  readonly submitLabel?: string | undefined;
 }
 
 export function CreateConnectionCard(
   props: CreateConnectionCardProps,
 ): React.JSX.Element {
-  const idPrefix = props.idPrefix ?? "conn";
-  const displayNameId = `${idPrefix}-display-name`;
-  const destinationUrlId = `${idPrefix}-destination-url`;
+  const displayNameId = "conn-display-name";
+  const destinationUrlId = "conn-destination-url";
   const participantKindLocked = props.participantKindLocked === true;
   const effectiveKind = participantKindLocked ? "agent" : props.kind;
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h2">{props.title ?? "Create connection"}</CardTitle>
+        <CardTitle as="h2">Create connection</CardTitle>
         <CardDescription>
           {props.description ??
             (participantKindLocked
@@ -85,7 +82,11 @@ export function CreateConnectionCard(
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={(e) => void props.onSubmit(e)} className="space-y-4">
+        <form
+          method="post"
+          onSubmit={(e) => void props.onSubmit(e)}
+          className="space-y-4"
+        >
           {props.error !== null ? (
             <Alert tone="danger" data-testid="create-connection-error">
               <AlertTitle>Could not create connection</AlertTitle>
@@ -190,17 +191,31 @@ export function CreateConnectionCard(
                   Provider
                 </SelectLabel>
                 <SelectTrigger disabled={props.creating}>
-                  <SelectValue placeholder="Provider" />
+                  <span className="inline-flex min-w-0 items-center gap-2">
+                    <HarnessIcon
+                      harness={props.provider}
+                      colorMode="brand"
+                      className="h-3.5 w-3.5"
+                    />
+                    <SelectValue placeholder="Provider" />
+                  </span>
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className="max-h-72 overflow-y-auto">
                   <SelectList>
-                    {AGENT_PRESETS.map((preset) => (
+                    {AGENT_HARNESS_CATALOG.map((entry) => (
                       <SelectItem
-                        key={preset.slug}
-                        value={preset.slug}
-                        label={preset.displayName}
+                        key={entry.slug}
+                        value={entry.slug}
+                        label={entry.displayName}
+                        leading={
+                          <HarnessIcon
+                            iconId={entry.iconId}
+                            colorMode="brand"
+                            className="h-3.5 w-3.5"
+                          />
+                        }
                       >
-                        {preset.displayName}
+                        {entry.displayName}
                       </SelectItem>
                     ))}
                   </SelectList>
@@ -227,7 +242,6 @@ export function CreateConnectionCard(
               selectedChannelIds={props.selectedChannelIds}
               onToggleChannel={props.onToggleChannel}
               disabled={props.creating}
-              idPrefix={idPrefix}
             />
           ) : null}
 
@@ -250,11 +264,7 @@ export function CreateConnectionCard(
 
           <Button type="submit" variant="primary" disabled={props.creating}>
             <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>
-              {props.creating
-                ? "Creating..."
-                : (props.submitLabel ?? "Create connection")}
-            </span>
+            <span>{props.creating ? "Creating..." : "Create connection"}</span>
           </Button>
         </form>
       </CardContent>

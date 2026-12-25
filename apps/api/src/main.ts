@@ -43,6 +43,13 @@ import {
 } from "./ip-limit";
 import { mountComplianceDownload } from "./compliance";
 import {
+  createWaitlistServiceFromEnv,
+  mountWaitlistOriginHeaders,
+  mountWaitlistRoutes,
+  parseWebsiteOrigin,
+  type WaitlistService,
+} from "./waitlist";
+import {
   parseBillingConfig,
   mountStripeWebhook,
   billingOptions,
@@ -199,6 +206,8 @@ export interface ApiAppDeps extends AdapterRouteDeps {
     readonly endTimeUnixNano: string;
   }) => void;
   readonly billingProvider?: BillingProviderConfig;
+  readonly waitlist?: WaitlistService | undefined;
+  readonly websiteOrigin?: string | undefined;
   readonly runtime: NechProcessRuntime;
   readonly lookupStore: CredentialLookupStore;
   readonly jwtVerifier: HumanJwtVerifier;
@@ -405,6 +414,10 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   }
   const canonicalMcpResource = `${publicApiOrigin}/mcp`;
   const app = new Hono();
+  app.use("*", async (c, next) => {
+    await next();
+    c.header("X-Robots-Tag", "noindex");
+  });
   const requestContexts = new WeakMap<
     Request,
     ReturnType<typeof requestContextFromHeaders>
@@ -420,6 +433,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     const context = getRequestContext(c.req.raw);
     c.header("X-Request-Id", context.requestId);
     c.header("Cache-Control", "no-store");
+    c.header("X-Robots-Tag", "noindex");
     deps.logger?.child(context).error("Unhandled request error", {
       method: c.req.method,
       error: error.message,
@@ -439,6 +453,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   };
   app.get("/health", healthResponse);
   app.get("/ready", () => evaluateReadiness(probes, drain));
+  mountWaitlistOriginHeaders(app, deps.websiteOrigin);
   app.use("*", async (c, next) => {
     const admission = admitRequest(drain);
     if (!admission)
@@ -571,6 +586,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   mountConnectRoutes(app, { ...deps, sharedLimiter, publicApiOrigin });
   mountArtefactRoutes(app, deps);
   mountComplianceDownload(app, deps);
+  mountWaitlistRoutes(app, { ...deps, sharedLimiter });
 
   app.get("/v1/me/workspaces", async (c) => {
     c.header("Cache-Control", "no-store");
@@ -1352,6 +1368,8 @@ export function createApiServerFromEnv(
   const port = parseApiPort(env.PORT);
   const billing = parseBillingConfig(env);
   const originConfig = parseApiOriginConfig(env, port);
+  const waitlist = createWaitlistServiceFromEnv(env);
+  const websiteOrigin = parseWebsiteOrigin(env);
 
   const issuer = env.SUPABASE_JWT_ISSUER ?? "http://127.0.0.1:55321/auth/v1";
   const audience = env.SUPABASE_JWT_AUDIENCE ?? "authenticated";
@@ -1838,6 +1856,8 @@ export function createApiServerFromEnv(
       storage: probeStorage,
     },
     billingProvider: billing.provider,
+    waitlist,
+    websiteOrigin,
     adapterDb: rlsDb,
     adapterLookupStore: createPgAdapterLookupStore(rlsDb),
     secretCipher,

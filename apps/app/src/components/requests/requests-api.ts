@@ -9,6 +9,7 @@ import {
   parseListRequestsResponse,
 } from "../../lib/m4-client-model";
 import { readApiError, readJsonSafe } from "../../lib/shared";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import type { RequestListFilter } from "./requests-model";
 
 export async function fetchRequestsList(params: {
@@ -37,7 +38,7 @@ export async function fetchRequestsList(params: {
   }
   let res: Response;
   try {
-    res = await fetch(url.toString(), {
+    res = await fetchWorkspaceApi(url.toString(), {
       method: "GET",
       cache: "no-store",
       headers: { accept: "application/json" },
@@ -69,7 +70,7 @@ export async function fetchRequestDetail(params: {
 }): Promise<GetRequestStatusResponseDto> {
   let res: Response;
   try {
-    res = await fetch(
+    res = await fetchWorkspaceApi(
       `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/requests/${encodeURIComponent(params.requestId)}`,
       {
         method: "GET",
@@ -111,7 +112,7 @@ export async function submitRequestCreate(params: {
 > {
   let res: Response;
   try {
-    res = await fetch(
+    res = await fetchWorkspaceApi(
       `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/requests`,
       {
         method: "POST",
@@ -172,7 +173,7 @@ export async function submitRequestTransition(params: {
 > {
   let res: Response;
   try {
-    res = await fetch(
+    res = await fetchWorkspaceApi(
       `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/requests/${encodeURIComponent(params.requestId)}`,
       {
         method: "POST",

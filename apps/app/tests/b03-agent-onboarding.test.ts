@@ -1,10 +1,13 @@
 import { ProjectAgentConnectPanel } from "../src/components/conversations/project-agent-connect-panel";
 import { describe, expect, spyOn, test } from "bun:test";
+import { STILL_READING } from "./still-reading";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
+  AGENT_HARNESS_CATALOG,
   AGENT_PRESETS,
   AGENT_PRESET_SLUGS,
+  getAgentHarness,
   type WorkspaceShellChannelDto,
 } from "@nech/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -12,24 +15,31 @@ import { NextRequest } from "next/server";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { PATCH as patchConnectionRoute } from "../src/app/api/workspaces/[workspaceSlug]/connections/[connectionId]/route";
 import { GET as listSecretsRoute } from "../src/app/api/workspaces/[workspaceSlug]/connections/[connectionId]/secrets/route";
 import { POST as createConnectionRoute } from "../src/app/api/workspaces/[workspaceSlug]/connections/route";
 import { GET as listHeldWakesRoute } from "../src/app/api/workspaces/[workspaceSlug]/deliveries/held/route";
 import { POST as releaseHeldWakeRoute } from "../src/app/api/workspaces/[workspaceSlug]/deliveries/held/release/route";
 import { POST as redriveDeliveriesRoute } from "../src/app/api/workspaces/[workspaceSlug]/deliveries/redrive/route";
 import { GET as listDeliveriesRoute } from "../src/app/api/workspaces/[workspaceSlug]/deliveries/route";
+import { AgentProfileCard } from "../src/components/agents/agent-profile-card";
 import { AgentSetupGuideCard } from "../src/components/connections/agent-setup-guide-card";
-import { ConnectAgentDrawer } from "../src/components/connections/connect-agent-drawer";
+import { ConnectionDestinationCard } from "../src/components/connections/connection-destination-card";
+import { CreateConnectionCard } from "../src/components/connections/create-connection-card";
 import { ConnectionsAdminClient } from "../src/components/connections-admin-client";
+import { ConversationMembersPanel } from "../src/components/conversations/conversation-members-panel";
 import { MessageCard } from "../src/components/feed/message-card";
+import { MessageFeed } from "../src/components/message-feed";
+import { WorkspaceChromeProvider } from "../src/components/workspace-chrome";
 import { MemberConnectionsClient } from "../src/components/member-connections-client";
+import { MessageComposer } from "../src/components/message-composer";
 import { OAuthTargetSelector } from "../src/components/oauth/oauth-target-selector";
 import { OversightMessageCard } from "../src/components/oversight/oversight-message-blocks";
 import {
   buildAgentDocsUrl,
   buildInitialAgentOnboardingState,
   clampSelectedChannelIds,
-  inferOAuthPresetSlug,
+  inferOAuthProviderSlug,
   MAX_AGENT_ENROLLMENT_CHANNELS,
   resolveAgentOnboardingDefaults,
   resolveEffectiveParticipantKind,
@@ -44,6 +54,7 @@ import {
   resolveDocsOrigin,
 } from "../src/lib/env";
 import { getCanonicalWebOrigin } from "../src/lib/origin";
+import type { RefreshConsumer } from "../src/lib/realtime-refresh";
 import * as auth from "../src/lib/supabase-server";
 import {
   parseConversationMessage,
@@ -282,10 +293,13 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     expect(resolveSenderBadgeSpec("human", null)).toBeNull();
 
     for (const preset of AGENT_PRESETS) {
+      const harnessIconId = getAgentHarness(preset.slug)?.iconId ?? null;
       expect(resolveSenderBadgeSpec("agent", preset.slug)).toEqual({
         kind: "agent",
         label: preset.shortLabel,
         presetSlug: preset.slug,
+        harnessIconId,
+        senderHarness: null,
         tone: "accent",
       });
       expect(
@@ -294,6 +308,8 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
         kind: "agent",
         label: preset.shortLabel,
         presetSlug: preset.slug,
+        harnessIconId,
+        senderHarness: null,
         tone: "accent",
       });
     }
@@ -302,24 +318,32 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       kind: "agent",
       label: "Agent",
       presetSlug: null,
+      harnessIconId: null,
+      senderHarness: null,
       tone: "accent",
     });
     expect(resolveSenderBadgeSpec("agent", "unknown-vendor")).toEqual({
       kind: "agent",
       label: "Agent",
       presetSlug: null,
+      harnessIconId: null,
+      senderHarness: null,
       tone: "accent",
     });
     expect(resolveSenderBadgeSpec("service", "custom")).toEqual({
       kind: "service",
       label: "Service",
       presetSlug: null,
+      harnessIconId: null,
+      senderHarness: null,
       tone: "neutral",
     });
     expect(resolveSenderBadgeSpec("external_contact", null)).toEqual({
       kind: "external_contact",
-      label: "External",
+      label: "Guest",
       presetSlug: null,
+      harnessIconId: null,
+      senderHarness: null,
       tone: "warning",
     });
 
@@ -535,7 +559,9 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
 
         const heldRes = await listHeldWakesRoute(
           makeRequest("deliveries/held"),
-          { params: Promise.resolve({ workspaceSlug: "team" }) },
+          {
+            params: Promise.resolve({ workspaceSlug: "team" }),
+          },
         );
         expect(heldRes.status).toBe(200);
 
@@ -551,24 +577,24 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     );
   });
 
-  test("[control:b03-onboarding-ui-ssr] renders all 10 presets in Connections, Agents drawer, and OAuth, renders SenderBadge on agent messages only, and enforces 400-line module caps", () => {
+  test("[control:b03-onboarding-ui-ssr] renders all 10 presets in Connections and OAuth, renders SenderBadge on agent messages only, and enforces 400-line module caps", () => {
     expect(
-      inferOAuthPresetSlug(
+      inferOAuthProviderSlug(
         "Cursor",
         "cursor://anysphere.cursor-mcp/oauth/callback",
       ),
     ).toBe("cursor");
     expect(
-      inferOAuthPresetSlug("Claude Code", "http://127.0.0.1:4321/cb"),
+      inferOAuthProviderSlug("Claude Code", "http://127.0.0.1:4321/cb"),
     ).toBe("claude-code");
     expect(
-      inferOAuthPresetSlug("Gemini CLI", "http://localhost:8085/callback"),
+      inferOAuthProviderSlug("Gemini CLI", "http://localhost:8085/callback"),
     ).toBe("gemini-cli");
     expect(
-      inferOAuthPresetSlug("Muse Code", "http://localhost:8085/callback"),
+      inferOAuthProviderSlug("Muse Code", "http://localhost:8085/callback"),
     ).toBe("muse-code");
     expect(
-      inferOAuthPresetSlug("My Internal Tool", "https://app.test/cb"),
+      inferOAuthProviderSlug("My Internal Tool", "https://app.test/cb"),
     ).toBe("custom");
 
     const channels = [
@@ -642,6 +668,8 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     const memberHtml = wrap(
       React.createElement(MemberConnectionsClient, {
         workspaceSlug: "team",
+        viewerParticipantId: OWNER_ID,
+        people: [],
         initialConnections: [sampleConnection],
         channels,
         apiOrigin: "https://api.nech.ai",
@@ -673,6 +701,8 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     const adminHtml = wrap(
       React.createElement(ConnectionsAdminClient, {
         workspaceSlug: "team",
+        viewerParticipantId: OWNER_ID,
+        people: [],
         initialConnections: [sampleConnection],
         channels,
         apiOrigin: "https://api.nech.ai",
@@ -719,42 +749,24 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     );
     expect(guideHtml).toContain("https://docs.nech.ai/docs/agents/codex");
 
-    const drawerHtml = wrap(
-      React.createElement(ConnectAgentDrawer, {
-        open: true,
-        onOpenChange: () => {},
-        workspaceSlug: "team",
-        viewerRole: "member",
-        channels,
-        apiOrigin: "https://api.nech.ai",
-        docsOrigin: "https://docs.nech.ai",
-      }),
-    );
-    expect(drawerHtml).toContain('data-testid="connect-agent-drawer"');
-    expect(drawerHtml).toContain("Connect an agent");
-    expect(drawerHtml).toContain('data-testid="agent-preset-muse-code"');
-
     const oauthHtml = renderToStaticMarkup(
       React.createElement(OAuthTargetSelector, {
-        activeWorkspace: null,
-        activeCanCreateService: false,
-        targetMode: "create",
-        setTargetMode: () => {},
-        selectedConnectionId: "",
-        setSelectedConnectionId: () => {},
+        existingAis: [],
+        canCreateService: false,
+        selectedConnectionId: null,
+        onSelectConnection: () => {},
         displayName: "Cursor Agent",
-        setDisplayName: () => {},
+        onDisplayNameChange: () => {},
         participantKind: "agent",
-        setParticipantKind: () => {},
+        onParticipantKindChange: () => {},
         provider: "cursor",
-        setProvider: () => {},
+        onProviderChange: () => {},
         submitting: false,
       }),
     );
-    expect(oauthHtml).toContain("Agent nickname");
-    expect(oauthHtml).toContain("@cursor-agent");
-    expect(oauthHtml).toContain("Provider label");
-    expect(oauthHtml).toContain("Cursor");
+    expect(oauthHtml).toContain("Name of the new AI");
+    expect(oauthHtml).toContain('value="Cursor Agent"');
+    expect(oauthHtml).toContain('data-harness-icon="cursor"');
 
     const sampleView: WorkspaceShellView = {
       workspace: { id: WS_ID, slug: "team", name: "Team" },
@@ -845,6 +857,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
 
     const oversightAgentHtml = renderToStaticMarkup(
       React.createElement(OversightMessageCard, {
+        workspaceSlug: "team",
         message: makeMessage("agent", "muse"),
       }),
     );
@@ -863,14 +876,23 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       join(appComponentsRoot, "connections", "agent-preset-picker.tsx"),
       join(appComponentsRoot, "connections", "agent-channel-picker.tsx"),
       join(appComponentsRoot, "connections", "agent-setup-guide-card.tsx"),
-      join(appComponentsRoot, "connections", "connect-agent-drawer.tsx"),
+      join(appComponentsRoot, "connections", "connection-destination-card.tsx"),
       join(appComponentsRoot, "connections", "connections-workspace-view.tsx"),
       join(appComponentsRoot, "connections", "connections-admin-view.tsx"),
       join(appComponentsRoot, "connections", "member-connections-view.tsx"),
       join(appComponentsRoot, "connections", "create-connection-card.tsx"),
+      join(appComponentsRoot, "connections", "use-connection-settings.ts"),
+      join(appComponentsRoot, "connections", "use-connections-admin.ts"),
       join(appComponentsRoot, "feed", "sender-badge.tsx"),
+      join(appComponentsRoot, "feed", "latest-reply-summary-bar.tsx"),
+      join(appComponentsRoot, "feed", "message-card-header.tsx"),
       join(appComponentsRoot, "feed", "message-card.tsx"),
       join(appComponentsRoot, "agents-client.tsx"),
+      join(appComponentsRoot, "oversight", "oversight-conversation-client.tsx"),
+      join(appComponentsRoot, "oversight", "oversight-conversation-views.tsx"),
+      join(appComponentsRoot, "oversight", "use-oversight-conversation.ts"),
+      join(appComponentsRoot, "oversight", "oversight-message-blocks.tsx"),
+      join(appComponentsRoot, "oversight", "oversight-thread-drawer.tsx"),
     ];
     for (const file of b03Modules) {
       const lines = readFileSync(file, "utf8").split("\n").length;
@@ -985,6 +1007,8 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
           { client: queryClient },
           React.createElement(ConnectionsAdminClient, {
             workspaceSlug: "team",
+            viewerParticipantId: OWNER_ID,
+            people: [],
             initialConnections: [
               {
                 connectionId: CONN_ID,
@@ -1020,6 +1044,8 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
           { client: new QueryClient() },
           React.createElement(ConnectionsAdminClient, {
             workspaceSlug: "team",
+            viewerParticipantId: OWNER_ID,
+            people: [],
             initialConnections: [
               {
                 connectionId: CONN_ID,
@@ -1055,6 +1081,8 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
           { client: new QueryClient() },
           React.createElement(ConnectionsAdminClient, {
             workspaceSlug: "team",
+            viewerParticipantId: OWNER_ID,
+            people: [],
             initialConnections: [
               {
                 connectionId: CONN_ID,
@@ -1084,19 +1112,19 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     expect(webhookAgentHtml).not.toContain("MCP Prompts:");
   });
 
-  test("F6 regression: inferOAuthPresetSlug recognizes hyphenated and underscored CLI client names", () => {
+  test("F6 regression: inferOAuthProviderSlug recognizes hyphenated and underscored CLI client names", () => {
     expect(
-      inferOAuthPresetSlug("claude-code", "http://127.0.0.1:4321/cb"),
+      inferOAuthProviderSlug("claude-code", "http://127.0.0.1:4321/cb"),
     ).toBe("claude-code");
     expect(
-      inferOAuthPresetSlug("claude_code", "http://127.0.0.1:4321/cb"),
+      inferOAuthProviderSlug("claude_code", "http://127.0.0.1:4321/cb"),
     ).toBe("claude-code");
-    expect(inferOAuthPresetSlug("muse-code", "http://localhost:8085/cb")).toBe(
-      "muse-code",
-    );
-    expect(inferOAuthPresetSlug("muse_code", "http://localhost:8085/cb")).toBe(
-      "muse-code",
-    );
+    expect(
+      inferOAuthProviderSlug("muse-code", "http://localhost:8085/cb"),
+    ).toBe("muse-code");
+    expect(
+      inferOAuthProviderSlug("muse_code", "http://localhost:8085/cb"),
+    ).toBe("muse-code");
   });
 
   test("F8 regression: resolveDocsOrigin rejects production HTTP and embedded credentials and snippet API origin hides internal production URLs", async () => {
@@ -1170,16 +1198,26 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
   test("F4b regression: keeps createdGuide visible while new connection list is still refetching and dismisses on revocation", async () => {
     const { shouldDismissCreatedGuide } =
       await import("../src/lib/agent-onboarding-model");
-    expect(shouldDismissCreatedGuide(CONN_ID, [])).toBe(false);
+    const viewer = { participantId: OWNER_ID, role: "member" } as const;
+    const created = {
+      connectionId: CONN_ID,
+      participantKind: "agent",
+      ownerParticipantId: OWNER_ID,
+    } as const;
+    expect(shouldDismissCreatedGuide(CONN_ID, [], viewer)).toBe(false);
     expect(
-      shouldDismissCreatedGuide(CONN_ID, [
-        { connectionId: CONN_ID, status: "active" },
-      ]),
+      shouldDismissCreatedGuide(
+        CONN_ID,
+        [{ ...created, status: "active" }],
+        viewer,
+      ),
     ).toBe(false);
     expect(
-      shouldDismissCreatedGuide(CONN_ID, [
-        { connectionId: CONN_ID, status: "revoked" },
-      ]),
+      shouldDismissCreatedGuide(
+        CONN_ID,
+        [{ ...created, status: "revoked" }],
+        viewer,
+      ),
     ).toBe(true);
     const viewSource = readFileSync(
       resolve(
@@ -1429,5 +1467,767 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
         currentSelectedConnectionId: "conn-a",
       }),
     ).toBe(true);
+  });
+
+  test("[control:sh-member-ui-icons] renders Sender Harness precedence, 93-catalog onboarding decoupling, member profile/channel/composer icons, and guest masking", () => {
+    expect(
+      resolveSenderBadgeSpec("agent", "custom", "Google Antigravity"),
+    ).toEqual({
+      kind: "agent",
+      label: "Google Antigravity",
+      presetSlug: null,
+      harnessIconId: "antigravity",
+      senderHarness: "Google Antigravity",
+      tone: "accent",
+    });
+    expect(resolveSenderBadgeSpec("agent", "t3-code")).toEqual({
+      kind: "agent",
+      label: "T3 Code",
+      presetSlug: null,
+      harnessIconId: "t3-code",
+      senderHarness: null,
+      tone: "accent",
+    });
+    expect(
+      resolveSenderBadgeSpec("agent", "claude-code", "Internal Runner"),
+    ).toEqual({
+      kind: "agent",
+      label: "Internal Runner",
+      presetSlug: null,
+      harnessIconId: null,
+      senderHarness: "Internal Runner",
+      tone: "accent",
+    });
+    expect(
+      resolveSenderBadgeSpec(
+        "agent",
+        "claude-code",
+        "Google Antigravity",
+        "guest",
+      ),
+    ).toEqual({
+      kind: "agent",
+      label: "Agent",
+      presetSlug: null,
+      harnessIconId: null,
+      senderHarness: null,
+      tone: "accent",
+    });
+    expect(
+      resolveSenderBadgeSpec("service", "cocode", "Codex", "guest"),
+    ).toEqual({
+      kind: "service",
+      label: "Service",
+      presetSlug: null,
+      harnessIconId: null,
+      senderHarness: null,
+      tone: "neutral",
+    });
+
+    expect(inferOAuthProviderSlug("CoCode", "http://127.0.0.1/cb")).toBe(
+      "cocode",
+    );
+    expect(inferOAuthProviderSlug("T3 Code", "http://127.0.0.1/cb")).toBe(
+      "t3-code",
+    );
+    expect(
+      inferOAuthProviderSlug("Google Antigravity", "http://127.0.0.1/cb"),
+    ).toBe("antigravity");
+    expect(
+      inferOAuthProviderSlug("Customized MCP Client", "http://127.0.0.1/cb"),
+    ).toBe("custom");
+    expect(
+      inferOAuthProviderSlug("Authorized Agent", "http://127.0.0.1/cb"),
+    ).toBe("custom");
+    expect(inferOAuthProviderSlug("Amuse Bot", "http://127.0.0.1/cb")).toBe(
+      "custom",
+    );
+    expect(inferOAuthProviderSlug("Zed Editor", "http://127.0.0.1/cb")).toBe(
+      "zed",
+    );
+    expect(
+      inferOAuthProviderSlug("T3 Code Desktop", "http://127.0.0.1/cb"),
+    ).toBe("t3-code");
+    expect(
+      inferOAuthProviderSlug("Claude Code CLI", "http://127.0.0.1/cb"),
+    ).toBe("claude-code");
+
+    const parsedHarness = parseConversationMessage({
+      id: DELIVERY_ID,
+      conversationId: GENERAL_ID,
+      senderParticipantId: AGENT_ID,
+      senderDisplayName: "CoCode Bot",
+      senderHandle: "cocode-bot",
+      senderKind: "agent",
+      senderPrimaryProvider: "cocode",
+      senderHarness: "T3 Code",
+      sequence: "9",
+      postedAt: "2026-12-23T09:00:00.000Z",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 0,
+      latestReplyAt: null,
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      status: "live",
+      kind: "message",
+      requestId: null,
+      handoffId: null,
+      knowledgeRequestId: null,
+      correlationId: null,
+      causationId: null,
+      blocks: [{ type: "text", text: "Shipped." }],
+      mentions: [],
+      latestReply: null,
+    });
+    expect(parsedHarness?.senderHarness).toBe("T3 Code");
+    expect(
+      parseConversationMessage({
+        ...parsedHarness,
+        senderHarness: 42,
+      }),
+    ).toBeUndefined();
+
+    const createHtml = renderToStaticMarkup(
+      React.createElement(CreateConnectionCard, {
+        displayName: "T3 Runner",
+        setDisplayName: () => {},
+        kind: "agent",
+        setKind: () => {},
+        transport: "mcp",
+        setTransport: () => {},
+        provider: "t3-code",
+        setProvider: () => {},
+        presetSlug: "custom",
+        onSelectPreset: () => {},
+        docsOrigin: "https://docs.nech.ai",
+        destinationUrl: "",
+        setDestinationUrl: () => {},
+        creating: false,
+        error: null,
+        onSubmit: async () => {},
+      }),
+    );
+    expect(AGENT_HARNESS_CATALOG.length).toBe(93);
+    expect(createHtml).toContain('data-harness-icon="t3-code"');
+    expect(createHtml).toContain("T3 Code");
+
+    const oauthDecoupledHtml = renderToStaticMarkup(
+      React.createElement(OAuthTargetSelector, {
+        existingAis: [],
+        canCreateService: false,
+        selectedConnectionId: null,
+        onSelectConnection: () => {},
+        displayName: "CoCode Agent",
+        onDisplayNameChange: () => {},
+        participantKind: "agent",
+        onParticipantKindChange: () => {},
+        provider: "cocode",
+        onProviderChange: () => {},
+        submitting: false,
+      }),
+    );
+    expect(oauthDecoupledHtml).toContain('data-harness-icon="cocode"');
+    expect(oauthDecoupledHtml).toContain("CoCode");
+
+    const agentParticipant = {
+      participantId: AGENT_ID,
+      handle: "cocode-bot",
+      displayName: "CoCode Bot",
+      kind: "agent" as const,
+      role: "member" as const,
+      primaryProvider: "t3-code",
+    };
+    const channel = makeChannel({
+      conversationId: GENERAL_ID,
+      slug: "general",
+      name: "General",
+    });
+    const view: WorkspaceShellView = {
+      workspace: { id: WS_ID, slug: "team", name: "Team" },
+      viewer: {
+        participantId: OWNER_ID,
+        displayName: "Alex",
+        handle: "alex",
+        kind: "human",
+        role: "owner",
+        canCreateChannel: true,
+        canCreateDm: true,
+        canManageWorkspace: true,
+        canSend: true,
+        capabilities: [],
+        description: null,
+        knowledgeDomains: [],
+        profileRevision: 1,
+      },
+      memberships: [],
+      channels: [channel],
+      discoverableChannels: [],
+      directMessages: [],
+      participants: [agentParticipant],
+      activeChannel: channel,
+      activeConversation: {
+        kind: "channel",
+        channel,
+        instructions: {
+          conversationId: GENERAL_ID,
+          latest: null,
+          versions: [],
+        },
+        members: [
+          {
+            participantId: OWNER_ID,
+            handle: "alex",
+            displayName: "Alex",
+            kind: "human",
+            workspaceRole: "owner",
+            conversationRole: "owner",
+            primaryProvider: null,
+          },
+          {
+            participantId: AGENT_ID,
+            handle: "cocode-bot",
+            displayName: "CoCode Bot",
+            kind: "agent",
+            workspaceRole: "member",
+            conversationRole: "member",
+            primaryProvider: "t3-code",
+          },
+        ],
+      },
+      messages: [],
+      nextBeforeSequence: null,
+    };
+
+    const cardHtml = renderToStaticMarkup(
+      React.createElement(MessageCard, {
+        workspaceSlug: "team",
+        view,
+        message: {
+          status: "live",
+          id: DELIVERY_ID,
+          conversationId: GENERAL_ID,
+          senderParticipantId: AGENT_ID,
+          senderDisplayName: "CoCode Bot",
+          senderHandle: "cocode-bot",
+          senderKind: "agent",
+          senderPrimaryProvider: "cocode",
+          senderHarness: "Google Antigravity",
+          sequence: "10",
+          postedAt: "2026-12-23T09:05:00.000Z",
+          threadRootMessageId: null,
+          broadcastToChannel: false,
+          replyCount: 0,
+          latestReplyAt: null,
+          revisionCount: 0,
+          editedAt: null,
+          deletedAt: null,
+          kind: "message",
+          requestId: null,
+          handoffId: null,
+          knowledgeRequestId: null,
+          correlationId: null,
+          causationId: null,
+          blocks: [
+            {
+              type: "text",
+              text: "Check https://t3.codes/ and https://cohere.com/ with @cocode-bot",
+            },
+          ],
+          mentions: [
+            {
+              participantId: AGENT_ID,
+              displayName: "CoCode Bot",
+              handle: "cocode-bot",
+              source: "inline",
+            },
+          ],
+          latestReply: null,
+        },
+        members: [],
+        onOpenRevisions: () => {},
+        onMutated: async () => {},
+      }),
+    );
+    expect(cardHtml).toContain('data-sender-harness="Google Antigravity"');
+    expect(cardHtml).toContain('data-harness-icon="antigravity"');
+    expect(cardHtml).toContain('data-link-icon="t3-code"');
+    expect(cardHtml).toContain('data-link-icon="cohere"');
+    expect(cardHtml).toContain('data-harness-icon="t3-code"');
+    expect(cardHtml).toContain("@cocode-bot");
+
+    const profileHtml = renderToStaticMarkup(
+      React.createElement(AgentProfileCard, {
+        view,
+        profile: {
+          participantId: AGENT_ID,
+          handle: "cocode-bot",
+          displayName: "CoCode Bot",
+          kind: "agent",
+          role: "member",
+          active: true,
+          description: "Runs tasks",
+          capabilities: [],
+          knowledgeDomains: [],
+          ownerParticipantId: OWNER_ID,
+          primaryProvider: "t3-code",
+          profileRevision: 1,
+        },
+        original: null,
+        editing: null,
+        self: false,
+        asking: false,
+        profileError: "",
+        writeError: "",
+        writeNotice: "",
+        writeBusy: false,
+        onStartEdit: () => {},
+        onChangeEditing: () => {},
+        onSave: async () => {},
+        onCancelEdit: () => {},
+        onMessage: async () => {},
+        onOpenAsk: () => {},
+        onCloseAsk: () => {},
+        onAskCreated: () => {},
+        onReloadProfile: async () => {},
+      }),
+    );
+    expect(profileHtml).toContain('data-harness-icon="t3-code"');
+    expect(profileHtml).toContain("T3 Code");
+
+    const queryClient = new QueryClient();
+    const membersHtml = renderToStaticMarkup(
+      React.createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        React.createElement(ConversationMembersPanel, {
+          view: {
+            ...view,
+            viewer: {
+              ...view.viewer,
+              role: "member",
+              canManageWorkspace: false,
+            },
+            activeConversation:
+              view.activeConversation?.kind === "channel"
+                ? {
+                    ...view.activeConversation,
+                    channel: {
+                      ...view.activeConversation.channel,
+                      viewerRole: "member",
+                    },
+                  }
+                : null,
+          },
+          onMutated: async () => {},
+          onLeft: () => {},
+        }),
+      ),
+    );
+    expect(membersHtml).toContain('data-harness-icon="t3-code"');
+    expect(membersHtml).toContain("T3 Code");
+
+    const composerHtml = renderToStaticMarkup(
+      React.createElement(MessageComposer, {
+        id: "composer-test",
+        disabled: false,
+        members:
+          view.activeConversation?.kind === "channel"
+            ? view.activeConversation.members
+            : [],
+        value:
+          "Ping @cocode-bot about https://t3.codes/w/guide and https://cohere.com/ and https://app.nech.ai/w/team/channels/general not `https://resend.com/`",
+        onChange: () => {},
+      }),
+    );
+    expect(composerHtml).toContain('aria-label="Mention preview"');
+    expect(composerHtml).toContain('data-harness-icon="t3-code"');
+    expect(composerHtml).toContain('aria-label="Link preview"');
+    const linkPreviewHtml = composerHtml.slice(
+      composerHtml.indexOf('aria-label="Link preview"'),
+    );
+    expect(linkPreviewHtml).toContain('data-link-icon="t3-code"');
+    expect(linkPreviewHtml).toContain('data-link-icon="cohere"');
+    expect(linkPreviewHtml).not.toContain('data-link-icon="resend"');
+    expect(linkPreviewHtml).not.toContain('data-link-icon="globe"');
+    expect(linkPreviewHtml).not.toContain("app.nech.ai");
+  });
+
+  test("[control:ce-feed-cards-and-provider-ui] renders day dividers, dual-layer avatars, grouped edited-badge, hover toolbar order, clickable latestReply bar, and ConnectionDestinationCard provider editor plus BFF PATCH", async () => {
+    const channel = makeChannel({
+      conversationId: GENERAL_ID,
+      slug: "general",
+    });
+    const m1: WebConversationMessage = {
+      status: "live",
+      id: "10000000-0000-4000-8000-000000000001",
+      conversationId: GENERAL_ID,
+      senderParticipantId: OWNER_ID,
+      senderDisplayName: "Alice Owner",
+      senderHandle: "alice",
+      senderKind: "human",
+      senderPrimaryProvider: null,
+      senderHarness: null,
+      sequence: "1",
+      postedAt: "2026-12-23T10:00:00.000Z",
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 0,
+      latestReplyAt: null,
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      kind: "message",
+      requestId: null,
+      handoffId: null,
+      knowledgeRequestId: null,
+      correlationId: null,
+      causationId: null,
+      blocks: [{ type: "text", text: "First human post" }],
+      mentions: [],
+      latestReply: null,
+    };
+    const m2GroupedEdited: WebConversationMessage = {
+      ...m1,
+      id: "10000000-0000-4000-8000-000000000002",
+      sequence: "2",
+      postedAt: "2026-12-23T10:02:00.000Z",
+      revisionCount: 1,
+      editedAt: "2026-12-23T10:02:30.000Z",
+      blocks: [{ type: "text", text: "Grouped edited follow-up" }],
+    };
+    const m3AgentDualLayerWithReply: WebConversationMessage = {
+      ...m1,
+      id: "10000000-0000-4000-8000-000000000003",
+      senderParticipantId: AGENT_ID,
+      senderDisplayName: "Shared Runner",
+      senderHandle: "shared-runner",
+      senderKind: "agent",
+      senderPrimaryProvider: "claude-code",
+      senderHarness: "Codex",
+      sequence: "3",
+      postedAt: "2026-12-23T10:03:00.000Z",
+      replyCount: 3,
+      latestReplyAt: "2026-12-23T10:04:00.000Z",
+      blocks: [{ type: "text", text: "Agent dual-layer post" }],
+      latestReply: {
+        messageId: "10000000-0000-4000-8000-000000000099",
+        senderParticipantId: AGENT_ID,
+        senderDisplayName: "Shared Runner",
+        senderHandle: "shared-runner",
+        senderKind: "agent",
+        senderPrimaryProvider: "custom",
+        senderHarness: "T3 Code",
+        snippet: "Latest plain reply",
+        postedAt: "2026-12-23T10:04:00.000Z",
+      },
+    };
+    const view: WorkspaceShellView = {
+      workspace: { id: WS_ID, slug: "team", name: "Team" },
+      viewer: {
+        participantId: OWNER_ID,
+        displayName: "Alice Owner",
+        handle: "alice",
+        kind: "human",
+        role: "owner",
+        canCreateChannel: true,
+        canCreateDm: true,
+        canManageWorkspace: true,
+        canSend: true,
+        capabilities: [],
+        description: null,
+        knowledgeDomains: [],
+        profileRevision: 1,
+      },
+      channels: [channel],
+      discoverableChannels: [],
+      directMessages: [],
+      participants: [],
+      activeChannel: channel,
+      activeConversation: null,
+      messages: [m1, m2GroupedEdited, m3AgentDualLayerWithReply],
+      nextBeforeSequence: null,
+      memberships: [],
+    };
+
+    const feedHtml = renderToStaticMarkup(
+      React.createElement(
+        WorkspaceChromeProvider,
+        {
+          value: {
+            workspaceSlug: "team",
+            status: "ready",
+            sidebar: view,
+            viewerRole: "owner",
+            viewer: view.viewer,
+            workspace: view.workspace,
+            realtimeStatus: "connected",
+            refreshSidebar: async () => {},
+            listeners: new Set<RefreshConsumer>(),
+          },
+        },
+        React.createElement(MessageFeed, {
+          reading: STILL_READING,
+          workspaceSlug: "team",
+          view,
+          activeLabel: "#general",
+          members: [],
+          onOpenThread: () => {},
+          onOpenRevisions: () => {},
+          onMutated: async () => {},
+        }),
+      ),
+    );
+    expect(feedHtml).toContain("max-w-4xl");
+    expect(feedHtml).toContain('data-testid="feed-day-divider"');
+    expect(feedHtml).toContain('role="separator"');
+    expect(feedHtml).toContain('data-avatar-variant="human"');
+    expect(feedHtml).toContain('data-avatar-variant="agent"');
+    expect(feedHtml).toContain('data-avatar-base-icon="claude-code"');
+    expect(feedHtml).toContain('data-avatar-corner-badge="codex"');
+    expect(feedHtml).toContain('data-grouped="true"');
+    expect(feedHtml).toContain('data-testid="grouped-timestamp"');
+    expect(feedHtml).toContain('data-testid="edited-badge"');
+    expect(feedHtml).toContain('data-testid="latest-reply-bar"');
+    expect(feedHtml).toContain('data-testid="latest-reply"');
+    expect(feedHtml).toContain("Shared Runner · Latest plain reply");
+    expect(feedHtml).toContain('data-avatar-base-icon="t3-code"');
+    expect(feedHtml).not.toContain("pointer-events-none");
+    expect(feedHtml).not.toMatch(
+      /\b(?:md:|sm:|\[@media\(hover:none\)\]:)?(?:col-span-\d+|row-span-\d+)\b/,
+    );
+    expect(feedHtml).toContain("col-[2/-1]");
+    expect(feedHtml).toContain("row-[1/span_2]");
+    const toolbarTags = Array.from(
+      feedHtml.matchAll(
+        /<div[^>]*data-testid="message-actions-toolbar"[^>]*>/g,
+      ),
+      (match) => match[0],
+    );
+    expect(toolbarTags.length).toBeGreaterThan(0);
+    for (const tag of toolbarTags) {
+      expect(tag).not.toMatch(/\b(?:sm:|md:)?absolute\b/);
+      expect(tag).toContain("md:[@media(hover:hover)]:col-[3/4]");
+      expect(tag).toContain("md:[@media(hover:hover)]:row-start-1");
+    }
+    expect(feedHtml.indexOf('data-testid="latest-reply-bar"')).toBeLessThan(
+      feedHtml.lastIndexOf('data-testid="message-actions-toolbar"'),
+    );
+
+    const editableCardHtml = renderToStaticMarkup(
+      React.createElement(ConnectionDestinationCard, {
+        canGiveAccess: true,
+        connection: {
+          connectionId: CONN_ID,
+          workspaceId: WS_ID,
+          participantId: AGENT_ID,
+          participantDisplayName: "CoCode Bot",
+          participantKind: "agent",
+          ownerParticipantId: OWNER_ID,
+          transport: "mcp",
+          provider: "custom",
+          status: "active",
+          destinationUrl: null,
+          activeInboundSecretCount: 0,
+          activeOutboundSecretCount: 0,
+          createdAt: "2026-12-23T09:00:00.000Z",
+          updatedAt: "2026-12-23T09:00:00.000Z",
+          revokedAt: null,
+          revokeReason: null,
+        },
+        editDestinationUrl: "",
+        setEditDestinationUrl: () => {},
+        updatingDestination: false,
+        destinationError: null,
+        onUpdateDestination: async () => {},
+        editProvider: "cocode",
+        setEditProvider: () => {},
+        updatingProvider: false,
+        providerError: null,
+        onUpdateProvider: async () => {},
+        onOpenRevoke: () => {},
+      }),
+    );
+    expect(editableCardHtml).toContain('data-testid="edit-provider-select"');
+    expect(editableCardHtml).toContain('data-testid="save-provider-button"');
+    expect(editableCardHtml).toContain('data-color-mode="brand"');
+    expect(editableCardHtml).not.toContain(
+      'data-testid="provider-inbound-lock-note"',
+    );
+
+    const lockedCardHtml = renderToStaticMarkup(
+      React.createElement(ConnectionDestinationCard, {
+        canGiveAccess: true,
+        connection: {
+          connectionId: CONN_ID,
+          workspaceId: WS_ID,
+          participantId: AGENT_ID,
+          participantDisplayName: "ChatGPT Webhook",
+          participantKind: "agent",
+          ownerParticipantId: OWNER_ID,
+          transport: "webhook",
+          provider: "chatgpt",
+          status: "active",
+          destinationUrl: "https://hooks.example.com/gpt",
+          activeInboundSecretCount: 1,
+          activeOutboundSecretCount: 0,
+          createdAt: "2026-12-23T09:00:00.000Z",
+          updatedAt: "2026-12-23T09:00:00.000Z",
+          revokedAt: null,
+          revokeReason: null,
+        },
+        editDestinationUrl: "https://hooks.example.com/gpt",
+        setEditDestinationUrl: () => {},
+        updatingDestination: false,
+        destinationError: null,
+        onUpdateDestination: async () => {},
+        editProvider: "chatgpt",
+        setEditProvider: () => {},
+        updatingProvider: false,
+        providerError: null,
+        onUpdateProvider: async () => {},
+        onOpenRevoke: () => {},
+      }),
+    );
+    expect(lockedCardHtml).toContain(
+      'data-testid="provider-inbound-lock-note"',
+    );
+
+    const forwardedBodies: unknown[] = [];
+    await withMockMemberSession(
+      async (url, init) => {
+        if (url.endsWith("/v1/connections") && init?.method === "PATCH") {
+          const parsedBody: unknown =
+            typeof init.body === "string" ? JSON.parse(init.body) : null;
+          forwardedBodies.push(parsedBody);
+          return Response.json(
+            {
+              connectionId: CONN_ID,
+              destinationUrl: null,
+              provider: "cocode",
+              updatedAt: "2026-12-23T10:15:00.000Z",
+            },
+            { status: 200 },
+          );
+        }
+        return Response.json({ error: { code: "NOT_FOUND" } }, { status: 404 });
+      },
+      async () => {
+        const origin = getCanonicalWebOrigin();
+        const okReq = new NextRequest(
+          `${origin}/api/workspaces/team/connections/${CONN_ID}`,
+          {
+            method: "PATCH",
+            headers: { origin, "content-type": "application/json" },
+            body: JSON.stringify({ provider: "  cocode  " }),
+          },
+        );
+        const okRes = await patchConnectionRoute(okReq, {
+          params: Promise.resolve({
+            workspaceSlug: "team",
+            connectionId: CONN_ID,
+          }),
+        });
+        expect(okRes.status).toBe(200);
+        expect(forwardedBodies).toEqual([
+          { connectionId: CONN_ID, provider: "cocode" },
+        ]);
+        expect(await okRes.json()).toEqual({
+          connectionId: CONN_ID,
+          destinationUrl: null,
+          provider: "cocode",
+          updatedAt: "2026-12-23T10:15:00.000Z",
+        });
+
+        const blankReq = new NextRequest(
+          `${origin}/api/workspaces/team/connections/${CONN_ID}`,
+          {
+            method: "PATCH",
+            headers: { origin, "content-type": "application/json" },
+            body: JSON.stringify({ provider: "   " }),
+          },
+        );
+        const blankRes = await patchConnectionRoute(blankReq, {
+          params: Promise.resolve({
+            workspaceSlug: "team",
+            connectionId: CONN_ID,
+          }),
+        });
+        expect(blankRes.status).toBe(400);
+
+        const emptyReq = new NextRequest(
+          `${origin}/api/workspaces/team/connections/${CONN_ID}`,
+          {
+            method: "PATCH",
+            headers: { origin, "content-type": "application/json" },
+            body: JSON.stringify({}),
+          },
+        );
+        const emptyRes = await patchConnectionRoute(emptyReq, {
+          params: Promise.resolve({
+            workspaceSlug: "team",
+            connectionId: CONN_ID,
+          }),
+        });
+        expect(emptyRes.status).toBe(400);
+        expect(await emptyRes.json()).toEqual({
+          error: {
+            code: "INVALID_INPUT",
+            message:
+              "provide a destinationUrl, deliveryPayloadMode, or provider",
+          },
+        });
+      },
+    );
+  });
+
+  test("refreshes created AgentSetupGuideCard provider and presetSlug from live connection after provider edit", async () => {
+    const { resolveCreatedGuideDisplay } =
+      await import("../src/lib/agent-onboarding-model");
+    const createdGuide = {
+      connectionId: CONN_ID,
+      participantDisplayName: "Bob Editable Bot",
+      presetSlug: "custom" as const,
+      provider: "custom",
+    };
+    expect(
+      resolveCreatedGuideDisplay(createdGuide, [
+        {
+          connectionId: CONN_ID,
+          participantDisplayName: "Bob Editable Bot",
+          provider: "claude-code",
+        },
+      ]),
+    ).toEqual({
+      agentName: "Bob Editable Bot",
+      provider: "claude-code",
+      presetSlug: "claude-code",
+    });
+    expect(
+      resolveCreatedGuideDisplay(createdGuide, [
+        {
+          connectionId: CONN_ID,
+          participantDisplayName: "Bob Editable Bot",
+          provider: "cocode",
+        },
+      ]),
+    ).toEqual({
+      agentName: "Bob Editable Bot",
+      provider: "cocode",
+      presetSlug: "custom",
+    });
+    const viewSource = readFileSync(
+      resolve(
+        import.meta.dir,
+        "..",
+        "src",
+        "components",
+        "connections",
+        "connections-workspace-view.tsx",
+      ),
+      "utf8",
+    );
+    expect(viewSource).toContain("resolveCreatedGuideDisplay");
   });
 });

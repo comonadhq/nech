@@ -1,3 +1,4 @@
+import { describeAccessRefusal } from "./access-refusal";
 import type { DbFailure } from "./billing";
 import type { ConnectionTransport } from "./connections";
 import type { PointerWakeRow } from "@nech/domain";
@@ -1313,8 +1314,7 @@ export async function redriveDeliveriesInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason:
-            "workspace admin or agent owner authority is required to redrive deliveries",
+          reason: describeAccessRefusal("send its failed deliveries again"),
         },
       };
     case "invalid_input":

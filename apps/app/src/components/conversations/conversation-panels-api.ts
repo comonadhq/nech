@@ -1,4 +1,5 @@
 import { readApiError, readJsonSafe } from "../../lib/shared";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 
 export type ConversationPanelWriteResult =
   { readonly ok: true } | { readonly ok: false; readonly message: string };
@@ -11,7 +12,7 @@ async function runPanelRequest(
 ): Promise<ConversationPanelWriteResult> {
   let response: Response;
   try {
-    response = await fetch(url, init);
+    response = await fetchWorkspaceApi(url, init);
   } catch {
     return { ok: false, message: networkError };
   }

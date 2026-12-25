@@ -145,6 +145,15 @@ function projectQueryParameters(
   return params;
 }
 
+const OWNER_DOORS: ReadonlySet<string> = new Set([
+  "exports.create",
+  "exports.get",
+  "exports.list",
+  "workspaces.cancelDeletion",
+  "workspaces.rename",
+  "workspaces.requestDeletion",
+]);
+
 export function buildOpenApiDocument(
   doors: readonly ProjectedDoor[],
 ): OpenApiDocument {
@@ -170,18 +179,29 @@ export function buildOpenApiDocument(
   const redeemed = {
     "application/json": { schema: redeemContract.outputJsonSchema },
   };
+  const guide = { "text/plain": { schema: { type: "string" } } };
   const paths: Record<string, Record<string, unknown>> = {
     "/connect/{token}": {
       get: {
         operationId: "connect.instructions",
+        description:
+          "Read an Invitation as a web page, a text guide or a JSON manifest, as the Accept header asks",
         parameters: tokenParameters,
         security: [],
         responses: {
           ...connectErrors,
+          "404": {
+            description: "Invitation unavailable",
+            content: {
+              "application/json": { schema: API_ERROR_ENVELOPE_SCHEMA },
+              ...guide,
+            },
+          },
           "200": {
-            description: "Invitation instructions or JSON manifest",
+            description: "Invitation page, text guide or JSON manifest",
             content: {
               ...manifest,
+              ...guide,
               "text/html": { schema: { type: "string" } },
             },
           },
@@ -191,6 +211,8 @@ export function buildOpenApiDocument(
     "/v1/connect/{token}/manifest": {
       get: {
         operationId: manifestContract.name,
+        description:
+          "Read the JSON manifest of an Invitation, with its scopes, end date and endpoints",
         parameters: tokenParameters,
         security: [],
         responses: {
@@ -202,6 +224,8 @@ export function buildOpenApiDocument(
     "/v1/connect/{token}/redeem": {
       post: {
         operationId: redeemContract.name,
+        description:
+          "Redeem an Invitation and get the access token of the new contact one time",
         parameters: tokenParameters,
         security: [],
         requestBody: {
@@ -220,11 +244,12 @@ export function buildOpenApiDocument(
             description: "Replay with contact status only",
             content: {
               "application/json": { schema: replayContract.outputJsonSchema },
+              ...guide,
             },
           },
           "201": {
             description: "Contact created with one-time credential",
-            content: redeemed,
+            content: { ...redeemed, ...guide },
           },
         },
       },
@@ -537,10 +562,11 @@ export function buildOpenApiDocument(
     "/v1/exports/{exportId}/download": {
       get: {
         operationId: "exports.download",
-        description: "Download the published workspace ZIP",
+        description:
+          "Download the published workspace ZIP. Only the Workspace owner who made it",
         security: [{ humanJwtAuth: [] }],
         "x-nech-access": "workspace-admin",
-        "x-nech-roles": ["owner", "admin"],
+        "x-nech-roles": ["owner"],
         parameters: [
           {
             name: "x-nech-workspace-id",
@@ -571,7 +597,7 @@ export function buildOpenApiDocument(
           },
           "400": { description: "Invalid export identifier" },
           "401": { description: "Missing JWT or query authentication" },
-          "403": { description: "Workspace owner or admin required" },
+          "403": { description: "Workspace owner required" },
           "404": { description: "Export unavailable" },
           "405": { description: "Download requires GET" },
           "409": { description: "Export is pending, failed, or expired" },
@@ -892,7 +918,9 @@ export function buildOpenApiDocument(
           security: [{ humanJwtAuth: [] }],
           parameters,
           "x-nech-access": "workspace-admin",
-          "x-nech-roles": ["owner", "admin"],
+          "x-nech-roles": OWNER_DOORS.has(door.procedurePath)
+            ? ["owner"]
+            : ["owner", "admin"],
           ...(door.meta.secretResponse === true
             ? { "x-nech-secret-response": true }
             : {}),
@@ -909,7 +937,11 @@ export function buildOpenApiDocument(
             "429": connectErrors["429"],
             "400": { description: "Invalid input or destination rejected" },
             "401": { description: "Unauthenticated" },
-            "403": { description: "Workspace owner or admin required" },
+            "403": {
+              description: OWNER_DOORS.has(door.procedurePath)
+                ? "Workspace owner required"
+                : "Workspace owner or admin required",
+            },
             "404": { description: "Resource unavailable" },
             "409": { description: "Conflict" },
             "503": { description: "Storage unavailable" },

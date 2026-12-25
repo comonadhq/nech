@@ -11,6 +11,7 @@ test("[control:b21-e2e-held-wakes] release removes a held mention even after a l
 }) => {
   const { sql, id, bot, general, alice } = board,
     connection = randomUUID();
+  await sql`update public.participants set owner_participant_id = ${alice.id} where id = ${bot}`;
   await sql`insert into public.connections(id,workspace_id,participant_id,transport,provider,destination_url) values (${connection},${id},${bot},'webhook','custom','https://example.org/hooks')`;
   await alice.api("connection-signing-secrets", {
     connectionId: connection,

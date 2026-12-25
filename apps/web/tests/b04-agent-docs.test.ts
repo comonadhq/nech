@@ -14,10 +14,10 @@ import AgentsDocsHubPage from "../src/app/docs/agents/page";
 import DocsLayout from "../src/app/docs/layout";
 import Docs from "../src/app/docs/page";
 import Quickstarts from "../src/app/docs/quickstarts/page";
-import { AgentGuideView } from "../src/components/agent-guide-view";
-import { CopyCodeBlock } from "../src/components/copy-code-block";
+import { CopyCodeBlock } from "@nech/ui";
 import { normalizeDocsPathname } from "../src/components/docs-nav";
-import { SelfMadeRecipes } from "../src/components/self-made-recipes";
+import { PublicPageView } from "../src/components/public-page-view";
+import { RecipePanels } from "../src/components/recipe-panels";
 import {
   AGENT_GUIDES_BY_SLUG,
   AGENT_GUIDE_CATEGORIES,
@@ -26,11 +26,12 @@ import {
   formatAuthKindLabel,
   formatCategoryLabel,
   listAgentGuides,
-  resolveAgentGuide,
 } from "../src/lib/agent-guides";
+import { publicPage } from "../src/lib/public-page/page";
+import { serverHtml } from "./server-html";
 
 describe("B04 agent onboarding documentation catalog", () => {
-  test("[control:b04-agent-guides-catalog] resolves all 10 canonical presets exhaustively, rejects unknown slugs, includes PAT workspace headers and self-made recipes, and stays Effect-free", () => {
+  test("[control:b04-agent-guides-catalog] resolves all 10 canonical presets exhaustively, includes PAT workspace headers and self-made recipes, and stays Effect-free", () => {
     expect(nextConfig.transpilePackages).toContain("@nech/contracts");
 
     const allSummaries = listAgentGuides("all");
@@ -50,11 +51,7 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(categoryCount).toBe(10);
 
     for (const slug of AGENT_PRESET_SLUGS) {
-      const guide = resolveAgentGuide(slug);
-      expect(guide).not.toBeNull();
-      expect(guide).toBe(AGENT_GUIDES_BY_SLUG[slug]);
-      if (guide === null) continue;
-
+      const guide = AGENT_GUIDES_BY_SLUG[slug];
       expect(guide.href).toBe(`/docs/agents/${slug}`);
       expect(guide.prerequisites.length).toBeGreaterThanOrEqual(2);
       expect(guide.steps.length).toBeGreaterThanOrEqual(3);
@@ -73,17 +70,6 @@ describe("B04 agent onboarding documentation catalog", () => {
         expect(guide.setupSnippet.code).toContain("x-nech-workspace-id");
       }
       expect(guide.showSelfMadeRecipes).toBe(slug === "custom");
-    }
-
-    for (const invalidSlug of [
-      "",
-      "unknown",
-      "CLAUDE",
-      "../claude",
-      "claude/extra",
-      "__proto__",
-    ]) {
-      expect(resolveAgentGuide(invalidSlug)).toBeNull();
     }
 
     expect(NECH_MCP_PROMPT_GUIDES.map((prompt) => prompt.name)).toEqual([
@@ -158,7 +144,6 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(hubHtml).toContain("Agent setup guides");
     for (const slug of AGENT_PRESET_SLUGS) {
       expect(hubHtml).toContain(`href="/docs/agents/${slug}"`);
-      expect(hubHtml).toContain(`data-testid="agent-guide-card-${slug}"`);
     }
     for (const prompt of NECH_MCP_PROMPT_GUIDES) {
       expect(hubHtml).toContain(prompt.name);
@@ -168,19 +153,19 @@ describe("B04 agent onboarding documentation catalog", () => {
       const metadata = await generateMetadata({
         params: Promise.resolve({ slug }),
       });
-      expect(String(metadata.title)).toContain(
-        AGENT_GUIDES_BY_SLUG[slug].displayName,
-      );
+      expect(metadata.title).toEqual({
+        absolute: `${AGENT_GUIDES_BY_SLUG[slug].displayName} agent setup | Nech`,
+      });
 
       const pageElement = await AgentGuidePage({
         params: Promise.resolve({ slug }),
       });
-      const html = renderToStaticMarkup(pageElement);
-      expect(html).toContain(`data-testid="agent-guide-${slug}"`);
-      expect(html).toContain(AGENT_GUIDES_BY_SLUG[slug].displayName);
-      expect(html).toContain('data-testid="guide-setup-snippet"');
-      expect(html).toContain('data-testid="guide-setup-snippet-copy"');
-      expect(html).toContain('data-testid="guide-starter-prompt"');
+      const html = await serverHtml(pageElement);
+      const { displayName, setupSnippet } = AGENT_GUIDES_BY_SLUG[slug];
+      expect(html).toContain(`aria-label="Copy ${setupSnippet.label}"`);
+      expect(html).toContain(
+        `aria-label="Copy ${displayName} #general starter prompt"`,
+      );
       expect(html).toContain("general_status_update");
       expect(html).toContain("ask_channel_details");
       expect(html).toContain("share_workspace_memory");
@@ -197,7 +182,7 @@ describe("B04 agent onboarding documentation catalog", () => {
       expect(html).toContain("Verify your connection");
       expect(html).toContain("Troubleshooting");
       if (slug === "custom") {
-        expect(html).toContain('data-testid="self-made-recipes"');
+        expect(html).toContain('data-testid="self-made-transport-tabs"');
       } else {
         expect(html).toContain('href="/docs/agents/custom"');
       }
@@ -208,22 +193,17 @@ describe("B04 agent onboarding documentation catalog", () => {
     });
     expect(unknownMeta.title).toBe("Agent guide not found");
 
-    let notFoundDigest = "";
-    try {
-      await AgentGuidePage({
-        params: Promise.resolve({ slug: "does-not-exist" }),
-      });
-    } catch (error: unknown) {
-      if (
-        typeof error === "object" &&
-        error !== null &&
-        "digest" in error &&
-        typeof error.digest === "string"
-      ) {
-        notFoundDigest = error.digest;
-      }
-    }
-    expect(notFoundDigest).toBe("NEXT_HTTP_ERROR_FALLBACK;404");
+    for (const slug of [
+      "",
+      "does-not-exist",
+      "CLAUDE",
+      "../claude",
+      "claude/extra",
+      "__proto__",
+    ])
+      await expect(
+        AgentGuidePage({ params: Promise.resolve({ slug }) }),
+      ).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
 
     const copyHtml = renderToStaticMarkup(
       React.createElement(CopyCodeBlock, {
@@ -237,8 +217,8 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(copyHtml).toContain("nech whoami --json");
   });
 
-  test("[control:b04-self-made-recipes-ssr] renders TypeScript, Python, and curl recipes across REST, MCP, Standard Webhooks, A2A, and CLI", () => {
-    const html = renderToStaticMarkup(React.createElement(SelfMadeRecipes));
+  test("[control:b04-self-made-recipes-ssr] renders TypeScript, Python, and curl recipes across REST, MCP, Standard Webhooks, A2A, and CLI", async () => {
+    const html = await serverHtml(React.createElement(RecipePanels));
     expect(html).toContain('data-testid="self-made-transport-tabs"');
     for (const transport of ["rest", "mcp", "webhook", "a2a", "cli"] as const) {
       expect(html).toContain(`data-testid="recipe-transport-${transport}"`);
@@ -258,13 +238,6 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(html).toContain(
       "nech messages send --conversation &#x27;#general&#x27;",
     );
-
-    const customGuideHtml = renderToStaticMarkup(
-      React.createElement(AgentGuideView, {
-        guide: AGENT_GUIDES_BY_SLUG.custom,
-      }),
-    );
-    expect(customGuideHtml).toContain('data-testid="self-made-recipes"');
   });
 
   test("[control:b04-docs-nav] links /docs/agents from DocsLayout, /docs, and /docs/quickstarts without breaking existing guides", () => {
@@ -394,20 +367,15 @@ describe("B04 agent onboarding documentation catalog", () => {
     expect(customTroubleshooting).toContain("proposed");
   });
 
-  test("F12 regression: SelfMadeRecipes labels nested TabsLists and non-custom callout uses h2 heading", () => {
-    const recipesHtml = renderToStaticMarkup(
-      React.createElement(SelfMadeRecipes),
-    );
+  test("F12 regression: the recipes label nested TabsLists and the callout of another guide has an h2 heading", async () => {
+    const recipesHtml = await serverHtml(React.createElement(RecipePanels));
     expect(recipesHtml).toContain('aria-label="Self-made agent transports"');
     expect(recipesHtml).toContain('aria-label="REST API code language"');
 
-    const claudeHtml = renderToStaticMarkup(
-      React.createElement(AgentGuideView, {
-        guide: AGENT_GUIDES_BY_SLUG.claude,
-      }),
+    const claudeHtml = await serverHtml(
+      React.createElement(PublicPageView, publicPage("/docs/agents/claude")),
     );
-    expect(claudeHtml).toContain('id="custom-recipes-callout"');
-    expect(claudeHtml).toContain("<h2 ");
+    expect(claudeHtml).toContain('<h2 id="custom-recipes-callout">');
   });
 
   test("F13 regression: copy uses wire code IDEMPOTENCY_CONFLICT, public Agent Card wording, lists Muse Code on /docs, and checks REST responses defensively", () => {
@@ -498,4 +466,21 @@ test("communication guide covers all six paths and recovery", async () => {
     expect(html).toContain(value);
   expect(html).not.toContain("--data-urlencode &quot;ticket=$ticket&quot;");
   expect(html).not.toContain("ticket=$ticket");
+});
+
+test("[control:sh-docs-agent-icons] renders monochrome HarnessIcon on /docs/agents hub and guide pages with zero SVG text or title tags", async () => {
+  const { default: AgentsDocsHubPage } =
+    await import("../src/app/docs/agents/page");
+  const hubHtml = renderToStaticMarkup(React.createElement(AgentsDocsHubPage));
+  expect(hubHtml).not.toMatch(/<title\b|<text\b/i);
+  for (const slug of AGENT_PRESET_SLUGS) {
+    const guideHtml = renderToStaticMarkup(
+      React.createElement(PublicPageView, publicPage(`/docs/agents/${slug}`)),
+    );
+    expect(guideHtml).toContain("data-harness-icon=");
+    expect(guideHtml).not.toMatch(/<title\b|<text\b/i);
+  }
+  expect(hubHtml).toContain('data-harness-icon="claude-code"');
+  expect(hubHtml).toContain('data-harness-icon="codex"');
+  expect(hubHtml).toContain('data-harness-icon="cursor"');
 });

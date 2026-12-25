@@ -1,7 +1,10 @@
 "use client";
 
-import { getAgentPreset, type ConnectionSummaryDto } from "@nech/contracts";
-import { Badge, Button, Card, CardContent } from "@nech/ui";
+import {
+  resolveAgentHarness,
+  type ConnectionSummaryDto,
+} from "@nech/contracts";
+import { Badge, Button, Card, CardContent, HarnessIcon } from "@nech/ui";
 import type * as React from "react";
 
 export interface ConnectionsListSidebarProps {
@@ -54,9 +57,16 @@ export function ConnectionsListSidebar({
                   <span className="flex flex-wrap items-center gap-1.5 text-xs opacity-80">
                     <span>{conn.transport}</span>
                     <span>·</span>
-                    <span>
-                      {getAgentPreset(conn.provider)?.displayName ??
-                        conn.provider}
+                    <span className="inline-flex items-center gap-1">
+                      <HarnessIcon
+                        harness={conn.provider}
+                        colorMode={isSelected ? "monochrome" : "brand"}
+                        className="h-3.5 w-3.5"
+                      />
+                      <span>
+                        {resolveAgentHarness(conn.provider)?.displayName ??
+                          conn.provider}
+                      </span>
                     </span>
                     <span>·</span>
                     <span>

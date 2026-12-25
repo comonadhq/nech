@@ -1,15 +1,19 @@
 "use client";
-import { getAgentPreset, type ConnectionSummaryDto } from "@nech/contracts";
-import { Badge } from "@nech/ui";
+import {
+  resolveAgentHarness,
+  type ConnectionSummaryDto,
+} from "@nech/contracts";
+import { Badge, HarnessIcon } from "@nech/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useOptionalQueryClient } from "../providers";
+import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
 import { fetchParticipantDetail } from "./agents-api";
 
 export function useAgentIdentity(workspaceSlug: string, participantId: string) {
   const client = useOptionalQueryClient();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   return useQuery(
     {
-      queryKey: ["agent-detail", workspaceSlug, participantId],
+      queryKey: ["agent-detail", workspaceScope, participantId],
       queryFn: ({ signal }) =>
         fetchParticipantDetail({ workspaceSlug, participantId, signal }),
     },
@@ -91,8 +95,13 @@ export function AgentIdentityPreview({
     <div className="space-y-1 text-sm">
       <div className="flex flex-wrap items-center gap-2 break-all">
         <strong>{name.trim() || "Nech coder"}</strong>
-        <Badge tone="neutral">
-          {getAgentPreset(provider)?.displayName ?? provider}
+        <Badge tone="neutral" className="inline-flex items-center gap-1">
+          <HarnessIcon
+            harness={provider}
+            colorMode="brand"
+            className="h-3 w-3"
+          />
+          <span>{resolveAgentHarness(provider)?.displayName ?? provider}</span>
         </Badge>
         <span className="text-ink-muted">
           {handle === null ? "Handle unavailable" : "@" + (handle ?? preview)}

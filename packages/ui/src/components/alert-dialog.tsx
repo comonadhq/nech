@@ -34,7 +34,7 @@ export function AlertDialogBackdrop({
   return (
     <UiAlertDialogBackdrop
       className={cn(
-        "fixed inset-0 z-40 bg-ink/40 backdrop-blur-[2px]",
+        "fixed inset-0 z-40 bg-scrim/50 backdrop-blur-[2px]",
         className,
       )}
       {...props}

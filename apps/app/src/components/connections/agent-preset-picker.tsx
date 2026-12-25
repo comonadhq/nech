@@ -6,7 +6,7 @@ import {
   type AgentPresetAuthKind,
   type AgentPresetSlug,
 } from "@nech/contracts";
-import { Badge, Button } from "@nech/ui";
+import { Badge, Button, HarnessIcon } from "@nech/ui";
 import { ExternalLink } from "lucide-react";
 import type * as React from "react";
 import { buildAgentDocsUrl } from "../../lib/agent-onboarding-model";
@@ -66,8 +66,13 @@ export function AgentPresetPicker({
               onClick={() => onSelect(preset.slug)}
               className="h-auto w-full flex-col items-start gap-1.5 px-3 py-2.5 text-left whitespace-normal"
             >
-              <span className="text-xs font-semibold leading-tight">
-                {preset.displayName}
+              <span className="flex items-center gap-1.5 text-xs font-semibold leading-tight">
+                <HarnessIcon
+                  harness={preset.slug}
+                  colorMode={isSelected ? "monochrome" : "brand"}
+                  className="h-3.5 w-3.5"
+                />
+                <span>{preset.displayName}</span>
               </span>
               <span className="flex flex-wrap items-center gap-1">
                 <Badge tone={isSelected ? "accent" : "neutral"}>

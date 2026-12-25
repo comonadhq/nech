@@ -1,16 +1,21 @@
 import {
-  isRecord,
+  assertZeroAxeViolations,
+  closeContext,
   createSupabaseUser,
   deleteSupabaseUser,
-  assertZeroAxeViolations,
+  isRecord,
+  signOut,
+  test,
 } from "./support/harness";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type ConsoleMessage, type Page } from "@playwright/test";
 import postgres from "postgres";
+import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 
+const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
 const SERVICE_ROLE_KEY = process.env.NECH_E2E_SUPABASE_SERVICE_ROLE_KEY ?? "";
 const ADMIN_DB_URL =
@@ -74,6 +79,23 @@ async function maybeCaptureScreenshot(
     path: join(SCREENSHOT_DIR, fileName),
     fullPage: true,
   });
+}
+
+function collectPageErrors(
+  pages: readonly Page[],
+  isExpected: (consoleText: string) => boolean = () => false,
+): { readonly pageErrors: string[]; readonly consoleErrors: string[] } {
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  for (const page of pages) {
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error" && !isExpected(msg.text())) {
+        consoleErrors.push(msg.text());
+      }
+    });
+  }
+  return { pageErrors, consoleErrors };
 }
 
 async function signInAs(
@@ -367,9 +389,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       fixture.alicePassword,
       `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}`)}`,
     );
-    await expect(page).toHaveURL(
-      `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
-    );
+    await expect(page).toHaveURL(`${WEB_ORIGIN}/w/${fixture.wsASlug}`);
+    await expect(
+      page.getByRole("heading", { name: "Home", exact: true }),
+    ).toBeVisible();
+    await page.goto(`/w/${fixture.wsASlug}/channels/general`);
     await expect(page.getByRole("heading", { name: "#general" })).toBeVisible();
     await expect(page.getByText("Welcome to Acme Alpha")).toBeVisible();
     await assertZeroSevereAxeViolations(page, "/w/[slug]/channels/general");
@@ -474,9 +498,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       activeChannel: { slug: "general" },
     });
 
-    const emptyWsRes = await page.goto(`/w/${fixture.wsEmptySlug}`);
+    const emptyWsRes = await page.goto(
+      `/w/${fixture.wsEmptySlug}?channel=general`,
+    );
     expect(emptyWsRes?.status()).toBe(200);
-    await expect(page).toHaveURL(`${WEB_ORIGIN}/w/${fixture.wsEmptySlug}`);
     await expect(
       page.getByRole("heading", { name: "No accessible channels" }),
     ).toBeVisible();
@@ -503,7 +528,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     await page.goto(`/w/${fixture.wsASlug}/channels/engineering`);
     await expect(page.getByText(uniqueMessage)).toBeVisible();
 
-    await page.getByRole("button", { name: "Sign out" }).click();
+    await signOut(page);
     await expect(page).toHaveURL(`${WEB_ORIGIN}/login`);
 
     await page.goBack();
@@ -572,8 +597,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     const retryText = `Retry-safe message ${randomUUID().slice(0, 8)}`;
     await page.getByLabel("Message #general").fill(retryText);
     await page.getByRole("button", { name: "Send message" }).click();
-    await expect(page.getByText("Message to general not sent")).toBeVisible();
-    await expect(page.getByLabel("Message #general")).toBeDisabled();
+    const unsent = page.getByTestId("unsent-message");
+    await expect(unsent).toHaveAttribute("data-status", "failed");
+    await expect(unsent).toContainText(retryText);
+    await expect(page.getByLabel("Message #general")).toBeEnabled();
+    await expect(page.getByLabel("Message #general")).toHaveValue("");
 
     await page.getByRole("link", { name: /engineering/i }).click();
     await expect(page).toHaveURL(
@@ -582,18 +610,19 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     await expect(
       page.getByRole("heading", { name: "#engineering" }),
     ).toBeVisible();
-    await expect(page.getByLabel("Message #engineering")).toBeDisabled();
-
-    await page.getByRole("button", { name: "Retry send to general" }).click();
-    await expect(
-      page.getByText("Message to general not sent"),
-    ).not.toBeVisible();
+    await expect(page.getByLabel("Message #engineering")).toBeEnabled();
+    await expect(page.getByLabel("Message #engineering")).toHaveValue("");
+    await expect(unsent).toHaveCount(0);
 
     await page.getByRole("link", { name: /general/i }).click();
     await expect(page).toHaveURL(
       `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
     );
-    await expect(page.getByText(retryText)).toBeVisible();
+    await unsent.getByRole("button", { name: "Retry" }).click();
+    await expect(unsent).toHaveCount(0);
+    await expect(
+      page.getByTestId("message-item").filter({ hasText: retryText }),
+    ).toHaveCount(1);
 
     expect(capturedBodies.length).toBe(2);
     expect(capturedBodies[0]?.conversationId).toBe(fixture.convGeneralId);
@@ -648,12 +677,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     const postCommitText = `Post-commit replay ${randomUUID().slice(0, 8)}`;
     await page.getByLabel("Message #general").fill(postCommitText);
     await page.getByRole("button", { name: "Send message" }).click();
-    await expect(page.getByText("Message to general not sent")).toBeVisible();
-
-    await page.getByRole("button", { name: "Retry send to general" }).click();
-    await expect(
-      page.getByText("Message to general not sent"),
-    ).not.toBeVisible();
+    await expect(unsent).toContainText(postCommitText);
+    await expect(unsent).toHaveAttribute("data-status", "failed");
+    await unsent.getByRole("button", { name: "Retry" }).click();
+    await expect(unsent).toHaveCount(0);
     expect(replayResponseBody).toMatchObject({ replayed: true });
     await expect(page.getByText(postCommitText)).toBeVisible();
 
@@ -676,9 +703,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       fixture.alicePassword,
       "/login?next=%2F%2Fevil.example%2Fpwn",
     );
-    await expect(page).toHaveURL(
-      `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
-    );
+    await expect(page).toHaveURL(`${WEB_ORIGIN}/w/${fixture.wsASlug}`);
 
     const cookies = await context.cookies(WEB_ORIGIN);
     const cookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
@@ -738,6 +763,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: check.method,
           headers: {
             cookie: cookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             ...(badOrigin !== undefined ? { origin: badOrigin } : {}),
             ...(check.body !== undefined
               ? { "content-type": "application/json" }
@@ -755,6 +781,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         method: "POST",
         headers: {
           cookie: cookieHeader,
+          [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
           origin: WEB_ORIGIN,
           authorization: "Bearer forged-header-token",
           "x-nech-workspace-id": fixture.wsBId,
@@ -775,6 +802,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         method: "POST",
         headers: {
           cookie: cookieHeader,
+          [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
           origin: WEB_ORIGIN,
           "content-type": "application/json",
         },
@@ -793,6 +821,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         method: "POST",
         headers: {
           cookie: cookieHeader,
+          [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
           origin: WEB_ORIGIN,
           "content-type": "application/json",
         },
@@ -882,7 +911,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         createdWorkspaceIds.push(createdWsRow.id);
       }
 
-      await ownerPage.getByRole("button", { name: "Invite members" }).click();
+      await ownerPage.getByTestId("workspace-menu-trigger").click();
+      await ownerPage.getByTestId("workspace-menu-invite").click();
       await ownerPage
         .getByRole("button", { name: "Create invite link" })
         .click();
@@ -953,9 +983,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .getByLabel("Display name (optional)")
         .fill("Dave Teammate");
       await memberPage.getByRole("button", { name: "Join workspace" }).click();
-      await expect(memberPage).toHaveURL(
-        `${WEB_ORIGIN}/w/${newWsSlug}/channels/general`,
-      );
+      await expect(memberPage).toHaveURL(`${WEB_ORIGIN}/w/${newWsSlug}`);
+      await memberPage.goto(`/w/${newWsSlug}/channels/general`);
       await expect(
         memberPage.getByRole("heading", { name: "#general", exact: true }),
       ).toBeVisible();
@@ -1060,8 +1089,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         ownerPage.getByLabel("Message #ops-readiness"),
       ).toBeDisabled();
     } finally {
-      await ownerContext.close();
-      await memberContext.close();
+      await closeContext(ownerContext);
+      await closeContext(memberContext);
     }
   });
 
@@ -1225,12 +1254,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     }
   });
 
-  test("[control:web-b06-csrf] [control:web-b06-session] [control:web-b06-threads] [control:web-b06-edit-delete] [control:web-b06-search-unread] [control:web-b06-a11y] two-human B06 Threads, broadcast, Mentions, Edit & Revisions, Soft Delete, Scoped Search, Unread Cursors, CSRF, and 0 axe violations", async ({
+  test("[control:web-b06-csrf] [control:web-b06-session] [control:web-b06-threads] [control:web-b06-a11y] two people share a Thread with broadcast, Mentions, unread marks and safe retries, and a foreign origin gets 403", async ({
     browser,
   }) => {
     const suffix = randomUUID().replace(/-/g, "").slice(0, 8);
     const rootToken = `b06root${suffix}`;
-    const editedToken = `b06edited${suffix}`;
     const threadOnlyToken = `b06threadonly${suffix}`;
     const broadcastToken = `b06broadcast${suffix}`;
     const privateSecretToken = `b06privsecret${suffix}`;
@@ -1281,19 +1309,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     const bobContext = await browser.newContext({ baseURL: WEB_ORIGIN });
     const alicePage = await aliceContext.newPage();
     const bobPage = await bobContext.newPage();
-    const pageErrors: string[] = [];
-    const consoleErrors: string[] = [];
-    let allowSimulated503Console = false;
-    for (const p of [alicePage, bobPage]) {
-      p.on("pageerror", (err) => pageErrors.push(err.message));
-      p.on("console", (msg) => {
-        if (msg.type() === "error") {
-          const text = msg.text();
-          if (allowSimulated503Console && text.includes("503")) return;
-          consoleErrors.push(text);
-        }
-      });
-    }
+    const { pageErrors, consoleErrors } = collectPageErrors([
+      alicePage,
+      bobPage,
+    ]);
 
     try {
       await signInAs(
@@ -1341,6 +1360,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
             method: check.method,
             headers: {
               cookie: aliceCookieHeader,
+              [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
               ...(badOrigin !== undefined ? { origin: badOrigin } : {}),
               ...(check.body !== undefined
                 ? { "content-type": "application/json" }
@@ -1358,6 +1378,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "DELETE",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -1411,6 +1432,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(bobPage).toHaveURL(
         new RegExp(`${WEB_ORIGIN}/w/${fixture.wsASlug}`),
       );
+      await expect(bobPage.getByTestId("realtime-status")).toHaveText("Live");
       const browseCollab = bobPage
         .locator("li")
         .filter({ hasText: collabSlug });
@@ -1419,6 +1441,27 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(bobPage).toHaveURL(
         `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/${collabSlug}`,
       );
+
+      const readGate = Promise.withResolvers<void>();
+      await bobPage.route(
+        `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
+        async (route) => {
+          await readGate.promise;
+          await route.continue();
+        },
+      );
+      const bobPosition = async () => {
+        const [row] = await admin<{ position: string }[]>`
+          select cm.last_read_sequence::text as position
+          from public.conversation_members cm
+          join public.participants p on p.id = cm.participant_id
+          join public.channels c on c.conversation_id = cm.conversation_id
+          where c.slug = ${collabSlug}
+            and c.workspace_id = ${fixture.wsAId}::uuid
+            and p.user_id = ${fixture.bobUserId}::uuid`;
+        return row?.position;
+      };
+      await bobPage.goto("about:blank");
 
       await alicePage.goto(`/w/${fixture.wsASlug}/channels/${collabSlug}`);
       await expect(
@@ -1467,38 +1510,21 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .getByRole("button", { name: "Close thread" })
         .click();
 
-      const markReadSequences: string[] = [];
-      await bobPage.route(
-        `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
-        async (route) => {
-          if (route.request().method() === "POST") {
-            const bodyJson: unknown = route.request().postDataJSON();
-            if (
-              typeof bodyJson === "object" &&
-              bodyJson !== null &&
-              "lastReadSequence" in bodyJson &&
-              typeof bodyJson.lastReadSequence === "string"
-            ) {
-              markReadSequences.push(bodyJson.lastReadSequence);
-            }
-          }
-          await route.continue();
-        },
-      );
-
-      await bobPage.reload();
+      await bobPage.goto(`/w/${fixture.wsASlug}/channels/${collabSlug}`);
       await expect(bobPage.getByText(rootToken)).toBeVisible();
       await expect(bobPage.getByTestId("unread-badge").first()).toContainText(
         "2 (@1)",
       );
-      const markReadBtn = bobPage.getByTestId("mark-read-button");
-      await expect(markReadBtn).toBeVisible();
-      await markReadBtn.click();
-      await expect(markReadBtn).toHaveCount(0);
-      expect(markReadSequences[0]).toBe("1");
+      expect(await bobPosition()).toBe("0");
+      readGate.resolve();
+      await expect.poll(bobPosition).toBe("1");
       await expect(bobPage.getByTestId("unread-badge").first()).toContainText(
         "1",
       );
+      const notice = bobPage.getByTestId("unread-notice");
+      await expect(notice).toContainText("1 new reply in Threads");
+      await bobPage.waitForTimeout(1_000);
+      expect(await bobPosition()).toBe("1");
 
       await bobPage
         .getByTestId("message-feed")
@@ -1513,10 +1539,13 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(
         bobPage.getByTestId("thread-drawer").getByText(initialThreadReplyToken),
       ).toBeVisible();
-      await expect(markReadBtn).toBeVisible();
-      await markReadBtn.click();
-      await expect(markReadBtn).toHaveCount(0);
-      expect(markReadSequences[1]).toBe("2");
+      await expect.poll(bobPosition).toBe("2");
+      await expect(notice).toHaveCount(0);
+      await expect(
+        bobPage
+          .getByRole("link", { name: new RegExp(collabSlug) })
+          .getByTestId("unread-badge"),
+      ).toHaveCount(0);
       await bobPage.unroute(
         `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
       );
@@ -1747,7 +1776,134 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(
         feed.getByTestId("message-body").filter({ hasText: threadOnlyToken }),
       ).toHaveCount(0);
-      await alicePage.reload();
+      expect(pageErrors).toEqual([]);
+      expect(consoleErrors).toEqual([]);
+    } finally {
+      await closeContext(aliceContext);
+      await closeContext(bobContext);
+    }
+  });
+
+  test("[control:web-b06-edit-delete] [control:web-b06-search-unread] an edit keeps its history, search follows edits, deletes and private channels, and replies outlive a deleted root", async ({
+    browser,
+  }) => {
+    const suffix = randomUUID().replace(/-/g, "").slice(0, 8);
+    const rootToken = `b06root${suffix}`;
+    const editedToken = `b06edited${suffix}`;
+    const threadOnlyToken = `b06threadonly${suffix}`;
+    const broadcastToken = `b06broadcast${suffix}`;
+    const privateSecretToken = `b06privsecret${suffix}`;
+    const collabSlug = `b06-collab-${suffix}`;
+
+    const aliceContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const bobContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const alicePage = await aliceContext.newPage();
+    const bobPage = await bobContext.newPage();
+    const { pageErrors, consoleErrors } = collectPageErrors([
+      alicePage,
+      bobPage,
+    ]);
+
+    try {
+      await signInAs(
+        alicePage,
+        fixture.aliceEmail,
+        fixture.alicePassword,
+        `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}/channels/general`)}`,
+      );
+      await expect(
+        alicePage.getByRole("heading", { name: "#general", exact: true }),
+      ).toBeVisible();
+
+      const aliceCookies = await aliceContext.cookies(WEB_ORIGIN);
+      const aliceCookieHeader = aliceCookies
+        .map((cookie) => `${cookie.name}=${cookie.value}`)
+        .join("; ");
+
+      await signInAs(
+        bobPage,
+        fixture.bobEmail,
+        fixture.bobPassword,
+        `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}`)}`,
+      );
+      await expect(bobPage).toHaveURL(
+        new RegExp(`${WEB_ORIGIN}/w/${fixture.wsASlug}`),
+      );
+
+      const bobCookies = await bobContext.cookies(WEB_ORIGIN);
+      const bobCookieHeader = bobCookies
+        .map((cookie) => `${cookie.name}=${cookie.value}`)
+        .join("; ");
+      const post = async (
+        cookie: string,
+        path: string,
+        body: Readonly<Record<string, unknown>>,
+      ): Promise<Readonly<Record<string, unknown>>> => {
+        const res = await fetch(
+          `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/${path}`,
+          {
+            method: "POST",
+            headers: {
+              cookie,
+              [EXPECTED_PERSON_ID_HEADER]:
+                cookie === bobCookieHeader
+                  ? fixture.bobUserId
+                  : fixture.aliceUserId,
+              origin: WEB_ORIGIN,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify(body),
+          },
+        );
+        expect(res.ok, `POST ${path} answered ${res.status}`).toBe(true);
+        const answer: unknown = await res.json();
+        if (!isRecord(answer)) throw new Error(`POST ${path} gave no object`);
+        return answer;
+      };
+      const collab = await post(aliceCookieHeader, "channels", {
+        name: "B06 Collab",
+        slug: collabSlug,
+        kind: "public_channel",
+      });
+      await post(bobCookieHeader, "channels/join", {
+        conversationId: collab.conversationId,
+      });
+      const secret = await post(aliceCookieHeader, "channels", {
+        name: "B06 Secret",
+        slug: `b06-secret-${suffix}`,
+        kind: "private_channel",
+      });
+      await post(aliceCookieHeader, "messages", {
+        conversationId: secret.conversationId,
+        idempotencyKey: `edit-secret-${suffix}`,
+        blocks: [
+          { type: "text", text: `Private founders note ${privateSecretToken}` },
+        ],
+      });
+      const { id: rootId } = await post(aliceCookieHeader, "messages", {
+        conversationId: collab.conversationId,
+        idempotencyKey: `edit-root-${suffix}`,
+        blocks: [{ type: "text", text: `Launch plan ${rootToken}` }],
+      });
+      for (const [index, reply] of [
+        { cookie: aliceCookieHeader, text: "First reply", broadcast: false },
+        { cookie: bobCookieHeader, text: threadOnlyToken, broadcast: false },
+        { cookie: bobCookieHeader, text: broadcastToken, broadcast: true },
+      ].entries()) {
+        await post(reply.cookie, "messages", {
+          conversationId: collab.conversationId,
+          idempotencyKey: `edit-reply-${index}-${suffix}`,
+          threadRootMessageId: rootId,
+          broadcastToChannel: reply.broadcast,
+          blocks: [{ type: "text", text: reply.text }],
+        });
+      }
+      await bobPage.goto(`/w/${fixture.wsASlug}/channels/${collabSlug}`);
+      await expect(
+        bobPage.getByRole("heading", { name: `#${collabSlug}`, exact: true }),
+      ).toBeVisible();
+
+      await alicePage.goto(`/w/${fixture.wsASlug}/channels/${collabSlug}`);
       const collabShellRes = await fetch(
         `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/shell?channel=${encodeURIComponent(collabSlug)}`,
         { headers: { cookie: aliceCookieHeader, accept: "application/json" } },
@@ -1813,6 +1969,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           headers: {
             origin: WEB_ORIGIN,
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             "content-type": "application/json",
             accept: "application/json",
           },
@@ -2045,6 +2202,37 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         dmThreadDrawer.getByLabel("Also send to channel"),
       ).toHaveCount(0);
       await assertZeroAxeViolations(alicePage, "B06 DM thread drawer");
+
+      expect(pageErrors).toEqual([]);
+      expect(consoleErrors).toEqual([]);
+    } finally {
+      await closeContext(aliceContext);
+      await closeContext(bobContext);
+    }
+  });
+
+  test("[control:web-b06-long-thread] a Thread with 101 replies loads each page, opens from search, and keeps a newer edit when an old page arrives late", async ({
+    browser,
+  }) => {
+    const suffix = randomUUID().replace(/-/g, "").slice(0, 8);
+    const aliceContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const alicePage = await aliceContext.newPage();
+    let allowSimulated503Console = false;
+    const { pageErrors, consoleErrors } = collectPageErrors(
+      [alicePage],
+      (text) => allowSimulated503Console && text.includes("503"),
+    );
+
+    try {
+      await signInAs(
+        alicePage,
+        fixture.aliceEmail,
+        fixture.alicePassword,
+        `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}/channels/general`)}`,
+      );
+      await expect(
+        alicePage.getByRole("heading", { name: "#general", exact: true }),
+      ).toBeVisible();
 
       const deepSlug = `b06-deep-${suffix}`;
       const deepRootToken = `b06deeproot${suffix}`;
@@ -2303,6 +2491,52 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .getByRole("button", { name: "Close thread" })
         .click();
 
+      expect(pageErrors).toEqual([]);
+      expect(consoleErrors).toEqual([]);
+    } finally {
+      await closeContext(aliceContext);
+    }
+  });
+
+  test("[control:web-b06-read-marker] the read position stops at the last Message that the person saw and keeps a later Message unread until it shows", async ({
+    browser,
+  }) => {
+    const suffix = randomUUID().replace(/-/g, "").slice(0, 8);
+    const aliceContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const bobContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const alicePage = await aliceContext.newPage();
+    const bobPage = await bobContext.newPage();
+    const { pageErrors, consoleErrors } = collectPageErrors([
+      alicePage,
+      bobPage,
+    ]);
+
+    try {
+      await signInAs(
+        alicePage,
+        fixture.aliceEmail,
+        fixture.alicePassword,
+        `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}/channels/general`)}`,
+      );
+      await expect(
+        alicePage.getByRole("heading", { name: "#general", exact: true }),
+      ).toBeVisible();
+
+      const aliceCookies = await aliceContext.cookies(WEB_ORIGIN);
+      const aliceCookieHeader = aliceCookies
+        .map((cookie) => `${cookie.name}=${cookie.value}`)
+        .join("; ");
+
+      await signInAs(
+        bobPage,
+        fixture.bobEmail,
+        fixture.bobPassword,
+        `/login?next=${encodeURIComponent(`/w/${fixture.wsASlug}`)}`,
+      );
+      await expect(bobPage).toHaveURL(
+        new RegExp(`${WEB_ORIGIN}/w/${fixture.wsASlug}`),
+      );
+
       const staleReadSlug = `b06-stale-read-${suffix}`;
       const staleCreateRes = await fetch(
         `${WEB_ORIGIN}/api/workspaces/${fixture.wsASlug}/channels`,
@@ -2310,6 +2544,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2341,6 +2576,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: bobCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.bobUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2360,6 +2596,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2387,6 +2624,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2403,7 +2641,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       const stalePauseGate = Promise.withResolvers<void>();
       await bobPage.route("**/v1/realtime/events**", async (route) => {
         await stalePauseGate.promise;
-        await route.abort().catch(() => undefined);
+        await route.continue().catch(() => undefined);
       });
 
       const initialStaleShell = bobPage.waitForResponse(
@@ -2423,8 +2661,32 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
             .filter({ hasText: staleRoot1Token }),
         });
       await expect(staleRoot1CardBob).toBeVisible();
-      await expect(bobPage.getByTestId("mark-read-button")).toContainText(
-        "Mark as read (2)",
+      const staleNotice = bobPage.getByTestId("unread-notice");
+      await expect(staleNotice).toContainText("1 new reply in Threads");
+      await expect
+        .poll(async () => {
+          const [row] = await admin<{ position: string }[]>`
+            select cm.last_read_sequence::text as position
+            from public.conversation_members cm
+            join public.participants p on p.id = cm.participant_id
+            where cm.conversation_id = ${staleConvId}::uuid
+              and p.user_id = ${fixture.bobUserId}::uuid`;
+          return row?.position;
+        })
+        .toBe("1");
+      await expect(
+        bobPage
+          .getByRole("link", { name: new RegExp(staleReadSlug) })
+          .getByTestId("unread-badge"),
+      ).toHaveText("1");
+
+      const shellGate = Promise.withResolvers<void>();
+      await bobPage.route(
+        `**/api/workspaces/${fixture.wsASlug}/shell?*`,
+        async (route) => {
+          await shellGate.promise;
+          await route.continue();
+        },
       );
 
       const staleRoot2Res = await fetch(
@@ -2433,6 +2695,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2456,6 +2719,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2492,17 +2756,19 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(
         bobPage.getByTestId("thread-drawer").getByText(staleReply2Token),
       ).toBeVisible();
-      await bobPage.getByTestId("mark-read-button").click();
-
+      await expect.poll(() => staleMarkReadSeqs).toEqual(["2"]);
+      await bobPage.waitForTimeout(1_000);
+      expect(staleMarkReadSeqs).toEqual(["2"]);
+      await expect(bobPage.getByText(staleRoot2UnseenToken)).toHaveCount(0);
+      shellGate.resolve();
       await expect(bobPage.getByText(staleRoot2UnseenToken)).toBeVisible();
-      expect(staleMarkReadSeqs[0]).toBe("2");
-      await expect(bobPage.getByTestId("mark-read-button")).toContainText(
-        "Mark as read (2)",
-      );
-
-      await bobPage.getByTestId("mark-read-button").click();
-      await expect(bobPage.getByTestId("mark-read-button")).toHaveCount(0);
-      expect(staleMarkReadSeqs[1]).toBe("4");
+      await expect.poll(() => staleMarkReadSeqs.at(-1)).toBe("4");
+      await expect(staleNotice).toHaveCount(0);
+      await expect(
+        bobPage
+          .getByRole("link", { name: new RegExp(staleReadSlug) })
+          .getByTestId("unread-badge"),
+      ).toHaveCount(0);
       await bobPage.unroute(
         `**/api/workspaces/${fixture.wsASlug}/conversations/read`,
       );
@@ -2516,8 +2782,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
-      await bobContext.close();
+      await closeContext(aliceContext);
+      await closeContext(bobContext);
     }
   });
 
@@ -2579,15 +2845,33 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     const eveSseResponses: { readonly url: string; readonly status: number }[] =
       [];
 
+    const eveRefreshPaths = [
+      "shell",
+      "participants",
+      "oversight/conversations",
+    ];
+    const eveWorkspaceRequests: string[] = [];
+    let isEveRemoved = false;
+    const isRefreshThatCrossedTheRemoval = (msg: ConsoleMessage): boolean =>
+      isEveRemoved &&
+      /status of 40[34] /.test(msg.text()) &&
+      eveRefreshPaths.some(
+        (path) =>
+          new URL(msg.location().url).pathname ===
+          `/api/workspaces/${fixture.wsASlug}/${path}`,
+      );
     for (const p of [alicePage, evePage]) {
       p.on("pageerror", (err) => pageErrors.push(err.message));
       p.on("console", (msg) => {
-        if (msg.type() === "error") {
-          consoleErrors.push(msg.text());
-        }
+        if (msg.type() !== "error") return;
+        if (p === evePage && isRefreshThatCrossedTheRemoval(msg)) return;
+        consoleErrors.push(`${msg.text()} ${msg.location().url}`);
       });
     }
     evePage.on("request", (req) => {
+      if (req.url().includes(`/api/workspaces/${fixture.wsASlug}/`)) {
+        eveWorkspaceRequests.push(req.url());
+      }
       if (req.url().includes("/realtime/ticket")) {
         eveTicketRequests.push(req.url());
       }
@@ -2670,9 +2954,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
 
       expect(eveSseResponses.some((r) => r.status === 200)).toBe(true);
       for (const sseUrl of eveSseRequests) {
-        expect(
-          sseUrl.startsWith("http://127.0.0.1:3701/v1/realtime/events"),
-        ).toBe(true);
+        expect(sseUrl.startsWith(`${API_ORIGIN}/v1/realtime/events`)).toBe(
+          true,
+        );
         expect(sseUrl).not.toContain("ticket=");
       }
 
@@ -2881,6 +3165,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2925,6 +3210,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "PATCH",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -2970,13 +3256,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(evePage.getByText(postRenameUnread)).toBeVisible({
         timeout: 10_000,
       });
-      await expect(evePage.getByTestId("mark-read-button")).toBeVisible({
+      await expect(evePage.getByTestId("unread-badge")).toHaveCount(0, {
         timeout: 10_000,
       });
-      await evePage.getByTestId("mark-read-button").click();
-      await expect(evePage.getByTestId("mark-read-button")).toHaveCount(0, {
-        timeout: 10_000,
-      });
+      await expect(evePage.getByTestId("mark-read-button")).toHaveCount(0);
       await expect(evePage.getByLabel(renamedComposerLabel)).toHaveValue(
         eveRenameDraft,
       );
@@ -2997,6 +3280,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       const ticketsBeforeRevoke = eveTicketRequests.length;
       const sseBeforeRevoke = eveSseRequests.length;
 
+      isEveRemoved = true;
       await admin`
         update public.participants
            set revoked_at = clock_timestamp()
@@ -3009,6 +3293,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         { timeout: 10_000 },
       );
       await expect(evePage.getByTestId("realtime-revoked-alert")).toBeVisible();
+      const requestsBeforeNotice = eveWorkspaceRequests.length;
       await assertZeroAxeViolations(evePage, "B07 realtime revoked alert");
 
       const postRevokeSecret = `POST_REVOKE_SECRET_${suffix}`;
@@ -3025,6 +3310,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await evePage.waitForTimeout(1200);
       expect(eveTicketRequests.length).toBe(ticketsBeforeRevoke);
       expect(eveSseRequests.length).toBe(sseBeforeRevoke);
+      expect(eveWorkspaceRequests.slice(requestsBeforeNotice)).toEqual([]);
       await expect(evePage.getByText(postRevokeSecret)).toHaveCount(0);
 
       const archiveRes = await fetch(
@@ -3033,6 +3319,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "DELETE",
           headers: {
             cookie: aliceCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.aliceUserId,
             origin: WEB_ORIGIN,
           },
         },
@@ -3045,7 +3332,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       );
       await expect(alicePage.getByLabel(renamedComposerLabel)).toBeDisabled();
 
-      await alicePage.getByRole("button", { name: "Sign out" }).click();
+      await signOut(alicePage);
       await expect(alicePage).toHaveURL(`${WEB_ORIGIN}/login`, {
         timeout: 10_000,
       });
@@ -3053,8 +3340,8 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
-      await eveContext.close();
+      await closeContext(aliceContext);
+      await closeContext(eveContext);
       await deleteSupabaseUser(eveUserId);
     }
   });
@@ -3428,7 +3715,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
+      await closeContext(aliceContext);
     }
   });
 
@@ -3610,6 +3897,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
           method: "POST",
           headers: {
             cookie: bobCookieHeader,
+            [EXPECTED_PERSON_ID_HEADER]: fixture.bobUserId,
             origin: WEB_ORIGIN,
             "content-type": "application/json",
           },
@@ -3642,8 +3930,268 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
     } finally {
-      await aliceContext.close();
-      await bobContext.close();
+      await closeContext(aliceContext);
+      await closeContext(bobContext);
+    }
+  });
+
+  test("[control:workspace-e2e-switching-and-rename] Slack-like root entry, last-conversation restore, WorkspaceMenu, SidebarRail, QuickSwitcher, 390x844 drawer, blocked names, and owner rename", async ({
+    browser,
+  }) => {
+    const ownerContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const memberContext = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const ownerPage = await ownerContext.newPage();
+    const memberPage = await memberContext.newPage();
+    const suffix = randomUUID().slice(0, 8);
+    const email = `ws-owner-${suffix}@nech.test`;
+    const password = `WsOwnerPass!${suffix}`;
+    const memberEmail = `ws-member-${suffix}@nech.test`;
+    const memberPassword = `WsMemberPass!${suffix}`;
+    const [ownerId, memberId] = await Promise.all([
+      createSupabaseUser(email, password),
+      createSupabaseUser(memberEmail, memberPassword),
+    ]);
+    createdUserIds.push(ownerId, memberId);
+
+    const makeTestSlug = `make-test-${suffix}`;
+    const alexSlug = `alex-${suffix}`;
+    const opsLabSlug = `ops-lab-${suffix}`;
+
+    try {
+      await signInAs(ownerPage, email, password);
+      await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/onboarding`);
+      await ownerPage.waitForLoadState("load");
+      await expect(
+        ownerPage.getByRole("heading", { name: "No active workspaces yet" }),
+      ).toBeVisible();
+
+      await ownerPage.getByLabel("Workspace name").fill("Slack");
+      await ownerPage.getByLabel("Workspace URL slug").fill("slack");
+      await expect(
+        ownerPage.getByRole("button", { name: "Create workspace" }),
+      ).toBeEnabled();
+      await ownerPage.getByRole("button", { name: "Create workspace" }).click();
+      await expect(
+        ownerPage.getByText(/Could not create workspace/i),
+      ).toBeVisible();
+
+      await ownerPage.getByLabel("Workspace name").fill("Make Test");
+      await ownerPage.getByLabel("Workspace URL slug").fill(makeTestSlug);
+      await expect(
+        ownerPage.getByText(`app.nech.ai/w/${makeTestSlug}`),
+      ).toBeVisible();
+      await ownerPage.getByRole("button", { name: "Create workspace" }).click();
+      await expect(ownerPage).toHaveURL(
+        `${WEB_ORIGIN}/w/${makeTestSlug}/channels/general`,
+      );
+      await expect(
+        ownerPage.getByTestId("workspace-menu-trigger"),
+      ).toContainText(`app.nech.ai/w/${makeTestSlug}`);
+
+      const [ws1Row] = await admin<{ id: string }[]>`
+        select id::text as id from public.workspaces where slug = ${makeTestSlug} limit 1`;
+      if (ws1Row !== undefined) createdWorkspaceIds.push(ws1Row.id);
+
+      await ownerPage.getByRole("button", { name: "Create channel" }).click();
+      await ownerPage.getByLabel("Channel name").fill("Operations");
+      await ownerPage.getByLabel("Channel slug").fill("ops");
+      await ownerPage
+        .getByRole("button", { name: "Create channel" })
+        .last()
+        .click();
+      await expect(ownerPage).toHaveURL(
+        `${WEB_ORIGIN}/w/${makeTestSlug}/channels/ops`,
+      );
+
+      await ownerPage.getByTestId("workspace-menu-trigger").click();
+      await ownerPage.getByTestId("workspace-menu-create").click();
+      await ownerPage.locator("#menu-ws-header-name").fill("Ops Lab");
+      await ownerPage.locator("#menu-ws-header-slug").fill(opsLabSlug);
+      await ownerPage
+        .locator('form:has(#menu-ws-header-slug) button[type="submit"]')
+        .click();
+      await expect(ownerPage).toHaveURL(
+        `${WEB_ORIGIN}/w/${opsLabSlug}/channels/general`,
+      );
+      const [ws2Row] = await admin<{ id: string }[]>`
+        select id::text as id from public.workspaces where slug = ${opsLabSlug} limit 1`;
+      if (ws2Row !== undefined) createdWorkspaceIds.push(ws2Row.id);
+
+      await ownerPage.getByTestId("workspace-menu-trigger").click();
+      await ownerPage
+        .getByTestId(`workspace-switch-item-${makeTestSlug}`)
+        .click();
+      await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/w/${makeTestSlug}`);
+
+      await ownerPage.goto("/");
+      await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/w/${makeTestSlug}`);
+
+      await ownerPage.getByTestId("sidebar-minimize-button").click();
+      await ownerPage.getByTestId("rail-workspace-menu-trigger").click();
+      await ownerPage
+        .getByTestId(`workspace-switch-item-${opsLabSlug}`)
+        .click();
+      await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/w/${opsLabSlug}`);
+      await ownerPage.getByTestId("sidebar-expand-button").click();
+
+      await ownerPage.getByRole("button", { name: /Quick switch/i }).click();
+      await ownerPage
+        .getByRole("dialog")
+        .locator(`[data-key="workspace:${ws1Row?.id ?? ""}"]`)
+        .click();
+      await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/w/${makeTestSlug}`);
+
+      await ownerPage.setViewportSize({ width: 390, height: 844 });
+      await ownerPage.getByTestId("mobile-nav-trigger").click();
+      const drawer = ownerPage.getByTestId("mobile-nav-drawer");
+      await expect(drawer.getByTestId("workspace-menu-trigger")).toBeVisible();
+      await assertZeroSevereAxeViolations(
+        ownerPage,
+        "workspace menu mobile drawer 390x844",
+      );
+      const overflowPx = await ownerPage.evaluate(
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
+      );
+      expect(overflowPx).toBeLessThanOrEqual(0);
+      await ownerPage.getByTestId("mobile-nav-close").click();
+      await ownerPage.setViewportSize({ width: 1280, height: 800 });
+
+      await ownerPage.getByTestId("workspace-menu-trigger").click();
+      await ownerPage.getByTestId("workspace-menu-rename").click();
+      const renameDialog = ownerPage.getByTestId("rename-workspace-dialog");
+      await expect(renameDialog).toBeVisible();
+      await renameDialog.getByLabel("Workspace URL slug").fill("slack");
+      await renameDialog.getByRole("button", { name: "Save changes" }).click();
+      await expect(
+        renameDialog.getByText(/reserved|not allowed|cannot use/i),
+      ).toBeVisible();
+
+      await renameDialog.getByLabel("Workspace name").fill("Alex");
+      await renameDialog.getByLabel("Workspace URL slug").fill(alexSlug);
+      await expect(
+        renameDialog.getByText(`app.nech.ai/w/${alexSlug}`),
+      ).toBeVisible();
+      await renameDialog.getByRole("button", { name: "Save changes" }).click();
+      await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/w/${alexSlug}`);
+      await expect(
+        ownerPage.getByTestId("workspace-menu-trigger"),
+      ).toContainText("Alex");
+      await expect(
+        ownerPage.getByTestId("workspace-menu-trigger"),
+      ).toContainText(`app.nech.ai/w/${alexSlug}`);
+
+      const oldSlugRes = await ownerPage.goto(`/w/${makeTestSlug}`);
+      expect(oldSlugRes?.status()).toBe(404);
+      await expect(
+        ownerPage.getByRole("link", { name: "Return to your workspaces" }),
+      ).toHaveAttribute("href", "/");
+      await ownerPage
+        .getByRole("link", { name: "Return to your workspaces" })
+        .click();
+      await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/w/${alexSlug}`);
+
+      if (ws1Row !== undefined) {
+        await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name)
+          values (${randomUUID()}::uuid, ${ws1Row.id}::uuid, 'human', 'member', ${memberId}::uuid, 'Member Viewer')`;
+        const [genConv] = await admin<{ id: string }[]>`
+          select conversation_id::text as id from public.channels where workspace_id = ${ws1Row.id}::uuid and slug = 'general' limit 1`;
+        if (genConv !== undefined) {
+          const [memberPart] = await admin<{ id: string }[]>`
+            select id::text as id from public.participants where workspace_id = ${ws1Row.id}::uuid and user_id = ${memberId}::uuid limit 1`;
+          if (memberPart !== undefined) {
+            await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence)
+              values (${ws1Row.id}::uuid, ${genConv.id}::uuid, ${memberPart.id}::uuid, 'member', 'authorised', 0)`;
+          }
+        }
+      }
+
+      await signInAs(memberPage, memberEmail, memberPassword);
+      await expect(memberPage).toHaveURL(`${WEB_ORIGIN}/w/${alexSlug}`);
+      await memberPage.getByTestId("workspace-menu-trigger").click();
+      await expect(memberPage.getByTestId("workspace-menu-rename")).toHaveCount(
+        0,
+      );
+    } finally {
+      await closeContext(ownerContext);
+      await closeContext(memberContext);
+    }
+  });
+
+  test("[control:workspace-e2e-slug-reuse-isolation] stale tab cannot write across immediate slug reuse because BFF enforces expectedWorkspaceId", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ baseURL: WEB_ORIGIN });
+    const tab1 = await context.newPage();
+    const tab2 = await context.newPage();
+    const suffix = randomUUID().slice(0, 8);
+    const email = `ws-reuse-${suffix}@nech.test`;
+    const password = `WsReusePass!${suffix}`;
+    const userId = await createSupabaseUser(email, password);
+    createdUserIds.push(userId);
+
+    const sharedSlug = `reuse-${suffix}`;
+    const movedSlug = `moved-${suffix}`;
+    const staleBody = `STALE_CROSS_TENANT_BLOCKED_${suffix}`;
+
+    try {
+      await signInAs(tab1, email, password);
+      await expect(tab1).toHaveURL(`${WEB_ORIGIN}/onboarding`);
+      await tab1.waitForLoadState("load");
+      await tab1.getByLabel("Workspace name").fill("First Tenant");
+      await tab1.getByLabel("Workspace URL slug").fill(sharedSlug);
+      await tab1.getByRole("button", { name: "Create workspace" }).click();
+      await expect(tab1).toHaveURL(
+        `${WEB_ORIGIN}/w/${sharedSlug}/channels/general`,
+      );
+      const [ws1] = await admin<{ id: string }[]>`
+        select id::text as id from public.workspaces where slug = ${sharedSlug} limit 1`;
+      expect(ws1).toBeDefined();
+      if (ws1 !== undefined) createdWorkspaceIds.push(ws1.id);
+
+      await tab2.goto(`/w/${sharedSlug}/channels/general`);
+      await expect(tab2.getByTestId("workspace-menu-trigger")).toBeVisible();
+      await tab2.getByTestId("workspace-menu-trigger").click();
+      await tab2.getByTestId("workspace-menu-rename").click();
+      const renameDialog = tab2.getByTestId("rename-workspace-dialog");
+      await renameDialog.getByLabel("Workspace URL slug").fill(movedSlug);
+      await renameDialog.getByRole("button", { name: "Save changes" }).click();
+      await expect(tab2).toHaveURL(`${WEB_ORIGIN}/w/${movedSlug}`);
+
+      await tab2.goto("/onboarding");
+      await tab2.getByLabel("Workspace name").fill("Second Tenant");
+      await tab2.getByLabel("Workspace URL slug").fill(sharedSlug);
+      await tab2.getByRole("button", { name: "Create workspace" }).click();
+      await expect(tab2).toHaveURL(
+        `${WEB_ORIGIN}/w/${sharedSlug}/channels/general`,
+      );
+      const [ws2] = await admin<{ id: string }[]>`
+        select id::text as id from public.workspaces where slug = ${sharedSlug} limit 1`;
+      expect(ws2).toBeDefined();
+      if (ws2 !== undefined) {
+        createdWorkspaceIds.push(ws2.id);
+        expect(ws2.id).not.toBe(ws1?.id);
+      }
+
+      const staleResponsePromise = tab1.waitForResponse(
+        (res) =>
+          res.request().method() === "POST" &&
+          new URL(res.url()).pathname ===
+            `/api/workspaces/${sharedSlug}/messages`,
+      );
+      await tab1.getByLabel("Message #general").fill(staleBody);
+      await tab1.getByRole("button", { name: "Send message" }).click();
+      const staleResponse = await staleResponsePromise;
+      expect(staleResponse.status()).toBe(409);
+
+      if (ws2 !== undefined) {
+        const ws2Messages = await admin<{ id: string }[]>`
+          select id::text as id from public.messages where workspace_id = ${ws2.id}::uuid`;
+        expect(ws2Messages).toHaveLength(0);
+      }
+    } finally {
+      await closeContext(context);
     }
   });
 });

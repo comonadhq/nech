@@ -54,7 +54,34 @@ export {
   type InputProps,
 } from "./components/input";
 export { Label, type LabelProps } from "./components/label";
+export { HarnessIcon, type HarnessIconProps } from "./components/harness-icon";
+export {
+  LinkSiteIcon,
+  type LinkSiteIconProps,
+} from "./components/link-site-icon";
+export {
+  BRAND_ICON_THEMES,
+  getBrandIconTheme,
+  HARNESS_ICONS,
+  SITE_ICONS,
+  type BrandIconTheme,
+  type HarnessSvgDefinition,
+  type HarnessSvgElement,
+} from "./components/harness-icons";
+export {
+  ParticipantAvatar,
+  type ParticipantAvatarProps,
+  type ParticipantAvatarSize,
+} from "./components/participant-avatar";
+export {
+  CopyCodeBlock,
+  type CopyCodeBlockProps,
+} from "./components/copy-code-block";
 export { ScrollArea, type ScrollAreaProps } from "./components/scroll-area";
+export {
+  ScrollRegion,
+  type ScrollRegionProps,
+} from "./components/scroll-region";
 export {
   Select,
   SelectContent,
@@ -90,7 +117,14 @@ export {
   type TabsTabProps,
 } from "./components/tabs";
 export { Textarea, type TextareaProps } from "./components/textarea";
+export {
+  ColorSchemeProvider,
+  useColorScheme,
+  type ColorSchemeValue,
+} from "./components/color-scheme";
+export { useSendKey, type SendKey } from "./components/send-key";
 export { cn } from "./lib/cn";
+export { isElementVisibleInScrollAncestors } from "./lib/scroll-visibility";
 export {
   Command,
   CommandInput,

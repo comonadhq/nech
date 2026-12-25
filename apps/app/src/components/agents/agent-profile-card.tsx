@@ -1,7 +1,10 @@
 "use client";
 
-import type { ParticipantProfileDto } from "@nech/contracts";
-import { Alert, Badge, Button } from "@nech/ui";
+import {
+  resolveAgentHarness,
+  type ParticipantProfileDto,
+} from "@nech/contracts";
+import { Alert, Badge, Button, HarnessIcon } from "@nech/ui";
 import * as React from "react";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { RenameAgent } from "./rename-agent";
@@ -11,16 +14,20 @@ import {
   canAdminEditProfile,
   canMessageOrAskProfile,
   formatAgentOwnerLabel,
+  previewOwnerChange,
 } from "./agents-model";
+import { OwnerChangeDialog } from "./owner-change-dialog";
 
 export function AgentProfileCard({
   view,
   profile,
+  original,
   editing,
   self,
   asking,
   profileError,
   writeError,
+  writeNotice,
   writeBusy,
   onStartEdit,
   onChangeEditing,
@@ -34,11 +41,13 @@ export function AgentProfileCard({
 }: {
   readonly view: WorkspaceShellView;
   readonly profile: ParticipantProfileDto | undefined;
+  readonly original: ParticipantProfileDto | null;
   readonly editing: ParticipantProfileDto | null;
   readonly self: boolean;
   readonly asking: boolean;
   readonly profileError: string;
   readonly writeError: string;
+  readonly writeNotice: string;
   readonly writeBusy: boolean;
   readonly onStartEdit: (profile: ParticipantProfileDto) => void;
   readonly onChangeEditing: (next: ParticipantProfileDto) => void;
@@ -57,18 +66,52 @@ export function AgentProfileCard({
   const humanOwners = view.participants.filter(
     (participant) => participant.kind === "human",
   );
+  const [confirming, setConfirming] =
+    React.useState<ParticipantProfileDto | null>(null);
+  const ownerChange =
+    original !== null && editing !== null
+      ? previewOwnerChange({
+          viewer: view.viewer,
+          profile: original,
+          nextOwnerId: editing.ownerParticipantId,
+          people: view.participants,
+        })
+      : null;
 
   return (
     <section className="space-y-4 rounded-xl border border-edge bg-surface p-5">
       {profile ? (
         <>
-          <h2 className="text-xl font-semibold">
-            {profile.displayName} · @{profile.handle}
+          <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
+            {profile.kind === "agent" || profile.kind === "service" ? (
+              <HarnessIcon
+                harness={profile.primaryProvider}
+                className="h-5 w-5 text-accent"
+              />
+            ) : null}
+            <span>
+              {profile.displayName} · @{profile.handle}
+            </span>
           </h2>
-          <Badge>
-            {profile.kind} · {profile.role} ·{" "}
-            {profile.active ? "Active" : "Inactive"}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge>
+              {profile.kind} · {profile.role} ·{" "}
+              {profile.active ? "Active" : "Inactive"}
+            </Badge>
+            {(profile.kind === "agent" || profile.kind === "service") &&
+            profile.primaryProvider ? (
+              <Badge tone="accent" className="inline-flex items-center gap-1">
+                <HarnessIcon
+                  harness={profile.primaryProvider}
+                  className="h-3 w-3"
+                />
+                <span>
+                  {resolveAgentHarness(profile.primaryProvider)?.displayName ??
+                    profile.primaryProvider}
+                </span>
+              </Badge>
+            ) : null}
+          </div>
           <p className="text-sm text-ink-muted">
             Revision {profile.profileRevision}
           </p>
@@ -139,9 +182,24 @@ export function AgentProfileCard({
                   }
                 />
               ) : null}
-              <Button disabled={writeBusy} onClick={() => void onSave()}>
+              <Button
+                disabled={writeBusy}
+                onClick={() => {
+                  if (ownerChange === null) void onSave();
+                  else setConfirming(editing);
+                }}
+              >
                 Save profile
               </Button>{" "}
+              <OwnerChangeDialog
+                preview={confirming === editing ? ownerChange : null}
+                busy={writeBusy}
+                onCancel={() => setConfirming(null)}
+                onConfirm={() => {
+                  setConfirming(null);
+                  void onSave();
+                }}
+              />
               <Button
                 variant="secondary"
                 onClick={() => onCancelEdit(profile.participantId)}
@@ -203,6 +261,11 @@ export function AgentProfileCard({
       ) : (
         <p>{profileError || "Select a participant to see their profile."}</p>
       )}
+      {writeNotice ? (
+        <Alert tone="warning" data-testid="owner-message-notice">
+          {writeNotice}
+        </Alert>
+      ) : null}
       {writeError ? (
         <Alert tone="danger">
           {writeError}{" "}

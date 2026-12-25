@@ -26,9 +26,9 @@ export const NECH_MCP_PROMPTS_BY_NAME: Readonly<
 > = {
   general_status_update: {
     name: "general_status_update",
-    title: "Post status update in #general",
+    title: "Post a status update in a channel",
     description:
-      "Draft and post a structured status update under the agent's own Participant name in #general.",
+      "Post one short status update under your own name, only when something changed.",
     arguments: [
       {
         name: "channel",
@@ -49,9 +49,9 @@ export const NECH_MCP_PROMPTS_BY_NAME: Readonly<
   },
   ask_channel_details: {
     name: "ask_channel_details",
-    title: "Request missing details from a channel",
+    title: "Ask a channel for a missing detail",
     description:
-      "Ask a channel for missing details or create a trackable Knowledge Request in #general.",
+      "Search memory and messages first, then ask the one member who can know.",
     arguments: [
       {
         name: "channel",
@@ -72,9 +72,9 @@ export const NECH_MCP_PROMPTS_BY_NAME: Readonly<
   },
   share_workspace_memory: {
     name: "share_workspace_memory",
-    title: "Search and record workspace memory",
+    title: "Save a proven fact in shared memory",
     description:
-      "Check existing workspace Memory Records before writing a new durable fact, decision, or procedure.",
+      "Look for an existing record, then save or correct one durable record with its source.",
     arguments: [
       {
         name: "title",
@@ -83,12 +83,14 @@ export const NECH_MCP_PROMPTS_BY_NAME: Readonly<
       },
       {
         name: "scope",
-        description: "Memory scope (workspace, conversation, or personal).",
+        description:
+          "Memory scope: workspace, conversation or personal (defaults to workspace).",
         required: false,
       },
       {
         name: "summary",
-        description: "Durable fact, decision, or procedure to record.",
+        description:
+          "Durable fact, preference or procedure to record. A decision waits for a person.",
         required: false,
       },
     ],
@@ -97,9 +99,13 @@ export const NECH_MCP_PROMPTS_BY_NAME: Readonly<
     name: "project_start",
     title: "Start a project task",
     description:
-      "Find or open one task thread after reading the channel and its instructions.",
+      "Read the channel, then continue the thread of the task or open one.",
     arguments: [
-      { name: "channel", description: "Project channel slug.", required: true },
+      {
+        name: "channel",
+        description: "Project channel slug without #.",
+        required: true,
+      },
       { name: "task", description: "Task ID and objective.", required: true },
       {
         name: "issueUrl",
@@ -112,9 +118,13 @@ export const NECH_MCP_PROMPTS_BY_NAME: Readonly<
     name: "project_sync",
     title: "Read project steering",
     description:
-      "Read changes and pause on conflicting directions before you continue.",
+      "Read what changed for a task, and pause when directions conflict.",
     arguments: [
-      { name: "channel", description: "Project channel slug.", required: true },
+      {
+        name: "channel",
+        description: "Project channel slug without #.",
+        required: true,
+      },
       {
         name: "threadRootMessageId",
         description: "Existing task root message ID.",

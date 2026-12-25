@@ -71,7 +71,7 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     expect(hydrationErrors).toEqual([]);
   });
 
-  test("[control:b03-guided-onboarding-e2e] onboards member agents across 10 presets into #general, mints PAT, posts under agent name with badge, and connects from /agents", async ({
+  test("[control:b03-guided-onboarding-e2e] onboards member agents across 10 presets into #general, mints PAT, posts under agent name with badge, and offers one prompt on /agents", async ({
     page,
     board,
   }) => {
@@ -250,22 +250,78 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     await assertZeroAxeViolations(page, "project-agent-instructions");
     await page.goto(webOrigin + `/w/${board.slug}/agents`);
     await page.getByTestId("agents-connect-button").click();
-    const drawer = page.getByTestId("connect-agent-drawer");
-    await expect(drawer).toBeVisible();
-    await drawer.getByTestId("agent-preset-muse").click();
-    await drawer.getByLabel("Display name").fill("Bob Muse Agent");
-    await drawer
-      .getByRole("button", { name: "Connect agent", exact: true })
-      .click();
-    await expect(drawer.getByTestId("agent-setup-guide-card")).toBeVisible();
-    await expect(drawer.getByTestId("agent-setup-docs-link")).toHaveAttribute(
-      "href",
-      /\/docs\/agents\/muse$/,
+    const dialog = page.getByRole("dialog", { name: "Add your AI" });
+    await expect(dialog.getByTestId("ai-setup-prompt")).toContainText(
+      "connect yourself to my Nech",
     );
-    await drawer.getByTestId("close-connect-agent-drawer").click();
-    await expect(drawer).not.toBeVisible();
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).not.toBeVisible();
     await expect(
-      page.getByRole("button", { name: /Bob Muse Agent/ }),
+      page.getByRole("button", { name: /Claude Code macbook/ }),
     ).toBeVisible();
+  });
+
+  test("[control:ce-e2e-provider-edit] edits an existing custom connection provider to cocode without dropping credentials and updates feed avatar and badge", async ({
+    page,
+    board,
+  }) => {
+    await board.bob.login(page, "channels/general");
+    await page.goto(webOrigin + `/w/${board.slug}/connections`);
+
+    await page.getByTestId("agent-preset-custom").click();
+    await page.getByLabel("Display name").fill("Bob Editable Bot");
+    await page.getByRole("button", { name: "Create connection" }).click();
+
+    const setupGuide = page.getByTestId("agent-setup-guide-card");
+    await expect(setupGuide).toBeVisible();
+    await setupGuide.getByTestId("mint-recommended-pat-button").click();
+    const patDialog = page.getByTestId("copy-once-secret-dialog");
+    await expect(patDialog).toBeVisible();
+    const patToken = (
+      await patDialog.getByTestId("copy-once-secret-value").innerText()
+    ).trim();
+    await patDialog.getByRole("button", { name: "Done" }).click();
+
+    const providerSelect = page.getByTestId("edit-provider-select");
+    await expect(providerSelect).toBeVisible();
+    await providerSelect.click();
+    await page.getByRole("option", { name: "CoCode", exact: true }).click();
+    await page.getByTestId("save-provider-button").click();
+    await expect(page.getByText("Connection provider updated.")).toBeVisible();
+    await expect(
+      setupGuide.locator('[data-harness-icon="cocode"]'),
+    ).toBeVisible();
+    await assertZeroAxeViolations(page, "connections-provider-updated");
+
+    const postRes = await fetch(`${apiOrigin}/v1/messages`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${patToken}`,
+        "x-nech-workspace-id": board.id,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        conversationId: board.general,
+        idempotencyKey: `ce-provider-edit-${randomUUID()}`,
+        blocks: [
+          {
+            type: "text",
+            text: "Posted after provider update without credential drop.",
+          },
+        ],
+      }),
+    });
+    expect(postRes.status).toBe(201);
+
+    await page.goto(webOrigin + `/w/${board.slug}/channels/general`);
+    const updatedCard = page.getByTestId("message-item").filter({
+      hasText: "Posted after provider update without credential drop.",
+    });
+    await expect(updatedCard).toBeVisible();
+    await expect(updatedCard.getByTestId("sender-badge")).toHaveText("CoCode");
+    await expect(
+      updatedCard.locator('[data-avatar-base-icon="cocode"]'),
+    ).toBeVisible();
+    await assertZeroAxeViolations(page, "feed-after-provider-update");
   });
 });

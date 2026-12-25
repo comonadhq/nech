@@ -2,9 +2,11 @@ import { NECH_MCP_PROMPT_METADATA } from "@nech/contracts";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
+  authenticateBearerToken,
   createSecretCipher,
   hashBearerToken,
   parseSecretKeyRing,
+  parseWorkspaceId,
 } from "@nech/auth";
 import {
   createPgCredentialLookupStore,
@@ -27,6 +29,9 @@ import {
   createJoseJwtVerifier,
   listProjectedDoors,
 } from "../src";
+import { applyMcpToolDefaultArguments } from "../src/mcp";
+import { createMcpSessionManager } from "../src/mcp-sessions";
+import { createRealtimeBroker } from "../src/realtime";
 
 const ADMIN_URL =
   process.env.NECH_TEST_ADMIN_DB_URL ??
@@ -104,6 +109,7 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
 
   let runtimeDb: RlsDb;
   let processRuntime: NechProcessRuntime;
+  let jwtVerifier: ReturnType<typeof createJoseJwtVerifier>;
   let app: ReturnType<typeof createApiApp>;
   let ownerJwt: string;
   let memberJwt: string;
@@ -138,7 +144,7 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
     const { publicKey, privateKey } = await generateKeyPair("ES256");
     const jwk = await exportJWK(publicKey);
     jwk.kid = "b02-api-es256";
-    const jwtVerifier = createJoseJwtVerifier({
+    jwtVerifier = createJoseJwtVerifier({
       mode: "jwks",
       jwks: { keys: [jwk] },
       issuer: TEST_ISSUER,
@@ -707,13 +713,13 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
 
   test("[control:b02-sender-badges-api] member multi-transport agent joins #general, posts updates, manages secrets/deliveries/held wakes, blocks foreign pre-DNS, and projects deterministic senderPrimaryProvider without leaking destination_url", async () => {
     const doors = listProjectedDoors(createAppRouter());
-    expect(doors).toHaveLength(159);
+    expect(doors).toHaveLength(162);
     expect(doors.filter((door) => "mcp" in door.meta)).toHaveLength(92);
     expect(
       doors.filter((door) => door.meta.access === "workspace-admin"),
-    ).toHaveLength(30);
+    ).toHaveLength(31);
     expect(doors.filter((door) => door.meta.access === "human")).toHaveLength(
-      37,
+      39,
     );
 
     dnsCalls.length = 0;
@@ -1081,5 +1087,777 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
       senderKind: "agent",
       senderPrimaryProvider: null,
     });
+  });
+
+  test("[control:sh-api-doors] enforces senderHarness across REST, tRPC, and MCP with zero clientInfo fallback and masks guests", async () => {
+    const createRes = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/connections`, {
+        method: "POST",
+        headers: authHeaders(memberJwt),
+        body: JSON.stringify({
+          displayName: "CoCode Door Bot",
+          participantKind: "agent",
+          transport: "mcp",
+          provider: "cocode",
+        }),
+      }),
+    );
+    expect(createRes.status).toBe(201);
+    const created = await readJsonObj(createRes);
+    const connId = readStringField(created, "connectionId");
+    const agentPartId = readStringField(created, "participantId");
+
+    const credRes = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/connection-credentials`, {
+        method: "POST",
+        headers: authHeaders(memberJwt),
+        body: JSON.stringify({
+          connectionId: connId,
+          scopes: ["messages:read", "messages:send", "knowledge:read"],
+        }),
+      }),
+    );
+    expect(credRes.status).toBe(201);
+    const agentToken = readStringField(await readJsonObj(credRes), "rawToken");
+
+    const shGuestPartId = randomUUID();
+    const shGuestContactId = randomUUID();
+    const shGuestToken = `nech_ext_${randomBytes(32).toString("base64url")}`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, display_name, handle) values
+      (${shGuestPartId}::uuid, ${wsId}::uuid, 'external_contact', 'contact', 'SH Guest Contact', 'sh-guest-contact')`;
+    await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
+      (${shGuestContactId}::uuid, ${wsId}::uuid, ${shGuestPartId}::uuid, 'sh-guest@external.example', array['messages:read', 'messages:send']::text[])`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, connection_id, contact_id, principal_kind, token_hash, scopes) values
+      (${randomUUID()}::uuid, ${wsId}::uuid, ${shGuestPartId}::uuid, null, ${shGuestContactId}::uuid, 'external-contact', ${hashBearerToken(shGuestToken)}, array['messages:read', 'messages:send']::text[])`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+      (${wsId}::uuid, ${generalConvId}::uuid, ${shGuestPartId}::uuid, 'guest', 'authorised', 0)`;
+
+    const humanDenied = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/messages`, {
+        method: "POST",
+        headers: authHeaders(memberJwt),
+        body: JSON.stringify({
+          conversationId: generalConvId,
+          idempotencyKey: `sh-human-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Human harness rejected" }],
+          senderHarness: "Claude Code",
+        }),
+      }),
+    );
+    expect(humanDenied.status).toBe(400);
+
+    const guestDenied = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/messages`, {
+        method: "POST",
+        headers: authHeaders(shGuestToken),
+        body: JSON.stringify({
+          conversationId: generalConvId,
+          idempotencyKey: `sh-guest-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Guest harness rejected" }],
+          senderHarness: "Claude Code",
+        }),
+      }),
+    );
+    expect(guestDenied.status).toBe(400);
+
+    const blankDenied = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/messages`, {
+        method: "POST",
+        headers: authHeaders(agentToken),
+        body: JSON.stringify({
+          conversationId: generalConvId,
+          idempotencyKey: `sh-blank-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Blank harness rejected" }],
+          senderHarness: "   ",
+        }),
+      }),
+    );
+    expect(blankDenied.status).toBe(400);
+
+    const restRes = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/messages`, {
+        method: "POST",
+        headers: authHeaders(agentToken),
+        body: JSON.stringify({
+          conversationId: generalConvId,
+          idempotencyKey: `sh-rest-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Sent over REST" }],
+          senderHarness: "claude-code",
+        }),
+      }),
+    );
+    expect(restRes.status).toBe(201);
+    const restMsgId = readStringField(await readJsonObj(restRes), "id");
+
+    const trpcRes = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/trpc/messages.send`, {
+        method: "POST",
+        headers: authHeaders(agentToken),
+        body: JSON.stringify({
+          conversationId: generalConvId,
+          idempotencyKey: `sh-trpc-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Sent over tRPC" }],
+          senderHarness: "t3code",
+        }),
+      }),
+    );
+    expect(trpcRes.status).toBe(200);
+    const trpcJson = await readJsonObj(trpcRes);
+    const trpcData =
+      isRecord(trpcJson.result) && isRecord(trpcJson.result.data)
+        ? trpcJson.result.data
+        : {};
+    const trpcMsgId = readStringField(trpcData, "id");
+
+    const mcpPost = (body: unknown) =>
+      app.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/mcp`, {
+          method: "POST",
+          headers: {
+            ...authHeaders(agentToken),
+            accept: "application/json, text/event-stream",
+          },
+          body: JSON.stringify(body),
+        }),
+      );
+
+    const mcpInit = await mcpPost({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-03-26",
+        capabilities: {},
+        clientInfo: { name: "cocode", version: "1.0.0" },
+      },
+    });
+    expect(mcpInit.status).toBe(200);
+
+    const mcpExplicit = await mcpPost({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: {
+        name: "messages_send",
+        arguments: {
+          conversationId: generalConvId,
+          idempotencyKey: `sh-mcp-exp-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Sent over MCP with harness" }],
+          senderHarness: "antigravity-acp",
+        },
+      },
+    });
+    expect(mcpExplicit.status).toBe(200);
+    const mcpExplicitJson = await readJsonObj(mcpExplicit);
+    const mcpExplicitResult = isRecord(mcpExplicitJson.result)
+      ? mcpExplicitJson.result
+      : {};
+    const mcpExplicitStruct = isRecord(mcpExplicitResult.structuredContent)
+      ? mcpExplicitResult.structuredContent
+      : {};
+    const mcpExplicitId = readStringField(mcpExplicitStruct, "id");
+
+    const mcpOmitted = await mcpPost({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: {
+        name: "messages_send",
+        arguments: {
+          conversationId: generalConvId,
+          idempotencyKey: `sh-mcp-omit-${randomUUID()}`,
+          blocks: [{ type: "text", text: "Sent over MCP without harness" }],
+        },
+      },
+    });
+    expect(mcpOmitted.status).toBe(200);
+    const mcpOmittedJson = await readJsonObj(mcpOmitted);
+    const mcpOmittedResult = isRecord(mcpOmittedJson.result)
+      ? mcpOmittedJson.result
+      : {};
+    const mcpOmittedStruct = isRecord(mcpOmittedResult.structuredContent)
+      ? mcpOmittedResult.structuredContent
+      : {};
+    const mcpOmittedId = readStringField(mcpOmittedStruct, "id");
+
+    const memberFeedRes = await app.fetch(
+      new Request(
+        `${PUBLIC_API_ORIGIN}/v1/messages?conversationId=${generalConvId}&limit=50`,
+        { method: "GET", headers: authHeaders(memberJwt) },
+      ),
+    );
+    expect(memberFeedRes.status).toBe(200);
+    const memberFeed = await readJsonObj(memberFeedRes);
+    const memberMsgs = Array.isArray(memberFeed.messages)
+      ? memberFeed.messages
+      : [];
+    const findMsg = (list: readonly unknown[], id: string) =>
+      list.find((item) => isRecord(item) && item.id === id);
+
+    expect(findMsg(memberMsgs, restMsgId)).toMatchObject({
+      senderHarness: "Claude Code",
+      senderPrimaryProvider: "cocode",
+    });
+    expect(findMsg(memberMsgs, trpcMsgId)).toMatchObject({
+      senderHarness: "T3 Code",
+      senderPrimaryProvider: "cocode",
+    });
+    expect(findMsg(memberMsgs, mcpExplicitId)).toMatchObject({
+      senderHarness: "Google Antigravity",
+      senderPrimaryProvider: "cocode",
+    });
+    expect(findMsg(memberMsgs, mcpOmittedId)).toMatchObject({
+      senderHarness: null,
+      senderPrimaryProvider: "cocode",
+    });
+
+    const guestFeedRes = await app.fetch(
+      new Request(
+        `${PUBLIC_API_ORIGIN}/v1/messages?conversationId=${generalConvId}&limit=50`,
+        { method: "GET", headers: authHeaders(shGuestToken) },
+      ),
+    );
+    expect(guestFeedRes.status).toBe(200);
+    const guestFeed = await readJsonObj(guestFeedRes);
+    const guestMsgs = Array.isArray(guestFeed.messages)
+      ? guestFeed.messages
+      : [];
+    expect(findMsg(guestMsgs, restMsgId)).toMatchObject({
+      senderHarness: null,
+      senderPrimaryProvider: null,
+    });
+    expect(findMsg(guestMsgs, mcpExplicitId)).toMatchObject({
+      senderHarness: null,
+      senderPrimaryProvider: null,
+    });
+
+    const memberShellRes = await app.fetch(
+      new Request(
+        `${PUBLIC_API_ORIGIN}/v1/workspace-shell?channelSlug=general`,
+        {
+          method: "GET",
+          headers: authHeaders(memberJwt),
+        },
+      ),
+    );
+    expect(memberShellRes.status).toBe(200);
+    const memberShell = await readJsonObj(memberShellRes);
+    const shellParticipants = Array.isArray(memberShell.participants)
+      ? memberShell.participants
+      : [];
+    expect(
+      shellParticipants.find(
+        (p) => isRecord(p) && p.participantId === agentPartId,
+      ),
+    ).toMatchObject({ primaryProvider: "cocode" });
+
+    const guestShellRes = await app.fetch(
+      new Request(
+        `${PUBLIC_API_ORIGIN}/v1/workspace-shell?channelSlug=general`,
+        {
+          method: "GET",
+          headers: authHeaders(shGuestToken),
+        },
+      ),
+    );
+    expect(guestShellRes.status).toBe(200);
+    const guestShell = await readJsonObj(guestShellRes);
+    const guestShellParticipants = Array.isArray(guestShell.participants)
+      ? guestShell.participants
+      : [];
+    for (const participant of guestShellParticipants) {
+      expect(participant).toMatchObject({ primaryProvider: null });
+    }
+  });
+
+  test("[control:ce-mcp-clientinfo-fallback] [control:mcp-clientinfo-harness-fallback] fills omitted machine senderHarness from stateful MCP clientInfo at v5, keeps explicit and blank/null semantics, survives provider edit, and ignores humans/guests/custom", async () => {
+    const connRes = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/connections`, {
+        method: "POST",
+        headers: authHeaders(memberJwt),
+        body: JSON.stringify({
+          displayName: "Stateful Fallback Agent",
+          participantKind: "agent",
+          transport: "mcp",
+          provider: "custom",
+          joinGeneral: true,
+        }),
+      }),
+    );
+    expect(connRes.status).toBe(201);
+    const connJson = await readJsonObj(connRes);
+    const connId = readStringField(connJson, "connectionId");
+
+    const credRes = await app.fetch(
+      new Request(`${PUBLIC_API_ORIGIN}/v1/connection-credentials`, {
+        method: "POST",
+        headers: authHeaders(memberJwt),
+        body: JSON.stringify({
+          connectionId: connId,
+          scopes: ["messages:read", "messages:send"],
+        }),
+      }),
+    );
+    expect(credRes.status).toBe(201);
+    const agentToken = readStringField(await readJsonObj(credRes), "rawToken");
+
+    const guestPartId = randomUUID();
+    const guestContactId = randomUUID();
+    const guestToken = `nech_ct_${randomUUID().replaceAll("-", "")}mcpfb`;
+    await admin`insert into public.participants (id, workspace_id, kind, role, display_name, handle)
+      values (${guestPartId}::uuid, ${wsId}::uuid, 'external_contact', 'contact', 'MCP Fallback Guest', 'mcp-fb-guest')`;
+    await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes)
+      values (${guestContactId}::uuid, ${wsId}::uuid, ${guestPartId}::uuid, 'mcp-fb-guest@external.test', array['messages:read', 'messages:send']::text[])`;
+    await admin`insert into private.credentials (id, workspace_id, participant_id, contact_id, principal_kind, token_hash, scopes)
+      values (${randomUUID()}::uuid, ${wsId}::uuid, ${guestPartId}::uuid, ${guestContactId}::uuid, 'external-contact', ${hashBearerToken(guestToken)}, array['messages:read', 'messages:send']::text[])`;
+    await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+      values (${wsId}::uuid, ${generalConvId}::uuid, ${guestPartId}::uuid, 'member')`;
+
+    const lookupStore = createPgCredentialLookupStore(runtimeDb);
+    const parsedWs = parseWorkspaceId(wsId);
+    if (!parsedWs.ok) throw new Error(parsedWs.error);
+    const machineAuth = await authenticateBearerToken(
+      lookupStore,
+      agentToken,
+      parsedWs.value,
+    );
+    if (!machineAuth.ok) throw new Error(machineAuth.error.reason);
+
+    const rawArgs = { conversationId: generalConvId, blocks: [] };
+    const defaulted = applyMcpToolDefaultArguments(
+      "messages_send",
+      machineAuth.value,
+      rawArgs,
+      { initialized: true, fallbackSenderHarness: "Claude Code" },
+    );
+    expect(defaulted).toEqual({
+      conversationId: generalConvId,
+      blocks: [],
+      senderHarness: "Claude Code",
+    });
+    expect("senderHarness" in rawArgs).toBe(false);
+    expect(
+      applyMcpToolDefaultArguments(
+        "messages_list",
+        machineAuth.value,
+        rawArgs,
+        { initialized: true, fallbackSenderHarness: "Claude Code" },
+      ),
+    ).toBe(rawArgs);
+
+    const router = createAppRouter();
+    const broker = createRealtimeBroker({
+      rlsDb: runtimeDb,
+      lookupStore,
+      directDatabaseUrl: RUNTIME_URL,
+      allowedOrigins: [WEB_ORIGIN],
+    });
+    const mcpSessions = createMcpSessionManager({
+      broker,
+      handlers: { doors: listProjectedDoors(router) },
+      now: () => new Date(),
+    });
+    const statefulApp = createApiApp({
+      runtime: processRuntime,
+      lookupStore,
+      jwtVerifier,
+      router,
+      realtimeBroker: broker,
+      mcpSessions,
+      publicApiOrigin: PUBLIC_API_ORIGIN,
+    });
+
+    const postMcp = (
+      token: string,
+      body: Record<string, unknown>,
+      sessionId?: string,
+    ) =>
+      statefulApp.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/mcp`, {
+          method: "POST",
+          headers: {
+            ...authHeaders(token),
+            accept: "application/json, text/event-stream",
+            ...(sessionId ? { "mcp-session-id": sessionId } : {}),
+          },
+          body: JSON.stringify(body),
+        }),
+      );
+
+    const readStructuredId = async (
+      res: Response,
+    ): Promise<{
+      readonly id: string;
+      readonly replayed: boolean;
+    }> => {
+      const json = await readJsonObj(res);
+      const result = isRecord(json.result) ? json.result : {};
+      expect(result.isError).not.toBe(true);
+      const structured = isRecord(result.structuredContent)
+        ? result.structuredContent
+        : {};
+      return {
+        id: readStringField(structured, "id"),
+        replayed: structured.replayed === true,
+      };
+    };
+
+    try {
+      const initRes = await postMcp(agentToken, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-03-26",
+          capabilities: {},
+          clientInfo: { name: "claude-code-cli", version: "2.1.0" },
+        },
+      });
+      expect(initRes.status).toBe(200);
+      const sessionId = initRes.headers.get("mcp-session-id");
+      expect(typeof sessionId).toBe("string");
+      if (!sessionId) throw new Error("missing mcp-session-id");
+
+      const fallbackKey = `ce-mcp-fb-${randomUUID()}`;
+      const fallbackSendRes = await postMcp(
+        agentToken,
+        {
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: {
+            name: "messages_send",
+            arguments: {
+              conversationId: generalConvId,
+              idempotencyKey: fallbackKey,
+              blocks: [{ type: "text", text: "Stateful fallback send" }],
+            },
+          },
+        },
+        sessionId,
+      );
+      expect(fallbackSendRes.status).toBe(200);
+      const fallbackSent = await readStructuredId(fallbackSendRes);
+      expect(fallbackSent.replayed).toBe(false);
+
+      const explicitSendRes = await postMcp(
+        agentToken,
+        {
+          jsonrpc: "2.0",
+          id: 3,
+          method: "tools/call",
+          params: {
+            name: "messages_send",
+            arguments: {
+              conversationId: generalConvId,
+              idempotencyKey: `ce-mcp-exp-${randomUUID()}`,
+              blocks: [{ type: "text", text: "Explicit overrides fallback" }],
+              senderHarness: "Codex",
+            },
+          },
+        },
+        sessionId,
+      );
+      expect(explicitSendRes.status).toBe(200);
+      const explicitSent = await readStructuredId(explicitSendRes);
+
+      for (const badHarness of ["", null] as const) {
+        const badRes = await postMcp(
+          agentToken,
+          {
+            jsonrpc: "2.0",
+            id: 4,
+            method: "tools/call",
+            params: {
+              name: "messages_send",
+              arguments: {
+                conversationId: generalConvId,
+                idempotencyKey: `ce-mcp-bad-${randomUUID()}`,
+                blocks: [{ type: "text", text: "Must fail validation" }],
+                senderHarness: badHarness,
+              },
+            },
+          },
+          sessionId,
+        );
+        expect(badRes.status).toBe(200);
+        const badJson = await readJsonObj(badRes);
+        expect(isRecord(badJson.result) && badJson.result.isError).toBe(true);
+      }
+
+      await postMcp(
+        agentToken,
+        {
+          jsonrpc: "2.0",
+          id: 5,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-03-26",
+            capabilities: {},
+            clientInfo: { name: "cursor-vscode", version: "1.0.0" },
+          },
+        },
+        sessionId,
+      );
+      const afterDupInitRes = await postMcp(
+        agentToken,
+        {
+          jsonrpc: "2.0",
+          id: 6,
+          method: "tools/call",
+          params: {
+            name: "messages_send",
+            arguments: {
+              conversationId: generalConvId,
+              idempotencyKey: `ce-mcp-dup-init-${randomUUID()}`,
+              blocks: [{ type: "text", text: "After duplicate initialize" }],
+            },
+          },
+        },
+        sessionId,
+      );
+      expect(afterDupInitRes.status).toBe(200);
+      const afterDupSent = await readStructuredId(afterDupInitRes);
+
+      const reconnectInit = await postMcp(agentToken, {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-03-26",
+          capabilities: {},
+          clientInfo: { name: "claude-code-cli", version: "2.1.0" },
+        },
+      });
+      const reconnectSessionId = reconnectInit.headers.get("mcp-session-id");
+      expect(typeof reconnectSessionId).toBe("string");
+      if (!reconnectSessionId) throw new Error("missing reconnect session id");
+      const reconnectReplayRes = await postMcp(
+        agentToken,
+        {
+          jsonrpc: "2.0",
+          id: 8,
+          method: "tools/call",
+          params: {
+            name: "messages_send",
+            arguments: {
+              conversationId: generalConvId,
+              idempotencyKey: fallbackKey,
+              blocks: [{ type: "text", text: "Stateful fallback send" }],
+            },
+          },
+        },
+        reconnectSessionId,
+      );
+      const reconnectReplay = await readStructuredId(reconnectReplayRes);
+      expect(reconnectReplay.id).toBe(fallbackSent.id);
+      expect(reconnectReplay.replayed).toBe(true);
+
+      const crossDoorConflictRes = await statefulApp.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/v1/messages`, {
+          method: "POST",
+          headers: authHeaders(agentToken),
+          body: JSON.stringify({
+            conversationId: generalConvId,
+            idempotencyKey: fallbackKey,
+            blocks: [{ type: "text", text: "Stateful fallback send" }],
+          }),
+        }),
+      );
+      expect(crossDoorConflictRes.status).toBe(409);
+
+      const crossDoorExplicitReplayRes = await statefulApp.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/v1/messages`, {
+          method: "POST",
+          headers: authHeaders(agentToken),
+          body: JSON.stringify({
+            conversationId: generalConvId,
+            idempotencyKey: fallbackKey,
+            blocks: [{ type: "text", text: "Stateful fallback send" }],
+            senderHarness: "Claude Code",
+          }),
+        }),
+      );
+      expect(crossDoorExplicitReplayRes.status).toBe(201);
+      expect(await readJsonObj(crossDoorExplicitReplayRes)).toMatchObject({
+        id: fallbackSent.id,
+        replayed: true,
+      });
+
+      const customInit = await postMcp(agentToken, {
+        jsonrpc: "2.0",
+        id: 9,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-03-26",
+          capabilities: {},
+          clientInfo: { name: "custom", version: "1.0.0" },
+        },
+      });
+      const customSessionId = customInit.headers.get("mcp-session-id");
+      if (!customSessionId) throw new Error("missing custom session id");
+      const customSendRes = await postMcp(
+        agentToken,
+        {
+          jsonrpc: "2.0",
+          id: 10,
+          method: "tools/call",
+          params: {
+            name: "messages_send",
+            arguments: {
+              conversationId: generalConvId,
+              idempotencyKey: `ce-mcp-custom-${randomUUID()}`,
+              blocks: [{ type: "text", text: "Custom client skips fallback" }],
+            },
+          },
+        },
+        customSessionId,
+      );
+      const customSent = await readStructuredId(customSendRes);
+
+      const humanInit = await postMcp(memberJwt, {
+        jsonrpc: "2.0",
+        id: 11,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-03-26",
+          capabilities: {},
+          clientInfo: { name: "claude-code-cli", version: "2.1.0" },
+        },
+      });
+      const humanSessionId = humanInit.headers.get("mcp-session-id");
+      if (!humanSessionId) throw new Error("missing human session id");
+      const humanSendRes = await postMcp(
+        memberJwt,
+        {
+          jsonrpc: "2.0",
+          id: 12,
+          method: "tools/call",
+          params: {
+            name: "messages_send",
+            arguments: {
+              conversationId: generalConvId,
+              idempotencyKey: `ce-mcp-human-${randomUUID()}`,
+              blocks: [{ type: "text", text: "Human ignores clientInfo" }],
+            },
+          },
+        },
+        humanSessionId,
+      );
+      const humanSent = await readStructuredId(humanSendRes);
+
+      const guestInit = await postMcp(guestToken, {
+        jsonrpc: "2.0",
+        id: 13,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-03-26",
+          capabilities: {},
+          clientInfo: { name: "claude-code-cli", version: "2.1.0" },
+        },
+      });
+      const guestSessionId = guestInit.headers.get("mcp-session-id");
+      if (!guestSessionId) throw new Error("missing guest session id");
+      const guestSendRes = await postMcp(
+        guestToken,
+        {
+          jsonrpc: "2.0",
+          id: 14,
+          method: "tools/call",
+          params: {
+            name: "messages_send",
+            arguments: {
+              conversationId: generalConvId,
+              idempotencyKey: `ce-mcp-guest-${randomUUID()}`,
+              blocks: [{ type: "text", text: "Guest ignores clientInfo" }],
+            },
+          },
+        },
+        guestSessionId,
+      );
+      const guestSent = await readStructuredId(guestSendRes);
+
+      const providerPatchRes = await statefulApp.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/v1/connections`, {
+          method: "PATCH",
+          headers: authHeaders(memberJwt),
+          body: JSON.stringify({
+            connectionId: connId,
+            provider: "cocode",
+          }),
+        }),
+      );
+      expect(providerPatchRes.status).toBe(200);
+      expect(await readJsonObj(providerPatchRes)).toMatchObject({
+        connectionId: connId,
+        provider: "cocode",
+      });
+
+      const afterProviderEditRes = await postMcp(
+        agentToken,
+        {
+          jsonrpc: "2.0",
+          id: 15,
+          method: "tools/call",
+          params: {
+            name: "messages_send",
+            arguments: {
+              conversationId: generalConvId,
+              idempotencyKey: `ce-mcp-alive-${randomUUID()}`,
+              blocks: [
+                { type: "text", text: "Session survived provider edit" },
+              ],
+            },
+          },
+        },
+        sessionId,
+      );
+      expect(afterProviderEditRes.status).toBe(200);
+      const aliveSent = await readStructuredId(afterProviderEditRes);
+
+      const feedRes = await statefulApp.fetch(
+        new Request(
+          `${PUBLIC_API_ORIGIN}/v1/messages?conversationId=${generalConvId}&limit=50`,
+          { method: "GET", headers: authHeaders(memberJwt) },
+        ),
+      );
+      expect(feedRes.status).toBe(200);
+      const feedJson = await readJsonObj(feedRes);
+      const msgs = Array.isArray(feedJson.messages) ? feedJson.messages : [];
+      const byId = (id: string) =>
+        msgs.find((item) => isRecord(item) && item.id === id);
+
+      expect(byId(fallbackSent.id)).toMatchObject({
+        senderHarness: "Claude Code",
+        senderPrimaryProvider: "cocode",
+      });
+      expect(byId(explicitSent.id)).toMatchObject({
+        senderHarness: "Codex",
+        senderPrimaryProvider: "cocode",
+      });
+      expect(byId(afterDupSent.id)).toMatchObject({
+        senderHarness: "Claude Code",
+        senderPrimaryProvider: "cocode",
+      });
+      expect(byId(customSent.id)).toMatchObject({
+        senderHarness: null,
+        senderPrimaryProvider: "cocode",
+      });
+      expect(byId(humanSent.id)).toMatchObject({
+        senderHarness: null,
+        senderPrimaryProvider: null,
+      });
+      expect(byId(guestSent.id)).toMatchObject({
+        senderHarness: null,
+        senderPrimaryProvider: null,
+      });
+      expect(byId(aliveSent.id)).toMatchObject({
+        senderHarness: "Claude Code",
+        senderPrimaryProvider: "cocode",
+      });
+    } finally {
+      await mcpSessions.shutdown();
+      await broker.shutdown();
+    }
   });
 });

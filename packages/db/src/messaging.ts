@@ -3,6 +3,11 @@ import { finishAdapterEvent, type AdapterEvent } from "./adapters";
 import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
 import { createHash } from "node:crypto";
 import {
+  MAX_SENDER_HARNESS_CODE_POINTS,
+  normalizeSenderHarness,
+  toPlainMessagePreview,
+} from "@nech/contracts";
+import {
   parseConversationId,
   parseMessageId,
   parseMessageRevisionId,
@@ -249,6 +254,11 @@ export interface ThreadReplyPreviewRecord {
   readonly senderParticipantId: ParticipantId;
   readonly senderDisplayName: string;
   readonly senderHandle: string | null;
+  readonly senderKind?: MessageSenderKind | undefined;
+  readonly senderPrimaryProvider?: string | null | undefined;
+  readonly senderHarness?: string | null | undefined;
+  readonly senderOwnerDisplayName?: string | null | undefined;
+  readonly mentions?: readonly MessageMentionRecord[] | undefined;
   readonly postedAt: Date;
   readonly blocks: readonly [StoredBlock, ...StoredBlock[]];
 }
@@ -269,6 +279,8 @@ interface HydratedMessageRecordFields {
   readonly senderHandle: string | null;
   readonly senderKind?: MessageSenderKind | undefined;
   readonly senderPrimaryProvider?: string | null | undefined;
+  readonly senderHarness?: string | null | undefined;
+  readonly senderOwnerDisplayName?: string | null | undefined;
   readonly latestReply: ThreadReplyPreviewRecord | null;
 }
 
@@ -309,6 +321,7 @@ export interface MessageToAppend {
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
   readonly artefactVersionIds?: readonly ArtefactVersionId[] | undefined;
+  readonly senderHarness?: string | undefined;
   readonly adapterEvent?: AdapterEvent;
   readonly webhookEvent?: WebhookEventToClaim | undefined;
 }
@@ -425,6 +438,8 @@ export interface SearchMessageHitRecord {
   readonly channelName: string | null;
   readonly senderParticipantId: ParticipantId;
   readonly senderDisplayName: string;
+  readonly senderKind?: MessageSenderKind | undefined;
+  readonly senderOwnerDisplayName?: string | null | undefined;
   readonly sequence: bigint;
   readonly kind: MessageKind;
   readonly requestId: string | null;
@@ -484,6 +499,7 @@ export interface MessagePayloadHashOptions {
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
   readonly artefactVersionIds?: readonly ArtefactVersionId[] | undefined;
+  readonly senderHarness?: string | undefined;
 }
 
 function normalizeMentionIds(
@@ -525,6 +541,24 @@ export function hashMessagePayload(
 
   const causationId = options?.causationId?.toLowerCase() ?? null;
   const correlationId = options?.correlationId?.toLowerCase() ?? null;
+  const senderHarness = options?.senderHarness;
+  if (senderHarness !== undefined) {
+    return createHash("sha256")
+      .update(
+        JSON.stringify({
+          v: 5,
+          blocks: canonicalBlocks,
+          threadRootMessageId: rootId,
+          broadcastToChannel: broadcast,
+          mentionParticipantIds: mentions,
+          artefactVersionIds: artefactVersions,
+          causationId,
+          correlationId,
+          senderHarness,
+        }),
+      )
+      .digest("hex");
+  }
   if (causationId !== null || correlationId !== null) {
     return createHash("sha256")
       .update(
@@ -580,7 +614,7 @@ export function hashMessagePayload(
     .digest("hex");
 }
 
-function toPgUuidArrayLiteral(ids: readonly string[]): string {
+export function toPgUuidArrayLiteral(ids: readonly string[]): string {
   return `{${ids.join(",")}}`;
 }
 
@@ -854,17 +888,15 @@ function parseNonNegativeInt(value: unknown): Result<number, string> {
   return { ok: false, error: "invalid non-negative integer value" };
 }
 
-function buildSearchSnippet(blocks: readonly StoredBlock[]): string {
-  const joined = blocks
-    .filter((block): block is TextBlock => block.type === "text")
-    .map((block) => block.text.replace(/\s+/g, " ").trim())
-    .filter((part) => part.length > 0)
-    .join(" ");
-  const codePoints = Array.from(joined);
-  if (codePoints.length <= MAX_SEARCH_SNIPPET_CODE_POINTS) {
-    return joined;
-  }
-  return `${codePoints.slice(0, MAX_SEARCH_SNIPPET_CODE_POINTS - 1).join("")}…`;
+function buildSearchSnippet(
+  blocks: readonly StoredBlock[],
+  mentions?: readonly MessageMentionRecord[] | undefined,
+): string {
+  return toPlainMessagePreview({
+    blocks,
+    mentions,
+    maxCodePoints: MAX_SEARCH_SNIPPET_CODE_POINTS,
+  });
 }
 
 function isSearchConversationKind(
@@ -936,6 +968,25 @@ export interface RawHydrationRow extends RawStoredMessageRow {
   readonly senderHandle: string | null;
   readonly senderKind?: string | null | undefined;
   readonly senderPrimaryProvider?: string | null | undefined;
+  readonly senderOwnerDisplayName?: string | null | undefined;
+}
+
+const senderOwnerDisplayNameForInsiders = sql<string | null>`(
+  select sender_owner.display_name
+  from public.participants sender_owner
+  where sender_owner.workspace_id = ${participants.workspaceId}
+    and sender_owner.id = ${participants.ownerParticipantId}
+    and private.current_principal_kind() in ('human', 'machine')
+)`;
+
+function resolveSenderOwnerDisplayName(
+  senderKind: MessageSenderKind | undefined,
+  ownerDisplayName: string | null | undefined,
+): string | null | undefined {
+  if (senderKind === undefined) return undefined;
+  return senderKind === "agent" || senderKind === "service"
+    ? (ownerDisplayName ?? null)
+    : null;
 }
 
 function buildSenderPrimaryConnectionSubquery(
@@ -975,6 +1026,7 @@ function buildHydratedMessageColumns(
     senderHandle: participants.handle,
     senderKind: participants.kind,
     senderPrimaryProvider: senderPrimaryConn.provider,
+    senderOwnerDisplayName: senderOwnerDisplayNameForInsiders,
     sequence: messages.sequence,
     kind: messages.kind,
     requestId: messages.requestId,
@@ -1281,6 +1333,9 @@ export function attachThreadPreviews(
   records: readonly DeliveryMessageRecord[],
   rows: readonly RawHydrationRow[],
   latestByRoot: ReadonlyMap<string, ThreadReplyPreviewRecord>,
+  senderHarnessById?: ReadonlyMap<string, string> | undefined,
+  mentionsByMessage?:
+    ReadonlyMap<string, readonly MessageMentionRecord[]> | undefined,
 ): readonly ConversationMessageRecord[] {
   const rowById = new Map(rows.map((row) => [row.id, row]));
   return records.map((record) => {
@@ -1295,17 +1350,85 @@ export function attachThreadPreviews(
         : senderKind !== undefined
           ? null
           : undefined;
+    const senderOwnerDisplayName = resolveSenderOwnerDisplayName(
+      senderKind,
+      row?.senderOwnerDisplayName,
+    );
+    const senderHarness =
+      senderHarnessById !== undefined
+        ? record.status === "deleted"
+          ? null
+          : (senderHarnessById.get(record.id) ?? null)
+        : undefined;
+    const rawLatest =
+      record.threadRootMessageId === null
+        ? (latestByRoot.get(record.id) ?? null)
+        : null;
+    const latestReply: ThreadReplyPreviewRecord | null =
+      rawLatest === null
+        ? null
+        : {
+            ...rawLatest,
+            ...(senderHarnessById !== undefined
+              ? {
+                  senderHarness:
+                    senderHarnessById.get(rawLatest.messageId) ?? null,
+                }
+              : {}),
+            ...(mentionsByMessage !== undefined
+              ? { mentions: mentionsByMessage.get(rawLatest.messageId) ?? [] }
+              : {}),
+          };
     return {
       ...record,
       senderHandle: row?.senderHandle ?? null,
       ...(senderKind !== undefined ? { senderKind } : {}),
       ...(senderPrimaryProvider !== undefined ? { senderPrimaryProvider } : {}),
-      latestReply:
-        record.threadRootMessageId === null
-          ? (latestByRoot.get(record.id) ?? null)
-          : null,
+      ...(senderOwnerDisplayName !== undefined
+        ? { senderOwnerDisplayName }
+        : {}),
+      ...(senderHarness !== undefined ? { senderHarness } : {}),
+      latestReply,
     };
   });
+}
+
+async function loadMessageSenderHarnessesInTx(
+  tx: RlsTx,
+  workspaceId: WorkspaceId,
+  liveMessageIds: readonly string[],
+): Promise<Result<ReadonlyMap<string, string>, StorageFailure>> {
+  const byMessageId = new Map<string, string>();
+  if (liveMessageIds.length === 0) {
+    return { ok: true, value: byMessageId };
+  }
+  const idLiteral = toPgUuidArrayLiteral(liveMessageIds);
+  const rows = await tx.execute(
+    sql`select
+      message_id::text as message_id,
+      sender_harness
+    from private.read_message_sender_harnesses_in_tx(
+      ${workspaceId}::uuid,
+      ${idLiteral}::uuid[]
+    )`,
+  );
+  for (const row of rows) {
+    if (
+      !isRecord(row) ||
+      typeof row.message_id !== "string" ||
+      typeof row.sender_harness !== "string"
+    ) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "corrupt message sender harness row",
+        },
+      };
+    }
+    byMessageId.set(row.message_id, row.sender_harness);
+  }
+  return { ok: true, value: byMessageId };
 }
 
 async function loadLatestRepliesByRootInTx(
@@ -1320,6 +1443,10 @@ async function loadLatestRepliesByRootInTx(
   if (rootIds.length === 0) {
     return { ok: true, value: latestByRoot };
   }
+  const senderPrimaryConn = buildSenderPrimaryConnectionSubquery(
+    tx,
+    workspaceId,
+  );
   const rows = await tx
     .selectDistinctOn([messages.threadRootMessageId], {
       rootId: messages.threadRootMessageId,
@@ -1327,11 +1454,15 @@ async function loadLatestRepliesByRootInTx(
       senderParticipantId: messages.senderParticipantId,
       senderDisplayName: participants.displayName,
       senderHandle: participants.handle,
+      senderKind: participants.kind,
+      senderPrimaryProvider: senderPrimaryConn.provider,
+      senderOwnerDisplayName: senderOwnerDisplayNameForInsiders,
       postedAt: messages.postedAt,
       blocks: messages.blocks,
     })
     .from(messages)
     .leftJoin(participants, senderJoin)
+    .leftJoin(senderPrimaryConn, buildSenderPrimaryJoin(senderPrimaryConn))
     .where(
       and(
         eq(messages.workspaceId, workspaceId),
@@ -1360,11 +1491,29 @@ async function loadLatestRepliesByRootInTx(
         },
       };
     }
+    const senderKind = isMessageSenderKind(row.senderKind)
+      ? row.senderKind
+      : undefined;
+    const senderPrimaryProvider =
+      senderKind === "agent" || senderKind === "service"
+        ? (row.senderPrimaryProvider ?? null)
+        : senderKind !== undefined
+          ? null
+          : undefined;
+    const senderOwnerDisplayName = resolveSenderOwnerDisplayName(
+      senderKind,
+      row.senderOwnerDisplayName,
+    );
     latestByRoot.set(row.rootId, {
       messageId: parsedId.value,
       senderParticipantId: parsedSender.value,
       senderDisplayName: row.senderDisplayName ?? "Former Member",
       senderHandle: row.senderHandle,
+      ...(senderKind !== undefined ? { senderKind } : {}),
+      ...(senderPrimaryProvider !== undefined ? { senderPrimaryProvider } : {}),
+      ...(senderOwnerDisplayName !== undefined
+        ? { senderOwnerDisplayName }
+        : {}),
       postedAt: row.postedAt,
       blocks: parsedBlocks.value,
     });
@@ -1471,12 +1620,25 @@ export async function hydrateConversationMessagesInTx(
   );
   if (!latestResult.ok) return latestResult;
 
+  const latestReplyIds = Array.from(
+    latestResult.value.values(),
+    (reply) => reply.messageId,
+  );
+  const hydrationMessageIds = [...new Set([...liveIds, ...latestReplyIds])];
+
   const mentionsResult = await loadMentionsByMessageIdsInTx(
     tx,
     workspaceId,
-    liveIds,
+    hydrationMessageIds,
   );
   if (!mentionsResult.ok) return mentionsResult;
+
+  const senderHarnessesResult = await loadMessageSenderHarnessesInTx(
+    tx,
+    workspaceId,
+    hydrationMessageIds,
+  );
+  if (!senderHarnessesResult.ok) return senderHarnessesResult;
 
   const authCheck = await assertMessageReadActiveInTx(tx);
   if (!authCheck.ok) return authCheck;
@@ -1502,7 +1664,13 @@ export async function hydrateConversationMessagesInTx(
 
   return {
     ok: true,
-    value: attachThreadPreviews(assembled.value, rawRows, latestResult.value),
+    value: attachThreadPreviews(
+      assembled.value,
+      rawRows,
+      latestResult.value,
+      senderHarnessesResult.value,
+      mentionsResult.value,
+    ),
   };
 }
 
@@ -1750,6 +1918,31 @@ export async function appendMessageInTx(
     };
   }
 
+  let normalizedSenderHarness: string | undefined;
+  if (input.senderHarness !== undefined) {
+    if (principal.kind !== "machine") {
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason:
+            "senderHarness is only allowed for machine agent or service principals",
+        },
+      };
+    }
+    const normalizedHarness = normalizeSenderHarness(input.senderHarness);
+    if (!normalizedHarness.ok) {
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: `senderHarness must normalize to 1..${MAX_SENDER_HARNESS_CODE_POINTS} visible characters without control, bidi, or separator characters`,
+        },
+      };
+    }
+    normalizedSenderHarness = normalizedHarness.value;
+  }
+
   const payloadHash = hashMessagePayload(input.blocks, {
     causationId: input.causationId,
     correlationId: input.correlationId,
@@ -1757,6 +1950,7 @@ export async function appendMessageInTx(
     broadcastToChannel,
     mentionParticipantIds: normalizedMentions,
     artefactVersionIds: normalizedArtefactVersions,
+    senderHarness: normalizedSenderHarness,
   });
 
   const blocksJson = JSON.stringify(
@@ -1795,7 +1989,8 @@ export async function appendMessageInTx(
         ${input.webhookEvent?.eventId ?? null}::text,
         ${artefactVersionLiteral}::uuid[],
         ${input.causationId ?? null}::uuid,
-        ${input.correlationId ?? null}::uuid
+        ${input.correlationId ?? null}::uuid,
+        ${normalizedSenderHarness ?? null}::text
       )`,
     );
   } catch (error) {
@@ -2946,6 +3141,8 @@ export async function searchMessagesInTx(
       channelName: channels.name,
       senderParticipantId: messages.senderParticipantId,
       senderDisplayName: participants.displayName,
+      senderKind: participants.kind,
+      senderOwnerDisplayName: senderOwnerDisplayNameForInsiders,
       sequence: messages.sequence,
       kind: messages.kind,
       requestId: messages.requestId,
@@ -3048,6 +3245,14 @@ export async function searchMessagesInTx(
       parsedRootId = checkedRoot.value;
     }
 
+    const hitMentions = mentionsResult.value.get(row.id) ?? [];
+    const senderKind = isMessageSenderKind(row.senderKind)
+      ? row.senderKind
+      : undefined;
+    const senderOwnerDisplayName = resolveSenderOwnerDisplayName(
+      senderKind,
+      row.senderOwnerDisplayName,
+    );
     hits.push({
       messageId: parsedMsgId.value,
       conversationId: parsedConvId.value,
@@ -3056,6 +3261,10 @@ export async function searchMessagesInTx(
       channelName: row.channelName ?? null,
       senderParticipantId: parsedSenderId.value,
       senderDisplayName: row.senderDisplayName ?? "Former Member",
+      ...(senderKind !== undefined ? { senderKind } : {}),
+      ...(senderOwnerDisplayName !== undefined
+        ? { senderOwnerDisplayName }
+        : {}),
       sequence: row.sequence,
       kind: row.kind,
       requestId: row.requestId,
@@ -3067,9 +3276,9 @@ export async function searchMessagesInTx(
       broadcastToChannel: row.broadcastToChannel,
       postedAt: row.postedAt,
       editedAt: row.editedAt,
-      snippet: buildSearchSnippet(parsedBlocks.value),
+      snippet: buildSearchSnippet(parsedBlocks.value, hitMentions),
       blocks: parsedBlocks.value,
-      mentions: mentionsResult.value.get(row.id) ?? [],
+      mentions: hitMentions,
     });
   }
 

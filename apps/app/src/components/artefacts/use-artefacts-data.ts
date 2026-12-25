@@ -17,6 +17,7 @@ import {
   resolveSubmissionKey,
   type PendingSubmissionKey,
 } from "../../lib/m4-client-model";
+import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 import {
   fetchArtefactDetail,
@@ -65,10 +66,11 @@ export function useArtefactsData({
     filter.conversationId === INITIAL_ARTEFACT_FILTER.conversationId &&
     filter.includeRevoked === INITIAL_ARTEFACT_FILTER.includeRevoked;
 
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const listQuery = useInfiniteQuery({
     queryKey: [
       "artefacts",
-      workspaceSlug,
+      workspaceScope,
       filter.conversationId,
       filter.includeRevoked,
     ] as const,
@@ -103,7 +105,7 @@ export function useArtefactsData({
   });
 
   const detailQuery = useQuery<GetArtefactResponseDto, Error>({
-    queryKey: ["artefact-detail", workspaceSlug, selectedId] as const,
+    queryKey: ["artefact-detail", workspaceScope, selectedId] as const,
     enabled: selectedId !== null,
     gcTime: 0,
     retry: false,
@@ -147,14 +149,14 @@ export function useArtefactsData({
       queryClient.removeQueries({
         queryKey: [
           "artefacts",
-          workspaceSlug,
+          workspaceScope,
           nextFilter.conversationId,
           nextFilter.includeRevoked,
         ],
       });
       setFilter(nextFilter);
     },
-    [queryClient, workspaceSlug],
+    [queryClient, workspaceScope],
   );
 
   const refreshAll = React.useCallback(() => {

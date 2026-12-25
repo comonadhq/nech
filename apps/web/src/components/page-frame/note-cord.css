@@ -1,0 +1,105 @@
+@layer components {
+  .note-cord {
+    --note-cord-size: 1rem;
+    --note-cord-socket: calc(var(--note-cord-size) * 46 / 24);
+    --note-cord-run: max(
+      var(--note-cord-size) * 48,
+      100cqi - var(--note-cord-socket)
+    );
+    position: relative;
+    container-type: inline-size;
+    height: calc(var(--note-cord-size) * 6.5);
+    margin: 2rem calc(var(--mk-gutter) * -1) 2.25rem 0;
+    overflow: hidden;
+  }
+
+  .note-cord-unplugged {
+    height: calc(var(--note-cord-size) * 10);
+    margin-block: 3rem 0;
+  }
+
+  .note-cord svg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+  }
+
+  .note-cord-hang {
+    --docs-cord-width: 24px;
+    width: calc(var(--note-cord-size) * 24);
+    overflow: visible;
+  }
+
+  .note-cord .note-cord-rise {
+    --docs-cord-width: var(--note-cord-size);
+    left: calc(var(--note-cord-size) * 24);
+    width: max(
+      var(--note-cord-size) * 21.875,
+      100% - var(--note-cord-size) * 24
+    );
+  }
+
+  .note-cord :is(.note-cord-rise, .note-cord-line) path {
+    vector-effect: non-scaling-stroke;
+  }
+
+  .note-cord .note-cord-line {
+    --docs-cord-width: var(--note-cord-size);
+    left: var(--note-cord-socket);
+    width: var(--note-cord-run);
+  }
+
+  .note-cord-end {
+    width: calc(var(--note-cord-size) * 6.5);
+    overflow: visible;
+  }
+
+  .note-cord-plug {
+    transform-box: view-box;
+    transform-origin: 46px 52px;
+    rotate: calc(
+      atan2(var(--note-cord-size) * 14.89, var(--note-cord-run)) - 17.4deg
+    );
+  }
+
+  .note-cord .docs-strand-weave {
+    stroke-dashoffset: calc(var(--docs-cord-width) * 0.1);
+  }
+
+  .note-cord .docs-strand-shine {
+    stroke-dashoffset: calc(var(--docs-cord-width) * 0.17);
+    translate: none;
+  }
+
+  .page-cord {
+    margin-bottom: 2.25rem;
+  }
+
+  .page-cord > .note-cord {
+    margin-block: 0;
+  }
+
+  .page-cord-joined {
+    max-width: var(--page-wide);
+    container-type: inline-size;
+  }
+
+  .page-cord-joined > .note-cord {
+    --note-cord-size: max(0.75rem, 100cqi / 48);
+    --note-cord-run: calc(100cqi - var(--note-cord-socket) * 2);
+    margin-right: 0;
+  }
+
+  .page-cord-joined .note-cord-plug {
+    rotate: calc(
+      atan2(var(--note-cord-size) * 13.67, var(--note-cord-run)) - 17.4deg
+    );
+  }
+
+  .note-cord .note-cord-far-end {
+    right: 0;
+    left: auto;
+    scale: -1 1;
+  }
+}

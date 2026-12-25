@@ -1,10 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { AgentsClient } from "../../../../components/agents-client";
 import { WorkspaceUnavailable } from "../../../../components/workspace-unavailable";
-import {
-  resolveDocsOrigin,
-  resolvePublicSnippetApiOrigin,
-} from "../../../../lib/env";
+import { resolveAiSetupLinks } from "../../../../lib/env";
 import { workspaceTarget } from "../../../../lib/return-url";
 import { loadWorkspaceChrome } from "../../../../lib/workspace-shell";
 export default async function Page({
@@ -29,15 +26,9 @@ export default async function Page({
     );
   if (result.kind === "unavailable")
     return <WorkspaceUnavailable message={result.message} />;
-  const apiOrigin = resolvePublicSnippetApiOrigin();
-  const docsOrigin = resolveDocsOrigin();
   return (
     <main>
-      <AgentsClient
-        view={result.view}
-        apiOrigin={apiOrigin}
-        docsOrigin={docsOrigin}
-      />
+      <AgentsClient view={result.view} aiSetupLinks={resolveAiSetupLinks()} />
     </main>
   );
 }

@@ -206,10 +206,10 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
-  test("[control:spec-trace-valid] oauth-cimd spec-links matrix, ChangeProof, and formal/OAuthCimd reference existing files, all 7 criteria, 6 invariants, 11 negatives, and real exported symbols", () => {
-    const planPath = "docs/plans/oauth-cimd.md";
-    const linksPath = ".astack/oauth-cimd-links.json";
-    const proofPath = ".astack/proof/oauth-cimd.json";
+  test("[control:spec-trace-valid] app-redesign-b04 spec-links matrix, ChangeProof, and formal/ChatPlace reference existing files, all 7 criteria, 5 invariants, 4 negatives, and real exported symbols", () => {
+    const planPath = "docs/plans/app-redesign/B04.md";
+    const linksPath = ".astack/app-redesign-b04-links.json";
+    const proofPath = ".astack/archive/app-redesign-b04.json";
     for (const path of [
       planPath,
       linksPath,
@@ -220,12 +220,63 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/thread-drawer-refresh-race.json",
       ".astack/archive/mutation-cache-secrets.json",
       ".astack/archive/mcp-connection-metadata.json",
+      ".astack/archive/oauth-cimd.json",
+      ".astack/archive/workspace-urls-and-switching.json",
+      ".astack/archive/nech-project-channel-agents-md.json",
+      ".astack/archive/rich-message-presentation.json",
+      ".astack/archive/message-sender-harness.json",
+      ".astack/archive/marketing-landing.json",
+      ".astack/archive/waiting-list-open.json",
+      ".astack/archive/chat-experience-and-avatars.json",
+      ".astack/archive/app-redesign-b01.json",
+      ".astack/archive/app-redesign-b17.json",
+      ".astack/archive/app-redesign-b13.json",
+      ".astack/archive/deploy-smoke-docs-address.json",
+      ".astack/archive/app-redesign-b17-guest-privacy.json",
+      ".astack/archive/app-redesign-b18.json",
+      ".astack/archive/standing-merge-authority.json",
+      ".astack/archive/app-redesign-b02.json",
+      ".astack/archive/default-handoff-scopes.json",
+      ".astack/archive/home-back-history.json",
+      ".astack/archive/app-redesign-b03.json",
+      ".astack/archive/migration-resume-batches.json",
+      ".astack/archive/agent-owner-access.json",
+      ".astack/archive/expected-person.json",
+      ".astack/archive/owner-exports.json",
+      ".astack/archive/invite-and-sign-out.json",
+      ".astack/archive/agent-owner-change.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
     expect(
-      existsSync(join(REPO_ROOT, ".astack/proof/mcp-connection-metadata.json")),
+      existsSync(
+        join(REPO_ROOT, ".astack/proof/workspace-urls-and-switching.json"),
+      ),
     ).toBe(false);
+    expect(
+      existsSync(
+        join(REPO_ROOT, ".astack/proof/nech-project-channel-agents-md.json"),
+      ),
+    ).toBe(false);
+    expect(
+      existsSync(
+        join(REPO_ROOT, ".astack/proof/rich-message-presentation.json"),
+      ),
+    ).toBe(false);
+    expect(
+      existsSync(join(REPO_ROOT, ".astack/proof/message-sender-harness.json")),
+    ).toBe(false);
+    expect(
+      existsSync(join(REPO_ROOT, ".astack/proof/marketing-landing.json")),
+    ).toBe(false);
+    expect(
+      existsSync(join(REPO_ROOT, ".astack/proof/waiting-list-open.json")),
+    ).toBe(false);
+    expect(existsSync(join(REPO_ROOT, "CLAUDE.md"))).toBe(false);
+    const agentsMd = read("AGENTS.md");
+    expect(agentsMd).toContain("## Nech project channel");
+    expect(agentsMd).toContain("e94530b5-97c4-45e5-a347-5f0ef97ee280");
+    expect(agentsMd).toContain("6b56fe1f-e4ea-4f24-9730-41afd8e958fe");
 
     const flyToml = read("infrastructure/fly/fly.toml");
     expect(flyToml).toMatch(/\[\[vm\]\]/);
@@ -234,7 +285,7 @@ describe("PR CI workflow security and pin invariants", () => {
     expect(flyToml).toMatch(/memory\s*=\s*"1gb"/);
 
     const plan = read(planPath);
-    const criteria = [...plan.matchAll(/\[criterion:(CIMD-[A-Z0-9-]+)\]/g)]
+    const criteria = [...plan.matchAll(/\[criterion:([A-Z0-9-]+)\]/g)]
       .map((match) => textValue(match[1]))
       .sort();
     expect(criteria).toHaveLength(7);
@@ -269,15 +320,14 @@ describe("PR CI workflow security and pin invariants", () => {
       (match) => textValue(match[1]),
     );
     expect(props).toEqual([
-      "cimd-ssrf-and-url",
-      "cimd-sql-cache-and-isolation",
-      "cimd-document-and-cache",
-      "cimd-oauth-lifecycle",
+      "b04-never-pass-unseen",
+      "b04-monotone-position",
+      "b04-outbox-order",
     ]);
     for (const prop of props) expect(linked).toContain(prop);
 
     const exemptions = rows(matrix.exemptions);
-    expect(exemptions).toHaveLength(42);
+    expect(exemptions).toHaveLength(0);
     const exempt = exemptions.map((entry) => {
       const id = textValue(entry.control);
       expect(entry.kind).toBe("regression");
@@ -293,37 +343,34 @@ describe("PR CI workflow security and pin invariants", () => {
 
     const proof = record(JSON.parse(read(proofPath)));
     expect(proof.version).toBe(1);
-    expect(proof.change).toBe("oauth-cimd");
-    expect(proof.base).toBe("7d644e816292173ba31207897a19dcaad07dea30");
+    expect(proof.change).toBe("app-redesign-b04");
+    expect(proof.base).toBe("e8c07600aa0d26c9788a7ac31ce053c7c41061d2");
     const domain = record(proof.domain);
     expect(domain.context).toBe("Communication");
     expect(domain.glossary).toBe("CONTEXT.md");
     expect(domain.plan).toBe(planPath);
     expect(domain.aggregate).toEqual({
-      path: "packages/domain/src/cimd.ts",
-      symbol: "CimdClientState",
+      path: "apps/app/src/lib/read-position.ts",
+      symbol: "ReadPositionFacts",
     });
     const controls = record(domain.controls);
     expect(controls.matrix).toBe(linksPath);
     expect(strings(controls.criteria).sort()).toEqual(criteria);
 
     const model = record(proof.model);
-    expect(model.module).toBe("formal/OAuthCimd.tla");
-    expect(model.config).toBe("formal/OAuthCimd.cfg");
+    expect(model.module).toBe("formal/ChatPlace.tla");
+    expect(model.config).toBe("formal/ChatPlace.cfg");
     const module = read(textValue(model.module));
     const config = read(textValue(model.config));
     const invariants = strings(model.invariants);
-    expect(invariants).toHaveLength(6);
+    expect(invariants).toHaveLength(5);
     expect(invariants[0]).toBe("TypeOK");
-    expect(invariants.at(-1)).toBe("OAuthCimdSafety");
     expect(new Set(invariants).size).toBe(invariants.length);
     const cfgInvariants = [...config.matchAll(/^INVARIANT\s+(\w+)$/gm)].map(
       (match) => textValue(match[1]),
     );
     expect(invariants).toEqual(cfgInvariants);
-    const safety = invariants.filter(
-      (id) => id !== "TypeOK" && id !== "OAuthCimdSafety",
-    );
+    const safety = invariants.filter((id) => id !== "TypeOK");
     expect(safety).toHaveLength(4);
     expect(
       rows(domain.invariants)
@@ -337,19 +384,17 @@ describe("PR CI workflow security and pin invariants", () => {
       ),
     );
     const negatives = rows(proof.negative);
-    expect(negatives).toHaveLength(11);
+    expect(negatives).toHaveLength(4);
     for (const requiredAction of [
-      "ParseAndValidateUrl",
-      "FetchCimdDocument",
-      "ValidateAuthorizeCimd",
-      "TouchCimdCache304",
-      "LookupDcrClient",
-      "RenderCimdConsent",
-      "ApproveCimdGrant",
-      "ExchangeAndRefreshOffline",
-      "RevokeTokenOffline",
-      "RevokeCimdClient",
-      "AdvanceClock",
+      "MessageArrives",
+      "RefreshPage",
+      "LookAt",
+      "ReloadPage",
+      "SavePosition",
+      "WriteText",
+      "SendText",
+      "FailText",
+      "RetryText",
     ]) {
       expect(actions.has(requiredAction)).toBe(true);
     }
@@ -414,80 +459,29 @@ describe("PR CI workflow security and pin invariants", () => {
       }),
     ).toEqual([
       {
-        modelAction: "ParseAndValidateUrl",
-        path: "packages/contracts/src/mcp-identity.ts",
-        symbol: "validateCimdClientIdUri",
+        modelAction: "LookAt",
+        path: "apps/app/src/lib/read-position.ts",
+        symbol: "resolveSeenSample",
       },
       {
-        modelAction: "ParseAndValidateUrl",
-        path: "packages/domain/src/cimd.ts",
-        symbol: "parseOAuthClientIdentifier",
+        modelAction: "SavePosition",
+        path: "apps/app/src/lib/read-position.ts",
+        symbol: "resolveReadPosition",
       },
       {
-        modelAction: "FetchCimdDocument",
-        path: "packages/runtime/src/cimd-fetcher.ts",
-        symbol: "makeCimdMetadataLayer",
+        modelAction: "FailText",
+        path: "apps/app/src/lib/outbox.ts",
+        symbol: "reduceOutbox",
       },
       {
-        modelAction: "ValidateAuthorizeCimd",
-        path: "packages/application/src/oauth.ts",
-        symbol: "OAuthServiceLive",
-      },
-      {
-        modelAction: "ValidateAuthorizeCimd",
-        path: "packages/db/src/oauth.ts",
-        symbol: "upsertCimdOAuthClient",
-      },
-      {
-        modelAction: "TouchCimdCache304",
-        path: "packages/db/src/oauth.ts",
-        symbol: "touchCimdOAuthClientCache",
-      },
-      {
-        modelAction: "LookupDcrClient",
-        path: "packages/db/src/oauth.ts",
-        symbol: "lookupOAuthClient",
-      },
-      {
-        modelAction: "ApproveCimdGrant",
-        path: "packages/application/src/oauth.ts",
-        symbol: "OAuthServiceLive",
-      },
-      {
-        modelAction: "ApproveCimdGrant",
-        path: "packages/db/src/oauth.ts",
-        symbol: "lockCimdOAuthClientInTx",
-      },
-      {
-        modelAction: "ApproveCimdGrant",
-        path: "packages/db/src/oauth.ts",
-        symbol: "issueOAuthAuthorizationCodeInTx",
-      },
-      {
-        modelAction: "ExchangeAndRefreshOffline",
-        path: "packages/db/src/oauth.ts",
-        symbol: "exchangeCode",
-      },
-      {
-        modelAction: "ExchangeAndRefreshOffline",
-        path: "packages/db/src/oauth.ts",
-        symbol: "refreshToken",
-      },
-      {
-        modelAction: "RevokeTokenOffline",
-        path: "packages/db/src/oauth.ts",
-        symbol: "revokeToken",
-      },
-      {
-        modelAction: "RenderCimdConsent",
-        path: "apps/app/src/components/oauth/oauth-client-metadata.tsx",
-        symbol: "OAuthClientMetadata",
+        modelAction: "SendText",
+        path: "apps/app/src/lib/chat-memory.ts",
+        symbol: "createChatMemory",
       },
     ]);
 
     for (const path of [
       "apps/app/src/components/dialogs/workspace-invites-dialog.tsx",
-      "apps/app/src/components/workspace-shell-client.tsx",
       "apps/app/src/components/thread-drawer.tsx",
       "apps/app/src/components/memory/memory-editor.tsx",
     ]) {

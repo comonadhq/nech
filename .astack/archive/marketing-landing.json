@@ -1,0 +1,1206 @@
+{
+  "version": 1,
+  "change": "marketing-landing",
+  "base": "d6dde30149ee8764b0feb0ec2bb58b85c989d915",
+  "scope": [
+    {
+      "path": ".astack/archive/message-sender-harness.json",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": ".astack/marketing-landing-links.json",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": ".astack/proof/marketing-landing.json",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": ".astack/proof/message-sender-harness.json",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "NOTICE.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "README.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/api/src/mcp.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/api/src/waitlist-token.ts",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "apps/api/src/waitlist.ts",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "apps/api/tests/b24-route-limits.test.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/api/tests/mcp-instructions.test.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/api/tests/support/waitlist.ts",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "apps/api/tests/waitlist-confirm.test.ts",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "apps/api/tests/waitlist.test.ts",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "apps/app/public/favicon.ico",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/public/icon-128.png",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/public/icon.svg",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/app/connect/[token]/not-found.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/app/connect/[token]/page.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/app/forbidden.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/app/guest/page.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/app/invite/[token]/page.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/app/layout.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/app/login/page.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/app/not-found.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/not-found.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/auth/invite-accept-view.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/auth/login-form.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/auth/onboarding-view.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/brand-mark.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/connect-redeem-view.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-consent-view.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-unavailable.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/tests/brand-mark.test.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/tests/render-page.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/app/tests/share-images.test.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/e2e/b04-agent-docs.spec.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/e2e/b24-web.spec.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/e2e/docs-scripts.spec.ts",
+      "obligation": "ML-SPEED-01"
+    },
+    {
+      "path": "apps/web/e2e/landing-cords.spec.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/e2e/landing.spec.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/e2e/support/landing.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/package.json",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/public/favicon.ico",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/public/icon-128.png",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/public/icon.svg",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/app/(marketing)/page.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/app/(marketing)/waitlist/confirm/page.tsx",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "apps/web/src/app/apple-icon.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/app/docs.css",
+      "obligation": "ML-A11Y-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/agents/[slug]/page.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/agents/communication/page.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/agents/page.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/api/page.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/cli/page.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/cords.css",
+      "obligation": "ML-A11Y-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/layout.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/mcp/page.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/page.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/quickstarts/page.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/security/page.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/shareable-links/page.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/app/globals.css",
+      "obligation": "ML-A11Y-01"
+    },
+    {
+      "path": "apps/web/src/app/layout.tsx",
+      "obligation": "ML-A11Y-01"
+    },
+    {
+      "path": "apps/web/src/app/marketing-sections.css",
+      "obligation": "ML-A11Y-01"
+    },
+    {
+      "path": "apps/web/src/app/marketing.css",
+      "obligation": "ML-A11Y-01"
+    },
+    {
+      "path": "apps/web/src/app/not-found.tsx",
+      "obligation": "ML-A11Y-01"
+    },
+    {
+      "path": "apps/web/src/app/page.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/app/privacy/page.tsx",
+      "obligation": "ML-LEGAL-01"
+    },
+    {
+      "path": "apps/web/src/app/robots.ts",
+      "obligation": "ML-LEGAL-01"
+    },
+    {
+      "path": "apps/web/src/app/share/[image]/route.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/app/sitemap.ts",
+      "obligation": "ML-LEGAL-01"
+    },
+    {
+      "path": "apps/web/src/app/status/layout.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/app/status/page.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/agent-guide-view.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/brand-mark.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs-nav.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/agent-tile.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/api-operation.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/copy-code.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/cord-strands.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/directory-row.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/docs-code.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/docs-pages.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/first-use.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/guide-steps.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/guide-text.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/manual-section.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/recipe-tabs.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/reference-directory.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/reference-entries.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/reference-row.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/step-cord.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/unplugged-cord.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/agent-guides-row.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/agent-picks.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/agents.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/app-preview-rooms.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/app-preview.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/channel-preview.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/closing-band.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/cord-art.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/cord-band.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/cord-board.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/cord-canvas.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/cord-drag.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/cord-motion.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/cord-plug.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/hero.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/marketing-header.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/memory.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/message-card.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/message-row.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/open-source.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/relay-progress.tsx",
+      "obligation": "ML-MOTION-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/relay.tsx",
+      "obligation": "ML-MOTION-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/switchboard.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/waitlist-action.tsx",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/waitlist-confirm.tsx",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/waitlist-form.tsx",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/ways-in.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/woven-title.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/product-logo-sprite.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/product-logo.tsx",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/components/project-guide.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/self-made-recipes.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/components/site-footer.tsx",
+      "obligation": "ML-LEGAL-01"
+    },
+    {
+      "path": "apps/web/src/components/site-header.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/lib/agent-guides.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/lib/cord-colors.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/lib/links.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/lib/rope.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/src/lib/share-image.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/lib/share-scenes.tsx",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/lib/svg-pen.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/src/lib/waitlist-client.ts",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "apps/web/tests/b04-agent-docs.test.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/tests/b24-web.test.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/tests/brand-mark.test.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/tests/docs-brand.test.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/tests/fake-browser.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/tests/fake-pointer.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/tests/marketing-brand.test.ts",
+      "obligation": "ML-A11Y-01"
+    },
+    {
+      "path": "apps/web/tests/marketing-claims.test.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/tests/marketing-cord-board.test.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/tests/marketing-cord-drag.test.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/tests/marketing-cord-motion.test.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/tests/marketing-cords.test.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/tests/marketing-hero.test.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/tests/marketing-legal.test.ts",
+      "obligation": "ML-LEGAL-01"
+    },
+    {
+      "path": "apps/web/tests/marketing-ways-in.test.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/tests/rope.test.ts",
+      "obligation": "ML-HERO-01"
+    },
+    {
+      "path": "apps/web/tests/server-html.ts",
+      "obligation": "ML-A11Y-01"
+    },
+    {
+      "path": "apps/web/tests/share-images.test.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/tests/share-pictures.test.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "apps/web/tests/site-styles.ts",
+      "obligation": "ML-A11Y-01"
+    },
+    {
+      "path": "apps/web/tests/waitlist-client.test.ts",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "apps/web/tests/waitlist-confirm.test.ts",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "bun.lock",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "docs/adr/0004-ui-sdk-primitives-and-vercel-fly-split.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "docs/adr/0010-mcp-oauth-pkce-and-admin-connections-ui.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "docs/adr/0023-audit-redaction-gdpr-export-retention-and-residency.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "docs/adr/0028-member-multi-transport-agents-general-enrollment-and-oauth-callbacks.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "docs/adr/0034-marketing-brand-and-resend-waiting-list.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "docs/plans/marketing-landing.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "docs/residency.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "docs/runbooks/secret-rotation.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "docs/runbooks/vendor-outages.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "docs/runbooks/waiting-list.md",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "formal/WaitlistDoubleOptIn.cfg",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "formal/WaitlistDoubleOptIn.tla",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "package.json",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "packages/auth/src/secret-cipher.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "packages/auth/tests/principal.test.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "packages/contracts/src/agent-presets.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "packages/contracts/src/brand-mark.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "packages/contracts/src/company.ts",
+      "obligation": "ML-LEGAL-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "packages/contracts/src/mcp-identity-icon.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "packages/contracts/src/mcp-identity.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "packages/contracts/src/mcp-instructions.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "packages/contracts/src/mcp-prompts.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "packages/contracts/src/project-steering.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "packages/contracts/src/share-images.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "packages/contracts/src/waitlist.ts",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "packages/contracts/tests/waitlist.test.ts",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "packages/domain/src/member-onboarding.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "packages/domain/tests/agent-nicknames.test.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "packages/protocols/src/index.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "packages/protocols/src/resend-waitlist.ts",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "packages/protocols/tests/resend-waitlist.test.ts",
+      "obligation": "WL-JOIN-01"
+    },
+    {
+      "path": "packages/protocols/tsconfig.json",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "packages/runtime/src/egress.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "packages/ui/package.json",
+      "obligation": "ML-SPEED-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "tests/mcp-brand-assets.test.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "tests/png-pixels.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "tests/resolved-metadata.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "tooling/generate-brand-icons.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "tooling/licenses.ts",
+      "obligation": "WL-SAFE-01"
+    },
+    {
+      "path": "tooling/run-web-e2e.ts",
+      "obligation": "WL-SAFE-01"
+    }
+  ],
+  "domain": {
+    "context": "Protocols",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/marketing-landing.md",
+    "aggregate": {
+      "path": "packages/protocols/src/resend-waitlist.ts",
+      "symbol": "WaitlistClaim"
+    },
+    "terms": [
+      "Waiting List",
+      "Waitlist Claim",
+      "Shared Rate Limit",
+      "Fallback Limiter",
+      "Data Residency",
+      "External Contact",
+      "Agent Preset",
+      "MCP Prompt",
+      "UI SDK Gate"
+    ],
+    "invariants": [
+      {
+        "name": "Only a Confirm POST with an authentic claim younger than 24 hours writes to a Contact or sends the Event",
+        "modelRef": "WL1WritesNeedFreshConfirm"
+      },
+      {
+        "name": "Only a claim newer than the marker on the Contact can opt a person in",
+        "modelRef": "WL2OptInNeedsNewerClaim"
+      },
+      {
+        "name": "A claim that is older than an unsubscribe never subscribes the person again",
+        "modelRef": "WL2LeftPersonStaysOut"
+      },
+      {
+        "name": "The first refused Resend call stops the plan",
+        "modelRef": "L4FirstRefusalStopsPlan"
+      },
+      {
+        "name": "The marker is the last write to the Contact, and the Event follows it",
+        "modelRef": "L4MarkerIsLastContactWrite"
+      },
+      {
+        "name": "A retry after a stored marker sends only the Event",
+        "modelRef": "L4RetrySendsOnlyEvent"
+      },
+      {
+        "name": "One address gets at most one accepted email in 24 hours",
+        "modelRef": "WL3OneEmailInADay"
+      },
+      {
+        "name": "The accepted emails of one UTC day stay within the daily budget",
+        "modelRef": "WL3DailyBudgetHolds"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/marketing-landing-links.json",
+      "criteria": [
+        "ML-HERO-01",
+        "ML-MOTION-01",
+        "ML-A11Y-01",
+        "ML-SPEED-01",
+        "WL-JOIN-01",
+        "WL-SAFE-01",
+        "ML-LEGAL-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0034-marketing-brand-and-resend-waiting-list.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0034-marketing-brand-and-resend-waiting-list.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0034-marketing-brand-and-resend-waiting-list.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0034-marketing-brand-and-resend-waiting-list.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0034-marketing-brand-and-resend-waiting-list.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0034-marketing-brand-and-resend-waiting-list.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0034-marketing-brand-and-resend-waiting-list.md",
+        "decision": "D7"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The Resend paths, body shapes, idempotency keys, write order and consent rule behind packages/protocols, and the sealed claim, the pinned host, the limits and the uniform replies behind two public routes of apps/api.",
+    "callersKnow": [
+      "parseWaitlistIntake and parseWaitlistConfirmToken read untrusted form bodies once, and WAITLIST_HTTP_STATUS gives each reply one status.",
+      "sealWaitlistToken and openWaitlistToken carry the claim for 24 hours, and no table stores it.",
+      "planWaitlistConfirm returns the ordered calls for one claim and one Contact state, and mountWaitlistRoutes sends them until the first refusal."
+    ],
+    "deletionTest": "Without packages/protocols/src/resend-waitlist.ts, the route handlers must hold the write order, the marker rule and the idempotency keys, and no test can check the consent rule without a network fake.",
+    "alternatives": [
+      {
+        "name": "Call Resend from the route handlers",
+        "rejectedBecause": "The consent rule and the write order then mix with HTTP replies, and each test needs a fake network."
+      },
+      {
+        "name": "Keep the claims in a Postgres table",
+        "rejectedBecause": "It adds a migration and a second copy of personal data for people who never confirm."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/api/src/waitlist.ts",
+          "symbol": "mountWaitlistRoutes"
+        },
+        "modelAction": "ReceiveRequest"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/waitlist-token.ts",
+          "symbol": "openWaitlistToken"
+        },
+        "modelAction": "ReceiveRequest"
+      },
+      {
+        "concrete": {
+          "path": "packages/protocols/src/resend-waitlist.ts",
+          "symbol": "parseContactLookup"
+        },
+        "modelAction": "PlanConfirm"
+      },
+      {
+        "concrete": {
+          "path": "packages/protocols/src/resend-waitlist.ts",
+          "symbol": "planWaitlistConfirm"
+        },
+        "modelAction": "PlanConfirm"
+      },
+      {
+        "concrete": {
+          "path": "packages/protocols/src/resend-waitlist.ts",
+          "symbol": "parseNewsChoice"
+        },
+        "modelAction": "FailContactRead"
+      },
+      {
+        "concrete": {
+          "path": "packages/protocols/src/resend-waitlist.ts",
+          "symbol": "readResendWrite"
+        },
+        "modelAction": "ApplyCall"
+      },
+      {
+        "concrete": {
+          "path": "packages/protocols/src/resend-waitlist.ts",
+          "symbol": "buildConfirmationEmail"
+        },
+        "modelAction": "SendEmail"
+      }
+    ],
+    "omitted": []
+  },
+  "model": {
+    "module": "formal/WaitlistDoubleOptIn.tla",
+    "config": "formal/WaitlistDoubleOptIn.cfg",
+    "invariants": [
+      "TypeOK",
+      "WL1WritesNeedFreshConfirm",
+      "WL2OptInNeedsNewerClaim",
+      "WL2LeftPersonStaysOut",
+      "L4FirstRefusalStopsPlan",
+      "L4MarkerIsLastContactWrite",
+      "L4RetrySendsOnlyEvent",
+      "WL3OneEmailInADay",
+      "WL3DailyBudgetHolds",
+      "WaitlistDoubleOptInSafety"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "One listed address and one stranger, two concurrent presses, three clock ticks with two ticks for one day, a daily budget of one email, at most four Contact calls and one Event for each plan, and four results for each vendor call: written, refused, lost before the effect and lost after the effect."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/WaitlistDoubleOptIn.tla",
+      "action": "ReceiveRequest",
+      "original": "  /\\ IF /\\ method = \"POST\"\n        /\\ sealed",
+      "replacement": "  /\\ IF /\\ sealed",
+      "defect": "N01: a page GET is handled like a press on Confirm",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL1WritesNeedFreshConfirm"
+      }
+    },
+    {
+      "file": "formal/WaitlistDoubleOptIn.tla",
+      "action": "ReceiveRequest",
+      "original": "        /\\ sealed\n",
+      "replacement": "",
+      "defect": "N02: a forged link is accepted",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL1WritesNeedFreshConfirm"
+      }
+    },
+    {
+      "file": "formal/WaitlistDoubleOptIn.tla",
+      "action": "ReceiveRequest",
+      "original": "\n        /\\ now - claim < Day",
+      "replacement": "",
+      "defect": "N03: the expiry is not checked",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL1WritesNeedFreshConfirm"
+      }
+    },
+    {
+      "file": "formal/WaitlistDoubleOptIn.tla",
+      "action": "ReceiveRequest",
+      "original": "now - claim < Day",
+      "replacement": "now - claim <= Day",
+      "defect": "N04: a link at exactly 24 hours is accepted",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL1WritesNeedFreshConfirm"
+      }
+    },
+    {
+      "file": "formal/WaitlistDoubleOptIn.tla",
+      "action": "PlanConfirm",
+      "original": "marker < press[p].claim",
+      "replacement": "marker # press[p].claim",
+      "defect": "N05: an older claim is accepted over a newer marker",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL2OptInNeedsNewerClaim"
+      }
+    },
+    {
+      "file": "formal/WaitlistDoubleOptIn.tla",
+      "action": "PlanConfirm",
+      "original": "marker < press[p].claim",
+      "replacement": "marker <= press[p].claim",
+      "defect": "N06: an equal marker counts as an older one",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL2OptInNeedsNewerClaim"
+      }
+    },
+    {
+      "file": "formal/WaitlistDoubleOptIn.tla",
+      "action": "Leave",
+      "original": "  /\\ UNCHANGED <<now, mailing, contactExists, marker, applied, press, confirmed, history>>",
+      "replacement": "  /\\ marker' = Nothing\n  /\\ UNCHANGED <<now, mailing, contactExists, applied, press, confirmed, history>>",
+      "defect": "N07: an unsubscribe drops the marker",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL2LeftPersonStaysOut"
+      }
+    },
+    {
+      "file": "formal/WaitlistDoubleOptIn.tla",
+      "action": "ApplyCall",
+      "original": "THEN Tail(@) ELSE <<>>,",
+      "replacement": "THEN Tail(@) ELSE Tail(@),",
+      "defect": "N08: the plan goes on after a refused call",
+      "expect": {
+        "kind": "invariant",
+        "name": "L4FirstRefusalStopsPlan"
+      }
+    },
+    {
+      "file": "formal/WaitlistDoubleOptIn.tla",
+      "action": "PlanConfirm",
+      "original": "<<\"add_segment\", \"opt_in_topic\", \"patch_contact\", \"send_event\">>",
+      "replacement": "<<\"patch_contact\", \"add_segment\", \"opt_in_topic\", \"send_event\">>",
+      "defect": "N09: the marker is written before the Segment and the Topic",
+      "expect": {
+        "kind": "invariant",
+        "name": "L4MarkerIsLastContactWrite"
+      }
+    },
+    {
+      "file": "formal/WaitlistDoubleOptIn.tla",
+      "action": "PlanConfirm",
+      "original": "<<\"create_contact\", \"send_event\">>",
+      "replacement": "<<\"send_event\", \"create_contact\">>",
+      "defect": "N10: the Event goes out before the Contact",
+      "expect": {
+        "kind": "invariant",
+        "name": "L4MarkerIsLastContactWrite"
+      }
+    },
+    {
+      "file": "formal/WaitlistDoubleOptIn.tla",
+      "action": "ApplyCall",
+      "original": "          ![p].calls = IF outcome = \"written\" THEN Tail(@) ELSE <<>>,\n          ![p].refused = (@ \\/ outcome # \"written\")]",
+      "replacement": "          ![p].calls = IF outcome # \"refused\" THEN Tail(@) ELSE <<>>,\n          ![p].refused = (@ \\/ outcome = \"refused\")]",
+      "defect": "N11: a lost answer counts as a written call",
+      "expect": {
+        "kind": "invariant",
+        "name": "L4MarkerIsLastContactWrite"
+      }
+    },
+    {
+      "file": "formal/WaitlistDoubleOptIn.tla",
+      "action": "PlanConfirm",
+      "original": "THEN <<\"send_event\">>",
+      "replacement": "THEN <<>>",
+      "defect": "N12: a retry with a stored marker drops the failed Event",
+      "expect": {
+        "kind": "invariant",
+        "name": "L4RetrySendsOnlyEvent"
+      }
+    },
+    {
+      "file": "formal/WaitlistDoubleOptIn.tla",
+      "action": "PlanConfirm",
+      "original": "THEN <<\"send_event\">>",
+      "replacement": "THEN <<\"add_segment\", \"send_event\">>",
+      "defect": "N13: a retry with a stored marker writes the Segment again",
+      "expect": {
+        "kind": "invariant",
+        "name": "L4RetrySendsOnlyEvent"
+      }
+    },
+    {
+      "file": "formal/WaitlistDoubleOptIn.tla",
+      "action": "SendEmail",
+      "original": "email.address = address /\\ now - email.acceptedAt < Day",
+      "replacement": "email.address = address /\\ email.claim = signup[address] /\\ now - email.acceptedAt < Day",
+      "defect": "N14: the email key changes with the submit time",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL3OneEmailInADay"
+      }
+    },
+    {
+      "file": "formal/WaitlistDoubleOptIn.tla",
+      "action": "SendEmail",
+      "original": "IF duplicate \\/ outcome = \"refused\"",
+      "replacement": "IF duplicate \\/ outcome # \"written\"",
+      "defect": "N15: the charge is given back after a lost answer",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL3DailyBudgetHolds"
+      }
+    },
+    {
+      "file": "formal/WaitlistDoubleOptIn.tla",
+      "action": "ReceiveRequest",
+      "original": "       ELSE UNCHANGED <<press, history>>\n  /\\ UNCHANGED <<now, mailing, contact, confirmed>>",
+      "replacement": "       ELSE UNCHANGED <<press, history>>\n  /\\ IF method = \"GET\" /\\ sealed\n       THEN /\\ applied' = [applied EXCEPT ![claim] = {\"segment\", \"opt_in\"}]\n            /\\ left' = FALSE\n            /\\ UNCHANGED <<contactExists, marker>>\n       ELSE UNCHANGED contact\n  /\\ UNCHANGED <<now, mailing, confirmed>>",
+      "defect": "N16: a page load writes to the Contact",
+      "expect": {
+        "kind": "invariant",
+        "name": "WL1WritesNeedFreshConfirm"
+      }
+    }
+  ],
+  "limits": [
+    "The model does not hold the idempotency key of the Event. The control waitlist-event-key covers it.",
+    "WL2LeftPersonStaysOut excludes the states in which two different claims of one address overlap. These are 42 percent of the distinct states. In that window an older claim can win the race, because Resend has no conditional write.",
+    "The refusal for a person who left ends the press with no change, as the action FailContactRead does. The model has no rule about the words of that reply. The control waitlist-left-person covers them.",
+    "The daily budget counts by the UTC day of the request. When Redis is out, each API machine uses its own local budget.",
+    "The model assumes the documented Resend behaviour of idempotency keys, Contact properties and Topics. No test called the live Resend API.",
+    "The brand, the pages, the cords, the share images and the MCP text have no formal model. The linked unit, render and Playwright controls check them, and Playwright ran only in Chromium."
+  ]
+}

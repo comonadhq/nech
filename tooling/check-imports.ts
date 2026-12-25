@@ -894,6 +894,7 @@ interface SingleReaderSourceRule {
   readonly table: string;
   readonly drizzleTable: string;
   readonly column: string | null;
+  readonly drizzleColumn?: string | null;
 }
 
 const SINGLE_READER_SOURCE_RULES: readonly SingleReaderSourceRule[] = [
@@ -917,6 +918,14 @@ const SINGLE_READER_SOURCE_RULES: readonly SingleReaderSourceRule[] = [
     table: "handoff_memories",
     drizzleTable: "handoffMemories",
     column: null,
+  },
+  {
+    reader: "packages/db/src/messaging.ts",
+    fn: "read_message_sender_harnesses_in_tx",
+    table: "messages",
+    drizzleTable: "messages",
+    column: "sender_harness",
+    drizzleColumn: "senderHarness",
   },
 ] as const;
 
@@ -1169,10 +1178,13 @@ export function scanSingleReaderSourcesBoundaryAst(
             }
             continue;
           }
+          const drizzleColumnName = rule.drizzleColumn ?? rule.column;
           const isColumnProp =
             (node.property.type === "Identifier" &&
-              node.property.name === rule.column) ||
-            readStaticString(node.property) === rule.column;
+              (node.property.name === rule.column ||
+                node.property.name === drizzleColumnName)) ||
+            readStaticString(node.property) === rule.column ||
+            readStaticString(node.property) === drizzleColumnName;
           if (isColumnProp) {
             recordViolation(
               rule,

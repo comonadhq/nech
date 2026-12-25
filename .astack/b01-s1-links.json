@@ -53,6 +53,11 @@
       "reason": "Preserves existing regression control in shared test file tests/hooks.test.ts."
     },
     {
+      "control": "hooks-generated-file",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/hooks.test.ts."
+    },
+    {
       "control": "b24-web-health",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file apps/web/tests/b24-web.test.ts."

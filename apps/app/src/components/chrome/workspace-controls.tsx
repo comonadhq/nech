@@ -185,10 +185,12 @@ export function MultiChoice({
 
 export function ConfirmAction({
   label,
+  target,
   disabled = false,
   onConfirm,
 }: {
   readonly label: string;
+  readonly target?: string;
   readonly disabled?: boolean;
   readonly onConfirm: () => void;
 }) {
@@ -199,6 +201,7 @@ export function ConfirmAction({
         type="button"
         variant="secondary"
         disabled={disabled}
+        aria-label={target === undefined ? undefined : `${label} for ${target}`}
         onClick={() => setOpen(true)}
       >
         {label}
@@ -208,6 +211,7 @@ export function ConfirmAction({
         <AlertDialogContent>
           <AlertDialogTitle>{label}?</AlertDialogTitle>
           <AlertDialogDescription>
+            {target === undefined ? null : `This is for ${target}. `}
             This change takes effect immediately.
           </AlertDialogDescription>
           <div className="mt-4 flex gap-2">

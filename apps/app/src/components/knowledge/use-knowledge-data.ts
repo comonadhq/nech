@@ -11,7 +11,9 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import * as React from "react";
-import { mergePaginatedItems, pinFirstSelection } from "../../lib/list-sync";
+import { mergePaginatedItems } from "../../lib/list-sync";
+import { useListSelection } from "../../lib/use-list-selection";
+import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 import {
   fetchKnowledgeDetail,
@@ -33,6 +35,7 @@ export function useKnowledgeData({
   onSelect,
 }: UseKnowledgeDataParams) {
   const queryClient = useQueryClient();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const [role, setRole] = React.useState("any");
   const [status, setStatus] = React.useState("all");
   const [conversation, setConversation] = React.useState(
@@ -49,7 +52,7 @@ export function useKnowledgeData({
   const effectiveConversation = conversationId ?? conversation;
   const listQueryKey = [
     "knowledge-list",
-    workspaceSlug,
+    workspaceScope,
     role,
     status,
     effectiveConversation,
@@ -83,20 +86,18 @@ export function useKnowledgeData({
     return merged;
   }, [listQuery.data]);
 
-  const pinnedId = pinFirstSelection(selectedId, rows[0]?.id);
-  React.useEffect(() => {
-    if (selectedId === null && pinnedId !== null) {
-      onSelect(pinnedId);
-    }
-  }, [selectedId, pinnedId, onSelect]);
-
+  const { activeId: pinnedId, select } = useListSelection({
+    selectedId,
+    firstRowId: rows[0]?.id,
+    onSelect,
+  });
   const activeId = pinnedId ?? undefined;
   React.useEffect(() => {
     setCancelError("");
   }, [activeId]);
   const detailQueryKey = [
     "knowledge-detail",
-    workspaceSlug,
+    workspaceScope,
     activeId ?? "",
   ] as const;
 
@@ -121,18 +122,18 @@ export function useKnowledgeData({
 
   const refreshAll = React.useCallback(() => {
     void queryClient.invalidateQueries({
-      queryKey: ["knowledge-list", workspaceSlug],
+      queryKey: ["knowledge-list", workspaceScope],
     });
     if (activeId !== undefined) {
       void queryClient.invalidateQueries({ queryKey: detailQueryKey });
     }
-  }, [queryClient, workspaceSlug, activeId, detailQueryKey]);
+  }, [queryClient, workspaceScope, activeId, detailQueryKey]);
 
   useWorkspaceEvent(
     ["knowledge", "knowledge-detail"],
     (matched) => {
       void queryClient.invalidateQueries({
-        queryKey: ["knowledge-list", workspaceSlug],
+        queryKey: ["knowledge-list", workspaceScope],
       });
       if (matched.has("knowledge-detail") && activeId !== undefined) {
         void queryClient.invalidateQueries({ queryKey: detailQueryKey });
@@ -171,15 +172,15 @@ export function useKnowledgeData({
     cancelError,
     setRole: (next: string) => {
       setRole(next);
-      onSelect(null);
+      select(null);
     },
     setStatus: (next: string) => {
       setStatus(next);
-      onSelect(null);
+      select(null);
     },
     setConversation: (next: string) => {
       setConversation(next);
-      onSelect(null);
+      select(null);
     },
     loadMore: () => {
       if (listQuery.hasNextPage && !listQuery.isFetchingNextPage) {

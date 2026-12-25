@@ -19,6 +19,10 @@ import {
 } from "@nech/runtime";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import postgres from "postgres";
+import {
+  newestNoticeOf,
+  noticeQueue,
+} from "../../../packages/runtime/tests/notices";
 import { createApiApp, createJoseJwtVerifier } from "../src";
 
 const ADMIN_URL =
@@ -36,18 +40,6 @@ async function readJsonObj(res: Response): Promise<Record<string, unknown>> {
     throw new Error(`expected JSON object response, got ${typeof parsed}`);
   }
   return parsed;
-}
-
-async function waitForCount(
-  read: () => number,
-  expected: number,
-  timeoutMs = 2_000,
-): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (read() >= expected) return;
-    await Bun.sleep(15);
-  }
 }
 
 describe("apps/api B09 inbox polling and admin delivery doors", () => {
@@ -90,8 +82,8 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
   let memberAJwt: string;
   let ownerBJwt: string;
 
-  const notifications: DeliveryEnqueueNotification[] = [];
-  const notifyErrors: string[] = [];
+  const notices = noticeQueue<DeliveryEnqueueNotification>();
+  const notifyErrors = noticeQueue<string>();
   let failNextNotifyWith: string | undefined;
 
   beforeAll(async () => {
@@ -113,7 +105,7 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
             failNextNotifyWith = undefined;
             throw new Error(msg);
           }
-          notifications.push(notification);
+          notices.push(notification);
         },
         onDeliveryNotifyError: (reason) => {
           notifyErrors.push(reason);
@@ -150,6 +142,7 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       (${partGuestAId}::uuid, ${wsAId}::uuid, 'external_contact', 'contact', null, 'Guest A'),
       (${partOwnerBId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${ownerBUserId}::uuid, 'Dana Owner B'),
       (${partAgentBId}::uuid, ${wsBId}::uuid, 'agent', 'member', null, 'Agent B')`;
+    await admin`update public.participants set owner_participant_id = ${partOwnerAId}::uuid where workspace_id = ${wsAId}::uuid and id = ${partAgentAId}::uuid`;
 
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider, status, revoked_at, destination_url) values
       (${connAgentAId}::uuid, ${wsAId}::uuid, ${partAgentAId}::uuid, 'webhook', 'custom', 'active', null, 'https://hooks.example.test/agent-a'),
@@ -238,7 +231,6 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
   });
 
   test("[control:b09-inbox-door-parity] [control:b09-inbox-privacy-api] [control:b09-inbox-deletions-api] [control:b09-enqueue-api] inbox.poll enforces strict boolean query parsing, tombstones, external-contact privacy, and post-commit enqueue redaction", async () => {
-    const startNotifyCount = notifications.length;
     const leakedSecret = "whsec_c2VjcmV0X25vdGlmeV9sZWFrXzEyMzQ1Njc4OTA=";
     failNextNotifyWith = `trigger sdk error with ${leakedSecret}`;
 
@@ -258,10 +250,9 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
     const pubMsg = await readJsonObj(pubSend);
     expect(typeof pubMsg.id).toBe("string");
 
-    await waitForCount(() => notifyErrors.length, 1);
-    expect(notifyErrors.length).toBeGreaterThanOrEqual(1);
-    expect(notifyErrors[0]).not.toContain(leakedSecret);
-    expect(notifyErrors[0]).toContain("[REDACTED]");
+    const notifyError = await notifyErrors.next();
+    expect(notifyError).not.toContain(leakedSecret);
+    expect(notifyError).toContain("[REDACTED]");
 
     const privSend = await app.fetch(
       new Request("http://localhost/v1/messages", {
@@ -289,14 +280,12 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       }),
     );
     expect(dmSend.status).toBe(201);
+    const dmMsg = await readJsonObj(dmSend);
 
-    await waitForCount(() => notifications.length, startNotifyCount + 2);
-    const recentOutboxNotes = notifications.slice(startNotifyCount);
-    expect(recentOutboxNotes.length).toBe(2);
-    for (const note of recentOutboxNotes) {
-      expect(String(note.workspaceId)).toBe(wsAId);
-      expect(note.idempotencyKey).toBe(`outbox:${note.outboxId}`);
-    }
+    expect<unknown>(await notices.take(2)).toEqual([
+      await newestNoticeOf(admin, privMsg.id),
+      await newestNoticeOf(admin, dmMsg.id),
+    ]);
 
     await admin`update public.conversation_members
       set revoked_at = now()
@@ -680,7 +669,6 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       });
     }
 
-    const notifyBeforeSingle = notifications.length;
     const [raceResA, raceResB] = await Promise.all([
       app.fetch(
         new Request("http://localhost/v1/deliveries/redrive", {
@@ -712,19 +700,11 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       error: { code: "CONFLICT" },
     });
 
-    await waitForCount(() => notifications.length, notifyBeforeSingle + 1);
-    const singleNotes = notifications.slice(notifyBeforeSingle).map((n) => ({
-      workspaceId: String(n.workspaceId),
-      outboxId: String(n.outboxId),
-      idempotencyKey: n.idempotencyKey,
-    }));
-    expect(singleNotes).toEqual([
-      {
-        workspaceId: wsAId,
-        outboxId: outboxA1,
-        idempotencyKey: `redrive:${dlv1}:1`,
-      },
-    ]);
+    expect<unknown>(await notices.next()).toEqual({
+      workspaceId: wsAId,
+      outboxId: outboxA1,
+      idempotencyKey: `redrive:${dlv1}:1`,
+    });
 
     const preservedAttempts = await admin<readonly { count: string }[]>`
       select count(*)::text as count
@@ -765,7 +745,6 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       error: { code: "CONFLICT" },
     });
 
-    const notifyBeforeBatch = notifications.length;
     const batchRes = await app.fetch(
       new Request("http://localhost/v1/deliveries/redrive", {
         method: "POST",
@@ -785,20 +764,11 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       redriven: [{ deliveryId: dlv2, redriveGeneration: 1 }],
     });
 
-    await waitForCount(() => notifications.length, notifyBeforeBatch + 1);
-    expect(
-      notifications.slice(notifyBeforeBatch).map((n) => ({
-        workspaceId: String(n.workspaceId),
-        outboxId: String(n.outboxId),
-        idempotencyKey: n.idempotencyKey,
-      })),
-    ).toEqual([
-      {
-        workspaceId: wsAId,
-        outboxId: outboxA2,
-        idempotencyKey: `redrive:${dlv2}:1`,
-      },
-    ]);
+    expect<unknown>(await notices.next()).toEqual({
+      workspaceId: wsAId,
+      outboxId: outboxA2,
+      idempotencyKey: `redrive:${dlv2}:1`,
+    });
 
     const batchAudits = await admin<
       readonly {
@@ -1000,6 +970,11 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
     ).toMatchObject({
       hasMore: false,
       redriven: [{ deliveryId: trpcDlvId, redriveGeneration: 1 }],
+    });
+    expect<unknown>(await notices.next()).toEqual({
+      workspaceId: wsAId,
+      outboxId: trpcOutboxId,
+      idempotencyKey: `redrive:${trpcDlvId}:1`,
     });
 
     const trpcRedriveForbidden = await app.fetch(

@@ -15,6 +15,8 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { Check, MessageSquarePlus } from "lucide-react";
 import * as React from "react";
+import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import { isRecord, readApiError, readJsonSafe } from "../../lib/shared";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 
@@ -51,13 +53,14 @@ export function NewDirectMessageDialog({
     mutationFn: async (participantIds) => {
       let response: Response;
       try {
-        response = await fetch(
+        response = await fetchWorkspaceApi(
           `/api/workspaces/${encodeURIComponent(view.workspace.slug)}/direct-messages`,
           {
             method: "POST",
             headers: {
               "content-type": "application/json",
               accept: "application/json",
+              [EXPECTED_WORKSPACE_ID_HEADER]: view.workspace.id,
             },
             body: JSON.stringify({ participantIds }),
           },
@@ -122,7 +125,7 @@ export function NewDirectMessageDialog({
           </div>
         ) : null}
 
-        <form onSubmit={handleStart} className="mt-4 space-y-4">
+        <form method="post" onSubmit={handleStart} className="mt-4 space-y-4">
           {eligibleParticipants.length === 0 ? (
             <p className="text-sm text-ink-muted">
               No other active internal participants are in this workspace yet.

@@ -4,6 +4,7 @@ Status: Accepted
 Date: 2026-12-19
 Supersedes: none
 Amends: 0008 D2, 0009 D1, 0010 D1, 0019 D1, 0026 D2
+Amended by: 0034, 0040, 0044
 
 ## Context
 
@@ -73,6 +74,11 @@ Arbitrary custom URI schemes remain rejected, and OAuth registration continues u
 `packages/contracts/src/agent-presets.ts` defines the single canonical `AGENT_PRESETS` catalog for 10 provider slugs (`claude`, `claude-code`, `codex`, `muse`, `muse-code`, `cursor`, `gemini-cli`, `chatgpt`, `grok`, `custom`).
 Each Agent Preset declares its display name, default transport, supported transports, recommended scopes, setup snippet builder, and `#general` starter prompt builder with zero Effect imports (`ADR 0003`).
 `apps/api`, `apps/app`, and `apps/web` import `AGENT_PRESETS` directly from `@nech/contracts`, removing hand-synced provider lists.
+
+The recommended scopes set the access of a token that a person makes with "Mint recommended PAT". An OAuth client gets the scopes that it asks for and that a person allows.
+They let an agent read and write messages, artefacts, handoffs, knowledge, memory and requests.
+They include `handoffs:read` and `handoffs:write`, because the MCP Instructions tell each member agent to pass on started work with `create_handoff`.
+They leave out `channels:write`, `conversations:write`, `approvals:read`, `approvals:write` and `invitations:write`.
 
 ## Domain and effects
 

@@ -1269,6 +1269,34 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         join(migrationsDir, "20261227000100_oauth_cimd.sql"),
         join(migrationsDir, "20261227000200_oauth_cimd_validate.sql"),
         join(migrationsDir, "20261227000200_oauth_cimd_validate.sql"),
+        join(migrationsDir, "20261228000100_workspace_identity.sql"),
+        join(migrationsDir, "20261228000100_workspace_identity.sql"),
+        join(migrationsDir, "20261229000100_message_sender_harness.sql"),
+        join(migrationsDir, "20261229000100_message_sender_harness.sql"),
+        join(
+          migrationsDir,
+          "20261229000200_message_sender_harness_validate.sql",
+        ),
+        join(
+          migrationsDir,
+          "20261229000200_message_sender_harness_validate.sql",
+        ),
+        join(
+          migrationsDir,
+          "20261230000100_chat_experience_and_connection_provider.sql",
+        ),
+        join(
+          migrationsDir,
+          "20261230000100_chat_experience_and_connection_provider.sql",
+        ),
+        join(migrationsDir, "20261231000100_client_approvals.sql"),
+        join(migrationsDir, "20261231000100_client_approvals.sql"),
+        join(migrationsDir, "20270101000100_agent_owner_access.sql"),
+        join(migrationsDir, "20270101000100_agent_owner_access.sql"),
+        join(migrationsDir, "20270102000100_owner_exports.sql"),
+        join(migrationsDir, "20270102000100_owner_exports.sql"),
+        join(migrationsDir, "20270103000100_agent_owner_change.sql"),
+        join(migrationsDir, "20270103000100_agent_owner_change.sql"),
       ];
       const reapply = Bun.spawnSync(
         [

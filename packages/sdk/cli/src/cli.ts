@@ -79,6 +79,7 @@ const commandNames = new Map(
     "messages.redactCorrelated": "messages redact",
     "workspaces.requestDeletion": "workspace delete",
     "workspaces.cancelDeletion": "workspace undelete",
+    "workspaces.rename": "workspace rename",
     "policies.getEffective": "policies effective",
     "deliveries.listHeld": "deliveries held",
     "deliveries.releaseHeld": "deliveries release-held",
@@ -562,6 +563,12 @@ function validate(op: CliOperation, body: Fields, flags: Flags) {
     (body.expectedRevision === undefined || Object.keys(body).length < 2)
   )
     usage("Pass --expected-revision and at least one change");
+  if (
+    op.id === "workspaces.rename" &&
+    body.slug === undefined &&
+    body.name === undefined
+  )
+    usage("Pass at least one of --slug or --name");
   if (op.id === "knowledge.answer") {
     if (body.outcome === "answered" || body.outcome === "partial") {
       if (!body.answer) usage("Pass an answer");
@@ -599,6 +606,7 @@ function validate(op: CliOperation, body: Fields, flags: Flags) {
     purpose: 1000,
     reason: 2000,
     claim: 4000,
+    senderHarness: 120,
   })) {
     const value = body[field];
     if (typeof value === "string" && (!value.trim() || [...value].length > max))

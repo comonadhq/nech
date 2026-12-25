@@ -7,6 +7,7 @@ import type {
 import { statuses } from "./approvals-model";
 import { UUID_PATTERN } from "./return-url";
 import { isRecord } from "./shared";
+import { fetchWorkspaceApi } from "./workspace-fetch";
 declare const utcClock: unique symbol;
 export type UtcClock = string & { readonly [utcClock]: true };
 export type QuietMinute = number;
@@ -509,7 +510,7 @@ export async function workspaceRequest(
   signal?: AbortSignal,
 ) {
   try {
-    const response = await fetch(
+    const response = await fetchWorkspaceApi(
       "/api/workspaces/" + encodeURIComponent(slug) + "/" + path,
       {
         cache: "no-store",

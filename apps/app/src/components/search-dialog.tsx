@@ -20,11 +20,14 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import * as React from "react";
+import { formatSenderName } from "../lib/sender-person";
 import { readApiError, readJsonSafe } from "../lib/shared";
+import { fetchWorkspaceApi } from "../lib/workspace-fetch";
 import {
   parseSearchMessagesResponse,
   type WebSearchMessageHit,
 } from "../lib/workspace-shell-model";
+import { useOptionalWorkspaceId } from "./providers";
 
 interface SearchDialogProps {
   readonly initialQuery?: string;
@@ -66,10 +69,11 @@ export function SearchDialog({
     setValidationError(null);
   }, [workspaceSlug, open]);
 
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const searchQuery = useQuery<readonly WebSearchMessageHit[], Error>({
     queryKey: [
       "workspace-search",
-      workspaceSlug,
+      workspaceScope,
       submittedSearch?.query ?? "",
       submittedSearch?.conversationId ?? "",
       submittedSearch?.seq ?? 0,
@@ -91,7 +95,7 @@ export function SearchDialog({
 
       let response: Response;
       try {
-        response = await fetch(url.toString(), {
+        response = await fetchWorkspaceApi(url.toString(), {
           method: "GET",
           cache: "no-store",
           headers: { accept: "application/json" },
@@ -154,14 +158,14 @@ export function SearchDialog({
         </DialogTrigger>
       ) : null}
       <DialogBackdrop />
-      <DialogContent className="max-w-xl">
+      <DialogContent className="max-w-xl overflow-x-hidden">
         <DialogTitle>Search messages</DialogTitle>
         <DialogDescription>
           Full-text search scoped to conversations you can read under PostgreSQL
           row-level security.
         </DialogDescription>
 
-        <form onSubmit={runSearch} className="mt-4 space-y-3">
+        <form method="post" onSubmit={runSearch} className="mt-4 space-y-3">
           <div className="space-y-1.5">
             <Label htmlFor="workspace-search-input">Search query</Label>
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -203,7 +207,7 @@ export function SearchDialog({
           ) : null}
         </form>
 
-        <div className="mt-4">
+        <div className="mt-4 min-w-0">
           {error !== null ? (
             <Alert tone="danger">
               <AlertDescription>{error}</AlertDescription>
@@ -222,7 +226,7 @@ export function SearchDialog({
             </p>
           ) : (
             <ScrollArea className="max-h-72 pr-2">
-              <ol aria-label="Search results" className="space-y-2">
+              <ol aria-label="Search results" className="min-w-0 space-y-2">
                 {hits.map((hit) => {
                   const locationLabel =
                     hit.channelSlug !== null
@@ -232,13 +236,13 @@ export function SearchDialog({
                     <li
                       key={hit.messageId}
                       data-testid="search-hit"
-                      className="rounded-lg border border-edge bg-surface-subtle p-3"
+                      className="min-w-0 overflow-hidden rounded-lg border border-edge bg-surface-subtle p-3"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5 text-xs">
                           <Badge tone="neutral">{locationLabel}</Badge>
                           <span className="font-semibold text-ink">
-                            {hit.senderDisplayName}
+                            {formatSenderName(hit)}
                           </span>
                           <span className="font-mono text-ink-muted">
                             #{hit.sequence}
@@ -260,7 +264,10 @@ export function SearchDialog({
                           Open
                         </Button>
                       </div>
-                      <p className="mt-1.5 text-sm text-ink-secondary">
+                      <p
+                        data-testid="search-hit-snippet"
+                        className="mt-1.5 min-w-0 truncate text-sm text-ink-secondary"
+                      >
                         {hit.snippet}
                       </p>
                     </li>

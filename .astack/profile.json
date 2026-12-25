@@ -4,7 +4,7 @@
     "requirePartOf": false
   },
   "merge": {
-    "authority": "turn"
+    "authority": "standing"
   },
   "ste": {
     "mode": "deny",
@@ -183,7 +183,11 @@
       "WebMCP Bridge",
       "WebMCP",
       "AES-256-GCM",
-      "HKDF"
+      "HKDF",
+      "Sender Harness",
+      "Harness Catalog",
+      "Antigravity",
+      "CoCode"
     ],
     "headerFields": ["docs/adr/*.md"]
   },

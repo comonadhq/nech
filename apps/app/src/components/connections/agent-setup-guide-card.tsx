@@ -19,10 +19,11 @@ import {
   CardHeader,
   CardTitle,
   Checkbox,
+  HarnessIcon,
   Label,
 } from "@nech/ui";
 import { SetupProjectInstructions } from "../conversations/project-agent-connect-panel";
-import { Check, Copy, ExternalLink, KeyRound, Sparkles, X } from "lucide-react";
+import { Check, Copy, ExternalLink, KeyRound, X } from "lucide-react";
 import * as React from "react";
 import {
   buildAgentDocsUrl,
@@ -35,6 +36,7 @@ export interface AgentSetupGuideCardProps {
   readonly connectionId: string;
   readonly agentName: string;
   readonly presetSlug: AgentPresetSlug;
+  readonly provider?: string | undefined;
   readonly transport?: AgentPresetTransport | undefined;
   readonly workspaceSlug: string;
   readonly apiOrigin: string;
@@ -58,6 +60,7 @@ export function AgentSetupGuideCard({
   connectionId,
   agentName,
   presetSlug,
+  provider,
   transport,
   workspaceSlug,
   apiOrigin,
@@ -112,7 +115,11 @@ export function AgentSetupGuideCard({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <Sparkles className="h-4 w-4 text-accent" aria-hidden="true" />
+              <HarnessIcon
+                harness={provider ?? presetSlug}
+                colorMode="brand"
+                className="h-4 w-4"
+              />
               <CardTitle as="h3">
                 Quick setup guide: {preset.displayName}
               </CardTitle>

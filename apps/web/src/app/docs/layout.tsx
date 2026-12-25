@@ -1,5 +1,16 @@
 import type { ReactNode } from "react";
 import { DocsNav } from "../../components/docs-nav";
+import { DOCS_GROUPS } from "../../components/docs/docs-pages";
+import { SiteShell } from "../../components/site-header";
+
+const NAV_GROUPS = DOCS_GROUPS.map(({ label, pages }) => ({
+  label,
+  pages: pages.map(({ href, label: name, icon: Icon }) => ({
+    href,
+    label: name,
+    icon: <Icon aria-hidden="true" className="size-4 shrink-0" />,
+  })),
+}));
 
 export default function DocsLayout({
   children,
@@ -7,9 +18,6 @@ export default function DocsLayout({
   readonly children: ReactNode;
 }) {
   return (
-    <div className="min-w-0">
-      <DocsNav />
-      <div className="min-w-0">{children}</div>
-    </div>
+    <SiteShell rail={<DocsNav groups={NAV_GROUPS} />}>{children}</SiteShell>
   );
 }

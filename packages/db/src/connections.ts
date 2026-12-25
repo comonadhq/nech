@@ -28,6 +28,7 @@ import {
   type WorkspaceId,
 } from "@nech/auth";
 import { sql } from "drizzle-orm";
+import { describeAccessRefusal } from "./access-refusal";
 import {
   isRecord,
   parseBytea,
@@ -156,6 +157,18 @@ export interface UpdatedConnectionDestination {
   readonly updatedAt: Date;
 }
 
+export interface UpdateConnectionProviderInput {
+  readonly connectionId: ConnectionId;
+  readonly provider: string;
+}
+
+export interface UpdatedConnectionProvider {
+  readonly connectionId: ConnectionId;
+  readonly provider: string;
+  readonly destinationUrl: string | null;
+  readonly updatedAt: Date;
+}
+
 export interface RevokeConnectionInput {
   readonly connectionId: ConnectionId;
   readonly reason?: string | undefined;
@@ -198,6 +211,20 @@ export interface CredentialSummary {
   readonly revokedAt: Date | null;
   readonly revokeReason: string | null;
   readonly createdAt: Date;
+}
+
+export interface ConnectionApproval {
+  readonly connectionId: ConnectionId;
+  readonly participantId: ParticipantId;
+  readonly participantDisplayName: string;
+  readonly provider: string;
+  readonly clientName: string;
+  readonly clientIdUri: string | null;
+  readonly redirectUri: string;
+  readonly scopes: readonly ParticipantScope[];
+  readonly approvedAt: Date;
+  readonly signedInAt: Date | null;
+  readonly codeExpiresAt: Date;
 }
 
 export interface RotateCredentialInput {
@@ -378,6 +405,39 @@ export async function isWorkspaceAdminInTx(
   }
 }
 
+async function readAccessTargetInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  participantId: ParticipantId,
+): Promise<
+  | {
+      readonly mayActAs: boolean;
+      readonly revoked: boolean;
+      readonly human: boolean;
+    }
+  | undefined
+> {
+  const [target] = await tx.execute(
+    sql`select
+      private.may_act_as_participant(caller.id, caller.role, target.kind, target.owner_participant_id) as may_act_as,
+      target.revoked_at is not null as revoked,
+      target.kind = 'human' as human
+      from public.participants target
+      join public.participants caller
+        on caller.workspace_id = target.workspace_id
+       and caller.id = ${principal.participantId}::uuid
+     where target.workspace_id = ${principal.workspaceId}::uuid
+       and target.id = ${participantId}::uuid`,
+  );
+  return isRecord(target)
+    ? {
+        mayActAs: target.may_act_as === true,
+        revoked: target.revoked === true,
+        human: target.human === true,
+      }
+    : undefined;
+}
+
 export async function assertCanCreateConnectionTargetInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
@@ -422,18 +482,12 @@ export async function assertCanCreateConnectionTargetInTx(
     return { ok: true, value: undefined };
   }
 
-  if (isAdmin) {
-    return { ok: true, value: undefined };
-  }
-
-  const targetRows = await tx.execute(
-    sql`select kind, owner_participant_id, revoked_at
-      from public.participants
-     where workspace_id = ${principal.workspaceId}::uuid
-       and id = ${participant.participantId}::uuid`,
+  const target = await readAccessTargetInTx(
+    tx,
+    principal,
+    participant.participantId,
   );
-  const target = targetRows[0];
-  if (!isRecord(target)) {
+  if (target === undefined || (isAdmin && (target.revoked || target.human))) {
     return {
       ok: false,
       error: {
@@ -442,16 +496,12 @@ export async function assertCanCreateConnectionTargetInTx(
       },
     };
   }
-  if (
-    target.kind !== "agent" ||
-    target.revoked_at !== null ||
-    target.owner_participant_id !== principal.participantId
-  ) {
+  if (!target.mayActAs || target.revoked) {
     return {
       ok: false,
       error: {
         _tag: "Forbidden",
-        reason: "caller is not authorized to attach a connection to this agent",
+        reason: describeAccessRefusal("add a Connection to it"),
       },
     };
   }
@@ -468,7 +518,17 @@ export async function assertCanManageConnectionInTx(
     principal,
     connectionId,
   );
-  if (!existing.ok) return existing;
+  if (!existing.ok) {
+    return existing.error._tag === "Forbidden"
+      ? {
+          ok: false,
+          error: {
+            _tag: "Forbidden",
+            reason: describeAccessRefusal("change its webhook address"),
+          },
+        }
+      : existing;
+  }
   if (existing.value.status !== "active" || existing.value.revokedAt !== null) {
     return {
       ok: false,
@@ -484,6 +544,20 @@ export async function assertCanManageConnectionInTx(
       error: {
         _tag: "ContactWebhookManagedByContact",
         reason: "contact_webhook_managed_by_contact",
+      },
+    };
+  }
+  const target = await readAccessTargetInTx(
+    tx,
+    principal,
+    existing.value.participantId,
+  );
+  if (target?.mayActAs !== true) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: describeAccessRefusal("change its webhook address"),
       },
     };
   }
@@ -813,8 +887,7 @@ export async function createConnectionInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason:
-            "workspace admin or agent owner authority required to create connections",
+          reason: describeAccessRefusal("add a Connection to it"),
         },
       };
     case "invalid_input":
@@ -1126,8 +1199,7 @@ export async function updateConnectionDestinationInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason:
-            "workspace admin or agent owner authority required to update connections",
+          reason: describeAccessRefusal("change its webhook address"),
         },
       };
     case "invalid_input":
@@ -1191,6 +1263,144 @@ export async function updateConnectionDestinationInTx(
   }
 }
 
+export async function updateConnectionProviderInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: UpdateConnectionProviderInput,
+): Promise<
+  Result<UpdatedConnectionProvider, ConnectionAdminFailure | StorageFailure>
+> {
+  const humanCheck = requireHumanPrincipal(principal, "update connections");
+  if (!humanCheck.ok) return humanCheck;
+
+  const rows = await tx.execute(
+    sql`select
+      outcome,
+      connection_id,
+      provider,
+      destination_url,
+      updated_at
+    from private.update_connection_provider_in_tx(
+      ${input.connectionId}::uuid,
+      ${input.provider}::text
+    )`,
+  );
+  const row = rows[0];
+  if (!isRecord(row) || typeof row.outcome !== "string") {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: "update_connection_provider_in_tx returned empty result",
+      },
+    };
+  }
+
+  const outcome = (
+    [
+      "forbidden",
+      "invalid_input",
+      "contact_webhook_managed_by_contact",
+      "connection_unavailable",
+      "provider_locked_by_inbound_secret",
+      "ok",
+    ] as const
+  ).find((value) => value === row.outcome);
+  if (outcome === undefined) {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: `unexpected update_connection_provider_in_tx outcome "${row.outcome}"`,
+      },
+    };
+  }
+
+  switch (outcome) {
+    case "contact_webhook_managed_by_contact":
+      return {
+        ok: false,
+        error: { _tag: "ContactWebhookManagedByContact", reason: outcome },
+      };
+    case "forbidden":
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason: describeAccessRefusal("change its provider"),
+        },
+      };
+    case "invalid_input":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: "invalid connection provider update",
+        },
+      };
+    case "connection_unavailable":
+      return {
+        ok: false,
+        error: {
+          _tag: "ConnectionUnavailable",
+          reason: "connection is unavailable or revoked",
+        },
+      };
+    case "provider_locked_by_inbound_secret":
+      return {
+        ok: false,
+        error: {
+          _tag: "Conflict",
+          reason: "provider_locked_by_inbound_secret",
+        },
+      };
+    case "ok": {
+      if (
+        typeof row.connection_id !== "string" ||
+        typeof row.provider !== "string" ||
+        (row.destination_url !== null &&
+          typeof row.destination_url !== "string")
+      ) {
+        return {
+          ok: false,
+          error: {
+            _tag: "StorageUnavailable",
+            reason: "corrupt updated connection provider row",
+          },
+        };
+      }
+      const parsedConn = parseConnectionId(row.connection_id);
+      const parsedUpdatedAt = parseOptionalDate(row.updated_at);
+      if (
+        !parsedConn.ok ||
+        !parsedUpdatedAt.ok ||
+        parsedUpdatedAt.value === null
+      ) {
+        return {
+          ok: false,
+          error: {
+            _tag: "StorageUnavailable",
+            reason: "corrupt updated connection provider timestamp",
+          },
+        };
+      }
+      return {
+        ok: true,
+        value: {
+          connectionId: parsedConn.value,
+          provider: row.provider,
+          destinationUrl: row.destination_url,
+          updatedAt: parsedUpdatedAt.value,
+        },
+      };
+    }
+    default: {
+      const unhandled: never = outcome;
+      return unhandled;
+    }
+  }
+}
+
 export interface SetConnectionPayloadModeInput {
   readonly connectionId: ConnectionId;
   readonly payloadMode: PayloadMode;
@@ -1220,7 +1430,13 @@ export async function setConnectionPayloadModeInTx(
     case "updated":
       return { ok: true, value: outcome };
     case "forbidden":
-      return { ok: false, error: { _tag: "Forbidden", reason: outcome } };
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason: describeAccessRefusal("change its payload mode"),
+        },
+      };
     case "not_found":
       return {
         ok: false,
@@ -1413,8 +1629,7 @@ export async function issueCredentialInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason:
-            "workspace admin or agent owner authority required to issue credentials",
+          reason: describeAccessRefusal("make a token for it"),
         },
       };
     case "invalid_input":
@@ -1629,6 +1844,103 @@ export async function listConnectionCredentialsInTx(
   return { ok: true, value: credentials };
 }
 
+export async function listConnectionApprovalsInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+): Promise<
+  Result<readonly ConnectionApproval[], ConnectionAdminFailure | StorageFailure>
+> {
+  const humanCheck = requireHumanPrincipal(principal, "list client approvals");
+  if (!humanCheck.ok) return humanCheck;
+
+  const rows = await tx.execute(
+    sql`select
+      connection_id,
+      participant_id,
+      participant_display_name,
+      provider,
+      client_name,
+      client_id_uri,
+      redirect_uri,
+      scopes,
+      approved_at,
+      signed_in_at,
+      code_expires_at
+    from private.list_own_client_approvals_in_tx()`,
+  );
+
+  const approvals: ConnectionApproval[] = [];
+  for (const row of rows) {
+    if (!isRecord(row)) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "corrupt client approval row",
+        },
+      };
+    }
+    const rawScopes = parseStringArray(row.scopes);
+    if (
+      typeof row.connection_id !== "string" ||
+      typeof row.participant_id !== "string" ||
+      typeof row.participant_display_name !== "string" ||
+      typeof row.provider !== "string" ||
+      typeof row.client_name !== "string" ||
+      (row.client_id_uri !== null && typeof row.client_id_uri !== "string") ||
+      typeof row.redirect_uri !== "string" ||
+      rawScopes === undefined
+    ) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "unexpected client approval column types",
+        },
+      };
+    }
+    const connId = parseConnectionId(row.connection_id);
+    const partId = parseParticipantId(row.participant_id);
+    const checkedScopes = parseScopes(rawScopes);
+    const approvedAt = parseOptionalDate(row.approved_at);
+    const signedInAt = parseOptionalDate(row.signed_in_at);
+    const codeExpiresAt = parseOptionalDate(row.code_expires_at);
+    if (
+      !connId.ok ||
+      !partId.ok ||
+      !checkedScopes.ok ||
+      !approvedAt.ok ||
+      approvedAt.value === null ||
+      !signedInAt.ok ||
+      !codeExpiresAt.ok ||
+      codeExpiresAt.value === null
+    ) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "corrupt client approval identifiers or timestamps",
+        },
+      };
+    }
+    approvals.push({
+      connectionId: connId.value,
+      participantId: partId.value,
+      participantDisplayName: row.participant_display_name,
+      provider: row.provider,
+      clientName: row.client_name,
+      clientIdUri: row.client_id_uri,
+      redirectUri: row.redirect_uri,
+      scopes: checkedScopes.value,
+      approvedAt: approvedAt.value,
+      signedInAt: signedInAt.value,
+      codeExpiresAt: codeExpiresAt.value,
+    });
+  }
+
+  return { ok: true, value: approvals };
+}
+
 export async function rotateCredentialInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
@@ -1678,8 +1990,7 @@ export async function rotateCredentialInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason:
-            "workspace admin or agent owner authority required to rotate credentials",
+          reason: describeAccessRefusal("replace its token"),
         },
       };
     case "invalid_input":
@@ -2062,8 +2373,7 @@ export async function setConnectionSecretInTx(
         ok: false,
         error: {
           _tag: "Forbidden",
-          reason:
-            "workspace admin or agent owner authority required to configure signing secrets",
+          reason: describeAccessRefusal("set its signing secret"),
         },
       };
     case "invalid_input":
@@ -2572,6 +2882,18 @@ export async function updateConnectionDestination(
   );
 }
 
+export async function updateConnectionProvider(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+  input: UpdateConnectionProviderInput,
+): Promise<
+  Result<UpdatedConnectionProvider, ConnectionAdminFailure | DbFailure>
+> {
+  return withRlsTransaction(rlsDb, principal, (tx) =>
+    updateConnectionProviderInTx(tx, principal, input),
+  );
+}
+
 export async function revokeConnection(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
@@ -2601,6 +2923,17 @@ export async function listConnectionCredentials(
 > {
   return withRlsTransaction(rlsDb, principal, (tx) =>
     listConnectionCredentialsInTx(tx, principal, connectionId),
+  );
+}
+
+export async function listConnectionApprovals(
+  rlsDb: RlsDb,
+  principal: ParticipantPrincipal,
+): Promise<
+  Result<readonly ConnectionApproval[], ConnectionAdminFailure | DbFailure>
+> {
+  return withRlsTransaction(rlsDb, principal, (tx) =>
+    listConnectionApprovalsInTx(tx, principal),
   );
 }
 

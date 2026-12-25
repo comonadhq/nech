@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { getCanonicalWebOrigin, NO_STORE_HEADERS } from "./origin";
 
 export const PENDING_INVITE_COOKIE_NAME = "nech_pending_invite";
@@ -7,6 +8,10 @@ export const INVITE_RESPONSE_HEADERS: Readonly<Record<string, string>> = {
   ...NO_STORE_HEADERS,
   "Referrer-Policy": "no-referrer",
 };
+
+export function computePendingInviteFingerprint(rawToken: string): string {
+  return createHash("sha256").update(rawToken, "utf8").digest("base64url");
+}
 
 export function buildPendingInviteCookieOptions(
   canonicalOrigin: string = getCanonicalWebOrigin(),

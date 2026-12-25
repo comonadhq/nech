@@ -82,6 +82,8 @@ import {
   type CreateRequestResponseDto,
   type CreateWorkspaceInputDto,
   type CreateWorkspaceResponseDto,
+  type RenameWorkspaceInputDto,
+  type RenameWorkspaceResponseDto,
   type DeclineHandoffInputDto,
   type DeclineRequestInputDto,
   type DeleteMessageResponseDto,
@@ -159,6 +161,7 @@ import {
 } from "@nech/contracts";
 import {
   isSigningSecretPurpose,
+  parseConnectionApprovals,
   parseCreateConnectionClientResponse,
   parseListConnectionsResponse,
   parseListCredentialsResponse,
@@ -166,6 +169,7 @@ import {
   parseListSigningSecretsResponse,
   parseRedriveDeliveriesResponse,
   parseScopeArray,
+  type ConnectionApprovalsView,
   type ParticipantScopeDto,
 } from "./connections-model";
 import { getApiBaseUrl } from "./env";
@@ -347,6 +351,26 @@ function parseCreateWorkspaceResponse(
     participantId: raw.participantId,
     defaultConversationId: raw.defaultConversationId,
     replayed: raw.replayed,
+  };
+}
+
+function parseRenameWorkspaceResponse(
+  raw: unknown,
+): RenameWorkspaceResponseDto | undefined {
+  if (
+    !isRecord(raw) ||
+    typeof raw.workspaceId !== "string" ||
+    typeof raw.workspaceSlug !== "string" ||
+    typeof raw.workspaceName !== "string" ||
+    typeof raw.unchanged !== "boolean"
+  ) {
+    return undefined;
+  }
+  return {
+    workspaceId: raw.workspaceId,
+    workspaceSlug: raw.workspaceSlug,
+    workspaceName: raw.workspaceName,
+    unchanged: raw.unchanged,
   };
 }
 
@@ -590,6 +614,24 @@ export async function createWorkspace(
   });
 }
 
+export async function renameWorkspace(
+  accessToken: string,
+  workspaceId: string,
+  input: RenameWorkspaceInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<RenameWorkspaceResponseDto>> {
+  return callApi({
+    method: "PATCH",
+    path: "/v1/workspace",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseRenameWorkspaceResponse,
+    malformedMessage: "malformed rename workspace response",
+    signal: options?.signal,
+  });
+}
+
 export async function previewWorkspaceInvite(
   accessToken: string,
   rawToken: string,
@@ -640,6 +682,8 @@ export async function loadShell(
         query?.messageLimit !== undefined
           ? String(query.messageLimit)
           : undefined,
+      includeDirectory: query?.includeDirectory === true ? "true" : undefined,
+      includeUnread: query?.includeUnread === true ? "true" : undefined,
     },
     parse: parseWorkspaceShellResponse,
     malformedMessage: "malformed workspace shell response",
@@ -1169,6 +1213,7 @@ function parseUpdateConnectionResponse(
     !isRecord(raw) ||
     typeof raw.connectionId !== "string" ||
     (raw.destinationUrl !== null && typeof raw.destinationUrl !== "string") ||
+    (raw.provider !== undefined && typeof raw.provider !== "string") ||
     typeof raw.updatedAt !== "string"
   ) {
     return undefined;
@@ -1176,6 +1221,7 @@ function parseUpdateConnectionResponse(
   return {
     connectionId: raw.connectionId,
     destinationUrl: raw.destinationUrl,
+    ...(raw.provider !== undefined ? { provider: raw.provider } : {}),
     updatedAt: raw.updatedAt,
   };
 }
@@ -1546,6 +1592,22 @@ export async function listConnections(
     workspaceId,
     parse: parseListConnectionsResponse,
     malformedMessage: "malformed connections list response",
+    signal: options?.signal,
+  });
+}
+
+export async function listConnectionApprovals(
+  accessToken: string,
+  workspaceId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ConnectionApprovalsView>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/connection-approvals",
+    accessToken,
+    workspaceId,
+    parse: parseConnectionApprovals,
+    malformedMessage: "malformed connection approvals response",
     signal: options?.signal,
   });
 }

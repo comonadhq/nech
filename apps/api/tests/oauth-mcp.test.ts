@@ -168,6 +168,8 @@ describe("apps/api B10 MCP OAuth 2.1 PKCE, discovery, audience isolation, and si
       (${partAgentAId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Agent A'),
       (${partOwnerBId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${ownerBUserId}::uuid, 'Owner B'),
       (${partAgentBId}::uuid, ${wsBId}::uuid, 'agent', 'member', null, 'Agent B')`;
+    await admin`update public.participants set owner_participant_id = ${partOwnerAId}::uuid where id = ${partAgentAId}::uuid`;
+    await admin`update public.participants set owner_participant_id = ${partOwnerBId}::uuid where id = ${partAgentBId}::uuid`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connMcpAId}::uuid, ${wsAId}::uuid, ${partAgentAId}::uuid, 'mcp', 'chatgpt'),
       (${connWebhookAId}::uuid, ${wsAId}::uuid, ${partAgentAId}::uuid, 'webhook', 'custom'),

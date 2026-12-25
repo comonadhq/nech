@@ -13,6 +13,7 @@ import {
   readApiErrorDto,
   readJsonSafe,
 } from "../../lib/shared";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import type { useWorkspaceWrite } from "../workspace-chrome";
 import type { KnowledgeAnswerPayload } from "./knowledge-model";
 
@@ -43,7 +44,7 @@ export async function fetchKnowledgeList(params: {
   const path = `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/knowledge?${query.toString()}`;
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await fetchWorkspaceApi(path, {
       method: "GET",
       cache: "no-store",
       headers: { accept: "application/json" },
@@ -76,7 +77,7 @@ export async function fetchKnowledgeDetail(params: {
   const path = `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/knowledge/${encodeURIComponent(params.knowledgeRequestId)}`;
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await fetchWorkspaceApi(path, {
       method: "GET",
       cache: "no-store",
       headers: { accept: "application/json" },
@@ -111,7 +112,7 @@ export async function createDirectMessage(params: {
 }): Promise<KnowledgeWriteOutcome<string>> {
   let res: Response;
   try {
-    res = await fetch(
+    res = await fetchWorkspaceApi(
       `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/direct-messages`,
       {
         method: "POST",
@@ -159,7 +160,7 @@ export async function submitKnowledgeQuestion(params: {
 }): Promise<KnowledgeWriteOutcome<AskKnowledgeResponseDto>> {
   let res: Response;
   try {
-    res = await fetch(
+    res = await fetchWorkspaceApi(
       `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/knowledge`,
       {
         method: "POST",
@@ -208,7 +209,7 @@ export async function submitKnowledgeAnswer(params: {
 }): Promise<KnowledgeWriteOutcome<AnswerKnowledgeResponseDto>> {
   let res: Response;
   try {
-    res = await fetch(
+    res = await fetchWorkspaceApi(
       `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/knowledge/${encodeURIComponent(params.knowledgeRequestId)}`,
       {
         method: "POST",
@@ -255,7 +256,7 @@ export async function submitKnowledgeCancel(params: {
 }): Promise<KnowledgeWriteOutcome<CancelKnowledgeRequestResponseDto>> {
   let res: Response;
   try {
-    res = await fetch(
+    res = await fetchWorkspaceApi(
       `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/knowledge/${encodeURIComponent(params.knowledgeRequestId)}`,
       {
         method: "POST",

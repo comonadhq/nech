@@ -1,0 +1,434 @@
+{
+  "version": 1,
+  "change": "rich-message-presentation",
+  "base": "f35d4ee5656efbc2867a2e267456bea45d69ed11",
+  "scope": [
+    {
+      "path": "packages/contracts/src/rich-text.ts",
+      "obligation": "RM-PARSE-01"
+    },
+    {
+      "path": "packages/contracts/src/rich-text-blocks.ts",
+      "obligation": "RM-PARSE-01"
+    },
+    {
+      "path": "packages/contracts/src/rich-text-inline.ts",
+      "obligation": "RM-MENTION-01"
+    },
+    {
+      "path": "packages/contracts/src/rich-text-links.ts",
+      "obligation": "RM-LINK-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "RM-PARSE-01"
+    },
+    {
+      "path": "packages/contracts/tests/rich-text.test.ts",
+      "obligation": "RM-PARSE-01"
+    },
+    {
+      "path": "packages/ui/src/components/scroll-area.tsx",
+      "obligation": "RM-UI-01"
+    },
+    {
+      "path": "packages/ui/src/components/scroll-region.tsx",
+      "obligation": "RM-UI-01"
+    },
+    {
+      "path": "packages/ui/src/components/copy-code-block.tsx",
+      "obligation": "RM-UI-01"
+    },
+    {
+      "path": "packages/ui/src/lib/scroll-visibility.ts",
+      "obligation": "RM-UI-01"
+    },
+    {
+      "path": "packages/ui/src/index.ts",
+      "obligation": "RM-UI-01"
+    },
+    {
+      "path": "packages/ui/tests/primitives.test.tsx",
+      "obligation": "RM-UI-01"
+    },
+    {
+      "path": "apps/web/src/components/copy-code-block.tsx",
+      "obligation": "RM-UI-01"
+    },
+    {
+      "path": "apps/web/src/components/agent-guide-view.tsx",
+      "obligation": "RM-UI-01"
+    },
+    {
+      "path": "apps/web/src/components/project-guide.tsx",
+      "obligation": "RM-UI-01"
+    },
+    {
+      "path": "apps/web/src/components/self-made-recipes.tsx",
+      "obligation": "RM-UI-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/agents/communication/page.tsx",
+      "obligation": "RM-UI-01"
+    },
+    {
+      "path": "apps/web/tests/b04-agent-docs.test.ts",
+      "obligation": "RM-UI-01"
+    },
+    {
+      "path": "apps/app/src/lib/mention-render.ts",
+      "obligation": "RM-MENTION-01"
+    },
+    {
+      "path": "apps/app/src/lib/rich-message.ts",
+      "obligation": "RM-MENTION-01"
+    },
+    {
+      "path": "apps/app/src/components/rich-message/*",
+      "obligation": "RM-COLLAPSE-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-block-renderer.tsx",
+      "obligation": "RM-COLLAPSE-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card.tsx",
+      "obligation": "RM-COLLAPSE-01"
+    },
+    {
+      "path": "apps/app/src/components/message-text.tsx",
+      "obligation": "RM-UI-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/communications/[conversationId]/page.tsx",
+      "obligation": "RM-UI-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/*",
+      "obligation": "RM-UI-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-messages-panel.tsx",
+      "obligation": "RM-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/components/message-revisions-dialog.tsx",
+      "obligation": "RM-UI-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "RM-UI-01"
+    },
+    {
+      "path": "apps/app/tests/rich-message.test.ts",
+      "obligation": "RM-COLLAPSE-01"
+    },
+    {
+      "path": "apps/app/tests/m5-web.test.ts",
+      "obligation": "RM-MENTION-01"
+    },
+    {
+      "path": "apps/app/tests/b03-oversight-web.test.ts",
+      "obligation": "RM-UI-01"
+    },
+    {
+      "path": "apps/app/tests/b03-agent-onboarding.test.ts",
+      "obligation": "RM-UI-01"
+    },
+    {
+      "path": "apps/app/tests/shareable-webmcp-s2.test.ts",
+      "obligation": "RM-GUEST-01"
+    },
+    {
+      "path": "apps/app/e2e/rich-messages.spec.ts",
+      "obligation": "RM-COLLAPSE-01"
+    },
+    {
+      "path": "docs/adr/0032-rich-message-presentation-and-link-policy.md",
+      "obligation": "RM-PROOF-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "RM-PROOF-01"
+    },
+    {
+      "path": "docs/plans/rich-message-presentation.md",
+      "obligation": "RM-PROOF-01"
+    },
+    {
+      "path": "formal/RichMessagePresentation.*",
+      "obligation": "RM-PROOF-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "RM-PROOF-01"
+    },
+    {
+      "path": ".astack/**",
+      "obligation": "RM-PROOF-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/rich-message-presentation.md",
+    "aggregate": {
+      "path": "packages/contracts/src/rich-text.ts",
+      "symbol": "RichTextDocument"
+    },
+    "terms": [
+      "Message",
+      "Mention",
+      "Channel",
+      "Workspace",
+      "Thread",
+      "Message Revision",
+      "Guest Web View",
+      "Agent Oversight",
+      "UI SDK Gate"
+    ],
+    "invariants": [
+      {
+        "name": "Links target only https, http, mailto, or an allowed workspace path, and code spans or blocks never link",
+        "modelRef": "LinkTargetsSafe"
+      },
+      {
+        "name": "Guest Web View documents hold zero workspace, channel, or mention links",
+        "modelRef": "GuestIsolated"
+      },
+      {
+        "name": "Channel links require a joined Channel and mention links require a stored Mention synced with membership",
+        "modelRef": "ReferencesAuthorized"
+      },
+      {
+        "name": "Every stored Mention on a member surface either renders as an inline link or keeps a fallback chip",
+        "modelRef": "MentionNeverLost"
+      },
+      {
+        "name": "Only a long feed body clips and every clipped body always has a working expand and collapse toggle",
+        "modelRef": "LongBodyReachable"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/rich-message-presentation-links.json",
+      "criteria": [
+        "RM-PARSE-01",
+        "RM-LINK-01",
+        "RM-GUEST-01",
+        "RM-MENTION-01",
+        "RM-UI-01",
+        "RM-COLLAPSE-01",
+        "RM-PROOF-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0032-rich-message-presentation-and-link-policy.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0032-rich-message-presentation-and-link-policy.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0032-rich-message-presentation-and-link-policy.md",
+        "decision": "D3"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "CommonMark and GFM grammar, lossless table and fence handling, URL scheme and dot-segment refusal, fail-closed guest origin normalization, IDN punycode and deceptive host checks, Unicode channel boundaries, mention offset mapping, per-message node budgets, memoized view building, and toggle-gated ResizeObserver collapse behind packages/contracts and apps/app/src/components/rich-message.",
+    "callersKnow": [
+      "parseRichText, parseRichMessageBlocks, resolveRichLink, shortenUrlLabel, and collectRenderedMentionIds turn plain TextBlock strings plus a typed RichTextPolicy into a safe RichTextDocument without throwing.",
+      "buildRichMessageView and unlinkedStoredMentions combine scanInlineMentions, stored Message mentions, and memoized parsing across Feed, Thread, Oversight, Guest View, and Revisions.",
+      "RichTextView, CollapsibleMessageBody, ScrollRegion, and CopyCodeBlock draw rich blocks cleanly under UI SDK Gate and WCAG 2.1 AA without clipping cards, approvals, or unmeasured SSR bodies."
+    ],
+    "deletionTest": "Removing packages/contracts/src/rich-text.ts and apps/app/src/lib/rich-message.ts forces Feed, Thread drawer, Oversight, Guest Web View, and Message Revisions to duplicate Markdown parsing, guest origin isolation, deceptive host guards, and mention chip fallback logic with immediate drift risk.",
+    "alternatives": [
+      {
+        "name": "Install a third-party Markdown AST package and evaluate link authorization inside each React surface",
+        "rejectedBecause": "Third-party Markdown trees increase bundle and license surface and split workspace, guest, and mention authorization across five renderers instead of enforcing policy once in @nech/contracts."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/contracts/src/rich-text.ts",
+          "symbol": "parseRichText"
+        },
+        "modelAction": "ParseRichText"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/rich-text-links.ts",
+          "symbol": "resolveRichLink"
+        },
+        "modelAction": "ParseRichText"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/rich-text-links.ts",
+          "symbol": "shortenUrlLabel"
+        },
+        "modelAction": "ParseRichText"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/rich-message.ts",
+          "symbol": "buildRichMessageView"
+        },
+        "modelAction": "ParseRichText"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/mention-render.ts",
+          "symbol": "unlinkedStoredMentions"
+        },
+        "modelAction": "ParseRichText"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/rich-message/collapsible-message-body.tsx",
+          "symbol": "computeCollapseDisplay"
+        },
+        "modelAction": "MeasureBody"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/rich-message/collapsible-message-body.tsx",
+          "symbol": "CollapsibleMessageBody"
+        },
+        "modelAction": "ToggleBody"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/feed/message-block-renderer.tsx",
+          "symbol": "MessageCardBody"
+        },
+        "modelAction": "ChangeMembership"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/rich-message.ts",
+          "symbol": "createRichMessageBuilder"
+        },
+        "modelAction": "EditMessage"
+      }
+    ],
+    "omitted": [
+      "Exact Markdown delimiter rules, punycode and bidi character stripping, 64-block linear timing, UI SDK Gate token compliance, mobile 390x844 overflow checks, keyboard focus auto-expand, and axe-core checks are verified by packages/contracts/tests/rich-text.test.ts, packages/ui/tests/primitives.test.tsx, apps/app/tests/rich-message.test.ts, apps/app/tests/b03-oversight-web.test.ts, apps/app/tests/shareable-webmcp-s2.test.ts, and apps/app/e2e/rich-messages.spec.ts."
+    ]
+  },
+  "model": {
+    "module": "formal/RichMessagePresentation.tla",
+    "config": "formal/RichMessagePresentation.cfg",
+    "invariants": [
+      "TypeOK",
+      "LinkTargetsSafe",
+      "GuestIsolated",
+      "ReferencesAuthorized",
+      "MentionNeverLost",
+      "LongBodyReachable",
+      "RichMessagePresentationSafety"
+    ],
+    "dependencies": [],
+    "bounds": [
+      "Five Message surfaces (feed, thread, oversight, guest, revisions), eight representative token classes including code spans and script URLs, short and long body heights, joined and stored membership flags, inline and explicit mention sources, and stale/parsed/measured phases."
+    ],
+    "fairness": [],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/RichMessagePresentation.tla",
+      "action": "ParseRichText",
+      "original": "         [] OTHER -> \"text\"",
+      "replacement": "         [] token = \"script_url\" -> \"external\"\n         [] OTHER -> \"text\"",
+      "defect": "N01: Admitting a script URL as an external link in ParseRichText violates LinkTargetsSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "LinkTargetsSafe"
+      }
+    },
+    {
+      "file": "formal/RichMessagePresentation.tla",
+      "action": "ParseRichText",
+      "original": "         [] token = \"channel\" ->",
+      "replacement": "         [] token \\in {\"channel\", \"code_channel\"} ->",
+      "defect": "N02: Linking a channel reference inside a code span in ParseRichText violates LinkTargetsSafe",
+      "expect": {
+        "kind": "invariant",
+        "name": "LinkTargetsSafe"
+      }
+    },
+    {
+      "file": "formal/RichMessagePresentation.tla",
+      "action": "ParseRichText",
+      "original": "              IF AllowsWorkspace THEN \"workspace\" ELSE \"text\"",
+      "replacement": "              \"workspace\"",
+      "defect": "N03: Emitting a workspace link on Guest Web View in ParseRichText violates GuestIsolated",
+      "expect": {
+        "kind": "invariant",
+        "name": "GuestIsolated"
+      }
+    },
+    {
+      "file": "formal/RichMessagePresentation.tla",
+      "action": "ParseRichText",
+      "original": "              IF AllowsWorkspace /\\ joined THEN \"channel\" ELSE \"text\"",
+      "replacement": "              IF AllowsWorkspace THEN \"channel\" ELSE \"text\"",
+      "defect": "N04: Linking an unjoined Channel in ParseRichText violates ReferencesAuthorized",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReferencesAuthorized"
+      }
+    },
+    {
+      "file": "formal/RichMessagePresentation.tla",
+      "action": "ChangeMembership",
+      "original": "  /\\ joined' = ~joined\n  /\\ phase' = \"stale\"",
+      "replacement": "  /\\ joined' = ~joined\n  /\\ phase' = phase",
+      "defect": "N05: Retaining a stale parsed document after a Channel membership change in ChangeMembership violates ReferencesAuthorized",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReferencesAuthorized"
+      }
+    },
+    {
+      "file": "formal/RichMessagePresentation.tla",
+      "action": "ParseRichText",
+      "original": "  /\\ chip' = (AllowsMentions /\\ stored /\\ outcome' # \"mention\")",
+      "replacement": "  /\\ chip' = (AllowsMentions /\\ stored /\\ mentionSource = \"explicit\" /\\ outcome' # \"mention\")",
+      "defect": "N06: Restricting fallback chips to explicit mentions only drops unlinked inline mentions in ParseRichText and violates MentionNeverLost",
+      "expect": {
+        "kind": "invariant",
+        "name": "MentionNeverLost"
+      }
+    },
+    {
+      "file": "formal/RichMessagePresentation.tla",
+      "action": "MeasureBody",
+      "original": "  /\\ toggle' = (surface = \"feed\" /\\ height = \"long\")",
+      "replacement": "  /\\ toggle' = (surface = \"feed\" /\\ height = \"long\" /\\ expanded)",
+      "defect": "N07: Clipping a long feed body without rendering a toggle in MeasureBody violates LongBodyReachable",
+      "expect": {
+        "kind": "invariant",
+        "name": "LongBodyReachable"
+      }
+    },
+    {
+      "file": "formal/RichMessagePresentation.tla",
+      "action": "ToggleBody",
+      "original": "  /\\ clipped' = expanded",
+      "replacement": "  /\\ clipped' = clipped",
+      "defect": "N08: Failing to update clipped state when ToggleBody flips expanded violates LongBodyReachable",
+      "expect": {
+        "kind": "invariant",
+        "name": "LongBodyReachable"
+      }
+    }
+  ],
+  "limits": [
+    "The TLA+ model abstracts CommonMark delimiter edge cases, Unicode boundary tables, punycode and bidi sanitization, 64-block linear timing, UI SDK Gate token compliance, CSS masking, keyboard focus capture, and Playwright 390x844 layout; those are verified by packages/contracts/tests/rich-text.test.ts, packages/ui/tests/primitives.test.tsx, apps/app/tests/rich-message.test.ts, apps/app/tests/b03-oversight-web.test.ts, apps/app/tests/shareable-webmcp-s2.test.ts, and apps/app/e2e/rich-messages.spec.ts."
+  ]
+}

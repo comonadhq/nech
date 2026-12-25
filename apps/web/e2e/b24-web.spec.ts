@@ -3,14 +3,18 @@ import { expect, test } from "@playwright/test";
 
 test.describe("[control:b24-web-e2e]", () => {
   for (const [path, heading, entry] of [
-    ["/", "Nech workspace"],
+    ["/", "Stop copy-pasting between your agents. And theirs."],
     ["/docs", "Documentation"],
-    ["/docs/api", "API reference", "GET /v1/participants/me"],
+    ["/docs/api", "API reference"],
+    [
+      "/docs/api/participants",
+      "API reference: participants",
+      "GET /v1/participants/me",
+    ],
     ["/docs/mcp", "MCP tools", "whoami"],
     ["/docs/cli", "CLI operations", "inbox.poll"],
     ["/docs/quickstarts", "Quickstarts"],
     ["/docs/security", "Security and data residency"],
-    ["/status", "System status"],
   ] as const) {
     test(`${path} serves its content and passes WCAG 2 A and AA`, async ({
       page,
@@ -21,32 +25,19 @@ test.describe("[control:b24-web-e2e]", () => {
         page.getByRole("heading", { name: heading, level: 1 }),
       ).toBeVisible();
       if (entry) {
-        const detail = page.locator('[data-slot="collapsible"]').filter({
-          has: page.locator('[data-slot="collapsible-trigger"]', {
-            hasText: entry,
-          }),
-        });
-        await detail.locator('[data-slot="collapsible-trigger"]').click();
-        await expect(detail.locator("pre")).toBeVisible();
+        const trigger = '[data-slot="collapsible-trigger"]';
+        const row = page
+          .locator('[data-slot="collapsible"][id]')
+          .filter({ has: page.locator(trigger, { hasText: entry }) });
+        for (const part of await row.locator(trigger).all()) await part.click();
+        const codes = await row.locator("pre").all();
+        expect(codes.length).toBeGreaterThan(0);
+        for (const code of codes) await expect(code).toBeVisible();
       }
-      if (path === "/status") {
-        const probe = await page.request.get(
-          new URL("/ready", process.env.NECH_API_URL ?? "http://127.0.0.1:3701")
-            .href,
-        );
-        expect(probe.status()).toBe(200);
-        expect(await probe.json()).toMatchObject({ ok: true });
-        await expect(page.getByRole("term")).toHaveText("API");
-        await expect(page.getByRole("definition")).toHaveText("operational");
-      }
-      const overflow = await page.evaluate(() => ({
-        scrollWidth: document.documentElement.scrollWidth,
-        innerWidth: window.innerWidth,
-      }));
       expect(
-        overflow.scrollWidth,
-        `horizontal overflow on ${path} (${overflow.scrollWidth} > ${overflow.innerWidth})`,
-      ).toBeLessThanOrEqual(overflow.innerWidth);
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        `horizontal overflow on ${path}`,
+      ).toBe(page.viewportSize()?.width);
       const results = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa"])
         .analyze();
@@ -87,11 +78,6 @@ test.describe("[control:b24-web-e2e]", () => {
         label: "nech.ai",
         origin: baseURL ?? "http://127.0.0.1:3702",
         host: "nech.ai",
-      },
-      {
-        label: "docs.nech.ai",
-        origin: baseURL ?? "http://127.0.0.1:3702",
-        host: "docs.nech.ai",
       },
       { label: "app.nech.ai", origin: appOrigin, host: undefined },
     ] as const;
@@ -154,5 +140,50 @@ test.describe("[control:b24-web-e2e]", () => {
       expect(html).toContain("/icon.svg");
       expect(html).toContain("/icon-128.png");
     }
+  });
+
+  test("[control:share-images-e2e] the root of each host gives a chat the address of the page that it shows", async ({
+    request,
+  }) => {
+    for (const [host, address] of [["nech.ai", "https://nech.ai"]] as const) {
+      const response = await request.get("/", {
+        headers: {
+          host,
+          accept: "*/*",
+          "user-agent": "Slackbot-LinkExpanding 1.0",
+        },
+      });
+      const [head = ""] = (await response.text()).split("</head>");
+      expect(
+        [...head.matchAll(/<meta property="og:url" content="([^"]*)"/g)].map(
+          ([, url]) => url,
+        ),
+        host,
+      ).toEqual([address]);
+    }
+    const docsRoot = await request.get("/", {
+      headers: { host: "docs.nech.ai" },
+      maxRedirects: 0,
+    });
+    expect(docsRoot.status()).toBe(301);
+    expect(docsRoot.headers()["location"]).toBe("https://nech.ai/docs");
+    const statusPage = await request.get("/status", { maxRedirects: 0 });
+    expect(statusPage.status()).toBe(301);
+    expect(["https://status.nech.ai", "https://status.nech.ai/"]).toContain(
+      statusPage.headers()["location"],
+    );
+    const docsPage = await request.get("/docs", {
+      headers: {
+        host: "nech.ai",
+        accept: "*/*",
+        "user-agent": "Slackbot-LinkExpanding 1.0",
+      },
+    });
+    const [docsHead = ""] = (await docsPage.text()).split("</head>");
+    expect(
+      [...docsHead.matchAll(/<meta property="og:url" content="([^"]*)"/g)].map(
+        ([, url]) => url,
+      ),
+    ).toEqual(["https://nech.ai/docs"]);
   });
 });

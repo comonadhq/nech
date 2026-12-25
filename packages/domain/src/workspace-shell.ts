@@ -1,6 +1,7 @@
 import {
   parseConversationId,
   type ConversationId,
+  type MessageId,
   type ParticipantId,
   type WorkspaceId,
 } from "@nech/auth";
@@ -12,6 +13,7 @@ import {
   IsoUtcTimestampSchema,
   MAX_FEED_PAGE_LIMIT,
   NonNegativeSequenceStringSchema,
+  PrimaryProviderSchema,
   SequenceStringSchema,
   toConversationMessageWireRecord,
   UuidStringSchema,
@@ -86,6 +88,8 @@ export const WorkspaceShellInputSchema = Schema.Struct({
       Schema.isLessThanOrEqualTo(MAX_SHELL_MESSAGE_LIMIT),
     ),
   ),
+  includeDirectory: Schema.optionalKey(Schema.Boolean),
+  includeUnread: Schema.optionalKey(Schema.Boolean),
 });
 
 export const WorkspaceShellChannelSchema = Schema.Struct({
@@ -112,12 +116,37 @@ export const WorkspaceShellDiscoverableChannelSchema = Schema.Struct({
   canJoin: Schema.Boolean,
 });
 
+export const ParticipantDirectoryFactsSchema = Schema.Struct({
+  ownerParticipantId: Schema.NullOr(UuidStringSchema),
+  ownerDisplayName: Schema.NullOr(NonBlankNameSchema),
+  description: Schema.NullOr(Schema.String),
+  capabilities: Schema.Array(Schema.String),
+  providers: Schema.Array(PrimaryProviderSchema),
+  lastMessageAt: Schema.NullOr(IsoUtcTimestampSchema),
+  openRequestCount: Schema.NullOr(NonNegativeIntSchema),
+  guest: Schema.NullOr(
+    Schema.Struct({
+      status: Schema.Literals([
+        "pending_approval",
+        "active",
+        "blocked",
+        "revoked",
+      ]),
+      invitedByParticipantId: Schema.NullOr(UuidStringSchema),
+      invitedByDisplayName: Schema.NullOr(NonBlankNameSchema),
+      accessEndsAt: Schema.NullOr(IsoUtcTimestampSchema),
+    }),
+  ),
+});
+
 export const WorkspaceShellParticipantSchema = Schema.Struct({
   participantId: UuidStringSchema,
   handle: HandleSchema,
   displayName: NonBlankNameSchema,
   kind: ShellParticipantKindSchema,
   role: ShellParticipantRoleSchema,
+  primaryProvider: Schema.optionalKey(Schema.NullOr(PrimaryProviderSchema)),
+  directory: Schema.optionalKey(ParticipantDirectoryFactsSchema),
 });
 
 export const WorkspaceShellConversationMemberSchema = Schema.Struct({
@@ -127,6 +156,7 @@ export const WorkspaceShellConversationMemberSchema = Schema.Struct({
   kind: ShellParticipantKindSchema,
   workspaceRole: ShellParticipantRoleSchema,
   conversationRole: ConversationMemberRoleSchema,
+  primaryProvider: Schema.optionalKey(Schema.NullOr(PrimaryProviderSchema)),
 });
 
 export const WorkspaceShellDirectMessageParticipantSchema = Schema.Struct({
@@ -188,6 +218,20 @@ export const WorkspaceShellWorkspaceSchema = Schema.Struct({
   name: NonBlankNameSchema,
 });
 
+export const WorkspaceShellUnreadMessageSchema = Schema.Struct({
+  messageId: UuidStringSchema,
+  sequence: SequenceStringSchema,
+  threadRootMessageId: Schema.NullOr(UuidStringSchema),
+  broadcastToChannel: Schema.Boolean,
+  mentionsViewer: Schema.Boolean,
+});
+
+export const WorkspaceShellUnreadSchema = Schema.Struct({
+  messages: Schema.Array(WorkspaceShellUnreadMessageSchema),
+  firstInFeed: Schema.NullOr(WorkspaceShellUnreadMessageSchema),
+  hasMore: Schema.Boolean,
+});
+
 export const WorkspaceShellResponseSchema = Schema.Struct({
   workspace: WorkspaceShellWorkspaceSchema,
   viewer: WorkspaceShellViewerSchema,
@@ -199,6 +243,7 @@ export const WorkspaceShellResponseSchema = Schema.Struct({
   activeConversation: Schema.NullOr(WorkspaceShellActiveConversationSchema),
   messages: Schema.Array(WorkspaceShellMessageSchema),
   nextBeforeSequence: Schema.NullOr(SequenceStringSchema),
+  unread: Schema.optionalKey(WorkspaceShellUnreadSchema),
 });
 
 export type HumanWorkspaceMembershipDto = Schema.Schema.Type<
@@ -216,6 +261,9 @@ export type WorkspaceShellChannel = Schema.Schema.Type<
 export type WorkspaceShellDiscoverableChannel = Schema.Schema.Type<
   typeof WorkspaceShellDiscoverableChannelSchema
 >;
+export type ParticipantDirectoryFacts = Schema.Schema.Type<
+  typeof ParticipantDirectoryFactsSchema
+>;
 export type WorkspaceShellParticipant = Schema.Schema.Type<
   typeof WorkspaceShellParticipantSchema
 >;
@@ -231,6 +279,9 @@ export type WorkspaceShellActiveConversation = Schema.Schema.Type<
 export type WorkspaceShellMessage = ConversationMessage;
 export type WorkspaceShellViewer = Schema.Schema.Type<
   typeof WorkspaceShellViewerSchema
+>;
+export type WorkspaceShellUnread = Schema.Schema.Type<
+  typeof WorkspaceShellUnreadSchema
 >;
 export type WorkspaceShellResponse = Schema.Schema.Type<
   typeof WorkspaceShellResponseSchema
@@ -250,6 +301,8 @@ export interface LoadWorkspaceShellQuery {
   readonly channelSlug?: string | undefined;
   readonly conversationId?: ConversationId | undefined;
   readonly messageLimit: number;
+  readonly includeDirectory: boolean;
+  readonly includeUnread: boolean;
 }
 
 export interface WorkspaceShellChannelSnapshot {
@@ -276,12 +329,26 @@ export interface WorkspaceShellDiscoverableChannelSnapshot {
   readonly canJoin: boolean;
 }
 
+export interface ParticipantDirectorySnapshot extends Omit<
+  ParticipantDirectoryFacts,
+  "lastMessageAt" | "guest"
+> {
+  readonly lastMessageAt: Date | null;
+  readonly guest:
+    | (Omit<NonNullable<ParticipantDirectoryFacts["guest"]>, "accessEndsAt"> & {
+        readonly accessEndsAt: Date | null;
+      })
+    | null;
+}
+
 export interface WorkspaceShellParticipantSnapshot {
   readonly participantId: ParticipantId;
   readonly handle: string;
   readonly displayName: string;
   readonly kind: "human" | "agent" | "service" | "external_contact";
   readonly role: "owner" | "admin" | "member" | "contact";
+  readonly primaryProvider?: string | null | undefined;
+  readonly directory?: ParticipantDirectorySnapshot | undefined;
 }
 
 export interface WorkspaceShellConversationMemberSnapshot {
@@ -291,6 +358,7 @@ export interface WorkspaceShellConversationMemberSnapshot {
   readonly kind: "human" | "agent" | "service" | "external_contact";
   readonly workspaceRole: "owner" | "admin" | "member" | "contact";
   readonly conversationRole: ConversationMemberRole;
+  readonly primaryProvider?: string | null | undefined;
 }
 
 export interface WorkspaceShellDirectMessageSnapshot {
@@ -323,6 +391,20 @@ export type WorkspaceShellActiveConversationSnapshot =
 
 export type WorkspaceShellMessageSnapshot = ConversationMessageSnapshot;
 
+export interface WorkspaceShellUnreadMessageSnapshot {
+  readonly messageId: MessageId;
+  readonly sequence: bigint;
+  readonly threadRootMessageId: MessageId | null;
+  readonly broadcastToChannel: boolean;
+  readonly mentionsViewer: boolean;
+}
+
+export interface WorkspaceShellUnreadSnapshot {
+  readonly messages: readonly WorkspaceShellUnreadMessageSnapshot[];
+  readonly firstInFeed: WorkspaceShellUnreadMessageSnapshot | null;
+  readonly hasMore: boolean;
+}
+
 export interface WorkspaceShellSnapshot {
   readonly workspace: {
     readonly id: WorkspaceId;
@@ -352,6 +434,7 @@ export interface WorkspaceShellSnapshot {
   readonly activeConversation: WorkspaceShellActiveConversationSnapshot | null;
   readonly messages: readonly WorkspaceShellMessageSnapshot[];
   readonly nextBeforeSequence: bigint | null;
+  readonly unread?: WorkspaceShellUnreadSnapshot | undefined;
 }
 
 export function parseWorkspaceShellQuery(
@@ -400,6 +483,8 @@ export function parseWorkspaceShellQuery(
       : {}),
     ...(parsedConvId !== undefined ? { conversationId: parsedConvId } : {}),
     messageLimit: limit,
+    includeDirectory: input.includeDirectory === true,
+    includeUnread: input.includeUnread === true,
   });
 }
 
@@ -452,6 +537,32 @@ function toShellConversationMemberWire(
     kind: member.kind,
     workspaceRole: member.workspaceRole,
     conversationRole: member.conversationRole,
+    ...(member.primaryProvider !== undefined
+      ? { primaryProvider: member.primaryProvider }
+      : {}),
+  };
+}
+
+function toParticipantDirectoryWire(
+  directory: ParticipantDirectorySnapshot,
+): ParticipantDirectoryFacts {
+  return {
+    ownerParticipantId: directory.ownerParticipantId,
+    ownerDisplayName: directory.ownerDisplayName,
+    description: directory.description,
+    capabilities: [...directory.capabilities],
+    providers: [...directory.providers],
+    lastMessageAt: directory.lastMessageAt?.toISOString() ?? null,
+    openRequestCount: directory.openRequestCount,
+    guest:
+      directory.guest === null
+        ? null
+        : {
+            status: directory.guest.status,
+            invitedByParticipantId: directory.guest.invitedByParticipantId,
+            invitedByDisplayName: directory.guest.invitedByDisplayName,
+            accessEndsAt: directory.guest.accessEndsAt?.toISOString() ?? null,
+          },
   };
 }
 
@@ -477,6 +588,16 @@ function toActiveConversationWire(
       return unhandled;
     }
   }
+}
+
+function toUnreadMessageWire(message: WorkspaceShellUnreadMessageSnapshot) {
+  return {
+    messageId: message.messageId,
+    sequence: message.sequence.toString(),
+    threadRootMessageId: message.threadRootMessageId,
+    broadcastToChannel: message.broadcastToChannel,
+    mentionsViewer: message.mentionsViewer,
+  };
 }
 
 export function toWorkspaceShellWireRecord(
@@ -519,6 +640,12 @@ export function toWorkspaceShellWireRecord(
       displayName: participant.displayName,
       kind: participant.kind,
       role: participant.role,
+      ...(participant.primaryProvider !== undefined
+        ? { primaryProvider: participant.primaryProvider }
+        : {}),
+      ...(participant.directory !== undefined
+        ? { directory: toParticipantDirectoryWire(participant.directory) }
+        : {}),
     })),
     activeChannel:
       snapshot.activeChannel === null
@@ -533,5 +660,17 @@ export function toWorkspaceShellWireRecord(
       snapshot.nextBeforeSequence === null
         ? null
         : snapshot.nextBeforeSequence.toString(),
+    ...(snapshot.unread !== undefined
+      ? {
+          unread: {
+            messages: snapshot.unread.messages.map(toUnreadMessageWire),
+            firstInFeed:
+              snapshot.unread.firstInFeed === null
+                ? null
+                : toUnreadMessageWire(snapshot.unread.firstInFeed),
+            hasMore: snapshot.unread.hasMore,
+          },
+        }
+      : {}),
   };
 }

@@ -17,24 +17,12 @@ import {
   DialogTitle,
 } from "@nech/ui";
 import { useQueries } from "@tanstack/react-query";
-import {
-  BookOpen,
-  Brain,
-  ClipboardCheck,
-  CreditCard,
-  Eye,
-  FileArchive,
-  Mail,
-  Package,
-  Plug,
-  ShieldCheck,
-  SlidersHorizontal,
-  UserPlus,
-  Users,
-} from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
-import { canOpenContactsView } from "../lib/contacts-model";
+import { formatSenderName } from "../lib/sender-person";
+import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
+import { fetchWorkspaceApi } from "../lib/workspace-fetch";
+import { workspaceNavigation } from "../lib/navigation-model";
 import {
   parseFindAgentsResponse,
   parseMemorySearchResponse,
@@ -50,40 +38,6 @@ import {
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
 import { SearchDialog } from "./search-dialog";
-
-export interface WorkspaceViewsOptions {
-  readonly hasOwnedAgents?: boolean | undefined;
-}
-
-export function workspaceViews(
-  view: WorkspaceShellView,
-  options: WorkspaceViewsOptions = {},
-) {
-  const views = [
-    { name: "Approvals", icon: ShieldCheck },
-    { name: "Governance", icon: SlidersHorizontal },
-    { name: "Adapters", icon: Mail },
-    { name: "Agents", icon: Users },
-    { name: "Knowledge", icon: BookOpen },
-    { name: "Memory", icon: Brain },
-    { name: "Requests", icon: ClipboardCheck },
-    { name: "Artefacts", icon: FileArchive },
-    { name: "Handoffs", icon: Package },
-    { name: "Billing", icon: CreditCard },
-    { name: "Connections", icon: Plug },
-  ];
-  if (options.hasOwnedAgents) {
-    views.splice(3, 0, { name: "Communications", icon: Eye });
-  }
-  if (canOpenContactsView(view))
-    views.push({ name: "Contacts", icon: UserPlus });
-  if (view.viewer.canManageWorkspace)
-    views.push({ name: "Activity", icon: ShieldCheck });
-  return views.map((item) => ({
-    ...item,
-    href: "/w/" + view.workspace.slug + "/" + item.name.toLowerCase(),
-  }));
-}
 
 interface Option {
   readonly value: string;
@@ -117,6 +71,7 @@ export function QuickSwitcher({
   const [debouncedQuery, setDebouncedQuery] = React.useState("");
   const [full, setFull] = React.useState<string | null>(null);
   const slug = view.workspace.slug;
+  const workspaceId = view.workspace.id;
   const base = "/w/" + slug + "/";
 
   const change = React.useCallback((value: string) => {
@@ -161,7 +116,7 @@ export function QuickSwitcher({
           root +
           "&message=" +
           hit.messageId,
-        label: hit.senderDisplayName + " · " + hit.snippet,
+        label: formatSenderName(hit) + " · " + hit.snippet,
       };
     },
     [base],
@@ -174,13 +129,17 @@ export function QuickSwitcher({
   const remoteQueries = useQueries({
     queries: [
       {
-        queryKey: ["quick-switcher", slug, "agents", debouncedQuery],
+        queryKey: ["quick-switcher", workspaceId, "agents", debouncedQuery],
         enabled: remoteEnabled,
         retry: false,
         queryFn: async ({ signal }): Promise<readonly Option[]> => {
-          const response = await fetch(
+          const response = await fetchWorkspaceApi(
             `/api/workspaces/${encodedSlug}/participants?kinds=human,agent,service&query=${encodedTerm}&limit=5`,
-            { signal, cache: "no-store" },
+            {
+              signal,
+              cache: "no-store",
+              headers: { [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId },
+            },
           );
           if (!response.ok) throw new Error("Agents unavailable");
           const parsed = parseFindAgentsResponse(await readJsonSafe(response));
@@ -193,13 +152,17 @@ export function QuickSwitcher({
         },
       },
       {
-        queryKey: ["quick-switcher", slug, "messages", debouncedQuery],
+        queryKey: ["quick-switcher", workspaceId, "messages", debouncedQuery],
         enabled: remoteEnabled,
         retry: false,
         queryFn: async ({ signal }): Promise<readonly Option[]> => {
-          const response = await fetch(
+          const response = await fetchWorkspaceApi(
             `/api/workspaces/${encodedSlug}/messages/search?query=${encodedTerm}&limit=5`,
-            { signal, cache: "no-store" },
+            {
+              signal,
+              cache: "no-store",
+              headers: { [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId },
+            },
           );
           if (!response.ok) throw new Error("Messages unavailable");
           const parsed = parseSearchMessagesResponse(
@@ -212,13 +175,17 @@ export function QuickSwitcher({
         },
       },
       {
-        queryKey: ["quick-switcher", slug, "memories", debouncedQuery],
+        queryKey: ["quick-switcher", workspaceId, "memories", debouncedQuery],
         enabled: remoteEnabled,
         retry: false,
         queryFn: async ({ signal }): Promise<readonly Option[]> => {
-          const response = await fetch(
+          const response = await fetchWorkspaceApi(
             `/api/workspaces/${encodedSlug}/memories/search?statuses=proposed,active,disputed&text=${encodedTerm}&limit=5`,
-            { signal, cache: "no-store" },
+            {
+              signal,
+              cache: "no-store",
+              headers: { [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId },
+            },
           );
           if (!response.ok) throw new Error("Memories unavailable");
           const parsed = parseMemorySearchResponse(
@@ -275,10 +242,10 @@ export function QuickSwitcher({
     ...(agentDms.length > 0
       ? [
           {
-            name: "Agent DMs",
+            name: "AI to AI",
             items: agentDms.map((dm) => ({
               value: "agent-dm:" + dm.conversationId,
-              label: formatOversightConversationLabel(dm),
+              label: formatOversightConversationLabel(dm, view.participants),
               href: base + "communications/" + dm.conversationId,
             })),
           },
@@ -286,12 +253,31 @@ export function QuickSwitcher({
       : []),
     {
       name: "Views",
-      items: workspaceViews(view, { hasOwnedAgents }).map((item) => ({
-        value: "view:" + item.name,
-        label: item.name,
-        href: item.href,
-      })),
+      items: workspaceNavigation({ view, hasOwnedAgents })
+        .flatMap(({ views }) => views)
+        .map((item) => ({
+          value: "view:" + item.name,
+          label: item.name,
+          href: item.href,
+        })),
     },
+    ...(view.memberships.length > 0
+      ? [
+          {
+            name: "Workspaces",
+            items: view.memberships.map((ws) => ({
+              value: "workspace:" + ws.workspaceId,
+              label:
+                ws.workspaceName +
+                " (/w/" +
+                ws.workspaceSlug +
+                ")" +
+                (ws.workspaceId === view.workspace.id ? " · Current" : ""),
+              href: "/w/" + encodeURIComponent(ws.workspaceSlug),
+            })),
+          },
+        ]
+      : []),
   ];
   const groups = [
     ...local.map((group) => ({
@@ -311,19 +297,24 @@ export function QuickSwitcher({
         }}
       >
         <DialogBackdrop />
-        <DialogContent>
+        <DialogContent className="overflow-x-hidden">
           <DialogTitle>Quick switch</DialogTitle>
           <DialogDescription>
             Find a conversation, view, participant, message or memory.
           </DialogDescription>
-          <Command filter={false} query={query} onQueryChange={change}>
+          <Command
+            className="min-w-0"
+            filter={false}
+            query={query}
+            onQueryChange={change}
+          >
             <CommandInput
               aria-label="Quick switcher"
               placeholder="Search this workspace"
             />
             <CommandList
               aria-label="Workspace results"
-              className="max-h-[60vh] overflow-auto"
+              className="max-h-[60vh] overflow-x-hidden overflow-y-auto"
             >
               {groups.map((group) =>
                 group.failed ? (
@@ -331,7 +322,7 @@ export function QuickSwitcher({
                     {group.name} unavailable
                   </CommandStatus>
                 ) : group.items.length ? (
-                  <CommandGroup key={group.name}>
+                  <CommandGroup key={group.name} className="min-w-0">
                     <CommandGroupLabel>{group.name}</CommandGroupLabel>
                     {group.items.map((item) => (
                       <CommandItem
@@ -339,12 +330,15 @@ export function QuickSwitcher({
                         value={item.value}
                         label={item.label}
                         data-key={item.value}
+                        className="min-w-0 overflow-hidden"
                         onSelect={() => {
                           close();
                           router.push(item.href);
                         }}
                       >
-                        <CommandItemText>{item.label}</CommandItemText>
+                        <CommandItemText className="block min-w-0 flex-1 truncate">
+                          {item.label}
+                        </CommandItemText>
                       </CommandItem>
                     ))}
                   </CommandGroup>
@@ -353,12 +347,15 @@ export function QuickSwitcher({
               {query.trim() ? (
                 <CommandItem
                   value={"search:" + query}
+                  className="min-w-0 overflow-hidden"
                   onSelect={() => {
                     setFull(query);
                     close();
                   }}
                 >
-                  Search messages for “{query}”
+                  <span className="min-w-0 flex-1 truncate">
+                    Search messages for “{query}”
+                  </span>
                 </CommandItem>
               ) : null}
             </CommandList>

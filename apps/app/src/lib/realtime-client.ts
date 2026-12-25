@@ -1,3 +1,5 @@
+import { EXPECTED_WORKSPACE_ID_HEADER } from "./active-workspace";
+import { fetchWorkspaceApi } from "./workspace-fetch";
 import { isRecord } from "./shared";
 
 export const MAX_SSE_BUFFER_CHARS = 65_536;
@@ -596,7 +598,10 @@ export function shouldStopRealtimeReconnect(
   switch (reason.kind) {
     case "ticket_http":
       return (
-        reason.status === 401 || reason.status === 403 || reason.status === 404
+        reason.status === 401 ||
+        reason.status === 403 ||
+        reason.status === 404 ||
+        reason.status === 409
       );
     case "stream_http":
       return reason.status === 401 || reason.status === 403;
@@ -622,6 +627,7 @@ export type RealtimeFetch = (
 
 export interface RealtimeStreamLoopOptions {
   readonly ticketUrl: string;
+  readonly expectedWorkspaceId?: string | undefined;
   readonly includeOversight?: boolean | undefined;
   readonly fetchImpl?: RealtimeFetch | undefined;
   readonly onEvent: (event: RealtimeEvent) => void;
@@ -645,7 +651,8 @@ export interface RealtimeStreamLoopHandle {
 export function startRealtimeStreamLoop(
   options: RealtimeStreamLoopOptions,
 ): RealtimeStreamLoopHandle {
-  const fetchFn = options.fetchImpl ?? fetch;
+  const fetchTicket = options.fetchImpl ?? fetchWorkspaceApi;
+  const fetchStream = options.fetchImpl ?? fetch;
   const delayFn =
     options.computeDelayMs ??
     ((attempt, retryAfterHeader, serverRetryMs) =>
@@ -696,11 +703,14 @@ export function startRealtimeStreamLoop(
 
     let ticketRes: Response;
     try {
-      ticketRes = await fetchFn(options.ticketUrl, {
+      ticketRes = await fetchTicket(options.ticketUrl, {
         method: "POST",
         headers: {
           "content-type": "application/json",
           accept: "application/json",
+          ...(options.expectedWorkspaceId !== undefined
+            ? { [EXPECTED_WORKSPACE_ID_HEADER]: options.expectedWorkspaceId }
+            : {}),
         },
         body: options.includeOversight
           ? JSON.stringify({ includeOversight: true })
@@ -750,10 +760,20 @@ export function startRealtimeStreamLoop(
       scheduleReconnect(null);
       return;
     }
+    if (
+      options.expectedWorkspaceId !== undefined &&
+      ticketPayload.workspaceId.toLowerCase() !==
+        options.expectedWorkspaceId.toLowerCase()
+    ) {
+      stopped = true;
+      options.onStatusChange?.("revoked");
+      options.onRevoked?.();
+      return;
+    }
 
     let sseRes: Response;
     try {
-      sseRes = await fetchFn(ticketPayload.streamUrl, {
+      sseRes = await fetchStream(ticketPayload.streamUrl, {
         method: "GET",
         mode: "cors",
         credentials: "omit",

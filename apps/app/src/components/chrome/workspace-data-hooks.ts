@@ -1,6 +1,13 @@
 "use client";
 
 import * as React from "react";
+import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
+import { parseFindAgentsResponse } from "../../lib/m5-client-model";
+import {
+  parseOversightListConversationsResponse,
+  type OversightConversationSummary,
+} from "../../lib/oversight-model";
 import {
   bindCursor,
   createLatestRequestGuard,
@@ -15,6 +22,7 @@ import {
 } from "../../lib/m4-client-model";
 import { readApiError, readApiErrorDto, readJsonSafe } from "../../lib/shared";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { useOptionalWorkspaceId } from "../providers";
 import { formatDirectMessageLabel } from "./mobile-shell-model";
 
 export { formatDirectMessageLabel };
@@ -23,9 +31,16 @@ export async function workspaceRead<T>(
   path: string,
   parse: (raw: unknown) => T | undefined,
   signal: AbortSignal,
+  expectedWorkspaceId?: string | undefined,
 ) {
   try {
-    const response = await fetch(path, { signal, cache: "no-store" });
+    const response = await fetchWorkspaceApi(path, {
+      signal,
+      cache: "no-store",
+      ...(expectedWorkspaceId !== undefined
+        ? { headers: { [EXPECTED_WORKSPACE_ID_HEADER]: expectedWorkspaceId } }
+        : {}),
+    });
     const raw = await readJsonSafe(response);
     if (response.status === 401) window.location.assign("/login");
     if (!response.ok)
@@ -138,9 +153,12 @@ export function useWorkspaceRead<T>(
   parse: (raw: unknown) => T | undefined,
   initial?: T,
 ) {
+  const expectedWorkspaceId = useOptionalWorkspaceId();
   const hasInitial = initial !== undefined;
   const parseRef = React.useRef(parse);
   parseRef.current = parse;
+  const expectedRef = React.useRef(expectedWorkspaceId);
+  expectedRef.current = expectedWorkspaceId;
   const [state, setState] = React.useState<WorkspaceReadState<T>>({
     activePath: path,
     result: null,
@@ -149,7 +167,12 @@ export function useWorkspaceRead<T>(
     createWorkspaceReadController<T>({
       initialPath: path,
       read: (targetPath, signal) =>
-        workspaceRead(targetPath, parseRef.current, signal),
+        workspaceRead(
+          targetPath,
+          parseRef.current,
+          signal,
+          expectedRef.current,
+        ),
       onChange: setState,
     }),
   );
@@ -186,6 +209,7 @@ export function useWorkspaceList<T>(
   key: (item: T) => string,
   cursorName = "cursor",
 ) {
+  const expectedWorkspaceId = useOptionalWorkspaceId();
   const [guard] = React.useState(createLatestRequestGuard);
   const [page, setPage] = React.useState<{
     path: string;
@@ -194,8 +218,14 @@ export function useWorkspaceList<T>(
   } | null>(null);
   const [error, setError] = React.useState("");
   const [loading, setLoading] = React.useState(false);
-  const latest = React.useRef({ path, parse, key, cursorName });
-  latest.current = { path, parse, key, cursorName };
+  const latest = React.useRef({
+    path,
+    parse,
+    key,
+    cursorName,
+    expectedWorkspaceId,
+  });
+  latest.current = { path, parse, key, cursorName, expectedWorkspaceId };
   const load = React.useCallback(
     async (cursor: string | null = null) => {
       const targetPath = latest.current.path;
@@ -215,6 +245,7 @@ export function useWorkspaceList<T>(
         url,
         latest.current.parse,
         ticket.signal,
+        latest.current.expectedWorkspaceId,
       );
       if (!ticket.isLatest() || latest.current.path !== targetPath) return;
       setLoading(false);
@@ -320,9 +351,29 @@ export async function sendWorkspaceWrite<T>(
   path: string,
   ...args: WorkspaceWriteArgs<T>
 ) {
+  return sendWorkspaceWriteWithIdentity<T>(
+    tracker,
+    setError,
+    undefined,
+    path,
+    ...args,
+  );
+}
+
+async function sendWorkspaceWriteWithIdentity<T>(
+  tracker: WorkspaceWriteState,
+  setError: (message: string) => void,
+  expectedWorkspaceId: string | undefined,
+  path: string,
+  ...args: WorkspaceWriteArgs<T>
+) {
   const [body, parse, requestedMode, key] = args;
   const mode = requestedMode ?? "key";
   const submission = tracker.begin(path, body, mode, key);
+  const identityHeaders: Record<string, string> =
+    expectedWorkspaceId !== undefined
+      ? { [EXPECTED_WORKSPACE_ID_HEADER]: expectedWorkspaceId }
+      : {};
   try {
     let response: Response;
     if (requestedMode === "delete") {
@@ -331,13 +382,19 @@ export async function sendWorkspaceWrite<T>(
         if (value !== undefined) query.set(name, value);
       }
       const search = query.toString();
-      response = await fetch(path + (search ? "?" + search : ""), {
+      response = await fetchWorkspaceApi(path + (search ? "?" + search : ""), {
         method: "DELETE",
+        ...(expectedWorkspaceId !== undefined
+          ? { headers: identityHeaders }
+          : {}),
       });
     } else {
-      response = await fetch(path, {
+      response = await fetchWorkspaceApi(path, {
         method: mode === "patch" ? "PATCH" : "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          ...identityHeaders,
+        },
         body: JSON.stringify(
           submission ? { ...body, idempotencyKey: submission.key } : body,
         ),
@@ -367,6 +424,7 @@ export async function sendWorkspaceWrite<T>(
 }
 
 export function useWorkspaceWrite() {
+  const expectedWorkspaceId = useOptionalWorkspaceId();
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
   const [tracker] = React.useState(createWorkspaceWriteState);
@@ -377,13 +435,61 @@ export function useWorkspaceWrite() {
     setBusy(true);
     setError("");
     try {
-      return await sendWorkspaceWrite<T>(tracker, setError, path, ...args);
+      return await sendWorkspaceWriteWithIdentity<T>(
+        tracker,
+        setError,
+        expectedWorkspaceId,
+        path,
+        ...args,
+      );
     } finally {
       saving.current = false;
       setBusy(false);
     }
   }
   return { send, busy, error, setError };
+}
+
+export async function fetchOversightSidebarData(params: {
+  readonly workspaceSlug: string;
+  readonly workspaceId: string;
+  readonly viewerParticipantId: string;
+  readonly signal: AbortSignal;
+}): Promise<{
+  readonly hasOwnedAgents: boolean;
+  readonly conversations: readonly OversightConversationSummary[];
+}> {
+  const encoded = encodeURIComponent(params.workspaceSlug);
+  const headers = { [EXPECTED_WORKSPACE_ID_HEADER]: params.workspaceId };
+  const [agentsRes, convsRes] = await Promise.all([
+    fetchWorkspaceApi(
+      `/api/workspaces/${encoded}/participants?kinds=agent,service&limit=50`,
+      { signal: params.signal, cache: "no-store", headers },
+    ),
+    fetchWorkspaceApi(
+      `/api/workspaces/${encoded}/oversight/conversations?includeMemberConversations=false&limit=50`,
+      { signal: params.signal, cache: "no-store", headers },
+    ),
+  ]);
+  if (!agentsRes.ok || !convsRes.ok) {
+    throw new Error("Unable to refresh oversight sidebar");
+  }
+  const agentsParsed = parseFindAgentsResponse(await readJsonSafe(agentsRes));
+  const convsParsed = parseOversightListConversationsResponse(
+    await readJsonSafe(convsRes),
+  );
+  if (agentsParsed === undefined || convsParsed === undefined) {
+    throw new Error("Invalid oversight sidebar payload");
+  }
+  const hasOwnedAgents = agentsParsed.agents.some(
+    (agent) =>
+      agent.active && agent.ownerParticipantId === params.viewerParticipantId,
+  );
+  const conversations = convsParsed.conversations;
+  return {
+    hasOwnedAgents: hasOwnedAgents || conversations.length > 0,
+    conversations,
+  };
 }
 
 export function conversationOptions(view: WorkspaceShellView) {

@@ -23,7 +23,9 @@ import {
   parseEditMessageCommand,
   parseListMessagesQuery,
   parseListThreadMessagesQuery,
+  parseRenameWorkspaceCommand,
   parseSendMessageCommand,
+  RenameWorkspaceInputSchema,
   SendMessageInputSchema,
   SendMessageResponseSchema,
   StoredBlocksSchema,
@@ -32,6 +34,7 @@ import {
   toMessagePosted,
   toReplySnippet,
   toSendMessageWireRecord,
+  WorkspaceSlugSchema,
   type Conversation,
   type LiveConversationMessageSnapshot,
   type PostedMessage,
@@ -259,6 +262,101 @@ describe("packages/domain messaging contracts and aggregate", () => {
       }),
     );
     expect(Exit.isFailure(longSlugSchemaExit)).toBe(true);
+
+    const trailingHyphenCreate = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(CreateWorkspaceInputSchema)({
+        slug: "acme-",
+        name: "Valid Name",
+      }),
+    );
+    expect(Exit.isFailure(trailingHyphenCreate)).toBe(true);
+
+    const doubleHyphenCreate = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(CreateWorkspaceInputSchema)({
+        slug: "acme--team",
+        name: "Valid Name",
+      }),
+    );
+    expect(Exit.isFailure(doubleHyphenCreate)).toBe(true);
+
+    const legacyOutputOk = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(WorkspaceSlugSchema)("a--b"),
+    );
+    expect(Exit.isSuccess(legacyOutputOk)).toBe(true);
+
+    const blockedBrandCreate = await Effect.runPromiseExit(
+      parseCreateWorkspaceCommand({
+        slug: "slack",
+        name: "Slack Migration",
+      }),
+    );
+    expect(Exit.isFailure(blockedBrandCreate)).toBe(true);
+
+    const allowedPhraseCreate = await Effect.runPromiseExit(
+      parseCreateWorkspaceCommand({
+        slug: "alex",
+        name: "Slack Migration",
+      }),
+    );
+    expect(Exit.isSuccess(allowedPhraseCreate)).toBe(true);
+
+    const createJsonSchemaText = JSON.stringify(
+      Schema.toJsonSchemaDocument(CreateWorkspaceInputSchema),
+    );
+    expect(createJsonSchemaText).not.toContain('"not"');
+    expect(createJsonSchemaText).not.toContain("fuck");
+    expect(createJsonSchemaText).not.toContain("slack");
+  });
+
+  test("[control:workspace-rename-command] parses Workspace rename commands structurally, rejects empty patches, and preserves legacy slug passthrough", async () => {
+    const emptySchema = await Effect.runPromiseExit(
+      Schema.decodeUnknownEffect(RenameWorkspaceInputSchema)({}),
+    );
+    expect(Exit.isFailure(emptySchema)).toBe(true);
+
+    const emptyCmd = await Effect.runPromiseExit(
+      parseRenameWorkspaceCommand({}),
+    );
+    expect(Exit.isFailure(emptyCmd)).toBe(true);
+
+    const nameOnly = await Effect.runPromise(
+      Schema.decodeUnknownEffect(RenameWorkspaceInputSchema)({
+        name: "  Alex  ",
+      }).pipe(Effect.flatMap(parseRenameWorkspaceCommand)),
+    );
+    expect(nameOnly).toEqual({
+      _tag: "RenameWorkspaceCommand",
+      name: "Alex",
+    });
+
+    const slugAndName = await Effect.runPromise(
+      Schema.decodeUnknownEffect(RenameWorkspaceInputSchema)({
+        slug: "  Alex  ",
+        name: "Alex",
+      }).pipe(Effect.flatMap(parseRenameWorkspaceCommand)),
+    );
+    expect(slugAndName).toEqual({
+      _tag: "RenameWorkspaceCommand",
+      slug: "alex",
+      name: "Alex",
+    });
+
+    const legacyPassthrough = await Effect.runPromise(
+      Schema.decodeUnknownEffect(RenameWorkspaceInputSchema)({
+        slug: "a--b",
+        name: "Updated Name",
+      }).pipe(Effect.flatMap(parseRenameWorkspaceCommand)),
+    );
+    expect(legacyPassthrough).toEqual({
+      _tag: "RenameWorkspaceCommand",
+      slug: "a--b",
+      name: "Updated Name",
+    });
+
+    const controlCharName = await Effect.runPromiseExit(
+      parseRenameWorkspaceCommand({ name: "Alex\u0007" }),
+    );
+    expect(Exit.isFailure(controlCharName)).toBe(true);
   });
 
   test("rejects PostgreSQL bigint and int4 overflow values in thread cursor and edit revision inputs", async () => {
@@ -553,12 +651,27 @@ describe("packages/domain messaging contracts and aggregate", () => {
       expected: "",
     },
     {
-      name: "only the first text block is used",
+      name: "multiple text blocks are joined as plain text",
       blocks: [
         { type: "text", text: "first" },
         { type: "text", text: "second" },
       ],
-      expected: "first",
+      expected: "first second",
+    },
+    {
+      name: "Markdown headings, links, and formatting are stripped cleanly",
+      blocks: [
+        {
+          type: "text",
+          text: "## **Release** [PR #64](https://github.com/comonadhq/nech/pull/64) and https://github.com/comonadhq/nech/pull/73",
+        },
+      ],
+      expected: "Release PR #64 and github.com/comonadhq/nech#73",
+    },
+    {
+      name: "redacted blocks render the canonical redacted preview",
+      blocks: [{ type: "redacted", reason: "correlated_redaction" }],
+      expected: "Message content redacted.",
     },
     {
       name: "whitespace runs collapse to one space and the ends are trimmed",
@@ -581,6 +694,110 @@ describe("packages/domain messaging contracts and aggregate", () => {
     expect(Array.from(snippet).length).toBeLessThanOrEqual(
       MAX_REPLY_SNIPPET_CODE_POINTS,
     );
+  });
+
+  test("toReplySnippet resolves inline mention tokens and toConversationMessageWireRecord preserves latestReply identity fields", () => {
+    const unwrap = <T>(
+      result:
+        | { readonly ok: true; readonly value: T }
+        | { readonly ok: false; readonly error: string },
+    ): T => {
+      if (!result.ok) throw new Error(result.error);
+      return result.value;
+    };
+    const mentionedId = unwrap(parseParticipantId(randomUUID()));
+    const replyId = unwrap(parseMessageId(randomUUID()));
+    const rootId = unwrap(parseMessageId(randomUUID()));
+    const convId = unwrap(parseConversationId(randomUUID()));
+    const senderId = unwrap(parseParticipantId(randomUUID()));
+    const postedAt = new Date("2026-12-23T12:00:00.000Z");
+
+    const snippet = toReplySnippet(
+      [
+        {
+          type: "text",
+          text: `**Review** @[nech:p:${mentionedId}] on \`main\``,
+        },
+      ],
+      [{ participantId: mentionedId, displayName: "Ada Agent", handle: "ada" }],
+    );
+    expect(snippet).toBe("Review @ada on main");
+    expect(
+      toReplySnippet(
+        [{ type: "text", text: `Ping @[nech:p:${mentionedId}]` }],
+        [
+          {
+            participantId: mentionedId,
+            displayName: "Ada Agent",
+            handle: null,
+          },
+        ],
+      ),
+    ).toBe("Ping @Ada Agent");
+
+    const wire = toConversationMessageWireRecord({
+      status: "live",
+      id: rootId,
+      conversationId: convId,
+      senderParticipantId: senderId,
+      senderDisplayName: "Olive Owner",
+      senderHandle: "olive",
+      senderKind: "human",
+      senderPrimaryProvider: null,
+      senderHarness: null,
+      sequence: 1n,
+      kind: "message",
+      requestId: null,
+      handoffId: null,
+      knowledgeRequestId: null,
+      correlationId: null,
+      causationId: null,
+      postedAt,
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 1,
+      latestReplyAt: postedAt,
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      blocks: [{ type: "text", text: "Root" }],
+      mentions: [],
+      latestReply: {
+        messageId: replyId,
+        senderParticipantId: mentionedId,
+        senderDisplayName: "Ada Agent",
+        senderHandle: "ada",
+        senderKind: "agent",
+        senderPrimaryProvider: "cocode",
+        senderHarness: "Google Antigravity",
+        mentions: [
+          {
+            participantId: senderId,
+            displayName: "Olive Owner",
+            handle: "olive",
+            source: "inline",
+          },
+        ],
+        postedAt,
+        blocks: [
+          {
+            type: "text",
+            text: `## Update\nPing @[nech:p:${senderId}]`,
+          },
+        ],
+      },
+    });
+    expect(wire.latestReply).toEqual({
+      messageId: replyId,
+      senderParticipantId: mentionedId,
+      senderDisplayName: "Ada Agent",
+      senderHandle: "ada",
+      senderKind: "agent",
+      senderPrimaryProvider: "cocode",
+      senderHarness: "Google Antigravity",
+      snippet: "Update Ping @olive",
+      postedAt: postedAt.toISOString(),
+    });
   });
 
   test("parseListMessagesQuery defaults the page size, converts the cursor, and rejects out-of-range pages", async () => {
@@ -717,5 +934,107 @@ describe("packages/domain messaging contracts and aggregate", () => {
         }),
       ),
     ).toBe(true);
+  });
+
+  test("[control:sh-domain-parse] canonicalizes optional senderHarness on SendMessage and projects it on ConversationMessage without altering DeliveryMessage", async () => {
+    const conversationId = randomUUID();
+    const parsed = await Effect.runPromise(
+      Schema.decodeUnknownEffect(SendMessageInputSchema)(
+        {
+          conversationId,
+          idempotencyKey: "req-sh-1",
+          blocks: [{ type: "text", text: "Shipped" }],
+          senderHarness: "  claude-code  ",
+        },
+        { onExcessProperty: "error" },
+      ).pipe(Effect.flatMap(parseSendMessageCommand)),
+    );
+    expect(parsed.senderHarness).toBe("Claude Code");
+
+    const parsedT3 = await Effect.runPromise(
+      Schema.decodeUnknownEffect(SendMessageInputSchema)(
+        {
+          conversationId,
+          idempotencyKey: "req-sh-t3",
+          blocks: [{ type: "text", text: "From T3" }],
+          senderHarness: "t3code",
+        },
+        { onExcessProperty: "error" },
+      ).pipe(Effect.flatMap(parseSendMessageCommand)),
+    );
+    expect(parsedT3.senderHarness).toBe("T3 Code");
+
+    for (const bad of ["", "   ", "\uFE0F", "Codex\u202E", "a".repeat(41)]) {
+      const schemaExit = await Effect.runPromiseExit(
+        Schema.decodeUnknownEffect(SendMessageInputSchema)(
+          {
+            conversationId,
+            idempotencyKey: "req-sh-bad",
+            blocks: [{ type: "text", text: "Bad" }],
+            senderHarness: bad,
+          },
+          { onExcessProperty: "error" },
+        ),
+      );
+      expect(Exit.isFailure(schemaExit), JSON.stringify(bad)).toBe(true);
+
+      const cmdExit = await Effect.runPromiseExit(
+        parseSendMessageCommand({
+          conversationId,
+          idempotencyKey: "req-sh-bad",
+          blocks: [{ type: "text", text: "Bad" }],
+          senderHarness: bad,
+        }),
+      );
+      expect(Exit.isFailure(cmdExit), JSON.stringify(bad)).toBe(true);
+    }
+
+    const msgId = parseMessageId(randomUUID());
+    const convId = parseConversationId(randomUUID());
+    const senderId = parseParticipantId(randomUUID());
+    expect(msgId.ok && convId.ok && senderId.ok).toBe(true);
+    if (!msgId.ok || !convId.ok || !senderId.ok) return;
+
+    const hydrated: LiveConversationMessageSnapshot = {
+      status: "live",
+      id: msgId.value,
+      conversationId: convId.value,
+      senderParticipantId: senderId.value,
+      senderDisplayName: "CoCode Bot",
+      sequence: 9n,
+      kind: "message",
+      requestId: null,
+      handoffId: null,
+      knowledgeRequestId: null,
+      correlationId: null,
+      causationId: null,
+      postedAt: new Date("2026-12-23T09:00:00.000Z"),
+      threadRootMessageId: null,
+      broadcastToChannel: false,
+      replyCount: 0,
+      latestReplyAt: null,
+      revisionCount: 0,
+      editedAt: null,
+      deletedAt: null,
+      blocks: [{ type: "text", text: "Ready" }],
+      mentions: [],
+      senderHandle: "cocode-bot",
+      senderKind: "agent",
+      senderPrimaryProvider: "custom",
+      senderHarness: "Claude Code",
+      latestReply: null,
+    };
+
+    const wire = toConversationMessageWireRecord(hydrated);
+    expect(wire.senderHarness).toBe("Claude Code");
+    expect(
+      Exit.isSuccess(
+        Schema.decodeUnknownExit(ConversationMessageSchema)(wire, {
+          onExcessProperty: "error",
+        }),
+      ),
+    ).toBe(true);
+    const delivery = toDeliveryMessageWireRecord(hydrated);
+    expect("senderHarness" in delivery).toBe(false);
   });
 });

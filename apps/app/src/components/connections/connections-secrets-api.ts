@@ -10,6 +10,7 @@ import {
   parseListSigningSecretsResponse,
 } from "../../lib/connections-model";
 import { readApiError, readJsonSafe } from "../../lib/shared";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import { connectionsBase, type ApiOutcome } from "./connections-api";
 
 export async function fetchConnectionSecrets(
@@ -19,7 +20,7 @@ export async function fetchConnectionSecrets(
 ): Promise<readonly SigningSecretMetadataDto[]> {
   let res: Response;
   try {
-    res = await fetch(
+    res = await fetchWorkspaceApi(
       `${connectionsBase(workspaceSlug)}/${encodeURIComponent(connectionId)}/secrets`,
       {
         method: "GET",
@@ -53,7 +54,7 @@ export async function submitOutboundSigningSecret(
     | { readonly purpose: "outbound_sign"; readonly secret: string },
 ): Promise<ApiOutcome<{ readonly ephemeralSecret: string | undefined }>> {
   try {
-    const res = await fetch(
+    const res = await fetchWorkspaceApi(
       `${connectionsBase(workspaceSlug)}/${encodeURIComponent(connectionId)}/secrets`,
       {
         method: "POST",
@@ -97,7 +98,7 @@ export async function setInboundSigningSecret(
   secret: string,
 ): Promise<ApiOutcome<void>> {
   try {
-    const res = await fetch(
+    const res = await fetchWorkspaceApi(
       `${connectionsBase(workspaceSlug)}/${encodeURIComponent(connectionId)}/secrets`,
       {
         method: "POST",
@@ -130,7 +131,7 @@ export async function revokeConnectionSigningSecret(
   secretId: string,
 ): Promise<ApiOutcome<void>> {
   try {
-    const res = await fetch(
+    const res = await fetchWorkspaceApi(
       `${connectionsBase(workspaceSlug)}/${encodeURIComponent(connectionId)}/secrets/${encodeURIComponent(secretId)}/revoke`,
       { method: "POST", headers: { accept: "application/json" } },
     );
@@ -154,7 +155,7 @@ export async function fetchMemberConnections(
   workspaceSlug: string,
   signal?: AbortSignal,
 ): Promise<readonly ConnectionSummaryDto[]> {
-  const res = await fetch(connectionsBase(workspaceSlug), {
+  const res = await fetchWorkspaceApi(connectionsBase(workspaceSlug), {
     cache: "no-store",
     headers: { accept: "application/json" },
     signal: signal ?? null,
@@ -179,7 +180,7 @@ export async function fetchMemberCredentials(
   connectionId: string,
   signal?: AbortSignal,
 ): Promise<readonly CredentialSummaryDto[]> {
-  const res = await fetch(
+  const res = await fetchWorkspaceApi(
     `${connectionsBase(workspaceSlug)}/${encodeURIComponent(connectionId)}/credentials`,
     {
       cache: "no-store",
@@ -206,7 +207,7 @@ export async function createMemberConnection(
   workspaceSlug: string,
   input: { readonly displayName: string; readonly provider: string },
 ): Promise<unknown> {
-  const res = await fetch(connectionsBase(workspaceSlug), {
+  const res = await fetchWorkspaceApi(connectionsBase(workspaceSlug), {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({
@@ -231,7 +232,7 @@ export async function revokeMemberConnection(
   workspaceSlug: string,
   connectionId: string,
 ): Promise<void> {
-  const res = await fetch(
+  const res = await fetchWorkspaceApi(
     `${connectionsBase(workspaceSlug)}/${encodeURIComponent(connectionId)}`,
     { method: "DELETE", headers: { accept: "application/json" } },
   );
@@ -250,7 +251,7 @@ export async function revokeMemberCredential(
   connectionId: string,
   credentialId: string,
 ): Promise<void> {
-  const res = await fetch(
+  const res = await fetchWorkspaceApi(
     `${connectionsBase(workspaceSlug)}/${encodeURIComponent(connectionId)}/credentials/${encodeURIComponent(credentialId)}/revoke`,
     {
       method: "POST",

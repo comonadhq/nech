@@ -1,5 +1,6 @@
 import type { QuotaExceeded } from "./billing";
 import {
+  type OutboxId,
   parseParticipantId,
   type ParticipantId,
   type ParticipantScope,
@@ -19,6 +20,7 @@ import {
   MAX_INT4,
   MIN_HANDLE_LENGTH,
   OutputEncodingFailure,
+  PrimaryProviderSchema,
   RESERVED_HANDLE_SET,
   RESERVED_HANDLES,
   StorageUnavailable,
@@ -192,6 +194,7 @@ export const ParticipantProfileSchema = Schema.Struct({
   ),
   profileRevision: NonNegativeIntSchema,
   active: Schema.Boolean,
+  primaryProvider: Schema.optionalKey(Schema.NullOr(PrimaryProviderSchema)),
 });
 
 export const KnowledgeSourceProfileSchema = Schema.Struct({
@@ -210,6 +213,7 @@ export const KnowledgeSourceProfileSchema = Schema.Struct({
   ),
   profileRevision: NonNegativeIntSchema,
   active: Schema.Boolean,
+  primaryProvider: Schema.optionalKey(Schema.NullOr(PrimaryProviderSchema)),
   matchedDomains: Schema.Array(TagSchema).check(
     Schema.isMaxLength(MAX_DISCOVERY_FILTER_TAGS),
   ),
@@ -401,6 +405,18 @@ export const AdminUpdateParticipantProfileInputSchema = Schema.Struct({
 
 export const AdminUpdateParticipantProfileResponseSchema = Schema.Struct({
   participant: ParticipantProfileSchema,
+  ownerChange: Schema.optionalKey(
+    Schema.Struct({
+      effect: Schema.String,
+      messages: Schema.Array(
+        Schema.Struct({
+          recipientParticipantId: UuidStringSchema,
+          text: Schema.String,
+          sent: Schema.Boolean,
+        }),
+      ),
+    }),
+  ),
 });
 
 export type ParticipantProfileWire = Schema.Schema.Type<
@@ -504,6 +520,21 @@ export interface ParticipantProfileSnapshot {
   readonly knowledgeDomains: readonly string[];
   readonly profileRevision: number;
   readonly active: boolean;
+  readonly primaryProvider?: string | null | undefined;
+}
+
+export interface OwnerMessageSnapshot {
+  readonly recipientParticipantId: ParticipantId;
+  readonly text: string;
+  readonly sent: boolean;
+  readonly outboxId: OutboxId | null;
+}
+
+export interface AdminUpdatedParticipantSnapshot extends ParticipantProfileSnapshot {
+  readonly ownerChange?: {
+    readonly effect: string;
+    readonly messages: readonly OwnerMessageSnapshot[];
+  };
 }
 
 export interface SelfProfileSnapshot {
@@ -846,6 +877,9 @@ export function toParticipantProfileWireRecord(
     knowledgeDomains: [...snapshot.knowledgeDomains],
     profileRevision: snapshot.profileRevision,
     active: snapshot.active,
+    ...(snapshot.primaryProvider !== undefined
+      ? { primaryProvider: snapshot.primaryProvider }
+      : {}),
   };
 }
 

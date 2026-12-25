@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ColorSchemeProvider,
   OverlayHost,
   TOAST_REGION_CLASS,
   Toast,
@@ -19,11 +20,12 @@ import {
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import * as React from "react";
 import type { PendingSubmission } from "../lib/pending-send";
+import { ChatMemoryProvider, useChatMemory } from "./chat-memory-provider";
 
 interface PendingSendContextValue {
-  readonly getPending: (workspaceSlug: string) => PendingSubmission | null;
+  readonly getPending: (workspaceId: string) => PendingSubmission | null;
   readonly setPending: (
-    workspaceSlug: string,
+    workspaceId: string,
     pending: PendingSubmission | null,
   ) => void;
   readonly clearAll: () => void;
@@ -35,26 +37,27 @@ const PendingSendContext = React.createContext<PendingSendContextValue>({
   clearAll: () => undefined,
 });
 
-export function usePendingSend(workspaceSlug: string): {
-  readonly pendingSend: PendingSubmission | null;
-  readonly setPendingSend: (pending: PendingSubmission | null) => void;
-  readonly clearAllPending: () => void;
-} {
-  const ctx = React.useContext(PendingSendContext);
-  return {
-    pendingSend: ctx.getPending(workspaceSlug),
-    setPendingSend: React.useCallback(
-      (pending: PendingSubmission | null) => {
-        ctx.setPending(workspaceSlug, pending);
-      },
-      [ctx, workspaceSlug],
-    ),
-    clearAllPending: ctx.clearAll,
-  };
+const WorkspaceIdentityContext = React.createContext<string | undefined>(
+  undefined,
+);
+
+export const WorkspaceIdentityProvider = WorkspaceIdentityContext.Provider;
+
+export function useOptionalWorkspaceId(): string | undefined {
+  return React.useContext(WorkspaceIdentityContext);
+}
+
+export function useClearUnsent(): () => void {
+  const { clearAll } = React.useContext(PendingSendContext);
+  const memory = useChatMemory();
+  return React.useCallback(() => {
+    clearAll();
+    memory.clear();
+  }, [clearAll, memory]);
 }
 
 export function usePendingThreadReply(
-  workspaceSlug: string,
+  workspaceId: string,
   conversationId: string,
   threadRootMessageId: string,
 ): {
@@ -63,7 +66,7 @@ export function usePendingThreadReply(
   readonly clearAllPending: () => void;
 } {
   const ctx = React.useContext(PendingSendContext);
-  const key = `thread:${workspaceSlug}:${conversationId}:${threadRootMessageId}`;
+  const key = `thread:${workspaceId}:${conversationId}:${threadRootMessageId}`;
   return {
     pendingReply: ctx.getPending(key),
     setPendingReply: React.useCallback(
@@ -110,11 +113,13 @@ export function useServerSeededQuery<TData>(options: {
 }): UseQueryResult<TData, Error> {
   const { queryClient, queryKeyPrefix, initialData, enabled, queryFn } =
     options;
+  const activeWorkspaceId = useOptionalWorkspaceId();
   const [prefixKind, prefixScope] = queryKeyPrefix;
+  const effectiveScope = activeWorkspaceId ?? prefixScope;
   const mountId = React.useId();
   const queryKey = React.useMemo(
-    () => [prefixKind, prefixScope, mountId] as const,
-    [prefixKind, prefixScope, mountId],
+    () => [prefixKind, effectiveScope, mountId] as const,
+    [prefixKind, effectiveScope, mountId],
   );
   const prevInitialRef = React.useRef(initialData);
   const clientFetchedRef = React.useRef(false);
@@ -161,14 +166,15 @@ export function Providers({
 
   const pendingContextValue = React.useMemo<PendingSendContextValue>(
     () => ({
-      getPending: (slug: string) => pendingByWorkspace[slug] ?? null,
-      setPending: (slug: string, pending: PendingSubmission | null) => {
+      getPending: (workspaceId: string) =>
+        pendingByWorkspace[workspaceId] ?? null,
+      setPending: (workspaceId: string, pending: PendingSubmission | null) => {
         setPendingByWorkspace((prev) => {
           const next = { ...prev };
           if (pending === null) {
-            delete next[slug];
+            delete next[workspaceId];
           } else {
-            next[slug] = pending;
+            next[workspaceId] = pending;
           }
           return next;
         });
@@ -181,39 +187,41 @@ export function Providers({
   );
 
   return (
-    <NuqsAdapter>
-      <QueryClientProvider client={queryClient}>
-        <PendingSendContext.Provider value={pendingContextValue}>
-          {children}
-          <OverlayHost
-            toast={{
-              className: TOAST_REGION_CLASS,
-              children: (toast) => (
-                <Toast>
-                  <div className="min-w-0 flex-1">
-                    <ToastTitle />
-                    <ToastDescription />
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <ToastAction />
-                    {toast.cancel ? (
-                      <ToastClose
-                        {...(toast.cancel.onCancel !== undefined
-                          ? { action: toast.cancel.onCancel }
-                          : {})}
-                      >
-                        {toast.cancel.label}
-                      </ToastClose>
-                    ) : (
-                      <ToastClose>Dismiss</ToastClose>
-                    )}
-                  </div>
-                </Toast>
-              ),
-            }}
-          />
-        </PendingSendContext.Provider>
-      </QueryClientProvider>
-    </NuqsAdapter>
+    <ColorSchemeProvider>
+      <NuqsAdapter>
+        <QueryClientProvider client={queryClient}>
+          <PendingSendContext.Provider value={pendingContextValue}>
+            <ChatMemoryProvider>{children}</ChatMemoryProvider>
+            <OverlayHost
+              toast={{
+                className: TOAST_REGION_CLASS,
+                children: (toast) => (
+                  <Toast>
+                    <div className="min-w-0 flex-1">
+                      <ToastTitle />
+                      <ToastDescription />
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <ToastAction />
+                      {toast.cancel ? (
+                        <ToastClose
+                          {...(toast.cancel.onCancel !== undefined
+                            ? { action: toast.cancel.onCancel }
+                            : {})}
+                        >
+                          {toast.cancel.label}
+                        </ToastClose>
+                      ) : (
+                        <ToastClose>Dismiss</ToastClose>
+                      )}
+                    </div>
+                  </Toast>
+                ),
+              }}
+            />
+          </PendingSendContext.Provider>
+        </QueryClientProvider>
+      </NuqsAdapter>
+    </ColorSchemeProvider>
   );
 }

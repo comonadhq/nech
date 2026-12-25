@@ -266,6 +266,7 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
           kind: "external_contact",
           role: "contact",
           ownerParticipantId: null,
+          primaryProvider: null,
           description: null,
           capabilities: [],
           knowledgeDomains: [],
@@ -293,6 +294,7 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
         kind: "agent",
         role: "member",
         ownerParticipantId: null,
+        primaryProvider: "chatgpt",
         description: null,
         capabilities: [],
         knowledgeDomains: [],
@@ -327,6 +329,7 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
         kind: "agent",
         role: "member",
         ownerParticipantId: null,
+        primaryProvider: "chatgpt",
         description: null,
         capabilities: [],
         knowledgeDomains: [],
@@ -439,19 +442,19 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
     }
   }, 30_000);
 
-  test("[control:b16-doors-parity] 159 projected doors, 92 MCP tools, unique tool names across access kinds, self OpenAPI responses, and MCP auth challenges", async () => {
+  test("[control:b16-doors-parity] 162 projected doors, 92 MCP tools, unique tool names across access kinds, self OpenAPI responses, and MCP auth challenges", async () => {
     const doors = listProjectedDoors(createAppRouter());
     const byAccess = new Map<string, number>();
     for (const door of doors) {
       byAccess.set(door.meta.access, (byAccess.get(door.meta.access) ?? 0) + 1);
     }
-    expect(doors).toHaveLength(159);
+    expect(doors).toHaveLength(162);
     expect(Object.fromEntries(byAccess)).toEqual({
       participant: 87,
       self: 1,
-      "workspace-admin": 30,
+      "workspace-admin": 31,
       contact: 4,
-      human: 37,
+      human: 39,
     });
     expect(doors.filter((door) => "mcp" in door.meta)).toHaveLength(92);
     const me = doors.find((door) => door.procedurePath === "participants.me");
@@ -566,7 +569,14 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
     for (const participant of shellParticipants) {
       expect(
         isRecord(participant) ? Object.keys(participant).sort() : [],
-      ).toEqual(["displayName", "handle", "kind", "participantId", "role"]);
+      ).toEqual([
+        "displayName",
+        "handle",
+        "kind",
+        "participantId",
+        "primaryProvider",
+        "role",
+      ]);
     }
   }, 30_000);
 

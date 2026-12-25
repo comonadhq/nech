@@ -7,6 +7,7 @@ import {
   parseBillingRedirect,
 } from "../../lib/billing-model";
 import { readJsonSafe } from "../../lib/shared";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 
 export function billingStatusText(view: GetBillingResponseDto): string {
   if (!view.writable) {
@@ -61,7 +62,7 @@ export async function openBillingSession(input: {
   readonly origin: string;
 }): Promise<BillingSessionOutcome> {
   try {
-    const response = await fetch(
+    const response = await fetchWorkspaceApi(
       "/api/workspaces/" + input.workspaceSlug + "/billing/" + input.action,
       {
         method: "POST",

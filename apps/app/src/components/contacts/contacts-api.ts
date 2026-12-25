@@ -1,4 +1,5 @@
 import type {
+  CreateInvitationInputDto,
   GetConnectLimitsResponseDto,
   ListContactsResponseDto,
   ListInvitationsResponseDto,
@@ -6,6 +7,7 @@ import type {
 import {
   parseContactResult,
   parseContacts,
+  parseCreatedInvitation,
   parseInvitations,
   parseLimits,
   parseRevokedInvitation,
@@ -13,6 +15,7 @@ import {
   parseVerification,
 } from "../../lib/contacts-model";
 import { readApiError, readJsonSafe } from "../../lib/shared";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 
 export type ContactWriteOutcome<T> =
   | { readonly ok: true; readonly data: T }
@@ -26,7 +29,7 @@ async function readChecked<T>(
 ): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await fetchWorkspaceApi(url, {
       cache: "no-store",
       headers: { accept: "application/json" },
       signal: signal ?? null,
@@ -58,7 +61,7 @@ async function writeChecked<T>(
 ): Promise<ContactWriteOutcome<T>> {
   let response: Response;
   try {
-    response = await fetch(url, {
+    response = await fetchWorkspaceApi(url, {
       method,
       cache: "no-store",
       headers: {
@@ -100,9 +103,14 @@ export function fetchWorkspaceContacts(
 export function fetchWorkspaceInvitations(
   workspaceSlug: string,
   signal?: AbortSignal,
+  conversationId?: string,
 ): Promise<ListInvitationsResponseDto> {
+  const query =
+    conversationId === undefined
+      ? ""
+      : `?${new URLSearchParams({ conversationId })}`;
   return readChecked(
-    `/api/workspaces/${encodeURIComponent(workspaceSlug)}/invitations`,
+    `/api/workspaces/${encodeURIComponent(workspaceSlug)}/invitations${query}`,
     parseInvitations,
     "Unable to load invitations.",
     signal,
@@ -138,8 +146,12 @@ export function submitContactTransition(
 export function deleteWorkspaceContact(
   workspaceSlug: string,
   contactId: string,
+  reason?: string,
 ) {
-  const query = new URLSearchParams({ contactId });
+  const query = new URLSearchParams({
+    contactId,
+    ...(reason === undefined ? {} : { reason }),
+  });
   return writeChecked(
     `/api/workspaces/${encodeURIComponent(workspaceSlug)}/contacts?${query}`,
     "DELETE",
@@ -172,6 +184,19 @@ export function rotateWorkspaceContactCredential(
     { contactId },
     parseRotation,
     "Unable to rotate contact credential.",
+  );
+}
+
+export function createWorkspaceInvitation(
+  workspaceSlug: string,
+  input: CreateInvitationInputDto,
+) {
+  return writeChecked(
+    `/api/workspaces/${encodeURIComponent(workspaceSlug)}/invitations`,
+    "POST",
+    { ...input },
+    parseCreatedInvitation,
+    "Nech cannot create the link.",
   );
 }
 

@@ -37,17 +37,29 @@ import {
   toRetrySendInput,
   type PendingSubmission,
 } from "../lib/pending-send";
+import {
+  buildMessageFeedRows,
+  placeNewLine,
+  useClientTimeContext,
+} from "../lib/message-feed-model";
 import { readApiError, readJsonSafe } from "../lib/shared";
 import {
-  parseListThreadMessagesResponse,
   parseSendMessageResponse,
   type WebListThreadMessagesResponse,
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
+import { ShareDialog } from "./contacts/share-dialog";
+import { shareThreadFactsOf, shareThreadRootsOf } from "./contacts/share-model";
 import { ThreadMemoryActions } from "./memory-client";
 import { MessageComposer, type ActiveMemberOption } from "./message-composer";
+import { FeedDayDivider, FeedNewLine } from "./feed/message-card-header";
+import { useMessageScroll } from "./feed/use-message-scroll";
+import type { Reading } from "./feed/use-reading";
 import { MessageCard } from "./message-feed";
-import { usePendingThreadReply } from "./providers";
+import { fetchThreadPage } from "./thread-page";
+import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
+import { fetchWorkspaceApi } from "../lib/workspace-fetch";
+import { useOptionalWorkspaceId, usePendingThreadReply } from "./providers";
 
 function preferNewerThreadRoot(
   prev: WebListThreadMessagesResponse["root"],
@@ -56,85 +68,6 @@ function preferNewerThreadRoot(
   if (prev.status === "deleted") return prev;
   if (next.status === "deleted") return next;
   return prev.revisionCount > next.revisionCount ? prev : next;
-}
-
-type ThreadPageFetchResult =
-  | { readonly ok: true; readonly data: WebListThreadMessagesResponse }
-  | { readonly ok: false; readonly error: string };
-
-async function fetchThreadPage(params: {
-  readonly workspaceSlug: string;
-  readonly conversationId: string;
-  readonly threadRootMessageId: string;
-  readonly afterSequence?: string | undefined;
-  readonly signal: AbortSignal;
-}): Promise<ThreadPageFetchResult> {
-  const url = new URL(
-    `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/messages/thread`,
-    window.location.origin,
-  );
-  url.searchParams.set("conversationId", params.conversationId);
-  url.searchParams.set("threadRootMessageId", params.threadRootMessageId);
-  url.searchParams.set("limit", "100");
-  if (params.afterSequence !== undefined) {
-    url.searchParams.set("afterSequence", params.afterSequence);
-  }
-
-  let response: Response;
-  try {
-    response = await fetch(url.toString(), {
-      method: "GET",
-      cache: "no-store",
-      headers: { accept: "application/json" },
-      signal: params.signal,
-    });
-  } catch (err: unknown) {
-    if (
-      params.signal.aborted ||
-      (err instanceof DOMException && err.name === "AbortError")
-    ) {
-      throw err;
-    }
-    return {
-      ok: false,
-      error:
-        params.afterSequence !== undefined
-          ? "Network error while loading more replies."
-          : "Network error while loading thread.",
-    };
-  }
-
-  if (params.signal.aborted) {
-    throw new DOMException("Aborted", "AbortError");
-  }
-  if (response.status === 401) {
-    window.location.assign("/login");
-    return { ok: false, error: "Session expired." };
-  }
-  const payload = await readJsonSafe(response);
-  if (params.signal.aborted) {
-    throw new DOMException("Aborted", "AbortError");
-  }
-  if (!response.ok) {
-    return {
-      ok: false,
-      error: readApiError(
-        payload,
-        params.afterSequence !== undefined
-          ? "Unable to load more replies."
-          : "Unable to load thread.",
-      ),
-    };
-  }
-  const parsed = parseListThreadMessagesResponse(payload);
-  if (
-    parsed === undefined ||
-    parsed.root.conversationId !== params.conversationId ||
-    parsed.root.id !== params.threadRootMessageId
-  ) {
-    return { ok: false, error: "Received an invalid thread response." };
-  }
-  return { ok: true, data: parsed };
 }
 
 export interface RetainedThreadSnapshot {
@@ -211,15 +144,19 @@ interface ThreadDrawerProps {
   readonly conversationId: string;
   readonly threadRootMessageId: string;
   readonly targetMessageId?: string | null;
+  readonly newFromMessageId?: string | null;
+  readonly openedCount?: number;
+  readonly reading: Pick<Reading, "isUnseen" | "reportSeen">;
   readonly refreshTick?: number;
   readonly isChannel: boolean;
   readonly isArchived: boolean;
   readonly isMobile?: boolean;
+  readonly canManageChannel?: boolean;
+  readonly channelName?: string | null;
   readonly members: readonly ActiveMemberOption[];
   readonly onClose: () => void;
   readonly onOpenRevisions: (messageId: string) => void;
   readonly onMutated: () => Promise<void>;
-  readonly onLoadedSequencesChange?: (sequences: readonly string[]) => void;
 }
 
 export function ThreadDrawer({
@@ -228,19 +165,22 @@ export function ThreadDrawer({
   conversationId,
   threadRootMessageId,
   targetMessageId = null,
+  newFromMessageId = null,
+  openedCount = 0,
+  reading,
   refreshTick = 0,
   isChannel,
   isArchived,
   isMobile = false,
+  canManageChannel = false,
+  channelName = null,
   members,
   onClose,
   onOpenRevisions,
   onMutated,
-  onLoadedSequencesChange,
 }: ThreadDrawerProps): React.JSX.Element {
   const queryClient = useQueryClient();
   const threadIdentityKey = `${workspaceSlug}:${conversationId}:${threadRootMessageId}`;
-  const drawerRef = React.useRef<HTMLElement | null>(null);
   const loadMoreAbortRef = React.useRef<AbortController | null>(null);
   const loadMoreSeqRef = React.useRef(0);
   const loadingMoreRef = React.useRef<{ threadKey: string; active: boolean }>({
@@ -301,8 +241,13 @@ export function ThreadDrawer({
 
   React.useEffect(() => () => resolveRefreshWaiters(), [resolveRefreshWaiters]);
 
+  const expectedWorkspaceId = useOptionalWorkspaceId();
   const { pendingReply, setPendingReply, clearAllPending } =
-    usePendingThreadReply(workspaceSlug, conversationId, threadRootMessageId);
+    usePendingThreadReply(
+      expectedWorkspaceId ?? workspaceSlug,
+      conversationId,
+      threadRootMessageId,
+    );
   const pendingReplyRef = React.useRef<PendingSubmission | null>(pendingReply);
   pendingReplyRef.current = pendingReply;
 
@@ -872,40 +817,25 @@ export function ThreadDrawer({
     refreshTick,
   ]);
 
-  React.useEffect(() => {
-    if (targetMessageId === null || thread === null) return;
-    const found =
+  const wantedPlace = `${threadIdentityKey}:${targetMessageId ?? ""}:${openedCount}`;
+  const [shownPlace, setShownPlace] = React.useState<string | null>(null);
+  const isTargetLoaded =
+    thread !== null &&
+    (targetMessageId === null ||
       thread.root.id === targetMessageId ||
-      thread.replies.some((reply) => reply.id === targetMessageId);
-    if (!found) return;
-    const node = drawerRef.current?.querySelector(
-      `[data-message-id="${CSS.escape(targetMessageId)}"]`,
-    );
-    if (
-      node instanceof HTMLElement &&
-      typeof node.scrollIntoView === "function"
-    ) {
-      node.scrollIntoView({ block: "nearest" });
-    }
-  }, [targetMessageId, thread]);
-
-  React.useEffect(() => {
-    if (onLoadedSequencesChange === undefined) return;
-    if (thread === null) {
-      onLoadedSequencesChange([]);
-      return;
-    }
-    onLoadedSequencesChange([
-      thread.root.sequence,
-      ...thread.replies.map((reply) => reply.sequence),
-    ]);
-  }, [thread, onLoadedSequencesChange]);
-
-  React.useEffect(() => {
-    return () => {
-      onLoadedSequencesChange?.([]);
-    };
-  }, [onLoadedSequencesChange]);
+      !thread.hasMore ||
+      loadMoreError !== null ||
+      thread.replies.some((reply) => reply.id === targetMessageId));
+  const { contentRef, showMessage, showEnd } = useMessageScroll({
+    isReady: thread !== null && shownPlace === wantedPlace,
+    isUnseen: reading.isUnseen,
+    onSeen: reading.reportSeen,
+  });
+  React.useLayoutEffect(() => {
+    if (!isTargetLoaded || shownPlace === wantedPlace) return;
+    if (targetMessageId !== null) showMessage(targetMessageId);
+    setShownPlace(wantedPlace);
+  }, [isTargetLoaded, showMessage, shownPlace, targetMessageId, wantedPlace]);
 
   async function refreshBoth(): Promise<void> {
     const targetTick = refreshTickRef.current + 1;
@@ -933,13 +863,16 @@ export function ThreadDrawer({
       const reqSeq = ++replySeqRef.current;
 
       try {
-        const response = await fetch(
+        const response = await fetchWorkspaceApi(
           `/api/workspaces/${encodeURIComponent(workspaceSlug)}/messages`,
           {
             method: "POST",
             headers: {
               "content-type": "application/json",
               accept: "application/json",
+              ...(expectedWorkspaceId !== undefined
+                ? { [EXPECTED_WORKSPACE_ID_HEADER]: expectedWorkspaceId }
+                : {}),
             },
             signal: controller.signal,
             body: JSON.stringify(toRetrySendInput(submission)),
@@ -977,8 +910,15 @@ export function ThreadDrawer({
           state: requestThreadDrain(baseProgress),
         };
         await refreshBoth();
+        if (replySeqRef.current === reqSeq) requestAnimationFrame(showEnd);
       } catch (err: unknown) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
+        if (err instanceof DOMException && err.name === "AbortError") {
+          setPendingReply({
+            ...submission,
+            errorMessage: "The send was interrupted.",
+          });
+          return;
+        }
         if (replySeqRef.current === reqSeq) {
           const message = "Network error while posting thread reply.";
           setPendingReply({ ...submission, errorMessage: message });
@@ -1037,22 +977,41 @@ export function ThreadDrawer({
         if (settled.shouldResetMutation) {
           sendReplyMutation.reset();
         }
+        requestAnimationFrame(() => {
+          if (document.activeElement === document.body)
+            document.getElementById("thread-reply-input")?.focus();
+        });
       }
     })();
   }
 
+  const latestReplyMessage = thread?.replies[thread.replies.length - 1];
+  const timeRefreshKey =
+    latestReplyMessage !== undefined
+      ? `${thread?.replies.length ?? 0}:${latestReplyMessage.id}:${latestReplyMessage.postedAt}`
+      : (thread?.root.id ?? "empty");
+  const timeContext = useClientTimeContext(timeRefreshKey);
   const rootDeleted = thread?.root.status === "deleted";
   const canReply = view.viewer.canSend && !isArchived && !rootDeleted;
+  const newLineSequence =
+    thread?.replies.find((reply) => reply.id === newFromMessageId)?.sequence ??
+    null;
+  const replyRows =
+    thread !== null
+      ? placeNewLine(
+          buildMessageFeedRows(thread.replies, timeContext),
+          newLineSequence,
+        )
+      : [];
 
   const panelBody = (
     <aside
-      ref={drawerRef}
       aria-label="Thread panel"
       data-testid="thread-drawer"
       className="flex h-full min-h-0 w-full flex-col bg-surface-subtle"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-edge bg-surface px-4 py-3">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge bg-surface px-4 py-3">
+        <div className="min-w-0">
           {isMobile ? (
             <DrawerTitle className="text-sm font-semibold text-ink">
               Thread
@@ -1066,24 +1025,50 @@ export function ThreadDrawer({
               : "Loading replies..."}
           </p>
         </div>
-        {isMobile ? (
-          <DrawerClose aria-label="Close thread">
-            <X className="h-4 w-4" aria-hidden="true" />
-          </DrawerClose>
-        ) : (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            aria-label="Close thread"
-            onClick={onClose}
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {thread !== null &&
+          isChannel &&
+          canManageChannel &&
+          channelName !== null &&
+          !isArchived &&
+          !rootDeleted ? (
+            <ShareDialog
+              key={threadIdentityKey}
+              workspaceSlug={workspaceSlug}
+              channels={[{ conversationId, name: channelName }]}
+              thread={shareThreadFactsOf(thread)}
+              threadRoots={shareThreadRootsOf(view.messages, conversationId)}
+              triggerLabel="Share"
+              triggerTestId="share-thread-trigger"
+              onChanged={() => void onMutated()}
+            />
+          ) : null}
+          {thread !== null ? (
+            <ThreadMemoryActions
+              layout="header"
+              conversationId={conversationId}
+              messages={[thread.root, ...thread.replies]}
+            />
+          ) : null}
+          {isMobile ? (
+            <DrawerClose aria-label="Close thread">
+              <X className="h-4 w-4" aria-hidden="true" />
+            </DrawerClose>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="Close thread"
+              onClick={onClose}
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          )}
+        </div>
       </div>
 
-      <ScrollArea className="flex-1 px-4 py-4">
+      <ScrollArea key={threadIdentityKey} className="flex-1 px-4 py-4">
         {loading && thread === null ? (
           <p className="text-sm text-ink-muted">Loading thread...</p>
         ) : thread === null && error !== null ? (
@@ -1091,23 +1076,20 @@ export function ThreadDrawer({
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : thread !== null ? (
-          <div className="space-y-4">
+          <div ref={contentRef} className="space-y-4">
             {error !== null ? (
               <Alert tone="danger">
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             ) : null}
-            <ThreadMemoryActions
-              conversationId={conversationId}
-              messages={[thread.root, ...thread.replies]}
-            />
-            <ol aria-label="Thread root message" className="space-y-2">
+            <ol aria-label="Thread root message" className="space-y-1">
               <MessageCard
                 workspaceSlug={workspaceSlug}
                 view={view}
                 message={thread.root}
                 members={members}
                 inThreadView
+                timeContext={timeContext}
                 onOpenRevisions={onOpenRevisions}
                 onMutated={refreshBoth}
               />
@@ -1122,19 +1104,40 @@ export function ThreadDrawer({
                   No replies yet. Start the thread below.
                 </p>
               ) : (
-                <ol aria-label="Thread replies" className="space-y-2.5">
-                  {thread.replies.map((reply) => (
-                    <MessageCard
-                      key={reply.id}
-                      workspaceSlug={workspaceSlug}
-                      view={view}
-                      message={reply}
-                      members={members}
-                      inThreadView
-                      onOpenRevisions={onOpenRevisions}
-                      onMutated={refreshBoth}
-                    />
-                  ))}
+                <ol aria-label="Thread replies" className="space-y-0.5">
+                  {replyRows.map((row) => {
+                    switch (row.kind) {
+                      case "day_divider":
+                        return (
+                          <FeedDayDivider
+                            key={`day-${row.dayKey}`}
+                            dayKey={row.dayKey}
+                            label={row.label}
+                          />
+                        );
+                      case "new_line":
+                        return <FeedNewLine key="new-line" />;
+                      case "message":
+                        return (
+                          <MessageCard
+                            key={row.message.id}
+                            workspaceSlug={workspaceSlug}
+                            view={view}
+                            message={row.message}
+                            members={members}
+                            inThreadView
+                            grouped={row.grouped}
+                            timeContext={timeContext}
+                            onOpenRevisions={onOpenRevisions}
+                            onMutated={refreshBoth}
+                          />
+                        );
+                      default: {
+                        const unhandled: never = row;
+                        return unhandled;
+                      }
+                    }
+                  })}
                 </ol>
               )}
               {loadMoreError !== null ? (
@@ -1174,7 +1177,11 @@ export function ThreadDrawer({
             </AlertDescription>
           </Alert>
         ) : (
-          <form onSubmit={handleReplySubmit} className="space-y-2.5">
+          <form
+            method="post"
+            onSubmit={handleReplySubmit}
+            className="space-y-2.5"
+          >
             {sendError !== null ? (
               <Alert tone="danger">
                 <AlertDescription>{sendError}</AlertDescription>
