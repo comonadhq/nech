@@ -107,6 +107,11 @@ For email it says: `The person who controls this mail account can read the Messa
 For Telegram it shows the bot name. It adds that this person can change what the linked person sees, and can possibly answer in their name.
 Approval decisions stay possible in Telegram.
 
+### D8. An email reply counts one time by the id of the mail
+
+The replay row of an email reply holds a hash of the sender and the `Message-ID` of the mail. A mail with no `Message-ID` counts by the `id` in the answer of Resend.
+One mail gives one reply, also when its event or the mail itself comes a second time. The row of a Telegram update holds its `update_id`, as before.
+
 ## Domain and effects
 
 Terms. Workspace, Participant, Message, Approval, Adapter, Adapter Binding, Link Code, Adapter Delivery, Audit Event, Read-Only Lock
