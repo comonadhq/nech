@@ -296,6 +296,11 @@ export const MERGED_PULL_REQUESTS: readonly {
     "title": "feat(app): the live app shows where the time of a page frame goes"
   },
   {
+    "number": 141,
+    "merged": "2026-12-25",
+    "title": "fix(app): a double click on \"Approve\" keeps your place, and each part of Home has one job (B22/S1)"
+  },
+  {
     "number": 142,
     "merged": "2026-12-25",
     "title": "feat(app): connect the AI app that you have, with only its own steps"
