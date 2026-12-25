@@ -41,7 +41,10 @@ const LONG_SCRIPT = Array.from({ length: 40 }, (_, n) => `step ${n}`).join(
 );
 
 const needsYou = (page: Page) => homeGroup(page, "needs_you");
-const pane = (page: Page) => page.getByTestId("waiting-detail");
+const pane = (page: Page) =>
+  page
+    .locator("[data-slot=side-pane]")
+    .filter({ has: page.getByTestId("waiting-detail") });
 const navCount = (page: Page) => page.getByTestId("needs-you-count");
 const approve = (page: Page, action = DEPLOY.action) =>
   page.getByRole("button", { name: `Approve ${action}`, exact: true });
@@ -260,6 +263,12 @@ test("[control:b05-e2e-folded] Approve works only after all of a long text is op
   await expect(openText).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(pane(page)).toContainText("step 39");
+  await expect(readiness(page)).toHaveText("There is more text below.");
+  await page.keyboard.press("a");
+  await expect(
+    page.getByRole("button", { name: "Show the rest" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(approve(page)).toBeEnabled();
   expect(await statusOf(board, approval.id)).toBe("pending");
 });

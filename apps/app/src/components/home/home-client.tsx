@@ -135,8 +135,8 @@ export function HomeClient({
     current.current = { sections: list.sections, openId };
   });
 
-  function open(row: HomeRow) {
-    focus.openWithOnePress();
+  function open(row: HomeRow, { detail }: { readonly detail: number }) {
+    if (detail > 0) focus.openWithOnePress();
     changeNews(() => NO_NEWS);
     address.open(row.id);
   }
@@ -218,7 +218,7 @@ export function HomeClient({
               ? null
               : () => {
                   focus.readNextRow();
-                  open(nextNeed);
+                  open(nextNeed, { detail: 0 });
                 }
           }
           onClose={close}

@@ -157,7 +157,7 @@ function HomeListRow({
   readonly hasTwin: boolean;
   readonly isCurrent: boolean;
   readonly hasPane: boolean;
-  readonly onOpen: () => void;
+  readonly onOpen: (event: { readonly detail: number }) => void;
 }): React.JSX.Element {
   const isWaiting = needsViewer(row);
   const wasDone = group === "needs_you" && !isWaiting;
@@ -216,7 +216,7 @@ function HomeListRow({
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey) return;
             event.preventDefault();
-            onOpen();
+            onOpen(event);
           }}
         />
       }
@@ -364,7 +364,7 @@ export function HomeRows({
   readonly mayUseKeys: () => boolean;
   readonly hrefOf: (row: HomeRow) => string;
   readonly activeId: string | null;
-  readonly onOpen: (row: HomeRow) => void;
+  readonly onOpen: (row: HomeRow, event: { readonly detail: number }) => void;
 }): React.JSX.Element {
   useRowKeys(listRef, activeId, mayUseKeys);
   const twins = React.useMemo(
@@ -402,7 +402,7 @@ export function HomeRows({
             hasTwin={twins.has(row.id)}
             isCurrent={row.id === activeId}
             hasPane={activeId !== null}
-            onOpen={() => onOpen(row)}
+            onOpen={(event) => onOpen(row, event)}
           />
         ));
         if (layout.isPhone && id === "needs_you" && rows.length > 0)
