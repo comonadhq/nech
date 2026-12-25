@@ -1,9 +1,9 @@
 import {
-  Button,
+  CompactButton,
   ColumnHeads,
   FilterChip,
   FilterLine,
-  Input,
+  CompactInput,
   ListCells,
   ListGroup,
   ListLine,
@@ -94,12 +94,11 @@ function WorkRow({
             chat: <span className="truncate">{item.place}</span>,
             action:
               item.action === undefined ? null : (
-                <Button
-                  size="bar"
+                <CompactButton
                   variant={item.waits === true ? "attention" : "secondary"}
                 >
                   {item.action}
-                </Button>
+                </CompactButton>
               ),
           }}
         />
@@ -199,25 +198,29 @@ function OpenItem({
       mark={<StateMark state="need" />}
       state={PANE_STATES[foot]}
       back={
-        <Button variant="ghost" size="bar" onClick={onClose}>
+        <CompactButton variant="ghost" onClick={onClose}>
           <ChevronLeft aria-hidden="true" className="h-4 w-4" />
           Back
-        </Button>
+        </CompactButton>
       }
       actions={
-        <Button variant="ghost" size="bar-icon" aria-label="More actions">
+        <CompactButton
+          variant="ghost"
+          size="bar-icon"
+          aria-label="More actions"
+        >
           <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
-        </Button>
+        </CompactButton>
       }
       close={
-        <Button
+        <CompactButton
           variant="ghost"
           size="bar-icon"
           aria-label="Close"
           onClick={onClose}
         >
           <X aria-hidden="true" className="h-4 w-4" />
-        </Button>
+        </CompactButton>
       }
       facts={
         <>
@@ -230,13 +233,13 @@ function OpenItem({
       foot={
         <>
           {FOOT_BUTTONS[foot].map((word, index) => (
-            <Button
+            <CompactButton
               key={word}
               size="form"
               variant={index === 0 ? "primary" : "danger-line"}
             >
               {word}
-            </Button>
+            </CompactButton>
           ))}
         </>
       }
@@ -316,23 +319,31 @@ export function WorkScene({
           }
           actions={
             <>
-              <Button variant="secondary" size="bar">
+              <CompactButton variant="secondary">
                 <Plus aria-hidden="true" className="h-3.5 w-3.5" />
                 New request
-              </Button>
-              <Button variant="ghost" size="bar-icon" aria-label="More">
+              </CompactButton>
+              <CompactButton variant="ghost" size="bar-icon" aria-label="More">
                 <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
-              </Button>
+              </CompactButton>
             </>
           }
           narrowActions={
             <>
-              <Button variant="ghost" size="bar-icon" aria-label="Filter">
+              <CompactButton
+                variant="ghost"
+                size="bar-icon"
+                aria-label="Filter"
+              >
                 <Filter aria-hidden="true" className="h-5 w-5" />
-              </Button>
-              <Button variant="ghost" size="bar-icon" aria-label="New request">
+              </CompactButton>
+              <CompactButton
+                variant="ghost"
+                size="bar-icon"
+                aria-label="New request"
+              >
                 <Plus aria-hidden="true" className="h-5 w-5" />
-              </Button>
+              </CompactButton>
             </>
           }
         />
@@ -349,14 +360,12 @@ export function WorkScene({
               <SegmentedControlItem value="board">Board</SegmentedControlItem>
             </SegmentedControl>
           }
-          search={
-            <Input density="bar" type="search" aria-label="Find a task" />
-          }
+          search={<CompactInput type="search" aria-label="Find a task" />}
           filter={
-            <Button variant="ghost" size="bar">
+            <CompactButton variant="ghost">
               <Filter aria-hidden="true" className="h-3.5 w-3.5" />
               Filter
-            </Button>
+            </CompactButton>
           }
           chips={chips.map((chip) => (
             <FilterChip
@@ -377,11 +386,7 @@ export function WorkScene({
       notice={
         <NoticeLine
           text={notice}
-          action={
-            <Button variant="inverse" size="bar">
-              Show
-            </Button>
-          }
+          action={<CompactButton variant="inverse">Show</CompactButton>}
         />
       }
     >
@@ -395,9 +400,7 @@ export function WorkScene({
             group.title === "Not started" ? (
               <ListLine
                 action={
-                  <Button variant="ghost" size="bar">
-                    Show 7 more
-                  </Button>
+                  <CompactButton variant="ghost">Show 7 more</CompactButton>
                 }
               />
             ) : null
@@ -447,20 +450,24 @@ export function AnswersScene(): React.JSX.Element {
         <PageBar
           title="Questions about the order of Harbour Cabinets"
           back={
-            <Button variant="ghost" size="bar">
+            <CompactButton variant="ghost">
               <ChevronLeft aria-hidden="true" className="h-4 w-4" />
               Back
-            </Button>
+            </CompactButton>
           }
           facts={<PageFact value={3} label="answered" />}
           narrowActions={
             <>
-              <Button variant="ghost" size="bar-icon" aria-label="Filter">
+              <CompactButton
+                variant="ghost"
+                size="bar-icon"
+                aria-label="Filter"
+              >
                 <Filter aria-hidden="true" className="h-5 w-5" />
-              </Button>
-              <Button variant="ghost" size="bar-icon" aria-label="Ask">
+              </CompactButton>
+              <CompactButton variant="ghost" size="bar-icon" aria-label="Ask">
                 <Plus aria-hidden="true" className="h-5 w-5" />
-              </Button>
+              </CompactButton>
             </>
           }
         />
@@ -521,9 +528,7 @@ export function HomeScene(): React.JSX.Element {
               cells={{
                 band: point,
                 action: (
-                  <Button size="bar" variant="attention">
-                    Check
-                  </Button>
+                  <CompactButton variant="attention">Check</CompactButton>
                 ),
               }}
             />

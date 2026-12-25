@@ -14,6 +14,14 @@ export {
 export { Badge, badgeVariants, type BadgeProps } from "./components/badge";
 export { Button, buttonVariants, type ButtonProps } from "./components/button";
 export {
+  CompactButton,
+  type CompactButtonProps,
+} from "./components/compact-button";
+export {
+  CompactInput,
+  type CompactInputProps,
+} from "./components/compact-input";
+export {
   Card,
   CardContent,
   CardDescription,

@@ -2,7 +2,7 @@ import type * as React from "react";
 import { cn } from "../lib/cn";
 import { hasContent } from "../lib/has-content";
 import { ANY_DIRECTION, CONTROL_TEXT } from "../lib/list-text";
-import { Button } from "./button";
+import { CompactButton } from "./compact-button";
 import { ScrollStrip } from "./scroll-strip";
 
 export interface PageBarProps {
@@ -111,14 +111,13 @@ export function PageFactFilter({
   onPress,
 }: PageFactFilterProps): React.JSX.Element {
   return (
-    <Button
+    <CompactButton
       variant="ghost"
-      size="bar"
       aria-pressed={isActive}
       onClick={onPress}
       className="px-1.5 font-normal text-ink-muted focus-visible:-outline-offset-2 aria-pressed:bg-accent-subtle aria-pressed:text-ink forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:-outline-offset-2"
     >
       <FactText value={value} label={label} />
-    </Button>
+    </CompactButton>
   );
 }
