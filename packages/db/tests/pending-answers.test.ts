@@ -149,6 +149,7 @@ async function answer(
     readonly text?: string;
     readonly outcome?: KnowledgeOutcomeRecord;
     readonly sources?: readonly KnowledgeSourceInputRecord[];
+    readonly asOfAt?: Date;
     readonly idempotencyKey?: ReturnType<typeof key>;
   } = {},
 ) {
@@ -163,7 +164,7 @@ async function answer(
     note: null,
     sources: options.sources ?? [],
     uncertainties: [],
-    asOfAt: null,
+    asOfAt: options.asOfAt ?? null,
     idempotencyKey: options.idempotencyKey ?? key(),
   });
   return result.ok ? result.value._tag : result.error._tag;
@@ -820,8 +821,8 @@ test("[control:pending-answer-many] fifty waiting answers in a chat with twenty-
           from public.knowledge_requests, generate_series(1, 49) as n where id = ${first.id}
         returning id, workspace_id, conversation_id, recipient_participant_id
       )
-      insert into private.pending_answers (workspace_id, conversation_id, knowledge_request_id, agent_participant_id, outcome, answer, sources, as_of_at, idempotency_key, payload_hash)
-      select c.workspace_id, c.conversation_id, c.id, c.recipient_participant_id, 'answered', 'Copy', pa.sources, now(), 'copy', pa.payload_hash
+      insert into private.pending_answers (workspace_id, conversation_id, knowledge_request_id, agent_participant_id, outcome, answer, sources, as_of_at, idempotency_key, payload_hash, answer_hash)
+      select c.workspace_id, c.conversation_id, c.id, c.recipient_participant_id, 'answered', 'Copy', pa.sources, now(), 'copy', pa.payload_hash, pa.answer_hash
         from copies c, private.pending_answers pa where pa.knowledge_request_id = ${first.id}`;
     const items = await waiting(f, alice);
     expect(items).toHaveLength(50);
@@ -987,4 +988,51 @@ test("[control:pending-answer-removed] a waiting text goes away with its AI, als
     expect((await placeOf(f, second.question.id)).answers).toEqual([
       { status: "ended", answer: null },
     ]);
+  }));
+
+test("[control:pending-answer-refused-later] a refused text stays refused after a permission and with a new time", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const room = await chat(alice, bob, claude);
+    const isHere = (here: boolean) =>
+      f.admin`update public.conversation_members set revoked_at = ${here ? null : new Date()}, removal_reason = null where conversation_id = ${room} and participant_id = ${bob.id}`;
+    const question = await ask(f, bob, claude, room);
+    const idempotencyKey = key();
+    await answer(f, claude, question.id, { idempotencyKey });
+    await isHere(false);
+    must(
+      await decide(f, alice, await onlyWaiting(f, alice), {
+        decision: "refuse",
+      }),
+    );
+    await isHere(true);
+    const refused = async () => [
+      await answer(f, claude, question.id, { idempotencyKey }),
+      await answer(f, claude, question.id, {
+        text: ` ${SECRET}\n`,
+        asOfAt: new Date("2026-01-02T03:04:05.000Z"),
+        sources: [{ kind: "url", url: "https://example.com/calendar" }],
+      }),
+      await answer(f, claude, question.id, {
+        text: "In January.",
+        idempotencyKey,
+      }),
+    ];
+    const no = [
+      "InvalidTransition",
+      "InvalidTransition",
+      "IdempotencyConflict",
+    ] as const;
+    expect(await refused()).toEqual([...no]);
+    await answer(f, claude, (await ask(f, bob, claude, room)).id);
+    must(
+      await decide(f, alice, await onlyWaiting(f, alice), { always: "chat" }),
+    );
+    expect(await refused()).toEqual([...no]);
+    expect(await answerSeenBy(f, bob, question.id)).toEqual(OPEN);
+    expect(await answer(f, claude, question.id, { text: "In January." })).toBe(
+      "Answered",
+    );
   }));

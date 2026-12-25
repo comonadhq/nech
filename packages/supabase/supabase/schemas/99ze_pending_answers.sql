@@ -39,6 +39,7 @@ create table if not exists private.pending_answers (
   as_of_at timestamptz not null,
   idempotency_key text not null,
   payload_hash text not null,
+  answer_hash text not null,
   status text not null default 'waiting',
   decided_by_participant_id uuid,
   decided_at timestamptz,
@@ -76,7 +77,7 @@ create table if not exists private.pending_answers (
     and (decision_key is null or char_length(decision_key) between 1 and 256)
   ),
   constraint pending_answers_hash_check check (
-    payload_hash ~ '^[0-9a-f]{64}$' and (decision_hash is null or decision_hash ~ '^[0-9a-f]{64}$')
+    payload_hash ~ '^[0-9a-f]{64}$' and answer_hash ~ '^[0-9a-f]{64}$' and (decision_hash is null or decision_hash ~ '^[0-9a-f]{64}$')
   )
 );
 
@@ -482,6 +483,8 @@ declare
   v_all_conv_ids uuid[] := '{}'::uuid[];
   v_elem jsonb;
   v_payload_hash text;
+  v_answer_hash text;
+  v_refusal text;
   v_peek record;
   v_dm_pair_key text;
   v_dm_peer_id uuid;
@@ -604,6 +607,9 @@ begin
     ),
     'hex'
   );
+
+  v_answer_hash := pg_catalog.encode(
+    pg_catalog.sha256(pg_catalog.convert_to(coalesce(v_answer, ''), 'UTF8')), 'hex');
 
   if v_credential_id is not null then
     if not private.lock_active_credential(v_workspace_id, v_credential_id) then
@@ -966,6 +972,20 @@ begin
     return;
   end if;
 
+  if v_principal_kind = 'machine' and p_outcome in ('answered', 'partial') then
+    select case when pg_catalog.bool_or(pa.answer_hash = v_answer_hash) then 'answer_was_refused'
+        when pg_catalog.bool_or(pa.idempotency_key = p_idempotency_key) then 'idempotency_conflict' end
+      into v_refusal
+      from private.pending_answers pa
+     where pa.workspace_id = v_workspace_id
+       and pa.knowledge_request_id = v_kreq.id
+       and pa.status = 'refused';
+    if v_refusal is not null then
+      return query select v_refusal, v_kreq.id, null::uuid, null::text, null::uuid, null::bigint, null::uuid, 0, null::timestamptz, null::timestamptz, false, v_kreq.status, null::integer;
+      return;
+    end if;
+  end if;
+
   if v_principal_kind = 'machine'
      and p_outcome in ('answered', 'partial')
      and exists (select 1 from private.unpermitted_answer_audience(v_kreq.id)) then
@@ -973,25 +993,15 @@ begin
       return query select 'answer_already_waits'::text, v_kreq.id, null::uuid, null::text, null::uuid, null::bigint, null::uuid, 0, null::timestamptz, null::timestamptz, false, v_kreq.status, null::integer;
       return;
     end if;
-    if exists (
-      select 1 from private.pending_answers pa
-       where pa.workspace_id = v_workspace_id
-         and pa.knowledge_request_id = v_kreq.id
-         and pa.status = 'refused'
-         and (pa.idempotency_key = p_idempotency_key or pa.payload_hash = v_payload_hash)
-    ) then
-      return query select 'answer_was_refused'::text, v_kreq.id, null::uuid, null::text, null::uuid, null::bigint, null::uuid, 0, null::timestamptz, null::timestamptz, false, v_kreq.status, null::integer;
-      return;
-    end if;
 
     insert into private.pending_answers (
       workspace_id, conversation_id, knowledge_request_id, agent_participant_id,
       outcome, answer, note, sources, uncertainties, as_of_at,
-      idempotency_key, payload_hash, created_at
+      idempotency_key, payload_hash, answer_hash, created_at
     ) values (
       v_workspace_id, v_kreq.conversation_id, v_kreq.id, v_caller_id,
       p_outcome, v_answer, v_note, v_sources, v_uncertainties, coalesce(p_as_of_at, v_now),
-      p_idempotency_key, v_payload_hash, v_now
+      p_idempotency_key, v_payload_hash, v_answer_hash, v_now
     ) returning * into v_pending;
 
     update public.knowledge_requests kr
