@@ -240,6 +240,7 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
       | "replay_preflight"
       | "fail_commit"
       | "unknown_commit"
+      | "defect_after_commit"
       | "race_replay_commit"
       | "ok" = "deny_preflight";
     let storedMeta = makeSnapshot(existingArtId, existingVerId, {
@@ -273,6 +274,8 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
             new StorageUnavailable({ reason: "db commit aborted" }),
           );
         }
+        if (mode === "defect_after_commit")
+          return Effect.die(new Error("no typed failure"));
         if (mode === "unknown_commit") {
           return Effect.fail(
             new StorageUnavailable({ reason: COMMIT_OUTCOME_UNKNOWN }),
@@ -402,14 +405,19 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
     expect(fakeStore.getDeleteCalls()).toBe(1);
     expect(fakeStore.blobs.size).toBe(1);
 
-    mode = "unknown_commit";
-    const unknownCommit = await callService(writePrincipal, (svc) =>
-      svc.publish(cmd),
-    );
-    expect(Exit.isFailure(unknownCommit)).toBe(true);
-    expect(fakeStore.getPutCalls()).toBe(2);
-    expect(fakeStore.getDeleteCalls()).toBe(1);
-    expect(fakeStore.blobs.size).toBe(2);
+    for (const [unproven, putCalls] of [
+      ["unknown_commit", 2],
+      ["defect_after_commit", 3],
+    ] as const) {
+      mode = unproven;
+      const attempt = await callService(writePrincipal, (svc) =>
+        svc.publish(cmd),
+      );
+      expect(Exit.isFailure(attempt)).toBe(true);
+      expect(fakeStore.getPutCalls()).toBe(putCalls);
+      expect(fakeStore.getDeleteCalls()).toBe(1);
+      expect(fakeStore.blobs.size).toBe(putCalls);
+    }
     for (const key of [...fakeStore.blobs.keys()].slice(1))
       fakeStore.blobs.delete(key);
 
@@ -418,7 +426,7 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
       svc.publish(cmd),
     );
     expect(Exit.isSuccess(racedCommit)).toBe(true);
-    expect(fakeStore.getPutCalls()).toBe(3);
+    expect(fakeStore.getPutCalls()).toBe(4);
     expect(fakeStore.getDeleteCalls()).toBe(2);
     expect(fakeStore.blobs.size).toBe(1);
 

@@ -72,8 +72,9 @@ function provesThatNothingWasSaved(
 ): boolean {
   if (Cause.hasInterrupts(cause)) return false;
   const failure = Option.getOrUndefined(Cause.findErrorOption(cause));
+  if (failure === undefined) return false;
   return (
-    failure?._tag !== "StorageUnavailable" ||
+    failure._tag !== "StorageUnavailable" ||
     !isCommitOutcomeUnknown(failure.reason ?? "")
   );
 }
