@@ -3,6 +3,7 @@
 import { Button } from "@nech/ui";
 import type * as React from "react";
 import type { HomeRow } from "../../lib/agent-reports-model";
+import type { NotDecided } from "../../lib/decision-news";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import type { DecisionStore } from "./decision-store";
 import { PaneFrame } from "./pane-frame";
@@ -90,7 +91,7 @@ export function HomePane({
   readonly onShowNext: (() => void) | null;
   readonly onClose: () => void;
   readonly onDecided: (text: string) => void;
-  readonly onNotDecided: (text: string) => void;
+  readonly onNotDecided: (news: NotDecided) => void;
   readonly onChanged: () => void;
 }): React.JSX.Element {
   return row.kind === "item" ? (

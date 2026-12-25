@@ -181,7 +181,8 @@ function HomeListRow({
     <PartyName party={party} viewerParticipantId={viewerParticipantId} />
   );
   const age = formatAge(nowMs - Date.parse(row.newestAt));
-  const news = hasUnknownResult
+  const isUnknown = hasUnknownResult && isWaiting;
+  const news = isUnknown
     ? "The result is unknown. Open it, and send again."
     : wasDone
       ? "No longer needs you"
@@ -196,7 +197,7 @@ function HomeListRow({
       )}
       <span
         data-testid={news === next ? "report-next" : undefined}
-        className={hasUnknownResult ? "font-medium text-warning" : undefined}
+        className={isUnknown ? "font-medium text-warning" : undefined}
       >
         {news}
       </span>

@@ -7,6 +7,7 @@ import {
   findNextNeed,
   type HomeRow,
 } from "../../lib/agent-reports-model";
+import type { NotDecided, NotDecidedItem } from "../../lib/decision-news";
 import type { AiSetupLinks } from "../../lib/env";
 import { layoutHome } from "../../lib/home-layout";
 import { formatClock, listTicks } from "../../lib/time-band";
@@ -99,7 +100,8 @@ export function HomeClient({
   const focus = useHomeFocus({ openId, hasRows: firstPage !== undefined });
   const [news, changeNews] = useStateForKey(address.viewKey, NO_NEWS);
   const stores = useDecisionStores();
-  const store = stores.find(view.workspace.id, view.viewer.participantId);
+  const workspaceId = view.workspace.id;
+  const store = stores.find(workspaceId, view.viewer.participantId);
   const unknownResults = useUnknownResults(store);
   const mayUseKeys = useMayUseKeys();
   const allNeeds = useNeedsYouCount();
@@ -149,7 +151,7 @@ export function HomeClient({
     const { sections } = current.current;
     await data.forget(decidedId);
     if (!isOnPage.current) return;
-    changeNews(() => ({ text, refusedId: null }));
+    changeNews(() => ({ kind: "done", text }));
     list.dropRow(decidedId);
     if (current.current.openId !== decidedId) return;
     const next = findNextNeed(sections, decidedId);
@@ -160,16 +162,22 @@ export function HomeClient({
       address.moveOpenTo(next.id);
     }
   }
-  function showNoDecision(itemId: string, text: string) {
-    if (!isOnPage.current)
-      stores.tellNotDecided({
-        itemId,
-        text,
-        href: `/w/${view.workspace.slug}?report=${itemId}`,
-      });
+  function tellNotDecided(itemId: string, notDecided: NotDecided) {
+    const item: NotDecidedItem = {
+      ...notDecided,
+      workspaceId,
+      itemId,
+      href: `/w/${view.workspace.slug}?report=${itemId}`,
+    };
+    if (!isOnPage.current) stores.tellNotDecided(item);
     else if (current.current.openId !== itemId)
-      changeNews(() => ({ text, refusedId: itemId }));
+      changeNews(() => ({ kind: "not_decided", item }));
   }
+  const isNewsItemOver =
+    news.kind === "not_decided" &&
+    data.isComplete &&
+    !hasFilter &&
+    latest?.some(({ id }) => id === news.item.itemId) === false;
   React.useEffect(() => {
     if (openId !== null) stores.forgetNotDecided(openId);
   }, [stores, openId]);
@@ -223,7 +231,7 @@ export function HomeClient({
           }
           onClose={close}
           onDecided={(text) => void showAfterDecision(active.id, text)}
-          onNotDecided={(text) => showNoDecision(active.id, text)}
+          onNotDecided={(news) => tellNotDecided(active.id, news)}
           onChanged={() => void data.refresh()}
         />
       );
@@ -298,7 +306,8 @@ export function HomeClient({
                 : { text: data.error, onRetry: () => void data.refresh() }
             }
             news={news}
-            onOpenRefused={(id) => {
+            isItemOver={isNewsItemOver}
+            onOpenItem={(id) => {
               changeNews(() => NO_NEWS);
               address.open(id);
             }}
@@ -372,8 +381,8 @@ export function HomeClient({
           view={view}
           onCreated={() =>
             changeNews(() => ({
+              kind: "done",
               text: "Question sent. The answer comes to All questions.",
-              refusedId: null,
             }))
           }
           onClose={() => setIsAsking(false)}

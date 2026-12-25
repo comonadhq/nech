@@ -105,7 +105,8 @@ Edge: the pane shows the first 5 Messages of the answer. When the answer is long
 Edge: "Open the full page" has all functions of the item.
 Edge: a failure keeps the text, and an unknown result has "Send again" with the same key. The row says that its result is unknown.
 Edge: the text and the unknown result stay while the person looks at a different row or page. A reload or a sign-out clears them.
-Edge: a notice comes when the server refuses a decision after the person left the item, or when no answer comes. On Home it starts with "Not done yet" and the reason, and ends with the name of the item. "Open" goes to the item.
+Edge: a notice comes when the server refuses a decision after the person left the item, or when no answer comes. It ends with the name of the item, and "Open" goes to the item.
+Edge: after a refusal, the notice starts with "Not done yet" and the reason. With no answer, it says that the result is unknown, because the server can have the decision. When the item then no longer waits, the notice on Home says so.
 Edge: on Home the notice has its own line. It never lies on the text of the open item.
 Edge: the second press of a double click on a row does nothing for 0.7 seconds. So it presses no button that opens under the finger.
 Edge: when the other side ends the item while the person writes, the text stays in its field to copy.

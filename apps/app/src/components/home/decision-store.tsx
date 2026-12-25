@@ -4,6 +4,10 @@ import { toast } from "@nech/ui";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import type { DecisionDraft } from "../../lib/approvals-model";
+import {
+  describeNotDecided,
+  type NotDecidedItem,
+} from "../../lib/decision-news";
 import { createItemMemory, type ItemMemory } from "../../lib/item-memory";
 import type { KnowledgeDraft } from "../knowledge/knowledge-answer-form";
 import type { ItemDraft } from "./item-decision";
@@ -15,16 +19,10 @@ export interface DecisionStore {
   readonly replies: ItemMemory<string>;
 }
 
-export interface NotDecided {
-  readonly itemId: string;
-  readonly text: string;
-  readonly href: string;
-}
-
 interface DecisionStores {
   readonly find: (workspaceId: string, participantId: string) => DecisionStore;
   readonly clear: () => void;
-  readonly tellNotDecided: (news: NotDecided) => void;
+  readonly tellNotDecided: (item: NotDecidedItem) => void;
   readonly forgetNotDecided: (itemId: string) => void;
 }
 
@@ -58,8 +56,9 @@ export function DecisionStoresProvider({
         return store;
       },
       clear: () => byPerson.clear(),
-      tellNotDecided: ({ itemId, text, href }) => {
-        toast.error(text, {
+      tellNotDecided: (item) => {
+        const { itemId, href } = item;
+        toast.error(describeNotDecided(item, false), {
           id: toastId(itemId),
           duration: Infinity,
           action: {

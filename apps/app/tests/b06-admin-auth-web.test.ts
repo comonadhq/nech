@@ -118,6 +118,7 @@ import {
   type DecisionDraft,
 } from "../src/lib/approvals-model";
 import { NOTHING_SHOWN, READY_AFTER_MS } from "../src/lib/decision-guard";
+import type { NotDecided } from "../src/lib/decision-news";
 import { createItemMemory } from "../src/lib/item-memory";
 import type { ConnectPageManifest } from "../src/lib/contacts-model";
 import { layoutHome } from "../src/lib/home-layout";
@@ -1301,7 +1302,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       const requestId = "00000000-0000-4000-8000-0000000000ac";
       const bodies: string[] = [];
       const reported: string[] = [];
-      const notDecided: string[] = [];
+      const notDecided: NotDecided[] = [];
       const memory = createItemMemory<ItemDraft>();
       const { request, item } = makeWaitingRequest(requestId);
       let answer: () => Promise<Response> = async () => {
@@ -1335,7 +1336,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
               viewerParticipantId: PART_ID,
               memory,
               onDecided: (text) => reported.push(text),
-              onNotDecided: (text) => notDecided.push(text),
+              onNotDecided: (news) => notDecided.push(news),
               onChanged: () => {},
             }),
             { chrome: SAMPLE_CHROME },
@@ -1401,7 +1402,17 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         "because the item changed or somebody left",
       );
       expect(reported).toEqual([]);
-      expect(notDecided).toHaveLength(3);
+      expect(notDecided).toEqual([
+        { itemName: item.title, refusal: null },
+        {
+          itemName: item.title,
+          refusal: expect.stringContaining("read-only now"),
+        },
+        {
+          itemName: item.title,
+          refusal: expect.stringContaining("the item changed"),
+        },
+      ]);
 
       answer = async () => Response.json({ request });
       await press("Send back");

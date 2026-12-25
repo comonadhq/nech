@@ -3,13 +3,16 @@
 import { CompactButton, NoticeLine } from "@nech/ui";
 import { TriangleAlert } from "lucide-react";
 import type * as React from "react";
+import {
+  describeNotDecided,
+  type NotDecidedItem,
+} from "../../lib/decision-news";
 
-export interface News {
-  readonly text: string;
-  readonly refusedId: string | null;
-}
+export type News =
+  | { readonly kind: "done"; readonly text: string }
+  | { readonly kind: "not_decided"; readonly item: NotDecidedItem };
 
-export const NO_NEWS: News = { text: "", refusedId: null };
+export const NO_NEWS: News = { kind: "done", text: "" };
 
 interface NewOrder {
   readonly newNeeds: number;
@@ -24,21 +27,26 @@ function describeNewOrder({ newNeeds }: NewOrder): string {
 export function HomeNotice({
   failure,
   news,
+  isItemOver,
   newOrder,
-  onOpenRefused,
+  onOpenItem,
 }: {
   readonly failure: {
     readonly text: string;
     readonly onRetry: () => void;
   } | null;
   readonly news: News;
+  readonly isItemOver: boolean;
   readonly newOrder: NewOrder | null;
-  readonly onOpenRefused: (id: string) => void;
+  readonly onOpenItem: (id: string) => void;
 }): React.JSX.Element {
-  const { text, refusedId } = news;
+  const text =
+    news.kind === "done"
+      ? news.text
+      : describeNotDecided(news.item, isItemOver);
   const action =
-    refusedId !== null
-      ? { label: "Open", onPress: () => onOpenRefused(refusedId) }
+    news.kind === "not_decided"
+      ? { label: "Open", onPress: () => onOpenItem(news.item.itemId) }
       : failure !== null
         ? { label: "Try again", onPress: failure.onRetry }
         : newOrder !== null
@@ -47,12 +55,12 @@ export function HomeNotice({
   return (
     <NoticeLine
       icon={
-        refusedId === null ? null : (
+        news.kind === "done" ? null : (
           <TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
         )
       }
       text={[
-        refusedId === null ? text : `Not done yet. ${text}`,
+        text,
         failure?.text ?? "",
         newOrder === null || (text !== "" && newOrder.newNeeds === 0)
           ? ""

@@ -32,6 +32,7 @@ import {
   type DecisionPayload,
 } from "../../lib/approvals-model";
 import { mayApprove, mayDecide } from "../../lib/decision-guard";
+import type { NotDecided } from "../../lib/decision-news";
 import { governanceResponses } from "../../lib/governance-model";
 import type { ItemMemory } from "../../lib/item-memory";
 import { forgetDecidedItem, useKnownReports } from "../home/use-agent-reports";
@@ -61,7 +62,7 @@ export interface ApprovalCardProps {
   readonly memory?: ItemMemory<DecisionDraft>;
   readonly onChange?: () => void;
   readonly onDecided?: (text: string) => void;
-  readonly onNotDecided?: (text: string) => void;
+  readonly onNotDecided?: (news: NotDecided) => void;
   readonly frame?: ApprovalFrame;
 }
 
@@ -135,13 +136,7 @@ export function ApprovalCard({
     if (result.kind === "forbidden" || result.kind === "unavailable")
       showUnavailable();
     else setHasReadFailed(true);
-  }, [
-    detailQuery.data,
-    detailQuery.dataUpdatedAt,
-    read,
-    write,
-    showUnavailable,
-  ]);
+  }, [detailQuery.data, detailQuery.dataUpdatedAt, showUnavailable]);
 
   const { refetch } = detailQuery;
   const load = useCallback(async () => {
@@ -191,8 +186,8 @@ export function ApprovalCard({
     if (settled !== now) write(settled);
   }, [card, draft.unresolved, read, write]);
 
-  function tellNotDecided(reason: string) {
-    if (card !== undefined) onNotDecided?.(`${reason} (${card.action})`);
+  function tellNotDecided(refusal: string | null) {
+    if (card !== undefined) onNotDecided?.({ itemName: card.action, refusal });
   }
 
   function finish(done: string) {
@@ -297,7 +292,7 @@ export function ApprovalCard({
         break;
       case "ambiguous":
         write({ ...sent, unresolved: payload });
-        tellNotDecided("The result is unknown. Open it, and send again.");
+        tellNotDecided(null);
         return;
       default: {
         const unhandled: never = outcome;

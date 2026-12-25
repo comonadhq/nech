@@ -1038,6 +1038,44 @@ test("[control:b22-e2e-late-refusal] a refusal that comes after the person opene
   await expect(pane(page)).toContainText("read-only now");
 });
 
+test("[control:b22-e2e-unknown-over] when the server has the decision but its answer is lost, the notice never says that it is not done", async ({
+  page,
+  board,
+}) => {
+  const approval = await requestApproval(board, DEPLOY);
+  await requestApproval(board, INVOICE);
+  await board.alice.login(page);
+  await openHome(page, board);
+  await row(page, DEPLOY.consequences).click();
+  let release = () => {};
+  const isReleased = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/decide", async (route) => {
+    await isReleased;
+    await route.fetch();
+    await route.abort();
+  });
+  await press(approve(page));
+  await row(page, INVOICE.consequences).click();
+  await expect(paneTitle(page)).toHaveText(INVOICE.action);
+  release();
+  await expect(homeNotice(page)).toHaveText(
+    /^(The result is unknown\. Open it, and send again|This no longer waits for you\. Open it to see the result)\. \(deploy\.production\)/,
+  );
+  await expect(homeNotice(page)).toContainText(
+    "This no longer waits for you. Open it to see the result. (deploy.production)",
+    { timeout: 25_000 },
+  );
+  expect(await statusOf(board, approval.id)).toBe("approved");
+  await expect(row(page, DEPLOY.consequences)).toContainText(
+    "No longer needs you",
+  );
+  await expect(row(page, DEPLOY.consequences)).not.toContainText("unknown");
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(pane(page)).toContainText("Approved");
+});
+
 test("[control:b05-e2e-second-click] the second click of a double click never sends the answer that waits in the next row", async ({
   page,
   board,
@@ -1156,7 +1194,7 @@ test("[control:b05-e2e-back-to-list] on a phone a lost answer shows in the list,
   await expect(pane(page)).toHaveCount(0);
   release();
   await expect(homeNotice(page)).toHaveText(
-    "Not done yet. The result is unknown. Open it, and send again. (deploy.production)",
+    "The result is unknown. Open it, and send again. (deploy.production)",
   );
   await expect(homeNotice(page)).toBeInViewport();
   await expect(row(page, DEPLOY.consequences)).toContainText(

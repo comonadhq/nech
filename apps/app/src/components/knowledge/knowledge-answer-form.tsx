@@ -52,8 +52,6 @@ const EMPTY_DRAFT: KnowledgeDraft = {
   refusal: null,
 };
 
-const UNKNOWN_RESULT = "The result is unknown. Open it, and send again.";
-
 function listUnsentDetails({
   note,
   uncertaintiesText,
@@ -83,7 +81,7 @@ export function KnowledgeAnswerForm({
   readonly foldsDetails?: boolean;
   readonly isClosed?: boolean;
   readonly onSaved: () => void;
-  readonly onNotSaved?: (reason: string) => void;
+  readonly onNotSaved?: (refusal: string | null) => void;
 }): React.JSX.Element | null {
   const { draft, read, write } = useItemDraft(
     memory,
@@ -139,7 +137,7 @@ export function KnowledgeAnswerForm({
       isUnknown,
       refusal: isUnknown ? null : result.message,
     });
-    onNotSaved?.(isUnknown ? UNKNOWN_RESULT : result.message);
+    onNotSaved?.(isUnknown ? null : result.message);
   }
 
   const details = (

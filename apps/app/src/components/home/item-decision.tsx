@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { showHiddenCharacters } from "../../lib/approval-text";
 import { mayDecide } from "../../lib/decision-guard";
+import type { NotDecided } from "../../lib/decision-news";
 import {
   buildItemActionBody,
   describeRefusal,
@@ -95,7 +96,7 @@ export function ItemDecision({
   readonly viewerParticipantId: string;
   readonly memory: ItemMemory<ItemDraft>;
   readonly onDecided: (text: string) => void;
-  readonly onNotDecided: (text: string) => void;
+  readonly onNotDecided: (news: NotDecided) => void;
   readonly onChanged: () => void;
 }): React.JSX.Element {
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
@@ -193,14 +194,12 @@ export function ItemDecision({
     }
     if (isAmbiguousSubmissionStatus(result.status)) {
       write({ ...read(), sending: null, unresolved: unsent });
-      onNotDecided(
-        `The result is unknown. Open it, and send again. (${item.title})`,
-      );
+      onNotDecided({ itemName: item.title, refusal: null });
       return;
     }
     const refusal = describeRefusal(result.status);
     write({ ...read(), sending: null, refusal });
-    onNotDecided(`${refusal} (${item.title})`);
+    onNotDecided({ itemName: item.title, refusal });
     void refetch();
     onChanged();
   }

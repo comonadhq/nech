@@ -7,6 +7,7 @@ import Link from "next/link";
 import * as React from "react";
 import { waitingItemHref } from "../../lib/agent-reports-model";
 import { showHiddenCharacters } from "../../lib/approval-text";
+import type { NotDecided } from "../../lib/decision-news";
 import type { ItemMemory } from "../../lib/item-memory";
 import { formatExpiry } from "../../lib/item-words";
 import { parseGetKnowledgeRequestResponse } from "../../lib/m5-client-model";
@@ -44,7 +45,7 @@ function QuestionToAnswer({
   readonly workspaceSlug: string;
   readonly memory: ItemMemory<KnowledgeDraft>;
   readonly onDecided: (text: string) => void;
-  readonly onNotDecided: (text: string) => void;
+  readonly onNotDecided: (news: NotDecided) => void;
 }): React.JSX.Element {
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const { data, error, refetch } = useQuery({
@@ -114,7 +115,9 @@ function QuestionToAnswer({
         foldsDetails
         isClosed={!isOpen || isReadOnly}
         onSaved={() => onDecided(`Answer sent. ${item.title}`)}
-        onNotSaved={(reason) => onNotDecided(`${reason} (${item.title})`)}
+        onNotSaved={(refusal) =>
+          onNotDecided({ itemName: item.title, refusal })
+        }
       />
       {error === null ? null : (
         <RefreshFailure onRetry={() => void refetch()} />
@@ -149,7 +152,7 @@ export function WaitingDetail({
   readonly onShowNext: (() => void) | null;
   readonly onClose: () => void;
   readonly onDecided: (text: string) => void;
-  readonly onNotDecided: (text: string) => void;
+  readonly onNotDecided: (news: NotDecided) => void;
   readonly onChanged: () => void;
 }): React.JSX.Element {
   const workspaceSlug = view.workspace.slug;
