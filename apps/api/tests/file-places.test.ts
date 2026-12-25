@@ -23,7 +23,7 @@ import {
   type FilePlace,
   type FilePlaces,
 } from "../src/file-places";
-import { createApiApp } from "../src/main";
+import { createApiApp, serveApi } from "../src/main";
 
 const caller = (workspaceId: string, callerId: string): FileCaller => ({
   workspaceId,
@@ -196,6 +196,7 @@ function apiWithStore(f: Fixture) {
   };
   return {
     app,
+    headers,
     runtime,
     breakStore: () => {
       isBroken = true;
@@ -338,3 +339,43 @@ test(
     }),
   30_000,
 );
+
+test("the largest file goes in, and each larger one gets the sentence with the limit", () =>
+  fixture(async (f) => {
+    const api = apiWithStore(f);
+    const server = serveApi(api.app, 0);
+    const upload = async (bytes: number) => {
+      const form = new FormData();
+      form.append(
+        "file",
+        new Blob(["a".repeat(bytes)], { type: "text/plain" }),
+        "prices.txt",
+      );
+      form.append("conversationId", f.conv);
+      form.append("idempotencyKey", randomUUID());
+      form.append("title", "Prices");
+      const answer = await fetch(new URL("/v1/artefacts/upload", server.url), {
+        method: "POST",
+        headers: api.headers,
+        body: form,
+      });
+      return { status: answer.status, words: await answer.text() };
+    };
+    const refusal = {
+      status: 413,
+      words: JSON.stringify({
+        error: {
+          code: "PAYLOAD_TOO_LARGE",
+          message: "artefact upload exceeds 26214400 byte limit",
+        },
+      }),
+    };
+    try {
+      expect((await upload(26_214_400)).status).toBe(201);
+      expect(await upload(26_214_401)).toEqual(refusal);
+      expect(await upload(40_000_000)).toEqual(refusal);
+    } finally {
+      await server.stop(true);
+      await api.runtime.dispose();
+    }
+  }));
