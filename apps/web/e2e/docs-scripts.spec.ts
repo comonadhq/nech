@@ -53,6 +53,23 @@ const openRecipe = (page: Page) =>
     .getByRole("tablist", { name: "Self-made agent transports" })
     .getByRole("tab", { selected: true });
 
+async function holdFrames(page: Page): Promise<() => Promise<void>> {
+  await page.addInitScript(() => {
+    const held: FrameRequestCallback[] = [];
+    const nextFrame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) => held.push(callback);
+    Reflect.set(window, "__nechShowRows", () => {
+      window.requestAnimationFrame = nextFrame;
+      held.splice(0).forEach((callback) => nextFrame(callback));
+    });
+  });
+  return () =>
+    page.evaluate(() => {
+      const show: unknown = Reflect.get(window, "__nechShowRows");
+      if (typeof show === "function") show();
+    });
+}
+
 test.describe("[control:docs-scripts]", () => {
   test("a page of this suite reaches no address outside this machine", async ({
     page,
@@ -146,6 +163,56 @@ test.describe("[control:docs-scripts]", () => {
     await expect(
       page.getByRole("button", { name: "Copy audit.list" }),
     ).toBeVisible();
+  });
+
+  for (const [way, address] of [
+    ["the address of a route", "#post-v1-handoffs"],
+    ["a press on a route", ""],
+  ] as const)
+    test(`[control:docs-first-row] ${way} opens its row, also when the scripts are ready before the rows`, async ({
+      page,
+    }) => {
+      const showRows = await holdFrames(page);
+      await page.goto(`/docs/api/handoffs${address}`, {
+        waitUntil: "networkidle",
+      });
+      const row = page.locator("#post-v1-handoffs").first();
+      await expect(row).toBeVisible();
+      await expect(row.getByRole("button")).toHaveCount(0);
+      if (address === "") await row.click();
+      await showRows();
+      await expect(row.getByRole("button", { name: /^POST/ })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      await expect(
+        page.locator('.docs-directory [aria-expanded="true"]'),
+      ).toHaveCount(1);
+    });
+
+  test("[control:docs-first-press] a press opens its row, also when React makes the rows again before they work", async ({
+    page,
+  }) => {
+    await page.goto("/docs/mcp", { waitUntil: "networkidle" });
+    const scripts = Promise.withResolvers<void>();
+    await page.route("**/*.js", async (route) => {
+      await scripts.promise;
+      await route.continue();
+    });
+    const asked = page.waitForRequest("**/*.js");
+    const pressed = await page
+      .getByRole("button", { name: /^whoami / })
+      .elementHandle();
+    await pressed?.click();
+    await asked;
+    await pressed?.evaluate((button) => {
+      button.prepend("a different text ");
+    });
+    scripts.resolve();
+    await expect(
+      page.getByRole("button", { name: /^whoami / }),
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(await pressed?.evaluate((button) => button.isConnected)).toBe(false);
   });
 
   test("an open route with its longest part open stays shorter than two windows", async ({

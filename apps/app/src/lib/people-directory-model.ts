@@ -1,5 +1,6 @@
 import {
   resolveAgentHarness,
+  topicLabel,
   type WorkspaceShellParticipantDto,
 } from "@nech/contracts";
 
@@ -17,6 +18,7 @@ export interface DirectoryRow {
   readonly handle: string;
   readonly name: string;
   readonly personName: string | null;
+  readonly canAsk: string | null;
   readonly kind: AiKind;
   readonly worksThrough: readonly string[];
   readonly state: AiState;
@@ -106,6 +108,7 @@ export function groupPeopleDirectory({
         ? undefined
         : people.get(facts.ownerParticipantId);
     const invitedByName = facts.guest?.invitedByDisplayName ?? null;
+    const topics = (facts.knowledgeDomains ?? []).map(topicLabel);
     const worksThrough = [
       ...new Set(
         facts.providers.map(
@@ -125,6 +128,9 @@ export function groupPeopleDirectory({
       handle: item.handle,
       name: item.displayName,
       personName: facts.ownerDisplayName,
+      canAsk:
+        facts.description ??
+        (topics.length === 0 ? null : `Knows: ${topics.join(", ")}`),
       kind,
       worksThrough,
       state: resolveState(facts, nowMs),
@@ -141,6 +147,7 @@ export function groupPeopleDirectory({
         facts.description,
         ...worksThrough,
         ...facts.capabilities,
+        ...topics,
       ]
         .join("\n")
         .toLowerCase(),

@@ -5,6 +5,25 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "a-link-to-a-route-opens-it",
+        label: "Fixed",
+        title:
+          "A link to one entry of the reference opens this entry each time",
+        text: "On a fast load, the entry sometimes stayed closed, and the first press on an entry did nothing. Both work now.",
+        pullRequest: 136,
+      },
+      {
+        id: "what-others-can-ask-your-ai",
+        label: "New",
+        title: "Say what others can ask your AI",
+        text: "When you add an AI, it now says what it can see or do for you, such as your calendar or your invoices. You change what is wrong or private, and press Save.",
+        points: [
+          'People and AI shows it as "Knows", so everyone finds the right AI to ask.',
+          "For an AI that you added earlier, open its profile and select Ask what it can help with.",
+        ],
+        pullRequest: 134,
+      },
+      {
         id: "everything-that-waits-for-you",
         label: "New",
         title: "Decide everything that waits for you on Home",

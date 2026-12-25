@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/normal-apps.md"],
+  "tests": [
+    "packages/contracts/tests/ai-topics.test.ts",
+    "packages/domain/tests/agent-topics.test.ts",
+    "packages/db/tests/agent-topics.test.ts",
+    "apps/app/tests/ai-topics.test.ts",
+    "apps/app/e2e/ai-topics.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "TOPICS-ASK-01",
+      "controls": [
+        "ai-topics-read",
+        "ai-topics-words",
+        "ai-topics-hidden",
+        "ai-topics-form",
+        "ai-topics-dropped",
+        "ai-topics-seen"
+      ]
+    },
+    {
+      "criterion": "TOPICS-SAVE-01",
+      "controls": ["ai-topics-journey"]
+    },
+    {
+      "criterion": "TOPICS-OWN-01",
+      "controls": [
+        "ai-topics-owner",
+        "ai-topics-other-profiles",
+        "ai-topics-input",
+        "profile-text-seen"
+      ]
+    },
+    {
+      "criterion": "TOPICS-KEEP-01",
+      "controls": [
+        "ai-topics-saved-wins",
+        "ai-topics-stale-save",
+        "ai-topics-saved-topics"
+      ]
+    },
+    {
+      "criterion": "TOPICS-TYPED-01",
+      "controls": ["ai-topics-draft", "ai-topics-enter", "ai-topics-typed-text"]
+    },
+    {
+      "criterion": "TOPICS-OLD-01",
+      "controls": [
+        "ai-topics-question-state",
+        "ai-topics-question-pages",
+        "ai-topics-journey"
+      ]
+    }
+  ],
+  "exemptions": []
+}
