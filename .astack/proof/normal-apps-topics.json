@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "normal-apps-topics",
-  "base": "e6f79dcde8ae548c4a076cd258354d41a31997c1",
+  "base": "819b3ac9fde0261820a527b7d5f84afbf8425cb7",
   "scope": [
     {
-      "path": ".astack/archive/guest-texts-and-words.json",
+      "path": ".astack/archive/app-redesign-b05.json",
       "obligation": "TOPICS-ASK-01"
     },
     {
@@ -12,7 +12,7 @@
       "obligation": "TOPICS-ASK-01"
     },
     {
-      "path": ".astack/proof/guest-texts-and-words.json",
+      "path": ".astack/proof/app-redesign-b05.json",
       "obligation": "TOPICS-ASK-01"
     },
     {
@@ -109,14 +109,6 @@
     },
     {
       "path": "apps/app/src/components/providers.tsx",
-      "obligation": "TOPICS-TYPED-01"
-    },
-    {
-      "path": "apps/app/src/components/use-item-draft.ts",
-      "obligation": "TOPICS-TYPED-01"
-    },
-    {
-      "path": "apps/app/src/lib/item-memory.ts",
       "obligation": "TOPICS-TYPED-01"
     },
     {
