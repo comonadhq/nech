@@ -2,7 +2,7 @@ import type { Locator, Page } from "@playwright/test";
 import { choose } from "./harness";
 
 const GROUPS = {
-  needs_you: "Needs you",
+  needs_you: /^(Needs you|Waits for a person)/u,
   in_progress: "In progress",
   quiet: "Silent",
   finished: "Finished",
