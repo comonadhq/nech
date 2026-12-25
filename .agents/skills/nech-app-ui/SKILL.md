@@ -34,7 +34,7 @@ Copy the nearest good page and not the nearest file. Home is the best model for 
 
    [Pictures and tests](references/pictures-and-tests.md) shows the view file. It needs no database. Open each picture.
 
-7. **Search each label that you changed** in `apps/app/e2e`, `apps/app/tests`, `tests` and `docs/product`. Browser tests find a control by its exact name.
+7. **Search each label that you changed** in `apps`, `packages`, `tests` and `docs/product`. Browser tests find a control by its exact name, and the website shows some labels of the app.
 8. **Run the [checks](#checks)**, then finish with [from a branch to a pull request](../../../docs/agents/finish-a-change.md).
 
 ## States
@@ -64,7 +64,7 @@ One part that fails must not close the full page.
 - **Keep secrets out of a mutation.** The cache keeps its variables. Use `apps/app/src/lib/ephemeral-mutation.ts`.
 - **Plan for a long name.** The text gets `min-w-0` and `truncate` or `[overflow-wrap:anywhere]`. The time gets `shrink-0`. A button with a name from a person needs `h-auto whitespace-normal`.
 - **Use tokens and never a fixed colour.** One name has a light and a dark value. `dark:` classes and hex values break one theme.
-- **Keep a file at 400 lines or fewer.** Unit tests count the lines in most component folders. Move a part into its own file before you reach the limit.
+- **Keep a file below 400 lines.** Unit tests count the lines in most component folders. Move a part into its own file before you reach the limit.
 - **Add no title to a page below `/w/`.** All of them have the title "Nech". A name of a Workspace in a title goes into link previews.
 - **Put a new page into one of the five destinations.** The sidebar gets no new button, because a browser test counts its controls.
 
@@ -80,7 +80,7 @@ Less space for controls and more for information, on desktop and phone. These fi
 | Control             | 28 px in a bar, 32 px in a form             | 40 px or larger, the main one 44 px              |
 | Open item           | A pane of 420 px beside the list            | A page of its own, with its action at the bottom |
 
-Set no height or padding in a view. Use the `size` of the part, or change the part in `packages/ui`.
+In a view, set no height or padding on a part of `@nech/ui`. The one exception is `h-auto` for a button with a long name. Use its `size`, or change the part in `packages/ui`.
 
 ## Checks
 

@@ -30,11 +30,11 @@ These steps are the same for each kind of change. The [repository skills](../../
 
 5. Know what `bun run check` leaves out. CI runs these suites:
 
-   | Suite                 | It matters after a change of                          | Local stack |
-   | --------------------- | ----------------------------------------------------- | ----------- |
-   | `bun run test:rls`    | SQL, a door, a text that an AI reads over MCP         | Necessary   |
-   | `bun run test:e2e:ui` | A page, a label or a flow in `apps/app` or `apps/web` | Necessary   |
-   | `bun run test:pack`   | The CLI in `packages/sdk/cli`                         | No          |
+   | Suite                 | It matters after a change of                                                                                                   | Local stack |
+   | --------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+   | `bun run test:rls`    | SQL, a door, a text that an AI reads over MCP, and all code in `apps/api`, `apps/worker`, `packages/db` and `packages/runtime` | Necessary   |
+   | `bun run test:e2e:ui` | A page, a label or a flow in `apps/app` or `apps/web`                                                                          | Necessary   |
+   | `bun run test:pack`   | The CLI in `packages/sdk/cli`                                                                                                  | No          |
 
    A green `bun run check` says nothing about them. Write in the pull request which suites you did not run.
 

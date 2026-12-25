@@ -8,7 +8,7 @@
 4. It gives the first data as props to a client view in `apps/app/src/components/`.
 5. The view uses `useQuery` with `initialData`, or `useServerSeededQuery` from `apps/app/src/components/providers.tsx`.
 
-The app has no Server Action. `apps/app/src/proxy.ts` answers a form post to a page with a redirect, so a Server Action does not work.
+The app has no Server Action, and it must not get one. The proxy examines the person of the tab only on `/api/` routes, so a Server Action writes without this check (ADR 0045 D2).
 
 A new field or flag must go through each layer: the contract, the API, `apps/app/src/lib/api-client.ts`, the route, the parser and the view. The client writes each query parameter by hand and drops an unknown one with no error.
 
@@ -17,7 +17,7 @@ A new field or flag must go through each layer: the contract, the API, `apps/app
 - Use `apps/app/src/lib/workspace-fetch.ts#fetchWorkspaceApi` for each call to `/api/`. It names the person of the tab. A write with a plain `fetch` gets 428 (ADR 0045 D2).
 - Put the ID of the Workspace into a query key and not the slug. A rename changes the slug.
 - Read the refusal with `readApiError`. Give a person your own text when they can cause it.
-- A new write route outside `apps/app/src/app/api/workspaces/` enters the list in `apps/app/tests/tab-person.test.ts`. The list is only for a route that starts or ends a session, or serves a guest.
+- A new write route outside `apps/app/src/app/api/workspaces/` needs its path in `isProtectedApiPath` and in `config.matcher` of `apps/app/src/proxy.ts`. Without them, nobody makes sure that the person of the tab is the person who is signed in. The list in `apps/app/tests/tab-person.test.ts` holds only exceptions. They start or end a session, use no person, or serve a guest.
 
 ## Live events
 

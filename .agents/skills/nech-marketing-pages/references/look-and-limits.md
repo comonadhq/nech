@@ -7,7 +7,7 @@
 - **Type:** Familjen Grotesk for titles, Geist for text, Geist Mono for handles and code.
 - **Grounds:** white for inner pages, dark Bakelite for code, Cobalt for the closing band. `apps/web/src/app/marketing.css` maps each ground.
 - **Colour:** Cobalt is the only colour of an action. Use token classes such as `bg-surface` and `text-ink`, and never a hex value in a component.
-- **Cords:** a page gets one still cord from its kind, through `apps/web/src/components/page-frame/page-cord.tsx`. Inner pages get no new motion and no dark theme.
+- **Cords:** a docs page, a comparison, a list page, `/about` and `/support` get one still cord through `apps/web/src/components/page-frame/page-cord.tsx`. A note, a guide and the changelog have theirs in the text, and a legal page has none. Inner pages get no new motion and no dark theme.
 - **Mark:** `packages/contracts/src/brand-mark.ts` is the only source. Run `bun run brand:generate` after a change, and never edit an icon file.
 - **Size:** the size of a title belongs to the kind of page and not to the length of the text.
 

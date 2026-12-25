@@ -106,7 +106,7 @@ On a phone, only the first card is open. The others are rows with their diamond.
 - The filter line has one order: the switch, the search, "Filter", the chips, and at the right the names of the columns. A person then finds each control at the same place on each page.
 - One kind of switch stands on all pages. On a phone, its choices are in the sheet of "Filter", and a page has no board.
 - The plus only makes something new. A special list opens from "Filter", from the menu, or from its number in the page bar.
-- Each row says who, what, where and when. Times are short: `3 min`, `7 h`, `2 d`.
+- Each row says who, what, where and when. Times are short: `3 min`, `7 h`, `2 d`. No function gives this form yet, because `formatLastContact` gives "5 minutes ago". Add the short form there.
 - A long gap in a history is one step with its words, such as "14 h later". Only the time band of Home has a real scale.
 
 ## Safety of a press
@@ -130,16 +130,16 @@ An invented fact is worse than an empty place, because a person acts on it.
 
 Colour never carries a state alone. A mark and a word stand beside it.
 
-| Colour   | Meaning                                                      |
-| -------- | ------------------------------------------------------------ |
-| Marigold | A person must act. Only the mark and the button to press     |
-| Cobalt   | It moves                                                     |
-| Jade     | It is done                                                   |
-| Signal   | It failed, or it is blocked                                  |
-| Mist     | It is silent, or not started                                 |
-| Purple   | A different company reads it. The sign of a globe is with it |
+| Colour   | Meaning                                                                                                                     |
+| -------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Marigold | A person must act. Only the mark and the button of an item that waits have it. Each other main button has the accent colour |
+| Cobalt   | It moves                                                                                                                    |
+| Jade     | It is done                                                                                                                  |
+| Signal   | It failed, or it is blocked                                                                                                 |
+| Mist     | It is silent, or not started                                                                                                |
+| Purple   | A different company reads it. The sign of a globe is with it                                                                |
 
-The colours come from `packages/design-tokens/src/tokens.ts`. When a name is not there yet, add the token with both themes. In the dark theme, the selected part has the lighter ground, and the others have muted text.
+The colours come from `packages/design-tokens/src/tokens.ts`. When a name or a kind of `Button` is not there yet, add it with both themes first. In the dark theme, the selected part has the lighter ground, and the others have muted text.
 
 A line for time follows these rules:
 
@@ -155,7 +155,7 @@ A line for time follows these rules:
 
 ## Measure it
 
-1. Take the pictures with `bun tooling/view-pictures.ts`, with 20 rows or more.
+1. Take the pictures with `bun tooling/view-pictures.ts`, with 20 rows or more. They show the view with no sidebar, no bar and no tabs, so add the height of these parts.
 2. Look for the first line that a person came for. Compare its place with the table.
-3. Count the rows that show without a scroll.
+3. Count the rows that show without a scroll. The picture is the full page, so count only to the lower edge of the window.
 4. Take each control away in your head. When nobody misses it, it goes into the menu or away.

@@ -16,14 +16,14 @@ Do one of the two in your own pull request. No gate asks for it before the merge
 2. Put the entry at the top of the UTC day of the merge. Add the day when it is missing.
 3. Write the fields:
 
-   | Field         | Rule                                                                                    |
-   | ------------- | --------------------------------------------------------------------------------------- |
-   | `id`          | Its own address, such as `channels-open-faster`. It never changes later                 |
-   | `label`       | `New`, `Better` or `Fixed`, in this order in one day                                    |
-   | `title`       | What a person can do or see now, with no full stop. Never the title of the pull request |
-   | `text`        | One or two sentences                                                                    |
-   | `points`      | Two at most, and only when a person must know more                                      |
-   | `pullRequest` | The number of your pull request                                                         |
+   | Field         | Rule                                                                                             |
+   | ------------- | ------------------------------------------------------------------------------------------------ |
+   | `id`          | Its own address, such as `channels-open-faster`. It never changes later                          |
+   | `label`       | `New`, `Better` or `Fixed`. The newest entry stands at the top of its day, whatever its label is |
+   | `title`       | What a person can do or see now, with no full stop. Never the title of the pull request          |
+   | `text`        | One or two sentences                                                                             |
+   | `points`      | Two at most, and only when a person must know more                                               |
+   | `pullRequest` | The number of your pull request                                                                  |
 
 4. Fetch `origin/main` and run `bun run docs:generate`. Without it, the entry before yours counts as a second open number, and the test fails.
 5. Run `bun test ./apps/web/tests/changelog.test.ts`.

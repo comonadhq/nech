@@ -44,7 +44,7 @@ Compare with the picture from before your change. The person who reads the pull 
 - A rule in `apps/app/src/lib/` gets a plain test of the function.
 - A view gets `renderPage` from `apps/app/tests/render-page.ts`, and the test reads the HTML. `apps/app/tests/connection-access.test.ts` shows the form.
 - Make each new test fail one time with a planted fault. Many tests of earlier changes compared a value with itself.
-- Some tests search for the text of a source file. Before you move or rename code, search the name of the file in `tests`, `apps/app/tests` and `packages/ui/tests`.
+- Some tests search for the text of a source file. Before you move or rename code, search the name of the file in `tests`, `apps` and `packages`. Tests of the website and of the API read files of the app too.
 
 After a new page, title or parameter:
 
@@ -61,7 +61,7 @@ They need a local stack, and the runner uses the ports 3700 to 3702. On a shared
 bun run test:e2e:ui --part=app-1 --shard=1/1 home-reports
 ```
 
-The last word is the name of the spec file. Without `--part`, the runner also builds and tests the website. After a visible change, run `theme-navigation` and `b01-mobile` too. They look at each page in both themes and on a phone.
+The last word is the name of the spec file. Without `--part`, the runner also builds and tests the website. After a visible change, run `theme-navigation` and `b01-mobile` too. They look at the pages in their lists, and Home is not there. For Home, run `home-reports`.
 
 When you write a browser test:
 

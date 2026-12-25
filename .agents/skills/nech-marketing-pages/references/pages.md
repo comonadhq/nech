@@ -51,7 +51,7 @@ The owner reads a new note before the merge, because `NOTES_AUTHOR` signs it.
 4. Run `bun run docs:generate`.
 5. Change the lists in `apps/web/tests/notes-and-comparisons.test.ts`, `apps/web/tests/content-expansion.test.ts` and `apps/web/e2e/content-expansion.spec.ts`.
 
-The link "Next note" follows the order of the addresses. A note in the first or the last place changes `apps/web/tests/public-page-view.test.ts` and `apps/web/tests/kept-heading-ids.ts`.
+The link "Next note" follows the order of the addresses, so a note in the first or the last place changes `apps/web/tests/public-page-view.test.ts`. A note before the first note of its topic in `UPDATES_HUB` changes `apps/web/tests/kept-heading-ids.ts`.
 
 `published` never moves. A later correction shows as "Last updated".
 

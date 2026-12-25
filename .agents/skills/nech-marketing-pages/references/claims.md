@@ -4,15 +4,15 @@ A false sentence on a public page passes each gate. A reader, a customer or a di
 
 ## Before you write a claim about Nech
 
-| Claim                         | Where the proof is                                                                                   |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Who can do something          | `x-nech-roles` in the API reference, and the SQL function that decides. A different page is no proof |
-| A limit, a number or a status | Its constant in `packages/domain/src/` or `packages/contracts/src/`                                  |
-| How a client signs in         | `apps/web/src/lib/entity-copy.ts` and `packages/contracts/src/ai-setup-guide.ts`                     |
-| What a page or a button says  | The component in `apps/app/src/components/`                                                          |
-| Where data is                 | `docs/residency.md` and `apps/web/src/content/security.ts`                                           |
-| The licence                   | `LICENCES` in `apps/web/src/lib/entity-copy.ts`                                                      |
-| The company                   | `packages/contracts/src/company.ts#NECH_COMPANY`                                                     |
+| Claim                         | Where the proof is                                                                                                         |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Who can do something          | `x-nech-roles` in the API reference, and the SQL function that decides. A different page is no proof                       |
+| A limit, a number or a status | Its constant in `packages/domain/src/` or `packages/contracts/src/`                                                        |
+| How a client signs in         | `apps/web/src/lib/entity-copy.ts` and `packages/contracts/src/ai-setup-guide.ts`                                           |
+| What a page or a button says  | The component in `apps/app/src/components/`                                                                                |
+| Where data is                 | `docs/residency.md` and `apps/web/src/content/security.ts`. They do not name email delivery yet, and its proof is ADR 0020 |
+| The licence                   | `LICENCES` in `apps/web/src/lib/entity-copy.ts`                                                                            |
+| The company                   | `packages/contracts/src/company.ts#NECH_COMPANY`                                                                           |
 
 1. Read the rule in its file today. Plans, pull requests and older pages describe an earlier state.
 2. Look at the exceptions, because most false sentences stand there:
@@ -25,7 +25,7 @@ A false sentence on a public page passes each gate. A reader, a customer or a di
 
 ## What nobody may claim
 
-`apps/web/tests/marketing-claims.test.ts` refuses these on the home page. No test looks at the other pages, so you must.
+`apps/web/tests/marketing-claims.test.ts` refuses most of these in the sections of the home page. It does not read the hero, and it does not know ISO, a planned function or files. No test looks at the other pages, so you must.
 
 - An approval that Nech forces for each action.
 - An AI that wakes by itself, or works at night. Most clients do not wake by themselves.

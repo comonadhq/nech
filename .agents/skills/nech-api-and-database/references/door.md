@@ -27,11 +27,11 @@
 | `workspace-admin` | Each signed-in person, although the name says admin | Never    | Examine owner or admin in SQL                         |
 | `contact`         | A guest                                             | Yes      | Read only what the guest can see                      |
 
-A door that returns a secret has `secretResponse: true` and never becomes a tool.
+A door that returns a secret has `secretResponse: true`. This flag does not hide the tool. Only the access `human` or `workspace-admin` keeps a secret away from an AI.
 
 ## Traps
 
-- **A wrong `meta` gives no error.** The door then works over tRPC only. Make sure that the number of doors went up by one.
+- **A missing `.meta` gives no error.** The procedure then works over tRPC only, and nothing examines the access of the caller. Make sure that the number of doors went up by one.
 - **GET and DELETE read the query as text.** Only a field with the plain type integer, boolean or array changes its type. A number that can be null stays text and gives 400.
 - **Each `{name}` in the path is a required `uuid` field of the input.**
 - **Some words are not permitted in the name of a tool,** such as admin, connection, deliver, oauth, confirm, reject and billing. The parity suite takes them as a sign that an admin door went out to an AI.
@@ -59,6 +59,6 @@ Doors, tools, commands, error codes and the doors of each access kind stand as n
    - `apps/api/tests/b17-acceptance.test.ts` and `apps/api/tests/b17-contact-doors.test.ts`
    - `tooling/parity-doors.ts` and `tests/b24-docs-reference.test.ts`
    - for a tool, `apps/web/tests/b24-web.test.ts`
-   - for a command, `tests/b21-cli-boundary.test.ts` and `tooling/sdk-pack-smoke.ts`
+   - for a command, `tests/b21-cli-boundary.test.ts`, `tooling/sdk-pack-smoke.ts`, `apps/api/tests/cli-openapi-conformance.test.ts` and `apps/web/tests/b24-web.test.ts`
 
 A parity case in `apps/api/src/parity.ts` is not necessary for a small door with its own API test. When you add one, its section count in `apps/api/tests/doors.test.ts` changes too.

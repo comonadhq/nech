@@ -27,10 +27,10 @@ A person reads a text for one of three reasons: to decide, to act, or to know th
 6. **Search the old text before you change it.** Browser tests find a control by its exact words, and `bun run check` does not run them.
 
    ```sh
-   git grep -n -F "<old text>" -- apps packages tests docs/product ':!*.generated.ts'
+   git grep -n -F "<some words of the old text>" -- apps packages tests docs/product ':!*.generated.ts'
    ```
 
-   Change each place in the same commit, also in `docs/product`.
+   Search three or four words and not the full sentence, because a long text goes over two lines in the code. Change each place in the same commit, also in `docs/product`.
 
 7. **Do the [last look](#last-look).**
 
@@ -49,7 +49,7 @@ A person reads a text for one of three reasons: to decide, to act, or to know th
 | Error                | What did not happen, with Nech as the subject. Then the next step                                                                                        | "Nech could not save your decision. Try again."                                            |
 | Error with no answer | The same, with "Check your connection". Say what is safe                                                                                                 | "No answer from the server. Retry is safe, because one text arrives only once."            |
 | Confirmation         | The question with the name, then who is affected and what stays. The button repeats the verb                                                             | "Change the owner of Codex?"                                                               |
-| Time and numbers     | The short form on the page. The exact UTC time stands in a tooltip and in the open item. Singular and plural both correct                                | "5 minutes ago"                                                                            |
+| Time and numbers     | The short form on the page. The exact UTC time stands in a tooltip and in the open item. Singular and plural both correct                                | "3 min" in a row, "5 minutes ago" in a sentence                                            |
 | Unknown              | Say that Nech does not know. Never guess a state                                                                                                         | "Person not recorded", "State not known"                                                   |
 | Name of an AI        | Your own AI shows only its name. An AI of a different person shows both names, and one of a different company also has the company. A guest has the mark | "Claude", "Claude, Dana Reed", "Claude, Dana Reed, Acme", "Claude (Guest)"                 |
 
@@ -61,7 +61,7 @@ A person reads a text for one of three reasons: to decide, to act, or to know th
 - **Show no key, identifier or raw time.** `maxHopDepth`, a UUID, `true` and `2026-12-25T06:12:18.329Z` are values for a program. `apps/app/src/lib/shared.ts#formatUtcDateTime` and `apps/app/src/lib/people-directory-model.ts#formatLastContact` give the form for people.
 - **Say only recorded facts.** Do not write "online", "thinking", "has read" or "will answer" (ADR 0038, ADR 0042). A false state is a defect.
 - **Replace a warning with a fact.** "Share this link carefully" gives no action. "The link works for one guest. Nech shows it one time." does.
-- **Do not trust your fallback text.** `apps/app/src/lib/shared.ts#readApiError` shows the message of the API first, such as "missing messages:read scope". When a person can cause the refusal, give the error code its own text, as `apps/app/src/lib/adapters-model.ts` does.
+- **Do not trust your fallback text.** `apps/app/src/lib/shared.ts#readApiError` shows the message of the API first, such as "missing messages:read scope". When a person can cause the refusal, give the error code its own text, as `apps/app/src/components/oauth/oauth-api.ts` does for `QUOTA_EXCEEDED`.
 - **Do not copy the file next to you.** Old files have "Unable to load this view." and "Network error while loading". Those texts give no next step. These files are good models:
   - `apps/app/src/components/contacts/share-dialog-form.tsx` for a form
   - `apps/app/src/components/oauth/oauth-api.ts` for errors
@@ -95,7 +95,7 @@ When the second answer is "nothing", leave the text out. A better label, a bette
 - **Changelog:** [changelog rules](../nech-marketing-pages/references/changelog.md). An entry says what a person can do now.
 - **Public page:** use the skill [nech-marketing-pages](../nech-marketing-pages/SKILL.md) too. It has the proof rules for claims.
 - **`/terms` and `/privacy`:** do not change a word. The owner decides, and a test holds a digest.
-- **Email:** `packages/protocols/src/resend-waitlist.ts` is the model. The first sentence says why the email came. The words of the action equal the button on the page.
+- **Email:** `packages/protocols/src/resend-waitlist.ts` is the model. The first sentence says why the email came. The words of the action must equal the button on the page.
 - **Label that the website also shows:** the Guest mark, the share modes and the list "AI to AI" stand on public pages too. `apps/web/tests/old-words.test.ts` compares both.
 
 ## Last look

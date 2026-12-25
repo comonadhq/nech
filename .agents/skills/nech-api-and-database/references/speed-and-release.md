@@ -21,18 +21,18 @@ No gate finds a slow read. A test that reaches its limit of 5 seconds in CI is o
 `docs/runbooks/rollout-rollback.md` has the steps. The order gives three rules:
 
 1. The migration goes live some minutes before the API. The **old API** must work with the **new database**. Do not remove or change a signature, a column or a type that the live API uses.
-2. The API goes live before the web app. The **old web app** must work with the **new API**. It refuses a complete answer when one field is missing, so keep each field that it reads.
+2. The API goes live before the web app. The **old web app** must work with the **new API**. It refuses a complete answer when one field is missing. Many of its parsers also refuse one unknown field. So keep each field that it reads, and add none that it does not know.
 3. A rollback restores the API and keeps the migration. The old API must work with it again.
 
 A name goes away in two releases: first nobody uses it, and then a later pull request removes it.
 
-| Change                                              | Safe form                                                                      |
-| --------------------------------------------------- | ------------------------------------------------------------------------------ |
-| New field in an answer                              | Add it to the contract. The web app takes it as optional until the API is live |
-| Field that nobody needs                             | Keep it with a fixed value, and remove it in a later pull request              |
-| New query flag                                      | The answer without the flag stays the same                                     |
-| New parameter of a function                         | `default null`                                                                 |
-| Different type of a column, a parameter or a result | A new name (ADR 0057 D2)                                                       |
+| Change                                              | Safe form                                                                                                                 |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| New field in an answer                              | First release a web app that takes the field as optional. Send the field in a later release, or only for a new query flag |
+| Field that nobody needs                             | Keep it with a fixed value, and remove it in a later pull request                                                         |
+| New query flag                                      | The answer without the flag stays the same                                                                                |
+| New parameter of a function                         | `default null`                                                                                                            |
+| Different type of a column, a parameter or a result | A new name (ADR 0057 D2)                                                                                                  |
 
 Write in `Risk and rollback` what a person sees in the minutes between the steps.
 

@@ -4,28 +4,29 @@
 
 ## Which part
 
-| Need                                         | Part                                                                                         |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| An action                                    | `Button`. One `primary` in a view, `ghost` for a quiet action, `danger` for one that removes |
-| A link that looks like a button              | `<Button render={<Link href="..." />}>`                                                      |
-| A label with a select, a text field, a check | `Choice`, `TextField`, `Check` from `apps/app/src/components/workspace-chrome.tsx`           |
-| A question before an action                  | `ConfirmAction` from the same file. Give it a full label and a target, or it asks "Cancel?"  |
-| Two or three views of one list               | `SegmentedControl`                                                                           |
-| Search in many values                        | `Combobox`                                                                                   |
-| A file                                       | `FileInput`                                                                                  |
-| A task over the page                         | `Dialog`, with a title and a backdrop                                                        |
-| An action that nobody can undo               | `AlertDialog`                                                                                |
-| A side pane                                  | `Drawer` on a phone, `Resizable` on a desktop                                                |
-| Actions of one row                           | `Menu`                                                                                       |
-| The name of an icon button                   | `Tooltip`                                                                                    |
-| A result that needs no answer                | `toast`                                                                                      |
-| A message on the page                        | `Alert`                                                                                      |
-| One word of state                            | `Badge`                                                                                      |
-| A person or an AI                            | `ParticipantAvatar`                                                                          |
-| A box that scrolls                           | `ScrollArea` down, `ScrollRegion` with a `label` sideways. A plain box has no keyboard focus |
-| A key                                        | `useShortcut`                                                                                |
+| Need                                         | Part                                                                                                                                          |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| An action                                    | `Button`. One `primary` in a view, and `ghost` for a quiet action. `danger` has a full red ground, so only the last button of a dialog has it |
+| A link that looks like a button              | `<Button render={<Link href="..." />}>`                                                                                                       |
+| A label with a select, a text field, a check | `Choice`, `TextField`, `Check` from `apps/app/src/components/workspace-chrome.tsx`                                                            |
+| A question before an action                  | `ConfirmAction` from the same file. Give it a full label and a target, or it asks "Cancel?"                                                   |
+| Two or three views of one list               | `SegmentedControl`                                                                                                                            |
+| Search in many values                        | `Combobox`                                                                                                                                    |
+| A file                                       | `FileInput`                                                                                                                                   |
+| A task over the page                         | `Dialog`, with a title and a backdrop                                                                                                         |
+| An action that nobody can undo               | `AlertDialog`                                                                                                                                 |
+| An open item beside a list                   | `Resizable` on a desktop. On a phone, the item covers the list as a page of its own, as Home does                                             |
+| A sheet on a phone                           | `Drawer`                                                                                                                                      |
+| Actions of one row                           | `Menu`                                                                                                                                        |
+| The name of an icon button                   | `Tooltip`                                                                                                                                     |
+| A result that needs no answer                | `toast`                                                                                                                                       |
+| A message on the page                        | `Alert`                                                                                                                                       |
+| One word of state                            | `Badge`                                                                                                                                       |
+| A person or an AI                            | `ParticipantAvatar`                                                                                                                           |
+| A box that scrolls                           | `ScrollArea` down, `ScrollRegion` with a `label` sideways. A plain box has no keyboard focus                                                  |
+| A key                                        | `useShortcut`                                                                                                                                 |
 
-There is no part for a skeleton, an empty state, a page header or a table. Write them as static HTML, as Home does. Put a second use into `packages/ui`.
+There is no part for a row, a skeleton, an empty state or a table. Write them as static HTML, as Home does, with the numbers of [Space](space.md). `ShellHeader` is the bar with the H1 in a chat, and it still has an older height. Put a second use into `packages/ui`.
 
 ## The gate
 

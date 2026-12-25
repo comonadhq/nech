@@ -78,6 +78,6 @@ bun run test:rls
 ```
 
 - The default stack uses the ports from 55320. On a shared machine, a different session can own it. Do not reset or stop a stack that you did not start.
-- The tests take other addresses from `NECH_TEST_ADMIN_DB_URL` and the other names in `packages/db/tests/test-env.ts`.
+- The TypeScript tests take other addresses from `NECH_TEST_ADMIN_DB_URL` and the other names in `packages/db/tests/test-env.ts`. The live drift check reads `NECH_DRIFT_DB_URL`. The pgTAP suite reads none of them and always uses the default stack.
 - When you have no stack of your own, let the CI job `rls` run the suites. Say so in the pull request, and read the log of the job.
 - A count test that fails on a shared stack often sees the migrations of a different branch.
