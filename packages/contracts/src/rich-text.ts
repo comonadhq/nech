@@ -1,3 +1,4 @@
+import { findReportStart, isMarkClosed } from "./report-start";
 import { parseBlocks, splitSourceLines } from "./rich-text-blocks";
 import {
   pushTextRun,
@@ -73,10 +74,18 @@ function plainDocument(
   text: string,
   atoms: readonly RichMentionAtom[],
   policy: RichTextPolicy,
+  isLeading: boolean,
 ): RichTextDocument {
   const children: RichInline[] = [];
+  const start = isLeading ? findReportStart(text) : null;
+  let from = 0;
+  if (start !== null && isMarkClosed(start)) {
+    children.push({ kind: "status", tag: start.tag });
+    from =
+      start.end + (start.line.startsWith(start.mark) ? start.mark.length : 0);
+  }
   if (policy.allowInternalWorkspaceLinks) {
-    let cursor = 0;
+    let cursor = from;
     for (const atom of atoms) {
       pushTextRun(
         children,
@@ -87,7 +96,7 @@ function plainDocument(
     }
     pushTextRun(children, sanitizePlainMentionIds(text.slice(cursor), policy));
   } else {
-    pushTextRun(children, sanitizePlainMentionIds(text, policy));
+    pushTextRun(children, sanitizePlainMentionIds(text.slice(from), policy));
   }
   return {
     mode: "plain",
@@ -102,15 +111,16 @@ function parseRichTextWithBudget(
   const atoms = input.policy.allowInternalWorkspaceLinks
     ? input.policy.mentions
     : [];
+  const isLeading = budgetUsed.leading;
   if (budgetUsed.nodes >= RICH_TEXT_LIMITS.nodes) {
     if (input.text.trim() !== "") budgetUsed.leading = false;
-    return plainDocument(input.text, atoms, input.policy);
+    return plainDocument(input.text, atoms, input.policy, isLeading);
   }
   const state: ParseBudgetState = {
     nodes: budgetUsed.nodes,
     limitExceeded: false,
     atom: 0,
-    leading: budgetUsed.leading,
+    leading: isLeading,
     atoms,
     policy: input.policy,
   };
@@ -118,7 +128,7 @@ function parseRichTextWithBudget(
   budgetUsed.nodes = state.nodes;
   if (state.nodes > RICH_TEXT_LIMITS.nodes || state.limitExceeded) {
     if (input.text.trim() !== "") budgetUsed.leading = false;
-    return plainDocument(input.text, atoms, input.policy);
+    return plainDocument(input.text, atoms, input.policy, isLeading);
   }
   budgetUsed.leading = state.leading;
   return { mode: "rich", blocks };

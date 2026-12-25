@@ -172,7 +172,8 @@ describe("GET /v1/reports", () => {
     for (const { history, stage, newestAt } of full.reports) {
       expect(history?.isComplete).toBe(true);
       expect(history?.steps.at(-1)?.tag).toBe(stage);
-      expect(history?.lastReportAt).toBe(newestAt);
+      expect(history?.lastFromAiAt).toBe(newestAt);
+      expect(history?.silences).toEqual([]);
     }
   });
 

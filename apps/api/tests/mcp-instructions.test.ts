@@ -457,14 +457,21 @@ test("[control:mcp-instructions-thread-reply] every text keeps a reply in the th
   ]);
 });
 
-test("[control:b22-step-is-asked-for] every text that starts a thread for a task shows how to name a step, and Home reads that example as a step", () => {
+test("[control:b22-step-is-asked-for] every text that posts in the thread of a task shows how to name a step, and Home reads that example as a step", () => {
   expect(
-    textsWith("[START]").map(([name, text]) => [
-      name,
-      readReportTag(/"(\[STEP\][^"]*)"/.exec(text)?.[1] ?? ""),
-    ]),
+    textsWith("messages_send")
+      .filter(
+        ([, text]) =>
+          text.includes("broadcastToChannel") &&
+          !text.includes("confirm it once in the thread"),
+      )
+      .map(([name, text]) => [
+        name,
+        readReportTag(/"(\[STEP\][^"]*)"/.exec(text)?.[1] ?? ""),
+      ]),
   ).toEqual([
     ["project file", { tag: "STEP", stepName: "Offers" }],
+    ["general_status_update", { tag: "STEP", stepName: "Offers" }],
     ["project_start", { tag: "STEP", stepName: "Offers" }],
   ]);
 });

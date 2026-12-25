@@ -1,8 +1,8 @@
+import { findReportStart, isMarkClosed } from "./report-start";
 import { parseRichMessageBlocks, type RichTextDocument } from "./rich-text";
 import {
   DEFAULT_WORKSPACE_ORIGINS,
   formatSmartLinkLabel,
-  REPORT_TAGS,
   type ExternalHref,
   type RichBlock,
   type RichInline,
@@ -278,11 +278,14 @@ function toTitle(inlines: readonly RichInline[]): string {
 
 const HIDDEN_CHARACTERS = /[\p{Default_Ignorable_Code_Point}\u2800\s]/gu;
 
+const NAMES_A_PERSON = /(?:^|[\s(])@\S|nech:p:/u;
+
 function readStepName(tag: ReportTag | null, title: string): string | null {
   if (tag !== "STEP") return null;
   const name = title.split(/:(?=\s|$)|：/u)[0]?.trim() ?? "";
   return name.replace(HIDDEN_CHARACTERS, "") !== "" &&
-    Array.from(name).length <= MAX_STEP_NAME_CODE_POINTS
+    Array.from(name).length <= MAX_STEP_NAME_CODE_POINTS &&
+    !NAMES_A_PERSON.test(name)
     ? name
     : null;
 }
@@ -412,10 +415,6 @@ function flattenFact(fact: AgentReportFact): string {
 }
 
 export const REPORT_START_CHARACTERS = 300;
-export const REPORT_START_PATTERN = `^ {0,3}(?:#{1,6} +|[-*+] +|[0-9]{1,9}[.)] +)?([*_~]{0,3})\\[(${REPORT_TAGS.join("|")})\\]`;
-const REPORT_START = new RegExp(
-  `${REPORT_START_PATTERN}(?=[*_~]*(?:[ \\t\\n]|$))([^\\n]*)`,
-);
 
 const PLAIN_LINE = /^[\p{L}\p{N} .,;:!?()'"%/+=#&$€£-]*$/u;
 
@@ -435,40 +434,32 @@ function toPlainLine(line: string): string {
   ]);
 }
 
-function closesOnLine(mark: string, line: string): boolean {
-  if (mark === "") return true;
-  const end = line.indexOf(mark);
-  return (
-    end !== -1 &&
-    !/\s$|[*_~`\\]/.test(line.slice(0, end)) &&
-    /^(?:[\s.,:;!?)]|$)/.test(line.slice(end + mark.length))
-  );
-}
-
 export function readReportTag(
-  text: string,
+  source: string,
 ): Pick<AgentReportSummary, "tag" | "stepName"> {
-  const start = REPORT_START.exec(text);
-  const [whole = "", mark = "", leading, line = ""] = start ?? [];
-  const tag = REPORT_TAGS.find((known) => known === leading) ?? null;
-  if (tag === null || !closesOnLine(mark, line))
-    return { tag: null, stepName: null };
+  const text = source.replace(/\r\n?/g, "\n");
+  const start = findReportStart(text);
+  if (start === null) return { tag: null, stepName: null };
+  const { tag, line, end } = start;
+  if (!isMarkClosed(start)) {
+    const { tag: parsed, stepName } = summarizeAgentReport({
+      blocks: [{ type: "text", text }],
+      mentions: [],
+    });
+    return { tag: parsed, stepName };
+  }
   if (tag !== "STEP") return { tag, stepName: null };
   const ownTitle = toPlainLine(line);
   const title =
     ownTitle === ""
       ? (text
-          .slice(whole.length)
+          .slice(end + line.length)
           .split("\n")
           .map(toPlainLine)
           .find((candidate) => candidate !== "") ?? "")
       : ownTitle;
   const isLabel = ownTitle === "" && LABEL_PATTERN.test(title);
-  return {
-    tag,
-    stepName:
-      isLabel || title.includes("nech:p:") ? null : readStepName(tag, title),
-  };
+  return { tag, stepName: isLabel ? null : readStepName(tag, title) };
 }
 
 export function summarizeAgentReport(input: {

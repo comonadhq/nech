@@ -99,9 +99,7 @@ describe("agent report reader", () => {
             for (const mark of ["", "**", "*", "_", "~~"])
               for (const line of [
                 `${mark}[${tag}]${mark} ${name}`,
-                ...(mark === "" || /[*_`~]/.test(name)
-                  ? []
-                  : [`${mark}[${tag}] ${name}${mark}`]),
+                ...(mark === "" ? [] : [`${mark}[${tag}] ${name}${mark}`]),
               ]) {
                 const text = `${lead}${line}${rest}`;
                 const { tag: known, stepName } = summarize(text);
@@ -109,10 +107,33 @@ describe("agent report reader", () => {
                   text,
                   { tag: known, stepName },
                 ]);
-                expect(known).toBe(tag);
+                if (!line.endsWith(mark)) expect(known).toBe(tag);
                 checked += 1;
               }
     expect(checked).toBeGreaterThan(4_000);
+  });
+
+  test("[control:b22-lost-tag] a report of a coding AI keeps its tag with code, a file name, a Windows line end or a very long link", () => {
+    const link = `https://files.example.com/${"x".repeat(2_049)}`;
+    expect(
+      [
+        "**[CI] `bun test` is green**",
+        "**[PR] #143: `packages/ui` list parts**",
+        "**[DONE] Renamed snake_case_name**",
+        "[CI]\r\ngreen",
+        "\n\n[CI] green",
+        `[DONE] Report is ready: ${link}`,
+        `**[DONE]** Report is ready: ${link}`,
+      ].map((text) => [readReportTag(text).tag, summarize(text).tag]),
+    ).toEqual([
+      ["CI", "CI"],
+      ["PR", "PR"],
+      ["DONE", "DONE"],
+      ["CI", "CI"],
+      ["CI", "CI"],
+      ["DONE", "DONE"],
+      ["DONE", "DONE"],
+    ]);
   });
 
   test("[control:b22-no-false-tag] no text gets a tag that the parser does not see", () => {
@@ -129,6 +150,8 @@ describe("agent report reader", () => {
       "_",
       "`",
       "~~",
+      "~",
+      `https://nech.ai/${"y".repeat(2_049)}`,
       "- ",
       "> ",
       "# ",
@@ -182,6 +205,19 @@ describe("agent report reader", () => {
     expect(
       name("[STEP] Ask nech:p:70c4c489-8978-49eb-9ca0-a699c96aeeb4"),
     ).toBeNull();
+    const mention = "@[nech:p:70c4c489-8978-49eb-9ca0-a699c96aeeb4]";
+    for (const [text, expected] of [
+      ["[STEP] @alice to pick: A or B", null],
+      [`[STEP] ${mention} picks: A`, null],
+      [`[STEP] Offers: ${mention} picks one`, "Offers"],
+      ["[STEP] Offers: ask @alice", "Offers"],
+      ["[STEP] Mail to a@b.example: sent", "Mail to a@b.example"],
+    ] as const)
+      expect([text, name(text), summarize(text).stepName]).toEqual([
+        text,
+        expected,
+        expected,
+      ]);
   });
 
   test("[control:b02-report-title] takes the title from the line of the tag, and else from the next line without a label", () => {

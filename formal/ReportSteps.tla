@@ -3,31 +3,38 @@ EXTENDS Naturals, Sequences
 
 CONSTANTS MaxReplies, Window, Gap, MaxClock
 
-VARIABLES clock, thread, seen, read, next, steps, stage, isComplete, phase
+VARIABLES clock, thread, seen, read, next, steps, silences, activeAt, isOpen, stage, isComplete, phase
 
-vars == <<clock, thread, seen, read, next, steps, stage, isComplete, phase>>
+vars == <<clock, thread, seen, read, next, steps, silences, activeAt, isOpen, stage, isComplete, phase>>
 
 Fixed == {"START", "CI", "DONE"}
 Final == {"DONE"}
-Named == {"offers", "booking"}
-Replies == {"CI", "DONE", "talk"} \cup Named
+Named == {"offers"}
+Talk == {"ai talk", "person talk"}
+Replies == {"CI", "DONE"} \cup Named \cup Talk
 Message == [kind : Replies \cup {"START"}, at : 0..MaxClock]
-Step == [kind : Fixed \cup Named, rounds : 1..(MaxReplies + 1), last : 0..MaxClock, gap : BOOLEAN]
+Step == [kind : Fixed \cup Named, rounds : 1..(MaxReplies + 1), first : 0..MaxClock, last : 0..MaxClock]
+Silence == [from : 0..MaxClock, to : 0..MaxClock]
 Root == [kind |-> "START", at |-> 0]
+Nobody == MaxClock + 1
 
-IsReport(message) == message.kind # "talk"
+IsReport(message) == message.kind \notin Talk
 IsFixed(message) == message.kind \in Fixed
-Reports(messages) == SelectSeq(messages, IsReport)
+IsActive(message) == message.kind # "person talk"
 NewestKind(messages) == messages[Len(messages)].kind
+Newest(messages, count) == SubSeq(messages, IF Len(messages) > count THEN Len(messages) - count + 1 ELSE 1, Len(messages))
+RepliesOf(messages) == SubSeq(messages, 2, Len(messages))
 
 RECURSIVE Unfold(_)
 Unfold(folded) ==
   IF folded = <<>> THEN <<>>
   ELSE [n \in 1..Head(folded).rounds |-> Head(folded).kind] \o Unfold(Tail(folded))
 
-RECURSIVE StepOf(_, _)
-StepOf(folded, n) ==
-  IF n <= Head(folded).rounds THEN Head(folded) ELSE StepOf(Tail(folded), n - Head(folded).rounds)
+RECURSIVE LongSilences(_)
+LongSilences(active) ==
+  IF Len(active) < 2 THEN <<>>
+  ELSE (IF active[2].at - active[1].at >= Gap THEN <<[from |-> active[1].at, to |-> active[2].at]>> ELSE <<>>)
+         \o LongSilences(Tail(active))
 
 Init ==
   /\ clock = 0
@@ -36,58 +43,65 @@ Init ==
   /\ read = <<>>
   /\ next = 1
   /\ steps = <<>>
+  /\ silences = <<>>
+  /\ activeAt = Nobody
+  /\ isOpen = FALSE
   /\ stage = "START"
   /\ isComplete = TRUE
   /\ phase = "idle"
 
 Wait ==
-  /\ phase # "answered"
+  /\ phase = "idle"
   /\ clock < MaxClock
   /\ clock' = clock + 1
-  /\ UNCHANGED <<thread, seen, read, next, steps, stage, isComplete, phase>>
+  /\ UNCHANGED <<thread, seen, read, next, steps, silences, activeAt, isOpen, stage, isComplete, phase>>
 
 Post(kind) ==
-  /\ phase # "answered"
+  /\ phase \in {"idle", "stage"}
   /\ Len(thread) <= MaxReplies
   /\ thread' = Append(thread, [kind |-> kind, at |-> clock])
-  /\ UNCHANGED <<clock, seen, read, next, steps, stage, isComplete, phase>>
+  /\ UNCHANGED <<clock, seen, read, next, steps, silences, activeAt, isOpen, stage, isComplete, phase>>
 
 StartRead ==
   /\ phase = "idle"
-  /\ LET replies == Len(thread) - 1
-         first == IF replies > Window THEN Len(thread) - Window + 1 ELSE 2
+  /\ LET hasAll == Len(RepliesOf(thread)) <= Window
+         rootStep == <<[kind |-> "START", rounds |-> 1, first |-> 0, last |-> 0]>>
      IN
-       /\ read' = <<thread[1]>> \o SubSeq(thread, first, Len(thread))
-       /\ isComplete' = (replies <= Window)
+       /\ read' = Newest(RepliesOf(thread), Window)
+       /\ isComplete' = hasAll
+       /\ steps' = rootStep
+       /\ activeAt' = IF hasAll THEN 0 ELSE Nobody
+       /\ isOpen' = hasAll
   /\ seen' = thread
   /\ next' = 1
-  /\ steps' = <<>>
+  /\ silences' = <<>>
   /\ phase' = "stage"
   /\ UNCHANGED <<clock, thread, stage>>
 
 ReadStage ==
   /\ phase = "stage"
-  /\ LET newest == NewestKind(Reports(seen))
-         fixed == NewestKind(SelectSeq(seen, IsFixed))
+  /\ LET newest == NewestKind(SelectSeq(seen, IsReport))
+         fixed == NewestKind(SelectSeq(<<Root>> \o Newest(RepliesOf(seen), Window), IsFixed))
      IN stage' = IF newest \in Fixed THEN newest ELSE IF fixed \in Final THEN "START" ELSE fixed
   /\ phase' = "fold"
-  /\ UNCHANGED <<clock, thread, seen, read, next, steps, isComplete>>
+  /\ UNCHANGED <<clock, thread, seen, read, next, steps, silences, activeAt, isOpen, isComplete>>
 
 TakeMessage ==
   /\ phase = "fold"
   /\ next <= Len(read)
   /\ LET message == read[next]
          count == Len(steps)
-         isSame == count > 0 /\ steps[count].kind = message.kind
-     IN steps' =
-          IF ~IsReport(message) THEN steps
-          ELSE IF isSame
-            THEN [steps EXCEPT ![count] =
-                   [kind |-> message.kind,
-                    rounds |-> steps[count].rounds + 1,
-                    last |-> message.at,
-                    gap |-> steps[count].gap \/ message.at - steps[count].last >= Gap]]
-            ELSE Append(steps, [kind |-> message.kind, rounds |-> 1, last |-> message.at, gap |-> FALSE])
+         isLate == IsActive(message) /\ activeAt # Nobody /\ message.at - activeAt >= Gap
+         isSame == isOpen /\ ~isLate /\ steps[count].kind = message.kind
+     IN
+       /\ silences' = IF isLate THEN Append(silences, [from |-> activeAt, to |-> message.at]) ELSE silences
+       /\ activeAt' = IF IsActive(message) THEN message.at ELSE activeAt
+       /\ isOpen' = (IF IsReport(message) THEN TRUE ELSE isOpen /\ ~isLate)
+       /\ steps' =
+            IF ~IsReport(message) THEN steps
+            ELSE IF isSame
+              THEN [steps EXCEPT ![count] = [steps[count] EXCEPT !.rounds = steps[count].rounds + 1, !.last = message.at]]
+              ELSE Append(steps, [kind |-> message.kind, rounds |-> 1, first |-> message.at, last |-> message.at])
   /\ next' = next + 1
   /\ UNCHANGED <<clock, thread, seen, read, stage, isComplete, phase>>
 
@@ -95,7 +109,7 @@ Answer ==
   /\ phase = "fold"
   /\ next > Len(read)
   /\ phase' = "answered"
-  /\ UNCHANGED <<clock, thread, seen, read, next, steps, stage, isComplete>>
+  /\ UNCHANGED <<clock, thread, seen, read, next, steps, silences, activeAt, isOpen, stage, isComplete>>
 
 Next ==
   \/ Wait
@@ -108,35 +122,40 @@ Next ==
 Spec == Init /\ [][Next]_vars
 
 IsAnswered == phase = "answered"
+Known == IF isComplete THEN <<Root>> \o read ELSE read
 
 TypeOK ==
   /\ clock \in 0..MaxClock
   /\ thread \in Seq(Message)
   /\ seen \in Seq(Message)
   /\ read \in Seq(Message)
-  /\ next \in 1..(MaxReplies + 2)
+  /\ next \in 1..(MaxReplies + 1)
   /\ steps \in Seq(Step)
+  /\ silences \in Seq(Silence)
+  /\ activeAt \in 0..Nobody
+  /\ isOpen \in BOOLEAN
   /\ isComplete \in BOOLEAN
   /\ phase \in {"idle", "stage", "fold", "answered"}
 
 EachReportIsInOneStep ==
   IsAnswered =>
-    LET reports == Reports(read)
+    LET reports == SelectSeq(<<Root>> \o read, IsReport)
     IN Unfold(steps) = [n \in 1..Len(reports) |-> reports[n].kind]
 
-NoSilenceIsHidden ==
-  IsAnswered /\ EachReportIsInOneStep =>
-    LET reports == Reports(read)
-    IN \A n \in 1..(Len(reports) - 1) :
-         (reports[n].kind = reports[n + 1].kind /\ reports[n + 1].at - reports[n].at >= Gap)
-           => StepOf(steps, n).gap
+EachSilenceOfTheAiIsNamed ==
+  IsAnswered => silences = LongSilences(SelectSeq(Known, IsActive))
+
+NoStepHidesASilence ==
+  IsAnswered =>
+    \A n \in 1..Len(steps) : \A k \in 1..Len(silences) :
+      ~(silences[k].from < steps[n].last /\ silences[k].to > steps[n].first)
 
 TheStageIsNeverANamedStep == stage \in Fixed
 
 ANamedStepKeepsTheStage ==
-  IsAnswered /\ NewestKind(Reports(seen)) \in Named =>
-    LET fixed == NewestKind(SelectSeq(seen, IsFixed))
+  IsAnswered /\ NewestKind(SelectSeq(seen, IsReport)) \in Named =>
+    LET fixed == NewestKind(SelectSeq(<<Root>> \o Newest(RepliesOf(seen), Window), IsFixed))
     IN stage = (IF fixed \in Final THEN "START" ELSE fixed)
 
-AShortAnswerSaysSo == IsAnswered => (isComplete <=> Len(read) = Len(seen))
+AShortAnswerSaysSo == IsAnswered => (isComplete <=> Len(read) = Len(RepliesOf(seen)))
 ====

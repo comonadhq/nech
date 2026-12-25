@@ -14886,9 +14886,6 @@ export const REFERENCE = {
                                       "lastAt": {
                                         "type": "string",
                                         "format": "date-time"
-                                      },
-                                      "hasGap": {
-                                        "type": "boolean"
                                       }
                                     },
                                     "required": [
@@ -14896,13 +14893,33 @@ export const REFERENCE = {
                                       "name",
                                       "rounds",
                                       "firstAt",
-                                      "lastAt",
-                                      "hasGap"
+                                      "lastAt"
                                     ],
                                     "additionalProperties": false
                                   }
                                 },
-                                "lastReportAt": {
+                                "silences": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "from": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      },
+                                      "to": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      }
+                                    },
+                                    "required": [
+                                      "from",
+                                      "to"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "lastFromAiAt": {
                                   "anyOf": [
                                     {
                                       "type": "string",
@@ -14919,7 +14936,8 @@ export const REFERENCE = {
                               },
                               "required": [
                                 "steps",
-                                "lastReportAt",
+                                "silences",
+                                "lastFromAiAt",
                                 "isComplete"
                               ],
                               "additionalProperties": false

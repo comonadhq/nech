@@ -17,14 +17,15 @@ import {
   classifyAgentReport,
   decodeAgentReportCursor,
   encodeAgentReportCursor,
-  foldReportSteps,
+  addReportHistories,
+  foldTaskMessages,
   pageAgentReports,
   parseAgentReportQuery,
   QUIET_AFTER_MS,
   type AgentReport,
   type AgentReportFacts,
   type AgentReportQuery,
-  type TaggedReport,
+  type TaskMessage,
 } from "@nech/domain";
 import { Effect } from "effect";
 
@@ -282,37 +283,61 @@ describe("the steps of a task", () => {
     hours: number,
     tag: ReportTag,
     stepName: string | null = null,
-  ): TaggedReport => ({
+  ): TaskMessage => ({
     tag,
     stepName,
+    isFromAi: true,
     postedAt: new Date(NOW.getTime() + hours * HOUR),
   });
 
-  test("reports of one step that follow each other are one step with its rounds", () => {
+  test("reports of one step that follow each other are one step with its rounds, until a silence ends it", () => {
     expect(REPORT_GAP_MS).toBe(6 * HOUR);
-    const steps = foldReportSteps([
+    const { steps, silences } = foldTaskMessages([
       report(0, "START"),
       report(1, "STEP", "Offers"),
       report(2, "STEP", "Offers"),
       report(3, "STEP", "Booked"),
       report(4, "CI"),
       report(10, "CI"),
-      report(11, "STEP", "Offers"),
+      report(11, "CI"),
+      report(12, "STEP", "Offers"),
     ]);
+    const hours = (time: Date) => (time.getTime() - NOW.getTime()) / HOUR;
     expect(
-      steps.map(({ tag, name, rounds, hasGap }) => [tag, name, rounds, hasGap]),
+      steps.map(({ tag, name, rounds, firstAt, lastAt }) => [
+        tag,
+        name,
+        rounds,
+        hours(firstAt),
+        hours(lastAt),
+      ]),
     ).toEqual([
-      ["START", null, 1, false],
-      ["STEP", "Offers", 2, false],
-      ["STEP", "Booked", 1, false],
-      ["CI", null, 2, true],
-      ["STEP", "Offers", 1, false],
+      ["START", null, 1, 0, 0],
+      ["STEP", "Offers", 2, 1, 2],
+      ["STEP", "Booked", 1, 3, 3],
+      ["CI", null, 1, 4, 4],
+      ["CI", null, 2, 10, 11],
+      ["STEP", "Offers", 1, 12, 12],
     ]);
-    expect(steps[3]?.firstAt).toEqual(new Date(NOW.getTime() + 4 * HOUR));
-    expect(steps[3]?.lastAt).toEqual(new Date(NOW.getTime() + 10 * HOUR));
+    expect(silences.map(({ from, to }) => [hours(from), hours(to)])).toEqual([
+      [4, 10],
+    ]);
   });
 
-  test("[control:b22-steps-equal-messages] the steps have each tagged Message one time and in its order, and no gap is lost", () => {
+  test("[control:b22-silence] only the AI ends a silence, also without a tag, and the words of a person do not", () => {
+    const talk = (hour: number, isFromAi: boolean): TaskMessage => ({
+      ...report(hour, "START"),
+      tag: null,
+      isFromAi,
+    });
+    const silencesOf = (...between: readonly TaskMessage[]) =>
+      foldTaskMessages([report(0, "CI"), ...between, report(10, "CI")]);
+    expect(silencesOf(talk(5, false)).silences).toHaveLength(1);
+    expect(silencesOf(talk(5, true)).silences).toEqual([]);
+    expect(silencesOf(talk(5, true)).steps).toHaveLength(1);
+  });
+
+  test("[control:b22-steps-equal-messages] the steps have each tagged Message one time and in its order, and each silence of the AI has its place between two steps or after the last one", () => {
     let seed = 7;
     const random = (limit: number) => {
       seed = (seed * 48_271) % 2_147_483_647;
@@ -320,15 +345,19 @@ describe("the steps of a task", () => {
     };
     for (let run = 0; run < 500; run += 1) {
       let at = 0;
-      const reports = Array.from({ length: random(30) }, () => {
+      const messages = Array.from({ length: random(30) }, (): TaskMessage => {
         at += random(9);
         const tag = REPORT_TAGS[random(REPORT_TAGS.length)] ?? "START";
-        return report(at, tag, tag === "STEP" ? `s${random(2)}` : null);
+        const said = report(at, tag, tag === "STEP" ? `s${random(2)}` : null);
+        return random(3) === 0
+          ? { ...said, tag: null, stepName: null, isFromAi: random(2) === 0 }
+          : said;
       });
-      const steps = foldReportSteps(reports);
+      const { steps, silences } = foldTaskMessages(messages);
+      const tagged = messages.filter(({ tag }) => tag !== null);
       let next = 0;
       for (const step of steps) {
-        const own = reports.slice(next, next + step.rounds);
+        const own = tagged.slice(next, next + step.rounds);
         next += step.rounds;
         expect(own.map(({ tag, stepName }) => [tag, stepName])).toEqual(
           own.map(() => [step.tag, step.name]),
@@ -337,25 +366,62 @@ describe("the steps of a task", () => {
           own[0]?.postedAt ?? new Date(0),
           own.at(-1)?.postedAt ?? new Date(0),
         ]);
-        expect(step.hasGap).toBe(
-          own.some(
-            ({ postedAt }, index) =>
-              index > 0 &&
-              postedAt.getTime() - (own[index - 1]?.postedAt.getTime() ?? 0) >=
-                REPORT_GAP_MS,
+        expect(
+          silences.filter(
+            ({ from, to }) => from < step.lastAt && to > step.firstAt,
           ),
-        );
+        ).toEqual([]);
       }
-      expect(next).toBe(reports.length);
+      expect(next).toBe(tagged.length);
+      const active = messages.filter(
+        ({ tag, isFromAi }) => tag !== null || isFromAi,
+      );
+      expect(silences).toEqual(
+        active.flatMap(({ postedAt: to }, index) => {
+          const from = active[index - 1]?.postedAt;
+          return from !== undefined &&
+            to.getTime() - from.getTime() >= REPORT_GAP_MS
+            ? [{ from, to }]
+            : [];
+        }),
+      );
       expect(
-        steps.some(
-          (step, index) =>
-            index > 0 &&
-            step.tag === steps[index - 1]?.tag &&
-            step.name === steps[index - 1]?.name,
-        ),
-      ).toBe(false);
+        steps.filter((step, index) => {
+          const last = steps[index - 1];
+          return (
+            step.tag === last?.tag &&
+            step.name === last.name &&
+            !silences.some(
+              ({ from, to }) => from >= last.lastAt && to <= step.firstAt,
+            )
+          );
+        }),
+      ).toEqual([]);
     }
+  });
+
+  test("[control:b22-cut-task] in a very long task, the first Message stays alone, and nothing is said about the replies that nobody read", () => {
+    const root = facts({ stage: "CI", ageMs: 40 * HOUR });
+    const page = pageAgentReports(
+      [classifyAgentReport(root, viewer)],
+      query({}),
+      viewer,
+      [],
+    );
+    const historyOf = (isComplete: boolean) =>
+      addReportHistories(
+        page,
+        [root],
+        new Map([
+          [
+            root.root.messageId,
+            { messages: [report(-2, "CI"), report(-1, "CI")], isComplete },
+          ],
+        ]),
+      ).reports[0]?.history;
+    expect(historyOf(false)?.steps.map(({ rounds }) => rounds)).toEqual([1, 2]);
+    expect(historyOf(false)?.silences).toEqual([]);
+    expect(historyOf(true)?.silences).toHaveLength(1);
   });
 
   test("[control:b22-old-answer] a named step keeps the last fixed stage, and a task that goes on after its end has started again", () => {

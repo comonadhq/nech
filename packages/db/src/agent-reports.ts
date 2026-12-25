@@ -534,6 +534,7 @@ async function findNewestTaggedInTx<Wanted extends AgentReportMessageRecord>(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   newestReplies: readonly StoredMessage[],
+  repliesPerRoot: number,
   pattern: string,
   isWanted: (
     message: AgentReportMessageRecord | undefined,
@@ -541,10 +542,6 @@ async function findNewestTaggedInTx<Wanted extends AgentReportMessageRecord>(
 ): Promise<StorageResult<ReadonlyMap<MessageId, Wanted>>> {
   const found = new Map<MessageId, Wanted>();
   let unresolved = newestReplies;
-  const repliesPerRoot = Math.min(
-    MAX_CHECKED_REPLIES_PER_ROOT,
-    Math.ceil(MAX_CHECKED_REPLIES / Math.max(1, unresolved.length)),
-  );
   for (const matchesPerRoot of [1, repliesPerRoot]) {
     const tagged = await loadRepliesWithTagTextInTx(
       tx,
@@ -684,11 +681,16 @@ export async function listAgentReportFactsInTx(
     ]),
   );
 
+  const untagged = newestReplies.value.filter(
+    (reply) => !hasTag(replySummaries.value.get(reply.messageId)),
+  );
   const olderTagged = await findNewestTaggedInTx(
     tx,
     principal,
-    newestReplies.value.filter(
-      (reply) => !hasTag(replySummaries.value.get(reply.messageId)),
+    untagged,
+    Math.min(
+      MAX_CHECKED_REPLIES_PER_ROOT,
+      Math.ceil(MAX_CHECKED_REPLIES / Math.max(1, untagged.length)),
     ),
     TAG_TEXT_PATTERN,
     hasTag,
@@ -709,6 +711,7 @@ export async function listAgentReportFactsInTx(
       const root = rootSummaries.value.get(rootMessageId);
       return hasTag(root) && latestReportOf(root).tag === "STEP";
     }),
+    MAX_CHECKED_REPLIES_PER_ROOT,
     STAGE_TEXT_PATTERN,
     hasStage,
   );

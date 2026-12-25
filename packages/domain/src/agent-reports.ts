@@ -232,9 +232,10 @@ export function classifyAgentReport(
   };
 }
 
-export interface TaggedReport {
-  readonly tag: ReportTag;
+export interface TaskMessage {
+  readonly tag: ReportTag | null;
   readonly stepName: string | null;
+  readonly isFromAi: boolean;
   readonly postedAt: Date;
 }
 
@@ -244,54 +245,82 @@ export interface ReportStep {
   readonly rounds: number;
   readonly firstAt: Date;
   readonly lastAt: Date;
-  readonly hasGap: boolean;
 }
 
-export function foldReportSteps(
-  reports: readonly TaggedReport[],
-): readonly ReportStep[] {
-  const steps: ReportStep[] = [];
-  for (const { tag, stepName: name, postedAt } of reports) {
-    const last = steps.at(-1);
-    if (last === undefined || last.tag !== tag || last.name !== name) {
-      steps.push({
-        tag,
-        name,
-        rounds: 1,
-        firstAt: postedAt,
-        lastAt: postedAt,
-        hasGap: false,
-      });
-      continue;
-    }
-    steps[steps.length - 1] = {
-      ...last,
-      rounds: last.rounds + 1,
-      lastAt: postedAt,
-      hasGap:
-        last.hasGap ||
-        postedAt.getTime() - last.lastAt.getTime() >= REPORT_GAP_MS,
-    };
-  }
-  return steps;
+export interface ReportSilence {
+  readonly from: Date;
+  readonly to: Date;
 }
 
 export interface ReportHistory {
   readonly steps: readonly ReportStep[];
-  readonly lastReportAt: Date | null;
+  readonly silences: readonly ReportSilence[];
+  readonly lastFromAiAt: Date | null;
   readonly isComplete: boolean;
 }
 
-export interface ReportReplies {
-  readonly reports: readonly TaggedReport[];
-  readonly lastFromAiAt: Date | null;
+export function foldTaskMessages(
+  messages: readonly TaskMessage[],
+): Pick<ReportHistory, "steps" | "silences"> {
+  const steps: ReportStep[] = [];
+  const silences: ReportSilence[] = [];
+  let activeAt: Date | null = null;
+  let isLastStepOpen = false;
+  for (const { tag, stepName: name, isFromAi, postedAt } of messages) {
+    if (tag === null && !isFromAi) continue;
+    if (
+      activeAt !== null &&
+      postedAt.getTime() - activeAt.getTime() >= REPORT_GAP_MS
+    ) {
+      silences.push({ from: activeAt, to: postedAt });
+      isLastStepOpen = false;
+    }
+    activeAt = postedAt;
+    if (tag === null) continue;
+    const last = steps.at(-1);
+    if (isLastStepOpen && last?.tag === tag && last.name === name)
+      steps[steps.length - 1] = {
+        ...last,
+        rounds: last.rounds + 1,
+        lastAt: postedAt,
+      };
+    else
+      steps.push({ tag, name, rounds: 1, firstAt: postedAt, lastAt: postedAt });
+    isLastStepOpen = true;
+  }
+  return { steps, silences };
+}
+
+export interface TaskReplies {
+  readonly messages: readonly TaskMessage[];
   readonly isComplete: boolean;
+}
+
+function foldTask(
+  root: TaskMessage,
+  { messages, isComplete }: TaskReplies,
+): ReportHistory {
+  const newestFromAi = messages.findLast(({ isFromAi }) => isFromAi);
+  if (isComplete)
+    return {
+      ...foldTaskMessages([root, ...messages]),
+      lastFromAiAt: (newestFromAi ?? root).postedAt,
+      isComplete,
+    };
+  const start = foldTaskMessages([root]);
+  const newest = foldTaskMessages(messages);
+  return {
+    steps: [...start.steps, ...newest.steps],
+    silences: newest.silences,
+    lastFromAiAt: newestFromAi?.postedAt ?? null,
+    isComplete,
+  };
 }
 
 export function addReportHistories(
   page: AgentReportPage,
   facts: readonly AgentReportFacts[],
-  repliesByRoot: ReadonlyMap<MessageId, ReportReplies>,
+  repliesByRoot: ReadonlyMap<MessageId, TaskReplies>,
 ): AgentReportPage {
   const rootById = new Map(facts.map(({ root }) => [root.messageId, root]));
   return {
@@ -299,16 +328,12 @@ export function addReportHistories(
     reports: page.reports.map((report) => {
       const root = rootById.get(report.rootMessageId);
       const replies = repliesByRoot.get(report.rootMessageId);
-      if (root === undefined || replies === undefined) return report;
-      const { reports, lastFromAiAt, isComplete } = replies;
-      return {
-        ...report,
-        history: {
-          steps: foldReportSteps([root, ...reports]),
-          lastReportAt: lastFromAiAt ?? (isComplete ? root.postedAt : null),
-          isComplete,
-        },
-      };
+      return root === undefined || replies === undefined
+        ? report
+        : {
+            ...report,
+            history: foldTask({ ...root, isFromAi: true }, replies),
+          };
     }),
   };
 }
@@ -472,10 +497,12 @@ const ReportHistorySchema = Schema.Struct({
       rounds: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
       firstAt: IsoUtcTimestampSchema,
       lastAt: IsoUtcTimestampSchema,
-      hasGap: Schema.Boolean,
     }),
   ),
-  lastReportAt: Schema.NullOr(IsoUtcTimestampSchema),
+  silences: Schema.Array(
+    Schema.Struct({ from: IsoUtcTimestampSchema, to: IsoUtcTimestampSchema }),
+  ),
+  lastFromAiAt: Schema.NullOr(IsoUtcTimestampSchema),
   isComplete: Schema.Boolean,
 });
 
@@ -677,7 +704,11 @@ export function toListAgentReportsWireRecord({
                 firstAt: step.firstAt.toISOString(),
                 lastAt: step.lastAt.toISOString(),
               })),
-              lastReportAt: history.lastReportAt?.toISOString() ?? null,
+              silences: history.silences.map(({ from, to }) => ({
+                from: from.toISOString(),
+                to: to.toISOString(),
+              })),
+              lastFromAiAt: history.lastFromAiAt?.toISOString() ?? null,
             },
           }),
     })),
