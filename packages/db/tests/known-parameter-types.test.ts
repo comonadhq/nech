@@ -273,6 +273,23 @@ test("[control:known-types-one-meaning] a transaction that can give a name a dif
   }
 });
 
+test("[control:known-types-order] statements of one transaction reach the database in the order of the code", async () => {
+  const client = open();
+  for (const run of ["new", "known", "known"])
+    expect(
+      await client.begin(async (tx) => {
+        const [, rows] = await Promise.all([
+          tx.unsafe("set local nech.probe = 'set'"),
+          tx.unsafe(
+            "select current_setting('nech.probe', true) as probe, $1::int4 as n",
+            [7],
+          ),
+        ]);
+        return [run, rows[0]?.probe];
+      }),
+    ).toEqual([run, "set"]);
+});
+
 test("[control:known-types-second-version] a second version of a function leaves the known statement at the first version", async () => {
   await admin.unsafe(
     `create function ${SCHEMA}.f(a text) returns text language sql as 'select ''text'''`,

@@ -61,17 +61,25 @@ export function withKnownParameterTypes(
       options?: postgres.UnsafeQueryOptions,
     ) {
       if (CAN_CHANGE_THE_MEANING_OF_A_NAME.test(text)) namesAreFixed = false;
-      if (values.length === 0) return runner.unsafe(text, values, options);
+      if (values.length === 0) {
+        const plain = runner.unsafe(text, values, options);
+        void plain.then(
+          () => undefined,
+          () => undefined,
+        );
+        return plain;
+      }
 
       const types = namesAreFixed ? typesByText.get(text) : undefined;
       if (types?.length !== values.length) {
         onEvent?.("new");
         const asked = runner.unsafe(text, values, options);
-        if (namesAreFixed)
-          void asked.then(
-            (result) => remember(text, result.statement.types),
-            () => undefined,
-          );
+        void asked.then(
+          (result) => {
+            if (namesAreFixed) remember(text, result.statement.types);
+          },
+          () => undefined,
+        );
         return asked;
       }
 
