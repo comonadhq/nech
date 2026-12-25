@@ -117,7 +117,7 @@ Other effects:
 - When a person tells their own AI to write to a guest, this Message waits too. The server cannot know who asked for the text. The card says "Claude wants to send this to Dana Reed", and one press sends it.
 - An AI that reports its progress in a chat with a guest can lose a report while an earlier one waits. The person sees that a newer text exists.
 - A colleague or a second AI who writes between the guest and the AI ends the reason `next`. The AI can then write into the chat with no Mention, and the guest reads it. The other reasons stay.
-- `ADR 0062 D4` says that an edit counts when the Message had the Mention before. This was true only for an edit that kept the Mention. It is true for each edit now.
+- `ADR 0062 D4` counts an edit only while the Message keeps the Mention. An edit that removes the Mention counts now too.
 - After "I do not know" to a colleague, the next Messages to this person wait for 7 days, or until one yes. The card says so.
 - In the minutes before the new API is live, the old API answers `503` for a Message that must wait. It stores nothing, and nothing goes out. The AI can try again later.
 - An admin decides for a service, because a service has no Agent Owner.
