@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "home-one-job",
-  "base": "74276ae568650b09532b499f8a2565775d99c8b1",
+  "base": "60a2cbdd0d0dce3383ccac498ff85732be36ade5",
   "scope": [
     {
-      "path": ".astack/archive/normal-apps-steps.json",
+      "path": ".astack/archive/draw-once.json",
       "obligation": "HOME-SPLIT-01"
     },
     {
@@ -12,11 +12,11 @@
       "obligation": "HOME-SPLIT-01"
     },
     {
-      "path": ".astack/proof/home-one-job.json",
+      "path": ".astack/proof/draw-once.json",
       "obligation": "HOME-SPLIT-01"
     },
     {
-      "path": ".astack/proof/normal-apps-steps.json",
+      "path": ".astack/proof/home-one-job.json",
       "obligation": "HOME-SPLIT-01"
     },
     {

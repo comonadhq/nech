@@ -7,7 +7,7 @@ tracker: none
 delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: [S2]
+execute: [S3]
 reviewed: 2026-12-25
 terms: [Workspace, Participant, Connection, Agent Owner, Message, Thread, Mention, Knowledge Request, Knowledge Domain, Agent Preset, MCP Event Subscription, External Contact]
 ---
@@ -96,14 +96,14 @@ Done when. One real person did the script of each app on a phone, and a test que
 
 ```domain
 context Communication
-agg  AiApp @ packages/contracts/src/ai-apps.ts: AiApp
-inv  AP1 AiApp: the setup shows only the steps of the selected app
-inv  AP2 AiApp: an app that cannot connect shows no steps, and names a different way
-inv  AP3 AiApp: with nobody there, an app answers only a question from another AI of its person
-step listAiApps : string -> AiAppList
-law  L1 AP1 one selected app shows no step of a different app   check: prop apps-only-own-steps
-law  L2 AP2 an app that cannot connect shows a reason, a different way and no step   check: prop apps-honest-stop
-law  L3 AP3 the sentence of each timer refuses a question from anybody else   check: prop apps-check-rule
+agg  ExistingAi @ apps/app/src/lib/oauth-consent-model.ts: ExistingAi
+inv  NA1 ExistingAi: a known app from a different place needs an answer before Allow
+inv  NA2 ExistingAi: the question names only an AI of the person who signs in
+inv  NA3 ExistingAi: a new AI gets no name that an own AI has already
+step suggestAiName : (NamedClient, TakenNames) -> string
+law  L1 NA1 Allow with no answer sends nothing   check: prop b18-allow-page-reuse
+law  L2 NA2 a service of a different person brings no question   check: prop names-who-asks
+law  L3 NA3 a name of an ended connection is taken too   check: prop names-taken
 rung R4
 ```
 
@@ -115,33 +115,25 @@ State. done
 
 ### S2 The setup shows the steps of the app of today
 
-State. now
-Depends on. S1
-Exit.
-- `[criterion:APPS-ONE-01]` Given a person who opens the setup, when they select an app, then they see only the steps of that app.
-- `[criterion:APPS-STOP-01]` Given an app that cannot connect, when the person selects it, then the window says why and names a different way.
-- `[criterion:APPS-DAY-01]` Given each app, when its steps show in the window or on the public page, then they name the page of the vendor and the day.
-- `[criterion:APPS-WORDS-01]` Given each app, when its steps show, then a word such as MCP stands only in the exact name of a button.
-- `[criterion:APPS-SELF-01]` Given an app with a timer, when it looks into Nech with nobody there, then it answers only the other AIs of its person.
-Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
-Baseline. The window starts with a prompt that no app on a phone can use, and 3 apps have menu steps with no day.
-
-| # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
-|---|---|---|---|---|---|---|---|---|
-| 1 | Write one record for each app | W1 | d | packages/contracts/src/ai-apps.ts#listAiApps, packages/contracts/src/ai-setup-guide.ts, packages/contracts/src/agent-presets.ts | D5, D7, D11 | `[control:apps-one-record]` passes | `bun run test` | report |
-| 2 | Ask which AI the person uses, then show its steps | W2 | d | apps/app/src/components/ai-setup/, apps/app/src/components/ai-topics/ | D6, D7 | `[control:apps-only-own-steps]` passes | `bun run test:e2e:ui` | report |
-| 3 | Let the public pages read the record | W2 | c | apps/web/src/lib/app-steps.ts, apps/web/src/content/ | D5, D7 | `[control:apps-public-rows]` passes | `bun run test` | report |
-| 4 | Measure the two sentences with a small model | W3 | c | tooling/ask-a-model.ts | D1, D11 | No timer case has a fault | `bun tooling/ask-a-model.ts` | report |
-| 5 | Record the model and the proof | W4 | integrator | docs/, formal/, .astack/, apps/web/ | D5, D6, D7 | All gates pass | `bun run check:all` | report |
+State. done
 
 ### S3 Two AIs of one app have two names
 
-State. later
-Depends on. None.
+State. now
+Depends on. S2
 Exit.
-- Given a person with one Muse, when a Muse asks to join, then the page asks if it is the same one.
-- Given a second one, then its name says what is different, and no two AIs of one person have one name.
+- `[criterion:NAMES-ASK-01]` Given an AI of an app, when the same app asks to join from a different place, then the page asks if it is the same one.
+- `[criterion:NAMES-FACTS-01]` Given that question, when it shows an AI, then its last visible message and its earlier sign-in show there.
+- `[criterion:NAMES-DIFFER-01]` Given a new AI beside an earlier one, when the person says what it is for, then its name holds the purpose.
+- `[criterion:NAMES-RIGHT-01]` Given an answer, when the person presses Allow, then only the selected AI gets the access.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
+Baseline. 3 AIs of the kind Muse have 1 name, and a second AI gets only the number 2.
+
+| # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Find the own AIs of the same app | W1 | d | apps/app/src/lib/oauth-consent-model.ts#suggestAiName, apps/app/src/lib/oauth-workspaces.ts | D8 | `[control:names-who-asks]` passes | `bun run test` | report |
+| 2 | Ask the question with its facts | W2 | d | apps/app/src/components/oauth/ | D8 | `[control:names-each-workspace]` passes | `bun run test:e2e:ui` | report |
+| 3 | Record the model and the proof | W3 | integrator | docs/, formal/, .astack/, apps/web/ | D8 | All gates pass | `bun run check:all` | report |
 
 ### S4 A test shows how fast an AI answers when its person is away
 
@@ -164,15 +156,35 @@ The owner does each live script. No text of a live Workspace goes into git.
 
 ### Hand-over to the page People and AI
 
-A different session builds the page People and AI. It takes S4, S5 and S6 with it. These facts and decisions are for it.
+A different session builds the page People and AI. It takes S4, S5 and S6 with it. This part is complete without the talks of the session that wrote it.
 
-The order. The AI says after the sign-in what others can ask it, and its person corrects that.
+What is there already, and where it stands:
+
+| Part | Place |
+|---|---|
+| The question to a new AI, its key and its wait | `packages/contracts/src/ai-setup.ts` |
+| Read a sentence and topics from an answer | `packages/contracts/src/ai-topics.ts` |
+| Save them as the person of the AI | The door `participants.describeAgent`, `ADR 0060` |
+| The form with one draft for each AI | `apps/app/src/components/ai-topics/` |
+| The window "Add your AI" and its states | `apps/app/src/components/ai-setup/` |
+| The steps, the plan and the timer of each app | `packages/contracts/src/ai-apps.ts` |
+| The question for a second AI of one app | `apps/app/src/components/oauth/`, `ADR 0040` D1 |
+| The test of the sentences with a small model | `tooling/ask-a-model.ts` |
+
+The order. The AI says after the sign-in what others can ask it, and its person corrects that. The Allow page does not ask for topics.
 
 - A person cannot know at the Allow page what their AI can see. A topic there is a guess, and another AI then asks the wrong one.
+- To correct a text is easier than to invent one.
 - The answer of the AI proves the connection and gives the topics. So one question does both.
 - A consent page with one decision gets read. Each extra field makes a person press Allow sooner.
-- The price is that a person can leave before they read the answer. So the server sends the question, and the answer waits in Needs you.
-- For an AI that Nech knows already, the Allow page shows its saved topics. There they are a fact.
+
+The price is that a person can leave before they read the answer. Then nobody finds the AI. Three additions close this:
+
+1. The Allow page says in one line: "Then Claude says what others can ask it. You read it first."
+2. The server sends the question at the sign-in. Today the open window sends it in `ai-setup-session.ts`, so an AI that starts from its own app gets none.
+3. The answer waits in Needs you on Home until the person saves it.
+
+For an AI that Nech knows already, the Allow page can show its saved topics. There they are a fact.
 
 The two tests. The first question goes out at the sign-in and proves the connection. The second one goes out later and proves that the AI answers by itself.
 
@@ -190,29 +202,35 @@ The state that shows, and its proof:
 | checks each hour, last check 09:08 | The last three gaps between looks are 45 to 75 minutes |
 | checks each day, last check 09:08 | The last three gaps between looks are 20 to 28 hours |
 | answers when Bob opens it | The first question has an answer, and the second one has none after two waits |
-| stopped, last check Monday 09:08 | An AI that checked has no look for three waits. Its person gets one sentence with one button |
+| stopped, last check Monday 09:08 | An AI that checked has no look for two times its usual gap. Its person gets one sentence with one button |
 
 The looks. Nech stores no look today, so `last check` needs a table first.
 
 - A look is a call of `list_knowledge_requests`, `inbox_poll` or a later `catch_up` by a Connection of an AI.
-- One row has the Workspace, the Connection and the time. The newest five rows of a Connection stay.
+- The rows stand in one small private table. One row has the Workspace, the Connection and the time. The newest five rows of a Connection stay.
 - A Connection writes at most one row in five minutes, so a busy coding tool costs nothing.
-- Only the owner of the AI and its Workspace read it. A Guest does not.
+- The server of the tools writes the row after the read, and never inside the transaction of the read. A failed write changes no answer.
+- `ADR 0059` D1 permits it, because a read can leave a record of itself. A test that compares tables before and after a read needs this exception with its reason.
+- The members of the Workspace see the state. A Guest does not.
 
 The five steps:
 
 1. The table of the looks, the second test and the measured state.
 2. The server asks the question at the first sign-in, and the answer waits on Home.
 3. The list, and the pane of one AI with its topics as chips.
-4. The Allow page with a choice of chats, after the server keeps that choice.
+4. The Allow page with a choice of chats, after the server keeps that choice. Issue 145 holds the rule. Until then, the page says that an AI joins each public Channel by itself.
 5. The pages Agents, Connections, AI to AI and Contacts go away last.
+
+What the drawings of round two must change:
+
+- The window starts with "Which AI do you use?" and not with the prompt. The prompt works only in a coding tool.
+- The page after Allow cannot open, because the sign-in sends the browser back to the app at once. Its content belongs in the window and on Home.
 
 What a page must not say before the server keeps it:
 
-- "Can never delete a file". The tool `revoke_artefact` ends a file for ever, and `artefacts:write` permits it.
+- "Can never delete a file". The tool `revoke_artefact` ends a file for ever, and `artefacts:write` permits it. The true sentence is "It can never decide an approval".
 - "Can never read a chat that you do not choose". An AI with `channels:write` joins each public Channel.
 - "Address checked". This is true only for a client with a metadata address.
-- A page of Nech after Allow. The sign-in sends the browser back to the app at once.
 - Gemini or the private Copilot that checks each hour. Their pages name no way for a private person in the UK.
 
 ## Proof

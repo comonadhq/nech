@@ -35,17 +35,18 @@ Done when. Sixty downloads at the same moment get their file, and sixty uploads 
 
 | # | Kind | Decision | Rejected | Door | Settled | Record |
 |---|---|---|---|---|---|---|
-| D1 | rule | The API has 5 places for complete files. One Workspace has 2 and one caller has 1 | A limit for each minute, which does not see calls of the same moment | two-way | delegated | plan |
+| D1 | rule | The API has 3 places for complete files. One Workspace has 2 and one caller has 1 | A limit for each minute, which does not see calls of the same moment | two-way | delegated | plan |
 | D2 | rule | A call waits for 30 seconds at most and holds its place for 120 seconds at most | No end, so a slow sender keeps the place. A shorter time, which cuts the upload of a person with a slow line | two-way | delegated | plan |
 | D3 | tech | The call takes the place before it reads the body. A JSON text below 256 KiB needs no place | A place for each request, which slows down each small message | two-way | delegated | plan |
 | D4 | tech | The API reads a file above 1 MiB two times in parts. The first read checks the hash, and the second one goes to the reader | One read with the check at its end, which lets a changed file start. A place for each download, which a slow phone loses | two-way | delegated | plan |
+| D5 | tech | The API gives memory back after a large file, above a limit and at most five times each second. The memory of a file that is done comes back late, and three files then take the space of many | Fewer places alone, which help little. A cleaning after each file, which slows down each small call | two-way | delegated | plan |
 
 ## Domain and effects
 
 ```domain
 context Platform
 agg  FilePlaces @ apps/api/src/file-places.ts: FilePlaces
-inv  FPL1 FilePlaces: the API holds 5 complete files at most, 2 of one Workspace and 1 of one caller
+inv  FPL1 FilePlaces: the API holds 3 complete files at most, 2 of one Workspace and 1 of one caller
 inv  FPL2 FilePlaces: each call gives its place back, however it ends
 law  L1 FPL1 sixty calls at the same moment stay inside the limits   check: prop file-places
 law  L2 FPL2 an answer, a refusal, a broken line and a slow sender free the place   check: prop file-places-body
@@ -59,7 +60,7 @@ rung R4
 State. now
 Depends on. None.
 Exit.
-- `[criterion:FILE-PLACES-01]` Given more calls than places, when they come at the same moment, then the API holds 5 complete files at most.
+- `[criterion:FILE-PLACES-01]` Given more calls than places, when they come at the same moment, then the API holds 3 complete files at most.
 - `[criterion:FILE-PLACES-02]` Given a call with a place, when it ends in any way, then the next call gets the place.
 - `[criterion:FILE-PARTS-01]` Given a file above 1 MiB, when somebody downloads or reads it, then the API holds one small part of it.
 - `[criterion:FILE-PLACES-03]` Given a call that finds no place, when its wait is over, then the answer says when to try again.
@@ -85,6 +86,7 @@ Proof. `bun run check && bun run test:rls`
 ## Risks
 
 - A download above 1 MiB comes without its length in the standard header. The header `X-Nech-Size` has it, and the app reads it there.
+- Three places can be too few when many people upload at the same moment. By an estimate, which nobody measured, a machine with two times the memory permits approximately 8 places.
 
 ## Gates
 

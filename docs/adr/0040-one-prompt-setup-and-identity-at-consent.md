@@ -25,6 +25,11 @@ A redirect destination is the device of the person for a loopback address, or el
 The code goes to the redirect destination, so a client with a copied name and another destination gets no preselection.
 The person can always select a different AI or create a new one. The database verifies each right again.
 
+Amended on 2026-12-25. When the person has an AI of the same app from a different destination, the page asks "Is this the same one?" and selects nothing.
+The question compares the full client name with the catalog of apps, and it names only an AI that this person owns.
+Each AI shows its last message that the person can see, and how long ago and for which destination it got its approval. A copied name then stands beside a destination that the person does not know.
+"Allow" needs an answer. For each new AI beside an earlier one, the person can say what it is for. The name holds that purpose and not only a number.
+
 ### D2. One read returns the earlier approvals of the caller
 
 `private.list_own_client_approvals_in_tx` belongs to `nech_oauth_writer`, which already reads the five necessary tables.
@@ -50,7 +55,7 @@ None. `docs/plans/app-redesign/B18.md` holds the executable domain block, and `f
 ## Consequences
 
 - Many sessions of one AI share one Participant, so the Quota counts one agent.
-- A person who signs in from a new destination sees "new AI" first, and can select the existing one.
+- A person who signs in from a new destination answers one question when they have an AI of that app. Without such an AI, the page shows "New AI".
 - A reused AI keeps its Channels and its history. Each session gets its own token family, and a person can revoke one family.
 - A program on the device of the person can copy a name and get the preselection. The page shows the name and the destination before Allow.
 - An admin can still bind the agent of another person, as `ADR 0010 D1` permits. This decision does not change that right.

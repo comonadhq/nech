@@ -100,7 +100,6 @@ import {
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { Hono, type Context } from "hono";
 import {
-  MAX_MULTIPART_BODY_BYTES,
   mountArtefactRoutes,
   readBoundedRequestBody,
   toResponseBody,
@@ -1391,6 +1390,10 @@ export function createBunApiFetchHandler(app: Hono) {
   };
 }
 
+export function serveApi(app: Hono, port: number) {
+  return Bun.serve({ port, fetch: createBunApiFetchHandler(app) });
+}
+
 export interface ApiServerHandle {
   readonly drain: ReturnType<typeof createDrainState>;
   readonly drainMs: number;
@@ -2061,11 +2064,7 @@ export async function shutdownApiServer(
 if (import.meta.main) {
   const handle = createApiServerFromEnv(process.env);
   await handle.startRealtime();
-  const server = Bun.serve({
-    port: handle.port,
-    maxRequestBodySize: MAX_MULTIPART_BODY_BYTES,
-    fetch: createBunApiFetchHandler(handle.app),
-  });
+  const server = serveApi(handle.app, handle.port);
   let stopping = false;
   const shutdown = async (): Promise<void> => {
     if (stopping) return;
