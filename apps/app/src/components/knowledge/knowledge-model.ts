@@ -16,6 +16,14 @@ export const KNOWLEDGE_OUTCOMES = [
 
 export type KnowledgeAnswerOutcome = (typeof KNOWLEDGE_OUTCOMES)[number];
 
+export const OUTCOME_WORDS: Readonly<Record<KnowledgeAnswerOutcome, string>> = {
+  answered: "I know the answer",
+  partial: "I know a part of it",
+  unknown: "I do not know",
+  restricted: "I cannot share this",
+  declined: "I do not want to answer",
+};
+
 export const KNOWLEDGE_ROLES = ["requester", "recipient", "any"] as const;
 export type KnowledgeRoleFilter = (typeof KNOWLEDGE_ROLES)[number];
 
@@ -45,7 +53,7 @@ export interface KnowledgeAnswerFormInput {
   readonly outcome: KnowledgeAnswerOutcome;
   readonly answer: string;
   readonly note: string;
-  readonly asOfAt: string;
+  readonly asOfDate: string;
   readonly sources: readonly Source[];
   readonly uncertaintiesText: string;
 }
@@ -76,12 +84,41 @@ export function buildKnowledgeAnswerPayload(
     outcome: input.outcome,
     answer: input.answer,
     ...(input.note ? { note: input.note } : {}),
-    ...(input.asOfAt ? { asOfAt: input.asOfAt } : {}),
+    ...(input.asOfDate ? { asOfAt: `${input.asOfDate}T00:00:00.000Z` } : {}),
     sources: input.sources,
     uncertainties: input.uncertaintiesText
       .split("\n")
       .filter((line) => line.trim() !== ""),
   };
+}
+
+const MAX_ANSWER = 12_000;
+const MAX_NOTE = 2_000;
+const MAX_UNCERTAINTIES = 10;
+const MAX_UNCERTAINTY = 500;
+
+export function findAnswerProblem(
+  input: KnowledgeAnswerFormInput,
+  today: string,
+): string | null {
+  if (!outcomeCarriesContent(input.outcome)) return null;
+  const lines = input.uncertaintiesText
+    .split("\n")
+    .filter((line) => line.trim() !== "");
+  for (const [name, text, limit] of [
+    ["Your answer", input.answer, MAX_ANSWER],
+    ["Your note", input.note, MAX_NOTE],
+    ...lines.map((line) => ["One uncertainty", line, MAX_UNCERTAINTY] as const),
+  ] as const) {
+    const length = Array.from(text).length;
+    if (length > limit)
+      return `${name} has ${length.toLocaleString("en-GB")} characters. The limit is ${limit.toLocaleString("en-GB")}.`;
+  }
+  if (lines.length > MAX_UNCERTAINTIES)
+    return `Write at most ${MAX_UNCERTAINTIES} uncertainties.`;
+  return input.asOfDate > today
+    ? "Select a date that is not later than today."
+    : null;
 }
 
 export function shouldSyncStandaloneKnowledgeUrl(

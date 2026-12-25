@@ -27,6 +27,10 @@ import {
   type AiTopicsDraft,
 } from "./ai-topics/ai-topics-draft";
 import { ChatMemoryProvider, useChatMemory } from "./chat-memory-provider";
+import {
+  DecisionStoresProvider,
+  useDecisionStores,
+} from "./home/decision-store";
 
 interface PendingSendContextValue {
   readonly getPending: (workspaceId: string) => PendingSubmission | null;
@@ -56,12 +60,14 @@ export function useOptionalWorkspaceId(): string | undefined {
 export function useClearUnsent(): () => void {
   const { clearAll } = React.useContext(PendingSendContext);
   const memory = useChatMemory();
+  const decisions = useDecisionStores();
   const forgetAiTopics = useForgetAiTopicsDrafts();
   return React.useCallback(() => {
     clearAll();
     memory.clear();
+    decisions.clear();
     forgetAiTopics();
-  }, [clearAll, memory, forgetAiTopics]);
+  }, [clearAll, memory, decisions, forgetAiTopics]);
 }
 
 export function usePendingThreadReply(
@@ -203,9 +209,11 @@ export function Providers({
         <QueryClientProvider client={queryClient}>
           <PendingSendContext.Provider value={pendingContextValue}>
             <ChatMemoryProvider>
-              <AiTopicsDraftsProvider value={aiTopicsDrafts}>
-                {children}
-              </AiTopicsDraftsProvider>
+              <DecisionStoresProvider>
+                <AiTopicsDraftsProvider value={aiTopicsDrafts}>
+                  {children}
+                </AiTopicsDraftsProvider>
+              </DecisionStoresProvider>
             </ChatMemoryProvider>
             <OverlayHost
               toast={{

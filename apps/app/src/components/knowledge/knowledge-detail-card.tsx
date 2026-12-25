@@ -4,6 +4,8 @@ import type { GetKnowledgeRequestResponseDto } from "@nech/contracts";
 import { Alert, Badge } from "@nech/ui";
 import * as React from "react";
 import { formatUtcDateTime } from "../../lib/shared";
+import { forgetDecidedItem } from "../home/use-agent-reports";
+import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
 import { ConfirmAction } from "../workspace-chrome";
 import { KnowledgeAnswerForm } from "./knowledge-answer-form";
 import {
@@ -31,6 +33,8 @@ export function KnowledgeDetailCard({
   readonly onSaved: () => void;
   readonly onCancel: (knowledgeRequestId: string) => Promise<void>;
 }): React.JSX.Element {
+  const queryClient = useOptionalQueryClient();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const request = detail?.request;
   const response = detail?.response;
 
@@ -58,7 +62,10 @@ export function KnowledgeDetailCard({
               key={request.id}
               workspaceSlug={workspaceSlug}
               knowledgeRequestId={request.id}
-              onSaved={onSaved}
+              onSaved={() => {
+                void forgetDecidedItem(queryClient, workspaceScope, request.id);
+                onSaved();
+              }}
             />
           ) : null}
           {canCancelKnowledgeRequest(request, viewerParticipantId) ? (

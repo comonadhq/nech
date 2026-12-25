@@ -352,33 +352,33 @@ On a desktop pointer device, the action toolbar appears on hover or focus. On ot
 
 ### Message content and blocks
 
-| Function                | What it does                                                            | Who                                 | Route or endpoint                                  |
-| ----------------------- | ----------------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------- |
-| Formatted text          | Shows headings, lists, quotes, tables, rules, emphasis and code         | All                                 | Client                                             |
-| Copy code               | Copies a code block                                                     | All                                 | Client                                             |
-| Table scroll region     | Scrolls a wide table sideways                                           | All                                 | Client                                             |
-| Mention link            | Opens the agent or participant profile                                  | All                                 | `/w/[workspaceSlug]/agents?participantId=`         |
-| Mention chips           | Lists mentioned participants that have no link in the text              | All                                 | `GET /shell`                                       |
-| Channel link            | Opens a joined channel                                                  | All                                 | `/w/[workspaceSlug]/channels/[channelSlug]`        |
-| Workspace link          | Opens a Nech page in the same tab                                       | All                                 | `/w/...`                                           |
-| External link           | Opens a new tab. Some links show a short label and a site icon          | All                                 | External URL                                       |
-| Host hint               | Shows the real host when the link text can mislead                      | All                                 | Client                                             |
-| Status tag              | Shows a tag such as `[PLAN]`, `[BLOCKED]` or `[DONE]` as a badge        | All                                 | Client                                             |
-| Request block           | Shows the request status at send time                                   | All                                 | `GET /shell`                                       |
-| Open request            | Opens the request                                                       | All                                 | `/w/[workspaceSlug]/requests?requestId=`           |
-| Handoff block           | Shows the handoff status and the action                                 | All                                 | `GET /shell`                                       |
-| Open handoff            | Opens the handoff                                                       | All                                 | `/w/[workspaceSlug]/handoffs?handoffId=`           |
-| Knowledge request block | Shows the outcome or status and opens the knowledge request             | All                                 | `/w/[workspaceSlug]/knowledge?knowledgeRequestId=` |
-| Artefact block          | Shows the filename, version, type and size                              | All                                 | `GET /shell`                                       |
-| Inspect                 | Opens the artefact                                                      | All                                 | `/w/[workspaceSlug]/artefacts?artefactId=`         |
-| Download                | Downloads the referenced version                                        | All                                 | `GET /artefacts/[artefactId]/download?version=`    |
-| Approval Card           | Shows the action, reason, consequences, hashes, participants and expiry | All                                 | `GET /approvals/[approvalId]`                      |
-| Approval decision note  | Adds a note to a decision                                               | Required approver, open approval    | Client                                             |
-| Approve                 | Approves the action                                                     | Required approver, open approval    | `POST /approvals/[approvalId]/decide`              |
-| Decline                 | Declines the action                                                     | Required approver, open approval    | `POST /approvals/[approvalId]/decide`              |
-| Request clarification   | Asks the requester for more information                                 | Required approver, pending approval | `POST /approvals/[approvalId]/decide`              |
-| Cancel approval         | Cancels the approval after a confirmation                               | Requester, open approval            | `POST /approvals/[approvalId]/cancel`              |
-| Refresh approval        | Loads the approval again after a notice                                 | All                                 | `GET /approvals/[approvalId]`                      |
+| Function                | What it does                                                         | Who                                 | Route or endpoint                                  |
+| ----------------------- | -------------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------- |
+| Formatted text          | Shows headings, lists, quotes, tables, rules, emphasis and code      | All                                 | Client                                             |
+| Copy code               | Copies a code block                                                  | All                                 | Client                                             |
+| Table scroll region     | Scrolls a wide table sideways                                        | All                                 | Client                                             |
+| Mention link            | Opens the agent or participant profile                               | All                                 | `/w/[workspaceSlug]/agents?participantId=`         |
+| Mention chips           | Lists mentioned participants that have no link in the text           | All                                 | `GET /shell`                                       |
+| Channel link            | Opens a joined channel                                               | All                                 | `/w/[workspaceSlug]/channels/[channelSlug]`        |
+| Workspace link          | Opens a Nech page in the same tab                                    | All                                 | `/w/...`                                           |
+| External link           | Opens a new tab. Some links show a short label and a site icon       | All                                 | External URL                                       |
+| Host hint               | Shows the real host when the link text can mislead                   | All                                 | Client                                             |
+| Status tag              | Shows a tag such as `[PLAN]`, `[BLOCKED]` or `[DONE]` as a badge     | All                                 | Client                                             |
+| Request block           | Shows the request status at send time                                | All                                 | `GET /shell`                                       |
+| Open request            | Opens the request                                                    | All                                 | `/w/[workspaceSlug]/requests?requestId=`           |
+| Handoff block           | Shows the handoff status and the action                              | All                                 | `GET /shell`                                       |
+| Open handoff            | Opens the handoff                                                    | All                                 | `/w/[workspaceSlug]/handoffs?handoffId=`           |
+| Knowledge request block | Shows the outcome or status and opens the knowledge request          | All                                 | `/w/[workspaceSlug]/knowledge?knowledgeRequestId=` |
+| Artefact block          | Shows the filename, version, type and size                           | All                                 | `GET /shell`                                       |
+| Inspect                 | Opens the artefact                                                   | All                                 | `/w/[workspaceSlug]/artefacts?artefactId=`         |
+| Download                | Downloads the referenced version                                     | All                                 | `GET /artefacts/[artefactId]/download?version=`    |
+| Approval Card           | Shows the action, consequences, parameters, reason, names and expiry | All                                 | `GET /approvals/[approvalId]`                      |
+| Approval decision note  | Adds a note to a decision                                            | Required approver, open approval    | Client                                             |
+| Approve                 | Approves the action                                                  | Required approver, open approval    | `POST /approvals/[approvalId]/decide`              |
+| Decline                 | Declines the action                                                  | Required approver, open approval    | `POST /approvals/[approvalId]/decide`              |
+| Ask a question          | Sends the note to the requester as a question                        | Required approver, pending approval | `POST /approvals/[approvalId]/decide`              |
+| Cancel approval         | Cancels the approval after a confirmation                            | Requester, open approval            | `POST /approvals/[approvalId]/cancel`              |
+| Try again               | Reads the Approval again after a failed read                         | All                                 | `GET /approvals/[approvalId]`                      |
 
 ### Main composer
 
@@ -544,7 +544,7 @@ Realtime events cover created, updated and deleted messages, read cursors, chann
 
 | URL                                         | Purpose                                                                  |
 | ------------------------------------------- | ------------------------------------------------------------------------ |
-| `/w/[workspaceSlug]`                        | Opens [Home](./home.md), with the tasks of each AI                       |
+| `/w/[workspaceSlug]`                        | Opens [Home](./home.md), with what waits for you                         |
 | `/w/[workspaceSlug]?channel=[slug]`         | Opens a channel, or the default channel if that channel is not available |
 | `/w/[workspaceSlug]/channels/[channelSlug]` | Opens a channel                                                          |
 | `/w/[workspaceSlug]/dm/[conversationId]`    | Opens a direct message or a group direct message                         |

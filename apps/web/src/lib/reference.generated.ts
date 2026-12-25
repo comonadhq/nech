@@ -14518,7 +14518,7 @@ export const REFERENCE = {
       "/v1/reports": {
         "get": {
           "operationId": "reports.list",
-          "description": "List the tasks that AI Participants report in the Conversations of the signed-in person, one row for each Thread, with the count of each group",
+          "description": "List the tasks that AI Participants report in the Conversations of the signed-in person, one row for each Thread, with the count of each group. With includeWaiting, also list the Approvals, Requests, Handoffs and Knowledge Requests that wait for this person",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -14575,6 +14575,14 @@ export const REFERENCE = {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 512
+              }
+            },
+            {
+              "name": "includeWaiting",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean"
               }
             },
             {
@@ -14644,14 +14652,6 @@ export const REFERENCE = {
                                 "displayName": {
                                   "type": "string"
                                 },
-                                "kind": {
-                                  "type": "string",
-                                  "enum": [
-                                    "agent",
-                                    "service",
-                                    "external_contact"
-                                  ]
-                                },
                                 "primaryProvider": {
                                   "anyOf": [
                                     {
@@ -14683,15 +14683,23 @@ export const REFERENCE = {
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "agent",
+                                    "service",
+                                    "external_contact"
+                                  ]
                                 }
                               },
                               "required": [
                                 "participantId",
                                 "displayName",
-                                "kind",
                                 "primaryProvider",
                                 "ownerParticipantId",
-                                "ownerDisplayName"
+                                "ownerDisplayName",
+                                "kind"
                               ],
                               "additionalProperties": false
                             },
@@ -14842,6 +14850,248 @@ export const REFERENCE = {
                           "additionalProperties": false
                         }
                       },
+                      "waiting": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "itemId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "approval",
+                                "request",
+                                "handoff",
+                                "knowledge_request"
+                              ]
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "pending",
+                                "clarification_requested",
+                                "requested",
+                                "submitted",
+                                "needs_input",
+                                "open",
+                                "needs_clarification",
+                                "returned"
+                              ]
+                            },
+                            "side": {
+                              "type": "string",
+                              "enum": [
+                                "asker",
+                                "asked"
+                              ]
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "about": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "from": {
+                              "type": "object",
+                              "properties": {
+                                "participantId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "displayName": {
+                                  "type": "string"
+                                },
+                                "primaryProvider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "ownerParticipantId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "ownerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "human",
+                                    "agent",
+                                    "service",
+                                    "external_contact"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "participantId",
+                                "displayName",
+                                "primaryProvider",
+                                "ownerParticipantId",
+                                "ownerDisplayName",
+                                "kind"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "conversation": {
+                              "type": "object",
+                              "properties": {
+                                "conversationId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "public_channel",
+                                    "private_channel",
+                                    "dm",
+                                    "group_dm"
+                                  ]
+                                },
+                                "channelSlug": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "channelName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "archived": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "conversationId",
+                                "kind",
+                                "channelSlug",
+                                "channelName",
+                                "archived"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "originMessageId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "newestAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "closesAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "isPeerGone": {
+                              "type": "boolean"
+                            },
+                            "question": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "answer": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "isAnswerCut": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "itemId",
+                            "kind",
+                            "status",
+                            "side",
+                            "title",
+                            "about",
+                            "from",
+                            "conversation",
+                            "originMessageId",
+                            "newestAt",
+                            "closesAt",
+                            "isPeerGone",
+                            "question",
+                            "answer",
+                            "isAnswerCut"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "isReadOnly": {
+                        "type": "boolean"
+                      },
                       "counts": {
                         "type": "object",
                         "properties": {
@@ -14887,14 +15137,6 @@ export const REFERENCE = {
                             "displayName": {
                               "type": "string"
                             },
-                            "kind": {
-                              "type": "string",
-                              "enum": [
-                                "agent",
-                                "service",
-                                "external_contact"
-                              ]
-                            },
                             "primaryProvider": {
                               "anyOf": [
                                 {
@@ -14926,15 +15168,23 @@ export const REFERENCE = {
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "agent",
+                                "service",
+                                "external_contact"
+                              ]
                             }
                           },
                           "required": [
                             "participantId",
                             "displayName",
-                            "kind",
                             "primaryProvider",
                             "ownerParticipantId",
-                            "ownerDisplayName"
+                            "ownerDisplayName",
+                            "kind"
                           ],
                           "additionalProperties": false
                         }
@@ -24477,7 +24727,7 @@ export const REFERENCE = {
       "/v1/approvals": {
         "post": {
           "operationId": "approvals.request",
-          "description": "Request human approval for an action and its exact parameters",
+          "description": "Request human approval for an action and its exact parameters. People read each parameter, so never put a secret there. When the approver asks a question, answer in the thread of that message",
           "security": [
             {
               "bearerAuth": []
@@ -65972,7 +66222,7 @@ export const REFERENCE = {
     },
     {
       "name": "approvals_request",
-      "description": "Request human approval for an action and its exact parameters",
+      "description": "Request human approval for an action and its exact parameters. People read each parameter, so never put a secret there. When the approver asks a question, answer in the thread of that message",
       "scope": [
         "approvals:write"
       ],
