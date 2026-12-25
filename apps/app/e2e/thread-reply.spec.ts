@@ -134,3 +134,79 @@ test("[control:reply-unsent-asks] a reply that failed keeps its text and its fil
   });
   await expect(unsent).toHaveCount(0);
 });
+
+test("[control:reply-no-thread] a thread that did not load takes no reply, and an unsent reply stays in view with its reason", async ({
+  board,
+  page,
+}) => {
+  await board.alice.message("Who has the invoice?");
+  await board.bob.login(page);
+  await page.route("**/api/workspaces/*/messages", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.continue(),
+  );
+  await openThread(page, "Who has the invoice?");
+  await replyOf(page).fill("I have it");
+  await drawerOf(page).getByRole("button", { name: "Send reply" }).click();
+  const unsent = drawerOf(page).getByTestId("unsent-message");
+  await expect(unsent).toHaveAttribute("data-status", "failed");
+  await drawerOf(page).getByRole("button", { name: "Close thread" }).click();
+
+  await page.route("**/api/workspaces/*/messages/thread*", (route) =>
+    route.abort(),
+  );
+  await openThread(page, "Who has the invoice?");
+  await expect(unsent).toContainText("I have it");
+  await expect(unsent.getByRole("button", { name: "Delete" })).toBeVisible();
+  await expect(replyOf(page)).toBeDisabled();
+});
+
+test("[control:reply-toast-open] Open of the note shows the thread with the failed reply, also when a different thread is open", async ({
+  board,
+  page,
+}) => {
+  await board.alice.message("Who has the invoice?");
+  await board.alice.message("Who books the trip?");
+  await board.bob.login(page);
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/api/workspaces/*/messages", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await gate.promise;
+    await route.abort();
+  });
+  await openThread(page, "Who has the invoice?");
+  await replyOf(page).fill("I have it");
+  await drawerOf(page).getByRole("button", { name: "Send reply" }).click();
+  await openThread(page, "Who books the trip?");
+  await expect(drawerOf(page)).toContainText("Who books the trip?");
+  gate.resolve();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(drawerOf(page)).toContainText("Who has the invoice?");
+  await expect(drawerOf(page).getByTestId("unsent-message")).toContainText(
+    "I have it",
+  );
+});
+
+test("[control:reply-root-deleted] when somebody deletes the first message, the text of the reply stays readable", async ({
+  board,
+  browser,
+  page,
+}) => {
+  await board.alice.message("Who has the invoice?");
+  await board.bob.login(page);
+  await openThread(page, "Who has the invoice?");
+  await replyOf(page).fill("A long answer");
+  const context = await browser.newContext();
+  const pageOfAlice = await context.newPage();
+  await board.alice.login(pageOfAlice);
+  const message = pageOfAlice.getByTestId("message-item");
+  await message.hover();
+  await message.getByRole("button", { name: "Delete" }).click();
+  await message.getByRole("button", { name: "Confirm delete" }).click();
+  await context.close();
+  await expect(drawerOf(page)).toContainText("The root message was deleted.");
+  await expect(drawerOf(page).getByText("A long answer")).toBeVisible();
+  await drawerOf(page)
+    .getByRole("button", { name: "Delete your text" })
+    .click();
+  await expect(drawerOf(page).getByText("A long answer")).toHaveCount(0);
+});

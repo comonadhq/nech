@@ -40,6 +40,8 @@ interface ComposerProps {
   readonly disabled: boolean;
   readonly placeholder?: string;
   readonly isFramed?: boolean;
+  readonly isInvalid?: boolean;
+  readonly describedBy?: string | undefined;
 }
 function formatComposerLinkLabel(href: string): string {
   try {
@@ -148,6 +150,8 @@ export function MessageComposer({
   disabled,
   placeholder,
   isFramed = false,
+  isInvalid = false,
+  describedBy,
 }: ComposerProps) {
   const [query, setQuery] = React.useState("");
   const [isMenuOpen, setIsMenuOpen] = React.useState(false);
@@ -208,6 +212,8 @@ export function MessageComposer({
           rows={1}
           autoResize
           isFramed={isFramed}
+          aria-invalid={isInvalid || undefined}
+          aria-describedby={describedBy}
           className="block max-h-[min(12rem,30dvh)] min-h-10 resize-none"
           placeholder={placeholder}
           disabled={disabled}

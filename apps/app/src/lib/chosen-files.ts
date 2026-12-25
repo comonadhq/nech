@@ -59,15 +59,6 @@ function refusalOf(file: File): string | null {
     : null;
 }
 
-function isSameFile(one: File, other: File): boolean {
-  return (
-    one === other ||
-    (one.name === other.name &&
-      one.size === other.size &&
-      one.lastModified === other.lastModified)
-  );
-}
-
 export function filesToSend(
   chosen: readonly ChosenFile[],
 ): readonly ChosenFile[] {
@@ -86,7 +77,6 @@ export function addFiles({
   let room = MESSAGE_FILES_MAX - storedCount - filesToSend(chosen).length;
   let leftOutCount = 0;
   for (const file of added) {
-    if (files.some((item) => isSameFile(item.file, file))) continue;
     const refusal = refusalOf(file);
     const hasPlace =
       refusal === null ? room > 0 : files.length < 2 * MESSAGE_FILES_MAX;
@@ -109,4 +99,22 @@ export function leftOutWords(count: number): string {
   return `One message takes ${MESSAGE_FILES_MAX} files. ${
     count === 1 ? "1 file is" : `${count} files are`
   } not here.`;
+}
+
+export function addedWords(
+  before: readonly ChosenFile[],
+  { files, leftOutCount }: AddedFiles,
+): string {
+  const known = new Set(before.map(({ id }) => id));
+  const added = files.filter(({ id }) => !known.has(id));
+  const taken = filesToSend(added).length;
+  return [
+    ...(taken === 0
+      ? []
+      : [`${taken === 1 ? "1 file" : `${taken} files`} added.`]),
+    ...added.flatMap(({ name, refusal }) =>
+      refusal === null ? [] : [`${name} is not added. ${refusal}.`],
+    ),
+    ...(leftOutCount === 0 ? [] : [leftOutWords(leftOutCount)]),
+  ].join(" ");
 }

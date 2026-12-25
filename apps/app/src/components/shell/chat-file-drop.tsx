@@ -1,17 +1,19 @@
 "use client";
 
 import {
+  announce,
   FileDropArea,
   FileInput,
   type createFileInputController,
 } from "@nech/ui";
 import * as React from "react";
 import type { ChatScope } from "../../lib/chat-memory";
-import { addFiles } from "../../lib/chosen-files";
+import { addedWords, addFiles } from "../../lib/chosen-files";
 import { whoSeesFiles, type Readers } from "../../lib/readers";
 import { useChatMemory } from "../chat-memory-provider";
 
 const NO_FILES: File[] = [];
+export const sayNothing = (): null => null;
 
 type FilesChange = Parameters<
   NonNullable<React.ComponentProps<typeof FileInput>["onValueChange"]>
@@ -34,17 +36,16 @@ export function useTakeFiles(
         return;
       }
       const draft = memory.getDraft(scope);
-      memory.setDraft(
-        scope,
-        addFiles({
-          chosen: draft.files,
-          storedCount: draft.artefactVersionIds.length,
-          added: change.added,
-          isPasted: change.reason === "paste",
-          now: new Date(),
-          newId: () => crypto.randomUUID(),
-        }),
-      );
+      const added = addFiles({
+        chosen: draft.files,
+        storedCount: draft.artefactVersionIds.length,
+        added: change.added,
+        isPasted: change.reason === "paste",
+        now: new Date(),
+        newId: () => crypto.randomUUID(),
+      });
+      memory.setDraft(scope, added);
+      announce(addedWords(draft.files, added));
     },
     [memory, scope, inputId],
   );
@@ -70,6 +71,7 @@ export function ChatFileDrop({
     <FileInput
       multiple
       value={NO_FILES}
+      announcement={sayNothing}
       onValueChange={takeFiles}
       controller={controller}
       disabled={disabled}

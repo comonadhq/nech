@@ -3,6 +3,7 @@
 import {
   Alert,
   AlertDescription,
+  announce,
   CompactButton,
   Label,
   MessageField,
@@ -11,7 +12,7 @@ import {
 } from "@nech/ui";
 import { ArrowUp } from "lucide-react";
 import * as React from "react";
-import { EMPTY_DRAFT, type ChatScope } from "../../lib/chat-memory";
+import { EMPTY_DRAFT, type ChatScope, type Draft } from "../../lib/chat-memory";
 import { filesToSend } from "../../lib/chosen-files";
 import type { AttachableArtefactOption } from "../../lib/m4-client-model";
 import { createPendingSubmission } from "../../lib/pending-send";
@@ -21,7 +22,11 @@ import {
   composeShellMessage,
   type WorkspaceShellView,
 } from "../../lib/workspace-shell-model";
-import { useChatMemory, useDraft } from "../chat-memory-provider";
+import {
+  useChatMemory,
+  useDraft,
+  useFreeArtefacts,
+} from "../chat-memory-provider";
 import { useIsTouchScreen } from "../feed/use-touch-screen";
 import { MessageComposer } from "../message-composer";
 import { ArtefactAttachmentPicker } from "../message-feed";
@@ -56,9 +61,10 @@ export function ChatField({
   afterSequence,
   readers,
   fileController,
-  attachableArtefacts,
+  attachableArtefacts: allArtefacts,
   choice,
 }: ChatFieldProps): React.JSX.Element {
+  const attachableArtefacts = useFreeArtefacts(allArtefacts);
   const memory = useChatMemory();
   const draft = useDraft(scope);
   const [sendKey] = useSendKey();
@@ -68,7 +74,13 @@ export function ChatField({
     () => /Mac|iPhone|iPad/.test(navigator.userAgent),
     () => false,
   );
-  const [error, setError] = React.useState<string | null>(null);
+  const [hint, setHint] = React.useState<{
+    readonly words: string;
+    readonly files: Draft["files"];
+  } | null>(null);
+  const error = hint?.files === draft.files ? hint.words : null;
+  const errorId = React.useId();
+  const noteId = React.useId();
   const [isAttaching, setIsAttaching] = React.useState(false);
   const formRef = React.useRef<HTMLFormElement | null>(null);
   const isPickerShown = isAttaching || draft.artefactVersionIds.length > 0;
@@ -80,9 +92,23 @@ export function ChatField({
     formRef.current?.querySelector("textarea")?.focus();
   }
 
+  function focusAfterFiles(): void {
+    if (isTouch)
+      formRef.current
+        ?.querySelector<HTMLElement>('[aria-label="Attach files"]')
+        ?.focus();
+    else focusField();
+  }
+
+  function setError(words: string | null): void {
+    if (words !== null && words === error) announce(words);
+    setHint(words === null ? null : { words, files: draft.files });
+  }
+
   function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (isDisabled) return;
+
     if (!hasText) {
       setError(
         fileCount > 0
@@ -141,10 +167,10 @@ export function ChatField({
       method="post"
       ref={formRef}
       onSubmit={handleSubmit}
-      className="max-w-4xl"
+      className="flex min-h-0 max-w-4xl flex-col"
     >
       {error !== null ? (
-        <Alert tone="warning" className="mb-2">
+        <Alert id={errorId} tone="warning" className="mb-2 shrink-0">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
@@ -168,10 +194,8 @@ export function ChatField({
             ) : null}
             <FieldFiles
               draft={draft}
-              onChange={(change) => {
-                memory.setDraft(scope, change);
-                focusField();
-              }}
+              onChange={(change) => memory.setDraft(scope, change)}
+              onEmptied={focusAfterFiles}
             />
           </>
         }
@@ -205,13 +229,19 @@ export function ChatField({
           isEmpty || (choice === undefined && note === null) ? null : (
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
               {choice}
-              {note === null ? null : <p>{note}</p>}
+              {note === null ? null : <p id={noteId}>{note}</p>}
             </div>
           )
         }
       >
         <MessageComposer
           isFramed
+          isInvalid={error !== null}
+          describedBy={
+            [error === null ? "" : errorId, note === null ? "" : noteId]
+              .join(" ")
+              .trim() || undefined
+          }
           members={readers.members}
           id={inputId}
           placeholder={fileCount > 0 ? "Write something about it" : placeholder}

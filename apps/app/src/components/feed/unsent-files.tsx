@@ -1,7 +1,7 @@
 "use client";
 
-import { Button } from "@nech/ui";
-import type * as React from "react";
+import { CompactButton } from "@nech/ui";
+import * as React from "react";
 import type { ChosenFile } from "../../lib/chosen-files";
 import { useFilesProgress } from "../chat-memory-provider";
 import { FileTile } from "../files/file-tile";
@@ -15,7 +15,7 @@ export function UnsentFiles({
   return (
     <ul
       aria-label="Files of this message"
-      className="mt-1 grid max-w-160 gap-1 sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] sm:gap-2"
+      className="mt-1 grid max-w-160 gap-1 sm:grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] sm:gap-2"
     >
       {files.map((file, index) => (
         <FileTile
@@ -32,17 +32,42 @@ export function StopSend({
   files,
   isWaiting,
   onStop,
+  onLeave,
 }: {
   readonly files: readonly ChosenFile[];
   readonly isWaiting: boolean;
   readonly onStop: () => void;
+  readonly onLeave: () => void;
 }): React.JSX.Element | null {
   const progress = useFilesProgress(files);
   if (!isWaiting && progress.every(({ kind }) => kind === "ready")) return null;
+  return <StopButton onStop={onStop} onLeave={onLeave} />;
+}
+
+function StopButton({
+  onStop,
+  onLeave,
+}: {
+  readonly onStop: () => void;
+  readonly onLeave: () => void;
+}): React.JSX.Element {
+  const buttonRef = React.useRef<HTMLButtonElement>(null);
+  const leave = React.useEffectEvent(onLeave);
+  React.useLayoutEffect(() => {
+    const button = buttonRef.current;
+    return () => {
+      if (button !== null && button === document.activeElement) leave();
+    };
+  }, []);
   return (
-    <Button type="button" size="sm" variant="secondary" onClick={onStop}>
+    <CompactButton
+      ref={buttonRef}
+      type="button"
+      variant="secondary"
+      onClick={onStop}
+    >
       Stop
-    </Button>
+    </CompactButton>
   );
 }
 
@@ -58,15 +83,14 @@ export function SendWithoutFiles({
   const only = failed.length === 1 ? failed[0] : undefined;
   if (failed.length === 0) return null;
   return (
-    <Button
+    <CompactButton
       type="button"
-      size="sm"
       variant="secondary"
-      className="h-auto min-h-8 whitespace-normal [overflow-wrap:anywhere]"
+      className="h-auto min-h-(--nech-size-control) shrink whitespace-normal [overflow-wrap:anywhere]"
       onClick={() => onSendWithout(failed)}
     >
       Send without{" "}
       {only === undefined ? `these ${failed.length} files` : only.name}
-    </Button>
+    </CompactButton>
   );
 }

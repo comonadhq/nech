@@ -1,6 +1,5 @@
 import type { ChatScope } from "./chat-memory";
 import type { ChosenFile } from "./chosen-files";
-import { STOPPED_REASON } from "./outbox";
 import { refusedFileSentence, stateOfScan, type FileScan } from "./file-words";
 
 export interface StoredFile {
@@ -17,12 +16,12 @@ export type FileProgress =
       readonly kind: "failed";
       readonly reason: string;
       readonly stored: StoredFile | null;
-      readonly mayBeStored: boolean;
     };
 
 export type UploadOutcome =
   | { readonly kind: "stored"; readonly stored: StoredFile }
   | { readonly kind: "refused"; readonly reason: string }
+  | { readonly kind: "no-access" }
   | { readonly kind: "busy" }
   | { readonly kind: "no-answer" }
   | { readonly kind: "signed-out" };
@@ -35,6 +34,8 @@ export type ScansOutcome =
 export type PreparedFiles =
   | { readonly kind: "ready"; readonly versionIds: readonly string[] }
   | { readonly kind: "failed"; readonly reason: string }
+  | { readonly kind: "stopped" }
+  | { readonly kind: "no-access" }
   | { readonly kind: "signed-out" };
 
 export interface FileSendingEffects {
@@ -61,7 +62,13 @@ export interface FileSending {
     files: readonly ChosenFile[],
     signal: AbortSignal,
   ) => Promise<PreparedFiles>;
-  readonly takeBack: (scope: ChatScope, files: readonly ChosenFile[]) => void;
+  readonly takeBack: (
+    scope: ChatScope,
+    files: readonly ChosenFile[],
+  ) => Promise<void>;
+  readonly name: (scope: ChatScope, files: readonly ChosenFile[]) => void;
+  readonly release: (files: readonly ChosenFile[]) => void;
+  readonly isHeld: (versionId: string) => boolean;
   readonly clear: () => void;
 }
 
@@ -105,6 +112,8 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
   const refusedCounts = new Map<string, number>();
   const running = new Map<string, Promise<UploadOutcome>>();
   const unwanted = new Set<string>();
+  const released = new Set<string>();
+  const unanswered = new Set<string>();
   let person = new AbortController();
 
   function announce(): void {
@@ -120,14 +129,36 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     announce();
   }
 
-  function takeBackOne(
+  async function takeBackOne(
     scope: ChatScope,
     name: string,
     stored: StoredFile,
+  ): Promise<void> {
+    if (!(await effects.takeBack(scope, stored)))
+      effects.tellNotTakenBack(scope, name);
+  }
+
+  function settleUpload(
+    scope: ChatScope,
+    { id, name }: ChosenFile,
+    outcome: UploadOutcome,
   ): void {
-    void effects.takeBack(scope, stored).then((isDone) => {
-      if (!isDone) effects.tellNotTakenBack(scope, name);
-    });
+    const isUnwanted = unwanted.delete(id);
+    if (outcome.kind === "no-answer") unanswered.add(id);
+    else if (outcome.kind !== "busy") unanswered.delete(id);
+    if (outcome.kind === "stored") {
+      const { stored } = outcome;
+      if (isUnwanted) void takeBackOne(scope, name, stored);
+      else set(id, { kind: "checking", stored });
+    } else if (outcome.kind === "no-answer") {
+      if (isUnwanted) effects.tellNotTakenBack(scope, name);
+      else
+        set(id, {
+          kind: "failed",
+          reason: NO_ANSWER_REASON,
+          stored: null,
+        });
+    }
   }
 
   async function uploadUntilStored(
@@ -146,22 +177,18 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     return effects.upload(scope, file, key, personSignal);
   }
 
-  function uploadOnce(
+  async function uploadOnce(
     scope: ChatScope,
     file: ChosenFile,
     signal: AbortSignal,
   ): Promise<UploadOutcome> {
-    const started = running.get(file.id);
-    if (started !== undefined) return started;
+    const started = await running.get(file.id);
+    if (started !== undefined && started.kind !== "busy") return started;
     const { signal: personSignal } = person;
     const upload = uploadUntilStored(scope, file, signal).then((outcome) => {
       if (personSignal.aborted) return outcome;
       running.delete(file.id);
-      if (outcome.kind === "stored") {
-        const { stored } = outcome;
-        if (unwanted.delete(file.id)) takeBackOne(scope, file.name, stored);
-        else set(file.id, { kind: "checking", stored });
-      }
+      settleUpload(scope, file, outcome);
       return outcome;
     });
     running.set(file.id, upload);
@@ -186,7 +213,7 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
       ]);
       if (signal.aborted) {
         if (getProgress(file.id).kind === "uploading") set(file.id, WAITING);
-        return { kind: "failed", reason: STOPPED_REASON };
+        return { kind: "stopped" };
       }
       switch (outcome.kind) {
         case "stored":
@@ -197,7 +224,6 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
             kind: "failed",
             reason: outcome.reason,
             stored: null,
-            mayBeStored: false,
           });
           break;
         case "busy":
@@ -206,9 +232,9 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
             kind: "failed",
             reason: NO_ANSWER_REASON,
             stored: null,
-            mayBeStored: outcome.kind === "no-answer",
           });
           return { kind: "failed", reason: LOST_CONNECTION_REASON };
+        case "no-access":
         case "signed-out":
           return outcome;
         default: {
@@ -240,7 +266,6 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
           kind: "failed",
           reason: refusedFileSentence(state),
           stored,
-          mayBeStored: true,
         });
       }
     }
@@ -256,9 +281,9 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     for (const waitMs of CHECK_WAITS_MS) {
       if (!isChecking()) return null;
       await effects.wait(waitMs, signal);
-      if (signal.aborted) return { kind: "failed", reason: STOPPED_REASON };
+      if (signal.aborted) return { kind: "stopped" };
       const outcome = await effects.readScans(scope, signal);
-      if (signal.aborted) return { kind: "failed", reason: STOPPED_REASON };
+      if (signal.aborted) return { kind: "stopped" };
       if (outcome.kind === "signed-out") return outcome;
       if (outcome.kind === "read") applyScans(files, outcome.scans);
     }
@@ -289,21 +314,42 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
             reason: failedFilesReason(files.length - versionIds.length),
           };
     },
-    takeBack: (scope, files) => {
+    takeBack: async (scope, files) => {
+      await Promise.all(
+        files.map(async ({ id, name }) => {
+          const item = getProgress(id);
+          if (running.has(id)) unwanted.add(id);
+          else if ("stored" in item && item.stored !== null)
+            await takeBackOne(scope, name, item.stored);
+          else if (unanswered.has(id)) effects.tellNotTakenBack(scope, name);
+        }),
+      );
+    },
+    name: (scope, files) => {
       for (const { id, name } of files) {
         const item = getProgress(id);
-        if (running.has(id)) unwanted.add(id);
-        else if ("stored" in item && item.stored !== null)
-          takeBackOne(scope, name, item.stored);
-        else if (item.kind === "failed" && item.mayBeStored)
+        if ("stored" in item && item.stored !== null)
           effects.tellNotTakenBack(scope, name);
       }
     },
+    release: (files) => {
+      for (const { id } of files) released.add(id);
+      announce();
+    },
+    isHeld: (versionId) =>
+      [...progress].some(
+        ([id, item]) =>
+          "stored" in item &&
+          item.stored?.versionId === versionId &&
+          !released.has(id),
+      ),
     clear: () => {
       person.abort();
       person = new AbortController();
       running.clear();
       unwanted.clear();
+      released.clear();
+      unanswered.clear();
       refusedCounts.clear();
       progress = new Map();
       announce();

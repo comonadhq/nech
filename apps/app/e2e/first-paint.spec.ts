@@ -6,6 +6,7 @@ async function seedMessages(
   { sql, id, general, alice, bob }: Board,
   texts: readonly string[],
   isUnread: boolean,
+  minutesApart: number,
 ): Promise<readonly string[]> {
   const ids = texts.map(() => randomUUID());
   await sql.begin(async (tx) => {
@@ -19,7 +20,7 @@ async function seedMessages(
         insert into public.messages
           (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, posted_at)
         select ${message}, ${id}, ${general}, ${alice.id}, last_sequence, ${message}, ${"0".repeat(64)},
-          ${tx.json([{ type: "text", text }])}, now() - make_interval(mins => ${20 * (texts.length - index)})
+          ${tx.json([{ type: "text", text }])}, now() - make_interval(mins => ${minutesApart * (texts.length - index)})
         from place`;
       if (isUnread)
         await tx`insert into public.inbox_items (workspace_id, conversation_id, message_id, recipient_participant_id)
@@ -57,8 +58,41 @@ const LONG = Array.from(
   (_, index) => `Line ${index + 1} of the offer`,
 ).join("\n\n");
 
-const CASES = [
+const WIDE = Array.from(
+  { length: 24 },
+  () => "The offer needs a second look.",
+).join(" ");
+
+const CASES: readonly {
+  readonly opensAt: string;
+  readonly unreadCount: number;
+  readonly last: readonly string[];
+  readonly timeZone: string;
+  readonly hasThread?: boolean;
+  readonly minutesApart?: number;
+}[] = [
+  {
+    opensAt: "the newest of a quick series",
+    unreadCount: 0,
+    last: [],
+    timeZone: "UTC",
+    minutesApart: 1,
+  },
+  {
+    opensAt: "the first unread one of a quick series",
+    unreadCount: 20,
+    last: [],
+    timeZone: "UTC",
+    minutesApart: 1,
+  },
   { opensAt: "the newest message", unreadCount: 0, last: [], timeZone: "UTC" },
+  {
+    opensAt: "the newest message beside an open thread",
+    unreadCount: 0,
+    last: [WIDE, "And this one is short"],
+    timeZone: "UTC",
+    hasThread: true,
+  },
   {
     opensAt: "the first unread one",
     unreadCount: 15,
@@ -77,10 +111,17 @@ const CASES = [
     last: [],
     timeZone: "Asia/Tokyo",
   },
-] as const;
+];
 
 for (const width of [1440, 390]) {
-  for (const { opensAt, unreadCount, last, timeZone } of CASES) {
+  for (const {
+    opensAt,
+    unreadCount,
+    last,
+    timeZone,
+    hasThread,
+    minutesApart = 20,
+  } of CASES) {
     test(`[control:first-paint-place] at ${width} px, a long chat paints at ${opensAt}, and no text moves after the load`, async ({
       board,
       browser,
@@ -93,14 +134,25 @@ for (const width of [1440, 390]) {
       await board.bob.login(page);
       const address = page.url();
       await page.goto("about:blank");
-      const old = await seedMessages(board, [...notes(30), ...last], false);
-      const fresh = await seedMessages(board, notes(unreadCount), true);
+      const old = await seedMessages(
+        board,
+        [...notes(30), ...last],
+        false,
+        minutesApart,
+      );
+      const fresh = await seedMessages(
+        board,
+        notes(unreadCount),
+        true,
+        minutesApart,
+      );
       const scripts = Promise.withResolvers<void>();
       await page.route("**/_next/static/**/*.js*", async (route) => {
         await scripts.promise;
         await route.continue();
       });
-      await page.goto(address, { waitUntil: "commit" });
+      const thread = hasThread === true ? `?thread=${old.at(-1)}` : "";
+      await page.goto(address + thread, { waitUntil: "commit" });
       await expect(page.getByTestId("composer-area")).toBeVisible();
       await expect(page.getByTestId("message-feed")).toHaveAttribute(
         "data-place",

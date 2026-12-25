@@ -281,6 +281,11 @@ export function WorkspaceShellClient({
     readonly newFromMessageId: string | null;
   } | null>(null);
   const [threadOpenedCount, setThreadOpenedCount] = React.useState(0);
+  const [seenUrlThread, setSeenUrlThread] = React.useState(urlThreadRootId);
+  if (seenUrlThread !== urlThreadRootId) {
+    setSeenUrlThread(urlThreadRootId);
+    if (urlThreadRootId !== null) setLocalThread(null);
+  }
 
   const activeThreadRootId = localThread?.rootId ?? urlThreadRootId;
   const activeThreadTargetMessageId =
@@ -427,6 +432,7 @@ export function WorkspaceShellClient({
   }, [activeConvId]);
 
   function openThread(rootId: string): void {
+    if (urlThreadRootId !== null) void setUrlState({ thread: "", message: "" });
     setThreadOpenedCount((count) => count + 1);
     const firstUnread =
       reading.unreadThreads.get(rootId)?.firstMessageId ?? null;
@@ -504,6 +510,7 @@ export function WorkspaceShellClient({
     members: activeMemberOptions,
     viewerParticipantId: view.viewer.participantId,
     channelLabel: activeChannel === null ? null : activeLabel,
+    isPrivate: activeChannel?.kind !== "public_channel",
   };
   const feedAndComposer = (
     <ChatFileDrop
@@ -562,13 +569,6 @@ export function WorkspaceShellClient({
         fileController={fileController}
         attachableArtefacts={attachableArtefacts}
       />
-      <FirstPlaceScript
-        place={firstPlaceOf({
-          messages: view.messages,
-          target: reading.unseen.find(isInFeed) ?? null,
-          hasOlder: view.nextBeforeSequence !== null,
-        })}
-      />
     </ChatFileDrop>
   );
 
@@ -576,6 +576,7 @@ export function WorkspaceShellClient({
     showThreadPanel && activeConvId !== null && activeThreadRootId !== null ? (
       <ThreadDrawer
         chatScope={scope}
+        isPrivate={readers.isPrivate}
         attachableArtefacts={attachableArtefacts}
         workspaceSlug={workspaceSlug}
         view={view}
@@ -742,19 +743,29 @@ export function WorkspaceShellClient({
               </ResizablePanel>
               {showThreadPanel && !isMobile ? (
                 <>
-                  <ResizableHandle aria-label="Resize thread panel" />
+                  <ResizableHandle
+                    aria-label="Resize thread panel"
+                    className="max-md:hidden"
+                  />
                   <ResizablePanel
                     id="workspace-thread-panel"
                     defaultSize={40}
                     minSize={25}
                     maxSize={55}
-                    className="flex min-h-0 flex-col border-l border-edge"
+                    className="flex min-h-0 flex-col border-l border-edge max-md:hidden"
                   >
                     {threadDrawerNode}
                   </ResizablePanel>
                 </>
               ) : null}
             </Resizable>
+            <FirstPlaceScript
+              place={firstPlaceOf({
+                messages: view.messages,
+                target: reading.unseen.find(isInFeed) ?? null,
+                hasOlder: view.nextBeforeSequence !== null,
+              })}
+            />
             {isMobile ? threadDrawerNode : null}
           </TabsPanel>
 

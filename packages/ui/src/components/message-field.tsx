@@ -23,12 +23,14 @@ export function MessageField({
   return (
     <div
       className={cn(
-        "rounded-lg border border-edge-strong bg-surface transition-colors focus-within:border-accent has-[textarea:disabled]:bg-surface-subtle",
+        "@container/field flex min-h-0 flex-col rounded-lg border border-edge-strong bg-surface transition-colors focus-within:border-accent has-[textarea:disabled]:bg-surface-subtle",
         className,
       )}
     >
-      {tray}
-      <div className="flex items-end gap-1 px-1.5 touch:px-1">
+      <div className="max-h-[min(11rem,27dvh)] min-h-0 shrink overflow-y-auto overscroll-contain empty:hidden">
+        {tray}
+      </div>
+      <div className="flex shrink-0 items-end gap-1 px-1.5 touch:px-1">
         {start === undefined ? null : (
           <div className="flex shrink-0 items-center py-1.5 touch:py-0.5">
             {start}
@@ -40,7 +42,9 @@ export function MessageField({
         </div>
       </div>
       {note === undefined || note === null ? null : (
-        <div className="px-3 pb-2 text-xs/4 text-ink-muted">{note}</div>
+        <div className="shrink-0 px-3 pb-2 text-xs/4 text-ink-muted">
+          {note}
+        </div>
       )}
     </div>
   );

@@ -13,7 +13,7 @@ import {
 import { Camera, Plus } from "lucide-react";
 import type * as React from "react";
 import type { ChatScope } from "../../lib/chat-memory";
-import { useTakeFiles } from "./chat-file-drop";
+import { sayNothing, useTakeFiles } from "./chat-file-drop";
 
 const NO_FILES: File[] = [];
 
@@ -61,11 +61,12 @@ export function TakePhotoButton({
   return (
     <FileInput
       value={NO_FILES}
+      announcement={sayNothing}
       onValueChange={useTakeFiles(scope, inputId)}
       accept="image/*"
       capture="environment"
       disabled={disabled}
-      className="hidden touch:flex"
+      className="hidden touch:@min-[18rem]/field:flex"
     >
       <FileInputTrigger look="icon" aria-label="Take a photo">
         <Camera className="size-5" aria-hidden="true" />

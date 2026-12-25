@@ -2015,6 +2015,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
                 members: [memberDto],
                 viewerParticipantId: "viewer",
                 channelLabel: "#general",
+                isPrivate: false,
               },
               fileController: createFileInputController(),
               attachableArtefacts: [],

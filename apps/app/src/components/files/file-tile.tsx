@@ -7,6 +7,7 @@ import type { ChosenFile } from "../../lib/chosen-files";
 import type { FileProgress } from "../../lib/file-sending";
 import { fileKindOf } from "../../lib/file-kinds";
 import { fileSizeWords } from "../../lib/file-words";
+import { needsJpeg } from "../../lib/shown-picture";
 import { ICON_OF_SIGN } from "./file-card";
 
 export type FileTileState =
@@ -14,7 +15,7 @@ export type FileTileState =
   | { readonly kind: "refused"; readonly reason: string }
   | FileProgress;
 
-const SHOWN_IN_BROWSER = /^image\/(png|jpeg|webp|gif|avif)$/;
+const MAY_SHOW = /^image\/(?!svg)/;
 
 function wordsOf(state: FileTileState, size: string): string {
   switch (state.kind) {
@@ -38,7 +39,13 @@ function wordsOf(state: FileTileState, size: string): string {
   }
 }
 
-function SmallPicture({ file }: { readonly file: File }): React.JSX.Element {
+function SmallPicture({
+  file,
+  onFailure,
+}: {
+  readonly file: File;
+  readonly onFailure: () => void;
+}): React.JSX.Element {
   const imageRef = React.useRef<HTMLImageElement>(null);
   React.useEffect(() => {
     const image = imageRef.current;
@@ -51,6 +58,7 @@ function SmallPicture({ file }: { readonly file: File }): React.JSX.Element {
     <img
       ref={imageRef}
       alt=""
+      onError={onFailure}
       className="size-10 shrink-0 rounded-md bg-surface-hover object-cover"
     />
   );
@@ -65,8 +73,12 @@ export function FileTile({
   readonly state: FileTileState;
   readonly onRemove?: (() => void) | undefined;
 }): React.JSX.Element {
+  const [canShow, setCanShow] = React.useState(MAY_SHOW.test(file.type));
   const isBad = state.kind === "refused" || state.kind === "failed";
   const isMoving = state.kind === "uploading" || state.kind === "checking";
+  const sizeWords = `${fileSizeWords(file.size)}${
+    canShow && needsJpeg({ file, name }) ? ", goes out as JPEG" : ""
+  }`;
   const Sign =
     ICON_OF_SIGN[
       fileKindOf({ filename: name, detectedMimeType: file.type }).sign
@@ -80,8 +92,8 @@ export function FileTile({
         isBad ? "bg-danger-subtle" : "bg-surface-subtle",
       )}
     >
-      {SHOWN_IN_BROWSER.test(file.type) && state.kind !== "refused" ? (
-        <SmallPicture file={file} />
+      {canShow && state.kind !== "refused" ? (
+        <SmallPicture file={file} onFailure={() => setCanShow(false)} />
       ) : (
         <span
           className={cn(
@@ -102,7 +114,7 @@ export function FileTile({
             isBad ? "text-danger" : "text-ink-muted",
           )}
         >
-          {wordsOf(state, fileSizeWords(file.size))}
+          {wordsOf(state, sizeWords)}
         </span>
       </span>
       {onRemove === undefined ? null : (

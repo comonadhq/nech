@@ -44,12 +44,18 @@ import { useMessageScroll } from "./feed/use-message-scroll";
 import type { Reading } from "./feed/use-reading";
 import { MessageCard } from "./message-feed";
 import { fetchThreadPage } from "./thread-page";
-import { threadScopeOf, type ChatScope } from "../lib/chat-memory";
+import { EMPTY_DRAFT, threadScopeOf, type ChatScope } from "../lib/chat-memory";
 import type { AttachableArtefactOption } from "../lib/m4-client-model";
-import { countRetried, isBehindFiles } from "../lib/outbox";
+import {
+  countRetried,
+  isBehindFiles,
+  nextFailedKey,
+  type OutboxEntry,
+} from "../lib/outbox";
 import type { Readers } from "../lib/readers";
 import { useChatMemory, useDraft, useOutbox } from "./chat-memory-provider";
-import { UnsentMessage } from "./feed/unsent-message";
+import { focusAfterUnsent, UnsentMessage } from "./feed/unsent-message";
+import { useIsTouchScreen } from "./feed/use-touch-screen";
 import { ChatField } from "./shell/chat-field";
 import { ChatFileDrop } from "./shell/chat-file-drop";
 
@@ -134,6 +140,7 @@ const THREAD_REPLY_INPUT_ID = "thread-reply-input";
 
 interface ThreadDrawerProps {
   readonly chatScope: ChatScope;
+  readonly isPrivate?: boolean;
   readonly attachableArtefacts?: readonly AttachableArtefactOption[] | null;
   readonly workspaceSlug: string;
   readonly view: WorkspaceShellView;
@@ -157,6 +164,7 @@ interface ThreadDrawerProps {
 
 export function ThreadDrawer({
   chatScope,
+  isPrivate = true,
   attachableArtefacts = null,
   workspaceSlug,
   view,
@@ -243,7 +251,8 @@ export function ThreadDrawer({
     () => threadScopeOf(chatScope, threadRootMessageId),
     [chatScope, threadRootMessageId],
   );
-  const { isAlsoForChannel } = useDraft(threadScope);
+  const draft = useDraft(threadScope);
+  const { isAlsoForChannel } = draft;
   const outbox = useOutbox(threadScope);
   const [fileController] = React.useState(createFileInputController);
   React.useEffect(() => {
@@ -790,7 +799,7 @@ export function ThreadDrawer({
       !thread.hasMore ||
       loadMoreError !== null ||
       thread.replies.some((reply) => reply.id === targetMessageId));
-  const { contentRef, showMessage, showEnd } = useMessageScroll({
+  const { contentRef, showMessage, showEnd, focusView } = useMessageScroll({
     isReady: thread !== null && shownPlace === wantedPlace,
     isUnseen: reading.isUnseen,
     onSeen: reading.reportSeen,
@@ -850,9 +859,40 @@ export function ThreadDrawer({
     writtenCount.current = outbox.length;
   }, [outbox.length, showEnd]);
 
-  function focusReply(): void {
-    document.getElementById(THREAD_REPLY_INPUT_ID)?.focus();
+  function renderUnsent(entry: OutboxEntry): React.JSX.Element {
+    const key = entry.submission.idempotencyKey;
+    return (
+      <UnsentMessage
+        key={key}
+        entry={entry}
+        retriedCount={countRetried(outbox, key)}
+        isBehindFiles={isBehindFiles(outbox, entry)}
+        onRetry={() => {
+          memory.retry(threadScope, key);
+          keepFocus(null);
+        }}
+        onDelete={() => {
+          memory.remove(threadScope, key);
+          keepFocus(nextFailedKey(outbox, key));
+        }}
+        onStop={() => memory.stop(threadScope, key)}
+        onStopLeaves={() => keepFocus(key)}
+        onSendWithout={(files) => {
+          memory.sendWithout(threadScope, key, files);
+          keepFocus(null);
+        }}
+      />
+    );
   }
+
+  const isTouch = useIsTouchScreen();
+  const keepFocus = (key: string | null): void =>
+    focusAfterUnsent({
+      key,
+      inputId: THREAD_REPLY_INPUT_ID,
+      isTouch,
+      focusView,
+    });
 
   const latestReplyMessage = thread?.replies[thread.replies.length - 1];
   const timeRefreshKey =
@@ -861,11 +901,14 @@ export function ThreadDrawer({
       : (thread?.root.id ?? "empty");
   const timeContext = useClientTimeContext(timeRefreshKey);
   const rootDeleted = thread?.root.status === "deleted";
-  const canReply = view.viewer.canSend && !isArchived && !rootDeleted;
+  const hasFailedToLoad = thread === null && error !== null;
+  const canReply =
+    view.viewer.canSend && !isArchived && !rootDeleted && !hasFailedToLoad;
   const readers: Readers = {
     members,
     viewerParticipantId: view.viewer.participantId,
     channelLabel: isChannel ? chatScope.label : null,
+    isPrivate,
   };
   const newLineSequence =
     thread?.replies.find((reply) => reply.id === newFromMessageId)?.sequence ??
@@ -950,13 +993,22 @@ export function ThreadDrawer({
         disabled={!canReply}
       >
         <ScrollArea key={threadIdentityKey} className="flex-1 px-4 py-4">
-          {loading && thread === null ? (
-            <p className="text-sm text-ink-muted">Loading thread...</p>
-          ) : thread === null && error !== null ? (
-            <Alert tone="danger">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          ) : thread !== null ? (
+          {thread === null ? (
+            <div className="space-y-3">
+              {error === null ? (
+                <p className="text-sm text-ink-muted">Loading thread...</p>
+              ) : (
+                <Alert tone="danger">
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              )}
+              {outbox.length === 0 ? null : (
+                <ol aria-label="Replies that did not go out">
+                  {outbox.map(renderUnsent)}
+                </ol>
+              )}
+            </div>
+          ) : (
             <PictureGallery
               messages={[thread.root, ...thread.replies]}
               hasMoreMessages={thread.hasMore}
@@ -1019,30 +1071,8 @@ export function ThreadDrawer({
                                 onMutated={refreshBoth}
                               />
                             );
-                          case "unsent": {
-                            const key = row.entry.submission.idempotencyKey;
-                            return (
-                              <UnsentMessage
-                                key={key}
-                                entry={row.entry}
-                                retriedCount={countRetried(outbox, key)}
-                                isBehindFiles={isBehindFiles(outbox, row.entry)}
-                                onRetry={() => {
-                                  memory.retry(threadScope, key);
-                                  focusReply();
-                                }}
-                                onDelete={() => {
-                                  memory.remove(threadScope, key);
-                                  focusReply();
-                                }}
-                                onStop={() => memory.stop(threadScope, key)}
-                                onSendWithout={(files) => {
-                                  memory.sendWithout(threadScope, key, files);
-                                  focusReply();
-                                }}
-                              />
-                            );
-                          }
+                          case "unsent":
+                            return renderUnsent(row.entry);
                           default: {
                             const unhandled: never = row;
                             return unhandled;
@@ -1077,16 +1107,31 @@ export function ThreadDrawer({
                 </div>
               </div>
             </PictureGallery>
-          ) : null}
+          )}
         </ScrollArea>
 
-        <div className="border-t border-edge bg-surface px-4 py-2">
+        <div className="flex min-h-0 shrink flex-col border-t border-edge bg-surface px-4 py-2">
           {rootDeleted ? (
             <Alert tone="warning">
               <AlertDescription>
                 The root message was deleted. Existing replies stay readable,
                 but new replies are closed.
               </AlertDescription>
+              {draft.text === "" ? null : (
+                <div className="mt-2 space-y-2">
+                  <p className="max-h-40 overflow-y-auto whitespace-pre-wrap text-sm text-ink select-all">
+                    {draft.text}
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => memory.setDraft(threadScope, EMPTY_DRAFT)}
+                  >
+                    Delete your text
+                  </Button>
+                </div>
+              )}
             </Alert>
           ) : (
             <ChatField
@@ -1117,7 +1162,7 @@ export function ThreadDrawer({
                     />
                     <Label
                       htmlFor="thread-broadcast-checkbox"
-                      className="cursor-pointer text-xs font-normal text-ink-secondary"
+                      className="cursor-pointer text-xs font-normal text-ink-secondary touch:py-3"
                     >
                       Also send to channel
                     </Label>

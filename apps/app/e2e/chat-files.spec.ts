@@ -5,6 +5,9 @@ import { assertZeroAxeViolations, test } from "./support/harness";
 const PIXEL =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
+const AVIF =
+  "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADybWV0YQAAAAAAAAAoaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAGxpYmF2aWYAAAAADnBpdG0AAAAAAAEAAAAeaWxvYwAAAABEAAABAAEAAAABAAABGgAAAB0AAAAoaWluZgAAAAAAAQAAABppbmZlAgAAAAABAABhdjAxQ29sb3IAAAAAamlwcnAAAABLaXBjbwAAABRpc3BlAAAAAAAAAAIAAAACAAAAEHBpeGkAAAAAAwgICAAAAAxhdjFDgQ0MAAAAABNjb2xybmNseAACAAIAAYAAAAAXaXBtYQAAAAAAAAABAAEEAQKDBAAAACVtZGF0EgAKCBgANogQEAwgMg8f8D///8WfhwB8+ErK42A=";
+
 const composerOf = (page: Page) =>
   page.getByRole("textbox", { name: "Message #general" });
 const tilesOf = (page: Page) => page.getByTestId("file-tile");
@@ -378,4 +381,263 @@ test("[control:chat-files-e2e-private] a private file and its text for one perso
     select conversation_id as conversation from public.artefacts where workspace_id = ${id}`;
   expect([...stored]).toEqual([{ conversation: direct }]);
   await expect(page.getByText("Only for you, Alice")).toHaveCount(0);
+});
+
+test("[control:chat-files-e2e-jpeg] a photo in a format that Nech cannot show arrives as a picture", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Attach files" }).click();
+  await page.getByRole("menuitem", { name: "From this device" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "IMG_4182.avif",
+    mimeType: "image/avif",
+    buffer: Buffer.from(AVIF, "base64"),
+  });
+  await expect(tilesOf(page)).toContainText("goes out as JPEG");
+  await composerOf(page).fill("The photo of my phone");
+  await sendOf(page).click();
+  const message = page
+    .getByTestId("message-item")
+    .filter({ hasText: "The photo of my phone" });
+  await expect(message.getByRole("img", { name: /IMG_4182\.jpg/ })).toBeVisible(
+    {
+      timeout: 30_000,
+    },
+  );
+  const [version] = await board.sql<{ type: string; width: number }[]>`
+    select detected_mime_type as type, picture_width as width
+    from public.artefact_versions where workspace_id = ${board.id}`;
+  expect(version).toEqual({ type: "image/jpeg", width: 2 });
+});
+
+test("[control:chat-files-e2e-stopped] Send without a file leaves a stopped message alone, and its file is not in the list of the chat", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  await page.route("**/api/workspaces/*/artefacts", async (route) => {
+    const isBad =
+      route.request().method() === "POST" &&
+      route.request().postDataBuffer()?.includes("old.csv") === true;
+    if (!isBad) return route.continue();
+    await route.fulfill({
+      status: 422,
+      json: { error: { code: "INVALID_INPUT", message: "machine words" } },
+    });
+  });
+  await page.route("**/api/workspaces/*/messages", (route) =>
+    route.request().method() === "POST" &&
+    route.request().postData()?.includes("Wrong chat") === true
+      ? route.fulfill({
+          status: 409,
+          json: { error: { code: "CONFLICT", message: "Not now" } },
+        })
+      : route.continue(),
+  );
+  await give(page, "drop", [
+    { name: "salaries.csv", type: "text/csv", text: "Bob,1" },
+  ]);
+  await composerOf(page).fill("Wrong chat");
+  await sendOf(page).click();
+  const wrong = unsentOf(page).filter({ hasText: "Wrong chat" });
+  await expect(wrong).toHaveAttribute("data-status", "failed", {
+    timeout: 30_000,
+  });
+  await page.getByRole("button", { name: "Attach files" }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "From this chat" }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await wrong.getByRole("button", { name: "Delete" }).click();
+  await expect(wrong).toHaveCount(0);
+  await expect
+    .poll(async () => {
+      const [file] = await board.sql<{ isBack: boolean }[]>`
+        select revoked_at is not null as "isBack" from public.artefacts where workspace_id = ${board.id}`;
+      return file?.isBack;
+    })
+    .toBe(true);
+});
+
+test("[control:chat-files-e2e-sign-out] Sign out asks when work is unsent, and it takes the files back", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  await page.route("**/api/workspaces/*/messages", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.continue(),
+  );
+  await page.route("**/api/workspaces/*/artefacts?*", (route) => route.abort());
+  await give(page, "drop", [
+    { name: "salaries.csv", type: "text/csv", text: "Bob,1" },
+  ]);
+  await composerOf(page).fill("Not yet");
+  await sendOf(page).click();
+  await expect(tilesOf(page).first()).toHaveAttribute("data-state", "checking");
+  const signOut = async () => {
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+  };
+  await signOut();
+  const question = page.getByTestId("sign-out-question");
+  await expect(question).toContainText("1 message did not go out yet.");
+  await assertZeroAxeViolations(page, "the question before a sign-out");
+  await question.getByRole("button", { name: "Stay here" }).click();
+  await expect(unsentOf(page)).toContainText("Not yet");
+  await signOut();
+  await question.getByRole("button", { name: "Sign out" }).click();
+  await page.waitForURL(/\/login/);
+  const [file] = await board.sql<{ isBack: boolean }[]>`
+    select revoked_at is not null as "isBack" from public.artefacts where workspace_id = ${board.id}`;
+  expect(file).toEqual({ isBack: true });
+});
+
+const focusOf = (page: Page) =>
+  page.evaluate(() => {
+    const element = document.activeElement;
+    if (element === null || element === document.body) return "nothing";
+    return (
+      element.getAttribute("aria-label") || element.id || element.textContent
+    );
+  });
+
+test("[control:chat-files-e2e-keyboard] the focus is never lost: after Remove, after Stop, and when a message leaves", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  await give(page, "drop", [
+    { name: "a.csv", type: "text/csv", text: "a" },
+    { name: "b.csv", type: "text/csv", text: "b" },
+  ]);
+  await page.getByRole("button", { name: "Remove a.csv" }).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => focusOf(page)).toBe("Remove b.csv");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => focusOf(page)).toBe("channel-message-input");
+
+  let gate = Promise.withResolvers<void>();
+  await page.route("**/api/workspaces/*/artefacts", async (route) => {
+    if (route.request().method() === "POST") await gate.promise;
+    await route.continue();
+  });
+  const sendOne = async (text: string) => {
+    await give(page, "drop", [{ name: "c.csv", type: "text/csv", text }]);
+    await composerOf(page).fill(text);
+    await sendOf(page).click();
+    await page.getByRole("button", { name: "Stop" }).focus();
+  };
+  await sendOne("First");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => focusOf(page)).toContain("Retry");
+  gate.resolve();
+  await page.getByRole("button", { name: "Delete" }).last().click();
+  gate = Promise.withResolvers<void>();
+  await sendOne("Second");
+  gate.resolve();
+  await expect(unsentOf(page)).toHaveCount(0, { timeout: 30_000 });
+  await expect.poll(() => focusOf(page)).toBe("channel-message-input");
+});
+
+test("[control:chat-files-e2e-said] a screen reader hears the refused file, and the hint belongs to the field", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  const heard = page.locator('[aria-live="polite"]');
+  await give(page, "drop", [
+    { name: "one.csv", type: "text/csv", text: "1" },
+    { name: "big.mov", type: "video/quicktime", bytes: 5_000_000 },
+  ]);
+  await expect(
+    heard.filter({ hasText: "big.mov is not added. 5 MB. The limit is 4 MB." }),
+  ).toHaveCount(1);
+  await expect(heard.filter({ hasText: "accepted" })).toHaveCount(0);
+  await expect(composerOf(page)).toHaveAccessibleDescription(
+    "1 person and 1 AI in #general get 1 file",
+  );
+  await composerOf(page).press("Enter");
+  await expect(composerOf(page)).toHaveAttribute("aria-invalid", "true");
+  await expect(composerOf(page)).toHaveAccessibleDescription(
+    /^Write a few words about the file first\./,
+  );
+  await give(page, "drop", [{ name: "two.csv", type: "text/csv", text: "2" }]);
+  await expect(composerOf(page)).not.toHaveAttribute("aria-invalid");
+});
+
+for (const [width, height] of [
+  [667, 331],
+  [320, 640],
+] as const)
+  test(`[control:chat-files-e2e-small] at ${width} x ${height} px, Send stays in view with ten files, a hint and a long text`, async ({
+    board,
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width, height },
+      isMobile: true,
+      hasTouch: true,
+    });
+    const page = await context.newPage();
+    await board.bob.login(page);
+    await give(
+      page,
+      "drop",
+      Array.from({ length: 11 }, (_, index) => ({
+        name: `stand-${index}.png`,
+        type: "image/png",
+      })),
+    );
+    await sendOf(page).tap();
+    await expect(sendOf(page)).toBeInViewport({ ratio: 1 });
+    await composerOf(page).fill("one\ntwo\nthree\nfour\nfive\nsix");
+    await expect(sendOf(page)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText(/in #general get 10 files/)).toBeInViewport({
+      ratio: 1,
+    });
+    await context.close();
+  });
+
+test("[control:chat-files-e2e-tablet] in the narrow panel of a thread, a person can remove a file and read its state", async ({
+  board,
+  browser,
+}) => {
+  await board.alice.message("Who has the invoice?");
+  const context = await browser.newContext({
+    viewport: { width: 820, height: 1180 },
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  await board.bob.login(page);
+  await page
+    .getByTestId("message-item")
+    .getByRole("button", { name: "Reply in thread" })
+    .click();
+  const drawer = page.getByTestId("thread-drawer");
+  const chooser = page.waitForEvent("filechooser");
+  await drawer.getByRole("button", { name: "Attach files" }).click();
+  await page.getByRole("menuitem", { name: "From this device" }).click();
+  await (
+    await chooser
+  ).setFiles(
+    ["invoice-of-december-final.csv", "b.csv"].map((name) => ({
+      name,
+      mimeType: "text/csv",
+      buffer: Buffer.from("a"),
+    })),
+  );
+  const remove = drawer.getByRole("button", { name: /^Remove invoice/ });
+  const panel = await drawer.boundingBox();
+  const button = await remove.boundingBox();
+  expect((button?.x ?? 0) + (button?.width ?? 0)).toBeLessThanOrEqual(
+    (panel?.x ?? 0) + (panel?.width ?? 0),
+  );
+  await remove.click();
+  await expect(drawer.getByTestId("file-tile")).toHaveCount(1);
+  await context.close();
 });

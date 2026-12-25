@@ -116,8 +116,15 @@ export function CollapsibleMessageBody({
     const region = contentRef.current?.parentElement;
     if (!canMeasure || region === null || region === undefined) return;
     region.style.removeProperty("overflow-y");
+    if (region.scrollTop > 0 || region.contains(document.activeElement))
+      setExpanded(true);
     region.parentElement?.style.removeProperty("padding-bottom");
   }, [canMeasure]);
+
+  useIsomorphicLayoutEffect(() => {
+    const region = contentRef.current?.parentElement;
+    if (!expanded && canMeasure && region) region.scrollTop = 0;
+  }, [canMeasure, expanded]);
 
   if (!enabled) {
     return (
@@ -128,8 +135,9 @@ export function CollapsibleMessageBody({
   }
 
   return (
-    <div data-testid="collapsible-message-run">
+    <div data-testid="collapsible-message-run" suppressHydrationWarning>
       <div
+        suppressHydrationWarning
         id={regionId}
         data-testid={bodyTestId}
         data-clipped={clipped ? "true" : "false"}

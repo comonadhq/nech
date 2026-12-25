@@ -23,7 +23,7 @@ import { ArtefactAttachmentPicker } from "./feed/artefact-attachment-picker";
 import { MessageCard } from "./feed/message-card";
 import { FeedDayDivider, FeedNewLine } from "./feed/message-card-header";
 import type { ChosenFile } from "../lib/chosen-files";
-import { UnsentMessage } from "./feed/unsent-message";
+import { focusAfterUnsent, UnsentMessage } from "./feed/unsent-message";
 import { useFeedHistory } from "./feed/use-feed-history";
 import { useMessageScroll } from "./feed/use-message-scroll";
 import type { Reading } from "./feed/use-reading";
@@ -182,19 +182,8 @@ export function MessageFeed({
   }, [outbox.length, showEnd]);
 
   const isTouch = useIsTouchScreen();
-  const keepFocus = (unsentKey: string | null): void => {
-    requestAnimationFrame(() => {
-      const nextButton =
-        unsentKey === null
-          ? null
-          : document.querySelector<HTMLElement>(
-              `[data-unsent-key="${CSS.escape(unsentKey)}"] button`,
-            );
-      if (nextButton !== null) nextButton.focus();
-      else if (isTouch) focusView();
-      else document.getElementById(COMPOSER_INPUT_ID)?.focus();
-    });
-  };
+  const keepFocus = (key: string | null): void =>
+    focusAfterUnsent({ key, inputId: COMPOSER_INPUT_ID, isTouch, focusView });
 
   if (orderedMessages.length === 0 && outbox.length === 0) {
     return (
@@ -307,6 +296,7 @@ export function MessageFeed({
                       keepFocus(nextFailedKey(outbox, key));
                     }}
                     onStop={() => onStopUnsent?.(key)}
+                    onStopLeaves={() => keepFocus(key)}
                     onSendWithout={(files) => {
                       onSendWithout?.(key, files);
                       keepFocus(null);

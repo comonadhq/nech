@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  addedWords,
   addFiles,
   filesToSend,
   leftOutWords,
@@ -68,13 +69,29 @@ describe("Files for one message", () => {
     expect(add([fileOf("limit.jpg", 4_000_000)]).files[0]?.refusal).toBeNull();
   });
 
-  test("[control:chat-files-same] the same file joins one time, and a changed one joins again", () => {
-    const one = add([fileOf("offer.pdf")]);
-    expect(add([fileOf("offer.pdf")], { chosen: one.files }).files).toEqual(
-      one.files,
+  test("[control:chat-files-said] a screen reader hears which files joined, and the reason for each one that did not", () => {
+    const first = add([
+      fileOf("one.csv"),
+      fileOf("two.csv"),
+      fileOf("big.mov", 5_000_000),
+    ]);
+    expect(addedWords([], first)).toBe(
+      "2 files added. big.mov is not added. 5 MB. The limit is 4 MB.",
     );
-    const changed = add([fileOf("offer.pdf", 11, 2)], { chosen: one.files });
-    expect(namesOf(changed.files)).toEqual(["offer.pdf", "offer.pdf"]);
+    const more = add(
+      Array.from({ length: 9 }, (_, index) => fileOf(`p${index}.jpg`)),
+      { chosen: first.files },
+    );
+    expect(addedWords(first.files, more)).toBe(
+      "8 files added. One message takes 10 files. 1 file is not here.",
+    );
+  });
+
+  test("[control:chat-files-same] two files with the same name, size and time both join, because their content can differ", () => {
+    const one = add([fileOf("report.csv")]);
+    const both = add([fileOf("report.csv")], { chosen: one.files });
+    expect(namesOf(both.files)).toEqual(["report.csv", "report.csv"]);
+    expect(both.leftOutCount).toBe(0);
   });
 
   test("[control:chat-files-names] a pasted screenshot gets a name with its time, and no name hides its ending or a folder", () => {
@@ -120,6 +137,7 @@ describe("Who gets the files", () => {
     members: [member("me", "human"), ...members],
     viewerParticipantId: "me",
     channelLabel,
+    isPrivate: channelLabel !== "#office",
   });
 
   test("[control:chat-files-readers] the line counts the other people, AIs and guests, and never the sender", () => {
@@ -139,6 +157,15 @@ describe("Who gets the files", () => {
     expect(whoGetsFiles(readersOf("#office"), 1)).toBe(
       "Nobody else is here yet. The message has 1 file",
     );
+    expect(whoGetsFiles(readersOf(null, member("c", "agent")), 1)).toBe(
+      "1 AI with its person gets 1 file",
+    );
+    expect(
+      whoGetsFiles(
+        readersOf("#money", member("c", "agent"), member("e", "agent")),
+        2,
+      ),
+    ).toBe("2 AIs with their people in #money get 2 files");
     expect(whoSeesFiles(readersOf("#office", member("c", "agent")))).toBe(
       "1 AI sees them after you press Send",
     );

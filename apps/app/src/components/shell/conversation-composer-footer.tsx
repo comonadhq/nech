@@ -20,7 +20,7 @@ export function ConversationComposerFooter({
   return (
     <footer
       data-testid="composer-area"
-      className="shrink-0 border-t border-edge bg-surface px-4 py-2 sm:px-6"
+      className="flex min-h-0 shrink flex-col border-t border-edge bg-surface px-4 py-2 sm:px-6"
     >
       <ChatField
         {...field}

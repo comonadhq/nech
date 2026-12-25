@@ -48,7 +48,7 @@ export function firstPlaceScript(place: FirstPlace, fold: FoldedText): string {
             ? `v.querySelector('[data-message-id="${place.messageId.replace(/[^\w-]/g, "")}"]')`
             : "null"
         };v.scrollTop=m?m.getBoundingClientRect().top-v.getBoundingClientRect().top+v.scrollTop-Math.min(${TOP_CONTEXT_PX},v.clientHeight/4):v.scrollHeight;v.${PLACED_AT}=v.scrollTop`;
-  return `(function(s){var v=s&&s.parentElement.querySelector('[data-slot="scroll-area-viewport"]');if(!v)return;v.querySelectorAll("[data-clipped]").forEach(function(t){if(t.firstElementChild.scrollHeight>${fold.maxHeightPx}){t.style.maxHeight="${fold.maxHeightPx}px";t.style.overflowY="auto";t.parentElement.style.paddingBottom="${fold.buttonHeightPx}px"}});${goThere}})(document.currentScript)`;
+  return `(function(s){var v=s&&s.parentElement.querySelector('[data-slot="scroll-area-viewport"]');if(!v)return;v.style.overflowAnchor="none";if(window.ResizeObserver)v.querySelectorAll("[data-clipped]").forEach(function(t){if(t.firstElementChild.scrollHeight>${fold.maxHeightPx}){t.style.maxHeight="${fold.maxHeightPx}px";t.style.overflowY="auto";t.parentElement.style.paddingBottom="${fold.buttonHeightPx}px"}});${goThere}})(document.currentScript)`;
 }
 
 export function wasMovedByPerson(viewport: HTMLElement): boolean {

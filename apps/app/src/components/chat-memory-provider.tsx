@@ -20,6 +20,8 @@ import { browserFileEffects, sendWithFiles } from "../lib/file-upload";
 import type { Outbox } from "../lib/outbox";
 import { sendChatMessage } from "../lib/send-message";
 import { tabPerson } from "../lib/tab-person";
+import type { AttachableArtefactOption } from "../lib/m4-client-model";
+import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 
 interface ChatStores {
   readonly memory: ChatMemory;
@@ -38,6 +40,22 @@ export function ChatMemoryProvider({
   const routerRef = React.useRef(router);
   routerRef.current = router;
   const [stores] = React.useState((): ChatStores => {
+    const currentHref = (scope: ChatScope): string => {
+      const sidebar = queryClient.getQueryData<WorkspaceShellView>([
+        "workspace-shell",
+        scope.workspaceId,
+        "sidebar",
+      ]);
+      const channel = sidebar?.channels.find(
+        ({ conversationId }) => conversationId === scope.conversationId,
+      );
+      return channel === undefined
+        ? scope.href
+        : scope.href.replace(
+            /\/channels\/[^/?]+/,
+            `/channels/${encodeURIComponent(channel.slug)}`,
+          );
+    };
     const files = createFileSending({
       ...browserFileEffects,
       tellNotTakenBack: ({ label }, name) => {
@@ -51,20 +69,32 @@ export function ChatMemoryProvider({
     const memory = createChatMemory({
       send: sendWithFiles(files, sendChatMessage),
       dropFiles: files.takeBack,
+      nameFiles: files.name,
       forgetFiles: files.clear,
       refreshFeed: ({ workspaceId }) => {
         void queryClient.invalidateQueries({
           queryKey: ["workspace-shell", workspaceId],
         });
       },
-      tellFailedElsewhere: ({ label, href }) => {
+      tellRefused: ({ label }, text) => {
+        toast.error(`Nech did not send your message to ${label}`, {
+          description: `You cannot write there any more. Your text: ${text}`,
+          duration: Infinity,
+          action: {
+            label: "Copy the text",
+            onAction: () => void navigator.clipboard.writeText(text),
+          },
+        });
+      },
+      tellFailedElsewhere: (scope) => {
+        const { label, href } = scope;
         toast.error(`A Message to ${label} was not sent`, {
           id: `unsent:${href}`,
           description: "The text waits there with Retry and Delete.",
           duration: Infinity,
           action: {
             label: "Open",
-            onAction: () => routerRef.current.push(href),
+            onAction: () => routerRef.current.push(currentHref(scope)),
           },
         });
       },
@@ -101,6 +131,21 @@ function useChatStores(): ChatStores {
 
 export function useChatMemory(): ChatMemory {
   return useChatStores().memory;
+}
+
+export function useFreeArtefacts(
+  artefacts: readonly AttachableArtefactOption[] | null,
+): readonly AttachableArtefactOption[] | null {
+  const { files } = useChatStores();
+  const readHeld = () =>
+    (artefacts ?? [])
+      .filter(({ versionId }) => files.isHeld(versionId))
+      .map(({ versionId }) => versionId)
+      .join();
+  const held = React.useSyncExternalStore(files.subscribe, readHeld, readHeld);
+  return held === "" || artefacts === null
+    ? artefacts
+    : artefacts.filter(({ versionId }) => !held.includes(versionId));
 }
 
 const NO_PROGRESS: readonly FileProgress[] = [];

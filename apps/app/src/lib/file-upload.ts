@@ -15,18 +15,18 @@ import {
 } from "./m4-client-model";
 import type { PendingSubmission } from "./pending-send";
 import { readApiErrorDto, readJsonSafe } from "./shared";
+import { toShownPicture } from "./shown-picture";
 import { fetchWorkspaceApi } from "./workspace-fetch";
 
 const UPLOAD_TIMEOUT_MS = 120_000;
 const READ_TIMEOUT_MS = 15_000;
 const TITLE_MAX_CHARACTERS = 200;
+const NO_ACCESS: ReadonlySet<number> = new Set([403, 404]);
 
 function refusalWords(payload: unknown): string {
   switch (readApiErrorDto(payload)?.code) {
     case "QUOTA_EXCEEDED":
       return "This workspace has no space left for files";
-    case "FORBIDDEN":
-      return "You cannot add a file to this chat";
     default:
       return "Nech did not take this file";
   }
@@ -62,12 +62,27 @@ async function fetchInTime(
   }
 }
 
+async function isReadable(file: File): Promise<boolean> {
+  try {
+    await file.slice(0, 1).arrayBuffer();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function upload(
   scope: ChatScope,
-  { file, name }: ChosenFile,
+  chosen: ChosenFile,
   idempotencyKey: string,
   signal: AbortSignal,
 ): Promise<UploadOutcome> {
+  if (!(await isReadable(chosen.file)))
+    return {
+      kind: "refused",
+      reason: "This file changed after you chose it. Add it again",
+    };
+  const { file, name } = await toShownPicture(chosen);
   const form = new FormData();
   form.append("file", file, name);
   form.append("title", [...name].slice(0, TITLE_MAX_CHARACTERS).join(""));
@@ -81,6 +96,7 @@ async function upload(
       UPLOAD_TIMEOUT_MS,
     );
     if (response.status === 401) return { kind: "signed-out" };
+    if (NO_ACCESS.has(response.status)) return { kind: "no-access" };
     if (response.status === 503 || response.status === 429)
       return { kind: "busy" };
     if (response.status >= 500) return { kind: "no-answer" };
@@ -192,18 +208,29 @@ export function sendWithFiles(
     if (chosen.length === 0) return sendMessage(scope, submission);
     const prepared = await files.prepare(scope, chosen, signal);
     switch (prepared.kind) {
+      case "stopped":
       case "signed-out":
         return prepared;
+      case "no-access":
+        return {
+          kind: "failed",
+          reason: "You cannot write in this chat any more.",
+          mayHaveArrived: false,
+          isRefused: true,
+        };
       case "failed":
         return { ...prepared, mayHaveArrived: false };
-      case "ready":
-        return sendMessage(scope, {
+      case "ready": {
+        const outcome = await sendMessage(scope, {
           ...submission,
           artefactVersionIds: [
             ...(submission.artefactVersionIds ?? []),
             ...prepared.versionIds,
           ],
         });
+        if (outcome.kind === "sent") files.release(chosen);
+        return outcome;
+      }
       default: {
         const unhandled: never = prepared;
         return unhandled;

@@ -38,6 +38,9 @@ export async function sendChatMessage(
         kind: "failed",
         reason: readApiError(payload, UNCONFIRMED.reason),
         mayHaveArrived: response.status >= 500,
+        ...(response.status === 403 || response.status === 404
+          ? { isRefused: true }
+          : {}),
       };
     }
     const sent = parseSendMessageResponse(payload);

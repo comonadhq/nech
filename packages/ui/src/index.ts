@@ -468,6 +468,7 @@ export {
   type ListLineProps,
 } from "./components/list-group";
 export { ListPage, type ListPageProps } from "./components/list-page";
+export { announce } from "@ui-sdk/core";
 export {
   MessageField,
   type MessageFieldProps,

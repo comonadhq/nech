@@ -57,7 +57,7 @@ agg  MessageWithFiles @ apps/app/src/lib/file-sending.ts: FileSending
 inv  FPF1 MessageWithFiles: no file leaves the browser before the person presses Send
 inv  FPF2 MessageWithFiles: the message goes only after each of its files passed the check
 inv  FPF3 MessageWithFiles: text and files arrive in the chat and the Thread where the person wrote them
-inv  FPF4 MessageWithFiles: Delete leaves no file of a message that did not arrive
+inv  FPF4 MessageWithFiles: Delete takes back each file of a message, or the app names the file
 law  L14 FPF1 a chosen file starts no upload   check: prop chat-files-draft
 law  L10 FPF2 a refused file stops the message, and the text and the other files stay   check: prop chat-files-one-fails
 law  L11 FPF2 Retry repeats a lost upload with its key, and stores each file one time   check: prop chat-files-retry

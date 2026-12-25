@@ -4,6 +4,7 @@ export interface Readers {
   readonly members: readonly ActiveMemberOption[];
   readonly viewerParticipantId: string;
   readonly channelLabel: string | null;
+  readonly isPrivate: boolean;
 }
 
 function counted(count: number, one: string, more: string): readonly string[] {
@@ -13,6 +14,7 @@ function counted(count: number, one: string, more: string): readonly string[] {
 function groupWords({
   members,
   viewerParticipantId,
+  isPrivate,
 }: Readers): readonly string[] {
   const others = members.filter(
     ({ participantId }) => participantId !== viewerParticipantId,
@@ -23,7 +25,11 @@ function groupWords({
   ).length;
   return [
     ...counted(people, "person", "people"),
-    ...counted(others.length - people - guests, "AI", "AIs"),
+    ...counted(
+      others.length - people - guests,
+      isPrivate ? "AI with its person" : "AI",
+      isPrivate ? "AIs with their people" : "AIs",
+    ),
     ...counted(guests, "guest", "guests"),
   ];
 }

@@ -64,7 +64,7 @@ The browser stores no Message text, so a reload removes them.
 ### D9. One send runs at a time, in the order written
 
 Each Conversation and each Thread has its own order. A Message with files waits for their upload and their check, and the next texts of the same place wait behind it. The person can stop it.
-A failure stops the texts that wait behind it. Retry sends the failed texts up to the selected one, the oldest first, with their first keys.
+A failure stops the texts that wait behind it. Retry sends the failed texts up to the selected one, the oldest first, with their first keys. It leaves out a text that the person stopped, because only its own Retry sends it.
 A text that the person writes after a failure goes out at once. A failure in a Conversation that is not open shows a message with a link to it.
 When the server gave no answer, the text says "Not confirmed", because the Message can be in the chat already. The feed then shows the failed text at its place, with Retry and Delete.
 
