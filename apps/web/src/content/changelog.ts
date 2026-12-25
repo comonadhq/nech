@@ -13,7 +13,7 @@ const DAYS: readonly ChangeDay[] = [
           "For ChatGPT, Claude, Grok and Muse, one more sentence lets the app look into Nech at set times. Claude needs a paid plan for it.",
           "When an app cannot join yet, the window says why and names a different way.",
         ],
-        pullRequest: 137,
+        pullRequest: 142,
       },
       {
         id: "what-others-can-ask-your-ai",
