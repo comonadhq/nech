@@ -83,7 +83,7 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
         name.endsWith(".sql"),
       ),
     ).toHaveLength(43);
-    expect(readFileSync(join(root, "schemas/99x_work_read_rules.sql"))).toEqual(
+    expect(readFileSync(join(root, "schemas/99z_work_read_rules.sql"))).toEqual(
       readFileSync(join(root, "migrations/20270112000100_work_read_rules.sql")),
     );
     expect(
