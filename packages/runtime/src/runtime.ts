@@ -2691,11 +2691,7 @@ export function createProcessRuntime(
           result.error._tag === "QuotaExceeded"
             ? new QuotaExceeded({ refusal: result.error.refusal })
             : result.error._tag === "StorageUnavailable"
-              ? result.error === outOfRange
-                ? outOfRange
-                : new StorageUnavailable({
-                    reason: "adapter storage failure",
-                  })
+              ? new StorageUnavailable({ reason: result.error.reason })
               : result.error,
         );
       return result.value;
