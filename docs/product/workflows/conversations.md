@@ -378,7 +378,7 @@ On a desktop pointer device, the action toolbar appears on hover or focus. On ot
 | Decline                 | Declines the action                                                  | Required approver, open approval    | `POST /approvals/[approvalId]/decide`              |
 | Ask a question          | Sends the note to the requester as a question                        | Required approver, pending approval | `POST /approvals/[approvalId]/decide`              |
 | Cancel approval         | Cancels the approval after a confirmation                            | Requester, open approval            | `POST /approvals/[approvalId]/cancel`              |
-| Refresh approval        | Loads the approval again after a notice                              | All                                 | `GET /approvals/[approvalId]`                      |
+| Try again               | Reads the Approval again after a failed read                         | All                                 | `GET /approvals/[approvalId]`                      |
 
 ### Main composer
 

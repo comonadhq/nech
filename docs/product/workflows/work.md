@@ -178,19 +178,20 @@ Result: the status changes, and a response message mentions the requester. After
 Bound parameters:
 
 - The binding holds the action name, the SHA-256 of the canonical parameters, and optionally one Artefact version with its SHA-256.
-- The card shows each parameter in full. **Technical details** has the hash, the ID and the exact expiry.
+- The card shows each parameter in full. The names come from the requester, so the parameters have a box of their own. **Technical details** has the hash, the ID and the exact expiry.
 - A character that hides or turns text shows as its number, such as `[U+202E]`. A text that reads like a number or `true` stands in quotes.
 - A consume call with a different binding fails with `binding_mismatch`. A closed linked item, a changed Artefact or a stricter Policy also stops it.
 
 Protection against a mistake:
 
 - The buttons work 0.7 seconds after a different Approval shows, after its long text opens, and after each answer of the server. The card says when they work.
+- A press of a finger or a mouse counts only when the buttons stood still for 0.7 seconds. If not, the card says `The page moved. Select again.`
 - After an admin removed the content, the card says so, and it has no **Approve**.
 - There is no key that decides, and no way to approve more than one.
 
 Expiry: the requester can set 5 minutes to 7 days. The default is 24 hours, or the Policy maximum when that is shorter. An `approved` Approval that nobody consumed also expires. A sweep runs each minute.
 
-Question: **Ask a question** needs a text. The Approval then waits for the requester, and the card says "Waits for an answer of" with the name. When the requester answers in the Thread, the Approval is in Needs you of the approver again. The approver can decide at any time. A bound human can also decide from an email or Telegram Adapter.
+Question: **Ask a question** needs a text. The Approval then waits for the requester, and the card says "Waits for an answer from" with the name. When the requester answers in the Thread, the Approval is in Needs you of the approver again, and shows the question and the answer. The approver can decide at any time. A bound human can also decide from an email or Telegram Adapter.
 
 Failure paths:
 
@@ -203,8 +204,8 @@ Failure paths:
 
 ### Cancel an Approval
 
-1. The requester opens the Approval and selects **Cancel**.
-2. The requester confirms with **Confirm cancel**.
+1. The requester opens the Approval and selects **Cancel Approval**.
+2. The requester confirms with **Confirm cancel approval**.
 
 Result: the status is `cancelled`. The requester cannot cancel an Approval in `approved`.
 
@@ -382,15 +383,15 @@ Result: the status is `cancelled`. The requester cannot cancel an Approval in `a
 
 ### Approvals queue
 
-| Function                  | What it does                                                                    | Who         | Route or endpoint                     |
-| ------------------------- | ------------------------------------------------------------------------------- | ----------- | ------------------------------------- |
-| Status filter             | `any` and each of the seven raw status values.                                  | All members | `/w/{slug}/approvals?status=`         |
-| Conversation filter       | `any` and the channels. Direct messages are not in the options.                 | All members | `/w/{slug}/approvals?conversationId=` |
-| Tab: Awaiting my decision | Shows the open Approvals where the viewer is the approver. This is the default. | All members | `?tab=awaiting`                       |
-| Tab: Requested by me      | Shows the Approvals of the viewer.                                              | All members | `?tab=requested`                      |
-| Tab: All visible          | Shows all the Approvals that the viewer can read.                               | All members | `?tab=all`                            |
-| Open a row                | Opens the dialog. The row shows the action, the status and the ISO expiry time. | All members | `?approvalId={id}`                    |
-| Load more                 | Adds 50 rows. It shows only after the first 1,000.                              | All members | `GET API/approvals?limit=50&cursor=`  |
+| Function                  | What it does                                                                               | Who         | Route or endpoint                     |
+| ------------------------- | ------------------------------------------------------------------------------------------ | ----------- | ------------------------------------- |
+| Status filter             | "Any" and each of the seven states in words.                                               | All members | `/w/{slug}/approvals?status=`         |
+| Conversation filter       | `any` and the channels. Direct messages are not in the options.                            | All members | `/w/{slug}/approvals?conversationId=` |
+| Tab: Awaiting my decision | Shows the open Approvals where the viewer is the approver. This is the default.            | All members | `?tab=awaiting`                       |
+| Tab: Requested by me      | Shows the Approvals of the viewer.                                                         | All members | `?tab=requested`                      |
+| Tab: All visible          | Shows all the Approvals that the viewer can read.                                          | All members | `?tab=all`                            |
+| Open a row                | Opens the dialog. The row shows the action, the state in words and the time of the expiry. | All members | `?approvalId={id}`                    |
+| Load more                 | Adds 50 rows. It shows only after the first 1,000.                                         | All members | `GET API/approvals?limit=50&cursor=`  |
 
 ### Approval Card (dialog and feed)
 
