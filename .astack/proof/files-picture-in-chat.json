@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "files-picture-in-chat",
-  "base": "fe24d3ad8665826e9b786c41c970cbfde8f87ade",
+  "base": "b79e8ea81bc09a3f6cfd2cad8b5e5544b5a82fcc",
   "scope": [
     {
-      "path": ".astack/archive/files-keep-and-clean.json",
+      "path": ".astack/archive/file-places.json",
       "obligation": "FILES-QUEUE-01"
     },
     {
@@ -12,7 +12,7 @@
       "obligation": "FILES-QUEUE-01"
     },
     {
-      "path": ".astack/proof/files-keep-and-clean.json",
+      "path": ".astack/proof/file-places.json",
       "obligation": "FILES-QUEUE-01"
     },
     {
@@ -268,10 +268,6 @@
       "obligation": "FILES-QUEUE-01"
     },
     {
-      "path": "packages/application/src/text-preview.ts",
-      "obligation": "FILES-QUEUE-01"
-    },
-    {
       "path": "packages/application/tests/artefacts.test.ts",
       "obligation": "FILES-QUEUE-01"
     },
@@ -281,10 +277,6 @@
     },
     {
       "path": "packages/application/tests/pictures.test.ts",
-      "obligation": "FILES-QUEUE-01"
-    },
-    {
-      "path": "packages/application/tests/text-preview.test.ts",
       "obligation": "FILES-QUEUE-01"
     },
     {
@@ -424,7 +416,15 @@
       "obligation": "FILES-RULE-01"
     },
     {
+      "path": "packages/supabase/supabase/migrations/20270115000200_artefact_picture_shape_validate.sql",
+      "obligation": "FILES-RULE-01"
+    },
+    {
       "path": "packages/supabase/supabase/schemas/99zd_artefact_picture_shape.sql",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zd_artefact_picture_shape_validate.sql",
       "obligation": "FILES-RULE-01"
     },
     {

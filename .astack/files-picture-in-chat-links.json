@@ -4,7 +4,6 @@
   "tests": [
     "packages/application/tests/pictures.test.ts",
     "packages/application/tests/call-limit.test.ts",
-    "packages/application/tests/text-preview.test.ts",
     "packages/runtime/tests/picture-maker.test.ts",
     "packages/domain/tests/artefact-view.test.ts",
     "packages/db/tests/file-read-rule.test.ts",
@@ -47,8 +46,7 @@
         "files-ai-door",
         "files-ai-words",
         "files-ai-refusal",
-        "files-ai-limit",
-        "files-ai-texts"
+        "files-ai-limit"
       ]
     }
   ],
