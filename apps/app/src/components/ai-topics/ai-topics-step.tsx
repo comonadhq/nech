@@ -7,6 +7,7 @@ import type * as React from "react";
 import { fetchParticipantDetail } from "../agents/agents-api";
 import { useOptionalQueryClient } from "../providers";
 import {
+  hasSavedText,
   startAiTopicsDraft,
   useAiTopicsDraft,
   type AiTopicsAnswer,
@@ -42,12 +43,14 @@ export function AiTopicsStep({
   answer,
   saved,
   onSaved,
+  next,
 }: {
   readonly workspaceSlug: string;
   readonly participantId: string;
   readonly answer: AiTopicsAnswer;
   readonly saved: AiTopicsProfile | null;
   readonly onSaved: (profile: AiTopicsProfile) => void;
+  readonly next: React.ReactNode;
 }): React.JSX.Element {
   const client = useOptionalQueryClient();
   const opened = useQuery(
@@ -66,30 +69,39 @@ export function AiTopicsStep({
   const start =
     draft ??
     (profile === undefined ? null : startAiTopicsDraft(profile, answer));
+  const isKnown =
+    saved !== null || (profile !== undefined && hasSavedText(profile));
   return (
-    <div aria-live="polite" data-testid="ai-topics-step" className="space-y-3">
-      {saved !== null ? (
-        <AiTopicsSaved profile={saved} />
-      ) : start !== null ? (
-        <AiTopicsForm
-          workspaceSlug={workspaceSlug}
-          start={start}
-          takeFocus
-          onSaved={onSaved}
-        />
-      ) : opened.isError ? (
-        <Alert tone="danger">
-          {opened.error.message}{" "}
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => void opened.refetch()}
-          >
-            Try again
-          </Button>
-        </Alert>
-      ) : null}
-    </div>
+    <>
+      <div
+        aria-live="polite"
+        data-testid="ai-topics-step"
+        className="space-y-3"
+      >
+        {saved !== null ? (
+          <AiTopicsSaved profile={saved} />
+        ) : start !== null ? (
+          <AiTopicsForm
+            workspaceSlug={workspaceSlug}
+            start={start}
+            takeFocus
+            onSaved={onSaved}
+          />
+        ) : opened.isError ? (
+          <Alert tone="danger">
+            {opened.error.message}{" "}
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => void opened.refetch()}
+            >
+              Try again
+            </Button>
+          </Alert>
+        ) : null}
+      </div>
+      {isKnown ? next : null}
+    </>
   );
 }

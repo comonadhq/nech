@@ -2,7 +2,6 @@ import {
   AI_SETUP_QUESTION,
   AI_SETUP_QUESTION_PURPOSE,
   type AskKnowledgeResponseDto,
-  type ParticipantProfileDto,
 } from "@nech/contracts";
 import { parseGetParticipantResponse } from "../../lib/m5-client-model";
 import { readApiError, readJsonSafe } from "../../lib/shared";
@@ -14,6 +13,7 @@ import {
   fetchKnowledgeList,
   submitKnowledgeQuestion,
 } from "../knowledge/knowledge-api";
+import type { AiTopicsProfile } from "./ai-topics-draft";
 
 export type AskedForTopics =
   | {
@@ -58,9 +58,12 @@ export async function askForTopics({
 }
 
 export type TopicsQuestion =
-  | { readonly status: "not_asked" | "no_answer" }
-  | { readonly status: "waiting"; readonly askedAt: string }
-  | { readonly status: "answered"; readonly answer: string | null };
+  | { readonly status: "not_asked" }
+  | {
+      readonly status: "waiting" | "no_answer" | "no_text";
+      readonly earlierAnswer: string | null;
+    }
+  | { readonly status: "answered"; readonly answer: string };
 
 const QUESTION_PAGES = 8;
 
@@ -83,16 +86,15 @@ export async function fetchTopicsQuestion({
       cursor,
       signal,
     });
-    const newest = requests
+    const [newest, ...older] = requests
       .filter(
         (request) =>
           request.recipientParticipantId === participantId &&
           request.question === AI_SETUP_QUESTION,
       )
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .at(0);
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     if (newest !== undefined) {
-      return readTopicsQuestion(workspaceSlug, newest, signal);
+      return readTopicsQuestion(workspaceSlug, newest, older, signal);
     }
     if (nextCursor === null) break;
     cursor = nextCursor;
@@ -100,27 +102,41 @@ export async function fetchTopicsQuestion({
   return { status: "not_asked" };
 }
 
+type TopicsRequest = AskKnowledgeResponseDto["request"];
+
 async function readTopicsQuestion(
   workspaceSlug: string,
-  question: AskKnowledgeResponseDto["request"],
+  newest: TopicsRequest,
+  older: readonly TopicsRequest[],
   signal: AbortSignal,
 ): Promise<TopicsQuestion> {
-  switch (question.status) {
+  const readAnswer = async (
+    question: TopicsRequest | undefined,
+  ): Promise<string | null> => {
+    if (question === undefined) return null;
+    const { response } = await fetchKnowledgeDetail({
+      workspaceSlug,
+      knowledgeRequestId: question.id,
+      signal,
+    });
+    return response?.answer ?? null;
+  };
+  const readEarlier = () =>
+    readAnswer(older.find(({ status }) => status === "responded"));
+  switch (newest.status) {
     case "cancelled":
     case "expired":
-      return { status: "no_answer" };
+      return { status: "no_answer", earlierAnswer: await readEarlier() };
     case "open":
-      return { status: "waiting", askedAt: question.createdAt };
+      return { status: "waiting", earlierAnswer: await readEarlier() };
     case "responded": {
-      const { response } = await fetchKnowledgeDetail({
-        workspaceSlug,
-        knowledgeRequestId: question.id,
-        signal,
-      });
-      return { status: "answered", answer: response?.answer ?? null };
+      const answer = await readAnswer(newest);
+      return answer === null
+        ? { status: "no_text", earlierAnswer: await readEarlier() }
+        : { status: "answered", answer };
     }
     default: {
-      const unreachable: never = question.status;
+      const unreachable: never = newest.status;
       return unreachable;
     }
   }
@@ -128,20 +144,45 @@ async function readTopicsQuestion(
 
 export interface SavedAiTopics {
   readonly kind: "saved" | "changed";
-  readonly profile: ParticipantProfileDto;
+  readonly profile: AiTopicsProfile;
 }
 
-export async function saveAiTopics({
-  workspaceSlug,
-  participantId,
-  ...body
-}: {
+type SavedText = Pick<AiTopicsProfile, "description" | "knowledgeDomains">;
+
+export interface SaveAiTopicsInput extends SavedText {
   readonly workspaceSlug: string;
-  readonly participantId: string;
-  readonly description: string | null;
-  readonly knowledgeDomains: readonly string[];
-  readonly expectedRevision: number;
-}): Promise<SavedAiTopics> {
+  readonly seen: AiTopicsProfile;
+}
+
+function hasSameText(first: SavedText, second: SavedText): boolean {
+  return (
+    first.description === second.description &&
+    first.knowledgeDomains.length === second.knowledgeDomains.length &&
+    first.knowledgeDomains.every((topic) =>
+      second.knowledgeDomains.includes(topic),
+    )
+  );
+}
+
+export async function saveAiTopics(
+  input: SaveAiTopicsInput,
+): Promise<SavedAiTopics> {
+  const first = await sendAiTopics(input);
+  if (first.kind === "saved") return first;
+  if (hasSameText(first.profile, input)) {
+    return { kind: "saved", profile: first.profile };
+  }
+  return hasSameText(first.profile, input.seen)
+    ? sendAiTopics({ ...input, seen: first.profile })
+    : first;
+}
+
+async function sendAiTopics({
+  workspaceSlug,
+  seen: { participantId, profileRevision },
+  description,
+  knowledgeDomains,
+}: SaveAiTopicsInput): Promise<SavedAiTopics> {
   let response: Response;
   try {
     response = await fetchWorkspaceApi(
@@ -149,7 +190,11 @@ export async function saveAiTopics({
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify({
+          description,
+          knowledgeDomains,
+          expectedRevision: profileRevision,
+        }),
       },
     );
   } catch {

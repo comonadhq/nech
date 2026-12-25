@@ -15,13 +15,11 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type ConsoleMessage, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
+import { stackSetting } from "../../../tooling/stack-settings";
 
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
-const SERVICE_ROLE_KEY = process.env.NECH_E2E_SUPABASE_SERVICE_ROLE_KEY ?? "";
-const ADMIN_DB_URL =
-  process.env.NECH_E2E_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
+const ADMIN_DB_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
 const SCREENSHOT_DIR = process.env.NECH_E2E_SCREENSHOT_DIR;
 
 interface SeededFixture {
@@ -118,9 +116,6 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
   let fixture: SeededFixture;
 
   test.beforeAll(async () => {
-    if (SERVICE_ROLE_KEY.trim() === "") {
-      throw new Error("NECH_E2E_SUPABASE_SERVICE_ROLE_KEY is required");
-    }
     const suffix = randomUUID().slice(0, 8);
     const aliceEmail = `alice-${suffix}@nech.test`;
     const alicePassword = `AlicePass!${suffix}`;

@@ -6,7 +6,7 @@ import {
   renderJoinedGuide,
   type ConnectFormat,
 } from "@nech/contracts";
-import { QuotaExceeded } from "@nech/domain";
+import { QuotaExceeded, StorageUnavailable } from "@nech/domain";
 import { mapDomainFailureToApiError } from "./errors";
 import { randomBytes } from "node:crypto";
 import {
@@ -318,7 +318,10 @@ export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
           ),
         );
       if (result.error._tag === "StorageUnavailable")
-        return storageUnavailable(c);
+        return jsonApiError(
+          c,
+          mapDomainFailureToApiError(new StorageUnavailable(result.error)),
+        );
       if (result.error._tag === "InvalidInput") return invalid(c);
       return unavailable(c);
     }

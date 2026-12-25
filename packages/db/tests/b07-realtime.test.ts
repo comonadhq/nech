@@ -970,6 +970,7 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
     const pgHost = parsedPg.hostname;
     const pgPort = Number(parsedPg.port || "5432");
     let dropSecondOnListen = true;
+    let listensAfterDrop = false;
     let proxyConnCount = 0;
     const proxySockets = new Set<Socket>();
     const proxy = createServer((clientSocket) => {
@@ -988,21 +989,18 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
       upstream.on("error", () => clientSocket.destroy());
       let sawListen = false;
       clientSocket.on("data", (chunk) => {
-        if (
-          connNo === 2 &&
-          dropSecondOnListen &&
-          chunk.toString("utf8").includes("nech_realtime")
-        ) {
-          sawListen = true;
-        }
+        if (chunk.toString("utf8").includes("nech_realtime")) sawListen = true;
         upstream.write(chunk);
       });
       upstream.on("data", (chunk) => {
         clientSocket.write(chunk);
-        if (connNo === 2 && dropSecondOnListen && sawListen) {
+        if (!sawListen) return;
+        if (connNo === 2 && dropSecondOnListen) {
           dropSecondOnListen = false;
           clientSocket.end();
           upstream.end();
+        } else if (connNo > 2) {
+          listensAfterDrop = true;
         }
       });
     });
@@ -1043,9 +1041,14 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
       }
       expect(dropSecondOnListen).toBe(false);
       expect(proxyConnCount).toBeGreaterThanOrEqual(3);
-      while (Date.now() < proxyDeadline && proxyReconnects < 1) {
+      while (
+        Date.now() < proxyDeadline &&
+        (!listensAfterDrop || proxyReconnects < 1)
+      ) {
         await Bun.sleep(25);
       }
+      expect(listensAfterDrop).toBe(true);
+      expect(proxyReconnects).toBeGreaterThanOrEqual(1);
       expect(proxyCloses).toBeGreaterThanOrEqual(1);
       const afterProxyReconnect = await appendMessage(rlsDb, alice, {
         conversationId: generalAId,

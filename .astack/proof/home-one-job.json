@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "home-one-job",
-  "base": "79a5a8dd400c93f9a3d5631857e7306025a45100",
+  "base": "74276ae568650b09532b499f8a2565775d99c8b1",
   "scope": [
     {
-      "path": ".astack/archive/browser-test-report.json",
+      "path": ".astack/archive/normal-apps-steps.json",
       "obligation": "HOME-SPLIT-01"
     },
     {
@@ -12,11 +12,11 @@
       "obligation": "HOME-SPLIT-01"
     },
     {
-      "path": ".astack/proof/browser-test-report.json",
+      "path": ".astack/proof/home-one-job.json",
       "obligation": "HOME-SPLIT-01"
     },
     {
-      "path": ".astack/proof/home-one-job.json",
+      "path": ".astack/proof/normal-apps-steps.json",
       "obligation": "HOME-SPLIT-01"
     },
     {
@@ -162,7 +162,7 @@
     "callersKnow": [
       "useHomeAddress gives the filters and the open row, and it alone writes the history of the browser.",
       "useHomeRows never changes the row in the pane without a press.",
-      "useHomeFocus puts the focus on the next title and keeps it there through late clicks.",
+      "useHomeFocus puts the focus on the next title. A click on the place of the last press does not move it for 0.7 seconds, and a click on a different place does.",
       "useRowSearch reads at most four pages for a row that the address names, and none while the page closes the row."
     ],
     "deletionTest": "Without the three hooks, the page component holds the history, the order and the focus together, and each change of the layout touches all three.",

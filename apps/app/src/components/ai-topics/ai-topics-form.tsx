@@ -4,6 +4,7 @@ import {
   MAX_AI_SENTENCE_CODE_POINTS,
   readTopicList,
   removeHiddenCharacters,
+  topicLabel,
 } from "@nech/contracts";
 import { Alert, Button, Input, Label } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
@@ -127,7 +128,10 @@ export function AiTopicsForm({
         {newer === null ? null : (
           <p data-testid="ai-topics-newer" className="text-warning">
             Somebody saved a different text a moment ago:{" "}
-            {newer.description === null ? "no text" : `“${newer.description}”`}.
+            {newer.description === null ? "no text" : `“${newer.description}”`}
+            {newer.knowledgeDomains.length === 0
+              ? "."
+              : `, with the topics ${newer.knowledgeDomains.map(topicLabel).join(", ")}.`}{" "}
             Press Save to put your text in its place.
           </p>
         )}
@@ -147,10 +151,9 @@ export function AiTopicsForm({
         onClick={() =>
           save.mutate({
             workspaceSlug,
-            participantId: seen.participantId,
+            seen,
             description: sentence === "" ? null : sentence,
             knowledgeDomains: topics,
-            expectedRevision: seen.profileRevision,
           })
         }
       >

@@ -1,3 +1,4 @@
+import { connectableApp } from "../src/lib/app-steps";
 import { describe, expect, test } from "bun:test";
 import {
   AGENT_PRESETS_BY_SLUG,
@@ -266,8 +267,20 @@ describe("[control:public-guide-text] the text of a guide", () => {
         );
       }),
     );
-    expect(new Set(outside.flat())).toEqual(
-      new Set(["https://chatgpt.com/plugins", "https://grok.com/connectors"]),
+    const guided = (["chatgpt", "claude", "grok", "muse"] as const).map(
+      connectableApp,
+    );
+    expect(
+      new Set(outside.flat().map((href) => href?.replaceAll("&amp;", "&"))),
+    ).toEqual(
+      new Set(
+        guided
+          .flatMap(({ open, pages, byItself }) =>
+            [open, ...pages, ...byItself.pages].map(({ url }) => url),
+          )
+          .concat("https://app.nech.ai")
+          .map((url) => new URL(url).href),
+      ),
     );
   });
 });

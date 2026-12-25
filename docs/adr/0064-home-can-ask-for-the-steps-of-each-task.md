@@ -1,4 +1,4 @@
-# 0063. Home can ask for the steps of each task
+# 0064. Home can ask for the steps of each task
 
 Status: Accepted
 Date: 2026-12-25

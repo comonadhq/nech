@@ -75,7 +75,7 @@ describe("the parts of the browser suite", () => {
     expect(job).toContain(`part: [${E2E_PARTS.join(", ")}]`);
     expect(job).toContain("fail-fast: false");
     expect(job).toContain(
-      "run: bun run test:e2e:ui --part=${{ matrix.part }}\n",
+      "run: bun run with-stack bun run test:e2e:ui --part=${{ matrix.part }}\n",
     );
     expect(job).toContain("timeout-minutes: 25");
     expect(job).not.toContain("continue-on-error");

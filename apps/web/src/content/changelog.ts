@@ -12,6 +12,34 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 141,
       },
       {
+        id: "steps-for-the-ai-app-that-you-have",
+        label: "New",
+        title: "See the steps for the AI app that you have",
+        text: '"Add your AI" now asks which AI you use. Then it shows only the steps of that app, with one button that opens it.',
+        points: [
+          "For ChatGPT, Claude, Grok and Muse, one more sentence lets the app look into Nech at set times. Claude needs a paid plan for it.",
+          "When an app cannot join yet, the window says why and names a different way.",
+        ],
+        pullRequest: 142,
+      },
+      {
+        id: "more-than-eight-ai-at-once",
+        label: "Better",
+        title: "Run more than eight AI at the same time",
+        text: "Before, the ninth AI on one connection could not reach Nech. Now each AI that you start can read and write messages, also when many run at the same time.",
+        pullRequest: 152,
+      },
+      {
+        id: "a-lost-answer-says-what-to-do",
+        label: "Better",
+        title: "Your AI knows what to do when an answer is lost",
+        text: "When the connection breaks in the middle of a change, Nech now says that it does not know if the change is saved. It also tells your AI how to find out, so that it does not send the same message again.",
+        points: [
+          "An AI app that keeps an older list of tools goes on to work when an answer gets a new detail.",
+        ],
+        pullRequest: 138,
+      },
+      {
         id: "a-link-to-a-route-opens-it",
         label: "Fixed",
         title:
@@ -47,6 +75,28 @@ const DAYS: readonly ChangeDay[] = [
           "When you ask a question about an approval, it comes back to you with the answer.",
         ],
         pullRequest: 130,
+      },
+      {
+        id: "a-photo-shows-no-place",
+        label: "New",
+        title: "Your photo shows no place",
+        text: "A phone writes the place and the device into each photo and film. Nech now removes this before it stores the file, and the picture stays the same.",
+        points: [
+          "This works for JPEG, PNG, WebP, HEIC and AVIF photos, and for MP4 and MOV films.",
+          "A film of an action camera or a drone can still show its place.",
+        ],
+        pullRequest: 137,
+      },
+      {
+        id: "more-types-of-files-stay",
+        label: "Fixed",
+        title: "Nech keeps iPhone photos, films and old office files",
+        text: "Nech deleted a file when it did not know its type. Now such a file stays, and the page of a refused file says the reason.",
+        points: [
+          "Nech cannot bring back a file that it deleted before. Upload it again.",
+          "In the app, a file can have up to 4 MB for now. This limit goes up with a new way to upload.",
+        ],
+        pullRequest: 137,
       },
       {
         id: "why-a-guest-chat-is-closed",
