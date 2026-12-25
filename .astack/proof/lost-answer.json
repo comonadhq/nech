@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "lost-answer",
-  "base": "819b3ac9fde0261820a527b7d5f84afbf8425cb7",
+  "base": "edab7f2d655e0887978ca61c5041252d9f84c421",
   "scope": [
     {
-      "path": ".astack/archive/app-redesign-b05.json",
+      "path": ".astack/archive/normal-apps-topics.json",
       "obligation": "LOST-WRITE-01"
     },
     {
@@ -12,11 +12,11 @@
       "obligation": "LOST-WRITE-01"
     },
     {
-      "path": ".astack/proof/app-redesign-b05.json",
+      "path": ".astack/proof/lost-answer.json",
       "obligation": "LOST-WRITE-01"
     },
     {
-      "path": ".astack/proof/lost-answer.json",
+      "path": ".astack/proof/normal-apps-topics.json",
       "obligation": "LOST-WRITE-01"
     },
     {

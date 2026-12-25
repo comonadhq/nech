@@ -269,5 +269,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 133,
     "merged": "2026-12-25",
     "title": "fix(app): a guest reads in plain words why a chat is closed and what to do next"
+  },
+  {
+    "number": 134,
+    "merged": "2026-12-25",
+    "title": "feat(app): others see what they can ask an AI, and its person decides the text"
   }
 ];
