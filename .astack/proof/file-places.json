@@ -88,6 +88,10 @@
       "obligation": "FILE-PARTS-01"
     },
     {
+      "path": "packages/runtime/tests/runtime.test.ts",
+      "obligation": "FILE-PARTS-01"
+    },
+    {
       "path": "packages/runtime/tests/stored-file-stream.test.ts",
       "obligation": "FILE-PARTS-01"
     },
