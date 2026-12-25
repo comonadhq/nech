@@ -598,7 +598,7 @@ export function createWorkerDb(
   connectionString: string,
   max: number = 4,
 ): RlsDb {
-  return createRlsDb({ connectionString, max });
+  return createRlsDb({ connectionString, max, knownParameterTypes: false });
 }
 
 export function createWorkerRuntime(

@@ -239,5 +239,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 123,
     "merged": "2026-12-25",
     "title": "feat(db): one call answers who the caller of a read is"
+  },
+  {
+    "number": 125,
+    "merged": "2026-12-25",
+    "title": "perf(api): a known database statement needs one trip and not two"
   }
 ];

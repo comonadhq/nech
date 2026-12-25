@@ -1,4 +1,5 @@
 export * from "./schema/workspaces";
+export { parseKnownParameterTypesSwitch } from "./known-parameter-types";
 export {
   bindWorkspace,
   createPgArtefactScanLookupStore,

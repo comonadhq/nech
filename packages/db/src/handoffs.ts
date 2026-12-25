@@ -1446,104 +1446,102 @@ export async function getHandoffInTx(
     };
   }
 
-  const [convRows, itemRows, transitionRows, exportRows] = await Promise.all([
-    tx
-      .select({
-        id: conversations.id,
-        kind: conversations.kind,
-        slug: channels.slug,
-        name: channels.name,
-      })
-      .from(conversations)
-      .leftJoin(
-        channels,
-        and(
-          eq(channels.workspaceId, conversations.workspaceId),
-          eq(channels.conversationId, conversations.id),
-        ),
-      )
-      .where(
-        and(
-          eq(conversations.workspaceId, principal.workspaceId),
-          eq(conversations.id, handoffRow.conversationId),
-        ),
-      )
-      .limit(1),
-    tx
-      .select({
-        id: handoffItems.id,
-        position: handoffItems.position,
-        itemKind: handoffItems.itemKind,
-        sourceConversationId: handoffItems.sourceConversationId,
-        messageId: handoffItems.messageId,
-        artefactId: handoffItems.artefactId,
-        artefactVersionId: handoffItems.artefactVersionId,
-        note: handoffItems.note,
-      })
-      .from(handoffItems)
-      .where(
-        and(
-          eq(handoffItems.workspaceId, principal.workspaceId),
-          eq(handoffItems.handoffId, handoffId),
-        ),
-      )
-      .orderBy(asc(handoffItems.position)),
-    tx
-      .select({
-        id: handoffTransitions.id,
-        actorParticipantId: handoffTransitions.actorParticipantId,
-        viaAdmin: handoffTransitions.viaAdmin,
-        action: handoffTransitions.action,
-        fromStatus: handoffTransitions.fromStatus,
-        toStatus: handoffTransitions.toStatus,
-        note: handoffTransitions.note,
-        messageId: handoffTransitions.messageId,
-        createdAt: handoffTransitions.createdAt,
-      })
-      .from(handoffTransitions)
-      .where(
-        and(
-          eq(handoffTransitions.workspaceId, principal.workspaceId),
-          eq(handoffTransitions.handoffId, handoffId),
-        ),
-      )
-      .orderBy(asc(handoffTransitions.createdAt), asc(handoffTransitions.id)),
-    tx
-      .select({
-        id: handoffExports.id,
-        handoffId: handoffExports.handoffId,
-        conversationId: handoffExports.conversationId,
-        requestedByParticipantId: handoffExports.requestedByParticipantId,
-        status: handoffExports.status,
-        schemaVersion: handoffExports.schemaVersion,
-        artefactId: handoffExports.artefactId,
-        artefactVersionId: handoffExports.artefactVersionId,
-        artefactScanStatus: artefactVersions.scanStatus,
-        manifestSha256: handoffExports.manifestSha256,
-        archiveSha256: handoffExports.archiveSha256,
-        archiveSizeBytes: handoffExports.archiveSizeBytes,
-        redactedItemCount: handoffExports.redactedItemCount,
-        errorReason: handoffExports.errorReason,
-        completedAt: handoffExports.completedAt,
-        createdAt: handoffExports.createdAt,
-        updatedAt: handoffExports.updatedAt,
-      })
-      .from(handoffExports)
-      .leftJoin(
-        artefactVersions,
-        and(
-          eq(artefactVersions.workspaceId, handoffExports.workspaceId),
-          eq(artefactVersions.id, handoffExports.artefactVersionId),
-        ),
-      )
-      .where(
-        and(
-          eq(handoffExports.workspaceId, principal.workspaceId),
-          eq(handoffExports.handoffId, handoffId),
-        ),
-      )
-      .orderBy(desc(handoffExports.createdAt), desc(handoffExports.id)),
-  ]);
+  const convRows = await tx
+    .select({
+      id: conversations.id,
+      kind: conversations.kind,
+      slug: channels.slug,
+      name: channels.name,
+    })
+    .from(conversations)
+    .leftJoin(
+      channels,
+      and(
+        eq(channels.workspaceId, conversations.workspaceId),
+        eq(channels.conversationId, conversations.id),
+      ),
+    )
+    .where(
+      and(
+        eq(conversations.workspaceId, principal.workspaceId),
+        eq(conversations.id, handoffRow.conversationId),
+      ),
+    )
+    .limit(1);
+  const itemRows = await tx
+    .select({
+      id: handoffItems.id,
+      position: handoffItems.position,
+      itemKind: handoffItems.itemKind,
+      sourceConversationId: handoffItems.sourceConversationId,
+      messageId: handoffItems.messageId,
+      artefactId: handoffItems.artefactId,
+      artefactVersionId: handoffItems.artefactVersionId,
+      note: handoffItems.note,
+    })
+    .from(handoffItems)
+    .where(
+      and(
+        eq(handoffItems.workspaceId, principal.workspaceId),
+        eq(handoffItems.handoffId, handoffId),
+      ),
+    )
+    .orderBy(asc(handoffItems.position));
+  const transitionRows = await tx
+    .select({
+      id: handoffTransitions.id,
+      actorParticipantId: handoffTransitions.actorParticipantId,
+      viaAdmin: handoffTransitions.viaAdmin,
+      action: handoffTransitions.action,
+      fromStatus: handoffTransitions.fromStatus,
+      toStatus: handoffTransitions.toStatus,
+      note: handoffTransitions.note,
+      messageId: handoffTransitions.messageId,
+      createdAt: handoffTransitions.createdAt,
+    })
+    .from(handoffTransitions)
+    .where(
+      and(
+        eq(handoffTransitions.workspaceId, principal.workspaceId),
+        eq(handoffTransitions.handoffId, handoffId),
+      ),
+    )
+    .orderBy(asc(handoffTransitions.createdAt), asc(handoffTransitions.id));
+  const exportRows = await tx
+    .select({
+      id: handoffExports.id,
+      handoffId: handoffExports.handoffId,
+      conversationId: handoffExports.conversationId,
+      requestedByParticipantId: handoffExports.requestedByParticipantId,
+      status: handoffExports.status,
+      schemaVersion: handoffExports.schemaVersion,
+      artefactId: handoffExports.artefactId,
+      artefactVersionId: handoffExports.artefactVersionId,
+      artefactScanStatus: artefactVersions.scanStatus,
+      manifestSha256: handoffExports.manifestSha256,
+      archiveSha256: handoffExports.archiveSha256,
+      archiveSizeBytes: handoffExports.archiveSizeBytes,
+      redactedItemCount: handoffExports.redactedItemCount,
+      errorReason: handoffExports.errorReason,
+      completedAt: handoffExports.completedAt,
+      createdAt: handoffExports.createdAt,
+      updatedAt: handoffExports.updatedAt,
+    })
+    .from(handoffExports)
+    .leftJoin(
+      artefactVersions,
+      and(
+        eq(artefactVersions.workspaceId, handoffExports.workspaceId),
+        eq(artefactVersions.id, handoffExports.artefactVersionId),
+      ),
+    )
+    .where(
+      and(
+        eq(handoffExports.workspaceId, principal.workspaceId),
+        eq(handoffExports.handoffId, handoffId),
+      ),
+    )
+    .orderBy(desc(handoffExports.createdAt), desc(handoffExports.id));
 
   const convRow = convRows[0];
   if (convRow === undefined || !isConversationKind(convRow.kind)) {
