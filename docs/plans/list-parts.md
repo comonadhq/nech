@@ -106,6 +106,9 @@ The browser test loads these pages with no server and no database, so it measure
 ## Risks
 
 - A part with no user can have a wrong slot. The thread of the new Home read the parts and asked for eight slots, and all of them are in. Six reviewers tested the parts, and one of them built a screen for each later page.
+- The public home page has little room for more scripts. Its limit is 200,800 bytes, and it has 200,309 bytes in Chromium, so 491 bytes are left.
+- WebKit counts more. One version of this change had 200,779 bytes in Chromium on a work machine and 200,998 bytes in WebKit in CI. So WebKit has approximately 270 bytes left. This number is a calculation.
+- A new size or kind in `Button`, `Input` or a different part that the website loads uses this room. Make an own part for the app, as D12 says.
 - With a classic scroll bar, the open row ends 10 px before the open item. The bar of the browser takes this place.
 - The app frame still has its own bar on a phone, so a phone page has two bars until the frame changes.
 
