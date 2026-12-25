@@ -665,7 +665,7 @@ describe("waiting item facts", () => {
       ["active", "active", null, null],
     ] as const) {
       await admin`alter table public.billing_subscriptions disable trigger user`;
-      await admin`update public.billing_subscriptions set plan = 'team', status = ${status}, trial_ends_at = ${trialEndsAt}, grace_ends_at = ${graceEndsAt}, canceled_at = ${status === "canceled" ? past : null} where workspace_id = ${ws}`;
+      await admin`update public.billing_subscriptions set plan = 'team', status = ${status}, trial_ends_at = ${trialEndsAt}, grace_ends_at = ${graceEndsAt}, canceled_at = ${status === "canceled" ? past : null}, expired_at = null where workspace_id = ${ws}`;
       await admin`alter table public.billing_subscriptions enable trigger user`;
       const isReadOnly = await read();
       expect(isReadOnly).toBe(await isRefused());
