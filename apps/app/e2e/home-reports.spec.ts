@@ -446,3 +446,88 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
+
+async function seedManyTasks(board: Board): Promise<string> {
+  const { claude } = await seedTasks(board);
+  const target = await post(board, claude, {
+    text: "[START] The task far below",
+    hoursAgo: 20,
+  });
+  for (let n = 0; n < 55; n += 1)
+    await post(board, claude, {
+      text: `[START] Bob task ${n}`,
+      hoursAgo: 1 + n / 10,
+    });
+  return target;
+}
+
+const chooseAudience = async (page: Page, name: "For you" | "All AI") => {
+  await page.getByRole("radio", { name, exact: true }).click();
+  await expect(page.getByTestId("reports-loading")).toHaveCount(0);
+};
+
+test("[control:b22-e2e-search-in-cached-list] a link finds its task on a later page, also when that list was open before", async ({
+  page,
+  board,
+}) => {
+  const target = await seedManyTasks(board);
+  await board.alice.login(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openHome(page, board);
+  await chooseAudience(page, "All AI");
+  await expect(row(page, "Bob task 0")).toBeVisible();
+  await chooseAudience(page, "For you");
+  await expect(row(page, "Bob task 0")).toHaveCount(0);
+  await page.evaluate((id) => {
+    window.history.pushState(null, "", `?report=${id}`);
+  }, target);
+  await page.getByRole("button", { name: "Look in all AI" }).click();
+  await expect(page.getByTestId("report-title")).toHaveText(
+    "The task far below",
+  );
+});
+
+test("[control:b22-e2e-filter-keeps-row] a new filter keeps the open task and the text of the person when the task is in both lists", async ({
+  page,
+  board,
+}) => {
+  await seedTasks(board);
+  await board.alice.login(page);
+  await openHome(page, board);
+  await chooseAudience(page, "All AI");
+  await expect(row(page, "Bob private plan")).toBeVisible();
+  await chooseAudience(page, "For you");
+  await expect(row(page, "Bob private plan")).toHaveCount(0);
+  await row(page, "Translate help").click();
+  const title = page.getByTestId("report-title");
+  await expect(title).toHaveText("Translate help");
+  const steer = page.getByLabel("Steer Codex");
+  await steer.fill("Use the second plan");
+  await chooseAudience(page, "All AI");
+  await expect(row(page, "Bob private plan")).toBeVisible();
+  await expect(title).toHaveText("Translate help");
+  await expect(steer).toHaveValue("Use the second plan");
+});
+
+test("[control:b22-e2e-more-is-busy] a screen reader hears that more rows load", async ({
+  page,
+  board,
+}) => {
+  await seedManyTasks(board);
+  await board.alice.login(page);
+  await openHome(page, board, "?whose=all");
+  let release = () => {};
+  const isReleased = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/reports\?.*cursor=/, async (route) => {
+    await isReleased;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: /^Show more/ }).click();
+  await expect(
+    page.getByRole("button", { name: "Loading more" }),
+  ).toHaveAttribute("aria-busy", "true");
+  release();
+  await expect(row(page, "The task far below")).toBeVisible();
+});

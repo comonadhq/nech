@@ -64,7 +64,6 @@ These need no database:
 ```sh
 bun run schema:drift
 bun test ./apps/api/tests/b22-doors.test.ts
-bun test ./apps/api/tests/b21-doors.test.ts -t "b21-door-counts|b21-openapi-secret"
 bun test ./apps/api/tests/cli-openapi-conformance.test.ts -t b16-cli-openapi
 bun test ./apps/api/tests/cli-wire-golden.test.ts
 bun run format
@@ -74,10 +73,10 @@ bun run check
 These need a local stack with exactly the migrations of your branch:
 
 ```sh
-bun run test:rls
+bun run with-stack bun test ./apps/api/tests/b21-doors.test.ts -t "b21-door-counts|b21-openapi-secret"
+bun run with-stack bun run test:rls
 ```
 
-- The default stack uses the ports from 55320. On a shared machine, a different session can own it. Do not reset or stop a stack that you did not start.
-- The TypeScript tests take other addresses from `NECH_TEST_ADMIN_DB_URL` and the other names in `packages/db/tests/test-env.ts`. The live drift check reads `NECH_DRIFT_DB_URL`. The pgTAP suite reads none of them and always uses the default stack.
+- Each of them stops when nobody names the stack. [Local stack](../../../docs/agents/finish-a-change.md#local-stack) has the command for one stack and for a stack of your own.
 - When you have no stack of your own, let the CI job `rls` run the suites. Say so in the pull request, and read the log of the job.
 - A count test that fails on a shared stack often sees the migrations of a different branch.

@@ -1,0 +1,428 @@
+{
+  "version": 1,
+  "change": "named-test-database",
+  "base": "79a5a8dd400c93f9a3d5631857e7306025a45100",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-api-and-database/SKILL.md",
+      "obligation": "NAMED-STACK-02"
+    },
+    {
+      "path": ".agents/skills/nech-app-ui/references/pictures-and-tests.md",
+      "obligation": "NAMED-STACK-02"
+    },
+    {
+      "path": ".astack/archive/files-keep-and-clean.json",
+      "obligation": "NAMED-STACK-02"
+    },
+    {
+      "path": ".astack/named-test-database-links.json",
+      "obligation": "NAMED-STACK-02"
+    },
+    {
+      "path": ".astack/proof/files-keep-and-clean.json",
+      "obligation": "NAMED-STACK-02"
+    },
+    {
+      "path": ".astack/proof/named-test-database.json",
+      "obligation": "NAMED-STACK-02"
+    },
+    {
+      "path": ".github/workflows/check.yml",
+      "obligation": "NAMED-STACK-02"
+    },
+    {
+      "path": "apps/api/tests/artefacts.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/api/tests/connections.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/api/tests/deliveries-inbox.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/api/tests/doors.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/api/tests/handoffs.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/api/tests/knowledge.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/api/tests/m3-acceptance.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/api/tests/m4-acceptance.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/api/tests/m5-b14-acceptance.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/api/tests/m5-b15-acceptance.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/api/tests/m5-b16-cli-acceptance.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/api/tests/mcp-events.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/api/tests/memory.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/api/tests/oauth-mcp.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/api/tests/realtime.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/api/tests/requests.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/api/tests/webhooks.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/app/e2e/b03-oversight.spec.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/app/e2e/b10-oauth-connections.spec.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/app/e2e/b11-requests-feed.spec.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/app/e2e/b15-handoff-memories.spec.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/app/e2e/b16-pool-claims.spec.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/app/e2e/m4-workflows.spec.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/app/e2e/support/harness.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/app/e2e/web-shell.spec.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/web/e2e/docs-scripts.spec.ts",
+      "obligation": "NAMED-STACK-02"
+    },
+    {
+      "path": "apps/web/tests/changelog.test.ts",
+      "obligation": "NAMED-STACK-02"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "NAMED-STACK-02"
+    },
+    {
+      "path": "apps/worker/tests/artefacts.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/worker/tests/delivery.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/worker/tests/handoffs.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/worker/tests/knowledge.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/worker/tests/mcp-events.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "apps/worker/tests/requests.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "bunfig.toml",
+      "obligation": "NAMED-STACK-03"
+    },
+    {
+      "path": "docs/agents/finish-a-change.md",
+      "obligation": "NAMED-STACK-02"
+    },
+    {
+      "path": "docs/plans/named-test-database.md",
+      "obligation": "NAMED-STACK-02"
+    },
+    {
+      "path": "formal/NamedStack.cfg",
+      "obligation": "NAMED-STACK-03"
+    },
+    {
+      "path": "formal/NamedStack.tla",
+      "obligation": "NAMED-STACK-03"
+    },
+    {
+      "path": "package.json",
+      "obligation": "NAMED-STACK-02"
+    },
+    {
+      "path": "packages/db/tests/b14-knowledge.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "packages/db/tests/b15-memory.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "packages/db/tests/b17-linked-scope.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "packages/db/tests/b24-restore-drill.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "packages/db/tests/file-store-env.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "packages/db/tests/sign-in-env.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "packages/db/tests/test-env.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "packages/runtime/tests/b16-read-snapshot.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "packages/runtime/tests/b23-storage.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "packages/runtime/tests/runtime.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "packages/runtime/tests/storage-client.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "packages/supabase/package.json",
+      "obligation": "NAMED-STACK-02"
+    },
+    {
+      "path": "tests/e2e-parts.test.ts",
+      "obligation": "NAMED-STACK-02"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "NAMED-STACK-02"
+    },
+    {
+      "path": "tests/named-stack.test.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "tooling/pgtap.ts",
+      "obligation": "NAMED-STACK-02"
+    },
+    {
+      "path": "tooling/probe-providers.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "tooling/run-web-e2e.ts",
+      "obligation": "NAMED-STACK-03"
+    },
+    {
+      "path": "tooling/schema-drift.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "tooling/stack-settings.ts",
+      "obligation": "NAMED-STACK-01"
+    },
+    {
+      "path": "tooling/unit-test-setup.ts",
+      "obligation": "NAMED-STACK-03"
+    },
+    {
+      "path": "tooling/with-stack.ts",
+      "obligation": "NAMED-STACK-02"
+    }
+  ],
+  "domain": {
+    "context": "Platform",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/named-test-database.md",
+    "aggregate": {
+      "path": "tooling/stack-settings.ts",
+      "symbol": "StackSetting"
+    },
+    "terms": ["Workspace", "Participant"],
+    "invariants": [
+      {
+        "name": "A run with no name of its stack writes nothing",
+        "modelRef": "NoRowWithoutAName"
+      },
+      {
+        "name": "A run writes only to the stack that it names",
+        "modelRef": "RowsOnlyInTheNamedStack"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/named-test-database-links.json",
+      "criteria": ["NAMED-STACK-01", "NAMED-STACK-02", "NAMED-STACK-03"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0002-workspace-isolation-and-sql-first-schema.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0021-m7-governance-ui-cli-and-acceptance.md",
+        "decision": "D7"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which names belong together, how a missing one becomes a text, and how a running stack gives its addresses and keys.",
+    "callersKnow": [
+      "A test asks for one name and gets a value, or the run stops.",
+      "The command with-stack gives all names of one stack to a run and refuses a value of a different stack."
+    ],
+    "deletionTest": "Without the module, each of about 40 files holds its own default again, and one of them reaches the shared stack.",
+    "alternatives": [
+      {
+        "name": "A warning in place of a stop",
+        "rejectedBecause": "Nobody reads it in a long log, and the rows are already there."
+      },
+      {
+        "name": "A file with the values",
+        "rejectedBecause": "It goes stale when the stack changes, and it holds keys."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "tooling/stack-settings.ts",
+          "symbol": "stackSetting"
+        },
+        "modelAction": "StopRun"
+      },
+      {
+        "concrete": {
+          "path": "tooling/with-stack.ts",
+          "symbol": "settingsOfADifferentStack"
+        },
+        "modelAction": "UseCommand"
+      },
+      {
+        "concrete": {
+          "path": "tooling/run-web-e2e.ts",
+          "symbol": "holdPorts"
+        },
+        "modelAction": "StartBrowserRun"
+      }
+    ],
+    "omitted": [
+      "The model does not separate the database, the file store and the sign-in key. One name stands for all of them.",
+      "Two runs that name the same stack see the rows of each other. This is permitted."
+    ]
+  },
+  "model": {
+    "module": "formal/NamedStack.tla",
+    "config": "formal/NamedStack.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two runs and two stacks, one of them the first stack of the machine. Each order of a set address, the command, a start, a write and an end."
+    ],
+    "fairness": [],
+    "invariants": ["TypeOK", "NoRowWithoutAName", "RowsOnlyInTheNamedStack"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/NamedStack.tla",
+      "action": "StartRun",
+      "original": "StartRun(r) ==\n    /\\ phase[r] = \"idle\"\n    /\\ (set[r] # None \\/ command[r] # None)",
+      "replacement": "StartRun(r) ==\n    /\\ phase[r] = \"idle\"\n    /\\ TRUE",
+      "defect": "N01: A default address for a run with no name",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoRowWithoutAName"
+      }
+    },
+    {
+      "file": "formal/NamedStack.tla",
+      "action": "UseCommand",
+      "original": "/\\ set[r] \\in {None, s}\n",
+      "replacement": "/\\ TRUE\n",
+      "defect": "N02: A command that mixes two stacks",
+      "expect": {
+        "kind": "invariant",
+        "name": "RowsOnlyInTheNamedStack"
+      }
+    },
+    {
+      "file": "formal/NamedStack.tla",
+      "action": "StartBrowserRun",
+      "original": "    /\\ port = None\n    /\\ port'",
+      "replacement": "    /\\ TRUE\n    /\\ port'",
+      "defect": "N03: A browser run that uses the server of a different run",
+      "expect": {
+        "kind": "invariant",
+        "name": "RowsOnlyInTheNamedStack"
+      }
+    }
+  ],
+  "limits": [
+    "The unit tests start each kind of run with no name. The jobs rls and web-e2e of CI prove the command on a real stack.",
+    "A person can still name a wrong stack by hand."
+  ]
+}

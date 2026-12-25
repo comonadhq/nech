@@ -1,14 +1,14 @@
 {
   "version": 1,
   "change": "list-parts",
-  "base": "edab7f2d655e0887978ca61c5041252d9f84c421",
+  "base": "f743b25922efdff1c936c8e48d26ee824b18a3bc",
   "scope": [
     {
       "path": ".agents/skills/nech-app-ui/references/parts-and-tokens.md",
       "obligation": "PARTS-WIDTH-01"
     },
     {
-      "path": ".astack/archive/normal-apps-topics.json",
+      "path": ".astack/archive/home-one-job.json",
       "obligation": "PARTS-WIDTH-01"
     },
     {
@@ -16,11 +16,11 @@
       "obligation": "PARTS-WIDTH-01"
     },
     {
-      "path": ".astack/proof/list-parts.json",
+      "path": ".astack/proof/home-one-job.json",
       "obligation": "PARTS-WIDTH-01"
     },
     {
-      "path": ".astack/proof/normal-apps-topics.json",
+      "path": ".astack/proof/list-parts.json",
       "obligation": "PARTS-WIDTH-01"
     },
     {

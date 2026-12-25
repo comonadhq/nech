@@ -30,16 +30,32 @@ These steps are the same for each kind of change. The [repository skills](../../
 
 5. Know what `bun run check` leaves out. CI runs these suites:
 
-   | Suite                 | It matters after a change of                                                                                                   | Local stack |
-   | --------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------- |
-   | `bun run test:rls`    | SQL, a door, a text that an AI reads over MCP, and all code in `apps/api`, `apps/worker`, `packages/db` and `packages/runtime` | Necessary   |
-   | `bun run test:e2e:ui` | A page, a label or a flow in `apps/app` or `apps/web`                                                                          | Necessary   |
-   | `bun run test:pack`   | The CLI in `packages/sdk/cli`                                                                                                  | No          |
+   | Suite                                    | It matters after a change of                                                                                                   | Local stack |
+   | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+   | `bun run with-stack bun run test:rls`    | SQL, a door, a text that an AI reads over MCP, and all code in `apps/api`, `apps/worker`, `packages/db` and `packages/runtime` | Necessary   |
+   | `bun run with-stack bun run test:e2e:ui` | A page, a label or a flow in `apps/app` or `apps/web`                                                                          | Necessary   |
+   | `bun run test:pack`                      | The CLI in `packages/sdk/cli`                                                                                                  | No          |
 
    A green `bun run check` says nothing about them. Write in the pull request which suites you did not run.
 
+   The first two write to a database, so they stop when nobody names the stack. See [Local stack](#local-stack).
+
 6. Read `git status --short`, and add each file by its name. A type check or a dev server inside an app folder leaves files there, such as `tsconfig.tsbuildinfo` and an `AGENTS.md`. Remove them.
 7. When a test stops at its limit of 5 seconds on a busy machine, run its file alone. Do not raise the limit, skip the test or add a retry.
+
+## Local stack
+
+A run that uses a local database needs the addresses of its stack. With no address it stops before its first connection, and its text names what is missing. `bun run with-stack <command>` reads a running stack and gives all values to the command. It prints the project and the port of the stack. When more than one stack of Nech runs, it stops and lists them with their folders.
+
+| You have                                | Command                                                       |
+| --------------------------------------- | ------------------------------------------------------------- |
+| One stack on the machine                | `bun run supabase:start`, then `bun run with-stack <command>` |
+| A stack of your own on a shared machine | `bun run with-stack --workdir=<folder> <command>`             |
+| Your own script                         | It sets the names in `tooling/stack-settings.ts`              |
+
+- All checkouts of a machine share the first stack, on the ports from 55320. Two sessions on it see the rows and the migrations of each other. Do not reset or stop a stack that you did not start.
+- For your own stack, copy `packages/supabase` to a folder outside the repository. In its `supabase/config.toml`, set `project_id` to `nech-<your name>` and give it different ports. Start it with `supabase start --workdir <folder>`. When your branch gets a new migration, copy it there too.
+- The browser run uses three ports, from 3700. For two runs at the same time, use two checkouts with two stacks. Give one of them different ports with `NECH_E2E_FIRST_PORT=3730`. A run holds its ports from its start, and it stops when one of them is in use.
 
 ## The record of the change
 

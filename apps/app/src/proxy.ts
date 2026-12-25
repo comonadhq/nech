@@ -17,6 +17,7 @@ import {
 import { getCanonicalWebOrigin, NO_STORE_HEADERS } from "./lib/origin";
 import { findPageToReopen } from "./lib/page-form";
 import { sanitizeReturnUrl } from "./lib/return-url";
+import { PROXY_TIME_HEADER, proxyTimeSince } from "./lib/server-timing";
 import {
   applyCookiesToResponse,
   createSupabaseRouteClient,
@@ -31,6 +32,12 @@ import {
 } from "./lib/tab-person";
 
 const CONNECT_PAGE_PATH = "/connect/" + CONNECT_PLACEHOLDER;
+
+function decodeAsciiAsTheRouterDoes(pathname: string): string {
+  return pathname.replace(/%[0-7][0-9a-f]/giu, (code) =>
+    String.fromCharCode(Number.parseInt(code.slice(1), 16)),
+  );
+}
 
 function isGuestPath(pathname: string): boolean {
   return (
@@ -80,6 +87,7 @@ function isOAuthPath(pathname: string): boolean {
   );
 }
 
+const SHELL_PATH = /^\/api\/workspaces\/[^/]+\/shell$/;
 const LIVE_TICKET_PATH = /^\/api\/workspaces\/[^/]+\/realtime\/ticket$/;
 
 function mayOmitPerson({ method, nextUrl }: NextRequest): boolean {
@@ -133,13 +141,14 @@ function refuseOtherPerson(
 }
 
 function applySecurityHeaders(response: NextResponse, pathname: string): void {
+  const routedPathname = decodeAsciiAsTheRouterDoes(pathname);
   for (const [key, value] of Object.entries(NO_STORE_HEADERS)) {
     response.headers.set(key, value);
   }
-  if (isInvitePath(pathname)) {
+  if (isInvitePath(routedPathname)) {
     response.headers.set("Referrer-Policy", "no-referrer");
   }
-  if (isOAuthPath(pathname)) {
+  if (isOAuthPath(routedPathname)) {
     response.headers.set("X-Frame-Options", "DENY");
     response.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
     response.headers.set("Referrer-Policy", "no-referrer");
@@ -165,6 +174,7 @@ function buildLoginRedirect(
 }
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
+  const startedAt = performance.now();
   const { pathname, search } = request.nextUrl;
   const pageToReopen = findPageToReopen(request);
   if (pageToReopen !== null) {
@@ -175,10 +185,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     applySecurityHeaders(response, pathname);
     return response;
   }
-  if (pathname === "/connect" || pathname.startsWith("/connect/")) {
+  const routedPathname = decodeAsciiAsTheRouterDoes(pathname);
+  if (routedPathname === "/connect" || routedPathname.startsWith("/connect/")) {
     const route = classifyConnectRequest({
       method: request.method,
-      pathname,
+      pathname: routedPathname,
       accept: request.headers.get("accept"),
     });
     const headers = connectHeadersFor(route);
@@ -234,11 +245,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     const unreachable: never = route;
     return unreachable;
   }
-  if (isGuestPath(pathname)) {
+  if (isGuestPath(routedPathname)) {
     return NextResponse.next({ headers: CONNECT_RESPONSE_HEADERS });
   }
-  const protectedPage = isProtectedPagePath(pathname);
-  const protectedApi = isProtectedApiPath(pathname);
+  const protectedPage = isProtectedPagePath(routedPathname);
+  const protectedApi = isProtectedApiPath(routedPathname);
   const pendingCookies: CookieToSet[] = [];
 
   const supabase = createSupabaseRouteClient(request, (cookiesToSet) => {
@@ -292,6 +303,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       applyCookiesToResponse(response, pendingCookies);
       return response;
     }
+    if (SHELL_PATH.test(pathname))
+      request.headers.set(PROXY_TIME_HEADER, proxyTimeSince(startedAt));
     const response =
       refuseOtherPerson(request, authenticatedUserId) ??
       NextResponse.next({ request });

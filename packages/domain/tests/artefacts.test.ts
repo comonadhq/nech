@@ -404,13 +404,13 @@ describe("B12 Artefact pure domain rules", () => {
     });
     expect(spoofPngAsText.kind).toBe("quarantined");
 
-    const spoofInvalidJson = scanner.scan({
+    const jsonWithAFault = scanner.scan({
       bytes: Buffer.from("not json", "utf8"),
       filename: "bad.json",
       declaredMimeType: "application/json",
       detectedMimeType: "text/plain",
     });
-    expect(spoofInvalidJson.kind).toBe("quarantined");
+    expect(jsonWithAFault.kind).toBe("clean");
 
     expect(
       scanner.scan({

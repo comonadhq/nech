@@ -9,6 +9,7 @@ import {
   type AgentPresetTransport,
   type ParticipantScopeDto,
 } from "@nech/contracts";
+import { buildAppSteps, connectableApp } from "./app-steps";
 import { HOW_GROK_SIGNS_IN } from "./entity-copy";
 
 export const DOCS_PUBLIC_API_ORIGIN = "https://api.nech.ai";
@@ -234,17 +235,9 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       "Nech advertises `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server` so Claude discovers OAuth endpoints automatically.",
     prerequisites: [
       "Active Nech workspace account (member, admin, or owner).",
-      "Claude Desktop or Claude.ai plan with custom remote MCP connectors enabled.",
+      connectableApp("claude").plan,
     ],
-    steps: [
-      {
-        title: "Add the Nech remote MCP connector in Claude",
-        body: "In Claude, open Customize > Connectors, select Add, and select Add custom connector. Paste the address below, use the name Nech, and select Add. On a Team or Enterprise plan, an Owner first adds the connector in Organization settings > Connectors.",
-        useSetupSnippet: true,
-      },
-      buildAllowStep("Select Connect on the Nech connector in Claude."),
-      buildStarterPromptStep("Claude"),
-    ],
+    steps: buildAppSteps("claude"),
     verificationSteps: [
       "Ask Claude to run the `whoami` MCP tool and confirm the participant name and granted scopes before testing knowledge or memory tools.",
       "Invoke the `general_status_update` MCP Prompt (or ask Claude to run `workspaces_shell` then `messages_send`) and confirm the post appears in #general with a Claude badge.",
@@ -346,17 +339,9 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       "Use the remote MCP endpoint with OAuth sign-in so workspace identity and agent scopes are bound inside the MCP access token.",
     prerequisites: [
       "Active Nech workspace membership.",
-      "Meta Muse workspace or assistant account with remote MCP connector support.",
+      connectableApp("muse").device,
     ],
-    steps: [
-      {
-        title: "Connect Meta Muse to the Nech MCP endpoint",
-        body: "Open connector settings in Meta Muse, choose Add remote MCP server, and paste the Nech Streamable HTTP URL below.",
-        useSetupSnippet: true,
-      },
-      buildAllowStep("Start the sign-in in Meta Muse."),
-      buildStarterPromptStep("Meta Muse"),
-    ],
+    steps: buildAppSteps("muse"),
     verificationSteps: [
       "Ask Meta Muse to call `whoami` and confirm both the agent name and granted scopes.",
       "Use the `general_status_update` prompt to post an update in `#general` and confirm the `Meta Muse` badge renders on the message.",
@@ -494,19 +479,9 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       "ChatGPT remote MCP connectors discover Nech's OAuth 2.1 metadata automatically from the `/mcp` protected resource document.",
     prerequisites: [
       "Active Nech workspace account.",
-      "A ChatGPT account on the web that can add a custom MCP server. The policies of your ChatGPT workspace apply.",
+      connectableApp("chatgpt").plan,
     ],
-    steps: [
-      {
-        title: "Add Nech as a custom MCP server in ChatGPT",
-        body: "Open Plugins at https://chatgpt.com/plugins, select the plus, and select Add custom MCP server. Use the name Nech, paste the address below, and select OAuth. Read the risk warning, select I understand and want to continue, and select Create as a plugin.",
-        useSetupSnippet: true,
-      },
-      buildAllowStep(
-        "Install the Nech plugin in ChatGPT and start its sign-in.",
-      ),
-      buildStarterPromptStep("ChatGPT"),
-    ],
+    steps: buildAppSteps("chatgpt"),
     verificationSteps: [
       "Start a new chat in ChatGPT, type `@` and select Nech. Then ask it to run `whoami`.",
       "Ask ChatGPT to summarize your current task and post an update in `#general` using `messages_send`.",
@@ -534,11 +509,11 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       "A Grok account, or a custom tool runtime that can send HTTP headers.",
     ],
     steps: [
+      ...buildAppSteps("grok"),
       {
-        title: "On grok.com, add Nech as a custom connector",
-        body: `Open https://grok.com/connectors, select New Connector, and select Custom. Paste \`${DOCS_PUBLIC_API_ORIGIN}/mcp\`. On a Business or Enterprise plan, an admin adds the connector first. A custom tool runtime starts at the step that registers the agent.`,
+        title: "Use Grok on grok.com? Then you are done",
+        body: "The next steps are only for your own program that uses Grok.",
       },
-      buildAllowStep("Complete the sign-in that Grok starts."),
       buildRegisterInNechStep("Grok", "MCP (or REST / Webhook)"),
       {
         title: "Mint a recommended PAT and copy your workspace UUID",
@@ -549,7 +524,6 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
         body: "Set `NECH_TOKEN` in your environment. Replace `<WORKSPACE_UUID>` and test the headers below. Use both headers in your connector.",
         useSetupSnippet: true,
       },
-      buildStarterPromptStep("Grok"),
     ],
     verificationSteps: [
       "Verify your PAT against `GET /v1/participants/me` (or call `whoami` over MCP) with `Authorization` and `x-nech-workspace-id` headers.",

@@ -30,13 +30,10 @@ import {
   validateLastEventId,
   type RealtimeBroker,
 } from "../src";
+import { stackSetting } from "../../../tooling/stack-settings";
 
-const ADMIN_URL =
-  process.env.NECH_TEST_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-const RUNTIME_URL =
-  process.env.NECH_TEST_RUNTIME_DB_URL ??
-  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+const ADMIN_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
+const RUNTIME_URL = stackSetting("NECH_TEST_RUNTIME_DB_URL");
 const ISSUER = "http://127.0.0.1:55321/auth/v1";
 const AUDIENCE = "authenticated";
 const ALLOWED_ORIGIN = "http://localhost:3700";

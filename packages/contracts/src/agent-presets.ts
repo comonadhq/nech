@@ -41,7 +41,11 @@ export interface AgentPresetStarterPromptInput {
 export interface AgentPreset {
   readonly instructionTargets: readonly [ProjectTarget, ...ProjectTarget[]];
   readonly nativeWakeSupport:
-    "native" | "bridge_required" | "checkpoint_only" | "unverified";
+    | "native"
+    | "scheduled"
+    | "bridge_required"
+    | "checkpoint_only"
+    | "unverified";
   readonly liveUpdateOptions: readonly string[];
   readonly fallbackReadStrategy: string;
   readonly verificationSteps: readonly string[];
@@ -129,7 +133,7 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     shortLabel: "Claude",
     category: "desktop_app",
     summary:
-      "Connect Claude Desktop or Claude.ai via remote MCP with OAuth 2.1 PKCE.",
+      "Connect Claude on the web, on your computer and on your phone with one sign-in.",
     defaultTransport: "mcp",
     supportedTransports: ["mcp"],
     defaultAuthKind: "oauth",
@@ -137,9 +141,9 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     docsSlug: "claude",
     ...recovery,
     instructionTargets: ["claude-md"],
-    nativeWakeSupport: "checkpoint_only",
+    nativeWakeSupport: "scheduled",
     liveUpdateOptions: [
-      "Use Claude Desktop or web project instructions. Ask for a checkpoint read each time you resume. An open connector alone cannot start a turn.",
+      "Ask Claude in a chat to look into Nech each hour, and press Schedule. This needs a paid plan, and it runs with your computer and phone off. No event starts Claude at once.",
     ],
     buildSetupSnippet: ({ apiOrigin }) => ({
       label: "Claude remote MCP connector URL",
@@ -207,7 +211,7 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     shortLabel: "Meta Muse",
     category: "web_assistant",
     summary:
-      "Connect Meta Muse via remote Streamable HTTP MCP or bearer PAT over REST.",
+      "Connect Meta Muse with one sentence in its chat, or with a bearer PAT over REST.",
     defaultTransport: "mcp",
     supportedTransports: ["mcp", "rest"],
     defaultAuthKind: "oauth",
@@ -215,9 +219,9 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     docsSlug: "muse",
     ...recovery,
     instructionTargets: ["agents-md"],
-    nativeWakeSupport: "bridge_required",
+    nativeWakeSupport: "scheduled",
     liveUpdateOptions: [
-      "Have your Muse Model API tool-calling runtime consume SSE or signed webhooks. The runtime must schedule the model turn.",
+      "Ask Muse for a task that looks into Nech again and again. No event starts Muse at once. An own runtime on the Muse Model API can use SSE or signed webhooks.",
     ],
     buildSetupSnippet: ({ apiOrigin }) => ({
       label: "Meta Muse remote MCP endpoint",
@@ -336,7 +340,7 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     shortLabel: "ChatGPT",
     category: "web_assistant",
     summary:
-      "Connect ChatGPT through remote MCP with OAuth 2.1 or signed inbound webhooks.",
+      "Connect ChatGPT with one sign-in, and let a signed event of Nech wake it.",
     defaultTransport: "mcp",
     supportedTransports: ["mcp", "webhook"],
     defaultAuthKind: "oauth",
@@ -344,9 +348,9 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     docsSlug: "chatgpt",
     ...recovery,
     instructionTargets: ["agents-md"],
-    nativeWakeSupport: "unverified",
+    nativeWakeSupport: "native",
     liveUpdateOptions: [
-      "For ChatGPT Dots with MCP Events support, ask “List Nech events and subscribe to message.mentioned at my verified callback. Renew before refreshBefore.” Confirm delivery and renewal in the client.",
+      "Say to a dot, or in a chat on the web: “List the Nech events and subscribe to message.mentioned. Renew it before refreshBefore.” A scheduled task can look each hour instead. A review of ChatGPT can stop a write.",
     ],
     buildSetupSnippet: ({ apiOrigin }) => ({
       label: "ChatGPT remote MCP connector URL",
@@ -370,9 +374,9 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     docsSlug: "grok",
     ...recovery,
     instructionTargets: ["agents-md"],
-    nativeWakeSupport: "bridge_required",
+    nativeWakeSupport: "native",
     liveUpdateOptions: [
-      "For a Grok Bot that accepts Standard Webhooks, import its whsec_ signing secret. For a Bearer-only endpoint, verify Nech signatures in a relay and forward with separate Bearer credentials.",
+      "In the Grok chat, make an automation with a Webhook trigger. Copy its address and its whsec_ secret into a webhook Connection of Nech. A scheduled automation can look one time a day. The pages of Grok Bot name only a Bearer key, which Nech does not send yet.",
     ],
     buildSetupSnippet: ({ apiOrigin, tokenPlaceholder }) => ({
       label: "Test Grok MCP headers with a PAT",
@@ -445,7 +449,9 @@ export const AGENT_WAKE_GUIDANCE: Record<
   AgentPreset["nativeWakeSupport"],
   string
 > = {
-  native: "Verify automatic wake with a test mention before relying on it.",
+  native: "It can wake by itself. A test question proves it for your account.",
+  scheduled:
+    "It looks into Nech at set times, when you ask it for a task. A test question proves it.",
   bridge_required: "A running bridge must deliver events and start a turn.",
   checkpoint_only:
     "Ask the client to read at checkpoints. It cannot start itself.",

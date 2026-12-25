@@ -1,6 +1,8 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import * as http from "node:http";
 import {
+  AI_APP_CHECK_SENTENCE,
+  AI_APP_FIRST_SENTENCE,
   AI_SETUP_ANSWER_SCOPES,
   AI_SETUP_FAILURES,
   AI_SETUP_QUESTION,
@@ -208,7 +210,19 @@ function step(dialog: Locator, id: string): Locator {
   return dialog.getByTestId(`ai-setup-step-${id}`);
 }
 
-test("[control:b18-setup-journey] a person copies one prompt, presses Allow, sees each step without a reload, and a second sign-in keeps one AI and the saved text", async ({
+async function choose(dialog: Locator, name: string): Promise<void> {
+  await dialog
+    .getByTestId("ai-setup-picker")
+    .getByRole("button", { name })
+    .click();
+}
+
+async function chooseAgain(dialog: Locator, name: string): Promise<void> {
+  await dialog.getByRole("button", { name: "Choose a different AI" }).click();
+  await choose(dialog, name);
+}
+
+test("[control:b18-setup-journey] a person chooses their AI, copies one prompt, presses Allow, sees each step without a reload, and a second sign-in keeps one AI and the saved text", async ({
   board,
   page,
 }) => {
@@ -231,24 +245,43 @@ test("[control:b18-setup-journey] a person copies one prompt, presses Allow, see
     await expect(
       dialog.getByRole("heading", { name: "Add your AI" }),
     ).toBeVisible();
-    await expect(dialog.getByTestId("ai-setup-prompt")).toContainText(
-      `${apiOrigin}/mcp`,
-    );
+    await expect(dialog.getByText("Which AI do you use?")).toBeVisible();
     await expect(dialog.getByRole("textbox")).toHaveCount(0);
     await expect(dialog.getByRole("combobox")).toHaveCount(0);
-    await assertAccessible(page, "prompt");
+    await expect(step(dialog, "allowed")).toHaveCount(0);
+    await assertAccessible(page, "which AI");
 
-    await dialog.getByRole("button", { name: "I use an app" }).click();
-    await expect(dialog.getByTestId("ai-setup-address")).toContainText(
-      `${apiOrigin}/mcp`,
+    await choose(dialog, "Claude");
+    await expect(
+      dialog.getByRole("heading", { name: "Connect Claude" }),
+    ).toBeFocused();
+    await expect(
+      dialog.getByRole("link", { name: "Open Claude" }),
+    ).toHaveAttribute(
+      "href",
+      new RegExp(encodeURIComponent(`${apiOrigin}/mcp`)),
     );
+    await expect(dialog.getByTestId("ai-setup-sentence")).toContainText(
+      AI_APP_FIRST_SENTENCE,
+    );
+    await expect(step(dialog, "allowed")).toHaveAttribute("data-state", "now");
     await assertAccessible(page, "app");
-    await dialog.getByRole("button", { name: "I build my own" }).click();
+    await chooseAgain(dialog, "Gemini");
+    await expect(dialog.getByTestId("ai-setup-other-way")).toContainText(
+      "Gemini can join Nech only in the US",
+    );
+    await expect(step(dialog, "allowed")).toHaveCount(0);
+    await assertAccessible(page, "app that does not connect");
+    await chooseAgain(dialog, "I build my own");
     await expect(
       dialog.getByRole("link", { name: "Open Connections" }),
     ).toHaveAttribute("href", `/w/${board.slug}/connections`);
     await assertAccessible(page, "own program");
-    await dialog.getByRole("button", { name: "I build my own" }).click();
+    await chooseAgain(dialog, "A coding tool");
+    await expect(dialog.getByTestId("ai-setup-prompt")).toContainText(
+      `${apiOrigin}/mcp`,
+    );
+    await assertAccessible(page, "prompt");
     await expect(step(dialog, "allowed")).toHaveAttribute("data-state", "now");
 
     const tab = await page.context().newPage();
@@ -312,7 +345,7 @@ test("[control:b18-setup-journey] a person copies one prompt, presses Allow, see
     ).toContainText(SAVED);
 
     await addAi.click();
-    await expect(step(dialog, "allowed")).toHaveAttribute("data-state", "now");
+    await choose(dialog, "Claude");
     const nextSignIn = await openAllowPage(tab, second.url);
     await expect(
       tab.getByRole("radio", { name: /Continue as Claude Code/ }),
@@ -329,6 +362,10 @@ test("[control:b18-setup-journey] a person copies one prompt, presses Allow, see
     expect(await countAgents(board)).toBe(agentsBefore + 1);
     await expect(sentence).toHaveValue(SAVED);
     await expect(dialog.getByText("Others here see this now.")).toBeVisible();
+    await expect(dialog.getByTestId("ai-setup-by-itself")).toContainText(
+      AI_APP_CHECK_SENTENCE,
+    );
+    await assertAccessible(page, "looks by itself");
 
     await dialog.getByRole("link", { name: "Open chat" }).click();
     await page.waitForURL(`**/w/${board.slug}/dm/*`);
@@ -357,6 +394,7 @@ test("[control:b18-setup-stops] a stopped setup names the next step, and Escape 
   await addAi.focus();
   await page.keyboard.press("Enter");
   const dialog = page.getByTestId("ai-setup-dialog");
+  await choose(dialog, "A coding tool");
   await expect(step(dialog, "allowed")).toHaveAttribute("data-state", "now");
 
   view = { approvals: [], observedAt: at(61) };
