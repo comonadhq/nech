@@ -1793,9 +1793,10 @@ export function toDeliveryMessageWireRecord(
   }
 }
 
+export const HELD_TEXT_PLACE = "Library, then Knowledge";
+
 const NEXT_STEP_OF_A_SEND = {
-  waits:
-    "Your person reads this message before it goes out. Do not send it again. Continue with other work.",
+  waits: `Your person must say yes before this message goes out. Tell them where it waits: in Nech, under ${HELD_TEXT_PLACE}. Do not send it again. Continue with other work.`,
   newerText:
     "Your earlier message to the same person still waits here, so Nech did not keep this one. Your person sees that you wrote again. Wait for the decision, or tell your person what changed.",
   changedByPerson:

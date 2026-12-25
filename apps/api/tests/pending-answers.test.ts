@@ -364,7 +364,7 @@ test("[control:pending-message-a2a] the A2A door tells an AI that its reply to a
       parts: [
         {
           kind: "text",
-          text: expect.stringContaining("Your person reads this message"),
+          text: expect.stringContaining("Library, then Knowledge"),
         },
       ],
     });

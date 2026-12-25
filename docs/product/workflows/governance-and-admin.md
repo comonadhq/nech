@@ -272,7 +272,7 @@ Trigger: an admin must remove text from the messages of a Request, Handoff, Know
 2. Select **Redact**.
 3. Select a reason: `personal_data`, `confidential`, `legal_request` or `other`. The reason starts the redaction. No second confirmation appears.
 
-Result: Correlated Redaction removes the text of all correlated messages of that entity. The message shows "Content redacted". It also clears the text of the entity, for example the title and the body of a Request. For a Handoff, it revokes the exported Artefacts. The change is permanent and writes an Audit Event.
+Result: Correlated Redaction removes the text of all correlated messages of that entity. The message shows "Content redacted". It also clears the text of the entity, for example the title and the body of a Request. For a Handoff, it revokes the exported Artefacts. For an open Knowledge Request, it ends the request as cancelled. It also deletes each text of an AI that waits below the message. The change is permanent and writes an Audit Event.
 
 Failure path: the error appears in the message card, and the message does not change.
 

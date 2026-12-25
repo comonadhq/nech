@@ -233,6 +233,7 @@ export {
   type RedrivenDeliverySnapshot,
 } from "./delivery";
 export {
+  HELD_TEXT_PLACE,
   applyMessagePosted,
   ArtefactRefBlockSchema,
   ArtefactVersionIdsInputSchema,
@@ -1310,7 +1311,6 @@ export {
   type UpdateParticipantProfileResponse,
 } from "./participant-profiles";
 export {
-  HELD_TEXT_PLACE,
   AnswerKnowledgeInputSchema,
   AnswerKnowledgeResponseSchema,
   AskKnowledgeInputSchema,
