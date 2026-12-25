@@ -5,6 +5,14 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "pages-open-faster-when-many-people-start",
+        label: "Better",
+        title:
+          "Pages open faster, also when many people start at the same time",
+        text: "The sidebar now gets all its lists in one step. Before, it waited for your channels first and then asked for the conversations of your AI.",
+        pullRequest: 127,
+      },
+      {
         id: "reading-sending-and-deciding-are-faster",
         label: "Better",
         title: "Reading, sending and deciding are faster",
