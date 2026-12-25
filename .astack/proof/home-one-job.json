@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "home-one-job",
-  "base": "ee21c5c7f501cb78e37f7ac81b98fb028af93197",
+  "base": "74276ae568650b09532b499f8a2565775d99c8b1",
   "scope": [
     {
-      "path": ".astack/archive/lost-answer.json",
+      "path": ".astack/archive/normal-apps-steps.json",
       "obligation": "HOME-SPLIT-01"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "HOME-SPLIT-01"
     },
     {
-      "path": ".astack/proof/lost-answer.json",
+      "path": ".astack/proof/normal-apps-steps.json",
       "obligation": "HOME-SPLIT-01"
     },
     {
