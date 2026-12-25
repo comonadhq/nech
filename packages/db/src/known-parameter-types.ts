@@ -4,7 +4,8 @@ import type { Sql, TransactionSql } from "postgres";
 
 const FIRST_TYPE_THAT_IS_NOT_BUILT_IN = 16_384;
 const DEFAULT_LIMIT = 1_000;
-const CAN_CHANGE_THE_MEANING_OF_A_NAME = /\bsearch_path\b|\btemp(?:orary)?\b/iu;
+const CAN_CHANGE_THE_MEANING_OF_A_NAME =
+  /search_path|pg_temp|\btemp(?:orary)?\b|\bset\s+(?:local\s+|session\s+)?schema\b|\bset_config\s*\(\s*\$/iu;
 
 export type KnownTypesEvent = "known" | "new" | "forgotten";
 
@@ -52,15 +53,16 @@ export function withKnownParameterTypes(
       typesByText.delete(longestUnused.value);
   }
 
-  function wrap<T extends Sql | TransactionSql>(runner: T): T {
-    let namesAreFixed = true;
-
+  function wrap<T extends Sql | TransactionSql>(
+    runner: T,
+    names: { areFixed: boolean },
+  ): T {
     function unsafe(
       text: string,
       values: Values = [],
       options?: postgres.UnsafeQueryOptions,
     ) {
-      if (CAN_CHANGE_THE_MEANING_OF_A_NAME.test(text)) namesAreFixed = false;
+      if (CAN_CHANGE_THE_MEANING_OF_A_NAME.test(text)) names.areFixed = false;
       if (values.length === 0) {
         const plain = runner.unsafe(text, values, options);
         void plain.then(
@@ -70,13 +72,13 @@ export function withKnownParameterTypes(
         return plain;
       }
 
-      const types = namesAreFixed ? typesByText.get(text) : undefined;
+      const types = names.areFixed ? typesByText.get(text) : undefined;
       if (types?.length !== values.length) {
         onEvent?.("new");
         const asked = runner.unsafe(text, values, options);
         void asked.then(
           (result) => {
-            if (namesAreFixed) remember(text, result.statement.types);
+            if (names.areFixed) remember(text, result.statement.types);
           },
           () => undefined,
         );
@@ -99,6 +101,9 @@ export function withKnownParameterTypes(
       return typed;
     }
 
+    const namesInside = () =>
+      runner === client ? { areFixed: names.areFixed } : names;
+
     return new Proxy(runner, {
       get(target, key) {
         if (key === "unsafe") return unsafe;
@@ -113,7 +118,7 @@ export function withKnownParameterTypes(
               target,
               args.map((arg) =>
                 typeof arg === "function"
-                  ? (tx: TransactionSql) => arg(wrap(tx))
+                  ? (tx: TransactionSql) => arg(wrap(tx, namesInside()))
                   : arg,
               ),
             );
@@ -122,5 +127,5 @@ export function withKnownParameterTypes(
     });
   }
 
-  return wrap(client);
+  return wrap(client, { areFixed: true });
 }

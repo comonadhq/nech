@@ -244,32 +244,55 @@ test("[control:known-types-own-type] a text with a type that is not built into P
 });
 
 test("[control:known-types-one-meaning] a transaction that can give a name a different meaning asks the server, and teaches nothing", async () => {
+  const other = `${SCHEMA}_b`;
   await admin.unsafe(
-    `create table ${SCHEMA}.t (v timestamptz); create schema ${SCHEMA}_b; create table ${SCHEMA}_b.t (v timestamp)`,
+    `create table ${SCHEMA}.t (v timestamptz); create schema ${other}; create table ${other}.t (v timestamp)`,
   );
   try {
-    const client = open();
-    const text = "insert into t values ($1) returning v::text as v";
-    const instant = "2026-12-25T05:00:00+02:00";
+    const client = open(undefined, `${ADMIN_URL}?search_path=${SCHEMA}`);
+    const store = async (runner: Pick<Sql, "unsafe">): Promise<unknown> =>
+      (
+        await runner.unsafe(
+          "insert into t values ($1) returning v::text as v",
+          ["2026-12-25T05:00:00+02:00"],
+        )
+      )[0]?.v;
+    const zoned = await store(client);
     const local = "2026-12-25 05:00:00";
-    const stored = (setup: string) =>
-      client.begin(async (tx) => {
-        await tx.unsafe(setup);
-        return (await tx.unsafe(text, [instant]))[0]?.v;
-      });
-    const first = `set local search_path = ${SCHEMA}`;
-    const second = `set local search_path = ${SCHEMA}_b`;
-    const byConfig = `select set_config('search_path', '${SCHEMA}_b', true)`;
-    const temporary = "create temp table t (v timestamp) on commit drop";
-    const zoned = await stored(first);
     expect(zoned).not.toBe(local);
-    expect(await stored(first)).toBe(zoned);
-    for (const setup of [second, byConfig, temporary])
-      expect([setup, await stored(setup)]).toEqual([setup, local]);
-    expect(await stored(first)).toBe(zoned);
-    expect(new Set(events)).toEqual(new Set(["new"]));
+
+    const moves = [
+      [`set local search_path = ${other}`],
+      [`set local schema '${other}'`],
+      [`select set_config('search_path', '${other}', true)`],
+      ["select set_config($1, $2, true)", ["search_path", other]],
+      ["create temp table t (v timestamp) on commit drop"],
+      ["create table pg_temp.t (v timestamp) on commit drop"],
+    ] as const;
+    for (const [text, values] of moves) {
+      const move = (runner: Pick<Sql, "unsafe">) =>
+        runner.unsafe(text, values === undefined ? [] : [...values]);
+      const inOneTransaction = await client.begin(async (tx) => {
+        await move(tx);
+        return store(tx);
+      });
+      const thenInSavepoint = await client.begin(async (tx) => {
+        await move(tx);
+        return tx.savepoint((nested) => store(nested));
+      });
+      const afterSavepoint = await client.begin(async (tx) => {
+        await tx.savepoint((nested) => move(nested));
+        return store(tx);
+      });
+      expect([text, inOneTransaction, thenInSavepoint, afterSavepoint]).toEqual(
+        [text, local, local, local],
+      );
+    }
+    events = [];
+    expect(await store(client)).toBe(zoned);
+    expect(events).toEqual(["known"]);
   } finally {
-    await admin.unsafe(`drop schema ${SCHEMA}_b cascade`);
+    await admin.unsafe(`drop schema ${other} cascade`);
   }
 });
 
