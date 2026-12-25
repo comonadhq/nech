@@ -72,6 +72,10 @@
       "obligation": "WORK-LIST-01"
     },
     {
+      "path": "apps/web/tests/changelog.test.ts",
+      "obligation": "WORK-LIST-01"
+    },
+    {
       "path": "apps/web/tests/merged-pull-requests.generated.ts",
       "obligation": "WORK-LIST-01"
     },
