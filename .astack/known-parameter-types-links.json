@@ -4,6 +4,7 @@
   "tests": [
     "packages/db/tests/known-parameter-types.test.ts",
     "packages/db/tests/stable-parameter-types.test.ts",
+    "packages/db/tests/one-statement-at-a-time.test.ts",
     "apps/api/tests/known-types-switch.test.ts"
   ],
   "links": [
@@ -36,10 +37,19 @@
       ]
     },
     {
+      "criterion": "TYPES-ORDER-01",
+      "controls": [
+        "known-types-order",
+        "one-statement-at-a-time",
+        "no-parallel-statements"
+      ]
+    },
+    {
       "criterion": "TYPES-GATE-01",
       "controls": [
         "stable-types-gate",
         "stable-types-refused",
+        "stable-types-results",
         "stable-types-allowed"
       ]
     },

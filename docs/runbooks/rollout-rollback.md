@@ -51,7 +51,7 @@ The same line comes each hour, and `known`, `new` and `forgotten` count from the
 - `known` is much larger than `new` after some minutes of normal use. If it is not, the list does not work.
 - `forgotten` grows with each failed statement. If it grows fast after a release, look for the errors above.
 
-A migration that changes the type of a present column or parameter fails in the job `rls`. The message names the column or the function. ADR 0057 D2 gives the three ways out.
+A migration that changes the type of a present column, parameter or result fails in the job `rls`. The message names the column or the function. ADR 0057 D2 gives the three ways out.
 
 A migration that removes a name goes live before a PR adds this name again. Before you merge such a PR:
 

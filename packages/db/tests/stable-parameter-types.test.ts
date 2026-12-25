@@ -11,9 +11,14 @@ import {
 
 const LAST_MIGRATION_OF_AN_EARLIER_RELEASE = "20270108000100";
 
+interface FunctionVersion {
+  readonly parameters: readonly string[];
+  readonly results: Readonly<Record<string, string>>;
+}
+
 interface Types {
   readonly columns: ReadonlyMap<string, string>;
-  readonly functions: ReadonlyMap<string, readonly (readonly string[])[]>;
+  readonly functions: ReadonlyMap<string, readonly FunctionVersion[]>;
 }
 
 const WAYS_OUT =
@@ -29,65 +34,105 @@ async function readTypes(sql: Sql | TransactionSql): Promise<Types> {
     from pg_attribute a
     join pg_class c on c.oid = a.attrelid
     join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname in ('public', 'private', 'util')
-      and c.relkind in ('r', 'p', 'v', 'm')
+    where n.nspname <> 'information_schema' and n.nspname not like 'pg\\_%'
+      and c.relkind in ('r', 'p', 'v', 'm', 'c')
       and a.attnum > 0 and not a.attisdropped`;
-  const functions = await sql<{ name: string; types: string[] }[]>`
+  const functions = await sql<({ name: string } & FunctionVersion)[]>`
     select format('%s.%s', n.nspname, p.proname) as name,
       array(select format_type(t.type, null)
         from unnest(p.proargtypes) with ordinality as t(type, place)
-        order by t.place)::text[] as types
+        order by t.place)::text[] as parameters,
+      coalesce(
+        (select jsonb_object_agg(r.name, format_type(r.type, null))
+          from unnest(p.proallargtypes, p.proargmodes, p.proargnames)
+            as r(type, mode, name)
+          where r.mode in ('t', 'o', 'b')),
+        jsonb_build_object('', format_type(p.prorettype, null))
+      ) as results
     from pg_proc p
     join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname in ('public', 'private', 'util')`;
-  const versions = new Map<string, (readonly string[])[]>();
-  for (const { name, types } of functions)
-    versions.set(name, [...(versions.get(name) ?? []), types]);
+    where n.nspname <> 'information_schema' and n.nspname not like 'pg\\_%'`;
+  const versions = new Map<string, FunctionVersion[]>();
+  for (const { name, parameters, results } of functions)
+    versions.set(name, [
+      ...(versions.get(name) ?? []),
+      { parameters, results },
+    ]);
   return {
     columns: new Map(columns.map(({ name, type }) => [name, type])),
     functions: versions,
   };
 }
 
-function refusalsOf(releases: readonly Types[]): readonly string[] {
-  const columnTypes = new Map<string, string>();
-  const functionVersions = new Map<string, Map<string, readonly string[]>>();
-  const refusals: string[] = [];
-  for (const { columns, functions } of releases) {
-    for (const [name, type] of columns) {
-      const earlier = columnTypes.get(name) ?? type;
-      if (earlier !== type)
-        refusals.push(
-          `The column ${name} changes from ${earlier} to ${type}. ${WAYS_OUT}`,
-        );
-      columnTypes.set(name, type);
-    }
-    for (const [name, present] of functions) {
-      const known = functionVersions.get(name) ?? new Map();
-      for (const earlier of known.values())
-        if (
-          !present.some((version) =>
-            earlier.every((type: string, place: number) => {
-              return version[place] === type;
-            }),
-          )
-        )
-          refusals.push(
-            `The function ${name}(${earlier.join(", ")}) changes to ${present
-              .map((version) => `(${version.join(", ")})`)
-              .join(" or ")}. ${WAYS_OUT}`,
-          );
-      functionVersions.set(
-        name,
-        new Map([
-          ...known,
-          ...present.map((version) => [version.join(), version] as const),
-        ]),
-      );
-    }
-  }
-  return refusals;
+function columnRefusals(steps: readonly Types[]): readonly string[] {
+  const earlier = new Map<string, string>();
+  return steps.flatMap(({ columns }) =>
+    [...columns].flatMap(([name, type]) => {
+      const before = earlier.get(name) ?? type;
+      earlier.set(name, type);
+      return before === type
+        ? []
+        : [`The column ${name} changes from ${before} to ${type}. ${WAYS_OUT}`];
+    }),
+  );
 }
+
+function parameterRefusals(steps: readonly Types[]): readonly string[] {
+  const earlier = new Map<string, Map<string, readonly string[]>>();
+  return steps.flatMap(({ functions }) =>
+    [...functions].flatMap(([name, versions]) => {
+      const known = earlier.get(name) ?? new Map<string, readonly string[]>();
+      const refused = [...known.values()].filter(
+        (before) =>
+          !versions.some(({ parameters }) =>
+            before.every((type, place) => parameters[place] === type),
+          ),
+      );
+      for (const { parameters } of versions)
+        known.set(parameters.join(), parameters);
+      earlier.set(name, known);
+      const present = versions
+        .map(({ parameters }) => `(${parameters.join(", ")})`)
+        .join(" or ");
+      return refused.map(
+        (before) =>
+          `The function ${name}(${before.join(", ")}) changes to ${present}. ${WAYS_OUT}`,
+      );
+    }),
+  );
+}
+
+function resultRefusals(steps: readonly Types[]): readonly string[] {
+  const earlier = new Map<string, string>();
+  return steps.flatMap(({ functions }) =>
+    [...functions].flatMap(([name, versions]) => {
+      const present = new Map<string, Set<string>>();
+      for (const { results } of versions)
+        for (const [result, type] of Object.entries(results))
+          present.set(
+            result,
+            (present.get(result) ?? new Set<string>()).add(type),
+          );
+      return [...present].flatMap(([result, types]) => {
+        const key = `${name}() ${result}`;
+        const type = [...types].sort().join(" or ");
+        const before = earlier.get(key) ?? type;
+        earlier.set(key, type);
+        return before.split(" or ").every((one) => types.has(one))
+          ? []
+          : [
+              `The result ${result === "" ? "" : `${result} `}of the function ${name} changes from ${before} to ${type}. ${WAYS_OUT}`,
+            ];
+      });
+    }),
+  );
+}
+
+const refusalsOf = (steps: readonly Types[]): readonly string[] => [
+  ...columnRefusals(steps),
+  ...parameterRefusals(steps),
+  ...resultRefusals(steps),
+];
 
 const admin = postgres(ADMIN_URL, {
   max: 1,
@@ -235,6 +280,51 @@ test("[control:stable-types-refused] the gate refuses each way to change a type,
     ).toEqual([
       `The function private.gate_call(${earlier}) changes to (${later}). ${WAYS_OUT}`,
     ]);
+});
+
+test("[control:stable-types-results] the gate refuses a changed result of a function, a changed composite type and a change in each schema", async () => {
+  const rows = (columns: string) =>
+    `create function private.gate_rows() returns table (${columns}) language sql as 'select ${columns
+      .split(", ")
+      .map((column) => `null::${column.replace(/^\w+ /u, "")}`)
+      .join(", ")}'`;
+  const scalar = (type: string) =>
+    `create function private.gate_result() returns ${type} language sql as 'select null::${type}'`;
+  for (const [steps, refusal] of [
+    [
+      [
+        rows("at timestamp with time zone, n integer"),
+        `drop function private.gate_rows; ${rows("at timestamp without time zone, n integer")}`,
+      ],
+      "The result at of the function private.gate_rows changes from timestamp with time zone to timestamp without time zone.",
+    ],
+    [
+      [scalar("text"), "drop function private.gate_result", scalar("uuid")],
+      "The result of the function private.gate_result changes from text to uuid.",
+    ],
+    [
+      [
+        "create type public.gate_pair as (at timestamp with time zone)",
+        "alter type public.gate_pair alter attribute at type timestamp without time zone",
+      ],
+      "The column public.gate_pair.at changes from timestamp with time zone to timestamp without time zone.",
+    ],
+    [
+      [
+        "create schema gate_other; create table gate_other.t (v text)",
+        "alter table gate_other.t alter column v type jsonb using null",
+      ],
+      "The column gate_other.t.v changes from text to jsonb.",
+    ],
+  ] as const)
+    expect(await refusalsAfter(steps)).toEqual([`${refusal} ${WAYS_OUT}`]);
+  expect(
+    await refusalsAfter([
+      rows("at timestamp with time zone, n integer"),
+      `drop function private.gate_rows; ${rows("at timestamp with time zone, n integer, more text")}`,
+      `drop function private.gate_rows; ${rows("more text")}`,
+    ]),
+  ).toEqual([]);
 });
 
 test("[control:stable-types-allowed] the gate permits each way out", async () => {

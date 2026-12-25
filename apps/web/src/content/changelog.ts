@@ -9,7 +9,7 @@ const DAYS: readonly ChangeDay[] = [
         label: "Better",
         title: "Reading, sending and deciding are faster",
         text: "The server now remembers more about each question that it asks its database. So a page, a message and a decision need less time.",
-        pullRequest: 122,
+        pullRequest: 125,
       },
       {
         id: "channels-open-faster",

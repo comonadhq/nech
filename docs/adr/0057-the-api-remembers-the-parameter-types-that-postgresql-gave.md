@@ -28,12 +28,13 @@ These cases go the old way each time, and they teach the list nothing:
 After an error of a statement with remembered types, the list forgets its text. The client sends nothing again by itself.
 The statements of one transaction reach PostgreSQL in the order of the code, with and without parameters.
 
-### D2. A migration does not change the type of a present column or parameter
+### D2. A migration does not change the type of a present column, parameter or result
 
 The API of the last release still runs for some minutes after a migration, and it sends the types that it remembers.
 For most changes PostgreSQL then refuses the statement. For some it stores a different value without an error, for example the wrong time.
 
-A test in the `rls` job applies each new migration and compares the types. It refuses a name that stays or comes back with a different type.
+A test in the `rls` job applies each new migration. It compares the types of the columns, and of the parameters and results of the functions. It refuses a name that stays or comes back with a different type.
+A result can get more columns, and a function can get more parameters. The test compares parameters by their place, because no statement of the API calls a function with parameter names.
 There are three ways to make such a change:
 
 - Add a new column.
@@ -64,7 +65,7 @@ None. `docs/plans/known-parameter-types.md` holds the executable domain block, a
 
 ## Consequences
 
-- One frame of a page needs 25 trips in place of 43.
+- One frame of a page needs 27 trips in place of 43. Two of the 27 are the price of one statement after the other.
 - One page of a chat needs 13 trips in place of 21, and one send needs 8 in place of 11.
 - The read rules do not change. PostgreSQL still decides for each statement which rows a caller reads, with the settings of that transaction.
 - After each start of the API, the first run of each text needs two trips, as before.

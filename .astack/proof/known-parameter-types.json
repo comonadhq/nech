@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "known-parameter-types",
-  "base": "d578717d25e60e532f0d6cfa018189b377705afd",
+  "base": "bd4add5291f516a454536138abae0bd3e96a6e54",
   "scope": [
     {
-      "path": ".astack/archive/page-beside-layout.json",
+      "path": ".astack/archive/message-read-one-call.json",
       "obligation": "TYPES-TRIPS-01"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "TYPES-TRIPS-01"
     },
     {
-      "path": ".astack/proof/page-beside-layout.json",
+      "path": ".astack/proof/message-read-one-call.json",
       "obligation": "TYPES-TRIPS-01"
     },
     {
@@ -41,6 +41,10 @@
     },
     {
       "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "TYPES-TRIPS-01"
+    },
+    {
+      "path": "apps/web/tests/changelog.test.ts",
       "obligation": "TYPES-TRIPS-01"
     },
     {
@@ -76,6 +80,10 @@
       "obligation": "TYPES-VALUES-01"
     },
     {
+      "path": "packages/db/src/handoffs.ts",
+      "obligation": "TYPES-ORDER-01"
+    },
+    {
       "path": "packages/db/src/index.ts",
       "obligation": "TYPES-SWITCH-01"
     },
@@ -88,12 +96,24 @@
       "obligation": "TYPES-TRIPS-01"
     },
     {
+      "path": "packages/db/src/workspace-shell.ts",
+      "obligation": "TYPES-ORDER-01"
+    },
+    {
       "path": "packages/db/tests/known-parameter-types.test.ts",
       "obligation": "TYPES-VALUES-01"
     },
     {
+      "path": "packages/db/tests/one-statement-at-a-time.test.ts",
+      "obligation": "TYPES-ORDER-01"
+    },
+    {
       "path": "packages/db/tests/stable-parameter-types.test.ts",
       "obligation": "TYPES-GATE-01"
+    },
+    {
+      "path": "packages/db/tests/wire.ts",
+      "obligation": "TYPES-ORDER-01"
     },
     {
       "path": "packages/runtime/src/worker.ts",
@@ -144,6 +164,7 @@
         "TYPES-VALUES-01",
         "TYPES-ERROR-01",
         "TYPES-NAMES-01",
+        "TYPES-ORDER-01",
         "TYPES-GATE-01",
         "TYPES-SWITCH-01"
       ]
@@ -203,7 +224,7 @@
       {
         "concrete": {
           "path": "packages/db/tests/stable-parameter-types.test.ts",
-          "symbol": "refusalsOf"
+          "symbol": "columnRefusals"
         },
         "modelAction": "AddColumnWithNewType"
       }
@@ -292,6 +313,7 @@
   "limits": [
     "The model proves the order of a release, a migration and a statement, and not the text of the statements.",
     "The gate reads the migrations of this repo. It does not see a change that a person makes by hand.",
-    "The time of a live read depends on the time of one trip to the database."
+    "The time of a live read depends on the time of one trip to the database.",
+    "The gate does not see a call with parameter names, or a new column that takes the name of an outer column in a subquery. No statement of the API uses these forms."
   ]
 }

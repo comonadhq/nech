@@ -22,7 +22,7 @@ This plan is for the second part of issue `#119`. The owner gave a delegation gr
 
 Goal. A statement that the API sent before needs one trip to the database, and each value and each answer stays equal.
 Decision. Can the API send types that it remembers, when a migration can change them while it runs?
-Done when. The frame of a page needs 25 trips (43 today), and a gate stops a migration that changes a type.
+Done when. The frame of a page needs 27 trips (43 today), and a gate stops a migration that changes a type.
 
 ## Scope
 
@@ -36,7 +36,7 @@ Done when. The frame of a page needs 25 trips (43 today), and a gate stops a mig
 | # | Kind | Decision | Rejected | Door | Settled | Record |
 |---|---|---|---|---|---|---|
 | D1 | tech | The client remembers the types that PostgreSQL gave for a text | Types in the code of each call, which a person can write wrong | two-way | delegated | ADR 0057 D1 |
-| D2 | rule | A migration does not change the type of a present column or parameter | No rule, because PostgreSQL can store a wrong time without an error | two-way | delegated | ADR 0057 D2 |
+| D2 | rule | A migration does not change the type of a present column, parameter or result | No rule, because PostgreSQL can store a wrong time without an error | two-way | delegated | ADR 0057 D2 |
 | D3 | tech | One word turns the list off, with no new build | A rollback of the image, which also takes back each other change | two-way | delegated | ADR 0057 D3 |
 | D4 | tech | No real prepared statements | One general plan, which made the search 100 times slower | two-way | delegated | ADR 0057 D1 |
 | D5 | tech | One connection has one statement at a time | More statements together, which can hang in the present pooler | two-way | delegated | ADR 0057 D4 |
@@ -67,6 +67,7 @@ Exit.
 - `[criterion:TYPES-VALUES-01]` Given each kind of value and null, when the API stores it with a known type, then it is equal.
 - `[criterion:TYPES-ERROR-01]` Given an error, when the API sends the statement again, then it asks PostgreSQL first.
 - `[criterion:TYPES-NAMES-01]` Given a transaction in which a name can mean a different table, then the list is not used.
+- `[criterion:TYPES-ORDER-01]` Given the statements of one transaction, then they arrive one after the other in the order of the code.
 - `[criterion:TYPES-GATE-01]` Given a migration that changes the type of a present name, when CI runs, then the job `rls` refuses it.
 - `[criterion:TYPES-SWITCH-01]` Given the word `off`, when the API starts, then it works as before, and the log says so.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
@@ -78,8 +79,8 @@ Baseline. The frame of a page needs 43 trips, the reports 24, a page of a chat 2
 | 2 | Remember the types | W1 | d | packages/db/src/ | D1, D5 | `[control:known-types-trips]` and the other controls pass | `bun run test:rls` | report |
 | 3 | Refuse a changed type | W1 | d | packages/db/tests/stable-parameter-types.test.ts | D2 | `[control:stable-types-refused]` passes | `bun run test:rls` | report |
 | 4 | Add the switch and the numbers | W1 | d | apps/api/src/main.ts, docs/runbooks/ | D3 | `[control:known-types-report]` passes | `bun run test:rls` | report |
-| 5 | Send one statement after the other in a transaction | W1 | d | packages/db/src/workspace-shell.ts, packages/db/src/handoffs.ts | D5 | `[control:one-statement-at-a-time]` passes | `bun run test:rls` | report |
-| 6 | Record the model and the proof | W2 | integrator | docs/, formal/, .astack/ | D1, D2, D3, D4, D5 | All gates pass | `bun run check:all` | report |
+| 5 | Send one statement after the other in a transaction | W2 | d | packages/db/src/workspace-shell.ts, packages/db/src/handoffs.ts | D5 | `[control:one-statement-at-a-time]` passes | `bun run test:rls` | report |
+| 6 | Record the model and the proof | W3 | integrator | docs/, formal/, .astack/ | D1, D2, D3, D4, D5 | All gates pass | `bun run check:all` | report |
 
 ## How each step runs
 
