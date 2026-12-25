@@ -1,10 +1,14 @@
 {
   "version": 1,
   "change": "files-picture-in-chat",
-  "base": "b79e8ea81bc09a3f6cfd2cad8b5e5544b5a82fcc",
+  "base": "60a2cbdd0d0dce3383ccac498ff85732be36ade5",
   "scope": [
     {
-      "path": ".astack/archive/file-places.json",
+      "path": ".agents/skills/nech-api-and-database/references/migration.md",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": ".astack/archive/draw-once.json",
       "obligation": "FILES-QUEUE-01"
     },
     {
@@ -12,7 +16,7 @@
       "obligation": "FILES-QUEUE-01"
     },
     {
-      "path": ".astack/proof/file-places.json",
+      "path": ".astack/proof/draw-once.json",
       "obligation": "FILES-QUEUE-01"
     },
     {
@@ -22,6 +26,10 @@
     {
       "path": "apps/api/src/artefacts.ts",
       "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/api/src/file-places.ts",
+      "obligation": "FILES-QUEUE-01"
     },
     {
       "path": "apps/api/src/main.ts",
@@ -65,6 +73,14 @@
     },
     {
       "path": "apps/api/tests/b23-doors.test.ts",
+      "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/api/tests/file-places.test.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "apps/api/tests/mcp-answer-format.test.ts",
       "obligation": "FILES-VIEW-01"
     },
     {
@@ -232,6 +248,10 @@
       "obligation": "FILES-PLACE-01"
     },
     {
+      "path": "docs/plans/file-places.md",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
       "path": "docs/plans/files-and-mockups.md",
       "obligation": "FILES-PLACE-01"
     },
@@ -388,7 +408,15 @@
       "obligation": "FILES-QUEUE-01"
     },
     {
+      "path": "packages/runtime/src/egress.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
       "path": "packages/runtime/src/index.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/runtime/src/memory-shares.ts",
       "obligation": "FILES-QUEUE-01"
     },
     {
@@ -408,8 +436,20 @@
       "obligation": "FILES-QUEUE-01"
     },
     {
+      "path": "packages/runtime/src/storage-client.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/runtime/tests/memory-shares.test.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
       "path": "packages/runtime/tests/picture-maker.test.ts",
       "obligation": "FILES-SMALL-01"
+    },
+    {
+      "path": "packages/runtime/tests/stored-file-stream.test.ts",
+      "obligation": "FILES-QUEUE-01"
     },
     {
       "path": "packages/supabase/supabase/migrations/20270115000100_artefact_picture_shape.sql",
@@ -437,6 +477,10 @@
     },
     {
       "path": "tests/gates.test.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "tests/migration-old-rows.test.ts",
       "obligation": "FILES-PLACE-01"
     },
     {

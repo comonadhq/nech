@@ -324,5 +324,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 155,
     "merged": "2026-12-25",
     "title": "feat(app): Nech asks if a new sign-in is the AI that you already have"
+  },
+  {
+    "number": 156,
+    "merged": "2026-12-25",
+    "title": "fix(app): the app builds a chat and a long list one time when they open"
   }
 ];
