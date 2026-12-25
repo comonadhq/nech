@@ -141,13 +141,14 @@ function refuseOtherPerson(
 }
 
 function applySecurityHeaders(response: NextResponse, pathname: string): void {
+  const routedPathname = decodeAsciiAsTheRouterDoes(pathname);
   for (const [key, value] of Object.entries(NO_STORE_HEADERS)) {
     response.headers.set(key, value);
   }
-  if (isInvitePath(pathname)) {
+  if (isInvitePath(routedPathname)) {
     response.headers.set("Referrer-Policy", "no-referrer");
   }
-  if (isOAuthPath(pathname)) {
+  if (isOAuthPath(routedPathname)) {
     response.headers.set("X-Frame-Options", "DENY");
     response.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
     response.headers.set("Referrer-Policy", "no-referrer");
@@ -184,10 +185,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     applySecurityHeaders(response, pathname);
     return response;
   }
-  if (pathname === "/connect" || pathname.startsWith("/connect/")) {
+  const routedPathname = decodeAsciiAsTheRouterDoes(pathname);
+  if (routedPathname === "/connect" || routedPathname.startsWith("/connect/")) {
     const route = classifyConnectRequest({
       method: request.method,
-      pathname,
+      pathname: routedPathname,
       accept: request.headers.get("accept"),
     });
     const headers = connectHeadersFor(route);
@@ -243,10 +245,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     const unreachable: never = route;
     return unreachable;
   }
-  if (isGuestPath(pathname)) {
+  if (isGuestPath(routedPathname)) {
     return NextResponse.next({ headers: CONNECT_RESPONSE_HEADERS });
   }
-  const routedPathname = decodeAsciiAsTheRouterDoes(pathname);
   const protectedPage = isProtectedPagePath(routedPathname);
   const protectedApi = isProtectedApiPath(routedPathname);
   const pendingCookies: CookieToSet[] = [];
