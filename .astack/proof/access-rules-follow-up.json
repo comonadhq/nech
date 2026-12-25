@@ -32,6 +32,10 @@
       "obligation": "RULE-GUEST-01"
     },
     {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "RULE-GUEST-01"
+    },
+    {
       "path": "apps/api/tests/b22-doors.test.ts",
       "obligation": "RULE-GUEST-01"
     },
