@@ -94,6 +94,14 @@ const NON_BLANK_PATTERN = /^\s*\S[\s\S]*$/;
 const ProfileDescriptionSchema = Schema.String.check(
   Schema.isMinCodePoints(1),
   Schema.isMaxCodePoints(MAX_PROFILE_DESCRIPTION_CODE_POINTS),
+  Schema.makeFilter(
+    (value: string) => !value.includes("\u0000") && value.isWellFormed(),
+    {
+      description:
+        "string must contain well-formed Unicode without NUL characters",
+      toJsonSchema: () => ({}),
+    },
+  ),
   Schema.isPattern(NON_BLANK_PATTERN, {
     toJsonSchema: () => ({ pattern: "^\\s*\\S[\\s\\S]*$" }),
   }),

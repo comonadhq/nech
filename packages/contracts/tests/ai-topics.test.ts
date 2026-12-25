@@ -40,6 +40,11 @@ describe("[control:ai-topics-read] the answer of an AI becomes one sentence and 
       },
     },
     {
+      name: "characters that a person cannot see",
+      answer: "I read the mail\u202e\u200b\u0007 of Mia.\nTopics: mail\u202e",
+      expected: { sentence: "I read the mail of Mia.", topics: ["mail"] },
+    },
+    {
       name: "an accent, and a script that a topic cannot hold",
       answer: "I know the café.\nTopics: café menu, 予定",
       expected: { sentence: "I know the café.", topics: ["cafe-menu"] },

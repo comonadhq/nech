@@ -44990,6 +44990,7 @@ export const REFERENCE = {
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 500,
+                          "description": "string must contain well-formed Unicode without NUL characters",
                           "pattern": "^\\s*\\S[\\s\\S]*$"
                         },
                         {
@@ -45437,6 +45438,7 @@ export const REFERENCE = {
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 500,
+                      "description": "string must contain well-formed Unicode without NUL characters",
                       "pattern": "^\\s*\\S[\\s\\S]*$"
                     },
                     "knowledgeDomains": {
@@ -45753,6 +45755,7 @@ export const REFERENCE = {
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 500,
+                          "description": "string must contain well-formed Unicode without NUL characters",
                           "pattern": "^\\s*\\S[\\s\\S]*$"
                         },
                         {
@@ -67862,6 +67865,7 @@ export const REFERENCE = {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 500,
+                "description": "string must contain well-formed Unicode without NUL characters",
                 "pattern": "^\\s*\\S[\\s\\S]*$"
               },
               {
