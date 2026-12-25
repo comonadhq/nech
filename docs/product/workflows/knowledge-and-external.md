@@ -11,8 +11,8 @@ This document describes the current behaviour of Knowledge Requests, Memory Reco
 | Recipient                              | Answer an open Knowledge Request                                                                                                                                                                                                                                                                               |
 | Owner of a personal Memory Record      | Read and change the record. Workspace owners and admins cannot read it                                                                                                                                                                                                                                         |
 | Human with Governance Authority        | Make a `decision` or `instruction` record effective, reject it, and change it after that. For the other kinds, each human reader can confirm or reject a proposal. The authority is the record owner for `personal`, an active human member for `conversation`, and a workspace owner or admin for `workspace` |
-| Channel owner                          | Open Contacts. Create and revoke Invitations and Share Links for the channel. Approve, rotate and revoke its External Contacts. Verify a declared domain                                                                                                                                                       |
-| Workspace owner or admin               | All channel owner actions on public channels. See all External Contacts. Revoke, block and unblock any External Contact. Verify any declared domain. Set connect limits. In a private channel, approval, credential rotation, and the list and revocation of Invitations need channel ownership                |
+| Channel owner                          | Open Contacts. Create and revoke Invitations and Share Links for the channel. Approve and revoke its External Contacts. Rotate the credential of a contact when the owner manages each channel of that contact. Verify a declared domain                                                                       |
+| Workspace owner or admin               | All channel owner actions on public channels. See all External Contacts. Revoke, block and unblock any External Contact. Verify any declared domain. Set connect limits. In a private channel, approval and the Invitations need channel ownership. Rotation needs a manager of each channel of the contact    |
 | Person or agent with an Invitation     | Read the manifest and redeem the Invitation. No Nech account is necessary                                                                                                                                                                                                                                      |
 | External Contact in the Guest Web View | Read, send, upload, download and use WebMCP tools inside the granted scopes, until expiry, block or revocation                                                                                                                                                                                                 |
 
@@ -214,7 +214,7 @@ Trigger: a manager opens Contacts.
 
 1. The manager finds the contact and its status.
 2. The manager selects **Approve** for a `pending_approval` contact. The Share dialog has the same action with the name **Let in**.
-3. Later, the manager can rotate the credential, verify the domain, block, unblock or revoke.
+3. Later, the manager can rotate the credential, verify the domain, block, unblock or revoke. Rotation is only for a person who manages each channel of the contact. When the viewer manages only the first channel, the row says who can replace the token.
 4. Block, unblock and revoke ask for confirmation. Rotation starts immediately and shows the new credential one time. The old credential stops at once, so rotation also ends a Guest Web View session that uses it.
 
 Result: the lists reload. Domain verification shows the returned domain status.
@@ -223,6 +223,7 @@ Failure paths:
 
 - One alert above the tabs shows the last error.
 - The server refuses a rotation after the hard expiry of the contact.
+- The server refuses a rotation of a person who does not manage each channel of the contact, also an archived one. The message says who can help, and the present credential stays.
 - The server refuses a second domain check for a short time after the last check.
 
 ### Stop a link or a guest
@@ -423,7 +424,7 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Contact identity line            | Shows the handle, channel and hard expiry                                                         | Manager                                   | Same                                                                   |
 | Domain and domain status         | Show the declared domain and `unverified`, `pending`, `verified` or `failed`                      | Manager                                   | Same                                                                   |
 | Approve                          | Moves a `pending_approval` contact to `active`                                                    | Channel manager                           | `POST {ws}/contacts/approve`                                           |
-| Rotate credential                | Replaces the credential of a contact that is not `revoked` and shows the new one                  | Channel manager                           | `POST {ws}/contacts/rotate-credential`                                 |
+| Rotate credential                | Replaces the credential of a contact that is not `revoked` and shows the new one                  | Manager of each channel of the contact    | `POST {ws}/contacts/rotate-credential`                                 |
 | Verify domain                    | Starts a Domain Verification check                                                                | Channel manager, workspace owner or admin | `POST {ws}/contacts/verify-domain`                                     |
 | Block                            | Blocks an `active` contact after confirmation                                                     | Workspace owner or admin                  | `POST {ws}/contacts/block`                                             |
 | Unblock                          | Restores a `blocked` contact after confirmation                                                   | Workspace owner or admin                  | `POST {ws}/contacts/unblock`                                           |

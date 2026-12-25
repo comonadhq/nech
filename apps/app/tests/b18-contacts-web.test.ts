@@ -23,13 +23,17 @@ import {
   canOpenContactsView,
   contactActionsFor,
   CONTACT_SCOPE_OPTIONS,
+  parseContacts,
   type ContactRow,
 } from "../src/lib/contacts-model";
+import { ContactsTabPanel } from "../src/components/contacts/contacts-tab-panel";
 import {
   buildShareInput,
   createShareForm,
 } from "../src/components/contacts/share-model";
 import { expect, test, spyOn } from "bun:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   planRefresh,
   createRefreshConsumer,
@@ -257,6 +261,63 @@ test("[control:b18-contacts-gating] workspace navigation and actions require pos
   }
 });
 
+test("[control:guest-token-page] the page offers a new token as the API permits it, and else says who can replace the token", () => {
+  const owner: shell.WorkspaceShellView = {
+    ...member,
+    channels: [{ ...channel, viewerRole: "owner" }],
+  };
+  const admin: shell.WorkspaceShellView = {
+    ...member,
+    viewer: { ...member.viewer, role: "admin", canManageWorkspace: true },
+    channels: [{ ...channel, kind: "public_channel" }],
+  };
+  const adminOutside: shell.WorkspaceShellView = { ...admin, channels: [] };
+  const active: ContactRow = { ...contact, status: "active" };
+  const refused: ContactRow = { ...active, canReplaceCredential: false };
+  const sentence =
+    "This guest is also in a Channel that you do not manage. A person who manages each Channel of the guest can replace the token.";
+  for (const [view, row, actions, showsSentence] of [
+    [owner, refused, ["revoke", "verifyDomain"], true],
+    [admin, refused, ["block", "revoke", "verifyDomain"], true],
+    [adminOutside, refused, ["block", "revoke", "verifyDomain"], false],
+    [owner, { ...refused, status: "revoked" }, [], false],
+    [
+      owner,
+      { ...active, canReplaceCredential: true },
+      ["revoke", "rotate", "verifyDomain"],
+      false,
+    ],
+    [owner, active, ["revoke", "rotate", "verifyDomain"], false],
+  ] as const) {
+    expect([...contactActionsFor(view, row)].sort()).toEqual([...actions]);
+    const html = renderToStaticMarkup(
+      createElement(ContactsTabPanel, {
+        workspaceName: "Acme",
+        current: view,
+        contacts: { contacts: [row] },
+        busy: false,
+        channelName: () => "#research",
+        onAct: async () => {},
+      }),
+    );
+    expect(html.includes(sentence)).toBe(showsSentence);
+    expect(html.includes("Rotate credential")).toBe(
+      actions.some((action) => action === "rotate"),
+    );
+    expect(html.includes("Revoke")).toBe(row.status !== "revoked");
+  }
+});
+
+test("[control:guest-token-page-parser] the page reads a contact with the field, and one without it from the API of the last release", () => {
+  const withField = { ...contact, canReplaceCredential: false };
+  expect(parseContacts({ contacts: [withField, contact] })).toEqual({
+    contacts: [withField, contact],
+  });
+  expect(
+    parseContacts({ contacts: [{ ...contact, canReplaceCredential: "no" }] }),
+  ).toBeUndefined();
+});
+
 test("[control:b18-invite-dialog-model] fix the channel and send each contact scope that the domain knows", () => {
   expect(CONTACT_SCOPE_OPTIONS).toEqual(CONTACT_SCOPES);
   const input = buildShareInput({
@@ -372,6 +433,7 @@ test("[control:b18-contacts-bff] relay the twelve workspace operations, restrict
   const original = globalThis.fetch;
   const calls: unknown[] = [];
   const target = { contactId: contact.id };
+  const managed = { ...contact, canReplaceCredential: false };
   const invitation = {
     id: contact.id,
     conversationId,
@@ -409,7 +471,7 @@ test("[control:b18-contacts-bff] relay the twelve workspace operations, restrict
       "GET",
       "contacts",
       undefined,
-      { contacts: [contact] },
+      { contacts: [managed] },
       false,
       false,
     ],
@@ -418,7 +480,7 @@ test("[control:b18-contacts-bff] relay the twelve workspace operations, restrict
       "POST",
       "contacts/approve",
       target,
-      { contact },
+      { contact: managed },
       false,
       false,
     ],
@@ -427,7 +489,7 @@ test("[control:b18-contacts-bff] relay the twelve workspace operations, restrict
       "POST",
       "contacts/block",
       { ...target, reason: "pause" },
-      { contact },
+      { contact: managed },
       true,
       false,
     ],
@@ -436,7 +498,7 @@ test("[control:b18-contacts-bff] relay the twelve workspace operations, restrict
       "POST",
       "contacts/unblock",
       target,
-      { contact },
+      { contact: managed },
       true,
       false,
     ],
@@ -445,7 +507,7 @@ test("[control:b18-contacts-bff] relay the twelve workspace operations, restrict
       "DELETE",
       "contacts?contactId=" + contact.id + "&reason=A+%26+B",
       undefined,
-      { contact },
+      { contact: managed },
       false,
       false,
     ],

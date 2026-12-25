@@ -51,3 +51,4 @@
 | [0047](./0047-only-a-workspace-owner-exports-a-workspace.md)                           | Only a Workspace owner exports a Workspace                                                                    | Accepted |
 | [0048](./0048-each-access-of-an-ai-comes-from-its-present-agent-owner.md)              | Each access of an AI comes from its present Agent Owner                                                       | Accepted |
 | [0049](./0049-the-owner-of-a-private-channel-decides-its-policy.md)                    | The owner of a private Channel decides its Policy                                                             | Accepted |
+| [0050](./0050-a-person-who-manages-each-channel-of-a-guest-replaces-its-token.md)      | A person who manages each Channel of a guest replaces its token                                               | Accepted |

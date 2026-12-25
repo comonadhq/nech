@@ -772,6 +772,7 @@ export type ListContactsInputDto = Readonly<Record<string, unknown>>;
 
 export interface ListContactsResponseDto {
   readonly contacts: readonly ({
+    readonly canReplaceCredential?: boolean;
     readonly conversationId: string | null;
     readonly createdAt: string;
     readonly displayName: string;
@@ -794,6 +795,7 @@ export interface ApproveContactInputDto {
 
 export interface ApproveContactResponseDto {
   readonly contact: {
+    readonly canReplaceCredential?: boolean;
     readonly conversationId: string | null;
     readonly createdAt: string;
     readonly displayName: string;
@@ -817,6 +819,7 @@ export interface BlockContactInputDto {
 
 export interface BlockContactResponseDto {
   readonly contact: {
+    readonly canReplaceCredential?: boolean;
     readonly conversationId: string | null;
     readonly createdAt: string;
     readonly displayName: string;
@@ -839,6 +842,7 @@ export interface UnblockContactInputDto {
 
 export interface UnblockContactResponseDto {
   readonly contact: {
+    readonly canReplaceCredential?: boolean;
     readonly conversationId: string | null;
     readonly createdAt: string;
     readonly displayName: string;
@@ -862,6 +866,7 @@ export interface RevokeContactInputDto {
 
 export interface RevokeContactResponseDto {
   readonly contact: {
+    readonly canReplaceCredential?: boolean;
     readonly conversationId: string | null;
     readonly createdAt: string;
     readonly displayName: string;

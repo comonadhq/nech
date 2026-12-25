@@ -415,6 +415,10 @@ export const ContactSummarySchema = Schema.Struct({
   domainStatus: DomainStatusSchema,
   createdAt: IsoUtcTimestampSchema,
 });
+export const ManagedContactSchema = Schema.Struct({
+  ...ContactSummarySchema.fields,
+  canReplaceCredential: Schema.optionalKey(Schema.Boolean),
+});
 export const ContactSelfSchema = Schema.Struct({
   ...ContactSummarySchema.fields,
   domainChallenge: Schema.NullOr(ChallengeSchema),
@@ -451,7 +455,7 @@ export type RedeemInvitationInput = Schema.Schema.Type<
 export type RedeemInvitationResponse = Schema.Schema.Type<
   typeof RedeemInvitationResponseSchema
 >;
-export type ContactSummary = Schema.Schema.Type<typeof ContactSummarySchema>;
+export type ManagedContact = Schema.Schema.Type<typeof ManagedContactSchema>;
 export type ContactSelf = Schema.Schema.Type<typeof ContactSelfSchema>;
 export type ConnectLimits = Schema.Schema.Type<typeof ConnectLimitsSchema>;
 export function canonicalRedeemPayload(input: RedeemInvitationInput): string {

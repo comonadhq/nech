@@ -1,6 +1,6 @@
 begin;
 
-select plan(1112);
+select plan(1113);
 
 select is(
   (
@@ -349,6 +349,11 @@ select is((select p.proacl::text from pg_proc p
      and p.prosecdef and pg_get_userbyid(p.proowner) = 'nech_connect_writer'),
   '{nech_connect_writer=X/nech_connect_writer,nech_tenant=X/nech_connect_writer}',
   'only the tenant and the owner execute contact_history_mode');
+select is((select p.proacl::text from pg_proc p
+   where p.oid = 'private.can_replace_contact_credential(uuid,uuid)'::regprocedure
+     and p.prosecdef and pg_get_userbyid(p.proowner) = 'nech_connect_writer'),
+  '{nech_connect_writer=X/nech_connect_writer,nech_tenant=X/nech_connect_writer}',
+  '[control:guest-token-managers] only the tenant and the owner execute can_replace_contact_credential');
 select is(has_function_privilege('nech_runtime','private.create_connection_in_tx(uuid,text,text,text,text,text,text,text)','execute'),false,
   'runtime cannot execute the defaulted connection RPC');
 select is((select count(*)::integer from pg_proc p where p.pronamespace = 'private'::regnamespace

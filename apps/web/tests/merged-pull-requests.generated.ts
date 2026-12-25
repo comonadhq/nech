@@ -161,6 +161,11 @@ export const MERGED_PULL_REQUESTS: readonly {
     "title": "feat(app): open Home with one row for each task of an AI (B02)"
   },
   {
+    "number": 91,
+    "merged": "2026-12-25",
+    "title": "feat(web): one calm design for each public page, and a Markdown copy for agents"
+  },
+  {
     "number": 92,
     "merged": "2026-12-24",
     "title": "fix(app): keep Home behind an open task when a person goes back at once"

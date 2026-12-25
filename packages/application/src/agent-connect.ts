@@ -39,7 +39,7 @@ import {
   type Unauthenticated,
   type VerificationDomain,
   type DomainCheck,
-  type ContactSummary,
+  type ManagedContact,
   type ContactSelf as SelfProfile,
   type CreateInvitationInput,
   type InvitationSummary,
@@ -197,13 +197,13 @@ export interface AgentConnectRepository {
   ) => Operation<"revoked">;
   readonly listContacts: (
     actor: HumanPrincipal,
-  ) => Operation<readonly ContactSummary[]>;
+  ) => Operation<readonly ManagedContact[]>;
   readonly changeStatus: (
     actor: HumanPrincipal,
     id: ContactId,
     command: "approve" | "block" | "unblock" | "revoke",
     reason: string | null,
-  ) => Operation<ContactSummary>;
+  ) => Operation<ManagedContact>;
   readonly rotate: (
     actor: HumanPrincipal,
     id: ContactId,

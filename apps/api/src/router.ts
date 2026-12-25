@@ -729,7 +729,8 @@ export function createAppRouter() {
             path: "/v1/contacts/rotate-credential",
             status: 200,
           },
-          description: "Replace a contact credential for a channel you manage",
+          description:
+            "Replace the credential of a contact when you manage each channel of the contact",
           secretResponse: true,
           contract: {
             inputJsonSchema: rotateContactCredentialContract.inputJsonSchema,

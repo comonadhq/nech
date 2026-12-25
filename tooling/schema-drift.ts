@@ -2333,6 +2333,7 @@ async function checkLiveDatabase(
     for (const signature of [
       "private.lock_active_guest_contact(uuid, uuid)",
       "private.contact_history_mode(uuid, uuid)",
+      "private.can_replace_contact_credential(uuid, uuid)",
     ]) {
       const governanceLock =
         signature === "private.lock_active_guest_contact(uuid, uuid)";

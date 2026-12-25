@@ -54,18 +54,35 @@ export function managedConversationIds(
       : []),
   ]);
 }
+function managesHomeChannel(
+  view: WorkspaceShellView,
+  contact: ContactRow,
+): boolean {
+  return (
+    contact.conversationId !== null &&
+    managedConversationIds(view).has(contact.conversationId)
+  );
+}
+export function needsManagerOfEachChannel(
+  view: WorkspaceShellView,
+  contact: ContactRow,
+): boolean {
+  return (
+    contact.status !== "revoked" &&
+    contact.canReplaceCredential === false &&
+    managesHomeChannel(view, contact)
+  );
+}
 export function contactActionsFor(
   view: WorkspaceShellView,
   contact: ContactRow,
 ): ReadonlySet<ContactAction> {
   const actions = new Set<ContactAction>();
   if (contact.status === "revoked") return actions;
-  const manages =
-    contact.conversationId !== null &&
-    managedConversationIds(view).has(contact.conversationId);
+  const manages = managesHomeChannel(view, contact);
   if (manages) {
     if (contact.status === "pending_approval") actions.add("approve");
-    actions.add("rotate");
+    if (contact.canReplaceCredential !== false) actions.add("rotate");
   }
   if (manages || view.viewer.canManageWorkspace) {
     actions.add("revoke");
@@ -272,6 +289,7 @@ export function parseLimitsInput(
 function parseContact(raw: unknown): ContactRow | undefined {
   if (!isRecord(raw)) return;
   const {
+    canReplaceCredential,
     conversationId,
     createdAt,
     displayName,
@@ -298,10 +316,13 @@ function parseContact(raw: unknown): ContactRow | undefined {
     typeof id !== "string" ||
     typeof participantId !== "string" ||
     !contactStatus(status) ||
+    (canReplaceCredential !== undefined &&
+      typeof canReplaceCredential !== "boolean") ||
     scopes === undefined
   )
     return;
   return {
+    ...(canReplaceCredential === undefined ? {} : { canReplaceCredential }),
     conversationId,
     createdAt,
     displayName,
