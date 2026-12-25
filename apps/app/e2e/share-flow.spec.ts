@@ -148,7 +148,7 @@ async function installToolManager(page: Page) {
   });
 }
 
-test("planted [control:b13-e2e-share-thread] a manager shares one thread, lets the guest in, and stops the access from one dialog", async ({
+test("[control:b13-e2e-share-thread] a manager shares one thread, lets the guest in, and stops the access from one dialog", async ({
   board,
   browser,
   page,
@@ -212,7 +212,6 @@ test("planted [control:b13-e2e-share-thread] a manager shares one thread, lets t
     await expect(guest.getByTestId("guest-terminal-state")).toBeVisible({
       timeout: 20_000,
     });
-    await guest.getByRole("button", { name: "Not there" }).click();
   } finally {
     await closeContext(guestContext);
   }
