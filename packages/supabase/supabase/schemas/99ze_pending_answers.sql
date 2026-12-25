@@ -973,6 +973,16 @@ begin
       return query select 'answer_already_waits'::text, v_kreq.id, null::uuid, null::text, null::uuid, null::bigint, null::uuid, 0, null::timestamptz, null::timestamptz, false, v_kreq.status, null::integer;
       return;
     end if;
+    if exists (
+      select 1 from private.pending_answers pa
+       where pa.workspace_id = v_workspace_id
+         and pa.knowledge_request_id = v_kreq.id
+         and pa.status = 'refused'
+         and (pa.idempotency_key = p_idempotency_key or pa.payload_hash = v_payload_hash)
+    ) then
+      return query select 'answer_was_refused'::text, v_kreq.id, null::uuid, null::text, null::uuid, null::bigint, null::uuid, 0, null::timestamptz, null::timestamptz, false, v_kreq.status, null::integer;
+      return;
+    end if;
 
     insert into private.pending_answers (
       workspace_id, conversation_id, knowledge_request_id, agent_participant_id,
@@ -1017,6 +1027,39 @@ begin
 end;
 $$;
 
+create or replace function private.pending_answer_blocker(
+  p_conversation_id uuid,
+  p_agent_participant_id uuid,
+  p_asker_participant_id uuid
+)
+returns text
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  with present as materialized (
+    select p.id
+      from public.conversation_members cm
+      join public.participants p
+        on p.workspace_id = cm.workspace_id
+       and p.id = cm.participant_id
+       and p.revoked_at is null
+     where cm.workspace_id = private.current_workspace_id()
+       and cm.conversation_id = p_conversation_id
+       and cm.participant_id in (p_agent_participant_id, p_asker_participant_id)
+       and cm.revoked_at is null
+  )
+  select case
+      when c.archived_at is not null then 'chat_archived'
+      when not exists (select 1 from present where id = p_agent_participant_id) then 'agent_left'
+      when not exists (select 1 from present where id = p_asker_participant_id) then 'asker_left'
+    end
+    from public.conversations c
+   where c.workspace_id = private.current_workspace_id()
+     and c.id = p_conversation_id
+$$;
+
 create or replace function private.decide_pending_answer_in_tx(
   p_pending_answer_id uuid,
   p_decision text,
@@ -1057,6 +1100,7 @@ declare
   v_published record;
   v_is_member_reader boolean;
   v_guest_ids uuid[];
+  v_blocker text;
 begin
   replayed := false;
   if private.current_principal_kind() is distinct from 'human'
@@ -1126,7 +1170,7 @@ begin
     return;
   end if;
 
-  select c.id, c.kind, c.archived_at into v_conv
+  select c.id into v_conv
     from public.conversations c
    where c.workspace_id = v_workspace_id
      and c.id = v_peek.conversation_id
@@ -1180,30 +1224,19 @@ begin
     into v_is_member_reader, v_guest_ids
     from private.answer_audience(v_kreq.id) q;
 
+  v_blocker := private.pending_answer_blocker(v_conv.id, v_agent.id, v_kreq.requester_participant_id);
   v_now := pg_catalog.clock_timestamp();
   outcome := case
     when v_pending.status in ('sent', 'changed', 'refused') then 'already_decided'
     when v_pending.status = 'ended' or v_kreq.status <> 'open' or v_kreq.expires_at <= v_now then 'question_ended'
-    when v_conv.archived_at is not null then 'conversation_archived'
-    when v_agent.revoked_at is not null or not exists (
-      select 1 from public.conversation_members cm
-       where cm.workspace_id = v_workspace_id and cm.conversation_id = v_conv.id
-         and cm.participant_id = v_agent.id and cm.revoked_at is null
-    ) then 'agent_left'
-    when v_conv.kind = 'dm' and not exists (
-      select 1 from public.conversation_members cm
-        join public.participants p on p.workspace_id = cm.workspace_id and p.id = cm.participant_id
-       where cm.workspace_id = v_workspace_id and cm.conversation_id = v_conv.id
-         and cm.participant_id = v_kreq.requester_participant_id
-         and cm.revoked_at is null and p.revoked_at is null
-    ) then 'dm_peer_revoked'
+    when v_blocker is not null then v_blocker
     when private.pending_answer_seen_key(v_pending.id, v_pending.payload_hash, v_is_member_reader, v_guest_ids)
       <> p_seen_key then 'stale_view'
     when p_always = 'workspace' and not (v_is_member_reader and v_guest_ids = '{}'::uuid[]) then 'invalid_input'
     else 'ok'
   end;
   if outcome <> 'ok'
-     and not (p_decision = 'refuse' and outcome in ('conversation_archived', 'agent_left', 'dm_peer_revoked')) then
+     and not (p_decision = 'refuse' and outcome is not distinct from v_blocker) then
     return next;
     return;
   end if;
@@ -1215,7 +1248,11 @@ begin
     )
     select v_workspace_id, v_agent.id, q.audience,
         case when p_always = 'chat' then v_conv.id end, q.guest_participant_id, v_caller_id, v_now
-      from private.unpermitted_answer_audience(v_kreq.id) q
+      from (
+        select 'members'::text as audience, null::uuid as guest_participant_id where v_is_member_reader
+        union all
+        select 'guest'::text, g from pg_catalog.unnest(v_guest_ids) as g
+      ) q
     on conflict do nothing;
   end if;
 
@@ -1283,7 +1320,10 @@ as $$
      and av.revoked_at is null
 $$;
 
-create or replace function private.describe_pending_answer_sources(p_pending_answer_id uuid)
+create or replace function private.describe_pending_answer_sources(
+  p_pending_answer_id uuid,
+  p_guest_participant_ids uuid[]
+)
 returns jsonb
 language sql
 volatile
@@ -1291,7 +1331,7 @@ security definer
 set search_path = ''
 as $$
   with waiting as (
-    select pa.*, asker.id as asker_id, asker.kind as asker_kind,
+    select pa.*, asker.id as asker_id,
         private.participant_side(pa.agent_participant_id, asker.id) as asker_side
       from private.pending_answers pa
       join public.knowledge_requests kr
@@ -1342,20 +1382,23 @@ as $$
           'filename', c.filename, 'isHiddenFromReaders', c.is_hidden)
       end order by c.ord), '[]'::jsonb)
     from (
-      select cited.*, case
-          when cited.conversation_id is null then true
-          when pa.asker_kind = 'external_contact' then cited.conversation_id <> pa.conversation_id
-            or (cited.message_id is not null and not private.is_message_in_member_window(
-              pa.workspace_id, cited.conversation_id, pa.asker_id, cited.message_id))
-          when pa.asker_side = 'mine' then cited.conversation_id <> pa.conversation_id
-          else not exists (
+      select cited.*,
+          cited.conversation_id is null
+          or (pa.asker_side = 'member' and not exists (
             select 1 from public.conversation_members cm
              where cm.workspace_id = pa.workspace_id
                and cm.conversation_id = cited.conversation_id
                and cm.participant_id = pa.asker_id
                and cm.revoked_at is null
-          )
-        end as is_hidden
+          ))
+          or exists (
+            select 1 from pg_catalog.unnest(p_guest_participant_ids) as g
+             where case
+                 when cited.message_id is null then cited.conversation_id <> pa.conversation_id
+                 else not private.is_message_in_member_window(
+                   pa.workspace_id, cited.conversation_id, g, cited.message_id)
+               end
+          ) as is_hidden
         from cited cross join waiting pa
     ) c
 $$;
@@ -1383,6 +1426,7 @@ returns table (
   sources jsonb,
   reader_participant_ids uuid[],
   may_permit_workspace boolean,
+  blocked_by text,
   seen_key text,
   waits_since timestamptz
 )
@@ -1436,7 +1480,7 @@ begin
           private.participant_side(v_pending.agent_participant_id, kr.requester_participant_id),
           kr.question, kr.purpose, kr.created_at, kr.expires_at,
           v_pending.outcome, v_pending.answer, v_pending.note, v_pending.uncertainties, v_pending.as_of_at,
-          private.describe_pending_answer_sources(v_pending.id),
+          private.describe_pending_answer_sources(v_pending.id, v_guest_ids),
           v_guest_ids || array(
             select cm.participant_id
               from public.conversation_members cm
@@ -1452,6 +1496,7 @@ begin
              order by (p.id = kr.requester_participant_id) desc, p.display_name, p.id
           ),
           v_is_member_reader and v_guest_ids = '{}'::uuid[],
+          private.pending_answer_blocker(c.id, v_pending.agent_participant_id, kr.requester_participant_id),
           private.pending_answer_seen_key(v_pending.id, v_pending.payload_hash, v_is_member_reader, v_guest_ids),
           v_pending.created_at
         from public.knowledge_requests kr
@@ -1478,6 +1523,7 @@ returns table (
   channel_name text,
   guest_participant_id uuid,
   chat_participant_ids uuid[],
+  chat_participant_count integer,
   granted_by_participant_id uuid,
   granted_at timestamptz
 )
@@ -1497,17 +1543,7 @@ begin
   return query
     select ap.id, ap.agent_participant_id, ap.audience, c.id, c.kind, ch.slug, ch.name,
         ap.guest_participant_id,
-        array(
-          select cm.participant_id
-            from public.conversation_members cm
-           where c.kind in ('dm', 'group_dm')
-             and cm.workspace_id = c.workspace_id
-             and cm.conversation_id = c.id
-             and cm.participant_id <> ap.agent_participant_id
-             and cm.revoked_at is null
-           order by cm.participant_id
-           limit 5
-        ),
+        coalesce(others.ids[1:2], '{}'::uuid[]), coalesce(pg_catalog.cardinality(others.ids), 0),
         ap.granted_by_participant_id, ap.granted_at
       from public.participants viewer
       join public.participants ai
@@ -1529,6 +1565,19 @@ begin
       left join public.channels ch
         on ch.workspace_id = c.workspace_id
        and ch.conversation_id = c.id
+      left join lateral (
+        select pg_catalog.array_agg(cm.participant_id order by p.display_name, p.id) as ids
+          from public.conversation_members cm
+          join public.participants p
+            on p.workspace_id = cm.workspace_id
+           and p.id = cm.participant_id
+           and p.revoked_at is null
+         where c.kind in ('dm', 'group_dm')
+           and cm.workspace_id = c.workspace_id
+           and cm.conversation_id = c.id
+           and cm.participant_id not in (ap.agent_participant_id, viewer.id)
+           and cm.revoked_at is null
+      ) others on true
      where viewer.workspace_id = private.current_workspace_id()
        and viewer.id = private.current_participant_id()
        and (p_agent_participant_id is null or ai.id = p_agent_participant_id)
@@ -1892,7 +1941,8 @@ alter function private.pending_answer_seen_key(uuid, text, boolean, uuid[]) owne
 alter function private.publish_knowledge_answer_in_tx(uuid, text, text, text, jsonb, text[], timestamptz, text, text, uuid, text) owner to nech_knowledge_writer;
 alter function private.answer_knowledge_request_in_tx(uuid, text, text, text, jsonb, text[], timestamptz, text) owner to nech_knowledge_writer;
 alter function private.decide_pending_answer_in_tx(uuid, text, text, text, text, text) owner to nech_knowledge_writer;
-alter function private.describe_pending_answer_sources(uuid) owner to nech_knowledge_writer;
+alter function private.describe_pending_answer_sources(uuid, uuid[]) owner to nech_knowledge_writer;
+alter function private.pending_answer_blocker(uuid, uuid, uuid) owner to nech_knowledge_writer;
 alter function private.list_pending_answers_in_tx(integer) owner to nech_knowledge_writer;
 alter function private.list_answer_permissions_in_tx(uuid) owner to nech_knowledge_writer;
 alter function private.end_answer_permission_in_tx(uuid) owner to nech_knowledge_writer;
@@ -1912,7 +1962,8 @@ revoke all on function
   private.publish_knowledge_answer_in_tx(uuid, text, text, text, jsonb, text[], timestamptz, text, text, uuid, text),
   private.answer_knowledge_request_in_tx(uuid, text, text, text, jsonb, text[], timestamptz, text),
   private.decide_pending_answer_in_tx(uuid, text, text, text, text, text),
-  private.describe_pending_answer_sources(uuid),
+  private.describe_pending_answer_sources(uuid, uuid[]),
+  private.pending_answer_blocker(uuid, uuid, uuid),
   private.list_pending_answers_in_tx(integer),
   private.list_answer_permissions_in_tx(uuid),
   private.end_answer_permission_in_tx(uuid),

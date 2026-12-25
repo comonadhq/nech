@@ -113,10 +113,15 @@ export async function joinGeneral(board: Board, ...ais: readonly Ai[]) {
       values (${board.id}, ${board.general}, ${id}, 'member')`;
 }
 
-export async function guestAi(board: Board, displayName: string): Promise<Ai> {
+export async function guestAi(
+  board: Board,
+  displayName: string,
+  access: { readonly historyMode?: "none" | "authorised" } = {},
+): Promise<Ai> {
   const { token } = await board.alice.api("invitations", {
     conversationId: board.general,
     requireApproval: false,
+    ...access,
     scopes: [
       "messages:read",
       "messages:send",

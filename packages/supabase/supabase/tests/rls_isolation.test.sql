@@ -1,6 +1,6 @@
 begin;
 
-select plan(1141);
+select plan(1142);
 
 select is(
   (
@@ -7977,7 +7977,8 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.pending_answer_seen_key(uuid, text, boolean, uuid[])'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
     ('private.publish_knowledge_answer_in_tx(uuid, text, text, text, jsonb, text[], timestamptz, text, text, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
     ('private.decide_pending_answer_in_tx(uuid, text, text, text, text, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
-    ('private.describe_pending_answer_sources(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.describe_pending_answer_sources(uuid, uuid[])'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.pending_answer_blocker(uuid, uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
     ('private.list_pending_answers_in_tx(integer)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
     ('private.list_answer_permissions_in_tx(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
     ('private.end_answer_permission_in_tx(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),

@@ -49,9 +49,7 @@ export function readersOf({
 }: Pick<PendingAnswer, "readers" | "chat">): readonly string[] {
   return [
     ...readers.map(nameOf),
-    ...(chat.channelName === null
-      ? []
-      : [`Everybody who joins ${chatOf(chat)}`]),
+    ...(chat.kind === "dm" ? [] : [`Everybody who joins ${thisChat(chat)}`]),
   ];
 }
 
@@ -74,7 +72,7 @@ export function reachInChat(
   workspaceName: string,
 ): string | null {
   const colleagues =
-    chat.channelName === null
+    chat.kind === "dm"
       ? readers.filter(({ side }) => side === "member").map(nameOf)
       : [`everybody in ${workspaceName}`];
   const people = [
@@ -91,15 +89,22 @@ export const reachInWorkspace = (workspaceName: string): string =>
   `everybody in ${workspaceName}, in each chat with no guest`;
 
 export function permissionText(
-  { audience, chat, guest, chatMembers }: AnswerPermission,
+  { audience, chat, guest, chatMembers, chatMemberCount }: AnswerPermission,
   workspaceName: string,
 ): string {
   if (audience === "guest" && guest !== null && chat !== null)
     return `${nameOf(guest)} in ${chatOf(chat)}`;
   if (chat === null) return startSentence(reachInWorkspace(workspaceName));
-  return chat.channelName === null
-    ? `${listOf(chatMembers.map(nameOf))} in ${chatOf(chat)}`
-    : `Everybody in ${workspaceName} in ${chatOf(chat)}`;
+  if (chat.channelName !== null)
+    return `Everybody in ${workspaceName} in ${chatOf(chat)}`;
+  const others = chatMemberCount - chatMembers.length;
+  const members = listOf([
+    ...chatMembers.map(nameOf),
+    ...(others > 0 ? [`${others} more`] : []),
+  ]);
+  return chat.kind === "dm"
+    ? `${members} in a direct chat`
+    : `Everybody in ${workspaceName} in the group chat with ${members}`;
 }
 
 export function sourceTitle(source: Source): string {
@@ -120,17 +125,19 @@ export function sourceTitle(source: Source): string {
 }
 
 export function hiddenSourcesOf({
-  asker,
   readers,
   sources,
-}: Pick<PendingAnswer, "asker" | "readers" | "sources">): string | null {
+}: Pick<PendingAnswer, "readers" | "sources">): string | null {
   const hidden = sources.filter(
     (source) => source.kind !== "url" && source.isHiddenFromReaders,
   );
   if (hidden.length === 0) return null;
+  const [only, ...others] = readers;
   const who =
-    asker.side === "mine" ? listOf(guestsWho(readers)) : nameOf(asker);
-  return `${who} cannot open: ${hidden.map(sourceTitle).join(", ")}`;
+    only !== undefined && others.length === 0
+      ? `${nameOf(only)} cannot open`
+      : "Not every reader can open";
+  return `${who}: ${hidden.map(sourceTitle).join(", ")}`;
 }
 
 export const countCharacters = (text: string): number =>
@@ -170,10 +177,31 @@ export function resultText(
       return `You sent your own text to ${nameOf(asker)}.`;
     case "refused":
       return messageId === null
-        ? `You did not send the answer. Nech could not tell ${nameOf(asker)}, because this chat takes no message of the AI now.`
+        ? "You did not send the answer. Nobody got a message about it."
         : `You did not send the answer. ${nameOf(asker)} can read that.`;
     default: {
       const unhandled: never = status;
+      return unhandled;
+    }
+  }
+}
+
+export function blockerText({
+  blockedBy,
+  asker,
+  agent,
+}: Pick<PendingAnswer, "blockedBy" | "asker" | "agent">): string | null {
+  switch (blockedBy) {
+    case null:
+      return null;
+    case "chat_archived":
+      return "This chat is archived, so no answer can go out.";
+    case "agent_left":
+      return `${agent.displayName} is not in this chat any more, so its answer cannot go out.`;
+    case "asker_left":
+      return `${nameOf(asker)} is not in this chat any more and cannot read an answer.`;
+    default: {
+      const unhandled: never = blockedBy;
       return unhandled;
     }
   }

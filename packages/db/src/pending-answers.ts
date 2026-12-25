@@ -26,6 +26,7 @@ import {
 export type ParticipantSideRecord = "mine" | "member" | "outside";
 export type PendingAnswerDecisionRecord = "send" | "refuse";
 export type AnswerAlwaysRecord = "chat" | "workspace";
+export type AnswerBlockerRecord = "chat_archived" | "agent_left" | "asker_left";
 export type DecidedAnswerStatusRecord = "sent" | "changed" | "refused";
 
 export type PendingAnswerSourceRecord =
@@ -71,6 +72,7 @@ export interface PendingAnswerRecord {
   readonly sources: readonly PendingAnswerSourceRecord[];
   readonly readerParticipantIds: readonly ParticipantId[];
   readonly mayPermitWorkspace: boolean;
+  readonly blockedBy: AnswerBlockerRecord | null;
   readonly seenKey: string;
   readonly waitsSince: Date;
 }
@@ -100,6 +102,7 @@ export interface AnswerPermissionRecord {
   readonly chat: AnswerChatRecord | null;
   readonly guestParticipantId: ParticipantId | null;
   readonly chatParticipantIds: readonly ParticipantId[];
+  readonly chatParticipantCount: number;
   readonly grantedByParticipantId: ParticipantId;
   readonly grantedAt: Date;
 }
@@ -124,6 +127,15 @@ export function isDecidedAnswerStatus(
   value: unknown,
 ): value is DecidedAnswerStatusRecord {
   return value === "sent" || value === "changed" || value === "refused";
+}
+
+function isBlockerOrNull(value: unknown): value is AnswerBlockerRecord | null {
+  return (
+    value === null ||
+    value === "chat_archived" ||
+    value === "agent_left" ||
+    value === "asker_left"
+  );
 }
 
 function corrupt(what: string): { ok: false; error: StorageFailure } {
@@ -297,6 +309,7 @@ function readPendingAnswer(row: unknown): PendingAnswerRecord | undefined {
     sources === undefined ||
     readerParticipantIds === undefined ||
     typeof row.may_permit_workspace !== "boolean" ||
+    !isBlockerOrNull(row.blocked_by) ||
     typeof row.seen_key !== "string" ||
     waitsSince === undefined
   )
@@ -320,6 +333,7 @@ function readPendingAnswer(row: unknown): PendingAnswerRecord | undefined {
     sources,
     readerParticipantIds,
     mayPermitWorkspace: row.may_permit_workspace,
+    blockedBy: row.blocked_by,
     seenKey: row.seen_key,
     waitsSince,
   };
@@ -404,10 +418,10 @@ export async function decidePendingAnswerInTx(
       );
     case "agent_left":
       return refuse("Conflict", "the AI is no longer in this conversation");
-    case "conversation_archived":
-      return refuse("Conflict", "conversation is archived");
-    case "dm_peer_revoked":
-      return refuse("Conflict", "direct message participant is revoked");
+    case "chat_archived":
+      return refuse("Conflict", "the conversation is archived");
+    case "asker_left":
+      return refuse("Conflict", "the asker is no longer in this conversation");
     case "stale_view":
       return refuse(
         "Conflict",
@@ -533,6 +547,7 @@ function readPermission(row: unknown): AnswerPermissionRecord | undefined {
     grantedAt === undefined ||
     chat === undefined ||
     chatParticipantIds === undefined ||
+    typeof row.chat_participant_count !== "number" ||
     !(audience === "members" || audience === "guest")
   )
     return undefined;
@@ -544,6 +559,7 @@ function readPermission(row: unknown): AnswerPermissionRecord | undefined {
     guestParticipantId:
       readId(row.guest_participant_id, parseParticipantId) ?? null,
     chatParticipantIds,
+    chatParticipantCount: row.chat_participant_count,
     grantedByParticipantId,
     grantedAt,
   };

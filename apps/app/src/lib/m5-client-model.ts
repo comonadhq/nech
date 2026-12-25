@@ -946,6 +946,7 @@ export const parseListPendingAnswersResponse = parser(
         ),
         readers: array(answerReader),
         mayPermitWorkspace: bool,
+        blockedBy: nullable(oneOf("chat_archived", "agent_left", "asker_left")),
         seenKey: string,
         waitsSince: timestamp,
       }),
@@ -986,6 +987,7 @@ export const parseListAnswerPermissionsResponse = parser(
         chatMembers: array(
           exact<AnswerPermission["chatMembers"][number]>(answerParty),
         ),
+        chatMemberCount: nonNegative,
         grantedAt: timestamp,
       }),
     ),

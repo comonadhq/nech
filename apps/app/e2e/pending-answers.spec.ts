@@ -85,13 +85,18 @@ test("[control:pending-answer-journey] a guest reads an answer only after the pe
   await expect(item.locator("blockquote")).toHaveText(
     "Acme, 40 chairs: at Acme on 6 February.",
   );
+  const readiness = item.getByTestId("answer-readiness");
+  await readiness.focus();
+  await expect(readiness).toBeFocused();
   await item.getByRole("button", { name: "Change it" }).click();
   await item
     .getByLabel("Your text in place of the text of Claude")
     .fill("They arrive in the first week of February.");
-  await guestAi(board, "Eli Hall");
+  await guestAi(board, "Eli Hall", { historyMode: "authorised" });
   const send = item.getByRole("button", { name: "Send answer" });
-  await expect(item).toContainText("Other people can read this chat now.");
+  await expect(item).toContainText(
+    "The people who can read this chat changed.",
+  );
   await expect(item).toContainText("Eli Hall (guest)");
   await expect(send).toBeDisabled();
   const isRight = item.getByRole("button", { name: "These readers are right" });
@@ -171,7 +176,7 @@ test("[control:pending-answer-permit] one check lets the AI answer by itself, an
     .click();
   await expect(
     page.getByRole("region", { name: "Claude answers by itself" }),
-  ).toHaveCount(0);
+  ).toContainText("Claude asks you again before it answers here");
   const held = await askAndAnswer(
     board,
     gemini,

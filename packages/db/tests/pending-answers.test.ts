@@ -673,19 +673,20 @@ test("[control:pending-answer-refuse] a person can always refuse, also when no m
       (room: ConversationId) =>
         f.admin`update public.conversation_members set revoked_at = now() where conversation_id = ${room} and participant_id = ${claude.id}`,
       (room: ConversationId) =>
+        f.admin`update public.conversation_members set revoked_at = now() where conversation_id = ${room} and participant_id = ${bob.id}`,
+      (room: ConversationId) =>
         f.admin`insert into private.workflow_budgets (workspace_id, correlation_key, automatic_count, updated_at)
           select workspace_id, workflow_key, 20, now() from public.messages where conversation_id = ${room} and kind = 'knowledge_request'
           on conflict (workspace_id, correlation_key) do update set automatic_count = 20`,
     ];
+    const seenBlockers = [];
     for (const block of obstacles) {
       const room = await chat(alice, bob, claude);
       const question = await ask(f, bob, claude, room);
       await answer(f, claude, question.id);
       await block(room);
       const item = await onlyWaiting(f, alice);
-      expect(["Conflict", "PolicyBudgetExceeded"]).toContain(
-        tagOf(await decide(f, alice, item)),
-      );
+      seenBlockers.push([item.blockedBy, tagOf(await decide(f, alice, item))]);
       const idempotencyKey = key();
       for (let press = 0; press < 2; press += 1) {
         const refused = must(
@@ -698,6 +699,37 @@ test("[control:pending-answer-refuse] a person can always refuse, also when no m
         select status, waiting_for_person_since from public.knowledge_requests where id = ${question.id}`;
       expect(row).toEqual({ status: "open", waiting_for_person_since: null });
     }
+    expect(seenBlockers).toEqual([
+      ["chat_archived", "Conflict"],
+      ["agent_left", "Conflict"],
+      ["asker_left", "Conflict"],
+      [null, "PolicyBudgetExceeded"],
+    ]);
+  }));
+
+test("[control:pending-answer-refused-text] a text that the person refused does not come back", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const room = await chat(alice, bob, claude);
+    const question = await ask(f, bob, claude, room);
+    const idempotencyKey = key();
+    await answer(f, claude, question.id, { idempotencyKey });
+    await f.admin`
+      insert into private.workflow_budgets (workspace_id, correlation_key, automatic_count, updated_at)
+      select workspace_id, workflow_key, 20, now() from public.messages where conversation_id = ${room} and kind = 'knowledge_request'
+      on conflict (workspace_id, correlation_key) do update set automatic_count = 20`;
+    const item = await onlyWaiting(f, alice);
+    must(await decide(f, alice, item, { decision: "refuse" }));
+    for (const retry of [idempotencyKey, key()])
+      expect(
+        await answer(f, claude, question.id, { idempotencyKey: retry }),
+      ).toBe("InvalidTransition");
+    expect(await waiting(f, alice)).toEqual([]);
+    expect(await answer(f, claude, question.id, { text: "In January." })).toBe(
+      "WaitsForPerson",
+    );
   }));
 
 test("[control:pending-answer-redacted] a redacted question no longer says that its answer waits", () =>
@@ -789,4 +821,60 @@ test("[control:pending-answer-sources] the person sees the quote of each source 
       ["See the calendar", false],
       "url",
     ]);
+  }));
+
+test("[control:pending-answer-guest-sources] a source that a guest cannot open is marked, whoever asks", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat, guest } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const codex = await ai(alice);
+    const inside = await chat(alice, bob, claude, codex);
+    const room = await chat(alice, bob, claude, codex);
+    const secret = must(await say(f, alice, inside, { text: "Inside" }));
+    const early = must(await say(f, alice, room, { text: "Early" }));
+    await guest(room);
+    const late = must(await say(f, alice, room, { text: "Late" }));
+    for (const asker of [bob, codex]) {
+      const question = await ask(f, asker, claude, room);
+      await answer(f, claude, question.id, {
+        sources: [secret, early, late].map(({ id }) => ({
+          kind: "message",
+          messageId: id,
+        })),
+      });
+      const item = await onlyWaiting(f, alice);
+      expect(
+        item.sources.map((source) =>
+          source.kind === "message"
+            ? [source.quote, source.isHiddenFromReaders]
+            : source.kind,
+        ),
+      ).toEqual([
+        ["Inside", true],
+        ["Early", true],
+        ["Late", false],
+      ]);
+      must(await decide(f, alice, item, { decision: "refuse" }));
+    }
+  }));
+
+test("[control:pending-answer-wider] a wider permission counts also when a smaller one exists", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const room = await chat(alice, bob, claude);
+    const other = await chat(alice, bob, claude);
+    const first = await ask(f, bob, claude, room);
+    const second = await ask(f, bob, claude, room);
+    await answer(f, claude, first.id);
+    await answer(f, claude, second.id);
+    for (const always of ["chat", "workspace"] as const) {
+      const [item] = await waiting(f, alice);
+      if (item === undefined) throw new Error("expected a waiting answer");
+      must(await decide(f, alice, item, { always }));
+    }
+    const elsewhere = await ask(f, bob, claude, other);
+    expect(await answer(f, claude, elsewhere.id)).toBe("Answered");
   }));

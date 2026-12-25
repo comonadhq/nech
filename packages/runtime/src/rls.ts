@@ -3007,6 +3007,7 @@ function toPendingAnswer(
       };
     }),
     mayPermitWorkspace: item.mayPermitWorkspace,
+    blockedBy: item.blockedBy,
     seenKey: item.seenKey,
     waitsSince: item.waitsSince.toISOString(),
   };
@@ -3071,6 +3072,7 @@ async function readAnswerPermissionsInTx(
         chatMembers: item.chatParticipantIds.map((id) =>
           partyOf(parties.value, id),
         ),
+        chatMemberCount: item.chatParticipantCount,
         grantedAt: item.grantedAt.toISOString(),
       })),
     },

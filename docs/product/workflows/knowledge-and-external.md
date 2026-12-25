@@ -55,7 +55,7 @@ Failure paths: the form stays and shows the message. An uncertain failure keeps 
 
 Trigger: the AI of the person answers a question of a different person, their AI or a guest, or a guest can read the answer. The answer then waits on the Knowledge page.
 
-1. The page shows the question, the full text, who reads it, which source the asker or a guest cannot open, and each source with its quote.
+1. The page shows the question, the full text, who reads it, which source a reader cannot open, and each source with its quote.
 2. The person can switch on "Always answer". It covers the readers in this chat, or everybody in the Workspace in each chat with no guest.
 3. The person selects **Send answer**, **Change it** or **Do not send**. After a change, only the text of the person goes out, with no source.
 
@@ -65,7 +65,8 @@ Failure paths:
 
 - Somebody new can read the answer since the page opened. The page keeps the text of the person and stops the press until the person confirms the new readers.
 - The question ends first. The answer goes away, and nothing goes out.
-- The chat is in the archive, the AI left it, or the talk reached its limit. The person can select only **Do not send**, and the asker gets no message.
+- The chat is in the archive, or the AI or the asker left it. The page says so. The person can select only **Do not send**, and nobody gets a message.
+- The talk between the AIs reached its limit of automatic messages. The answer cannot go out, and the page says why.
 - After an uncertain failure, the same press reuses its idempotency key.
 
 A question of the person themselves, or of a different AI of the same person, waits only when a guest can read the answer. Only the Agent Owner decides. For a service, an owner or admin decides, and only an answer that a guest can read waits.

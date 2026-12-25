@@ -357,6 +357,7 @@ export interface ListPendingAnswersResponseDto {
       readonly primaryProvider: string | null;
       readonly side: "mine" | "member" | "outside";
     };
+    readonly blockedBy: "chat_archived" | "agent_left" | "asker_left" | null;
     readonly chat: {
       readonly channelName: string | null;
       readonly channelSlug: string | null;
@@ -432,6 +433,7 @@ export interface ListAnswerPermissionsResponseDto {
       readonly conversationId: string;
       readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
     } | null;
+    readonly chatMemberCount: number;
     readonly chatMembers: readonly ({
       readonly displayName: string;
       readonly kind: "human" | "agent" | "service" | "external_contact";

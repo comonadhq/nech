@@ -7,8 +7,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import { AnswerPermissions } from "../src/components/agents/answer-permissions";
 import {
+  blockerText,
   countCharacters,
   decisionText,
+  hiddenSourcesOf,
   limitsOf,
   permissionText,
   reachInChat,
@@ -86,6 +88,7 @@ const ITEM: Item = {
   ],
   readers: [DANA],
   mayPermitWorkspace: false,
+  blockedBy: null,
   seenKey: "a".repeat(64),
   waitsSince: "2026-12-25T08:37:00.000Z",
 };
@@ -179,6 +182,14 @@ describe("answers that need a yes", () => {
     expect(reachInChat({ ...colleague, chat: direct }, WORKSPACE.name)).toBe(
       "Gemini, Maya Ortiz in this direct chat",
     );
+    const group = { ...direct, kind: "group_dm" } as const;
+    expect(readersOf({ readers: [GEMINI], chat: group })).toEqual([
+      "Gemini, Maya Ortiz",
+      "Everybody who joins this group chat",
+    ]);
+    expect(reachInChat({ ...colleague, chat: group }, WORKSPACE.name)).toBe(
+      "everybody in Northwind Studio in this group chat",
+    );
     const own = { ...GEMINI, side: "mine", ownerDisplayName: null } as const;
     const left = { ...ITEM, asker: own, readers: [GEMINI] };
     expect(reachInChat(left, WORKSPACE.name)).toBeNull();
@@ -221,6 +232,29 @@ describe("answers that need a yes", () => {
     expect(showAnswers([hidden])).toContain("On 6[U+200B] February.");
   });
 
+  test("[control:pending-answer-blocked] the card says why an answer cannot go out and offers no lasting yes", () => {
+    const words = (["chat_archived", "agent_left", "asker_left"] as const).map(
+      (blockedBy) => blockerText({ ...ITEM, blockedBy }),
+    );
+    expect(words).toEqual([
+      "This chat is archived, so no answer can go out.",
+      "Claude is not in this chat any more, so its answer cannot go out.",
+      "Dana Reed (guest) is not in this chat any more and cannot read an answer.",
+    ]);
+    const html = showAnswers([{ ...ITEM, blockedBy: "chat_archived" }]);
+    expect(html).toContain("This chat is archived, so no answer can go out.");
+    expect(html).not.toContain("Always answer");
+  });
+
+  test("[control:pending-answer-hidden-sources] the card names one reader, or says that not every reader can open a source", () => {
+    expect(hiddenSourcesOf(ITEM)).toBe(
+      "Dana Reed (guest) cannot open: Message of Tom Reed, 25 Dec 2026, 08:10 UTC",
+    );
+    expect(hiddenSourcesOf({ ...ITEM, readers: [DANA, GEMINI] })).toBe(
+      "Not every reader can open: Message of Tom Reed, 25 Dec 2026, 08:10 UTC",
+    );
+  });
+
   test("[control:pending-answer-result] each press ends with the fact that it made", () => {
     const decided = {
       knowledgeRequestId: ITEM.knowledgeRequestId,
@@ -236,7 +270,7 @@ describe("answers that need a yes", () => {
     );
     expect(
       resultText({ ...decided, status: "refused", messageId: null }, DANA),
-    ).toContain("Nech could not tell Dana Reed (guest)");
+    ).toBe("You did not send the answer. Nobody got a message about it.");
     expect(refusalText("INVALID_TRANSITION", 409)).toBe(
       "This answer did not wait any more, so your press sent nothing.",
     );
@@ -283,6 +317,7 @@ describe("answers that need a yes", () => {
       chat: null,
       guest: null,
       chatMembers: [],
+      chatMemberCount: 0,
       grantedAt: "2026-12-25T08:37:00.000Z",
     } satisfies ListAnswerPermissionsResponseDto["items"][number];
     expect(permissionText(permission, WORKSPACE.name)).toBe(
@@ -299,9 +334,22 @@ describe("answers that need a yes", () => {
         channelSlug: null,
       },
       chatMembers: [gemini],
+      chatMemberCount: 1,
     } as const;
     expect(permissionText(inDirectChat, WORKSPACE.name)).toBe(
       "Gemini, Maya Ortiz in a direct chat",
+    );
+    expect(
+      permissionText(
+        {
+          ...inDirectChat,
+          chat: { ...inDirectChat.chat, kind: "group_dm" },
+          chatMemberCount: 7,
+        },
+        WORKSPACE.name,
+      ),
+    ).toBe(
+      "Everybody in Northwind Studio in the group chat with Gemini, Maya Ortiz and 6 more",
     );
     const html = show(
       createElement(AnswerPermissions, {

@@ -1650,6 +1650,12 @@ export async function answerKnowledgeRequestInTx(
         reason:
           "your first answer already waits for your person, so continue with other work",
       });
+    case "answer_was_refused":
+      return rejectedAnswer({
+        _tag: "InvalidTransition",
+        reason:
+          "your person did not send this text, so do not send it again. Ask your person what to say",
+      });
     case "knowledge_request_expired":
       return {
         ok: true,

@@ -12,6 +12,12 @@ export const MAX_PENDING_ANSWER_LIMIT = 99;
 export const PARTICIPANT_SIDES = ["mine", "member", "outside"] as const;
 export type ParticipantSide = (typeof PARTICIPANT_SIDES)[number];
 
+export const ANSWER_BLOCKERS = [
+  "chat_archived",
+  "agent_left",
+  "asker_left",
+] as const;
+
 export const PENDING_ANSWER_DECISIONS = ["send", "refuse"] as const;
 export const ANSWER_ALWAYS_VALUES = ["chat", "workspace"] as const;
 
@@ -71,6 +77,7 @@ export const PendingAnswerSchema = Schema.Struct({
   sources: Schema.Array(PendingAnswerSourceSchema),
   readers: Schema.Array(AnswerReaderSchema),
   mayPermitWorkspace: Schema.Boolean,
+  blockedBy: Schema.NullOr(Schema.Literals(ANSWER_BLOCKERS)),
   seenKey: Schema.String,
   waitsSince: IsoUtcTimestampSchema,
 });
@@ -130,6 +137,7 @@ export const ListAnswerPermissionsResponseSchema = Schema.Struct({
       chat: Schema.NullOr(AnswerChatSchema),
       guest: Schema.NullOr(AnswerPartySchema),
       chatMembers: Schema.Array(AnswerPartySchema),
+      chatMemberCount: Schema.Int,
       grantedAt: IsoUtcTimestampSchema,
     }),
   ),

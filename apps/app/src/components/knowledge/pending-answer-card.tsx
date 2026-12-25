@@ -13,6 +13,7 @@ import { useDecisionGuard } from "../use-decision-guard";
 import { usePressCheck } from "../use-press-check";
 import { Check, TextField } from "../workspace-chrome";
 import {
+  blockerText,
   chatOf,
   countCharacters,
   hiddenSourcesOf,
@@ -107,6 +108,7 @@ export function PendingAnswerCard({
   const why = whyItWaits(item);
   const limits = limitsOf(item);
   const inChat = reachInChat(item, workspace.name);
+  const blocker = blockerText(item);
   const hasNewReaders = readKey !== item.seenKey;
   const length = countCharacters(draft ?? "");
   const isTooLong = length > MAX_ANSWER_CHARACTERS;
@@ -208,7 +210,7 @@ export function PendingAnswerCard({
       {isOpen ? (
         <>
           <div className="space-y-2">
-            {inChat === null ? null : (
+            {inChat === null || blocker !== null ? null : (
               <Check
                 label={`Always answer ${inChat}`}
                 checked={always === "chat"}
@@ -216,7 +218,7 @@ export function PendingAnswerCard({
                 onChange={(isOn) => setAlways(isOn ? "chat" : undefined)}
               />
             )}
-            {item.mayPermitWorkspace ? (
+            {item.mayPermitWorkspace && blocker === null ? (
               <Check
                 label={`Always answer ${reachInWorkspace(workspace.name)}`}
                 checked={always === "workspace"}
@@ -231,7 +233,12 @@ export function PendingAnswerCard({
                 aria-label={nameButton("Send answer")}
                 aria-describedby={readinessId}
                 data-decision="send-answer"
-                disabled={!canPress || isTooLong || draft?.trim() === ""}
+                disabled={
+                  !canPress ||
+                  blocker !== null ||
+                  isTooLong ||
+                  draft?.trim() === ""
+                }
                 onClick={(event) => decide(event, "send")}
               >
                 Send answer
@@ -258,8 +265,8 @@ export function PendingAnswerCard({
               </Button>
             </div>
             <p className="text-sm text-ink-muted">
-              After “Do not send”, {nameOf(item.asker)} reads that you keep the
-              answer, and the question ends.
+              {blocker ??
+                `After “Do not send”, ${nameOf(item.asker)} reads that you keep the answer, and the question ends.`}
             </p>
             {always === undefined ? null : (
               <p className="text-sm text-ink-muted">
@@ -273,7 +280,7 @@ export function PendingAnswerCard({
               tabIndex={-1}
               aria-live="polite"
               data-testid="answer-readiness"
-              className="text-sm text-ink-muted empty:hidden"
+              className="text-sm text-ink-muted"
             >
               {sending.isPending
                 ? "Your decision is on its way."
@@ -292,13 +299,18 @@ export function PendingAnswerCard({
             >
               {hasNewReaders && unsent === null ? (
                 <Alert tone="warning">
-                  <p>Other people can read this chat now. Look at “Read by”.</p>
+                  <p>
+                    The people who can read this chat changed. Look at “Read
+                    by”.
+                  </p>
                   <Button
                     variant="secondary"
                     className="mt-2"
                     disabled={!isReady}
                     onClick={(event) => {
-                      if (press.isMeant(event)) setReadKey(item.seenKey);
+                      if (!press.isMeant(event)) return;
+                      setReadKey(item.seenKey);
+                      press.readinessRef.current?.focus();
                     }}
                   >
                     These readers are right

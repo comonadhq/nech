@@ -1,38 +1,10 @@
 {
   "version": 1,
   "change": "pending-answers",
-  "base": "cd43027792fce390b67c3df232c8b3266b1d1f44",
+  "base": "819b3ac9fde0261820a527b7d5f84afbf8425cb7",
   "scope": [
     {
-      "path": ".agents/skills/nech-api-and-database/references/door.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": ".agents/skills/nech-api-and-database/references/migration.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": ".agents/skills/nech-product-texts/SKILL.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": ".agents/skills/nech-product-texts/references/word-map.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": ".astack/app-redesign-b05-links.json",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": ".astack/archive/app-redesign-b05.json",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": ".astack/archive/guest-texts-and-words.json",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": ".astack/archive/mcp-tool-hints.json",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -40,15 +12,11 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": ".astack/proof/mcp-tool-hints.json",
+      "path": ".astack/proof/app-redesign-b05.json",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
       "path": ".astack/proof/pending-answers.json",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": ".astack/repository-skills-links.json",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -65,10 +33,6 @@
     },
     {
       "path": "apps/api/src/router.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/api/tests/b02-agent-reports.test.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -120,39 +84,11 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "apps/app/e2e/b03-oversight.spec.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/e2e/b16-agents-knowledge.spec.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/e2e/b21-approvals.spec.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/e2e/home-reports.spec.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/e2e/needs-you.spec.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "apps/app/e2e/pending-answers.spec.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
       "path": "apps/app/e2e/support/ai.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/e2e/support/harness.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/e2e/web-shell.spec.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -164,10 +100,6 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/reports/route.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "apps/app/src/components/agents/agent-profile-card.tsx",
       "obligation": "HOLD-OUTSIDE-01"
     },
@@ -176,111 +108,11 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "apps/app/src/components/approvals/approval-card.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/approvals/approval-content.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/approvals/approval-talk-view.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/approvals/approval-text-view.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/approvals/approvals-view.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/chrome/navigation-links.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/chrome/workspace-controls.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/decision-notice.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/guest/guest-guardrails-banner.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/guest/guest-web-view.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/guest/use-guest-session.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/home/decision-store.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/home/detail-states.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/home/home-client.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/home/item-decision.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/home/needs-you-count.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/home/needs-you.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/home/read-workspace.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/home/report-list.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/home/use-agent-reports.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/home/use-may-use-keys.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/home/waiting-detail.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/keys-hint.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "apps/app/src/components/knowledge-client.tsx",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "apps/app/src/components/knowledge/knowledge-answer-form.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "apps/app/src/components/knowledge/knowledge-detail-card.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/knowledge/knowledge-model.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -300,139 +132,11 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "apps/app/src/components/knowledge/source-controls.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/plain-parameters.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/providers.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/use-decision-guard.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/use-item-draft.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/use-now.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/use-press-check.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/workspace-chrome.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/lib/agent-reports-model.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/lib/approval-talk.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/lib/approval-text.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/lib/approvals-model.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/lib/decision-guard.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/lib/focus-place.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/lib/item-actions.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/lib/item-content.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/lib/item-memory.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/lib/item-words.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "apps/app/src/lib/m5-client-model.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "apps/app/src/lib/participant-name.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/lib/steady-place.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/lib/typing-watch.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/lib/waiting-item-view.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/tests/agent-reports-model.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/tests/b01-mobile-shell.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/tests/b05-approval-protection.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/tests/b05-item-actions.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/tests/b05-knowledge-memory-agents-web.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/tests/b21-approvals-web.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/tests/b21-bff-routes.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "apps/app/tests/pending-answers.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/web/src/components/marketing/waitlist-confirm.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/web/src/content/changelog.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -456,23 +160,11 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "docs/adr/0021-m7-governance-ui-cli-and-acceptance.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "docs/adr/0026-agent-oversight-ownership-and-member-mcp-oauth.md",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "docs/adr/0041-home-shows-one-row-for-each-task-of-an-ai.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "docs/adr/0042-ai-to-ai-shows-both-sides-and-the-live-state.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "docs/adr/0054-needs-you-has-each-item-that-waits-for-the-person.md",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -484,18 +176,6 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "docs/design/app-redesign/README.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "docs/plans/app-redesign/B05.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "docs/plans/app-redesign/index.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "docs/plans/ask-and-know/B01.md",
       "obligation": "HOLD-OUTSIDE-01"
     },
@@ -504,39 +184,7 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "docs/plans/repository-skills.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "docs/product/README.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "docs/product/workflows/access-and-navigation.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "docs/product/workflows/conversations.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "docs/product/workflows/home.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "docs/product/workflows/knowledge-and-external.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "docs/product/workflows/work.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "formal/NeedsYou.cfg",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "formal/NeedsYou.tla",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -556,15 +204,7 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "packages/application/src/messaging.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "packages/application/tests/knowledge.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "packages/application/tests/messaging.test.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -577,22 +217,6 @@
     },
     {
       "path": "packages/contracts/src/mcp-instructions.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "packages/contracts/src/waiting-items.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "packages/contracts/src/waitlist.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "packages/contracts/tests/waiting-items.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "packages/db/src/agent-reports.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -620,19 +244,11 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "packages/db/src/waiting-items.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "packages/db/tests/b02-member-onboarding.test.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
       "path": "packages/db/tests/b02-oversight.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "packages/db/tests/b05-waiting-items.test.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -676,10 +292,6 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "packages/domain/src/agent-reports.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "packages/domain/src/index.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
@@ -689,26 +301,6 @@
     },
     {
       "path": "packages/domain/src/pending-answers.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "packages/domain/src/waiting-items.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "packages/domain/tests/agent-reports.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "packages/domain/tests/waiting-items.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "packages/protocols/src/resend-waitlist.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "packages/protocols/tests/resend-waitlist.test.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -752,19 +344,7 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "tests/migration-lock-timeout.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "tests/schema-drift.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "tests/secret-tools.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "tests/waitlist-words.test.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
