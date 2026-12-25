@@ -27,7 +27,7 @@ Use this procedure for automated `main` releases through `.github/workflows/depl
 7. End each Vercel rollback when the release with the fix is deployed. A rollback turns off the [automatic assignment of the production domains](https://vercel.com/docs/instant-rollback), so a new deployment does not go live until you do this:
    - Take the address of the new deployment from the job `deploy-app` or `deploy-web` of the newest `deploy` run.
    - Run `vercel promote <new-deployment-url>` in the same project. This also turns the automatic assignment on again.
-   - Run the job `smoke` of that run again. `announce-pages` then runs again too. Before this step, both jobs read the website of the rollback, so their results say nothing about the new one.
+   - Run the job `smoke` of that run again. `announce-pages` then runs again too, so search engines read the new pages. Before this step, `smoke` read the website of the rollback, so its result says nothing about the new one. Search engines that followed an earlier announcement also read the old pages.
 8. Keep additive database migrations in place unless a separate forward-fix migration is approved.
 
 A website from before the Markdown copies has no `/terms.md`. While a rollback keeps such a website live, `smoke` is red for each release. This includes a release that changes only the API or the app.
@@ -56,7 +56,11 @@ To announce the changed pages to search engines again:
 1. Open the `deploy` run and read the output of the job `announce-pages`. It lists each address that it sent, or the reason why it sent nothing.
 2. When the job is red, get its number with `gh run view <run-id> --json jobs --jq '.jobs[] | {name, databaseId}'`.
 3. When that run is the newest deploy, run the job again with `gh run rerun --job <databaseId>`. It sends the same addresses. If you do nothing, the next deploy sends them.
-4. When a newer deploy exists, do nothing. That deploy already sent the addresses. An old job that runs again counts as the newest announcement, so the next deploy compares with the wrong list.
+4. When a newer deploy exists, do not run the old job again. It counts as the newest announcement, so the next deploy compares with the wrong list. Look at the job `announce-pages` of the newest deploy:
+   - When it is green, do nothing. It already sent the addresses.
+   - When it is red, run that job again.
+   - When it did not run, correct the red `smoke` first. The next green `announce-pages` sends the addresses.
+5. Do not run a complete `deploy` run again when 30 newer runs exist. `announce-pages` reads only the 30 newest successful runs, so the next deploy does not see the old run. Then a page can keep its old words in the search engines. Use the rollback steps above.
 
 ## Verify
 
