@@ -144,6 +144,10 @@
       "obligation": "NAMED-STACK-02"
     },
     {
+      "path": "apps/web/tests/changelog.test.ts",
+      "obligation": "NAMED-STACK-02"
+    },
+    {
       "path": "apps/web/tests/merged-pull-requests.generated.ts",
       "obligation": "NAMED-STACK-02"
     },
