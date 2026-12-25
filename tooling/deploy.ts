@@ -253,6 +253,27 @@ export async function verifyApiReadiness(
   }
 }
 
+export function countHealthyMachines(machineList: string): number {
+  let machines: unknown;
+  try {
+    machines = JSON.parse(machineList);
+  } catch {
+    machines = undefined;
+  }
+  if (!Array.isArray(machines))
+    throw new Error("flyctl gave no list of machines");
+  return machines.filter(
+    (machine: unknown) =>
+      isRecord(machine) &&
+      machine.state === "started" &&
+      Array.isArray(machine.checks) &&
+      machine.checks.length > 0 &&
+      machine.checks.every(
+        (check: unknown) => isRecord(check) && check.status === "passing",
+      ),
+  ).length;
+}
+
 export async function verifyLiveHealthAndReadiness(
   targets: LiveEndpointTargets,
   fetchImpl: FetchLike = fetch,
@@ -422,6 +443,22 @@ async function runCli(argv: readonly string[]): Promise<void> {
     console.log("API readiness verified");
     return;
   }
+  if (command === "healthy-machines") {
+    const { values } = parseArgs({
+      args: [...rest],
+      options: { count: { type: "string" } },
+    });
+    const wanted = Number(values.count);
+    if (!Number.isSafeInteger(wanted) || wanted < 1) {
+      throw new Error("healthy-machines requires --count <number>");
+    }
+    const healthy = countHealthyMachines(await Bun.stdin.text());
+    if (healthy < wanted) {
+      throw new Error(`${healthy} of ${wanted} machines are healthy`);
+    }
+    console.log(`${healthy} machines are healthy`);
+    return;
+  }
   if (command === "verify") {
     const { values } = parseArgs({
       args: [...rest],
@@ -446,7 +483,9 @@ async function runCli(argv: readonly string[]): Promise<void> {
     console.log("Live health and readiness verified");
     return;
   }
-  throw new Error("Usage: bun tooling/deploy.ts <plan|verify-api|verify>");
+  throw new Error(
+    "Usage: bun tooling/deploy.ts <plan|verify-api|healthy-machines|verify>",
+  );
 }
 
 if (import.meta.main) {

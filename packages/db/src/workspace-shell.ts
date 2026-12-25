@@ -257,36 +257,34 @@ async function loadUnreadStatsByConversationInTx(
     workspaceId,
     viewerParticipantId,
   });
-  const [unreadRows, unreadMentionRows] = await Promise.all([
-    tx
-      .select({
-        conversationId: messages.conversationId,
-        count: sql<number>`count(*)::integer`,
-      })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.workspaceId, workspaceId),
-          sql`${messages.id} = any(${unreadIds})`,
-          isNull(messages.deletedAt),
-        ),
-      )
-      .groupBy(messages.conversationId),
-    tx
-      .select({
-        conversationId: messageMentions.conversationId,
-        count: sql<number>`count(*)::integer`,
-      })
-      .from(messageMentions)
-      .where(
-        and(
-          eq(messageMentions.workspaceId, workspaceId),
-          eq(messageMentions.mentionedParticipantId, viewerParticipantId),
-          sql`${messageMentions.messageId} = any(${unreadIds})`,
-        ),
-      )
-      .groupBy(messageMentions.conversationId),
-  ]);
+  const unreadRows = await tx
+    .select({
+      conversationId: messages.conversationId,
+      count: sql<number>`count(*)::integer`,
+    })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.workspaceId, workspaceId),
+        sql`${messages.id} = any(${unreadIds})`,
+        isNull(messages.deletedAt),
+      ),
+    )
+    .groupBy(messages.conversationId);
+  const unreadMentionRows = await tx
+    .select({
+      conversationId: messageMentions.conversationId,
+      count: sql<number>`count(*)::integer`,
+    })
+    .from(messageMentions)
+    .where(
+      and(
+        eq(messageMentions.workspaceId, workspaceId),
+        eq(messageMentions.mentionedParticipantId, viewerParticipantId),
+        sql`${messageMentions.messageId} = any(${unreadIds})`,
+      ),
+    )
+    .groupBy(messageMentions.conversationId);
 
   const unreadByConversation = new Map<string, number>();
   for (const row of unreadRows) {
@@ -905,15 +903,17 @@ export async function loadWorkspaceShellInTx(
   if (activeChannel !== null) {
     activeConversationId = activeChannel.conversationId;
     activeIsArchived = activeChannel.archivedAt !== null;
-    const [membersResult, instructionsResult] = await Promise.all([
-      loadActiveMembersInTx(
-        tx,
-        principal.workspaceId,
-        activeChannel.conversationId,
-      ),
-      listChannelInstructionsInTx(tx, principal, activeChannel.conversationId),
-    ]);
+    const membersResult = await loadActiveMembersInTx(
+      tx,
+      principal.workspaceId,
+      activeChannel.conversationId,
+    );
     if (!membersResult.ok) return membersResult;
+    const instructionsResult = await listChannelInstructionsInTx(
+      tx,
+      principal,
+      activeChannel.conversationId,
+    );
     if (!instructionsResult.ok) {
       if (
         instructionsResult.error._tag === "Forbidden" ||

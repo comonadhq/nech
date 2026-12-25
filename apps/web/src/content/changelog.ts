@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "reading-sending-and-deciding-are-faster",
+        label: "Better",
+        title: "Reading, sending and deciding are faster",
+        text: "The server now remembers more about each question that it asks its database. So a page, a message and a decision need less time.",
+        pullRequest: 125,
+      },
+      {
         id: "channels-open-faster",
         label: "Better",
         title: "Channels and direct messages open faster",

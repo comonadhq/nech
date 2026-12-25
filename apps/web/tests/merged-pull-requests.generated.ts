@@ -234,5 +234,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 121,
     "merged": "2026-12-25",
     "title": "perf(app): a chat asks for its frame beside the layout and not after it"
+  },
+  {
+    "number": 123,
+    "merged": "2026-12-25",
+    "title": "feat(db): one call answers who the caller of a read is"
   }
 ];
