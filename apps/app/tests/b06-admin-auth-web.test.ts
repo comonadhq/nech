@@ -85,7 +85,7 @@ import {
   ItemDecision,
   type ItemDraft,
 } from "../src/components/home/item-decision";
-import { ReportList } from "../src/components/home/report-list";
+import { HomeRows } from "../src/components/home/home-rows";
 import { WaitingDetail } from "../src/components/home/waiting-detail";
 import {
   KnowledgeAnswerForm,
@@ -118,8 +118,10 @@ import {
   type DecisionDraft,
 } from "../src/lib/approvals-model";
 import { NOTHING_SHOWN, READY_AFTER_MS } from "../src/lib/decision-guard";
+import type { NotDecided } from "../src/lib/decision-news";
 import { createItemMemory } from "../src/lib/item-memory";
 import type { ConnectPageManifest } from "../src/lib/contacts-model";
+import { layoutHome } from "../src/lib/home-layout";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
 
 const TEST_ROUTER: AppRouterInstance = {
@@ -744,6 +746,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         requesterPlace: "here",
         canAsk: true,
         onOpenText: () => {},
+        onMoveText: () => {},
         setNote: () => {},
         decide: () => {},
         sendAgain: () => {},
@@ -1078,7 +1081,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await flushDom();
       expect(isOff("Approve")).toBe(true);
       expect(isOff("Decline")).toBe(true);
-      expect(container.textContent).toContain("The buttons work in a moment.");
+      expect(container.textContent).toContain(
+        "Show all of the text before you approve.",
+      );
       await clickNode(button("Decline"));
       await clickNode(button("Approve"));
       expect(sent).toEqual([]);
@@ -1299,7 +1304,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       const requestId = "00000000-0000-4000-8000-0000000000ac";
       const bodies: string[] = [];
       const reported: string[] = [];
-      const notDecided: string[] = [];
+      const notDecided: NotDecided[] = [];
       const memory = createItemMemory<ItemDraft>();
       const { request, item } = makeWaitingRequest(requestId);
       let answer: () => Promise<Response> = async () => {
@@ -1332,9 +1337,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
               workspaceSlug: "team",
               viewerParticipantId: PART_ID,
               memory,
-              onEngage: () => {},
               onDecided: (text) => reported.push(text),
-              onNotDecided: (text) => notDecided.push(text),
+              onNotDecided: (news) => notDecided.push(news),
               onChanged: () => {},
             }),
             { chrome: SAMPLE_CHROME },
@@ -1400,7 +1404,17 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         "because the item changed or somebody left",
       );
       expect(reported).toEqual([]);
-      expect(notDecided).toHaveLength(3);
+      expect(notDecided).toEqual([
+        { itemName: item.title, refusal: null },
+        {
+          itemName: item.title,
+          refusal: expect.stringContaining("read-only now"),
+        },
+        {
+          itemName: item.title,
+          refusal: expect.stringContaining("the item changed"),
+        },
+      ]);
 
       answer = async () => Response.json({ request });
       await press("Send back");
@@ -1440,7 +1454,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             workspaceSlug: "team",
             viewerParticipantId: PART_ID,
             memory,
-            onEngage: () => {},
             onDecided: () => {},
             onNotDecided: () => {},
             onChanged: () => {},
@@ -1544,7 +1557,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
               workspaceSlug: "team",
               viewerParticipantId: PART_ID,
               memory: createItemMemory<ItemDraft>(),
-              onEngage: () => {},
               onDecided: () => {},
               onNotDecided: () => {},
               onChanged: () => {},
@@ -1615,7 +1627,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             workspaceSlug: "team",
             viewerParticipantId: PART_ID,
             memory,
-            onEngage: () => {},
             onDecided: () => {},
             onNotDecided: () => {},
             onChanged: () => {},
@@ -1655,7 +1666,12 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     const { conversation, from } = item;
     const show = (group: "needs_you" | "in_progress") =>
       renderWithProviders(
-        React.createElement(ReportList, {
+        React.createElement(HomeRows, {
+          listRef: React.createRef<HTMLDivElement>(),
+          ticks: [],
+          isAllAi: false,
+          layout: layoutHome(1200, false),
+          hrefOf: ({ id }) => `?report=${id}`,
           sections: [
             {
               group: "needs_you",
@@ -1723,8 +1739,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             nowMs: Date.now(),
             store,
             headingRef: null,
-            onBack: () => {},
-            onEngage: () => {},
+            onShowNext: null,
+            onClose: () => {},
             onDecided: () => {},
             onNotDecided: () => {},
             onChanged: () => {},
@@ -2957,6 +2973,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             role: "member" as const,
             mcpConnections: [],
             earlier: { kind: "none" as const },
+            sameApp: [],
+            takenNames: [],
           },
         ],
       };
@@ -7330,6 +7348,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           role: "owner" as const,
           mcpConnections: [],
           earlier: { kind: "none" as const },
+          sameApp: [],
+          takenNames: [],
         },
       ];
 
@@ -7838,6 +7858,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         workspaces: [
           {
             ...ALLOW_PAGE_WORKSPACE,
+            takenNames: ["Claude Code"],
             mcpConnections: [CLAUDE_CODE_CONNECTION],
             earlier: {
               kind: "same_client" as const,
@@ -7852,7 +7873,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       );
       expect(radioState(reuse.container)).toEqual([
         ["Continue as Claude Code", "true"],
-        ["Add as a new AIClaude Code 2", "false"],
+        ["Add as a new AI", "false"],
       ]);
       await clickNode(findButtonByText(reuse.container, "Allow"));
       await flushDom();
@@ -7919,7 +7940,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
                 workspaces: [
                   {
                     ...ALLOW_PAGE_WORKSPACE,
-                    mcpConnections: [CLAUDE_CODE_CONNECTION],
+                    mcpConnections: [
+                      { ...CLAUDE_CODE_CONNECTION, provider: "codex" },
+                    ],
                   },
                 ],
               },
@@ -7953,6 +7976,65 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expect(dom.assignedUrls).toEqual([]);
     });
   });
+
+  const mountAllowPage = (
+    dom: Parameters<Parameters<typeof withMountedDom>[0]>[0],
+    workspaces: readonly (typeof SAME_APP_WORKSPACE)[],
+  ) =>
+    dom.mount(
+      wrapProviders(
+        React.createElement(OAuthConsentClient, {
+          state: { ...ALLOW_PAGE_STATE, workspaces },
+        }),
+      ),
+    );
+
+  test("[control:names-must-answer] Allow with no answer to the question sends nothing and says what is missing", async () => {
+    await withMountedDom(async (dom) => {
+      const sent: string[] = [];
+      dom.setFetch(async (_input, init) => {
+        if (typeof init?.body === "string") sent.push(init.body);
+        return Response.json({}, { status: 404 });
+      });
+      const mounted = await mountAllowPage(dom, [SAME_APP_WORKSPACE]);
+      await clickNode(findButtonByText(mounted.container, "Allow"));
+      await flushDom();
+      expect(mounted.container.textContent).toContain(
+        "Say if this is the Claude Code that you already have.",
+      );
+      expect(sent).toEqual([]);
+      await mounted.unmount();
+    });
+  });
+
+  test("[control:names-yes] Yes gives the access to the AI that the person selected", async () => {
+    await withMountedDom(async (dom) => {
+      const sent: unknown[] = [];
+      dom.setFetch(async (_input, init) => {
+        if (typeof init?.body === "string") sent.push(JSON.parse(init.body));
+        return Response.json({}, { status: 404 });
+      });
+      const mounted = await mountAllowPage(dom, [SAME_APP_WORKSPACE]);
+      const yes = walkNodes(mounted.container).find(
+        (node) =>
+          node.getAttribute("role") === "radio" &&
+          node.textContent.includes("Yes, it is Claude Code"),
+      );
+      if (yes === undefined) throw new Error("expected the answer Yes");
+      await clickNode(yes);
+      await clickNode(findButtonByText(mounted.container, "Allow"));
+      await flushDom();
+      expect(sent).toEqual([
+        expect.objectContaining({
+          target: {
+            mode: "existing",
+            connectionId: CLAUDE_CODE_CONNECTION.connectionId,
+          },
+        }),
+      ]);
+      await mounted.unmount();
+    });
+  });
 });
 
 const ALLOW_PAGE_WORKSPACE = {
@@ -7962,6 +8044,8 @@ const ALLOW_PAGE_WORKSPACE = {
   role: "member" as const,
   mcpConnections: [],
   earlier: { kind: "none" as const },
+  sameApp: [],
+  takenNames: [],
 };
 
 const ALLOW_PAGE_STATE = {
@@ -7985,6 +8069,20 @@ const CLAUDE_CODE_CONNECTION: ConnectionSummaryDto = {
   transport: "mcp",
   provider: "claude-code",
   destinationUrl: null,
+};
+
+const SAME_APP_WORKSPACE = {
+  ...ALLOW_PAGE_WORKSPACE,
+  mcpConnections: [CLAUDE_CODE_CONNECTION],
+  sameApp: [
+    {
+      connectionId: CLAUDE_CODE_CONNECTION.connectionId,
+      participantId: CLAUDE_CODE_CONNECTION.participantId,
+      name: CLAUDE_CODE_CONNECTION.participantDisplayName,
+      provider: CLAUDE_CODE_CONNECTION.provider,
+      note: "",
+    },
+  ],
 };
 
 const CLAUDE_CODE_APPROVAL: ClientApproval = {

@@ -8,9 +8,12 @@ import {
   type Result,
 } from "@nech/auth";
 import {
+  REPORT_GAP_MS,
+  REPORT_TAGS,
   WAITING_STATUSES,
   WORKFLOW_STATUS_TAGS,
   type AgentReportPullRequest,
+  type ReportTag,
   type WorkflowStatusTag,
 } from "@nech/contracts";
 import { Effect, Schema } from "effect";
@@ -74,7 +77,8 @@ export interface AgentReportMessage {
   readonly messageId: MessageId;
   readonly postedAt: Date;
   readonly senderParticipantId: ParticipantId;
-  readonly tag: WorkflowStatusTag | null;
+  readonly tag: ReportTag | null;
+  readonly stepName: string | null;
   readonly title: string;
   readonly nextAction: string | null;
   readonly pullRequest: AgentReportPullRequest | null;
@@ -83,10 +87,9 @@ export interface AgentReportMessage {
 export interface AgentReportFacts {
   readonly ai: AgentReportAi;
   readonly conversation: AgentReportConversation;
-  readonly root: AgentReportMessage & { readonly tag: WorkflowStatusTag };
-  readonly latestReport: AgentReportMessage & {
-    readonly tag: WorkflowStatusTag;
-  };
+  readonly root: AgentReportMessage & { readonly tag: ReportTag };
+  readonly latestReport: AgentReportMessage & { readonly tag: ReportTag };
+  readonly latestStage: WorkflowStatusTag | null;
   readonly newest: AgentReportMessage;
   readonly newestMentionsViewer: boolean;
 }
@@ -114,6 +117,7 @@ export interface AgentReport {
   readonly nextActionIsLabelled: boolean;
   readonly startedAt: Date;
   readonly newestAt: Date;
+  readonly history?: ReportHistory;
 }
 
 export interface AgentReportCursor {
@@ -127,6 +131,7 @@ export interface AgentReportQuery {
   readonly _tag: "AgentReportQuery";
   readonly audience: AgentReportAudience;
   readonly includeWaiting: boolean;
+  readonly includeSteps: boolean;
   readonly aiParticipantId?: ParticipantId | undefined;
   readonly conversationId?: ConversationId | undefined;
   readonly stage?: WorkflowStatusTag | undefined;
@@ -181,6 +186,7 @@ function resolveGroup(
     case "PR":
     case "REVIEW":
     case "CI":
+    case "STEP":
       return observedAt.getTime() - facts.newest.postedAt.getTime() >=
         QUIET_AFTER_MS
         ? "quiet"
@@ -190,6 +196,18 @@ function resolveGroup(
       return unhandled;
     }
   }
+}
+
+function resolveStage({
+  latestReport: { tag },
+  latestStage,
+}: AgentReportFacts): WorkflowStatusTag {
+  if (tag !== "STEP") return tag;
+  const isOver =
+    latestStage === "MERGED" ||
+    latestStage === "RELEASED" ||
+    latestStage === "DONE";
+  return latestStage === null || isOver ? "START" : latestStage;
 }
 
 export function classifyAgentReport(
@@ -204,13 +222,137 @@ export function classifyAgentReport(
     conversation: facts.conversation,
     title: facts.root.title,
     pullRequest: facts.latestReport.pullRequest ?? facts.root.pullRequest,
-    stage: facts.latestReport.tag,
+    stage: resolveStage(facts),
     group: resolveGroup(facts, need, viewer.observedAt),
     need,
     nextAction: source.nextAction ?? source.title,
     nextActionIsLabelled: source.nextAction !== null,
     startedAt: facts.root.postedAt,
     newestAt: facts.newest.postedAt,
+  };
+}
+
+export type TaskAuthor = "ai" | "other_ai" | "person";
+
+export interface TaskMessage {
+  readonly tag: ReportTag | null;
+  readonly stepName: string | null;
+  readonly author: TaskAuthor;
+  readonly postedAt: Date;
+}
+
+export interface ReportStep {
+  readonly tag: ReportTag;
+  readonly name: string | null;
+  readonly rounds: number;
+  readonly firstAt: Date;
+  readonly lastAt: Date;
+}
+
+export interface ReportSilence {
+  readonly from: Date;
+  readonly to: Date;
+}
+
+export interface ReportTimeline {
+  readonly steps: readonly ReportStep[];
+  readonly silences: readonly ReportSilence[];
+}
+
+export interface ReportHistory extends ReportTimeline {
+  readonly lastFromAiAt: Date | null;
+  readonly isComplete: boolean;
+}
+
+export function foldTaskMessages(
+  messages: readonly TaskMessage[],
+): ReportTimeline {
+  const steps: ReportStep[] = [];
+  const silences: ReportSilence[] = [];
+  let activeAt: Date | null = null;
+  let isLastStepOpen = false;
+  for (const { tag, stepName: name, author, postedAt } of messages) {
+    if (tag === null && author !== "ai") continue;
+    if (tag !== null && author === "person") {
+      steps.push({ tag, name, rounds: 1, firstAt: postedAt, lastAt: postedAt });
+      isLastStepOpen = false;
+      continue;
+    }
+    const at: Date =
+      activeAt !== null && activeAt > postedAt ? activeAt : postedAt;
+    if (
+      activeAt !== null &&
+      at.getTime() - activeAt.getTime() >= REPORT_GAP_MS
+    ) {
+      silences.push({ from: activeAt, to: at });
+      isLastStepOpen = false;
+    }
+    activeAt = at;
+    if (tag === null) continue;
+    const last = steps.at(-1);
+    if (isLastStepOpen && last?.tag === tag && last.name === name)
+      steps[steps.length - 1] = {
+        ...last,
+        rounds: last.rounds + 1,
+        lastAt: at,
+      };
+    else steps.push({ tag, name, rounds: 1, firstAt: at, lastAt: at });
+    isLastStepOpen = true;
+  }
+  const endedAt = steps.at(-1)?.lastAt;
+  if (
+    activeAt !== null &&
+    endedAt !== undefined &&
+    endedAt.getTime() - activeAt.getTime() >= REPORT_GAP_MS
+  )
+    silences.push({ from: activeAt, to: endedAt });
+  return { steps, silences };
+}
+
+export interface TaskReplies {
+  readonly messages: readonly TaskMessage[];
+  readonly isComplete: boolean;
+}
+
+function foldTask(
+  root: TaskMessage,
+  { messages, isComplete }: TaskReplies,
+): ReportHistory {
+  const newestFromAi = messages.findLast(({ author }) => author === "ai");
+  if (isComplete)
+    return {
+      ...foldTaskMessages([root, ...messages]),
+      lastFromAiAt: (newestFromAi ?? root).postedAt,
+      isComplete,
+    };
+  const start = foldTaskMessages([root]);
+  const newest = foldTaskMessages(messages);
+  return {
+    steps: [...start.steps, ...newest.steps],
+    silences: newest.silences,
+    lastFromAiAt: newestFromAi?.postedAt ?? null,
+    isComplete,
+  };
+}
+
+export function addReportHistories(
+  page: AgentReportPage,
+  facts: readonly AgentReportFacts[],
+  repliesByRoot: ReadonlyMap<MessageId, TaskReplies>,
+): AgentReportPage {
+  const rootById = new Map(facts.map(({ root }) => [root.messageId, root]));
+  return {
+    ...page,
+    reports: page.reports.map((report) => {
+      const root = rootById.get(report.rootMessageId);
+      const replies = repliesByRoot.get(report.rootMessageId);
+      return root === undefined || replies === undefined
+        ? report
+        : {
+            ...report,
+            history: foldTask({ ...root, author: "ai" }, replies),
+          };
+    }),
   };
 }
 
@@ -357,12 +499,34 @@ const ParticipantRefSchema = Schema.Struct({
   kind: Schema.Literals(AI_KINDS),
 });
 
-const ReportConversationSchema = Schema.Struct({
+export const ReportConversationSchema = Schema.Struct({
   conversationId: UuidStringSchema,
   kind: Schema.Literals(CONVERSATION_KINDS),
   channelSlug: Schema.NullOr(Schema.String),
   channelName: Schema.NullOr(Schema.String),
   archived: Schema.Boolean,
+});
+
+export const WaitingPartySchema = Schema.Struct({
+  ...participantRefFields,
+  kind: Schema.Literals(WAITING_PARTY_KINDS),
+});
+
+const ReportHistorySchema = Schema.Struct({
+  steps: Schema.Array(
+    Schema.Struct({
+      tag: Schema.Literals(REPORT_TAGS),
+      name: Schema.NullOr(Schema.String),
+      rounds: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+      firstAt: IsoUtcTimestampSchema,
+      lastAt: IsoUtcTimestampSchema,
+    }),
+  ),
+  silences: Schema.Array(
+    Schema.Struct({ from: IsoUtcTimestampSchema, to: IsoUtcTimestampSchema }),
+  ),
+  lastFromAiAt: Schema.NullOr(IsoUtcTimestampSchema),
+  isComplete: Schema.Boolean,
 });
 
 export const AgentReportSchema = Schema.Struct({
@@ -380,6 +544,7 @@ export const AgentReportSchema = Schema.Struct({
   nextActionIsLabelled: Schema.Boolean,
   startedAt: IsoUtcTimestampSchema,
   newestAt: IsoUtcTimestampSchema,
+  history: Schema.optionalKey(ReportHistorySchema),
 });
 
 export const WaitingItemSchema = Schema.Struct({
@@ -389,10 +554,7 @@ export const WaitingItemSchema = Schema.Struct({
   side: Schema.Literals(WAITING_SIDES),
   title: Schema.String,
   about: Schema.NullOr(Schema.String),
-  from: Schema.Struct({
-    ...participantRefFields,
-    kind: Schema.Literals(WAITING_PARTY_KINDS),
-  }),
+  from: WaitingPartySchema,
   conversation: ReportConversationSchema,
   originMessageId: Schema.NullOr(UuidStringSchema),
   newestAt: IsoUtcTimestampSchema,
@@ -406,6 +568,7 @@ export const WaitingItemSchema = Schema.Struct({
 export const ListAgentReportsInputSchema = Schema.Struct({
   audience: Schema.optionalKey(Schema.Literals(AGENT_REPORT_AUDIENCES)),
   includeWaiting: Schema.optionalKey(Schema.Boolean),
+  includeSteps: Schema.optionalKey(Schema.Boolean),
   aiParticipantId: Schema.optionalKey(UuidStringSchema),
   conversationId: Schema.optionalKey(UuidStringSchema),
   stage: Schema.optionalKey(Schema.Literals(WORKFLOW_STATUS_TAGS)),
@@ -420,7 +583,7 @@ export const ListAgentReportsInputSchema = Schema.Struct({
   ),
 });
 
-const CountSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+export const CountSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 export const ListAgentReportsResponseSchema = Schema.Struct({
   observedAt: IsoUtcTimestampSchema,
@@ -493,7 +656,7 @@ export function decodeAgentReportCursor(
   };
 }
 
-function optional<A, E>(
+export function parseOptional<A, E>(
   raw: string | undefined,
   parse: (raw: string) => Result<A, E>,
   reason: string,
@@ -509,17 +672,17 @@ export function parseAgentReportQuery(
   input: ListAgentReportsInput,
 ): Effect.Effect<AgentReportQuery, InvalidInput> {
   return Effect.gen(function* () {
-    const aiParticipantId = yield* optional(
+    const aiParticipantId = yield* parseOptional(
       input.aiParticipantId,
       parseParticipantId,
       "invalid participant identifier",
     );
-    const conversationId = yield* optional(
+    const conversationId = yield* parseOptional(
       input.conversationId,
       parseConversationId,
       "invalid conversation identifier",
     );
-    const cursor = yield* optional(
+    const cursor = yield* parseOptional(
       input.cursor,
       decodeAgentReportCursor,
       "invalid report cursor",
@@ -528,6 +691,7 @@ export function parseAgentReportQuery(
       _tag: "AgentReportQuery",
       audience: input.audience ?? "mine",
       includeWaiting: input.includeWaiting === true,
+      includeSteps: input.includeSteps === true,
       aiParticipantId,
       conversationId,
       stage: input.stage,
@@ -546,10 +710,27 @@ export function toListAgentReportsWireRecord({
   return {
     ...page,
     observedAt: page.observedAt.toISOString(),
-    reports: page.reports.map((report) => ({
+    reports: page.reports.map(({ history, ...report }) => ({
       ...report,
       startedAt: report.startedAt.toISOString(),
       newestAt: report.newestAt.toISOString(),
+      ...(history === undefined
+        ? {}
+        : {
+            history: {
+              ...history,
+              steps: history.steps.map((step) => ({
+                ...step,
+                firstAt: step.firstAt.toISOString(),
+                lastAt: step.lastAt.toISOString(),
+              })),
+              silences: history.silences.map(({ from, to }) => ({
+                from: from.toISOString(),
+                to: to.toISOString(),
+              })),
+              lastFromAiAt: history.lastFromAiAt?.toISOString() ?? null,
+            },
+          }),
     })),
     ...(includesWaiting
       ? {

@@ -1,0 +1,551 @@
+{
+  "version": 1,
+  "change": "new-home",
+  "base": "fe070653dbdc6de406e37c2df3bb55142b5e040e",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-app-ui/references/parts-and-tokens.md",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": ".astack/archive/files-picture-in-chat.json",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": ".astack/new-home-links.json",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": ".astack/proof/files-picture-in-chat.json",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": ".astack/proof/new-home.json",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/b01-mobile.spec.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/b21-approvals.spec.ts",
+      "obligation": "HOME-PAGE-05"
+    },
+    {
+      "path": "apps/app/e2e/home-reports.spec.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/list-parts.spec.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/needs-you.spec.ts",
+      "obligation": "HOME-PAGE-04"
+    },
+    {
+      "path": "apps/app/e2e/support/home.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/reports/route.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/page.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approval-card.tsx",
+      "obligation": "HOME-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approval-content.tsx",
+      "obligation": "HOME-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approval-decision.tsx",
+      "obligation": "HOME-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approval-question.tsx",
+      "obligation": "HOME-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approval-text-view.tsx",
+      "obligation": "HOME-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/approvals/use-seen-end.ts",
+      "obligation": "HOME-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-shell-model.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/sidebar-rail.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-page-tabs.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/decision-notice.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/decision-store.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-client.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-header.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-list.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-news.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-pane.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-rows.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-states.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/item-decision.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/pane-frame.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/pane-party.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/party-name.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/report-detail.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/report-list.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/report-reply.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/time-band.tsx",
+      "obligation": "HOME-PAGE-03"
+    },
+    {
+      "path": "apps/app/src/components/home/use-agent-reports.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-home-address.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-home-focus.ts",
+      "obligation": "HOME-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/home/use-home-rows.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/waiting-detail.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/ask-question-dialog.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-answer-form.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-conversation-client.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/age.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/agent-reports-model.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/approval-talk.ts",
+      "obligation": "HOME-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/lib/decision-guard.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/decision-news.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/home-layout.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/item-words.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/participant-name.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/sender-person.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/time-band.ts",
+      "obligation": "HOME-PAGE-03"
+    },
+    {
+      "path": "apps/app/src/lib/waiting-item-view.ts",
+      "obligation": "HOME-PAGE-05"
+    },
+    {
+      "path": "apps/app/tests/age.test.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/agent-reports-model.test.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/b01-mobile-shell.test.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/b05-approval-protection.test.ts",
+      "obligation": "HOME-PAGE-05"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/b21-approvals-web.test.ts",
+      "obligation": "HOME-PAGE-05"
+    },
+    {
+      "path": "apps/app/tests/b21-bff-routes.test.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/home-layout.test.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/people-directory-model.test.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/time-band.test.ts",
+      "obligation": "HOME-PAGE-03"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "docs/adr/0054-needs-you-has-each-item-that-waits-for-the-person.md",
+      "obligation": "HOME-PAGE-05"
+    },
+    {
+      "path": "docs/plans/app-redesign/B22.md",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "docs/product/workflows/home.md",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "docs/product/workflows/work.md",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "packages/design-tokens/src/css.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "packages/design-tokens/src/tokens.generated.css",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "packages/design-tokens/src/tokens.ts",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "packages/ui/src/components/list-page.tsx",
+      "obligation": "HOME-PAGE-01"
+    },
+    {
+      "path": "packages/ui/src/components/side-pane.tsx",
+      "obligation": "HOME-PAGE-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B22.md",
+    "aggregate": {
+      "path": "packages/domain/src/waiting-items.ts",
+      "symbol": "WaitingItem"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Message",
+      "Thread",
+      "Waiting Item",
+      "Request",
+      "Handoff",
+      "Knowledge Request",
+      "Approval"
+    ],
+    "invariants": [
+      {
+        "name": "An item is in Needs you of exactly the person who must act",
+        "modelRef": "OnlyTheActorHasTheRow"
+      },
+      {
+        "name": "An Approval is approved only after all of its text was on the screen",
+        "modelRef": "NoBlindApproval"
+      },
+      {
+        "name": "One item has one decision, also after a lost answer and a retry",
+        "modelRef": "OneDecisionForEachItem"
+      },
+      {
+        "name": "A retry finds the decision that the server stored",
+        "modelRef": "ARetryFindsItsDecision"
+      },
+      {
+        "name": "A row goes away only after the server confirmed the decision",
+        "modelRef": "ARowGoesOnlyAfterTheConfirmation"
+      },
+      {
+        "name": "The count is the number of rows",
+        "modelRef": "TheCountIsTheNumberOfRows"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/new-home-links.json",
+      "criteria": [
+        "HOME-PAGE-01",
+        "HOME-PAGE-02",
+        "HOME-PAGE-03",
+        "HOME-PAGE-04",
+        "HOME-PAGE-05"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0054-needs-you-has-each-item-that-waits-for-the-person.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0054-needs-you-has-each-item-that-waits-for-the-person.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0054-needs-you-has-each-item-that-waits-for-the-person.md",
+        "decision": "D7"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The places, lines and words of the time band, the columns that fit, and the moment when a person has seen the end of a text.",
+    "callersKnow": [
+      "describeTimeBand gives the same steps and silences in words that the band draws.",
+      "describeItem gives the title of a row in plain words, and the action only when there are none.",
+      "Approve works after the end of the text was on the screen one time."
+    ],
+    "deletionTest": "Without the band as one pure function, the drawing, the words for a screen reader and the labels each compute the silences again.",
+    "alternatives": [
+      {
+        "name": "Buttons that always work in the foot",
+        "rejectedBecause": "A person can then approve and miss a parameter below the edge."
+      },
+      {
+        "name": "A library for charts",
+        "rejectedBecause": "It draws one band of 24 hours with more code, and it has no words for a screen reader."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/home/use-home-rows.ts",
+          "symbol": "useHomeRows"
+        },
+        "modelAction": "ShowItem"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/approvals/use-seen-end.ts",
+          "symbol": "useSeenEnd"
+        },
+        "modelAction": "OpenText"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/approvals/approval-decision.tsx",
+          "symbol": "ApprovalDecision"
+        },
+        "modelAction": "PressApprove"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/agent-reports-model.ts",
+          "symbol": "dropDecidedItem"
+        },
+        "modelAction": "ConfirmDecision"
+      }
+    ],
+    "omitted": [
+      "The drawing of the band. The control b22-band-true compares its lines with the silences of random tasks.",
+      "The layout. The browser controls measure it at 390, 1024 and 1440 px.",
+      "The focus. The browser controls examine it with a clock that the test controls."
+    ]
+  },
+  "model": {
+    "module": "formal/NeedsYou.tla",
+    "config": "formal/NeedsYou.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two Approvals, one approver, one requester and two keys for each Approval."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "OnlyTheActorHasTheRow",
+      "NoBlindApproval",
+      "OneDecisionForEachItem",
+      "ARetryFindsItsDecision",
+      "ARowGoesOnlyAfterTheConfirmation",
+      "TheCountIsTheNumberOfRows"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/NeedsYou.tla",
+      "action": "ReadItems",
+      "original": "listed' = [i \\in Items |-> Actor(Stored[i])]",
+      "replacement": "listed' = [i \\in Items |-> IF state[i] = \"asked\" THEN \"approver\" ELSE Actor(Stored[i])]",
+      "defect": "N01: A question that stays with the approver who asked it",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyTheActorHasTheRow"
+      }
+    },
+    {
+      "file": "formal/NeedsYou.tla",
+      "action": "ShowItem",
+      "original": "ready' = FALSE /\\ textOpen' = FALSE",
+      "replacement": "ready' = ready /\\ textOpen' = textOpen",
+      "defect": "N02: A button that works at once when a different Approval comes",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoBlindApproval"
+      }
+    },
+    {
+      "file": "formal/NeedsYou.tla",
+      "action": "StoreDecision",
+      "original": "IF storedKey[sent] = key[sent] THEN @ ELSE @ + 1",
+      "replacement": "@ + 1",
+      "defect": "N03: A second send with the same key that stores a second decision",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneDecisionForEachItem"
+      }
+    },
+    {
+      "file": "formal/NeedsYou.tla",
+      "action": "PressApprove",
+      "original": "IF unresolved[shown] THEN @ ELSE @ + 1",
+      "replacement": "@ + 1",
+      "defect": "N04: A retry with a new key, which the server refuses although it stored the decision",
+      "expect": {
+        "kind": "invariant",
+        "name": "ARetryFindsItsDecision"
+      }
+    },
+    {
+      "file": "formal/NeedsYou.tla",
+      "action": "RefuseDecision",
+      "original": "gone' = gone",
+      "replacement": "gone' = [gone EXCEPT ![sent] = TRUE]",
+      "defect": "N05: A refused decision that removes the row",
+      "expect": {
+        "kind": "invariant",
+        "name": "ARowGoesOnlyAfterTheConfirmation"
+      }
+    },
+    {
+      "file": "formal/NeedsYou.tla",
+      "action": "ConfirmDecision",
+      "original": "count' = Cardinality(Rows(listed, gone'))",
+      "replacement": "count' = count",
+      "defect": "N06: A decided row that goes away while the count stays",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheCountIsTheNumberOfRows"
+      }
+    }
+  ],
+  "limits": [
+    "The model shows the decision and the row, and not the layout of the page.",
+    "The browser controls ran in Chromium only."
+  ]
+}

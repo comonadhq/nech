@@ -55,7 +55,7 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       tables: 73,
       roles: 25,
       owners: 21,
-      migrations: 44,
+      migrations: 53,
     });
     expect(Object.keys(publicSchema)).toHaveLength(44);
     const actions = Object.fromEntries(
@@ -82,14 +82,77 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       readdirSync(join(root, "migrations")).filter((name) =>
         name.endsWith(".sql"),
       ),
-    ).toHaveLength(44);
+    ).toHaveLength(53);
     expect(
       readFileSync(join(root, "schemas/99ze_pending_answers.sql")),
     ).toEqual(
       readFileSync(join(root, "migrations/20270116000100_pending_answers.sql")),
     );
+    for (const [schema, migration] of [
+      ["99zda_conversation_read_rule", "20270115000300_conversation_read_rule"],
+      ["99zdb_channel_read_rule", "20270115000400_channel_read_rule"],
+      [
+        "99zdc_conversation_member_read_rule",
+        "20270115000500_conversation_member_read_rule",
+      ],
+    ])
+      expect(readFileSync(join(root, `schemas/${schema}.sql`))).toEqual(
+        readFileSync(join(root, `migrations/${migration}.sql`)),
+      );
+    expect(
+      readFileSync(join(root, "schemas/99z1_work_read_rule_requests.sql")),
+    ).toEqual(
+      readFileSync(
+        join(root, "migrations/20270112000100_work_read_rule_requests.sql"),
+      ),
+    );
+    expect(
+      readFileSync(
+        join(root, "schemas/99z2_work_read_rule_request_transitions.sql"),
+      ),
+    ).toEqual(
+      readFileSync(
+        join(
+          root,
+          "migrations/20270112000200_work_read_rule_request_transitions.sql",
+        ),
+      ),
+    );
+    expect(
+      readFileSync(join(root, "schemas/99z3_work_read_rule_handoffs.sql")),
+    ).toEqual(
+      readFileSync(
+        join(root, "migrations/20270112000300_work_read_rule_handoffs.sql"),
+      ),
+    );
+    expect(
+      readFileSync(join(root, "schemas/99y_temporary_objects.sql")),
+    ).toEqual(
+      readFileSync(
+        join(root, "migrations/20270111000100_temporary_objects.sql"),
+      ),
+    );
     expect(readFileSync(join(root, "schemas/99x_agent_topics.sql"))).toEqual(
       readFileSync(join(root, "migrations/20270110000100_agent_topics.sql")),
+    );
+    expect(
+      readFileSync(join(root, "schemas/99zd_artefact_picture_shape.sql")),
+    ).toEqual(
+      readFileSync(
+        join(root, "migrations/20270115000100_artefact_picture_shape.sql"),
+      ),
+    );
+    expect(
+      readFileSync(
+        join(root, "schemas/99zd_artefact_picture_shape_validate.sql"),
+      ),
+    ).toEqual(
+      readFileSync(
+        join(
+          root,
+          "migrations/20270115000200_artefact_picture_shape_validate.sql",
+        ),
+      ),
     );
     expect(
       readFileSync(join(root, "schemas/99w_message_read_one_call.sql")),

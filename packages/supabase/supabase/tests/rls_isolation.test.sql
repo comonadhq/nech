@@ -1,6 +1,6 @@
 begin;
 
-select plan(1150);
+select plan(1153);
 
 select is(
   (
@@ -358,6 +358,9 @@ select is((select p.provolatile::text from pg_proc p where p.oid = 'private.memb
   'member_conversation_ids reads the memberships of the moment when a statement asks');
 select is((select p.provolatile::text from pg_proc p where p.oid = 'private.member_conversation_ids_without_window(text)'::regprocedure), 'v',
   'member_conversation_ids_without_window reads the caller of the moment when a statement asks');
+select is((select count(*)::integer from pg_roles r where (r.rolname ~ '^nech_' or r.rolname in ('anon', 'authenticated', 'authenticator'))
+    and has_database_privilege(r.oid, current_database(), 'TEMPORARY')), 0,
+  '[control:temporary-objects] no role of the application can make temporary objects');
 select is(has_function_privilege('nech_runtime','private.create_connection_in_tx(uuid,text,text,text,text,text,text,text)','execute'),false,
   'runtime cannot execute the defaulted connection RPC');
 select is((select count(*)::integer from pg_proc p where p.pronamespace = 'private'::regnamespace
@@ -1515,10 +1518,13 @@ select is(
   '[control:thread-single-level-sql] append_message_in_tx rejects broadcast on top-level message'
 );
 
+reset role;
 create temporary table pgtap_b06_ids (
   root_id uuid not null,
   reply_id uuid not null
 ) on commit drop;
+grant select, insert on pgtap_b06_ids to nech_tenant;
+set local role nech_tenant;
 
 insert into pgtap_b06_ids (root_id, reply_id)
 select
@@ -4185,6 +4191,13 @@ select throws_ok(
   'guard_artefact_version_update blocks changing terminal clean scan_status'
 );
 
+select throws_ok(
+  $$update public.artefact_versions set picture_width = 1, picture_height = 1 where id = current_setting('pgtap.b12_ver_id')::uuid$$,
+  '42501',
+  'artefact picture shape is immutable',
+  'guard_artefact_version_update takes no picture shape after the scan'
+);
+
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
 select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
 select set_config('nech.principal_kind', 'human', true);
@@ -4370,6 +4383,7 @@ select is(
       and p.proname in (
         'preflight_publish_artefact_in_tx',
         'publish_artefact_version_in_tx',
+        'record_artefact_picture_shape_in_tx',
         'resolve_artefact_download_in_tx',
         'revoke_artefact_in_tx',
         'admin_revoke_artefact_in_tx',
@@ -4382,8 +4396,8 @@ select is(
       )
       and p.provolatile = 'v'
   ),
-  11,
-  'all 11 B12 artefact RPCs are declared volatile'
+  12,
+  'all 12 B12 artefact RPCs are declared volatile'
 );
 
 select is(
@@ -7950,6 +7964,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.append_message_core_in_tx(uuid, uuid, uuid, text, text, jsonb, text, uuid, uuid, uuid, uuid, boolean, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_request_writer}'::text[]),
     ('private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.record_artefact_picture_shape_in_tx(uuid, integer, integer)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
     ('private.read_message_sender_harnesses_in_tx(uuid, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.create_request_in_tx(uuid, uuid, text, text, jsonb, boolean, integer, uuid, uuid, text, boolean, text[])'::regprocedure, 'nech_request_writer', true, '{nech_request_writer,nech_tenant}'::text[]),
     ('private.lock_governance_principal(uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer}'::text[]),

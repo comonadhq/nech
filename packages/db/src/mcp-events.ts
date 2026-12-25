@@ -259,8 +259,11 @@ export async function getCallerMcpEventPayloadMode(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
 ): Promise<Result<CallerPayloadModeOutcome, DbFailure>> {
-  return withRlsTransaction(rlsDb, principal, (tx) =>
-    getCallerMcpEventPayloadModeInTx(tx),
+  return withRlsTransaction(
+    rlsDb,
+    principal,
+    (tx) => getCallerMcpEventPayloadModeInTx(tx),
+    { accessMode: "read only" },
   );
 }
 

@@ -331,7 +331,13 @@ export function WorkspaceChromeShell({
         hasOwnedAgents={showAgentDms}
         agentDms={agentDms}
       />
-      <div className="min-w-0">
+      <div
+        className={
+          desktopRenderMode === "collapsed"
+            ? "min-w-0 [--shell-top:3rem]"
+            : "min-w-0 [--shell-top:0rem]"
+        }
+      >
         {desktopRenderMode === "collapsed" ? (
           <DesktopSidebarRestoreBar
             workspaceName={view.workspace.name}

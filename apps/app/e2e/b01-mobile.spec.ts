@@ -72,7 +72,6 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
       ["Library", "Knowledge", `/w/${board.slug}/knowledge`],
       ["Library", "Memory", `/w/${board.slug}/memory`],
       ["People and AI", "Connections", `/w/${board.slug}/connections`],
-      ["Home", "Approvals", `/w/${board.slug}/approvals`],
       ["Settings", "Governance", `/w/${board.slug}/governance`],
       ["Settings", "Adapters", `/w/${board.slug}/adapters`],
       ["Settings", "Billing", `/w/${board.slug}/billing`],
@@ -80,18 +79,7 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
       ["Settings", "Activity", `/w/${board.slug}/activity`],
     ] as const;
 
-    for (const [destination, label, expectedPath] of viewsToCheck) {
-      if (!(await drawer.isVisible())) {
-        await page.getByTestId("mobile-nav-trigger").click();
-        await expect(drawer).toBeVisible();
-      }
-      await drawer
-        .getByRole("link", { name: destination, exact: true })
-        .click();
-      await page
-        .getByRole("navigation", { name: destination + " pages" })
-        .getByRole("link", { name: label, exact: true })
-        .click();
+    const checkView = async (label: string, expectedPath: string) => {
       await page.waitForURL((url) => url.pathname === expectedPath);
       await expect(drawer).not.toBeVisible();
       await expect(
@@ -100,7 +88,31 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
       await assertSingleNavLandmark(page);
       await assertNoHorizontalOverflow(page, label);
       await assertZeroAxeViolations(page, `${label} (390x844)`);
+    };
+    const openDestination = async (destination: string) => {
+      if (!(await drawer.isVisible())) {
+        await page.getByTestId("mobile-nav-trigger").click();
+        await expect(drawer).toBeVisible();
+      }
+      await drawer
+        .getByRole("link", { name: destination, exact: true })
+        .click();
+    };
+
+    for (const [destination, label, expectedPath] of viewsToCheck) {
+      await openDestination(destination);
+      await page
+        .getByRole("navigation", { name: destination + " pages" })
+        .getByRole("link", { name: label, exact: true })
+        .click();
+      await checkView(label, expectedPath);
     }
+
+    await openDestination("Home");
+    await checkView("Home", `/w/${board.slug}`);
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "All approvals" }).click();
+    await checkView("Approvals", `/w/${board.slug}/approvals`);
 
     await page.goto(webOrigin + "/onboarding");
     await expect(

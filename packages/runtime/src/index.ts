@@ -141,6 +141,7 @@ export {
   decodeFindAgentsInput,
   decodeFindKnowledgeSourcesInput,
   decodeGetArtefactInput,
+  decodeViewArtefactInput,
   decodeGetChannelInstructionsInput,
   decodeGetHandoffExportInput,
   decodeGetHandoffInput,
@@ -167,6 +168,9 @@ export {
   decodeListRequestsInput,
   decodeListSigningSecretsInput,
   decodeListAgentReportsInput,
+  decodeListWorkChatsInput,
+  decodeOpenWorkItemInput,
+  decodeReadWorkInput,
   decodeListMessagesInput,
   decodeListThreadMessagesInput,
   decodeMarkConversationReadInput,
@@ -256,6 +260,9 @@ export {
   encodeListRequests,
   encodeListSigningSecrets,
   encodeListAgentReports,
+  encodeListWorkChats,
+  encodeOpenWorkItem,
+  encodeReadWork,
   encodeListMessages,
   encodeListThreadMessages,
   encodeMarkConversationRead,
@@ -289,6 +296,7 @@ export {
   findKnowledgeSourcesContract,
   formatSanitizedIssue,
   getArtefactContract,
+  viewArtefactContract,
   getChannelInstructionsContract,
   getHandoffContract,
   getHandoffExportContract,
@@ -318,6 +326,9 @@ export {
   listRequestsContract,
   listSigningSecretsContract,
   listAgentReportsContract,
+  listWorkChatsContract,
+  openWorkItemContract,
+  readWorkContract,
   listMessagesContract,
   listThreadMessagesContract,
   listWorkspaceInvitesContract,
@@ -614,3 +625,8 @@ export function operationalSecretSentinels(
   ].filter((value): value is string => Boolean(value));
 }
 export { applyRestorePlan } from "./restore-reconcile";
+export {
+  memoryOfUpload,
+  memoryShares,
+  type MemoryShares,
+} from "./memory-shares";

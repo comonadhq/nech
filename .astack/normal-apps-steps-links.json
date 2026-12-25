@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/normal-apps.md"],
+  "tests": [
+    "packages/contracts/tests/ai-apps.test.ts",
+    "apps/app/tests/ai-apps.test.ts",
+    "apps/web/tests/shared-facts.test.ts",
+    "apps/app/e2e/b18-ai-setup.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "APPS-ONE-01",
+      "controls": [
+        "apps-only-own-steps",
+        "apps-end-of-steps",
+        "apps-address",
+        "apps-way-back",
+        "b18-setup-journey",
+        "b18-setup-stops"
+      ]
+    },
+    {
+      "criterion": "APPS-STOP-01",
+      "controls": ["apps-honest-stop", "apps-tool"]
+    },
+    {
+      "criterion": "APPS-DAY-01",
+      "controls": ["apps-one-record", "apps-public-rows"]
+    },
+    {
+      "criterion": "APPS-WORDS-01",
+      "controls": ["apps-plain-words", "apps-own-words", "apps-own-help"]
+    },
+    {
+      "criterion": "APPS-SELF-01",
+      "controls": [
+        "apps-check-rule",
+        "apps-same-promise",
+        "apps-timer-later",
+        "b18-setup-journey"
+      ]
+    }
+  ],
+  "exemptions": []
+}

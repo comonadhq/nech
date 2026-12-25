@@ -5,7 +5,7 @@ import type { Sql, TransactionSql } from "postgres";
 import { withMigrationDatabase } from "./support/temp-db";
 import { SUPABASE_WORKDIR } from "./test-env";
 
-const FIRST_VERSION = "20270116";
+const FIRST_VERSION = "20270115";
 const LOCK_BLOCK =
   /^do \$\$ begin\n(?: {2}perform .*\n)? {2}for attempt in[\s\S]*?^end \$\$;$/mu;
 const STRONG_MODES = [

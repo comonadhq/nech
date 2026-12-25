@@ -1,7 +1,9 @@
 import {
   findReportTag,
+  readAgentReport,
   type AgentReportDto,
   type ListAgentReportsResponseDto,
+  type ReportTag,
   type RichTextDocument,
   type WaitingItemDto,
   type WorkflowStatusTag,
@@ -14,12 +16,34 @@ export type ReportGroup = AgentReportDto["group"];
 export const REPORT_GROUPS = [
   { id: "needs_you", title: "Needs you" },
   { id: "in_progress", title: "In progress" },
-  { id: "quiet", title: "No news for a day" },
+  { id: "quiet", title: "Silent" },
   { id: "finished", title: "Finished" },
 ] as const satisfies readonly {
   readonly id: ReportGroup;
   readonly title: string;
 }[];
+
+export const NEED_WORDS = {
+  viewer: {
+    title: "Needs you",
+    state: "needs you",
+    over: "No longer needs you",
+  },
+  person: {
+    title: "Waits for a person",
+    state: "waits for a person",
+    over: "No longer waits for a person",
+  },
+} as const;
+
+export function findWhoIsNeeded(
+  { need, ai }: AgentReportDto,
+  viewerParticipantId: string,
+): keyof typeof NEED_WORDS {
+  return need === "mention" || ai.ownerParticipantId === viewerParticipantId
+    ? "viewer"
+    : "person";
+}
 
 export const STAGE_LABELS: Readonly<Record<WorkflowStatusTag, string>> = {
   START: "Started",
@@ -33,6 +57,10 @@ export const STAGE_LABELS: Readonly<Record<WorkflowStatusTag, string>> = {
   RELEASED: "Released",
   DONE: "Done",
 };
+
+export function nameStep(tag: ReportTag, name: string | null): string {
+  return tag === "STEP" ? (name ?? "Step") : STAGE_LABELS[tag];
+}
 
 export type HomeRow = {
   readonly id: string;
@@ -184,7 +212,9 @@ export function findNextExpiryMs(pages: readonly HomePage[]): number | null {
 export type TraceStep =
   | {
       readonly kind: "stage";
-      readonly tag: WorkflowStatusTag;
+      readonly tag: ReportTag;
+      readonly name: string | null;
+      readonly title: string;
       readonly count: number;
       readonly last: WebConversationMessage;
     }
@@ -205,7 +235,7 @@ export function foldReportTrace(
   const steps: TraceStep[] = [];
   for (const { message, documents } of messages) {
     if (message.status === "deleted") continue;
-    const tag = findReportTag(documents);
+    const { tag, stepName: name } = readAgentReport(documents);
     const previous = steps.at(-1);
     if (tag === null) {
       const continues =
@@ -219,11 +249,16 @@ export function foldReportTrace(
       });
       continue;
     }
-    const repeats = previous?.kind === "stage" && previous.tag === tag;
+    const repeats =
+      previous?.kind === "stage" &&
+      previous.tag === tag &&
+      previous.name === name;
     if (repeats) steps.pop();
     steps.push({
       kind: "stage",
       tag,
+      name,
+      title: nameStep(tag, name),
       count: repeats ? previous.count + 1 : 1,
       last: message,
     });
@@ -271,6 +306,7 @@ export function buildReportsQuery(
   const query = new URLSearchParams({
     audience: filters.whose,
     includeWaiting: "true",
+    includeSteps: "true",
   });
   if (filters.ai !== null) query.set("aiParticipantId", filters.ai);
   if (filters.conversation !== null)

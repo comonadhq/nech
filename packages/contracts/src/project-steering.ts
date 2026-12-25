@@ -1,3 +1,4 @@
+import { STEP_NAME_RULE } from "./agent-report";
 import {
   MEMORY_SCOPE_RULE,
   OUTSIDE_CLAIM_RULE,
@@ -67,6 +68,7 @@ export function buildProjectInstructions(
       "Save its message ID. Set threadRootMessageId to this ID and broadcastToChannel: false for replies.",
       'When posting from a shared Connection, set senderHarness to your active client harness (such as "Claude Code", "Codex", or "Google Antigravity").',
       "Post only material changes. Use [PLAN], [QUESTION], [BLOCKED], [PR], [REVIEW], [CI], [MERGED], [RELEASED] or [DONE].",
+      STEP_NAME_RULE,
       "Put the tag first. Then write one line for each fact, such as Evidence:, Risk: and Next action:.",
       WAITING_PERSON_RULE,
       "Never post a tool log or repeat an unchanged status.",

@@ -144,6 +144,7 @@ import {
   type MemoryRepository,
   type MemoryUnitOfWorkService,
   type MessageReadScope,
+  type WorkReadFailure,
   type MessageTransactionScope,
   type OAuthStoreService,
   type OversightDownloadTxFailure,
@@ -241,6 +242,11 @@ import {
   listConnectionApprovalsInTx,
   listConnectionCredentialsInTx,
   listHomeFactsInTx,
+  listSharedChatsInTx,
+  readWorkInTx,
+  readWorkItemInTx,
+  readWorkLinesInTx,
+  listReportRepliesInTx,
   listConversationMessagesInTx,
   listCorrelatedMessagesInTx,
   listConnectionSigningSecretsInTx,
@@ -273,6 +279,7 @@ import {
   type OversightArtefactDownloadDbFailure,
   type OversightDbFailure,
   publishArtefactVersionInTx,
+  recordArtefactPictureShapeInTx,
   publishChannelInstructionsInTx,
   recordMemoryExtractionInTx,
   redeemWorkspaceInvite,
@@ -335,6 +342,7 @@ import {
   type TransitionMemoryDbInput,
   type WorkspaceCreateFailure as DbWorkspaceCreateFailure,
   type WorkspaceRenameFailure as DbWorkspaceRenameFailure,
+  type WorkQueryFailure as DbWorkQueryFailure,
   type WorkspaceShellLoadFailure as DbShellLoadFailure,
 } from "@nech/db";
 import {
@@ -400,7 +408,11 @@ import {
   type IssueWorkspaceInviteCommand,
   type LeftConversationSnapshot,
   type ListMessageRevisionsQuery,
+  type AgentReport,
   type AgentReportQuery,
+  type WorkItemRef,
+  type WorkLineQuery,
+  type WorkQuery,
   type ListMessagesQuery,
   type ListThreadMessagesQuery,
   type LoadWorkspaceShellQuery,
@@ -503,6 +515,27 @@ function mapMessageQueryFailure(
       return new ConversationUnavailable({ reason: error.reason });
     case "MessageUnavailable":
       return new MessageUnavailable({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function mapWorkFailure(
+  error: DbWorkQueryFailure | StorageFailure,
+): WorkReadFailure {
+  switch (error._tag) {
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "RequestUnavailable":
+      return new RequestUnavailable({ reason: error.reason });
+    case "HandoffUnavailable":
+      return new HandoffUnavailable({ reason: error.reason });
     case "QuotaExceeded":
       return storageError(error);
     case "StorageUnavailable":
@@ -748,6 +781,39 @@ function createMessageReadScope(
     listHomeFacts: (query: AgentReportQuery) =>
       runDbCall(
         () => listHomeFactsInTx(rlsTx, principal, query),
+        mapMessageQueryFailure,
+      ),
+
+    readWork: (query: WorkQuery) =>
+      runDbCall(() => readWorkInTx(rlsTx, principal, query), mapWorkFailure),
+
+    readWorkItem: (ref: WorkItemRef) =>
+      runDbCall(() => readWorkItemInTx(rlsTx, principal, ref), mapWorkFailure),
+
+    readWorkLines: (lines: readonly WorkLineQuery[]) =>
+      runDbCall(
+        () => readWorkLinesInTx(rlsTx, principal, lines),
+        mapWorkFailure,
+      ),
+
+    listSharedChats: (participantId: ParticipantId) =>
+      runDbCall(
+        () => listSharedChatsInTx(rlsTx, principal, participantId),
+        mapWorkFailure,
+      ),
+
+    listReportReplies: (reports: readonly AgentReport[]) =>
+      runDbCall(
+        () =>
+          listReportRepliesInTx(
+            rlsTx,
+            principal,
+            reports.map(({ rootMessageId, conversation, ai }) => ({
+              rootMessageId,
+              conversationId: conversation.conversationId,
+              aiParticipantId: ai.participantId,
+            })),
+          ),
         mapMessageQueryFailure,
       ),
 
@@ -2170,11 +2236,19 @@ function createArtefactRepositoryScope(rlsTx: RlsTx): ArtefactRepository {
         mapArtefactMutationFailure,
       ),
 
-    publishVersion: (input) =>
-      runDbCall(
-        () => publishArtefactVersionInTx(rlsTx, input),
-        mapArtefactMutationFailure,
-      ),
+    publishVersion: ({ picture, ...input }) =>
+      runDbCall(async () => {
+        const published = await publishArtefactVersionInTx(rlsTx, input);
+        if (!published.ok || published.value.replayed || picture === null) {
+          return published;
+        }
+        const recorded = await recordArtefactPictureShapeInTx(rlsTx, {
+          versionId: input.versionId,
+          width: picture.width,
+          height: picture.height,
+        });
+        return recorded.ok ? published : recorded;
+      }, mapArtefactMutationFailure),
 
     resolveDownload: (input) =>
       runDbCall(
@@ -2338,7 +2412,15 @@ export function makeArtefactObjectStoreService(
   return {
     openObjectStream: (bucket, key, sizeBytes, signal) =>
       Effect.tryPromise({
-        try: () => client.openObjectStream(bucket, key, sizeBytes, signal),
+        try: (interrupted) =>
+          client.openObjectStream(
+            bucket,
+            key,
+            sizeBytes,
+            signal === undefined
+              ? interrupted
+              : AbortSignal.any([signal, interrupted]),
+          ),
         catch: mapThrown,
       }).pipe(
         Effect.flatMap((result) =>
@@ -2389,7 +2471,8 @@ export function makeArtefactObjectStoreService(
 
     getObject: (bucket, objectKey, maxBytes, options) =>
       Effect.tryPromise({
-        try: () => client.getObject(bucket, objectKey, maxBytes, options),
+        try: (signal) =>
+          client.getObject(bucket, objectKey, maxBytes, { ...options, signal }),
         catch: mapThrown,
       }).pipe(
         Effect.flatMap((res) =>

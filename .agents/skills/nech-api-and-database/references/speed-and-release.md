@@ -2,7 +2,22 @@
 
 ## Find the time before you change a query
 
-One trip from the API to the database takes 3 to 7 ms in production, so measure it again. A page with 40 trips waits 120 ms or more, although each query is fast. So count two things:
+**Start with the live parts.** `GET /api/workspaces/<slug>/shell` answers with the header `Server-Timing`, for a signed-in person. The network view of a browser shows it. All numbers are whole milliseconds.
+
+| Part                                            | What it holds                                                                  |
+| ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| `proxy`, `start`                                | The proxy with its question to the Auth server, and the start of the route     |
+| `session`                                       | The second look at the session                                                 |
+| `workspaces`, `shell`                           | One call to the API, with the check of its answer                              |
+| `workspaces-answer`, `shell-answer`             | The same call until the answer is here                                         |
+| `workspaces-total`, `shell-total`               | The time in the API. The rest of `-answer` is the way from Vercel to Fly.io    |
+| `workspaces-processor`, `shell-processor`       | The work of the API process, also for other requests at the same time          |
+| `workspaces-database`, `shell-database`, `desc` | The wait for each statement, and their number. A transaction adds 2 more trips |
+| `total`                                         | The route without `proxy` and `start`                                          |
+
+Read it at a quiet time. When no database connection is free, the wait for one is in `-database` for the first statement, and it has no name for a transaction.
+
+One trip from the API to the database takes about 3 ms in production, so measure it again. A page with 40 trips waits 120 ms or more, although each query is fast. So count two things:
 
 1. **Trips.** Count the statements of one call. Join two reads into one statement when the second one needs the first. Inside a transaction, send one statement after the other (ADR 0057 D4). Two calls of the web app can start together.
 2. **Time in the database.** Use `explain (analyze, buffers)` as the role of the caller, with its claims. As `postgres` no policy runs, so the slow part does not show.

@@ -45,13 +45,10 @@ import {
   type NechProcessRuntime,
 } from "../src";
 import { noticeQueue } from "./notices";
+import { stackSetting } from "../../../tooling/stack-settings";
 
-const ADMIN_URL =
-  process.env.NECH_TEST_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-const RUNTIME_URL =
-  process.env.NECH_TEST_RUNTIME_DB_URL ??
-  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+const ADMIN_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
+const RUNTIME_URL = stackSetting("NECH_TEST_RUNTIME_DB_URL");
 
 const TEST_JWT_SECRET = "nech-runtime-test-jwt-secret-32b";
 const TEST_JWT_ISSUER = "http://127.0.0.1:55321/auth/v1";
@@ -572,6 +569,8 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
     let mode: "hang" | "resolve" = "hang";
     const starts = noticeQueue<DeliveryEnqueueNotification>();
     const errors = noticeQueue<string>();
+    const refusals: string[] = [];
+    const bothRefused = Promise.withResolvers<void>();
 
     const boundedRuntime = createProcessRuntime(
       createProcessLayer(makeUnitOfWorkLayer(runtimeDb)),
@@ -594,6 +593,7 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
                   once: true,
                 });
               });
+              await bothRefused.promise;
             }
           } finally {
             inFlight -= 1;
@@ -601,6 +601,8 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
         },
         onDeliveryNotifyError: (reason) => {
           errors.push(reason);
+          if (/concurrency limit/i.test(reason)) refusals.push(reason);
+          if (refusals.length === 2) bothRefused.resolve();
         },
       },
     );
@@ -638,6 +640,7 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
       await starts.next();
       expect(started).toBe(3);
     } finally {
+      bothRefused.resolve();
       await boundedRuntime.dispose();
     }
   });

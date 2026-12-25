@@ -5,11 +5,10 @@ import type {
   WorkspaceShellParticipantDto,
 } from "@nech/contracts";
 import { Badge, Button, HarnessIcon } from "@nech/ui";
-import { Download, ExternalLink } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import type * as React from "react";
 import {
-  formatByteSize,
   handoffStatusTone,
   requestStatusTone,
 } from "../../lib/m4-client-model";
@@ -23,6 +22,7 @@ import type {
   WebStoredBlock,
 } from "../../lib/workspace-shell-model";
 import { ApprovalCard } from "../approval-card";
+import { MessageFiles } from "../files/message-files";
 import { CollapsibleMessageBody } from "../rich-message/collapsible-message-body";
 import {
   indexMentionParticipants,
@@ -112,57 +112,12 @@ export function renderMessageBlock(
       );
     case "artefact_ref":
       return (
-        <div
-          key={`${messageId}-${index}`}
-          data-testid="artefact-card"
-          data-artefact-id={block.artefactId}
-          data-version-id={block.versionId}
-          className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge bg-surface-subtle px-3 py-2"
-        >
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Badge
-              tone="accent"
-              className="max-w-full truncate"
-              data-testid="artefact-badge"
-              data-artefact-id={block.artefactId}
-              data-version-id={block.versionId}
-            >
-              Artefact · {block.filename} (v{block.versionNumber})
-            </Badge>
-            <span className="text-xs text-ink-muted">
-              {block.detectedMimeType} · {formatByteSize(block.sizeBytes)}
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Button
-              variant="secondary"
-              size="sm"
-              className="h-7 px-2.5 text-xs"
-              render={
-                <Link
-                  href={`/w/${encodeURIComponent(workspaceSlug)}/artefacts?artefactId=${encodeURIComponent(block.artefactId)}`}
-                />
-              }
-            >
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Inspect</span>
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              className="h-7 px-2.5 text-xs"
-              render={
-                <a
-                  href={`/api/workspaces/${encodeURIComponent(workspaceSlug)}/artefacts/${encodeURIComponent(block.artefactId)}/download?version=${block.versionNumber}`}
-                  download={block.filename}
-                />
-              }
-            >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Download</span>
-            </Button>
-          </div>
-        </div>
+        <MessageFiles
+          key={index}
+          messageId={messageId}
+          files={[{ block, index }]}
+          surface={{ kind: "workspace", workspaceSlug }}
+        />
       );
     case "handoff_ref":
       return (
@@ -349,6 +304,13 @@ export function MessageCardBody({
                   ),
                 )}
               </CollapsibleMessageBody>
+            ) : run.kind === "file_run" ? (
+              <MessageFiles
+                key={`${message.id}-files-${run.files[0]?.index}`}
+                messageId={message.id}
+                files={run.files}
+                surface={{ kind: "workspace", workspaceSlug }}
+              />
             ) : (
               renderMessageBlock(
                 workspaceSlug,

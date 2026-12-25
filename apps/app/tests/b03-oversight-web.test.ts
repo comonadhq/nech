@@ -1317,6 +1317,7 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
       activeWorkspaceCookie: undefined,
     };
     const loaded = await loadOAuthWorkspaces(loadInput, {
+      readLastMessages: async () => null,
       listConnectionApprovals: async () => ({
         ok: true,
         status: 200,

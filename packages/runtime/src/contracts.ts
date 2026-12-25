@@ -44,7 +44,7 @@ import {
   type ParticipantInvocation,
   type UnitOfWork,
 } from "@nech/application";
-import type { ParticipantPrincipal, Result } from "@nech/auth";
+import type { ParticipantId, ParticipantPrincipal, Result } from "@nech/auth";
 import {
   CreateInvitationInputSchema,
   CreateShareLinkMcpInputSchema,
@@ -133,6 +133,10 @@ import {
   FindKnowledgeSourcesResponseSchema,
   GetArtefactInputSchema,
   GetArtefactResponseSchema,
+  parseViewArtefactQuery,
+  toViewArtefactWireRecord,
+  ViewArtefactInputSchema,
+  ViewArtefactResponseSchema,
   GetChannelInstructionsInputSchema,
   GetChannelInstructionsResponseSchema,
   GetHandoffExportInputSchema,
@@ -303,6 +307,8 @@ import {
   parseListRequestsQuery,
   parseListSigningSecretsCommand,
   parseAgentReportQuery,
+  parseReadWorkQuery,
+  parseWorkChatsQuery,
   parseListMessagesQuery,
   parseListThreadMessagesQuery,
   parseMarkConversationReadCommand,
@@ -423,6 +429,8 @@ import {
   toListRequestsWireRecord,
   toListSigningSecretsWireRecord,
   toListAgentReportsWireRecord,
+  toOpenWorkItemWireRecord,
+  toReadWorkWireRecord,
   toListMessagesWireRecord,
   toListThreadMessagesWireRecord,
   toMarkConversationReadWireRecord,
@@ -575,6 +583,10 @@ import {
   type GetArtefactInput,
   type GetArtefactQuery,
   type GetArtefactResponse,
+  type ViewArtefactInput,
+  type ViewArtefactQuery,
+  type ViewArtefactResponse,
+  type ViewedArtefact,
   type GetArtefactSnapshot,
   type GetChannelInstructionsInput,
   type GetChannelInstructionsResponse,
@@ -711,6 +723,23 @@ import {
   type AgentReportQuery,
   type ListAgentReportsInput,
   type ListAgentReportsResponse,
+  ListWorkChatsInputSchema,
+  ListWorkChatsResponseSchema,
+  OpenWorkItemInputSchema,
+  OpenWorkItemResponseSchema,
+  ReadWorkInputSchema,
+  ReadWorkResponseSchema,
+  type AgentReportConversation,
+  type ListWorkChatsInput,
+  type ListWorkChatsResponse,
+  type OpenWorkItem,
+  type OpenWorkItemInput,
+  type OpenWorkItemResponse,
+  type ReadWorkInput,
+  type ReadWorkResponse,
+  type WorkItemRef,
+  type WorkPageAnswer,
+  type WorkQuery,
   type ListMessagesQuery,
   type ListMessagesResponse,
   type ListThreadMessagesInput,
@@ -1669,6 +1698,34 @@ export const listAgentReportsContract: ContractBridge<
   ListAgentReportsInputSchema,
   ListAgentReportsResponseSchema,
   { input: "ListAgentReportsInput", output: "ListAgentReportsResponse" },
+);
+
+export const readWorkContract: ContractBridge<ReadWorkInput, ReadWorkResponse> =
+  createContractBridge(
+    "work.list",
+    ReadWorkInputSchema,
+    ReadWorkResponseSchema,
+    { input: "ReadWorkInput", output: "ReadWorkResponse" },
+  );
+
+export const openWorkItemContract: ContractBridge<
+  OpenWorkItemInput,
+  OpenWorkItemResponse
+> = createContractBridge(
+  "work.get",
+  OpenWorkItemInputSchema,
+  OpenWorkItemResponseSchema,
+  { input: "OpenWorkItemInput", output: "OpenWorkItemResponse" },
+);
+
+export const listWorkChatsContract: ContractBridge<
+  ListWorkChatsInput,
+  ListWorkChatsResponse
+> = createContractBridge(
+  "work.chats",
+  ListWorkChatsInputSchema,
+  ListWorkChatsResponseSchema,
+  { input: "ListWorkChatsInput", output: "ListWorkChatsResponse" },
 );
 
 export const listMessagesContract: ContractBridge<
@@ -3310,6 +3367,46 @@ export function encodeListAgentReports(
   );
 }
 
+export function decodeReadWorkInput(
+  raw: unknown,
+): Effect.Effect<WorkQuery, InvalidInput> {
+  return readWorkContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseReadWorkQuery));
+}
+
+export function encodeReadWork(
+  answer: WorkPageAnswer,
+): Effect.Effect<ReadWorkResponse, OutputEncodingFailure> {
+  return readWorkContract.encodeOutput(toReadWorkWireRecord(answer));
+}
+
+export function decodeOpenWorkItemInput(
+  raw: unknown,
+): Effect.Effect<WorkItemRef, InvalidInput> {
+  return openWorkItemContract.decodeInput(raw);
+}
+
+export function encodeOpenWorkItem(
+  item: OpenWorkItem,
+): Effect.Effect<OpenWorkItemResponse, OutputEncodingFailure> {
+  return openWorkItemContract.encodeOutput(toOpenWorkItemWireRecord(item));
+}
+
+export function decodeListWorkChatsInput(
+  raw: unknown,
+): Effect.Effect<ParticipantId, InvalidInput> {
+  return listWorkChatsContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseWorkChatsQuery));
+}
+
+export function encodeListWorkChats(
+  conversations: readonly AgentReportConversation[],
+): Effect.Effect<ListWorkChatsResponse, OutputEncodingFailure> {
+  return listWorkChatsContract.encodeOutput({ conversations });
+}
+
 export function decodeListMessagesInput(
   raw: unknown,
 ): Effect.Effect<ListMessagesQuery, InvalidInput> {
@@ -4383,6 +4480,33 @@ export function decodeGetArtefactInput(
   return getArtefactContract
     .decodeInput(raw)
     .pipe(Effect.flatMap(parseGetArtefactQuery));
+}
+
+export const viewArtefactContract: ContractBridge<
+  ViewArtefactInput,
+  ViewArtefactResponse
+> = createContractBridge(
+  "artefacts.view",
+  ViewArtefactInputSchema,
+  ViewArtefactResponseSchema,
+  {
+    input: "ViewArtefactInput",
+    output: "ViewArtefactResponse",
+  },
+);
+
+export function decodeViewArtefactInput(
+  raw: unknown,
+): Effect.Effect<ViewArtefactQuery, InvalidInput> {
+  return viewArtefactContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseViewArtefactQuery));
+}
+
+export function encodeViewArtefact(
+  file: ViewedArtefact,
+): Effect.Effect<ViewArtefactResponse, OutputEncodingFailure> {
+  return viewArtefactContract.encodeOutput(toViewArtefactWireRecord(file));
 }
 
 export function encodeGetArtefact(
@@ -5685,6 +5809,27 @@ export function renderContractsGeneratedSource(): string {
       "ListAgentReportsResponseDto",
       listAgentReportsContract.outputJsonSchema,
     ),
+    renderNamedInterface("ReadWorkInputDto", readWorkContract.inputJsonSchema),
+    renderNamedInterface(
+      "ReadWorkResponseDto",
+      readWorkContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OpenWorkItemInputDto",
+      openWorkItemContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OpenWorkItemResponseDto",
+      openWorkItemContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListWorkChatsInputDto",
+      listWorkChatsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListWorkChatsResponseDto",
+      listWorkChatsContract.outputJsonSchema,
+    ),
     renderNamedInterface(
       "ListMessagesInputDto",
       listMessagesContract.inputJsonSchema,
@@ -6254,6 +6399,14 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "GetArtefactResponseDto",
       getArtefactContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ViewArtefactInputDto",
+      viewArtefactContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ViewArtefactResponseDto",
+      viewArtefactContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "RevokeArtefactInputDto",

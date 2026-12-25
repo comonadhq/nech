@@ -35,7 +35,7 @@ export function DecisionNotice({
     <div
       ref={noticeRef}
       tabIndex={-1}
-      className="space-y-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+      className="space-y-3 empty:hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
     >
       {isUnknown ? (
         <Alert tone="warning">

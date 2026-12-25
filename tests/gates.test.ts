@@ -262,6 +262,19 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/browser-test-report.json",
       ".astack/archive/files-keep-and-clean.json",
       ".astack/archive/named-test-database.json",
+      ".astack/archive/server-timing.json",
+      ".astack/archive/encoded-address.json",
+      ".astack/archive/file-places.json",
+      ".astack/archive/lost-answer.json",
+      ".astack/archive/mcp-ninth-ai.json",
+      ".astack/archive/normal-apps-steps.json",
+      ".astack/archive/normal-apps-names.json",
+      ".astack/archive/draw-once.json",
+      ".astack/archive/home-one-job.json",
+      ".astack/archive/list-parts.json",
+      ".astack/archive/temporary-objects.json",
+      ".astack/archive/home-steps.json",
+      ".astack/archive/app-redesign-b06.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }

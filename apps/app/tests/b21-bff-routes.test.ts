@@ -240,7 +240,9 @@ test("[control:b05-older-api] after a rollback of only the API, Home still gets 
       },
       async () => {
         const response = await listReports(
-          request("reports?audience=mine&includeWaiting=true"),
+          request(
+            "reports?audience=mine&includeWaiting=true&includeSteps=true",
+          ),
           ctx,
         );
         answer = { status: response.status, body: await response.json() };
@@ -251,14 +253,17 @@ test("[control:b05-older-api] after a rollback of only the API, Home still gets 
 
   expect(
     await read((query) =>
-      query.has("includeWaiting")
+      query.has("includeSteps")
         ? refuse(400, "INVALID_INPUT")
         : Response.json(tasks),
     ),
   ).toEqual({
     status: 200,
     body: tasks,
-    queries: ["audience=mine&includeWaiting=true", "audience=mine"],
+    queries: [
+      "audience=mine&includeWaiting=true&includeSteps=true",
+      "audience=mine&includeWaiting=true",
+    ],
   });
   for (const [status, code] of [
     [403, "FORBIDDEN"],
@@ -267,7 +272,7 @@ test("[control:b05-older-api] after a rollback of only the API, Home still gets 
     const { queries, status: got } = await read(() => refuse(status, code));
     expect(got).toBe(status);
     expect(new Set(queries)).toEqual(
-      new Set(["audience=mine&includeWaiting=true"]),
+      new Set(["audience=mine&includeWaiting=true&includeSteps=true"]),
     );
   }
 });

@@ -24,6 +24,7 @@ import {
 } from "@nech/contracts";
 import { Data, Effect, Schema } from "effect";
 import type { ArtefactUnavailable } from "./artefacts";
+import { MAX_PICTURE_POINTS } from "./pictures";
 
 export const MAX_MESSAGE_MENTIONS = 50;
 export const MAX_RAW_MESSAGE_MENTIONS = 200;
@@ -236,6 +237,22 @@ export const RequestRefBlockSchema = Schema.Struct({
   status: RequestStatusSchema,
 });
 
+const PicturePointsSchema = Schema.Int.check(
+  Schema.isGreaterThanOrEqualTo(1),
+  Schema.isLessThanOrEqualTo(MAX_PICTURE_POINTS),
+);
+
+export const SHARED_FILE_STATE_VALUES = [
+  "checking",
+  "ready",
+  "wrong_type",
+  "program",
+  "virus",
+  "check_failed",
+  "revoked",
+] as const;
+export type SharedFileState = (typeof SHARED_FILE_STATE_VALUES)[number];
+
 export const ArtefactRefBlockSchema = Schema.Struct({
   type: Schema.Literal("artefact_ref"),
   artefactId: UuidStringSchema,
@@ -260,6 +277,10 @@ export const ArtefactRefBlockSchema = Schema.Struct({
     Schema.isPattern(/^[0-9a-f]{64}$/, {
       toJsonSchema: () => ({ pattern: "^[0-9a-f]{64}$" }),
     }),
+  ),
+  state: Schema.optionalKey(Schema.Literals([...SHARED_FILE_STATE_VALUES])),
+  picture: Schema.optionalKey(
+    Schema.Struct({ width: PicturePointsSchema, height: PicturePointsSchema }),
   ),
 });
 

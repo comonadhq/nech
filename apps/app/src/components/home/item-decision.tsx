@@ -5,7 +5,12 @@ import { Alert, AlertDescription, Button, Label, Textarea } from "@nech/ui";
 import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { showHiddenCharacters } from "../../lib/approval-text";
-import { mayDecide } from "../../lib/decision-guard";
+import {
+  describeButtons,
+  doButtonsShow,
+  mayDecide,
+} from "../../lib/decision-guard";
+import type { NotDecided } from "../../lib/decision-news";
 import {
   buildItemActionBody,
   describeRefusal,
@@ -83,7 +88,6 @@ export function ItemDecision({
   workspaceSlug,
   viewerParticipantId,
   memory,
-  onEngage,
   onDecided,
   onNotDecided,
   onChanged,
@@ -95,9 +99,8 @@ export function ItemDecision({
   readonly workspaceSlug: string;
   readonly viewerParticipantId: string;
   readonly memory: ItemMemory<ItemDraft>;
-  readonly onEngage: () => void;
   readonly onDecided: (text: string) => void;
-  readonly onNotDecided: (text: string) => void;
+  readonly onNotDecided: (news: NotDecided) => void;
   readonly onChanged: () => void;
 }): React.JSX.Element {
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
@@ -185,7 +188,6 @@ export function ItemDecision({
 
   async function send(unsent: UnsentAction) {
     if (read().sending !== null || !isReady) return;
-    onEngage();
     write({ ...read(), sending: unsent, unresolved: null, refusal: null });
     const result = await sendAction(workspaceSlug, item, unsent);
     tellGuard("answered");
@@ -196,14 +198,12 @@ export function ItemDecision({
     }
     if (isAmbiguousSubmissionStatus(result.status)) {
       write({ ...read(), sending: null, unresolved: unsent });
-      onNotDecided(
-        `${item.title}: The result is unknown. Open it, and send again.`,
-      );
+      onNotDecided({ itemName: item.title, refusal: null });
       return;
     }
     const refusal = describeRefusal(result.status);
     write({ ...read(), sending: null, refusal });
-    onNotDecided(`${item.title}: ${refusal}`);
+    onNotDecided({ itemName: item.title, refusal });
     void refetch();
     onChanged();
   }
@@ -250,6 +250,16 @@ export function ItemDecision({
     isDeadlineOver(content, nowMs) &&
     actions.some(({ renewsDeadline }) => renewsDeadline);
   const canPress = !isBusy && isReady && unresolved === null;
+  const readiness = isBusy
+    ? "Your decision is on its way."
+    : unresolved !== null
+      ? "Send again first."
+      : (press.hint ??
+        (draft.refusal !== null
+          ? "Not done. The reason is below."
+          : isReady || error === null
+            ? describeButtons(isReady)
+            : "The buttons work after the next refresh."));
   return (
     <div className="space-y-4 [overflow-wrap:anywhere]">
       {content.sections.map((section) => (
@@ -331,20 +341,13 @@ export function ItemDecision({
               tabIndex={-1}
               aria-live="polite"
               data-testid="item-readiness"
-              className="text-xs text-ink-secondary"
+              className="relative min-h-4 text-xs text-ink-secondary"
             >
-              {isBusy
-                ? "Your decision is on its way."
-                : unresolved !== null
-                  ? "Send again first."
-                  : (press.hint ??
-                    (draft.refusal !== null
-                      ? "Not done. The reason is below."
-                      : isReady
-                        ? "The buttons work now."
-                        : error === null
-                          ? "The buttons work in a moment."
-                          : "The buttons work after the next refresh."))}
+              <span
+                className={doButtonsShow(readiness) ? "sr-only" : undefined}
+              >
+                {readiness}
+              </span>
             </p>
           </>
         )}
