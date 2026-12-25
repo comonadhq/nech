@@ -1434,6 +1434,8 @@ export function toAnswerKnowledgeWireRecord(
   };
 }
 
+export const HELD_TEXT_PLACE = "Library, then Knowledge";
+
 export function toWaitingAnswerWireRecord(
   waiting: WaitingAnswerSnapshot,
 ): AnswerKnowledgeResponse {
@@ -1448,8 +1450,7 @@ export function toWaitingAnswerWireRecord(
     createdAt: waiting.createdAt.toISOString(),
     replayed: waiting.replayed,
     waitsForPerson: true,
-    nextStep:
-      "Your person reads this answer before it goes out. Do not send it again or in a different way. Continue with other work.",
+    nextStep: `Your person must say yes before this answer goes out. Tell them where it waits: in Nech, under ${HELD_TEXT_PLACE}. Do not send it again or in a different way. Continue with other work.`,
   };
 }
 

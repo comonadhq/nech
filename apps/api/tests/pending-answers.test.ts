@@ -123,6 +123,7 @@ test("[control:pending-answer-tools] an AI with only the tools of Nech cannot te
       responseId: null,
       waitsForPerson: true,
     });
+    expect(answered.data.nextStep).toContain("Library, then Knowledge");
     expect(answered.data.nextStep).toContain("Do not send it again");
     const again = await useTool(f, claude.token, "messages_send", {
       conversationId: f.channel,
