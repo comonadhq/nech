@@ -11,7 +11,10 @@ export interface ListPageProps {
   readonly children: React.ReactNode;
 }
 
-const NOTICE_ROOM = "calc(var(--nech-size-notice) + 0.25rem)";
+const NOTICE_ROOM = cn(
+  "[--notice-room:calc(var(--nech-size-notice)+0.25rem)]",
+  "@max-[40rem]/page:[--notice-room:calc(var(--nech-size-notice)+1rem)]",
+);
 
 const LIST_WITH_PANE = cn(
   "@max-[40rem]/page:invisible",
@@ -43,6 +46,7 @@ export function ListPage({
     >
       <div
         className={cn(
+          NOTICE_ROOM,
           "grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto]",
           isPaneOpen
             ? "@min-[40rem]/page:grid-cols-[minmax(0,1fr)_var(--nech-size-pane)]"
@@ -61,15 +65,12 @@ export function ListPage({
           <div
             data-slot="list-scroller"
             style={{
-              scrollPaddingBottom: NOTICE_ROOM,
+              scrollPaddingBottom: "var(--notice-room)",
               scrollPaddingTop: "calc(var(--nech-size-group-header) + 0.25rem)",
             }}
             className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-color:var(--nech-color-edge-strong)_transparent] [scrollbar-gutter:stable] [scrollbar-width:thin]"
           >
-            <div
-              style={{ paddingBottom: NOTICE_ROOM }}
-              className="relative isolate min-h-full"
-            >
+            <div className="relative isolate min-h-full pb-(--notice-room)">
               {plot}
               {children}
             </div>

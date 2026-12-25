@@ -21,6 +21,7 @@
         "page-fact-pressed",
         "side-pane-name",
         "list-parts-live",
+        "list-parts-plot-press",
         "list-parts-facts-keyboard"
       ]
     },
@@ -34,7 +35,8 @@
         "list-parts-plot",
         "filter-line-order",
         "list-parts-filter-press",
-        "list-parts-inside"
+        "list-parts-inside",
+        "list-parts-aside"
       ]
     },
     {
@@ -44,6 +46,7 @@
         "list-parts-phone-size",
         "list-parts-touch-size",
         "list-parts-notice-place",
+        "list-parts-notice-text",
         "list-parts-sticky-header",
         "notice-line-mounted",
         "empty-slot",

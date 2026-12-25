@@ -526,6 +526,36 @@ test.describe("list parts of @nech/ui", () => {
     expect(text.y + text.height).toBeLessThanOrEqual(notice.y);
   });
 
+  test("[control:list-parts-notice-text] a phone shows a notice of two lines in full, above the end of the list and of an open item", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 400 });
+    for (const [isPaneOpen, scroller, last] of [
+      [false, SCROLLER, `${SCROLLER} li`],
+      [
+        true,
+        '[data-slot="side-pane-body"]',
+        '[data-slot="side-pane-body"] [data-slot="who-asked-whom"]',
+      ],
+    ] as const) {
+      await page.setContent(partsPage("phoneNotice", isPaneOpen));
+      const isCut = await page
+        .getByRole("status")
+        .evaluate(
+          (status) =>
+            status.scrollWidth > status.clientWidth ||
+            status.scrollHeight > status.clientHeight,
+        );
+      await page
+        .locator(scroller)
+        .evaluate((box) => box.scrollTo(0, box.scrollHeight));
+      const end = await boxOf(page.locator(last).last());
+      const notice = await boxOf(page.locator('[data-slot="notice-line"]'));
+      expect({ isPaneOpen, isCut }).toEqual({ isPaneOpen, isCut: false });
+      expect(end.y + end.height).toBeLessThanOrEqual(notice.y);
+    }
+  });
+
   test("[control:list-parts-whole-answer] a list cuts the question and the quiet line first, and never the answer or a name", async ({
     page,
   }) => {

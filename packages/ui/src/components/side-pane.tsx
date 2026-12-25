@@ -73,7 +73,7 @@ export function SidePane({
         tabIndex={0}
         data-slot="side-pane-body"
         className={cn(
-          "min-h-0 overflow-y-auto px-4 pt-2 pb-4 wrap-anywhere [scrollbar-color:var(--nech-color-edge-strong)_transparent] [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring @max-[40rem]/page:scroll-pb-12 @max-[40rem]/page:pb-12",
+          "min-h-0 overflow-y-auto px-4 pt-2 pb-4 wrap-anywhere [scrollbar-color:var(--nech-color-edge-strong)_transparent] [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring @max-[40rem]/page:scroll-pb-14 @max-[40rem]/page:pb-14",
           CONTROL_TEXT,
         )}
       >

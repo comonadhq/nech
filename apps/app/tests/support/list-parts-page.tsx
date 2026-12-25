@@ -49,6 +49,8 @@ function renderPage(
 
 const styles = await compileStyles();
 const SENT = "Your answer is sent";
+const NOT_SENT =
+  "Your answer did not go out. Maya Ortiz decided this before you.";
 
 function renderWork(
   scheme: "light" | "dark",
@@ -77,7 +79,7 @@ const pages = (["light", "dark"] as const).flatMap((scheme) =>
     desktop: renderWork(scheme, 264, { isPaneOpen }),
     phone: renderWork(scheme, 0, { isPaneOpen }),
     withNotice: renderWork(scheme, 264, { isPaneOpen, notice: SENT }),
-    phoneNotice: renderWork(scheme, 0, { isPaneOpen, notice: SENT }),
+    phoneNotice: renderWork(scheme, 0, { isPaneOpen, notice: NOT_SENT }),
     phoneNoFoot: renderWork(scheme, 0, {
       isPaneOpen,
       notice: SENT,
