@@ -8,6 +8,10 @@
       "obligation": "SKILL-NAMES-01"
     },
     {
+      "path": ".agents/skills/nech-api-and-database/references/migration.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
       "path": ".agents/skills/nech-product-texts/SKILL.md",
       "obligation": "SKILL-NAMES-01"
     },
@@ -16,7 +20,7 @@
       "obligation": "SKILL-NAMES-01"
     },
     {
-      "path": ".astack/archive/repository-skills.json",
+      "path": ".astack/archive/mcp-tool-hints.json",
       "obligation": "SKILL-NAMES-01"
     },
     {
@@ -24,7 +28,7 @@
       "obligation": "SKILL-NAMES-01"
     },
     {
-      "path": ".astack/proof/repository-skills.json",
+      "path": ".astack/proof/mcp-tool-hints.json",
       "obligation": "SKILL-NAMES-01"
     },
     {
@@ -86,6 +90,10 @@
     {
       "path": "tests/gates.test.ts",
       "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": "tests/migration-lock-timeout.test.ts",
+      "obligation": "SKILL-RULE-01"
     },
     {
       "path": "tests/secret-tools.test.ts",

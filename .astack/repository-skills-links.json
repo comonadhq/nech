@@ -4,7 +4,8 @@
   "tests": [
     "tests/repository-skills.test.ts",
     "tests/waitlist-words.test.ts",
-    "tests/secret-tools.test.ts"
+    "tests/secret-tools.test.ts",
+    "tests/migration-lock-timeout.test.ts"
   ],
   "links": [
     {
@@ -21,7 +22,11 @@
     },
     {
       "criterion": "SKILL-RULE-01",
-      "controls": ["waitlist-one-action", "secret-tools-known"]
+      "controls": [
+        "waitlist-one-action",
+        "secret-tools-known",
+        "migration-lock-limit"
+      ]
     }
   ],
   "exemptions": []

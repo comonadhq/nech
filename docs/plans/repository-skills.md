@@ -76,7 +76,7 @@ Proof. `bun run check`
 | 3 | Write the skill for the app and the tool for pictures | W2 | d | .agents/skills/nech-app-ui/, tooling/view-pictures.ts | D3 | The tool finds a planted sideways scroll and a low contrast | `bun run typecheck` | report |
 | 4 | Test how agents find and use the skills | W3 | integrator | .agents/skills/ | D2, D3 | The report has the counts with and without each skill | `bun test ./tests/repository-skills.test.ts` | report |
 | 5 | Record the model and the proof | W4 | integrator | docs/plans/repository-skills.md, formal/, .astack/ | D1, D5 | All gates pass | `bun run check` | report |
-| 6 | Bring the guest page, the email of the waiting list and the words of the owner in line with the skill for texts | W5 | d | apps/app/src/components/guest/, packages/protocols/src/resend-waitlist.ts, tests/waitlist-words.test.ts, tests/secret-tools.test.ts | D3, D5 | `[control:waitlist-one-action]` and `[control:secret-tools-known]` pass | `bun run check` | report |
+| 6 | Bring the guest page, the email of the waiting list and the words of the owner in line with the skill for texts | W5 | d | apps/app/src/components/guest/, packages/protocols/src/resend-waitlist.ts, tests/waitlist-words.test.ts, tests/secret-tools.test.ts, tests/migration-lock-timeout.test.ts | D3, D5 | `[control:waitlist-one-action]`, `[control:secret-tools-known]` and `[control:migration-lock-limit]` pass | `bun run check` | report |
 
 ## How each step runs
 
