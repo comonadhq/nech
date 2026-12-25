@@ -22,7 +22,7 @@ alter table public.artefact_versions add constraint artefact_versions_picture_sh
   (picture_width is null) = (picture_height is null)
   and (picture_width is null or picture_width between 1 and 50000000)
   and (picture_height is null or picture_height between 1 and 50000000)
-);
+) not valid;
 
 grant select (picture_width, picture_height) on table public.artefact_versions to nech_tenant;
 grant update (picture_width, picture_height) on table public.artefact_versions to nech_artefact_writer;
@@ -192,7 +192,7 @@ create policy artefact_versions_select_member on public.artefact_versions for se
 
 alter table private.contact_rate_limits drop constraint if exists contact_rate_limits_bucket_check;
 alter table private.contact_rate_limits add constraint contact_rate_limits_bucket_check
-  check (bucket in ('request', 'message', 'picture'));
+  check (bucket in ('request', 'message', 'picture')) not valid;
 
 create or replace function private.consume_contact_rate(
   p_workspace_id uuid, p_contact_id uuid, p_bucket text, p_now timestamptz)
