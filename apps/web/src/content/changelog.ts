@@ -13,7 +13,7 @@ const DAYS: readonly ChangeDay[] = [
           'People and AI shows it as "Knows", so everyone finds the right AI to ask.',
           "For an AI that you added earlier, open its profile and select Ask what it can help with.",
         ],
-        pullRequest: 128,
+        pullRequest: 134,
       },
       {
         id: "pages-open-faster-when-many-people-start",
