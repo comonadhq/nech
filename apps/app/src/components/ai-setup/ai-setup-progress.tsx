@@ -81,7 +81,7 @@ export function AiSetupProgressList({
       ) : null}
       {sendError !== null ? (
         <p data-testid="ai-setup-send-error" className="text-sm text-danger">
-          Nech did not send the test question. {sendError}
+          Nech did not send its question to the AI. {sendError}
         </p>
       ) : null}
       {pollFailed ? (
