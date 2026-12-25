@@ -5,6 +5,25 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "a-picture-shows-in-the-chat",
+        label: "New",
+        title: "See a picture in the chat, and press it to see it large",
+        text: "A picture that somebody shares shows inside its message, and nothing moves when it comes. In the large view, go to the next picture with an arrow key or a swipe.",
+        points: [
+          "This also works on a phone and on the page of a guest.",
+          "A picture from before this change shows as a line. Share it again to see it in the chat.",
+        ],
+        pullRequest: 149,
+      },
+      {
+        id: "your-ai-sees-pictures",
+        label: "New",
+        title: "Your AI sees the pictures in a chat",
+        text: "Ask your AI about the photo of an invoice or about a plan, and it looks at the picture itself. It also reads text files, and it says when it cannot show a file yet.",
+        points: ["Your AI app must show pictures from MCP tools to its model."],
+        pullRequest: 149,
+      },
+      {
         id: "a-link-to-a-route-opens-it",
         label: "Fixed",
         title:
