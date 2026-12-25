@@ -1265,3 +1265,41 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
+
+test("[control:b05-e2e-long-name] a long name with no space never makes a decision wider than a phone", async ({
+  page,
+  board,
+}) => {
+  await board.sql`update public.participants set display_name = ${"Buchhaltung".repeat(10)} where id in (${board.bot}, ${board.bob.id})`;
+  const approval = await requestApproval(board, DEPLOY);
+  await board.bob.write("requests", {
+    conversationId: board.general,
+    assigneeParticipantId: board.alice.id,
+    title: "Check the invoice text",
+    body: "Is the total right?",
+  });
+  await board.alice.login(page);
+  const findExtraWidth = () =>
+    page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const title of [DEPLOY.action, "Check the invoice text"]) {
+      await openHome(page, board);
+      expect(await findExtraWidth()).toBe(0);
+      await row(page, title).click();
+      await expect(pane(page).locator("textarea")).toBeVisible();
+      expect(await findExtraWidth()).toBe(0);
+      const field = await pane(page).locator("textarea").boundingBox();
+      expect((field?.x ?? 0) + (field?.width ?? Infinity)).toBeLessThanOrEqual(
+        width,
+      );
+    }
+    await page.goto(`${board.url}approvals?approvalId=${approval.id}`);
+    await expect(approve(page)).toBeVisible();
+    expect(await findExtraWidth()).toBe(0);
+  }
+});

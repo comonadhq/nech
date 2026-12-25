@@ -251,7 +251,7 @@ export function ItemDecision({
     actions.some(({ renewsDeadline }) => renewsDeadline);
   const canPress = !isBusy && isReady && unresolved === null;
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 [overflow-wrap:anywhere]">
       {content.sections.map((section) => (
         <section key={section.label} className="space-y-1 text-sm text-ink">
           <h3 className="font-semibold">{section.label}</h3>

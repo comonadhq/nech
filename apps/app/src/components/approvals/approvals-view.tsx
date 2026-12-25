@@ -272,7 +272,7 @@ export function ApprovalsClient({
                 >
                   {row.action}
                 </Button>
-                <span className="text-sm text-ink-secondary">
+                <span className="min-w-0 text-sm text-ink-secondary [overflow-wrap:anywhere]">
                   From {nameOf(row.requesterParticipantId)}
                 </span>
                 <Badge tone={APPROVAL_WORDS[row.status].tone}>
@@ -289,7 +289,7 @@ export function ApprovalsClient({
                   </time>
                 ) : null}
                 {describeState(row) === null ? null : (
-                  <p className="w-full text-sm text-ink-secondary">
+                  <p className="w-full text-sm text-ink-secondary [overflow-wrap:anywhere]">
                     {describeState(row)}
                   </p>
                 )}

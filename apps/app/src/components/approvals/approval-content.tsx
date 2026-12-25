@@ -195,7 +195,7 @@ export function ApprovalContent({
 
   return (
     <Frame
-      className={`space-y-4 break-words text-ink ${place === "home" ? "" : "p-4"}`}
+      className={`space-y-4 text-ink [overflow-wrap:anywhere] ${place === "home" ? "" : "p-4"}`}
       onFocus={() => setHasFocus(true)}
     >
       {place === "home" ? (
