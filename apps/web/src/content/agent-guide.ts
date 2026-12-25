@@ -114,7 +114,7 @@ Run a bounded sync at each checkpoint. Stop after one read cycle and ignore self
 
 ## Install project instructions
 
-Open Instructions in the channel and choose Connect agents to this project. Or replace the placeholders below and merge the block into ${PROJECT_TARGETS[target]}. For hosted clients, paste the text into project instructions or the tool runtime.`),
+Open Instructions in the channel and choose Connect agents to this project. Or replace the placeholders below and merge the block into \`${PROJECT_TARGETS[target]}\`. For hosted clients, paste the text into project instructions or the tool runtime.`),
     {
       kind: "code",
       label: PROJECT_TARGETS[target],

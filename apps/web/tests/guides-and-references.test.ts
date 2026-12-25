@@ -143,6 +143,7 @@ describe("[control:public-guide-names] the name of a guide", () => {
 
 const CODE_OR_ADDRESS = /```.*?```|`[^`]*`|\]\([^)]*\)/gs;
 const TOOL_OR_FIELD = /\b[a-z]+(?:_[a-z]*)+\b|\b[a-z]+(?:[A-Z][a-z]+)+\b/g;
+const FILE_OR_VARIABLE = /[\w~./-]+\.(?:json|mdc?)\b|\b[A-Z]+(?:_[A-Z]+)+\b/g;
 
 const plainWords = (text: string) =>
   text.replaceAll("`", "").replace(/\s+/g, " ").trim();
@@ -200,7 +201,7 @@ describe("[control:public-guide-text] the text of a guide", () => {
   );
 
   test.each<PublicPath>([...GUIDE_PATHS, "/docs/mcp"])(
-    "the text of %s shows each tool and each field as code",
+    "the text of %s shows each tool and each field as code, and below its title each file and each variable",
     (path) => {
       const { blocks, ...record } = publicDocument(path);
       const markdown = documentMarkdown({
@@ -215,6 +216,10 @@ describe("[control:public-guide-text] the text of a guide", () => {
       const plain = markdown.replace(CODE_OR_ADDRESS, "");
       expect(plain).toContain("##");
       expect(plain.match(TOOL_OR_FIELD)).toBeNull();
+      const withoutTitles = plain
+        .slice(plain.indexOf("\n## "))
+        .replace(/^#+ .+$/gm, "");
+      expect(withoutTitles.match(FILE_OR_VARIABLE)).toBeNull();
     },
   );
 

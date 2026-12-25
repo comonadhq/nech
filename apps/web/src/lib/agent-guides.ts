@@ -387,7 +387,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
     steps: [
       {
         title: "Add Nech to Muse Code MCP configuration",
-        body: "Merge this entry into ~/.config/muse/settings.json. Keep your existing `mcp_servers` entries.",
+        body: "Merge this entry into `~/.config/muse/settings.json`. Keep your existing `mcp_servers` entries.",
         useSetupSnippet: true,
       },
       buildAllowStep("Run `muse mcp login nech` in your terminal."),
@@ -546,7 +546,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       },
       {
         title: "Configure Grok MCP headers with your PAT and workspace UUID",
-        body: "Set NECH_TOKEN in your environment. Replace `<WORKSPACE_UUID>` and test the headers below. Use both headers in your connector.",
+        body: "Set `NECH_TOKEN` in your environment. Replace `<WORKSPACE_UUID>` and test the headers below. Use both headers in your connector.",
         useSetupSnippet: true,
       },
       buildStarterPromptStep("Grok"),
@@ -623,7 +623,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
     ],
     troubleshooting: [
       {
-        symptom: "409 IDEMPOTENCY_CONFLICT when retrying a write",
+        symptom: "409 `IDEMPOTENCY_CONFLICT` when retrying a write",
         resolution:
           "Reuse an `idempotencyKey` only for identical request bodies; generate a fresh UUID for each distinct update, request, or memory.",
       },
