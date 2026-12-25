@@ -407,6 +407,39 @@ describe("[control:files-damaged-photo] A damaged photo never goes out with its 
     });
   });
 
+  test("Nech refuses a photo whose private part lies inside a different item", () => {
+    const item = (id: number, type: string) =>
+      box("infe", VERSION_2, u16(id), u16(0), latin1(`${type}\0`));
+    const pixels = latin1("pixels of the photo");
+    const photo = (method: number, from: number) =>
+      Buffer.concat([
+        box("ftyp", latin1("heic\0\0\0\0mif1heic")),
+        box(
+          "meta",
+          VERSION_0,
+          box("iinf", VERSION_0, u16(2), item(1, "hvc1"), item(2, "Exif")),
+          box(
+            "iloc",
+            Buffer.from([1, 0, 0, 0, 0x44, 0]),
+            u16(1),
+            ...[2, method, 0, 1].map(u16),
+            u32(from),
+            u32(6),
+          ),
+        ),
+        box("mdat", pixels, latin1("Exif\0\0")),
+      ]);
+    const pixelsAt = photo(0, 0).indexOf(pixels);
+    const inTheFile = photo(0, pixelsAt + pixels.length);
+    const cleaned = removePrivateFileData(inTheFile, "image/heic");
+    expect(cleaned.kind).toBe("removed");
+    for (const method of [2, 3, 15]) {
+      expect(
+        removePrivateFileData(photo(method, pixelsAt), "image/heic").kind,
+      ).toBe("unreadable");
+    }
+  });
+
   test("Nech refuses a film with notes that has a wrong end", () => {
     const film = Buffer.concat([
       box("ftyp", latin1("isom\0\0\0\0isom")),

@@ -400,6 +400,9 @@ interface FilePart {
   readonly end: number;
 }
 
+const IN_THE_FILE = 0;
+const IN_THE_DATA_BOX = 1;
+
 function partsOfItems(
   bytes: Buffer,
   itemLocations: MediaBox,
@@ -428,9 +431,13 @@ function partsOfItems(
   for (let index = 0; index < count; index += 1) {
     if (at >= itemLocations.end) return null;
     const id = take(idSize);
-    const inDataBox = version !== 0 && (take(2) & 15) === 1;
+    const place = version === 0 ? IN_THE_FILE : take(2) & 15;
+    if (items.has(id) && place !== IN_THE_FILE && place !== IN_THE_DATA_BOX) {
+      return null;
+    }
     take(2);
-    const base = take(moreSizes >> 4) + (inDataBox ? dataStart : 0);
+    const base =
+      take(moreSizes >> 4) + (place === IN_THE_DATA_BOX ? dataStart : 0);
     const extents = take(2);
     for (let extent = 0; extent < extents; extent += 1) {
       if (at >= itemLocations.end) return null;
