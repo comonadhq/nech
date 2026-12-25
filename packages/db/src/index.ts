@@ -721,6 +721,7 @@ export {
   type DecidePendingAnswerRecord,
   decidePendingAnswerInTx,
   decidePendingMessageInTx,
+  endDuePendingMessagesForWorker,
   endAnswerPermissionInTx,
   listAnswerPermissionsInTx,
   listPendingAnswersInTx,

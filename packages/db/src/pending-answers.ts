@@ -17,8 +17,10 @@ import { mapQuotaError, type DbFailure } from "./billing";
 import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
 import { toPgUuidArrayLiteral } from "./messaging";
 import {
+  getInternalRlsClient,
   isRecord,
   parseOptionalDate,
+  type RlsDb,
   type RlsTx,
   type StorageFailure,
 } from "./rls";
@@ -508,6 +510,26 @@ function refuse(
   reason: string,
 ): { ok: false; error: PendingAnswerDbFailure } {
   return { ok: false, error: { _tag, reason } };
+}
+
+export async function endDuePendingMessagesForWorker(
+  workerDb: RlsDb,
+  limit: number,
+): Promise<DbResult<number>> {
+  const client = getInternalRlsClient(workerDb);
+  if (client === undefined) return corrupt("database handle");
+  try {
+    const [row] = await client.begin(async (tx) => {
+      await tx`set local statement_timeout = '5s'`;
+      await tx`set local lock_timeout = '2s'`;
+      return await tx`select private.end_due_pending_messages_for_worker(${limit}::integer) as ended`;
+    });
+    return isRecord(row) && typeof row.ended === "number"
+      ? { ok: true, value: row.ended }
+      : corrupt("count of ended messages");
+  } catch (error) {
+    return toFailure(error);
+  }
 }
 
 function refuseDecision(outcome: unknown): {

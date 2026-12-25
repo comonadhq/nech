@@ -198,6 +198,7 @@ export interface CreateInvitationRecord {
   readonly credentialTtlSeconds: number | null;
   readonly expiresInSeconds: number;
   readonly note: string | null;
+  readonly aisAnswerAlone?: boolean | undefined;
 }
 class CreateInvitationSavepointRollback extends Error {
   readonly failure: AgentConnectFailure;
@@ -319,6 +320,14 @@ export async function createInvitationInTx(
           _tag: "StorageUnavailable",
           reason: "invalid Agent Connect result",
         });
+      }
+
+      if (input.aisAnswerAlone === true) {
+        const [permitted] = await sp.execute(
+          sql`select private.let_ais_answer_guest_in_tx(${id}::uuid) as outcome`,
+        );
+        if (!isRecord(permitted) || permitted.outcome !== "ok")
+          throw new CreateInvitationSavepointRollback(failure("forbidden"));
       }
 
       if (isAgentCaller) {
