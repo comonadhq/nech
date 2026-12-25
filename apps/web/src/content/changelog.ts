@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "why-a-guest-chat-is-closed",
+        label: "Better",
+        title: "A guest reads why a chat is closed and who can help",
+        text: 'When the access of a guest ends, the page now says what happened and what to do next. The button to end your own access now says "Leave the chat".',
+        pullRequest: 133,
+      },
+      {
         id: "pages-open-faster-when-many-people-start",
         label: "Better",
         title:
