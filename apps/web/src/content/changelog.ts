@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "pages-open-faster-with-many-chats",
+        label: "Better",
+        title: "Pages open faster when you are in many chats",
+        text: "Each page reads your chats first, and this now takes much less time. A new workspace that quickly gets many chats also opens Home without a long wait.",
+        pullRequest: 163,
+      },
+      {
         id: "home-shows-the-day-of-your-ais",
         label: "New",
         title: "Home shows the day of your AIs on one time line",

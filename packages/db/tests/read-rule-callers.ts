@@ -22,7 +22,7 @@ export const GROUP = "group: root";
 const WINDOW_FLOOR = 3;
 
 export async function buildWorkspace(
-  admin: Sql,
+  admin: Sql | TransactionSql,
   readScopes: readonly string[] = ["messages:read"],
 ) {
   const ws = randomUUID();
@@ -256,7 +256,9 @@ export async function buildWorkspace(
     group,
     earlyRoot: early,
     sequences,
+    person,
     program,
+    conversation,
     vault,
     alice,
     bob,
