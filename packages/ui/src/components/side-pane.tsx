@@ -101,14 +101,16 @@ export function SidePane({
         {children}
       </div>
       {hasContent(foot) ? (
-        <div
-          data-slot="side-pane-foot"
-          className={cn(
-            "flex max-h-[60dvh] min-h-(--nech-size-pane-foot) flex-wrap items-center gap-2 overflow-y-auto border-t border-edge bg-surface px-4 pt-1.25 pb-[calc(0.375rem+env(safe-area-inset-bottom))] [&>p]:basis-full @max-[40rem]/page:row-start-4 @max-[40rem]/page:[&>:not(button)]:basis-full @max-[40rem]/page:[&>button]:flex-1",
-            CONTROL_TEXT,
-          )}
-        >
-          {foot}
+        <div className="min-w-0 @max-[40rem]/page:row-start-4">
+          <div
+            data-slot="side-pane-foot"
+            className={cn(
+              "flex min-h-(--nech-size-pane-foot) flex-wrap items-center gap-2 border-t border-edge bg-surface px-4 pt-1.25 pb-[calc(0.375rem+env(safe-area-inset-bottom))] [&>p]:basis-full max-h-[60dvh] overflow-y-auto @max-[40rem]/page:[&>:not(button)]:basis-full @max-[40rem]/page:[&>button]:flex-1",
+              CONTROL_TEXT,
+            )}
+          >
+            {foot}
+          </div>
         </div>
       ) : null}
     </section>

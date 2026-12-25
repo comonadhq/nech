@@ -35,9 +35,11 @@
 | A box that scrolls                           | `ScrollArea` down, `ScrollRegion` with a `label` sideways. A plain box has no keyboard focus                                                                                                                 |
 | A key                                        | `useShortcut`                                                                                                                                                                                                |
 
-There is no part for a skeleton or a table. Write them as static HTML with the numbers of [Space](space.md). Home still has its own rows until its new page. `ShellHeader` is the bar with the H1 in a chat, and it still has an older height. Put a second use into `packages/ui`.
+There is no part for a skeleton or a table. Write them as static HTML with the numbers of [Space](space.md). `ShellHeader` is the bar with the H1 in a chat, and it still has an older height. Put a second use into `packages/ui`.
 
 The parts of a list page take their width from the list and the page, and not from the window. In a slot, `null`, `false` and an empty list mean nothing. `apps/app/tests/support/list-parts-scenes.tsx` shows a complete Work list and a Home list.
+
+Do not let a grid item with an automatic row scroll itself. Safari gives it only its minimum height. Put the box that scrolls inside a plain one, as the foot of `SidePane` does.
 
 ## The gate
 
