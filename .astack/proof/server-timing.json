@@ -1,0 +1,259 @@
+{
+  "version": 1,
+  "change": "server-timing",
+  "base": "31f17f8c7a690e06610ab9a91292607daff9930b",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-api-and-database/references/speed-and-release.md",
+      "obligation": "TIMING-PARTS-01"
+    },
+    {
+      "path": ".astack/archive/named-test-database.json",
+      "obligation": "TIMING-PARTS-01"
+    },
+    {
+      "path": ".astack/proof/named-test-database.json",
+      "obligation": "TIMING-PARTS-01"
+    },
+    {
+      "path": ".astack/proof/server-timing.json",
+      "obligation": "TIMING-PARTS-01"
+    },
+    {
+      "path": ".astack/server-timing-links.json",
+      "obligation": "TIMING-PARTS-01"
+    },
+    {
+      "path": "apps/api/src/auth.ts",
+      "obligation": "TIMING-PERSON-01"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "obligation": "TIMING-PERSON-01"
+    },
+    {
+      "path": "apps/api/src/server-timing.ts",
+      "obligation": "TIMING-PERSON-01"
+    },
+    {
+      "path": "apps/api/tests/server-timing.test.ts",
+      "obligation": "TIMING-PERSON-01"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "TIMING-PARTS-01"
+    },
+    {
+      "path": "apps/app/src/lib/server-timing.ts",
+      "obligation": "TIMING-PARTS-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-route.ts",
+      "obligation": "TIMING-PARTS-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell.ts",
+      "obligation": "TIMING-PARTS-01"
+    },
+    {
+      "path": "apps/app/src/proxy.ts",
+      "obligation": "TIMING-PARTS-01"
+    },
+    {
+      "path": "apps/app/tests/shell-server-timing.test.ts",
+      "obligation": "TIMING-PARTS-01"
+    },
+    {
+      "path": "apps/web/tests/changelog.test.ts",
+      "obligation": "TIMING-PARTS-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "TIMING-PARTS-01"
+    },
+    {
+      "path": "docs/plans/server-timing.md",
+      "obligation": "TIMING-PARTS-01"
+    },
+    {
+      "path": "formal/ServerTiming.cfg",
+      "obligation": "TIMING-PARTS-01"
+    },
+    {
+      "path": "formal/ServerTiming.tla",
+      "obligation": "TIMING-PARTS-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "TIMING-OWN-01"
+    },
+    {
+      "path": "packages/db/src/known-parameter-types.ts",
+      "obligation": "TIMING-OWN-01"
+    },
+    {
+      "path": "packages/db/src/rls.ts",
+      "obligation": "TIMING-OWN-01"
+    },
+    {
+      "path": "packages/db/tests/statement-timer.test.ts",
+      "obligation": "TIMING-OWN-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "TIMING-PARTS-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/server-timing.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/server-timing.ts",
+      "symbol": "ServerTiming"
+    },
+    "terms": ["Workspace", "Participant"],
+    "invariants": [
+      {
+        "name": "An AI or a guest gets no time",
+        "modelRef": "OnlyAPersonSeesTime"
+      },
+      {
+        "name": "A refusal has no time",
+        "modelRef": "NoTimeInARefusal"
+      },
+      {
+        "name": "A read counts only its own statements",
+        "modelRef": "EachReadCountsItsOwn"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/server-timing-links.json",
+      "criteria": [
+        "TIMING-PARTS-01",
+        "TIMING-PERSON-01",
+        "TIMING-OWN-01",
+        "TIMING-NUMBERS-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0003-effect-v4-domain-core-and-all-doors-hono-api.md",
+        "decision": "D2"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How the time of one read is added up while other reads use the same process and the same database client.",
+    "callersKnow": [
+      "A route starts one timing, gives each step a name, and writes one header.",
+      "A database client can report the start and the end of each statement."
+    ],
+    "deletionTest": "Without startServerTiming, each step of the shell route measures and writes its own text, and the check of the numbers of the API stands in each of them.",
+    "alternatives": [
+      {
+        "name": "A log line for each request",
+        "rejectedBecause": "Only an operator can read it, and it does not stand beside the network time that the browser knows."
+      },
+      {
+        "name": "A tracing product",
+        "rejectedBecause": "It sends data of each request to one more company, and one question needs only five numbers."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/api/src/server-timing.ts",
+          "symbol": "sendServerTiming"
+        },
+        "modelAction": "Answer"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/server-timing.ts",
+          "symbol": "timeStatement"
+        },
+        "modelAction": "EndStatement"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/known-parameter-types.ts",
+          "symbol": "withKnownParameterTypes"
+        },
+        "modelAction": "SendStatement"
+      }
+    ],
+    "omitted": [
+      "The numbers themselves. Tests examine their form.",
+      "The steps of the web app. They run one after the other in one request, and a test holds their order.",
+      "The start and the commit of a transaction. The guide says that the header does not hold them."
+    ]
+  },
+  "model": {
+    "module": "formal/ServerTiming.tla",
+    "config": "formal/ServerTiming.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two reads at the same time with two statements each, and each combination of a person or an AI with an answer or a refusal."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "OnlyAPersonSeesTime",
+      "NoTimeInARefusal",
+      "EachReadCountsItsOwn"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/ServerTiming.tla",
+      "action": "EndStatement",
+      "original": "counted' = [counted EXCEPT ![r] = @ + 1]",
+      "replacement": "counted' = [x \\in Reads |-> IF step[x] = \"runs\" THEN counted[x] + 1 ELSE counted[x]]",
+      "defect": "N01: One counter for the full process",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachReadCountsItsOwn"
+      }
+    },
+    {
+      "file": "formal/ServerTiming.tla",
+      "action": "Answer",
+      "original": "  /\\ ~waits[r]\n  /\\ step' = [step EXCEPT ![r] = \"done\"]",
+      "replacement": "  /\\ step' = [step EXCEPT ![r] = \"done\"]",
+      "defect": "N02: A header before the last statement ends",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachReadCountsItsOwn"
+      }
+    },
+    {
+      "file": "formal/ServerTiming.tla",
+      "action": "Answer",
+      "original": "status[r] = \"ok\" /\\ caller[r] = \"person\"]",
+      "replacement": "caller[r] = \"person\"]",
+      "defect": "N03: A refusal that shows its time",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoTimeInARefusal"
+      }
+    },
+    {
+      "file": "formal/ServerTiming.tla",
+      "action": "Answer",
+      "original": "status[r] = \"ok\" /\\ caller[r] = \"person\"]",
+      "replacement": "status[r] = \"ok\"]",
+      "defect": "N04: An AI that sees the time",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyAPersonSeesTime"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves who sees a time and what a read counts, and not that a number is exact.",
+    "The number for the processor holds the work of the full process.",
+    "Production has two machines, and their processors are shared. Only the live header shows their time."
+  ]
+}
