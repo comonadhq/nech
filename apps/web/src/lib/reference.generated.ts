@@ -15297,7 +15297,7 @@ export const REFERENCE = {
       "/v1/work": {
         "get": {
           "operationId": "work.list",
-          "description": "List the Requests and Handoffs in the Conversations of the signed-in person, in one list with six groups, the count of each group and state, and who must act",
+          "description": "List the Requests and Handoffs in the Conversations of the signed-in person, in one list with seven groups, the count of each group and state, and who must act",
           "security": [
             {
               "humanParticipantJwtAuth": []

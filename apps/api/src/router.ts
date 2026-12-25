@@ -1080,7 +1080,7 @@ export function createAppRouter() {
           access: "human",
           rest: { method: "GET", path: "/v1/work", status: 200 },
           description:
-            "List the Requests and Handoffs in the Conversations of the signed-in person, in one list with six groups, the count of each group and state, and who must act",
+            "List the Requests and Handoffs in the Conversations of the signed-in person, in one list with seven groups, the count of each group and state, and who must act",
           contract: {
             inputJsonSchema: readWorkContract.inputJsonSchema,
             outputJsonSchema: readWorkContract.outputJsonSchema,

@@ -153,6 +153,9 @@ Ask the coordinating thread before you build the open item.
 
 - `focus-place.ts` counts each element with the role `dialog` as an open layer. A `Drawer` has this role also when it is not modal, so `J` and `K` stop.
 - `refetch()` stops the read that runs. With a steady stream of events, a list then never changes. Wait for the read, as Home does.
+- With `hasMoreOpenItems`, each number of an open group is too low, and the filters State and `show` do not reach the older items. Write "or more" beside the numbers, and ask for a chat or a person.
+- An item can wait for nobody and still be in the group Waits for other people. This occurs in an archived chat, or when a person left. Say the reason in the row.
+- A redacted item has the title `[redacted]` and no line. Show a word for it, and not this text.
 - Some changes send no event. Examples are a longer claim, a passed end time, new capabilities, a new name and a redaction. Read again each 5 minutes.
 - The new doors give no token of a claim. The answer of `claim` and the older door `GET /v1/requests/status` have it. Without it, the server refuses a result.
 - The rule "fits" is also true for a request that needs no capability. The page says "fits you" only when the request names one.

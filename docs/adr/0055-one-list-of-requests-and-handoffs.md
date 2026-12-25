@@ -32,7 +32,7 @@ The rules of `request_responses`, `handoff_items` and `handoff_transitions` do n
 `GET /v1/work` reads one snapshot. It has a short row for each open item, 5,000 at most, and the numbers of the closed items.
 The rows of Finished and Closed come only when a person opens them. A group shows 50 rows, and a call can ask for up to 1,000.
 One call reads each window again. A cursor below a window that moves loses rows after a change.
-With more than 5,000 open items, the read first keeps those of the viewer and of the person in the filter. The newest other items follow, and the answer says that there are more.
+With more than 5,000 open items, the read first keeps those of the viewer and of the person in the filter. The newest other items follow, and the answer says that there are more. Each number of an open group is then the number of the items that the server read, and a page shows it as "or more".
 
 The groups follow the person who looks, and Home has the same names for them. An item is in the first group that fits:
 
@@ -47,6 +47,7 @@ The groups follow the person who looks, and Home has the same names for them. An
 | Closed           | `declined`, `failed`, `cancelled`, `expired`                  |
 
 A closed item keeps its own word and never has the word or the mark of Finished.
+An item that waits for nobody keeps the group of its status, such as a question in an archived chat.
 Home and Work use one constant for the 24 hours, `QUIET_AFTER_MS`. Work knows only the last step, so a page says "no change" and never "no report".
 
 ### D3. The newest change is first, and the renewal of a Claim Lease is not a change
