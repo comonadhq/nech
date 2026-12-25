@@ -208,6 +208,10 @@
       "obligation": "TOPICS-ASK-01"
     },
     {
+      "path": "packages/contracts/src/mcp-instructions.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
       "path": "packages/contracts/tests/ai-topics.test.ts",
       "obligation": "TOPICS-ASK-01"
     },
@@ -273,6 +277,10 @@
     },
     {
       "path": "packages/domain/src/workspace-shell.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/domain/tests/agent-topics.test.ts",
       "obligation": "TOPICS-OWN-01"
     },
     {

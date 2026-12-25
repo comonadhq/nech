@@ -3,6 +3,7 @@
   "specs": ["docs/plans/normal-apps.md"],
   "tests": [
     "packages/contracts/tests/ai-topics.test.ts",
+    "packages/domain/tests/agent-topics.test.ts",
     "packages/db/tests/agent-topics.test.ts",
     "apps/app/tests/ai-topics.test.ts",
     "apps/app/e2e/ai-topics.spec.ts"
@@ -10,7 +11,13 @@
   "links": [
     {
       "criterion": "TOPICS-ASK-01",
-      "controls": ["ai-topics-read", "ai-topics-form"]
+      "controls": [
+        "ai-topics-read",
+        "ai-topics-words",
+        "ai-topics-hidden",
+        "ai-topics-form",
+        "ai-topics-dropped"
+      ]
     },
     {
       "criterion": "TOPICS-SAVE-01",
@@ -18,7 +25,11 @@
     },
     {
       "criterion": "TOPICS-OWN-01",
-      "controls": ["ai-topics-owner", "ai-topics-other-profiles"]
+      "controls": [
+        "ai-topics-owner",
+        "ai-topics-other-profiles",
+        "ai-topics-input"
+      ]
     },
     {
       "criterion": "TOPICS-KEEP-01",
@@ -26,7 +37,11 @@
     },
     {
       "criterion": "TOPICS-OLD-01",
-      "controls": ["ai-topics-question-state", "ai-topics-journey"]
+      "controls": [
+        "ai-topics-question-state",
+        "ai-topics-question-pages",
+        "ai-topics-journey"
+      ]
     }
   ],
   "exemptions": []

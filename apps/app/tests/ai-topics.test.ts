@@ -107,7 +107,7 @@ describe("what others can ask an AI", () => {
     expect(html).toContain(">Save<");
   });
 
-  test("[control:ai-topics-form] a topic that Nech cannot save is named before the person saves", () => {
+  test("[control:ai-topics-dropped] a topic that Nech cannot save is named before the person saves", () => {
     const html = renderStep(
       profileOf({ description: null, knowledgeDomains: [] }),
       "I know the taxes of Mia.\nTopics: налоги, mail",
@@ -169,7 +169,7 @@ describe("what others can ask an AI", () => {
     },
   );
 
-  test("[control:ai-topics-question-state] a question behind 25 newer ones is found", async () => {
+  test("[control:ai-topics-question-pages] a question behind 25 newer ones is found", async () => {
     const paths: string[] = [];
     answerWith((path) => {
       paths.push(path);
