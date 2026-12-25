@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/page-beside-layout.md"],
+  "tests": ["apps/app/tests/page-beside-layout.test.ts"],
+  "links": [
+    {
+      "criterion": "PAGE-TOGETHER-01",
+      "controls": ["page-beside-layout"]
+    },
+    {
+      "criterion": "PAGE-ANSWER-01",
+      "controls": ["page-shows-own-frame", "page-fallback"]
+    },
+    {
+      "criterion": "PAGE-REFUSAL-01",
+      "controls": ["page-refusals", "page-refusal-at-once", "page-no-session"]
+    }
+  ],
+  "exemptions": []
+}
