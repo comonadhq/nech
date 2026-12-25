@@ -5,7 +5,8 @@
     "packages/db/tests/known-parameter-types.test.ts",
     "packages/db/tests/stable-parameter-types.test.ts",
     "packages/db/tests/one-statement-at-a-time.test.ts",
-    "apps/api/tests/known-types-switch.test.ts"
+    "apps/api/tests/known-types-switch.test.ts",
+    "tests/known-types-workflow.test.ts"
   ],
   "links": [
     {
@@ -58,7 +59,9 @@
       "controls": [
         "known-types-switch",
         "known-types-report",
-        "known-types-switch-refused"
+        "known-types-switch-refused",
+        "known-types-workflow",
+        "known-types-machines"
       ]
     }
   ],

@@ -1,0 +1,67 @@
+name: known-parameter-types
+run-name: "known parameter types: ${{ inputs.list }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      list:
+        description: "off: the API asks PostgreSQL for the types each time. on: the API remembers them (ADR 0057)."
+        type: choice
+        required: true
+        options: ["off", "on"]
+
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && 'deploy-production' || format('switch-skipped-{0}', github.run_id) }}
+  cancel-in-progress: false
+  queue: max
+
+permissions:
+  contents: read
+
+jobs:
+  switch:
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1
+        with:
+          version: "0.5.38"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.4.5"
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Set the switch and restart the machines
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_API }}
+          FLY_APP_API: ${{ vars.FLY_APP_API }}
+          LIST: ${{ inputs.list }}
+        run: |
+          case "${LIST}" in
+            on | off) ;;
+            *)
+              echo "The choice must be on or off" >&2
+              exit 1
+              ;;
+          esac
+          flyctl secrets set "NECH_KNOWN_PARAMETER_TYPES=${LIST}" --app "${FLY_APP_API}"
+      - name: Wait for two healthy machines
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_API }}
+          FLY_APP_API: ${{ vars.FLY_APP_API }}
+        run: |
+          for attempt in $(seq 1 24); do
+            if flyctl machine list --app "${FLY_APP_API}" --json | bun tooling/deploy.ts healthy-machines --count 2; then
+              exit 0
+            fi
+            echo "Attempt ${attempt}: not healthy yet"
+            sleep 5
+          done
+          exit 1
+      - name: Verify API health and readiness
+        env:
+          NECH_API_ORIGIN: ${{ vars.NECH_API_ORIGIN }}
+        run: bun tooling/deploy.ts verify-api --api "${NECH_API_ORIGIN}"

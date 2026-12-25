@@ -20,6 +20,10 @@
       "obligation": "TYPES-TRIPS-01"
     },
     {
+      "path": ".github/workflows/known-parameter-types.yml",
+      "obligation": "TYPES-SWITCH-01"
+    },
+    {
       "path": "AGENTS.md",
       "obligation": "TYPES-GATE-01"
     },
@@ -122,6 +126,14 @@
     {
       "path": "tests/gates.test.ts",
       "obligation": "TYPES-TRIPS-01"
+    },
+    {
+      "path": "tests/known-types-workflow.test.ts",
+      "obligation": "TYPES-SWITCH-01"
+    },
+    {
+      "path": "tooling/deploy.ts",
+      "obligation": "TYPES-SWITCH-01"
     }
   ],
   "domain": {
@@ -314,6 +326,7 @@
     "The model proves the order of a release, a migration and a statement, and not the text of the statements.",
     "The gate reads the migrations of this repo. It does not see a change that a person makes by hand.",
     "The time of a live read depends on the time of one trip to the database.",
-    "The gate does not see a call with parameter names, or a new column that takes the name of an outer column in a subquery. No statement of the API uses these forms."
+    "The gate does not see a call with parameter names, or a new column that takes the name of an outer column in a subquery. No statement of the API uses these forms.",
+    "No local test runs the workflow against Fly. The first use shows if the token of the deploy can set a secret, and how long the switch takes."
   ]
 }

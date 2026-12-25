@@ -40,11 +40,21 @@ Use this switch when one of these things happens after a release:
 - Statements fail with `42883`, `42804` or `22P02`.
 - A value in the database is not the value that a person sent.
 
-1. Run `fly secrets set NECH_KNOWN_PARAMETER_TYPES=off -a nech-api`. This restarts the machines with the present image and builds nothing.
-2. Read the log of each machine with `fly logs -a nech-api`. After the restart, the line `Parameter types of database statements` has `"enabled":false`.
-3. Do a check of the failed action. Each read now takes longer, as before ADR 0057. A person sees no other difference.
-4. When the fault stays, the list is not its cause. Go on with the rollback steps above.
-5. When the repair is live, run `fly secrets unset NECH_KNOWN_PARAMETER_TYPES -a nech-api`. The line then has `"enabled":true`.
+1. Start the workflow `known-parameter-types` on `main` with the choice `off`. Use the page Actions on GitHub, or this command:
+   - `gh workflow run known-parameter-types.yml --ref main -f list=off`
+   - It needs no sign-in to Fly. It sets the word, restarts the two machines one after the other with the present image, and builds nothing.
+   - A green run means that both machines are healthy and that `/health` and `/ready` answer.
+2. Do a check of the failed action. Each read now takes longer, as before ADR 0057. A person sees no other difference.
+3. When the fault stays, the list is not its cause. Go on with the rollback steps above.
+4. When the repair is live, start the same workflow with the choice `on`.
+
+The workflow and the deploy never run at the same time, so the switch waits for a running deploy. A deploy can take 20 minutes or more.
+Merge nothing while the switch waits. GitHub can cancel a waiting run when a new deploy arrives. If that happens, start the workflow again.
+
+The second way needs a sign-in to Fly, and it does not wait for a deploy:
+
+- Run `fly secrets set NECH_KNOWN_PARAMETER_TYPES=off -a nech-api`. Use `on` to go back.
+- Read the log of each machine with `fly logs -a nech-api`. After the restart, the line `Parameter types of database statements` has `"enabled":false`.
 
 The same line comes each hour, and `known`, `new` and `forgotten` count from the start of the process:
 

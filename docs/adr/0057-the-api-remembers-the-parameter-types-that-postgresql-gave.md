@@ -47,6 +47,7 @@ The later PR sets `LAST_MIGRATION_OF_AN_EARLIER_RELEASE` in the test to the last
 ### D3. One word turns it off, and the log shows if it works
 
 `NECH_KNOWN_PARAMETER_TYPES=off` turns the list off at the start of the API. An unknown word stops the start.
+The workflow `known-parameter-types` sets this word and restarts the machines. A person starts it on `main` and needs no sign-in to Fly. It never runs beside a deploy.
 The API counts how often a text was known, new and forgotten. It writes the three numbers to its log each hour, and to its metrics. It writes no text and no value.
 
 ### D4. One connection has one statement at a time
