@@ -3,7 +3,11 @@ import type { ApiAppDeps } from "./main";
 import { authenticateHttpRequest } from "./auth";
 import { hasQueryAuthParam, buildAuthDeps } from "./artefacts";
 import { jsonApiError } from "./router";
-import { mapAuthFailureToApiError, mapDomainFailureToApiError } from "./errors";
+import {
+  describeLostRead,
+  mapAuthFailureToApiError,
+  mapDomainFailureToApiError,
+} from "./errors";
 
 export function mountComplianceDownload(app: Hono, deps: ApiAppDeps) {
   const path = "/v1/exports/:exportId/download";
@@ -53,7 +57,10 @@ export function mountComplianceDownload(app: Hono, deps: ApiAppDeps) {
       { signal: c.req.raw.signal },
     );
     if (!data.ok)
-      return jsonApiError(c, mapDomainFailureToApiError(data.error));
+      return jsonApiError(
+        c,
+        describeLostRead(mapDomainFailureToApiError(data.error)),
+      );
     return new Response(data.value.stream, {
       headers: {
         "Content-Type": "application/zip",

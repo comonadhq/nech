@@ -1526,10 +1526,10 @@ test.describe("Rich message presentation E2E", () => {
         await expect(guestList).not.toContainText("T3 Code");
         await assertZeroAxeViolations(guestPage, "Chat UX Guest View");
       } finally {
-        await guestCtx.close();
+        await closeContext(guestCtx);
       }
     } finally {
-      await tokyoMobileCtx.close();
+      await closeContext(tokyoMobileCtx);
     }
   });
 });

@@ -1,5 +1,8 @@
 export * from "./schema/workspaces";
-export { parseKnownParameterTypesSwitch } from "./known-parameter-types";
+export {
+  parseKnownParameterTypesSwitch,
+  type StatementTimer,
+} from "./known-parameter-types";
 export {
   bindWorkspace,
   createPgArtefactScanLookupStore,

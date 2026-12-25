@@ -35,13 +35,10 @@ import { createApiApp, createJoseJwtVerifier } from "../src";
 import { createMcpSessionManager } from "../src/mcp-sessions";
 import { createRealtimeBroker } from "../src/realtime";
 import { createAppRouter, listProjectedDoors } from "../src/router";
+import { stackSetting } from "../../../tooling/stack-settings";
 
-const ADMIN_URL =
-  process.env.NECH_TEST_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-const RUNTIME_URL =
-  process.env.NECH_TEST_RUNTIME_DB_URL ??
-  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+const ADMIN_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
+const RUNTIME_URL = stackSetting("NECH_TEST_RUNTIME_DB_URL");
 
 type CallbackMode =
   | { readonly kind: "echo" }
