@@ -104,6 +104,7 @@ export function ItemDecision({
   const { data, error, refetch } = useQuery({
     queryKey: ["waiting-item", workspaceScope, item.kind, item.itemId],
     retry: false,
+    gcTime: 0,
     queryFn: async ({ signal }) => {
       const read = {
         workspaceSlug,
@@ -150,7 +151,8 @@ export function ItemDecision({
           ...actions.map(({ action }) => action),
         ].join();
   const { guard, tellGuard } = useDecisionGuard(choiceId);
-  const isReady = choiceId !== null && mayDecide(guard, choiceId);
+  const isReady =
+    choiceId !== null && error === null && mayDecide(guard, choiceId);
   const version = content?.version ?? null;
   const [firstVersion, setFirstVersion] = React.useState(version);
   if (firstVersion === null && version !== null) setFirstVersion(version);
@@ -338,7 +340,9 @@ export function ItemDecision({
                       ? "Not done. The reason is below."
                       : isReady
                         ? "The buttons work now."
-                        : "The buttons work in a moment."))}
+                        : error === null
+                          ? "The buttons work in a moment."
+                          : "The buttons work after the next refresh."))}
             </p>
           </>
         )}

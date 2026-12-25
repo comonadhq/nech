@@ -1280,7 +1280,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expect(field()?.value).toBe("Do not start");
       expect(page.container.textContent).toContain("Unable to refresh.");
       expect(page.container.textContent).toContain("Look at the build");
-      expect(isOff()).toBe(false);
+      expect(isOff()).toBe(true);
 
       read = show(4);
       await readAgain();
@@ -1310,6 +1310,86 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expect(page.container.textContent).not.toContain("Look at the build");
       expect(field()).toBeUndefined();
       await page.unmount();
+    });
+  }, 20_000);
+
+  test("[control:b05-newest-result] a pane that opens again shows no old result, and its buttons wait for the newest one", async () => {
+    await withMountedDom(async (dom) => {
+      const { request, item } = makeWaitingRequest(
+        "00000000-0000-4000-8000-0000000000ae",
+      );
+      const client = createAppQueryClient();
+      const answerWith = (attempt: string) =>
+        Response.json({
+          request: { ...request, transitionCount: attempt.length },
+          transitions: [],
+          responses: [
+            {
+              id: CONN_ID,
+              attempt: 1,
+              responderParticipantId: CONN_ID,
+              text: attempt,
+              data: {},
+              createdAt: "2026-12-20T00:00:00.000Z",
+            },
+          ],
+          historyTruncated: false,
+        });
+      let read = async () => answerWith("First result");
+      dom.setFetch(async () => read());
+      const open = () =>
+        dom.mount(
+          wrapProviders(
+            React.createElement(ItemDecision, {
+              item,
+              isGone: false,
+              isReadOnly: false,
+              nowMs: Date.now(),
+              workspaceSlug: "team",
+              viewerParticipantId: PART_ID,
+              memory: createItemMemory<ItemDraft>(),
+              onEngage: () => {},
+              onDecided: () => {},
+              onNotDecided: () => {},
+              onChanged: () => {},
+            }),
+            { chrome: SAMPLE_CHROME, queryClient: client },
+          ),
+        );
+      const first = await open();
+      for (
+        let turn = 0;
+        turn < 40 && !first.container.textContent.includes("First result");
+        turn += 1
+      )
+        await flushDom();
+      expect(first.container.textContent).toContain("First result");
+      await first.unmount();
+      await flushDom();
+
+      let arrive = () => {};
+      const hasArrived = new Promise<void>((done) => {
+        arrive = done;
+      });
+      read = async () => {
+        await hasArrived;
+        return answerWith("The second result");
+      };
+      const second = await open();
+      await flushDom();
+      expect(second.container.textContent).not.toContain("First result");
+      expect(
+        findButtonByText(second.container, "Accept the result"),
+      ).toBeUndefined();
+      arrive();
+      for (
+        let turn = 0;
+        turn < 40 && !second.container.textContent.includes("second result");
+        turn += 1
+      )
+        await flushDom();
+      expect(second.container.textContent).toContain("The second result");
+      await second.unmount();
     });
   }, 20_000);
 
