@@ -1,9 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  AI_SETUP_FAILURES,
-  type ClientApproval,
-  type ConnectionSummaryDto,
-} from "@nech/contracts";
+import { AI_SETUP_FAILURES, type ConnectionSummaryDto } from "@nech/contracts";
 import { NextRequest } from "next/server";
 import { createElement } from "react";
 import { OAuthConsentClient } from "../src/components/oauth-consent-client";
@@ -16,7 +12,6 @@ import {
   listExistingAis,
   suggestAiName,
   summarizeOAuthRights,
-  type ExistingAi,
   type OAuthWorkspaceOption,
 } from "../src/lib/oauth-consent-model";
 import { handleOAuthDecisionPost } from "../src/lib/oauth-decision-route";
@@ -25,181 +20,25 @@ import {
   type LoadOAuthWorkspacesDeps,
 } from "../src/lib/oauth-workspaces";
 import { renderPage } from "./render-page";
-
-const FIRST = "11111111-1111-4111-8111-111111111111";
-const SECOND = "22222222-2222-4222-8222-222222222222";
-const THIRD = "33333333-3333-4333-8333-333333333333";
-const CONNECTION = "44444444-4444-4444-8444-444444444444";
-const PERSON = "55555555-5555-4555-8555-555555555555";
-const AI = "66666666-6666-4666-8666-666666666666";
-const NOW = "2026-12-24T10:00:00.000Z";
-
-const CLIENT = {
-  clientId: "77777777-7777-4777-8777-777777777777",
-  clientIdKind: "dcr" as const,
-  clientName: "Claude Code",
-  redirectUri: "http://127.0.0.1:4321/cb",
-};
-
-const SUMMARY = {
-  ...CLIENT,
-  resource: "https://api.nech.dev/mcp",
-  codeChallenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
-  scopes: ["messages:read", "messages:send", "memory:read"] as const,
-};
-
-const APPROVAL: ClientApproval = {
-  connectionId: CONNECTION,
-  participantId: AI,
-  participantDisplayName: "Claude Code",
-  provider: "claude-code",
-  clientIdUri: null,
-  clientName: "Claude Code",
-  redirectUri: "http://127.0.0.1:51000/cb",
-  scopes: ["messages:read"],
-  approvedAt: "2026-12-23T10:00:00.000Z",
-  signedInAt: null,
-  codeExpiresAt: "2026-12-23T10:01:00.000Z",
-};
-
-const LISTED: ConnectionSummaryDto = {
-  connectionId: CONNECTION,
-  workspaceId: FIRST,
-  participantId: AI,
-  participantDisplayName: "Claude Code",
-  participantKind: "agent",
-  ownerParticipantId: PERSON,
-  transport: "mcp",
-  provider: "claude-code",
-  status: "active",
-  destinationUrl: null,
-  activeInboundSecretCount: 0,
-  activeOutboundSecretCount: 0,
-  createdAt: NOW,
-  updatedAt: NOW,
-  revokedAt: null,
-  revokeReason: null,
-};
-
-const REFUSED = {
-  ok: false,
-  status: 503,
-  code: "STORAGE_UNAVAILABLE",
-  message: "storage temporarily unavailable",
-} as const;
-
-function backend(
-  approvals: Readonly<Record<string, readonly ClientApproval[] | "refused">>,
-  connections: "listed" | "refused" = "listed",
-): LoadOAuthWorkspacesDeps {
-  return {
-    listWorkspaces: async () => ({
-      ok: true,
-      status: 200,
-      data: {
-        workspaces: Object.keys(approvals).map((workspaceId, index) => ({
-          workspaceId,
-          workspaceSlug: `team-${index}`,
-          workspaceName: `Team ${index}`,
-          participantId: PERSON,
-          role: "member",
-        })),
-      },
-    }),
-    listConnections: async () =>
-      connections === "refused"
-        ? REFUSED
-        : { ok: true, status: 200, data: { connections: [] } },
-    listConnectionApprovals: async (_token, workspaceId) => {
-      const found = approvals[workspaceId];
-      return found === undefined || found === "refused"
-        ? REFUSED
-        : {
-            ok: true,
-            status: 200,
-            data: { approvals: found, observedAt: NOW },
-          };
-    },
-  };
-}
-
-async function load(
-  deps: LoadOAuthWorkspacesDeps,
-  options: {
-    readonly client?: typeof CLIENT;
-    readonly activeWorkspaceCookie?: string;
-  } = {},
-): Promise<readonly OAuthWorkspaceOption[]> {
-  const loaded = await loadOAuthWorkspaces(
-    {
-      accessToken: "token",
-      client: options.client ?? CLIENT,
-      activeWorkspaceCookie: options.activeWorkspaceCookie,
-    },
-    deps,
-  );
-  if (loaded === null) throw new Error("expected Workspaces");
-  return loaded;
-}
-
-function workspace(
-  overrides: Partial<OAuthWorkspaceOption> = {},
-): OAuthWorkspaceOption {
-  return {
-    workspaceId: FIRST,
-    workspaceSlug: "acme",
-    workspaceName: "Acme",
-    role: "member",
-    mcpConnections: [],
-    earlier: { kind: "none" },
-    ...overrides,
-  };
-}
-
-function renderAllowPage(
-  workspaces: readonly OAuthWorkspaceOption[],
-  summary: Partial<Parameters<typeof allowState>[1]> = {},
-): string {
-  return renderPage(
-    createElement(OAuthConsentClient, {
-      state: allowState(workspaces, { ...SUMMARY, ...summary }),
-    }),
-  );
-}
-
-function allowState(
-  workspaces: readonly OAuthWorkspaceOption[],
-  summary: Omit<typeof SUMMARY, "clientName" | "redirectUri" | "scopes"> & {
-    readonly clientName: string;
-    readonly redirectUri: string;
-    readonly scopes: readonly ClientApproval["scopes"][number][];
-    readonly clientUri?: string;
-  },
-) {
-  return {
-    kind: "ready" as const,
-    source: "cookie" as const,
-    requestFingerprint: "fp",
-    summary,
-    workspaces,
-  };
-}
-
-function textOf(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function existing(...names: readonly string[]): readonly ExistingAi[] {
-  return names.map((name, index) => ({
-    connectionId: `connection-${index}`,
-    participantId: `participant-${index}`,
-    name,
-    provider: "claude-code",
-  }));
-}
+import {
+  FIRST,
+  SECOND,
+  THIRD,
+  CONNECTION,
+  PERSON,
+  AI,
+  CLIENT,
+  SUMMARY,
+  APPROVAL,
+  LISTED,
+  backend,
+  load,
+  workspace,
+  renderAllowPage,
+  textOf,
+  SAME_APP,
+  checkedRadios,
+} from "./allow-page-support";
 
 describe("the AI that the Allow page offers first", () => {
   test("[control:b18-allow-earlier-read] a failed read is unknown and never counts as no earlier AI", async () => {
@@ -366,14 +205,13 @@ describe("the text of the Allow page", () => {
     const custom = { clientName: "Build Robot", redirectUri: loopback };
     expect([
       suggestAiName(claude, []),
-      suggestAiName(claude, existing("Codex", " claude code ")),
-      suggestAiName(claude, existing("Claude Code", "Claude Code 2")),
-      suggestAiName(claude, existing("Claude Code", "Claude Code 3")),
+      suggestAiName(claude, ["Codex", " claude code "]),
+      suggestAiName(claude, ["Claude Code", "Claude Code 2"]),
+      suggestAiName(claude, ["Claude Code", "Claude Code 3"]),
       suggestAiName(custom, []),
-      suggestAiName(
-        { ...custom, clientName: "R".repeat(120) },
-        existing("R".repeat(120)),
-      ),
+      suggestAiName({ ...custom, clientName: "R".repeat(120) }, [
+        "R".repeat(120),
+      ]),
     ]).toEqual([
       "Claude Code",
       "Claude Code 2",
@@ -451,27 +289,23 @@ describe("the text of the Allow page", () => {
     const html = renderAllowPage([
       workspace({ earlier: { kind: "same_client", approval: APPROVAL } }),
     ]);
-    const choices = [...html.matchAll(/<button[^>]*role="radio"[^>]*>/g)].map(
-      ([tag]) => tag.includes('aria-checked="true"'),
-    );
-    expect(choices).toEqual([true, false]);
-    expect(textOf(html)).toContain(
-      "Continue as Claude Code Add as a new AI Claude Code 2",
-    );
+    expect(checkedRadios(html)).toEqual([true, false]);
+    expect(textOf(html)).toContain("Continue as Claude Code Add as a new AI");
   });
 
-  test("[control:b18-allow-unknown-visible] a failed read selects a new AI and says so", () => {
-    const html = renderAllowPage([
-      workspace({
-        mcpConnections: [LISTED],
-        earlier: { kind: "unknown" },
-      }),
-    ]);
-    expect(html).not.toContain('role="radio"');
-    expect(textOf(html)).toContain(
+  test("[control:b18-allow-unknown-visible] a failed read says so, and then asks about an AI of the same app or adds a new one", () => {
+    const failed = { kind: "unknown" as const };
+    const alone = renderAllowPage([workspace({ earlier: failed })]);
+    expect(alone).not.toContain('role="radio"');
+    expect(textOf(alone)).toContain(
       "Nech cannot look for an AI that you connected before. If you press Allow now, Nech adds a new AI.",
     );
-    expect(textOf(html)).toContain("AI in Nech Claude Code 2 New AI");
+    expect(textOf(alone)).toContain("AI in Nech Claude Code New AI");
+    const known = renderAllowPage([
+      workspace({ sameApp: [SAME_APP], earlier: failed }),
+    ]);
+    expect(textOf(known)).toContain("Is this the same one?");
+    expect(textOf(known)).not.toContain("Nech adds a new AI.");
   });
 
   test("[control:b18-allow-warnings-visible] warnings stay outside the closed details", () => {
