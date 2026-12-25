@@ -2,18 +2,22 @@ import { chargeContactMessage } from "./agent-connect";
 import type {
   ConversationId,
   ParticipantId,
+  MessageId,
   ParticipantPrincipal,
 } from "@nech/auth";
 import {
+  addReportHistories,
   classifyAgentReport,
   pageAgentReports,
   selectWaitingItems,
   type AgentReportConversation,
+  type AgentReport,
   type AgentReportFactsSnapshot,
   type AgentReportListing,
   type AgentReportQuery,
   type HandoffUnavailable,
   type RequestUnavailable,
+  type TaskReplies,
   type WaitingItemsSnapshot,
   type WorkItemDetail,
   type WorkItemRef,
@@ -158,6 +162,12 @@ export interface MessageReadScope {
   readonly listSharedChats: (
     participantId: ParticipantId,
   ) => Effect.Effect<readonly AgentReportConversation[], WorkReadFailure>;
+  readonly listReportReplies: (
+    reports: readonly AgentReport[],
+  ) => Effect.Effect<
+    ReadonlyMap<MessageId, TaskReplies>,
+    MessageQueryFailure | StorageUnavailable
+  >;
   readonly pollInbox: (
     query: InboxPollQuery,
   ) => Effect.Effect<
@@ -359,24 +369,32 @@ export function listAgentReports(
     const invocation = yield* ParticipantInvocation;
     const principal = yield* invocation.currentPrincipal;
     const unitOfWork = yield* UnitOfWork;
-    const { tasks, items } = yield* unitOfWork.readSnapshot(
-      principal,
-      (scope) => scope.listHomeFacts(query),
-    );
     const viewer = {
       participantId: principal.participantId,
       observedAt: query.cursor?.observedAt ?? now,
     };
-    return {
-      ...pageAgentReports(
-        tasks.facts.map((fact) => classifyAgentReport(fact, viewer)),
-        query,
-        viewer,
-        selectWaitingItems(items.facts, viewer),
-      ),
-      hasOlderReports: tasks.hasOlderReports || items.hasMoreItems,
-      isReadOnly: items.isReadOnly,
-    };
+    return yield* unitOfWork.readSnapshot(principal, (scope) =>
+      Effect.gen(function* () {
+        const { tasks, items } = yield* scope.listHomeFacts(query);
+        const page = pageAgentReports(
+          tasks.facts.map((fact) => classifyAgentReport(fact, viewer)),
+          query,
+          viewer,
+          selectWaitingItems(items.facts, viewer),
+        );
+        return {
+          ...(query.includeSteps
+            ? addReportHistories(
+                page,
+                tasks.facts,
+                yield* scope.listReportReplies(page.reports),
+              )
+            : page),
+          hasOlderReports: tasks.hasOlderReports || items.hasMoreItems,
+          isReadOnly: items.isReadOnly,
+        };
+      }),
+    );
   });
 }
 

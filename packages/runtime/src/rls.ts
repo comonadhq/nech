@@ -226,6 +226,7 @@ import {
   readWorkInTx,
   readWorkItemInTx,
   readWorkLinesInTx,
+  listReportRepliesInTx,
   listConversationMessagesInTx,
   listCorrelatedMessagesInTx,
   listConnectionSigningSecretsInTx,
@@ -386,6 +387,7 @@ import {
   type IssueWorkspaceInviteCommand,
   type LeftConversationSnapshot,
   type ListMessageRevisionsQuery,
+  type AgentReport,
   type AgentReportQuery,
   type WorkItemRef,
   type WorkLineQuery,
@@ -777,6 +779,21 @@ function createMessageReadScope(
       runDbCall(
         () => listSharedChatsInTx(rlsTx, principal, participantId),
         mapWorkFailure,
+      ),
+
+    listReportReplies: (reports: readonly AgentReport[]) =>
+      runDbCall(
+        () =>
+          listReportRepliesInTx(
+            rlsTx,
+            principal,
+            reports.map(({ rootMessageId, conversation, ai }) => ({
+              rootMessageId,
+              conversationId: conversation.conversationId,
+              aiParticipantId: ai.participantId,
+            })),
+          ),
+        mapMessageQueryFailure,
       ),
 
     listThreadMessages: (

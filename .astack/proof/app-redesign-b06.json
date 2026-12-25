@@ -1,14 +1,14 @@
 {
   "version": 1,
   "change": "app-redesign-b06",
-  "base": "def54ab86983c98e02af2002997931d471def39d",
+  "base": "494a8e064ef7e44c921d5880e46290b20899a7ae",
   "scope": [
     {
       "path": ".astack/app-redesign-b06-links.json",
       "obligation": "WORK-LIST-01"
     },
     {
-      "path": ".astack/archive/temporary-objects.json",
+      "path": ".astack/archive/home-steps.json",
       "obligation": "WORK-LIST-01"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "WORK-LIST-01"
     },
     {
-      "path": ".astack/proof/temporary-objects.json",
+      "path": ".astack/proof/home-steps.json",
       "obligation": "WORK-LIST-01"
     },
     {

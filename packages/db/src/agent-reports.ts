@@ -10,8 +10,10 @@ import {
 } from "@nech/auth";
 import {
   summarizeAgentReport,
+  REPORT_TAGS,
   WORKFLOW_STATUS_TAGS,
   type AgentReportSummary,
+  type ReportTag,
   type WorkflowStatusTag,
 } from "@nech/contracts";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -41,7 +43,9 @@ export const MAX_CHECKED_ROOTS = 1_500;
 const MAX_CHECKED_MENTIONS = 200;
 const MAX_CHECKED_REPLIES_PER_ROOT = 100;
 export const MAX_CHECKED_REPLIES = 3_000;
-const TAG_TEXT_PATTERN = `\\[(${WORKFLOW_STATUS_TAGS.join("|")})\\]`;
+const toTagPattern = (tags: readonly string[]) => `\\[(${tags.join("|")})\\]`;
+const TAG_TEXT_PATTERN = toTagPattern(REPORT_TAGS);
+const STAGE_TEXT_PATTERN = toTagPattern(WORKFLOW_STATUS_TAGS);
 const RAW_MENTION_TEXT = "nech:p:";
 
 export interface AgentReportAiRecord {
@@ -68,7 +72,7 @@ export interface AgentReportMessageRecord extends AgentReportSummary {
 }
 
 type TaggedReportMessageRecord = AgentReportMessageRecord & {
-  readonly tag: WorkflowStatusTag;
+  readonly tag: ReportTag;
 };
 
 export interface AgentReportFactsRecord {
@@ -76,6 +80,7 @@ export interface AgentReportFactsRecord {
   readonly conversation: AgentReportConversationRecord;
   readonly root: TaggedReportMessageRecord;
   readonly latestReport: TaggedReportMessageRecord;
+  readonly latestStage: WorkflowStatusTag | null;
   readonly newest: AgentReportMessageRecord;
   readonly newestMentionsViewer: boolean;
 }
@@ -451,6 +456,7 @@ async function loadRepliesWithTagTextInTx(
   newestReplies: readonly StoredMessage[],
   repliesPerRoot: number,
   matchesPerRoot: number,
+  pattern: string,
 ): Promise<StorageResult<readonly StoredMessage[]>> {
   if (newestReplies.length === 0) return { ok: true, value: [] };
   return parseStoredMessages(
@@ -474,7 +480,7 @@ async function loadRepliesWithTagTextInTx(
           order by m.sequence desc
           limit ${repliesPerRoot}
         ) recent
-        where recent.blocks::text ~ ${TAG_TEXT_PATTERN}
+        where recent.blocks::text ~ ${pattern}
         limit ${matchesPerRoot}
       ) reply`),
   );
@@ -516,6 +522,54 @@ function hasTag(
   message: AgentReportMessageRecord | undefined,
 ): message is TaggedReportMessageRecord {
   return message !== undefined && message.tag !== null;
+}
+
+function hasStage(
+  message: AgentReportMessageRecord | undefined,
+): message is AgentReportMessageRecord & { readonly tag: WorkflowStatusTag } {
+  return hasTag(message) && message.tag !== "STEP";
+}
+
+async function findNewestTaggedInTx<Wanted extends AgentReportMessageRecord>(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  newestReplies: readonly StoredMessage[],
+  repliesPerRoot: number,
+  pattern: string,
+  isWanted: (
+    message: AgentReportMessageRecord | undefined,
+  ) => message is Wanted,
+): Promise<StorageResult<ReadonlyMap<MessageId, Wanted>>> {
+  const found = new Map<MessageId, Wanted>();
+  let unresolved = newestReplies;
+  for (const matchesPerRoot of [1, repliesPerRoot]) {
+    const tagged = await loadRepliesWithTagTextInTx(
+      tx,
+      principal,
+      unresolved,
+      repliesPerRoot,
+      matchesPerRoot,
+      pattern,
+    );
+    if (!tagged.ok) return tagged;
+    const summaries = await summarizeMessagesInTx(tx, principal, tagged.value);
+    if (!summaries.ok) return summaries;
+    for (const reply of [...tagged.value].sort((a, b) =>
+      a.sequence < b.sequence ? 1 : -1,
+    )) {
+      const summary = summaries.value.get(reply.messageId);
+      if (isWanted(summary) && !found.has(reply.rootMessageId))
+        found.set(reply.rootMessageId, summary);
+    }
+    const withTagText = new Set(
+      tagged.value.map(({ rootMessageId }) => rootMessageId),
+    );
+    unresolved = unresolved.filter(
+      ({ rootMessageId }) =>
+        withTagText.has(rootMessageId) && !found.has(rootMessageId),
+    );
+  }
+  return { ok: true, value: found };
 }
 
 async function loadMessagesThatMentionViewerInTx(
@@ -627,41 +681,41 @@ export async function listAgentReportFactsInTx(
     ]),
   );
 
-  const latestTaggedByRoot = new Map<MessageId, TaggedReportMessageRecord>();
-  let unresolved = newestReplies.value.filter(
+  const untagged = newestReplies.value.filter(
     (reply) => !hasTag(replySummaries.value.get(reply.messageId)),
   );
-  const repliesPerRoot = Math.min(
-    MAX_CHECKED_REPLIES_PER_ROOT,
-    Math.ceil(MAX_CHECKED_REPLIES / Math.max(1, unresolved.length)),
+  const olderTagged = await findNewestTaggedInTx(
+    tx,
+    principal,
+    untagged,
+    Math.min(
+      MAX_CHECKED_REPLIES_PER_ROOT,
+      Math.ceil(MAX_CHECKED_REPLIES / Math.max(1, untagged.length)),
+    ),
+    TAG_TEXT_PATTERN,
+    hasTag,
   );
-  for (const matchesPerRoot of [1, repliesPerRoot]) {
-    const tagged = await loadRepliesWithTagTextInTx(
-      tx,
-      principal,
-      unresolved,
-      repliesPerRoot,
-      matchesPerRoot,
-    );
-    if (!tagged.ok) return tagged;
-    const summaries = await summarizeMessagesInTx(tx, principal, tagged.value);
-    if (!summaries.ok) return summaries;
-    for (const reply of [...tagged.value].sort((a, b) =>
-      a.sequence < b.sequence ? 1 : -1,
-    )) {
-      const summary = summaries.value.get(reply.messageId);
-      if (hasTag(summary) && !latestTaggedByRoot.has(reply.rootMessageId))
-        latestTaggedByRoot.set(reply.rootMessageId, summary);
-    }
-    const withTagText = new Set(
-      tagged.value.map(({ rootMessageId }) => rootMessageId),
-    );
-    unresolved = unresolved.filter(
-      ({ rootMessageId }) =>
-        withTagText.has(rootMessageId) &&
-        !latestTaggedByRoot.has(rootMessageId),
-    );
-  }
+  if (!olderTagged.ok) return olderTagged;
+  const latestReportOf = (
+    root: TaggedReportMessageRecord,
+  ): TaggedReportMessageRecord => {
+    const newest = newestReplyByRoot.get(root.messageId);
+    return hasTag(newest)
+      ? newest
+      : (olderTagged.value.get(root.messageId) ?? root);
+  };
+  const olderStages = await findNewestTaggedInTx(
+    tx,
+    principal,
+    newestReplies.value.filter(({ rootMessageId }) => {
+      const root = rootSummaries.value.get(rootMessageId);
+      return hasTag(root) && latestReportOf(root).tag === "STEP";
+    }),
+    MAX_CHECKED_REPLIES_PER_ROOT,
+    STAGE_TEXT_PATTERN,
+    hasStage,
+  );
+  if (!olderStages.ok) return olderStages;
 
   const mentionsViewer = await loadMessagesThatMentionViewerInTx(
     tx,
@@ -680,13 +734,18 @@ export async function listAgentReportFactsInTx(
     if (!hasTag(root) || conversation === undefined || ai === undefined)
       return corrupt("report root");
     const newest = newestReplyByRoot.get(stored.messageId) ?? root;
+    const latestReport = latestReportOf(root);
+    const latestStage = [
+      latestReport,
+      olderStages.value.get(stored.messageId),
+      root,
+    ].find(hasStage);
     facts.push({
       ai,
       conversation,
       root,
-      latestReport: hasTag(newest)
-        ? newest
-        : (latestTaggedByRoot.get(stored.messageId) ?? root),
+      latestReport,
+      latestStage: latestStage?.tag ?? null,
       newest,
       newestMentionsViewer: mentionsViewer.has(newest.messageId),
     });

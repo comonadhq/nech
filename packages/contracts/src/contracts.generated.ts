@@ -1789,6 +1789,21 @@ export interface AgentReportDto {
     readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
   };
   readonly group: "needs_you" | "in_progress" | "quiet" | "finished";
+  readonly history?: {
+    readonly isComplete: boolean;
+    readonly lastFromAiAt: string | null;
+    readonly silences: readonly ({
+      readonly from: string;
+      readonly to: string;
+    })[];
+    readonly steps: readonly ({
+      readonly firstAt: string;
+      readonly lastAt: string;
+      readonly name: string | null;
+      readonly rounds: number;
+      readonly tag: "START" | "PLAN" | "QUESTION" | "BLOCKED" | "PR" | "REVIEW" | "CI" | "MERGED" | "RELEASED" | "DONE" | "STEP";
+    })[];
+  };
   readonly need: "mention" | "question" | "blocked" | null;
   readonly newestAt: string;
   readonly nextAction: string;
@@ -1839,6 +1854,7 @@ export interface ListAgentReportsInputDto {
   readonly audience?: "mine" | "all";
   readonly conversationId?: string;
   readonly cursor?: string;
+  readonly includeSteps?: boolean;
   readonly includeWaiting?: boolean;
   readonly limit?: number;
   readonly stage?: "START" | "PLAN" | "QUESTION" | "BLOCKED" | "PR" | "REVIEW" | "CI" | "MERGED" | "RELEASED" | "DONE";
@@ -1887,6 +1903,21 @@ export interface ListAgentReportsResponseDto {
       readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
     };
     readonly group: "needs_you" | "in_progress" | "quiet" | "finished";
+    readonly history?: {
+      readonly isComplete: boolean;
+      readonly lastFromAiAt: string | null;
+      readonly silences: readonly ({
+        readonly from: string;
+        readonly to: string;
+      })[];
+      readonly steps: readonly ({
+        readonly firstAt: string;
+        readonly lastAt: string;
+        readonly name: string | null;
+        readonly rounds: number;
+        readonly tag: "START" | "PLAN" | "QUESTION" | "BLOCKED" | "PR" | "REVIEW" | "CI" | "MERGED" | "RELEASED" | "DONE" | "STEP";
+      })[];
+    };
     readonly need: "mention" | "question" | "blocked" | null;
     readonly newestAt: string;
     readonly nextAction: string;
