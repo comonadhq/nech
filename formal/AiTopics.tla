@@ -3,9 +3,9 @@ EXTENDS Naturals
 
 CONSTANTS MaxRevision
 
-VARIABLES answer, saved, revision, draft, seen, lastSave
+VARIABLES answer, saved, revision, draft, seen, lastSave, pressed
 
-vars == <<answer, saved, revision, draft, seen, lastSave>>
+vars == <<answer, saved, revision, draft, seen, lastSave, pressed>>
 
 Callers == {"person_of_ai", "admin", "other_member", "program", "guest"}
 Writers == {"person_of_ai", "admin"}
@@ -19,21 +19,22 @@ Init ==
   /\ draft = "none"
   /\ seen = 0
   /\ lastSave = NoSave
+  /\ pressed = "none"
 
 Answer ==
   /\ answer' = "proposed"
-  /\ UNCHANGED <<saved, revision, draft, seen, lastSave>>
+  /\ UNCHANGED <<saved, revision, draft, seen, lastSave, pressed>>
 
 OpenForm ==
   /\ saved # "none" \/ answer # "none"
   /\ draft' = IF saved # "none" THEN saved ELSE answer
   /\ seen' = revision
-  /\ UNCHANGED <<answer, saved, revision, lastSave>>
+  /\ UNCHANGED <<answer, saved, revision, lastSave, pressed>>
 
 Correct ==
   /\ draft # "none"
   /\ draft' = "corrected"
-  /\ UNCHANGED <<answer, saved, revision, seen, lastSave>>
+  /\ UNCHANGED <<answer, saved, revision, seen, lastSave, pressed>>
 
 Save(caller) ==
   /\ draft # "none"
@@ -42,6 +43,7 @@ Save(caller) ==
          changes == allowed /\ saved # draft
      IN
        /\ saved' = IF changes THEN draft ELSE saved
+       /\ pressed' = IF changes THEN draft ELSE pressed
        /\ revision' = IF changes THEN revision + 1 ELSE revision
        /\ lastSave' = [caller |-> caller, expected |-> seen, before |-> revision, changed |-> changes]
   /\ UNCHANGED <<answer, draft, seen>>
@@ -60,6 +62,7 @@ TypeOK ==
   /\ revision \in 0..MaxRevision
   /\ draft \in Texts
   /\ seen \in 0..MaxRevision
+  /\ pressed \in Texts
 
 OnlyItsPersonOrAnAdminSaves == lastSave.changed => lastSave.caller \in Writers
 
@@ -67,5 +70,5 @@ NoSaveOverANewerText == lastSave.changed => lastSave.expected = lastSave.before
 
 NoTextBeforeASave == revision = 0 => saved = "none"
 
-AnswerNeverChangesASavedText == [][answer' # answer => saved' = saved /\ revision' = revision]_vars
+OnlyASaveChangesTheText == saved = pressed
 ====

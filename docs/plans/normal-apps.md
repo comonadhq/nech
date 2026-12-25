@@ -95,7 +95,6 @@ inv  AT1 AiTopics: only the Agent Owner, or an owner or admin of the Workspace, 
 inv  AT2 AiTopics: an answer of the AI changes no profile before its person presses Save
 inv  AT3 AiTopics: a save over a newer text is refused and changes nothing
 step readAiTopics : string -> AiTopics
-step parseDescribeAgentCommand : DescribeAgentInput -> DescribeAgentCommand
 law  L1 AT1 another member and a program get a refusal and no row changes   check: prop ai-topics-owner
 law  L2 AT2 a saved text stays after a new answer   check: prop ai-topics-saved-wins
 law  L3 AT3 the second of two saves with one revision is refused   check: prop ai-topics-owner
@@ -120,7 +119,7 @@ Baseline. 0 AIs have a text after the setup, because the setup asks for a name a
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
 | 1 | Read a sentence and topics from an answer | W1 | d | packages/contracts/src/ai-topics.ts#readAiTopics, packages/contracts/src/ai-setup.ts, packages/contracts/src/ai-setup-guide.ts | D1, D4 | `[control:ai-topics-read]` passes | `bun run test` | report |
-| 2 | Let the Agent Owner save them | W1 | c | packages/supabase/supabase/, packages/domain/src/participant-profiles.ts#parseDescribeAgentCommand, packages/application/, packages/db/, packages/runtime/, apps/api/ | D2 | `[control:ai-topics-owner]` passes | `bun run test:rls` | report |
+| 2 | Let the Agent Owner save them | W1 | c | packages/supabase/supabase/, packages/domain/src/participant-profiles.ts, packages/application/, packages/db/, packages/runtime/, apps/api/ | D2 | `[control:ai-topics-owner]` passes | `bun run test:rls` | report |
 | 3 | Show the form in the setup and on the profile | W2 | d | apps/app/src/components/ai-topics/, apps/app/src/components/ai-setup/, apps/app/src/components/agents/, apps/app/src/app/api/ | D1, D3 | `[control:ai-topics-saved-wins]` passes | `bun run test:e2e:ui` | report |
 | 4 | Record the decision, the model and the proof | W3 | integrator | docs/, formal/, .astack/, apps/web/ | D1, D2, D3 | All gates pass | `bun run check:all` | report |
 

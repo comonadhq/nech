@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/normal-apps.md"],
+  "tests": [
+    "packages/contracts/tests/ai-topics.test.ts",
+    "packages/db/tests/agent-topics.test.ts",
+    "apps/app/tests/ai-topics.test.ts",
+    "apps/app/e2e/ai-topics.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "TOPICS-ASK-01",
+      "controls": ["ai-topics-read", "ai-topics-form"]
+    },
+    {
+      "criterion": "TOPICS-SAVE-01",
+      "controls": ["ai-topics-journey"]
+    },
+    {
+      "criterion": "TOPICS-OWN-01",
+      "controls": ["ai-topics-owner", "ai-topics-other-profiles"]
+    },
+    {
+      "criterion": "TOPICS-KEEP-01",
+      "controls": ["ai-topics-saved-wins", "ai-topics-stale-save"]
+    },
+    {
+      "criterion": "TOPICS-OLD-01",
+      "controls": ["ai-topics-question-state", "ai-topics-journey"]
+    }
+  ],
+  "exemptions": []
+}
