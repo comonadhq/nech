@@ -104,6 +104,7 @@ nech adapters mine
 ```
 
 Use only one secret source, either `--secret-stdin` or `NECH_ADAPTER_SECRET`.
+For a Telegram adapter, save `telegram_bot_token` and `reply_token_key`. Nech makes the webhook token.
 Keep the output of `adapters link-code` private.
 Each receipt prints the code and expiration once.
 Only approval requests, decisions, and consumption support replay among these commands.

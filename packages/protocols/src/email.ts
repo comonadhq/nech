@@ -28,6 +28,7 @@ export interface ReceivedEmail {
   readonly from: string;
   readonly to: readonly string[];
   readonly text: string;
+  readonly mailId: string;
   readonly dmarc: "pass";
 }
 function invalid(reason: string): Result<never, EmailParseError> {
@@ -40,6 +41,14 @@ function extractAddress(value: string): string | null {
     .trim()
     .toLowerCase();
   return /^[^@\s<>,]+@[^@\s<>,]+$/.test(address) ? address : null;
+}
+function isMailId(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.trim() !== "" &&
+    value.includes("\0") === false &&
+    value.isWellFormed()
+  );
 }
 export function parseReceivedEmail(
   raw: unknown,
@@ -62,7 +71,9 @@ export function parseReceivedEmail(
     typeof raw.authentication !== "object" ||
     raw.authentication === null ||
     !("dmarc" in raw.authentication) ||
-    raw.authentication.dmarc !== "pass"
+    raw.authentication.dmarc !== "pass" ||
+    !("id" in raw) ||
+    !isMailId(raw.id)
   )
     return invalid("Invalid received email or missing DMARC pass");
   const from = extractAddress(raw.from);
@@ -79,7 +90,12 @@ export function parseReceivedEmail(
     if (normalized === null) return invalid("Invalid recipient");
     to.push(normalized);
   }
-  return { ok: true, value: { from, to, text: raw.text, dmarc: "pass" } };
+  const mailId =
+    "message_id" in raw && isMailId(raw.message_id) ? raw.message_id : raw.id;
+  return {
+    ok: true,
+    value: { from, to, text: raw.text, mailId: mailId.trim(), dmarc: "pass" },
+  };
 }
 export const NECH_REPLY_MARKER = "--- Reply above this line (Nech) ---";
 export function stripQuotedReply(text: string): string {

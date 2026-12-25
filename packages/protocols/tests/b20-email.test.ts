@@ -25,12 +25,14 @@ test("[control:b20-protocol-email] verifies raw Svix bytes, sender proof and unq
     from: "Ada <ADA@example.org>",
     to: ["reply@example.org"],
     text: "Hi",
+    id: "4ef9a417",
   };
   for (const bad of ["\0", "\ud800"]) {
     for (const fields of [
       { text: "Hi" + bad },
       { from: bad + mail.from },
       { to: [bad + " <reply@example.org>"] },
+      { id: mail.id + bad },
     ])
       expect(
         parseReceivedEmail({
@@ -48,8 +50,29 @@ test("[control:b20-protocol-email] verifies raw Svix bytes, sender proof and unq
     }),
   ).toEqual({
     ok: true,
-    value: { ...mail, from: "ada@example.org", dmarc: "pass" },
+    value: {
+      from: "ada@example.org",
+      to: mail.to,
+      text: mail.text,
+      mailId: mail.id,
+      dmarc: "pass",
+    },
   });
+  for (const [ids, expected] of [
+    [{ message_id: " <one@example.org> " }, "<one@example.org>"],
+    [{ message_id: null }, mail.id],
+    [{ message_id: " " }, mail.id],
+    [{ message_id: "<one@example.org>\0" }, mail.id],
+    [{ id: null, message_id: "<one@example.org>" }, null],
+    [{ id: "" }, null],
+  ] as const) {
+    const parsed = parseReceivedEmail({
+      ...mail,
+      ...ids,
+      authentication: { dmarc: "pass" },
+    });
+    expect(parsed.ok ? parsed.value.mailId : null).toBe(expected);
+  }
   expect(
     parseReceivedEmail({
       ...mail,

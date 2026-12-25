@@ -343,7 +343,7 @@ import {
   InvalidTransition,
   InvitationSummarySchema,
   ContactSelfSchema,
-  ContactSummarySchema,
+  ManagedContactSchema,
   DestinationRejected,
   InviteUnavailable,
   KnowledgeRequestUnavailable,
@@ -3663,7 +3663,7 @@ export function makeAgentConnectStoreLayer(
       ),
     } as const;
   };
-  const decodeContact = Schema.decodeUnknownSync(ContactSummarySchema);
+  const decodeContact = Schema.decodeUnknownSync(ManagedContactSchema);
   const contacts = async (tx: RlsTx) => {
     const result = await listContactsInTx(tx);
     if (!result.ok) return result;

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { GUEST_TOKEN_REFUSAL } from "./access-refusal";
 import { mapQuotaError, type DbFailure } from "./billing";
 import { mapPolicyBudgetError } from "./governance";
 import {
@@ -51,6 +52,10 @@ const refusals = [
 type Refusal = (typeof refusals)[number];
 export type AgentConnectFailure =
   | DbFailure
+  | {
+      readonly _tag: "Forbidden";
+      readonly reason: typeof GUEST_TOKEN_REFUSAL;
+    }
   | {
       readonly _tag:
         | "Forbidden"
@@ -638,6 +643,16 @@ function parseContact(row: unknown) {
     displayName: row.display_name,
   };
 }
+function parseManagedContact(row: unknown) {
+  const contact = parseContact(row);
+  if (
+    !contact ||
+    !isRecord(row) ||
+    typeof row.can_replace_credential !== "boolean"
+  )
+    return undefined;
+  return { ...contact, canReplaceCredential: row.can_replace_credential };
+}
 const contactColumns = sql`ct.id,ct.participant_id,ct.conversation_id,to_json(ct.scopes) as scopes,
  ct.created_at,ct.status,ct.domain,ct.domain_status,ct.hard_expires_at,p.handle,p.display_name,
  private.contact_history_mode(ct.workspace_id,ct.id) as history_mode,
@@ -645,13 +660,14 @@ const contactColumns = sql`ct.id,ct.participant_id,ct.conversation_id,to_json(ct
 const contactJoins = sql`join public.participants p on p.workspace_id=ct.workspace_id and p.id=ct.participant_id
  left join public.conversation_members cm on cm.workspace_id=ct.workspace_id and cm.conversation_id=ct.conversation_id and cm.participant_id=ct.participant_id
  left join public.invitations inv on inv.workspace_id=ct.workspace_id and inv.id=ct.invitation_id`;
-const managedContacts = sql`select ${contactColumns}
+const managedContacts = sql`select ${contactColumns},
+ private.can_replace_contact_credential(ct.workspace_id,ct.id) as can_replace_credential
  from public.contacts ct ${contactJoins}
  where private.current_principal_kind()='human' and (private.is_workspace_admin() or private.can_manage_channel(ct.workspace_id,ct.conversation_id))
 `;
 export async function getContactByIdInTx(tx: RlsTx, id: ContactId) {
   const [row] = await tx.execute(sql`${managedContacts} and ct.id=${id}::uuid`);
-  const contact = parseContact(row);
+  const contact = parseManagedContact(row);
   return contact ? ({ ok: true, value: contact } as const) : malformed();
 }
 export async function listContactsInTx(tx: RlsTx) {
@@ -660,7 +676,7 @@ export async function listContactsInTx(tx: RlsTx) {
   );
   const contacts = [];
   for (const row of rows) {
-    const contact = parseContact(row);
+    const contact = parseManagedContact(row);
     if (!contact) return malformed();
     contacts.push(contact);
   }
@@ -765,7 +781,13 @@ export async function rotateContactCredentialInTx(
     )[0],
     "rotated",
   );
-  if (!result.ok) return result;
+  if (!result.ok)
+    return result.error.reason === "forbidden"
+      ? ({
+          ok: false,
+          error: { _tag: "Forbidden", reason: GUEST_TOKEN_REFUSAL },
+        } as const)
+      : result;
   const credentialExpiresAt = timestamp(result.value.row.credential_expires_at);
   return credentialExpiresAt === undefined
     ? malformed()

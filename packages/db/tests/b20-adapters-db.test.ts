@@ -22,10 +22,12 @@ import {
   bindMyEmailAdapter,
   claimAdapterReplayInTx,
   revokeAdapterBinding,
+  setAdapterCredential,
 } from "../src/adapters";
 import { appendMessage } from "../src/messaging";
 import { decideApprovalInTx, withApprovalTransaction } from "../src/approvals";
 import { createPgAdapterLookupStore, withRlsTransaction } from "../src/rls";
+import { saveTelegramBot } from "./support/adapter-secrets";
 async function boundAdapter(f: Fixture) {
   const setup = must(
     await withRlsTransaction(f.db, f.human, async (tx) => {
@@ -40,6 +42,18 @@ async function boundAdapter(f: Fixture) {
         },
       });
       if (!a.adapterId) throw Error(a.outcome);
+      await setAdapterCredential(
+        tx,
+        a.adapterId,
+        "resend_api_key",
+        randomUUID(),
+        {
+          keyId: "test",
+          iv: Buffer.alloc(12),
+          ciphertext: Buffer.alloc(32),
+          authTag: Buffer.alloc(16),
+        },
+      );
       const b = await bindMyEmailAdapter(tx, a.adapterId, "ada@example.org");
       if (!b.bindingId) throw Error(b.outcome);
       return {
@@ -161,6 +175,10 @@ test("Relinking an adapter binding rejects an in-flight command from the revoked
         return { ok: true, value: must(parseAdapterId(a.adapterId)) };
       }),
     );
+    const bot = { account: "111", username: "notify_bot" };
+    expect(
+      (await f.tenant((tx) => saveTelegramBot(tx, adapter, bot))).outcome,
+    ).toBe("ok");
     const link = async (telegramUserId: number, eventId: string) => {
       const codeHash = createHash("sha256").update(randomUUID()).digest("hex");
       const created = must(
@@ -256,7 +274,7 @@ test("Only one admin can rotate an active adapter credential to a new key", () =
     const context = {
       workspaceId: f.ws,
       adapterId,
-      purpose: "resend_api_key",
+      purpose: "reply_token_key",
       secretId,
     } as const;
     const envelope = must(old.sealAdapter(plain, context));

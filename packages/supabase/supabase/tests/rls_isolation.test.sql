@@ -1,6 +1,6 @@
 begin;
 
-select plan(1112);
+select plan(1121);
 
 select is(
   (
@@ -349,6 +349,11 @@ select is((select p.proacl::text from pg_proc p
      and p.prosecdef and pg_get_userbyid(p.proowner) = 'nech_connect_writer'),
   '{nech_connect_writer=X/nech_connect_writer,nech_tenant=X/nech_connect_writer}',
   'only the tenant and the owner execute contact_history_mode');
+select is((select p.proacl::text from pg_proc p
+   where p.oid = 'private.can_replace_contact_credential(uuid,uuid)'::regprocedure
+     and p.prosecdef and pg_get_userbyid(p.proowner) = 'nech_connect_writer'),
+  '{nech_connect_writer=X/nech_connect_writer,nech_tenant=X/nech_connect_writer}',
+  '[control:guest-token-managers] only the tenant and the owner execute can_replace_contact_credential');
 select is(has_function_privilege('nech_runtime','private.create_connection_in_tx(uuid,text,text,text,text,text,text,text)','execute'),false,
   'runtime cannot execute the defaulted connection RPC');
 select is((select count(*)::integer from pg_proc p where p.pronamespace = 'private'::regnamespace
@@ -7903,6 +7908,12 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.revoke_adapter_binding_in_tx(uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
     ('private.set_adapter_credential_in_tx(uuid,text,uuid,text,bytea,bytea,bytea)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
     ('private.set_adapter_in_tx(uuid,text,integer,jsonb)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
+    ('private.read_telegram_bot_in_tx(uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
+    ('private.set_telegram_bot_in_tx(uuid,text,text,uuid,text,uuid,text,bytea,bytea,bytea,uuid,text,bytea,bytea,bytea)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
+    ('private.lock_latest_adapter_secret(uuid,uuid,text)'::regprocedure, 'nech_adapter_writer', false, '{nech_adapter_writer}'::text[]),
+    ('private.adapter_has_live_link(uuid,uuid)'::regprocedure, 'nech_adapter_writer', false, '{nech_adapter_writer}'::text[]),
+    ('private.save_adapter_secret(uuid,uuid,text,integer,uuid,text,bytea,bytea,bytea,text)'::regprocedure, 'nech_adapter_writer', false, '{nech_adapter_writer}'::text[]),
+    ('private.record_adapter_audit()'::regprocedure, 'nech_audit_writer', true, '{nech_audit_writer}'::text[]),
     ('private.current_approval_id()'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_worker,nech_audit_reader,nech_auth_helper,nech_governance_writer}'::text[]),
     ('private.current_held_wake_id()'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_worker,nech_audit_reader,nech_auth_helper,nech_delivery_writer}'::text[]),
     ('private.guard_message_update()'::regprocedure, 'postgres', false, '{postgres}'::text[]),
@@ -8215,6 +8226,13 @@ select ok(
   'runtime login roles are not members of nech_mcp_events_writer'
 );
 select is(
+  (select array_agg(pg_get_userbyid(a.grantee) order by pg_get_userbyid(a.grantee))::text[]
+     from pg_proc p cross join lateral aclexplode(p.proacl) a
+    where p.oid = 'private.subscription_access_continues(uuid, uuid)'::regprocedure and a.privilege_type = 'EXECUTE'),
+  array['nech_billing_writer', 'nech_mcp_events_writer'],
+  '[control:event-access-sql-private] only the event writer asks if an access continues'
+);
+select is(
   (
     select count(*)::integer
     from information_schema.role_table_grants
@@ -8242,7 +8260,7 @@ select is(
   'forbidden',
   'adapter auth mode cannot subscribe to MCP Events'
 );
-select set_config('nech.auth_mode', 'session', true);
+select set_config('nech.auth_mode', 'supabase-jwt', true);
 select is(
   (select outcome from private.prepare_mcp_event_subscription_in_tx('sub_' || repeat('a', 32), 'human:' || private.current_participant_id()::text, 'message.mentioned', null, array['messages:read'])),
   'workspace_read_only',
@@ -8293,6 +8311,10 @@ select throws_ok(
   '42501',
   null,
   'direct read of private.mcp_event_subscriptions is denied for nech_tenant'
+);
+select throws_ok(
+  $$select private.subscription_access_continues('10000000-0000-4000-8000-000000000001', gen_random_uuid())$$,
+  '42501', null, '[control:event-access-sql-private] a tenant session cannot ask if an access continues'
 );
 reset role;
 

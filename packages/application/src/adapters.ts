@@ -1,7 +1,9 @@
+import { ADAPTER_ACCOUNT_KEPT, ADAPTER_KIND_ACTIVE } from "@nech/contracts";
 import type { QuotaExceeded } from "@nech/domain";
 import { createHash, randomBytes } from "node:crypto";
 import type { ParticipantPrincipal } from "@nech/auth";
 import {
+  Conflict,
   Forbidden,
   InvalidInput,
   IdempotencyConflict,
@@ -16,7 +18,9 @@ export type AdapterFailure =
   | InvalidInput
   | StorageUnavailable
   | IdempotencyConflict
-  | { readonly _tag: "AdapterUnavailable" };
+  | Conflict
+  | { readonly _tag: "AdapterUnavailable" }
+  | { readonly _tag: "TelegramUnavailable" };
 export function adapterActor() {
   return Effect.gen(function* () {
     const actor = yield* (yield* ParticipantInvocation).currentPrincipal;
@@ -41,6 +45,16 @@ export function adapterOutcome(outcome: string): AdapterFailure | undefined {
       });
     case "conflict":
       return new IdempotencyConflict({ reason: "adapter conflict" });
+    case "account_kept":
+      return new Conflict({ reason: ADAPTER_ACCOUNT_KEPT });
+    case "kind_active":
+      return new Conflict({ reason: ADAPTER_KIND_ACTIVE });
+    case "made_by_nech":
+      return new InvalidInput({
+        reason:
+          "Nech makes the webhook token of a Telegram bot. Save the bot token, and Nech gives Telegram a new webhook token.",
+        issues: [],
+      });
     case "not_found":
       return { _tag: "AdapterUnavailable" };
     default:

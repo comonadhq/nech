@@ -49,7 +49,7 @@ import {
   CreateShareLinkMcpInputSchema,
   InvitationSummarySchema,
   ContactSelfSchema,
-  ContactSummarySchema,
+  ManagedContactSchema,
   ConnectLimitsSchema,
   ConnectTextSchema,
   UuidStringSchema,
@@ -974,7 +974,7 @@ const contactReason = Schema.Struct({
     ConnectTextSchema.check(Schema.isMinLength(1), Schema.isMaxLength(240)),
   ),
 });
-const contactResult = Schema.Struct({ contact: ContactSummarySchema });
+const contactResult = Schema.Struct({ contact: ManagedContactSchema });
 export const createInvitationContract = createContractBridge(
   "invitations.create",
   CreateInvitationInputSchema,
@@ -1004,7 +1004,7 @@ export const revokeInvitationContract = createContractBridge(
 export const listContactsContract = createContractBridge(
   "contacts.list",
   noConnectInput,
-  Schema.Struct({ contacts: Schema.Array(ContactSummarySchema) }),
+  Schema.Struct({ contacts: Schema.Array(ManagedContactSchema) }),
   { input: "ListContactsInput", output: "ListContactsResponse" },
 );
 export const approveContactContract = createContractBridge(

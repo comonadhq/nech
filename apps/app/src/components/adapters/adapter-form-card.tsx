@@ -26,9 +26,7 @@ export function AdapterFormCard({
   const [emailReplyDomain, setDomain] = useState(
     adapter?.emailReplyDomain ?? "",
   );
-  const [telegramBotUsername, setUsername] = useState(
-    adapter?.telegramBotUsername ?? "",
-  );
+  const [telegramBotUsername, setUsername] = useState("");
   const [active, setActive] = useState(adapter?.status !== "disabled");
   const [message, setMessage] = useState("");
 
@@ -47,7 +45,9 @@ export function AdapterFormCard({
       status: active ? "active" : "disabled",
       ...(kind === "email"
         ? { emailFrom, emailReplyDomain }
-        : { telegramBotUsername }),
+        : adapter
+          ? {}
+          : { telegramBotUsername }),
     };
     const outcome = await saveMutation.mutateAsync({
       adapterId: adapter?.adapterId ?? null,
@@ -58,10 +58,8 @@ export function AdapterFormCard({
     if (outcome.kind === "saved") {
       setMessage("Adapter saved.");
       router.refresh();
-    } else if (outcome.kind === "conflict") {
-      setMessage("Adapter changed. Reload before saving.");
     } else {
-      setMessage("Check the adapter settings.");
+      setMessage(outcome.message);
     }
   }
 
@@ -85,6 +83,11 @@ export function AdapterFormCard({
             onChange={setDomain}
           />
         </>
+      ) : adapter ? (
+        <p>
+          Telegram bot: @{adapter.telegramBotUsername}. Telegram gives this name
+          when you save the bot token.
+        </p>
       ) : (
         <TextField
           label="Telegram bot username"

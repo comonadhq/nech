@@ -5216,6 +5216,9 @@ export const REFERENCE = {
                             "createdAt": {
                               "type": "string",
                               "format": "date-time"
+                            },
+                            "canReplaceCredential": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -5483,6 +5486,9 @@ export const REFERENCE = {
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
+                          },
+                          "canReplaceCredential": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -5712,6 +5718,9 @@ export const REFERENCE = {
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
+                          },
+                          "canReplaceCredential": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -5988,6 +5997,9 @@ export const REFERENCE = {
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
+                          },
+                          "canReplaceCredential": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -6271,6 +6283,9 @@ export const REFERENCE = {
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
+                          },
+                          "canReplaceCredential": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -6395,7 +6410,7 @@ export const REFERENCE = {
       "/v1/contacts/rotate-credential": {
         "post": {
           "operationId": "contacts.rotateCredential",
-          "description": "Replace a contact credential for a channel you manage",
+          "description": "Replace the credential of a contact when you manage each channel of the contact",
           "security": [
             {
               "humanJwtAuth": []
@@ -25924,7 +25939,7 @@ export const REFERENCE = {
       "/v1/adapters/{adapterId}/credentials": {
         "post": {
           "operationId": "adapters.setCredential",
-          "description": "Set or replace one sealed credential of an Adapter, such as its bot token or webhook secret",
+          "description": "Set or replace one sealed credential of an Adapter, such as a Telegram bot token or a Resend webhook secret",
           "security": [
             {
               "humanJwtAuth": []

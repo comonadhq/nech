@@ -9,6 +9,7 @@ import {
   type WorkspaceId,
 } from "@nech/auth";
 import { sql } from "drizzle-orm";
+import { POLICY_REFUSAL } from "./access-refusal";
 import {
   getInternalRlsClient,
   type RlsTx,
@@ -92,11 +93,7 @@ export async function setPolicyInTx(
     case "forbidden":
       return {
         ok: false,
-        error: {
-          _tag: "Forbidden",
-          reason:
-            "policy management requires an administrator or channel manager",
-        },
+        error: { _tag: "Forbidden", reason: POLICY_REFUSAL },
       };
     case "not_found":
       return {

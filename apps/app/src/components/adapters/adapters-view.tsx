@@ -9,6 +9,7 @@ import { Alert, AlertDescription, Button, Card } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { LINK_READERS } from "../../lib/adapters-model";
 import { useCopyOnce } from "../copy-once-dialog";
 import { useOptionalQueryClient } from "../providers";
 import { ConfirmAction, TextField } from "../workspace-chrome";
@@ -103,13 +104,17 @@ export function AdaptersClient({
   const busy = bindingMutation.isPending;
 
   function bindingRows(items: Bindings, prefix: string) {
+    const isOff = (b: Bindings[number]) =>
+      b.status === "active" &&
+      !available.some(({ adapterId }) => adapterId === b.adapterId);
     return items.map((b) => (
       <div
         className="flex flex-wrap items-center justify-between gap-2"
         key={b.bindingId}
       >
         <p>
-          {b.emailAddress ?? b.telegramUserId} · {b.status}
+          {b.emailAddress ?? b.telegramUserId} ·{" "}
+          {isOff(b) ? "Adapter is off" : b.status}
         </p>
         {!b.revokedAt ? (
           <ConfirmAction
@@ -138,9 +143,13 @@ export function AdaptersClient({
       <h2 className="text-lg font-semibold">My bindings</h2>
       {bindingRows(mine, "me/")}
       {available.length ? (
-        available.map(({ adapterId, displayName, kind }) => (
+        available.map(({ adapterId, displayName, kind, ...bot }) => (
           <Card key={adapterId} className="space-y-3 p-4">
             <h3>{displayName}</h3>
+            {bot.telegramBotUsername ? (
+              <p>Telegram bot: @{bot.telegramBotUsername}</p>
+            ) : null}
+            <p>{LINK_READERS[kind]}</p>
             {kind === "email" ? (
               <>
                 <TextField

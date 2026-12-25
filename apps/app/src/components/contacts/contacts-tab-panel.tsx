@@ -13,6 +13,7 @@ import {
 import type * as React from "react";
 import {
   contactActionsFor,
+  needsManagerOfEachChannel,
   type ContactAction,
   type ContactRow,
 } from "../../lib/contacts-model";
@@ -90,6 +91,13 @@ export function ContactsTabPanel({
                   {contact.domain ?? "No domain"}
                   <Badge>Domain {contact.domainStatus}</Badge>
                 </p>
+                {needsManagerOfEachChannel(current, contact) ? (
+                  <p className="text-sm text-ink-muted">
+                    This guest is also in a Channel that you do not manage. A
+                    person who manages each Channel of the guest can replace the
+                    token.
+                  </p>
+                ) : null}
               </div>
               <div className="flex flex-wrap gap-2">
                 {[...contactActionsFor(current, contact)].map((action) =>

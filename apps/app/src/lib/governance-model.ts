@@ -15,7 +15,7 @@ export type QuietMinute = number;
 export interface PolicyViewer {
   readonly role: "owner" | "admin" | "member";
   readonly managedConversationIds: ReadonlySet<string>;
-  readonly directConversationIds: ReadonlySet<string>;
+  readonly channelIds: ReadonlySet<string>;
 }
 
 export type QuietDraft =
@@ -58,23 +58,46 @@ export function minutesToClock(minute: QuietMinute): UtcClock {
 export function clockToMinutes(clock: UtcClock) {
   return Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
 }
+function managingChannelId(
+  viewer: PolicyViewer,
+  target: PolicyTargetDto,
+  requestConversationId: string | null,
+): string | null {
+  switch (target.scope) {
+    case "workspace":
+    case "participant":
+      return null;
+    case "channel":
+      return target.conversationId;
+    case "request":
+      return requestConversationId !== null &&
+        viewer.channelIds.has(requestConversationId)
+        ? requestConversationId
+        : null;
+    default: {
+      const unreachable: never = target;
+      return unreachable;
+    }
+  }
+}
 export function canEditPolicy(
   viewer: PolicyViewer,
   target: PolicyTargetDto,
   requestConversationId: string | null,
 ) {
-  const id =
-    target.scope === "channel"
-      ? target.conversationId
-      : target.scope === "request"
-        ? requestConversationId
-        : null;
-  return (
-    viewer.role !== "member" ||
-    (id !== null &&
-      viewer.managedConversationIds.has(id) &&
-      !viewer.directConversationIds.has(id))
-  );
+  const channelId = managingChannelId(viewer, target, requestConversationId);
+  return channelId === null
+    ? viewer.role !== "member"
+    : viewer.managedConversationIds.has(channelId);
+}
+export function describePolicyEditors(
+  viewer: PolicyViewer,
+  target: PolicyTargetDto,
+  requestConversationId: string | null,
+) {
+  return managingChannelId(viewer, target, requestConversationId) === null
+    ? "Only an owner or admin of the Workspace can change this Policy."
+    : "Only a person who manages this Channel can change this Policy.";
 }
 export function openPolicyDraft(
   state: PolicyDraftState,

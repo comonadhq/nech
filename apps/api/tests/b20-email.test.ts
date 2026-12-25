@@ -19,7 +19,7 @@ import {
 } from "./b20-adapter-doors.test";
 test("[control:b20-email-inbound] email enforces the byte cap and the request limit", () =>
   fixture((f) => limits(f, "email")));
-test("[control:b20-replay-once] signed email needs DMARC, a valid token and a live binding for one reply", () =>
+test("[control:b20-replay-once] [control:adapter-mail-once] signed email needs DMARC, a valid token and a live binding, and each mail gives one reply", () =>
   fixture(async (f) => {
     const provider = await receiver();
     const { app, runtime, fault } = adapterApp(f, provider);
@@ -38,14 +38,15 @@ test("[control:b20-replay-once] signed email needs DMARC, a valid token and a li
           replyTokenMac(Buffer.from(key), id),
           "example.org",
         );
-      const body = JSON.stringify({
-        type: "email.received",
-        data: { email_id: "inbound" },
-      });
       const send = async (
+        mailId: string = randomUUID(),
         eventId: string = randomUUID(),
         signature = secret,
       ) => {
+        const body = JSON.stringify({
+          type: "email.received",
+          data: { email_id: mailId },
+        });
         const timestamp = Math.floor(Date.now() / 1000);
         const response = await app.request("/adapters/email/" + adapterId, {
           method: "POST",
@@ -64,18 +65,23 @@ test("[control:b20-replay-once] signed email needs DMARC, a valid token and a li
         expect(response.headers.get("cache-control")).toBe("no-store");
         return response.status;
       };
-      expect(await send(randomUUID(), randomUUID())).toBe(404);
+      expect(await send("inbound", randomUUID(), randomUUID())).toBe(404);
       expect(provider.requests).toHaveLength(0);
       provider.reply.status = 500;
-      expect(await send()).toBe(503);
+      expect(await send("inbound")).toBe(503);
       provider.reply.status = 200;
       const inbox = (
         dmarc: string | null,
         to = address(delivery),
         text = "Reply\n> history",
         from = "ada@example.org",
+        ids: { id: string; message_id: string | null } = {
+          id: randomUUID(),
+          message_id: "<" + randomUUID() + "@example.org>",
+        },
       ) => {
         provider.reply.body = JSON.stringify({
+          ...ids,
           authentication: { dmarc },
           text,
           to: [to],
@@ -101,26 +107,38 @@ test("[control:b20-replay-once] signed email needs DMARC, a valid token and a li
       inbox("pass", address(delivery), "Reply", "someone@example.org");
       expect(await send()).toBe(200);
       expect(await replies()).toHaveLength(0);
-      inbox("pass");
+      const again = (id: string, message_id: string | null, text = "Reply") =>
+        inbox("pass", address(delivery), text, "ada@example.org", {
+          id,
+          message_id,
+        });
+      again("inbound", "<one@example.org>");
       for (const mode of ["auth", "db", "storage"] as const) {
         fault.mode = mode;
-        expect(await send()).toBe(503);
+        expect(await send("inbound")).toBe(503);
       }
       fault.mode = "none";
       const event = randomUUID();
-      expect(await send(event)).toBe(200);
-      expect(await send(event)).toBe(200);
+      expect(await send("inbound", event)).toBe(200);
+      expect(await send("inbound", event)).toBe(200);
+      expect(await send("inbound", randomUUID())).toBe(200);
+      expect(await send("INBOUND")).toBe(200);
+      again("second-delivery", "<one@example.org>");
+      expect(await send("second-delivery")).toBe(200);
       expect([...(await replies())]).toEqual([
         { blocks: [{ type: "text", text: "Reply" }] },
       ]);
-      const longEvent = "a".repeat(240);
-      inbox("pass", address(delivery), "Long event");
-      expect(await send(longEvent)).toBe(200);
-      expect(await send(longEvent)).toBe(200);
+      again("no-header", null, "No Message-ID");
+      expect(await send("no-header", event)).toBe(200);
+      expect(await send("NO-HEADER")).toBe(200);
       expect([...(await replies())]).toContainEqual({
-        blocks: [{ type: "text", text: "Long event" }],
+        blocks: [{ type: "text", text: "No Message-ID" }],
       });
       expect(await replies()).toHaveLength(2);
+      again("next", "<" + "a".repeat(990) + "@example.org>", "Next");
+      expect(await send("next")).toBe(200);
+      expect(await send("next")).toBe(200);
+      expect(await replies()).toHaveLength(3);
       expect(provider.requests[0]?.path).toBe(
         "/emails/receiving/inbound?html_format=cid",
       );
@@ -146,7 +164,7 @@ test("[control:b20-replay-once] signed email needs DMARC, a valid token and a li
       must(await runtime.runRevokeMyAdapterBinding(f.human, { bindingId }));
       inbox("pass");
       expect(await send()).toBe(200);
-      expect(await replies()).toHaveLength(2);
+      expect(await replies()).toHaveLength(3);
     } finally {
       await provider.close();
       await runtime.dispose();
@@ -235,6 +253,8 @@ test("Resend inbound retrieval accepts replies up to 512 KiB and acknowledges pe
         f.admin`select blocks from public.messages where thread_root_message_id=${root}`;
       provider.reply.status = 200;
       provider.reply.body = JSON.stringify({
+        id: "large-inbound",
+        message_id: "<large@example.org>",
         authentication: { dmarc: "pass" },
         text: "Large reply\n> history",
         html: "<p>" + "x".repeat(90000) + "</p>",
@@ -246,6 +266,8 @@ test("Resend inbound retrieval accepts replies up to 512 KiB and acknowledges pe
         { blocks: [{ type: "text", text: "Large reply" }] },
       ]);
       provider.reply.body = JSON.stringify({
+        id: "large-inbound",
+        message_id: "<larger@example.org>",
         authentication: { dmarc: "pass" },
         text: "Too large reply",
         html: "y".repeat(530000),

@@ -634,3 +634,117 @@ test("re-adding a removed contact returns 409 Conflict across REST, tRPC, and MC
     });
     expect(rejoinPeer.status).toBe(200);
   }));
+
+async function shareGuest(f: ConnectFixture, participant: string) {
+  const user = randomUUID();
+  await f.admin`insert into public.participants(workspace_id,kind,role,user_id,display_name) values (${f.ws},'human','member',${user},'Bob')`;
+  const created = await f.request(
+    "/v1/channels",
+    signHumanTestJwt(user),
+    "POST",
+    {
+      slug: "second",
+      name: "Second",
+      kind: "private_channel",
+      memberParticipantIds: [participant],
+    },
+  );
+  expect(created.status).toBe(201);
+}
+
+test("[control:guest-token-refusal] the door says who can replace the token of a guest", () =>
+  withConnect(async (f) => {
+    const guest = await f.join();
+    const replace = () =>
+      f.request("/v1/contacts/rotate-credential", f.human, "POST", {
+        contactId: guest.id,
+      });
+    const replaced = await replace();
+    expect(replaced.status).toBe(200);
+    const token = field(record(await replaced.json()).credential, "token");
+
+    await shareGuest(f, guest.participant);
+    const refused = await replace();
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({
+      error: {
+        code: "FORBIDDEN",
+        message:
+          "Only a person who manages each Channel of this guest can replace its token. To stop the guest now, an owner of its first Channel, or an owner or admin of the Workspace, can end its access.",
+      },
+    });
+    expect((await f.request("/v1/contact", token)).status).toBe(200);
+  }));
+
+test("[control:guest-token-answers] each answer about a contact says if the caller can replace the token, and the profile of the guest does not", () =>
+  withConnect(async (f) => {
+    const guest = await f.join();
+    const listed = async () => {
+      const list = await f.request("/v1/contacts");
+      expect(list.status).toBe(200);
+      return record(await list.json()).contacts;
+    };
+    expect(await listed()).toMatchObject([
+      { id: guest.id, canReplaceCredential: true },
+    ]);
+    await shareGuest(f, guest.participant);
+    expect(await listed()).toMatchObject([
+      { id: guest.id, canReplaceCredential: false },
+    ]);
+    const self = await f.request("/v1/contact", guest.token);
+    expect(self.status).toBe(200);
+    expect(Object.keys(record(await self.json()))).not.toContain(
+      "canReplaceCredential",
+    );
+
+    const waiting = await f.join({ requireApproval: true });
+    for (const [path, contactId, status, canReplaceCredential] of [
+      ["/v1/contacts/approve", waiting.id, "active", true],
+      ["/v1/contacts/block", guest.id, "blocked", false],
+      ["/v1/contacts/unblock", guest.id, "active", false],
+    ] as const) {
+      const response = await f.request(path, f.human, "POST", { contactId });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        contact: { id: contactId, status, canReplaceCredential },
+      });
+    }
+    const revoked = await f.request(
+      `/v1/contacts?contactId=${guest.id}`,
+      f.human,
+      "DELETE",
+    );
+    expect(revoked.status).toBe(200);
+    expect(await revoked.json()).toMatchObject({
+      contact: {
+        id: guest.id,
+        status: "revoked",
+        canReplaceCredential: true,
+      },
+    });
+  }));
+
+test("[control:guest-token-own-profile] the profile of a guest keeps its fields", () =>
+  withConnect(async (f) => {
+    const guest = await f.join();
+    const self = await f.request("/v1/contact", guest.token);
+    expect(self.status).toBe(200);
+    expect(Object.keys(record(await self.json())).sort()).toEqual([
+      "conversationId",
+      "createdAt",
+      "credentialExpiresAt",
+      "displayName",
+      "domain",
+      "domainChallenge",
+      "domainStatus",
+      "handle",
+      "hardExpiresAt",
+      "historyMode",
+      "id",
+      "participantId",
+      "pinnedThreadRootId",
+      "scopes",
+      "status",
+      "webhook",
+    ]);
+  }));

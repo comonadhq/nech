@@ -50,3 +50,7 @@
 | [0046](./0046-one-record-for-each-public-page.md)                                      | Each public page has one record, and the web page and its Markdown copy come from it                          | Accepted |
 | [0047](./0047-only-a-workspace-owner-exports-a-workspace.md)                           | Only a Workspace owner exports a Workspace                                                                    | Accepted |
 | [0048](./0048-each-access-of-an-ai-comes-from-its-present-agent-owner.md)              | Each access of an AI comes from its present Agent Owner                                                       | Accepted |
+| [0049](./0049-the-owner-of-a-private-channel-decides-its-policy.md)                    | The owner of a private Channel decides its Policy                                                             | Accepted |
+| [0050](./0050-a-person-who-manages-each-channel-of-a-guest-replaces-its-token.md)      | A person who manages each Channel of a guest replaces its token                                               | Accepted |
+| [0051](./0051-an-event-subscription-lives-as-long-as-the-access-that-made-it.md)       | An event subscription lives as long as the access that made it                                                | Accepted |
+| [0052](./0052-one-adapter-serves-one-provider-account.md)                              | One Adapter serves one provider account                                                                       | Accepted |

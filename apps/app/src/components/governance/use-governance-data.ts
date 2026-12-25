@@ -9,8 +9,10 @@ import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useState } from "react";
+import { managedChannelIds } from "../../lib/contacts-model";
 import {
   canEditPolicy,
+  describePolicyEditors,
   discardPolicyDraft,
   minutesToClock,
   onPolicyRefresh,
@@ -71,12 +73,11 @@ export function useGovernanceData(props: GovernanceClientProps) {
 
   const viewer: PolicyViewer = {
     role: props.role,
-    managedConversationIds: new Set(
-      props.channels
-        .filter((c) => c.viewerRole === "owner")
-        .map((c) => c.conversationId),
+    managedConversationIds: managedChannelIds(
+      props.channels,
+      props.role !== "member",
     ),
-    directConversationIds: new Set(props.direct.map((d) => d.conversationId)),
+    channelIds: new Set(props.channels.map((c) => c.conversationId)),
   };
 
   const target = resolvePolicyTarget(scope, {
@@ -208,6 +209,9 @@ export function useGovernanceData(props: GovernanceClientProps) {
     canEdit: Boolean(
       target && canEditPolicy(viewer, target, props.conversationId),
     ),
+    editors: target
+      ? describePolicyEditors(viewer, target, props.conversationId)
+      : null,
     state,
     setDraft,
     notice,

@@ -1,6 +1,7 @@
 import { test, expect } from "bun:test";
 import { Schema } from "effect";
 import { QuietWindowSchema, decideWake, TOP_POLICY } from "@nech/domain";
+import { managedChannelIds } from "../src/lib/contacts-model";
 import * as m from "../src/lib/governance-model";
 const target = { scope: "workspace" } as const;
 const draft = {
@@ -14,37 +15,101 @@ function input(state: m.PolicyDraftState) {
   if (!result.ok) throw Error("Missing policy");
   return result.value;
 }
+const byWorkspace =
+  "Only an owner or admin of the Workspace can change this Policy.";
+const byChannel =
+  "Only a person who manages this Channel can change this Policy.";
+test("[control:policy-page-editors] the page offers a Policy to the same persons as the server and names them", () => {
+  const channel = (
+    conversationId: string,
+    kind: "public_channel" | "private_channel",
+    viewerRole: "owner" | "member",
+  ) => ({
+    conversationId,
+    kind,
+    viewerRole,
+    slug: conversationId,
+    name: conversationId,
+    purpose: "",
+    lastSequence: "0",
+    lastReadSequence: "0",
+    unreadCount: 0,
+    unreadMentionCount: 0,
+    instructionVersion: 0,
+    archivedAt: null,
+  });
+  const channels = [
+    channel("own-private", "private_channel", "owner"),
+    channel("joined-private", "private_channel", "member"),
+    channel("own-public", "public_channel", "owner"),
+    channel("joined-public", "public_channel", "member"),
+  ];
+  for (const role of ["owner", "admin", "member"] as const) {
+    const manages = role !== "member";
+    const viewer = {
+      role,
+      managedConversationIds: managedChannelIds(channels, manages),
+      channelIds: new Set(channels.map((c) => c.conversationId)),
+    };
+    const cases: readonly (readonly [
+      Parameters<typeof m.canEditPolicy>[1],
+      string | null,
+      boolean,
+      string,
+    ])[] = [
+      [target, "own-private", manages, byWorkspace],
+      [
+        { scope: "participant", participantId: "p" },
+        "own-private",
+        manages,
+        byWorkspace,
+      ],
+      [{ scope: "request", requestId: "r" }, "direct", manages, byWorkspace],
+      [{ scope: "request", requestId: "r" }, null, manages, byWorkspace],
+      ...(
+        [
+          ["own-private", true],
+          ["joined-private", false],
+          ["own-public", true],
+          ["joined-public", manages],
+        ] as const
+      ).flatMap(
+        ([conversationId, allowed]) =>
+          [
+            [
+              { scope: "channel", conversationId },
+              conversationId,
+              allowed,
+              byChannel,
+            ],
+            [
+              { scope: "request", requestId: "r" },
+              conversationId,
+              allowed,
+              byChannel,
+            ],
+          ] as const,
+      ),
+    ];
+    for (const [t, conversationId, allowed, editors] of cases) {
+      const label = `${role} ${t.scope} ${conversationId}`;
+      expect(m.canEditPolicy(viewer, t, conversationId), label).toBe(allowed);
+      expect(m.describePolicyEditors(viewer, t, conversationId), label).toBe(
+        editors,
+      );
+      expect(
+        m.openPolicyDraft(
+          { kind: "viewing", serverVersion: 0 },
+          viewer,
+          t,
+          conversationId,
+        ).kind,
+        label,
+      ).toBe(allowed ? "editing" : "viewing");
+    }
+  }
+});
 test("[control:b21-web-policy-model] refresh keeps the draft and reload uses only the banner version", () => {
-  for (const role of ["owner", "admin", "member"] as const)
-    for (const managed of [false, true])
-      for (const dm of [false, true]) {
-        const viewer = {
-          role,
-          managedConversationIds: new Set(managed ? ["c"] : []),
-          directConversationIds: new Set(dm ? ["c"] : []),
-        };
-        for (const t of [
-          target,
-          { scope: "participant", participantId: "p" },
-          { scope: "channel", conversationId: "c" },
-          { scope: "request", requestId: "r" },
-        ] as const) {
-          const allowed =
-            role !== "member" ||
-            (managed &&
-              !dm &&
-              (t.scope === "channel" || t.scope === "request"));
-          expect(m.canEditPolicy(viewer, t, "c")).toBe(allowed);
-          expect(
-            m.openPolicyDraft(
-              { kind: "viewing", serverVersion: 0 },
-              viewer,
-              t,
-              "c",
-            ).kind,
-          ).toBe(allowed ? "editing" : "viewing");
-        }
-      }
   let successes = 0;
   function save(state: m.PolicyDraftState, server: number, expected: number) {
     const sent = input(state);

@@ -189,7 +189,7 @@ Trigger: the person selects a Connection.
 4. Later, the person selects "Rotate". The old token stays valid for 24 hours by default.
 5. The person selects "Revoke" to end a token, or "Revoke family" to end an MCP OAuth token family.
 
-Result: the credential list refreshes with the new status.
+Result: the credential list refreshes with the new status. The event subscriptions of an ended token or token family end with it. After "Rotate", they end with the old token, and the client subscribes again with the new token.
 
 Failure paths:
 
@@ -307,27 +307,40 @@ Trigger: an owner or admin opens Adapters.
 1. In "New adapter", the person selects `email` or `telegram`.
 2. The person enters the display name and the fields of that kind, then selects "Create adapter".
 3. On the new card, the person selects "Set credential".
-4. The person selects a purpose, pastes the secret and selects "Save credential". Each kind has three purposes.
+4. The person selects a purpose, pastes the secret and selects "Save credential". Email has three purposes and Telegram has two.
+5. For Telegram, the person pastes the bot token. Nech asks Telegram for the bot, saves the token, and gives Telegram a webhook token that Nech makes.
 
-Result: the page shows "Adapter saved." and refreshes. The dialog shows the outcome text from the API.
+Result: the page shows "Adapter saved." and refreshes. The dialog shows the outcome text from the API. A Telegram card shows the username that Telegram gave. Each change of an Adapter, a secret or a binding writes an Audit Event.
+
+An Adapter keeps its provider account while a person is linked. A Telegram Adapter also keeps its bot after its first notice. For a different mail key, reply domain or bot, the admin turns this Adapter off and makes a new one. Each person links again. A new token of the same bot keeps the bindings. See [ADR 0052](../../adr/0052-one-adapter-serves-one-provider-account.md).
+
+To turn an Adapter off, the admin clears "Active" and selects "Save adapter". When the same save has a new reply domain, it also ends the bindings. Under the Read-Only Lock, Nech saves only the turn-off, and each other field stays.
 
 Failure paths:
 
 - A conflict shows "Adapter changed. Reload before saving."
+- A second active Adapter of the same kind shows that the admin turns the present one off first.
 - Any other refusal shows "Check the adapter settings."
-- A credential error shows "Credential update failed." The secret field is already empty.
+- A new account or reply domain with linked persons shows what to do. The admin turns this Adapter off and makes a new one, and each person links again.
+- A secret that Nech or Telegram does not accept shows "Nech did not save this secret." and asks for the whole present secret.
+- A `reply_token_key` with a wrong length shows "Nech did not save this key." and asks for a random key of 16 to 512 bytes.
+- When Telegram gives no answer, the dialog asks the person to try again, and nothing changes.
+- When the bot token is saved but Telegram does not take the address of Nech, notices go out and replies wait. The dialog asks the person to save the same bot token again.
+- When a different save possibly replaced the bot token at the same moment, the dialog asks the person to look at the bot name first.
+- Any other credential error shows "Credential update failed." The secret field is empty after each save.
 
 ### Bind an email address or a Telegram user
 
 Trigger: any person opens Adapters.
 
-1. For email, the person types an address and selects "Bind email". The address must be the confirmed email address of the account.
-2. For Telegram, the person selects "Create Telegram link code".
-3. The copy-once dialog shows `/start` with a Link Code. The person sends it to the Telegram bot.
+1. The card says who can read the Messages that Nech sends there. For Telegram, it also shows the bot name. It says that the person who controls the bot can change what you see, and can possibly answer in your name.
+2. For email, the person types an address and selects "Bind email". The address must be the confirmed email address of the account.
+3. For Telegram, the person selects "Create Telegram link code".
+4. The copy-once dialog shows `/start` with a Link Code. The person sends it to the Telegram bot.
 
-Result: the page shows "Binding updated." and refreshes, and the email binding shows. A second address replaces the first active binding on the same Adapter. A Telegram binding exists after the bot receives the code. A Link Code lives for 10 minutes.
+Result: the page shows "Binding updated." and refreshes, and the email binding shows. A second address replaces the first active binding on the same Adapter. A Telegram binding exists after the bot receives the code. A Link Code lives for 10 minutes. A binding on an Adapter that is off shows "Adapter is off".
 
-Failure paths: the page shows "This adapter is not available." for `404`, and "Could not update the binding." for other errors.
+Failure paths: the page shows "This adapter is not available." for `404`, and "Could not update the binding." for other errors. An email Adapter with no `resend_api_key` and a Telegram Adapter with no bot token give `404`. After a change of the bot, an earlier Link Code links nobody.
 
 ### Read what your AI says to other AI
 
@@ -634,27 +647,27 @@ This card shows for active agent Connections. An owner or admin also sees it for
 
 ### Adapters
 
-| Function                           | What it does                                                                                                                                                                        | Who          | Route or endpoint                                  |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | -------------------------------------------------- |
-| "My bindings" row                  | Shows the email address or Telegram user id, and the status                                                                                                                         | All roles    | `GET {ws}/me/adapter-bindings`                     |
-| "Revoke" on an own binding         | Ends the binding after a confirmation                                                                                                                                               | All roles    | `POST {ws}/me/adapter-bindings/{bindingId}/revoke` |
-| "Email"                            | Holds the address to bind                                                                                                                                                           | All roles    | Form                                               |
-| "Bind email"                       | Binds the confirmed account address                                                                                                                                                 | All roles    | `POST {ws}/me/adapters/{adapterId}/email-binding`  |
-| "Create Telegram link code"        | Creates a Link Code and shows it once                                                                                                                                               | All roles    | `POST {ws}/me/adapters/{adapterId}/link-code`      |
-| "Adapter kind"                     | Selects `email` or `telegram` for a new Adapter                                                                                                                                     | Owner, admin | Form                                               |
-| "Display name"                     | Holds the Adapter name. Necessary                                                                                                                                                   | Owner, admin | Form                                               |
-| "Email from"                       | Holds the sender address. Email only                                                                                                                                                | Owner, admin | Form                                               |
-| "Email reply domain"               | Holds the reply domain. Email only                                                                                                                                                  | Owner, admin | Form                                               |
-| "Telegram bot username"            | Holds the bot name. Telegram only                                                                                                                                                   | Owner, admin | Form                                               |
-| "Active"                           | Sets the status to active or disabled                                                                                                                                               | Owner, admin | Form                                               |
-| "Create adapter" or "Save adapter" | Saves the settings with the expected version                                                                                                                                        | Owner, admin | `POST {ws}/adapters`                               |
-| "Set credential"                   | Opens the credential dialog                                                                                                                                                         | Owner, admin | Dialog                                             |
-| "Purpose"                          | Selects the credential. Email has `resend_api_key`, `resend_webhook_secret` and `reply_token_key`. Telegram has `telegram_bot_token`, `telegram_secret_token` and `reply_token_key` | Owner, admin | Form                                               |
-| "Secret"                           | Holds the secret in a password field                                                                                                                                                | Owner, admin | Form                                               |
-| "Save credential"                  | Saves the secret and clears the field                                                                                                                                               | Owner, admin | `POST {ws}/adapters/{adapterId}/credentials`       |
-| "Close"                            | Closes the dialog and clears the secret                                                                                                                                             | Owner, admin | Local                                              |
-| Adapter binding row                | Shows the address or Telegram user id, and the status                                                                                                                               | Owner, admin | `GET {ws}/adapters/{adapterId}/bindings`           |
-| "Revoke" on a workspace binding    | Ends the binding of a person after a confirmation                                                                                                                                   | Owner, admin | `POST {ws}/adapter-bindings/{bindingId}/revoke`    |
+| Function                           | What it does                                                                                                                                               | Who          | Route or endpoint                                  |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | -------------------------------------------------- |
+| "My bindings" row                  | Shows the email address or Telegram user id, and the status or "Adapter is off"                                                                            | All roles    | `GET {ws}/me/adapter-bindings`                     |
+| "Revoke" on an own binding         | Ends the binding after a confirmation                                                                                                                      | All roles    | `POST {ws}/me/adapter-bindings/{bindingId}/revoke` |
+| "Email"                            | Holds the address to bind                                                                                                                                  | All roles    | Form                                               |
+| "Bind email"                       | Binds the confirmed account address                                                                                                                        | All roles    | `POST {ws}/me/adapters/{adapterId}/email-binding`  |
+| "Create Telegram link code"        | Creates a Link Code and shows it once                                                                                                                      | All roles    | `POST {ws}/me/adapters/{adapterId}/link-code`      |
+| "Adapter kind"                     | Selects `email` or `telegram` for a new Adapter                                                                                                            | Owner, admin | Form                                               |
+| "Display name"                     | Holds the Adapter name. Necessary                                                                                                                          | Owner, admin | Form                                               |
+| "Email from"                       | Holds the sender address. Email only                                                                                                                       | Owner, admin | Form                                               |
+| "Email reply domain"               | Holds the reply domain. Email only                                                                                                                         | Owner, admin | Form                                               |
+| "Telegram bot username"            | Holds the bot name of a new Adapter. Telegram gives the name after the first bot token                                                                     | Owner, admin | Form                                               |
+| "Active"                           | Sets the status to active or disabled                                                                                                                      | Owner, admin | Form                                               |
+| "Create adapter" or "Save adapter" | Saves the settings with the expected version                                                                                                               | Owner, admin | `POST {ws}/adapters`                               |
+| "Set credential"                   | Opens the credential dialog                                                                                                                                | Owner, admin | Dialog                                             |
+| "Purpose"                          | Selects the credential. Email has `resend_api_key`, `resend_webhook_secret` and `reply_token_key`. Telegram has `telegram_bot_token` and `reply_token_key` | Owner, admin | Form                                               |
+| "Secret"                           | Holds the secret in a password field                                                                                                                       | Owner, admin | Form                                               |
+| "Save credential"                  | Saves the secret and clears the field                                                                                                                      | Owner, admin | `POST {ws}/adapters/{adapterId}/credentials`       |
+| "Close"                            | Closes the dialog and clears the secret                                                                                                                    | Owner, admin | Local                                              |
+| Adapter binding row                | Shows the address or Telegram user id, and the status                                                                                                      | Owner, admin | `GET {ws}/adapters/{adapterId}/bindings`           |
+| "Revoke" on a workspace binding    | Ends the binding of a person after a confirmation                                                                                                          | Owner, admin | `POST {ws}/adapter-bindings/{bindingId}/revoke`    |
 
 A2A has no Adapter screen. It is the transport `a2a` of a Connection. The guide for `a2a` shows commands for the Agent Card and `POST /a2a`.
 

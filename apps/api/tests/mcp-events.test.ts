@@ -5,8 +5,10 @@ import * as https from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  authenticateHumanJwt,
   createSecretCipher,
   parseSecretKeyRing,
+  parseWorkspaceId,
   type Result,
   type SecretCipher,
 } from "@nech/auth";
@@ -57,12 +59,10 @@ function makeSecret(seed: string): string {
 }
 
 function must<T>(
-  res: Result<T, { readonly reason?: string; readonly _tag?: string }>,
+  res: Result<T, { readonly reason?: string; readonly _tag?: string } | string>,
 ): T {
   if (!res.ok) {
-    throw new Error(
-      `unexpected failure: ${res.error._tag ?? "error"} ${res.error.reason ?? ""}`,
-    );
+    throw new Error(`unexpected failure: ${JSON.stringify(res.error)}`);
   }
   return res.value;
 }
@@ -82,7 +82,10 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
     Record<string, string | string[] | undefined>
   > = {};
   let lastCallbackBody = "";
-  let signHumanJwt: (userId: string) => Promise<string>;
+  let signHumanJwt: (
+    userId: string,
+    expiresAt?: string | Date,
+  ) => Promise<string>;
   let jwtVerifier: ReturnType<typeof createJoseJwtVerifier>;
   let runtime: NechProcessRuntime;
   let realtimeBroker: ReturnType<typeof createRealtimeBroker>;
@@ -222,13 +225,13 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
       audience: "authenticated",
       jwks: { keys: [jwk] },
     });
-    signHumanJwt = async (userId: string) =>
+    signHumanJwt = async (userId, expiresAt = "1h") =>
       new SignJWT({ sub: userId, role: "authenticated" })
         .setProtectedHeader({ alg: "ES256", kid })
         .setIssuer("https://auth.nech.test/auth/v1")
         .setAudience("authenticated")
         .setIssuedAt()
-        .setExpirationTime("1h")
+        .setExpirationTime(expiresAt)
         .sign(privateKey);
 
     runtime = createProcessRuntime(
@@ -1226,6 +1229,102 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
     );
     expect(adapterUnsub.ok).toBe(false);
     if (!adapterUnsub.ok) expect(adapterUnsub.error._tag).toBe("Forbidden");
+  });
+
+  test("[control:event-access-person] a subscription of a person ends with the JWT of the call", async () => {
+    const f = await createFixture();
+    callbackMode = { kind: "echo" };
+    const params = (path: string, ttlMs?: number) => ({
+      name: "message.created",
+      arguments: { conversation_id: f.channelId },
+      delivery: {
+        mode: "webhook",
+        url: `https://localhost:${callbackPort}/${path}`,
+        secret: `whsec_${randomBytes(32).toString("base64")}`,
+      },
+      ...(ttlMs === undefined ? {} : { ttlMs }),
+    });
+    const stored = async (id: string) => {
+      const [row] = await admin<
+        { expires_at: Date; refresh_before: Date }[]
+      >`select expires_at, refresh_before from private.mcp_event_subscriptions where workspace_id = ${f.workspaceId} and id = ${id}`;
+      if (row === undefined) throw new Error("missing subscription");
+      return row;
+    };
+    const [owner] = await admin<
+      { user_id: string }[]
+    >`select user_id from public.participants where workspace_id = ${f.workspaceId} and role = 'owner'`;
+    if (owner === undefined) throw new Error("missing owner");
+
+    for (const seconds of [30, 180, 3600]) {
+      const endsAt = new Date((Math.floor(Date.now() / 1000) + seconds) * 1000);
+      const res = await postMcp(
+        appStateless,
+        await signHumanJwt(owner.user_id, endsAt),
+        f.workspaceId,
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "events/subscribe",
+          params: params(`life-${seconds}`),
+        },
+      );
+      const answer: unknown = await res.json();
+      if (!isRecord(answer) || !isRecord(answer.result))
+        throw new Error(JSON.stringify(answer));
+      const row = await stored(String(answer.result.id));
+      expect(row.expires_at).toEqual(endsAt);
+      expect(row.refresh_before.getTime()).toBeLessThan(endsAt.getTime());
+      expect(answer.result.refreshBefore).toBe(
+        row.refresh_before.toISOString(),
+      );
+    }
+
+    const short = await postMcp(appStateless, f.ownerJwt, f.workspaceId, {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "events/subscribe",
+      params: params("short", 300_000),
+    });
+    const shortAnswer: unknown = await short.json();
+    if (!isRecord(shortAnswer) || !isRecord(shortAnswer.result))
+      throw new Error(JSON.stringify(shortAnswer));
+    expect(
+      (await stored(String(shortAnswer.result.id))).expires_at.getTime(),
+    ).toBeLessThanOrEqual(Date.now() + 300_000);
+
+    const agent = await postMcp(appStateless, f.agentToken, f.workspaceId, {
+      jsonrpc: "2.0",
+      id: 3,
+      method: "events/subscribe",
+      params: params("agent"),
+    });
+    const agentAnswer: unknown = await agent.json();
+    if (!isRecord(agentAnswer) || !isRecord(agentAnswer.result))
+      throw new Error(JSON.stringify(agentAnswer));
+    expect(
+      (await stored(String(agentAnswer.result.id))).expires_at.getTime(),
+    ).toBeGreaterThan(Date.now() + 23 * 3_600_000);
+
+    const earlier = new Date(Date.now() - 7_200_000);
+    const over = must(
+      await authenticateHumanJwt(
+        jwtVerifier,
+        createPgCredentialLookupStore(rlsDb),
+        await signHumanJwt(
+          owner.user_id,
+          new Date(earlier.getTime() + 3_600_000),
+        ),
+        must(parseWorkspaceId(f.workspaceId)),
+        () => earlier,
+      ),
+    );
+    expect(
+      await runtime.runMcpEventsSubscribe(over, params("over")),
+    ).toMatchObject({ ok: false, error: { _tag: "Unauthenticated" } });
+    const [left] =
+      await admin`select count(*)::int n from private.mcp_event_subscriptions where workspace_id = ${f.workspaceId} and callback_url like '%/over'`;
+    expect(left).toEqual({ n: 0 });
   });
 
   test("[control:mcp-rot-outbound] imports strict whsec_ outbound signing secret with zero echo and keeps generated mode intact", async () => {

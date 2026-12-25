@@ -729,7 +729,8 @@ export function createAppRouter() {
             path: "/v1/contacts/rotate-credential",
             status: 200,
           },
-          description: "Replace a contact credential for a channel you manage",
+          description:
+            "Replace the credential of a contact when you manage each channel of the contact",
           secretResponse: true,
           contract: {
             inputJsonSchema: rotateContactCredentialContract.inputJsonSchema,
@@ -2095,7 +2096,7 @@ export function createAppRouter() {
             status: 200,
           },
           description:
-            "Set or replace one sealed credential of an Adapter, such as its bot token or webhook secret",
+            "Set or replace one sealed credential of an Adapter, such as a Telegram bot token or a Resend webhook secret",
           contract: {
             inputJsonSchema: setAdapterCredentialContract.inputJsonSchema,
             outputJsonSchema: setAdapterCredentialContract.outputJsonSchema,
