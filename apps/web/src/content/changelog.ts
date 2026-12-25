@@ -13,7 +13,7 @@ const DAYS: readonly ChangeDay[] = [
           "An approval shows all that it permits before its buttons, with each parameter in full.",
           "When you ask a question about an approval, it comes back to you with the answer.",
         ],
-        pullRequest: 129,
+        pullRequest: 130,
       },
       {
         id: "pages-open-faster-when-many-people-start",
