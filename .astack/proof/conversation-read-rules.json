@@ -1,0 +1,307 @@
+{
+  "version": 1,
+  "change": "conversation-read-rules",
+  "base": "fd4948fe7e754cd0cd59f101e56697da5140e60a",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-api-and-database/references/migration.md",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": ".astack/archive/app-redesign-b06.json",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": ".astack/conversation-read-rules-links.json",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b06.json",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": ".astack/proof/conversation-read-rules.json",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "docs/adr/0053-one-read-asks-one-time-which-conversations-a-caller-is-in.md",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "docs/adr/0066-one-read-of-chats-and-members-asks-one-time-about-its-caller.md",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "docs/plans/conversation-read-rules.md",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "formal/ConversationReadRules.cfg",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "formal/ConversationReadRules.tla",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/conversation-read-rules.test.ts",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/read-rule-callers.ts",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270113000100_conversation_read_rule.sql",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270113000200_channel_read_rule.sql",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270113000300_conversation_member_read_rule.sql",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99za_conversation_read_rule.sql",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zb_channel_read_rule.sql",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zc_conversation_member_read_rule.sql",
+      "obligation": "CHATS-SAME-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/conversation-read-rules.md",
+    "aggregate": {
+      "path": "packages/db/src/conversations.ts",
+      "symbol": "ConversationMembershipState"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Channel",
+      "Connection",
+      "External Contact"
+    ],
+    "invariants": [
+      {
+        "name": "A caller reads no Conversation, Channel or member that the earlier rules hide",
+        "modelRef": "EachRowWasOpenInItsStatement"
+      },
+      {
+        "name": "A caller reads each Conversation, Channel and member that the earlier rules show",
+        "modelRef": "QuietReadIsTheRuleBefore"
+      },
+      {
+        "name": "The number of questions about the caller does not grow with the rows of its chats",
+        "modelRef": "OneQuestionForEachStatement"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/conversation-read-rules-links.json",
+      "criteria": [
+        "CHATS-SAME-01",
+        "CHATS-END-01",
+        "CHATS-NULL-01",
+        "CHATS-ONCE-01",
+        "CHATS-NEW-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0066-one-read-of-chats-and-members-asks-one-time-about-its-caller.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0066-one-read-of-chats-and-members-asks-one-time-about-its-caller.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0066-one-read-of-chats-and-members-asks-one-time-about-its-caller.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0066-one-read-of-chats-and-members-asks-one-time-about-its-caller.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0066-one-read-of-chats-and-members-asks-one-time-about-its-caller.md",
+        "decision": "D5"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How the database finds the chats of a caller, and in which order it asks about the own row and the managers.",
+    "callersKnow": [
+      "A read gives only the Conversations and Channels that the caller is in.",
+      "A read of members also gives the own row after an end, and the members of each Channel that the caller manages.",
+      "An access that ends stops the next statement."
+    ],
+    "deletionTest": "Without the list in front, each row asks two functions, and a frame with 40 Channels takes two times as long.",
+    "alternatives": [
+      {
+        "name": "Three new rules beside the second rule for members",
+        "rejectedBecause": "PostgreSQL asks the second rule first, so each row still asks about a manager."
+      },
+      {
+        "name": "A function that gives the Channels that a caller manages",
+        "rejectedBecause": "The frame is not faster with it than with the list in front."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/workspace-shell.ts",
+          "symbol": "loadActiveMembersInTx"
+        },
+        "modelAction": "StartStatement"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/conversations.ts",
+          "symbol": "loadConversationStateInTx"
+        },
+        "modelAction": "ReadRow"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/conversations.ts",
+          "symbol": "leaveConversationInTx"
+        },
+        "modelAction": "Change"
+      }
+    ],
+    "omitted": [
+      "The writes. A run of 14,080 writes compared both rules, and the suites of the database examine each door.",
+      "The owner of a Channel. That person is always in the list, because the role stands in the live membership.",
+      "A setting that changes in a running statement. A test in the database proves it for pairs of callers."
+    ]
+  },
+  "model": {
+    "module": "formal/ConversationReadRules.tla",
+    "config": "formal/ConversationReadRules.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One caller, one public and one private chat, the own row and one other row in each, two statements and two changes. The start has each combination of memberships, role and live access."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "EachRowWasOpenInItsStatement",
+      "QuietReadIsTheRuleBefore",
+      "OneQuestionForEachStatement"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/ConversationReadRules.tla",
+      "action": "StartStatement",
+      "original": "list' = {chat \\in Chats : active /\\ member[chat]}",
+      "replacement": "list' = IF starts = 0 THEN {chat \\in Chats : active /\\ member[chat]} ELSE list",
+      "defect": "C01: One list for the whole transaction, so an ended membership still opens rows",
+      "expect": {
+        "kind": "invariant",
+        "name": "QuietReadIsTheRuleBefore"
+      }
+    },
+    {
+      "file": "formal/ConversationReadRules.tla",
+      "action": "ReadRow",
+      "original": "IF row[1] \\in list \\/ OwnOrManaged(row, active, admin)",
+      "replacement": "IF row[1] \\in list",
+      "defect": "C02: No case for the own row and for managers",
+      "expect": {
+        "kind": "invariant",
+        "name": "QuietReadIsTheRuleBefore"
+      }
+    },
+    {
+      "file": "formal/ConversationReadRules.tla",
+      "action": "StartStatement",
+      "original": "list' = {chat \\in Chats : active /\\ member[chat]}",
+      "replacement": "list' = {chat \\in Chats : member[chat]}",
+      "defect": "C03: A list that forgets that the caller must be active",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachRowWasOpenInItsStatement"
+      }
+    },
+    {
+      "file": "formal/ConversationReadRules.tla",
+      "action": "ReadRow",
+      "original": "IF row[1] \\in list \\/ OwnOrManaged(row, active, admin)",
+      "replacement": "IF row[1] \\in list \\/ OwnOrManaged(row, TRUE, admin)",
+      "defect": "C04: The own row stays open for a caller whose access ended",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachRowWasOpenInItsStatement"
+      }
+    },
+    {
+      "file": "formal/ConversationReadRules.tla",
+      "action": "StartStatement",
+      "original": "questions' = questions + 1",
+      "replacement": "questions' = questions + Cardinality(Rows)",
+      "defect": "C05: A question for each row",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneQuestionForEachStatement"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the order of the questions, and not the time of a read.",
+    "The test compares both rules for 26 kinds of caller. A new kind of caller needs a new row there.",
+    "The times come from one development machine. The live number follows after the release."
+  ]
+}
