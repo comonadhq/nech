@@ -15,9 +15,13 @@ A false sentence on a public page passes each gate. A reader, a customer or a di
 | The company                   | `packages/contracts/src/company.ts#NECH_COMPANY`                                                     |
 
 1. Read the rule in its file today. Plans, pull requests and older pages describe an earlier state.
-2. Write the sentence.
-3. Pin the fact in `tests/public-docs-facts.test.ts` or `tests/written-docs-facts.test.ts`, when it is a limit, a role or a status. The next change of the product then names your page.
-4. Let a second reader check the facts of a new page. Seven wrong facts stood in the first version of three pages, although an agent collected each one with care.
+2. Look at the exceptions, because most false sentences stand there:
+   - a guest, who reads less than a member
+   - an archived conversation, and an item that waits for the other side
+   - the app and the API, which can have different defaults
+3. Write the sentence.
+4. Pin the fact in `tests/public-docs-facts.test.ts` or `tests/written-docs-facts.test.ts`, when it is a limit, a role or a status. The next change of the product then names your page.
+5. Let a second reader check the facts of a new page. Seven wrong facts stood in the first version of three pages, although an agent collected each one with care.
 
 ## What nobody may claim
 
