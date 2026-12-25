@@ -5,6 +5,14 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "a-link-to-a-route-opens-it",
+        label: "Fixed",
+        title:
+          "A link to one entry of the reference opens this entry each time",
+        text: "On a fast load, the entry sometimes stayed closed, and the first press on an entry did nothing. Both work now.",
+        pullRequest: 136,
+      },
+      {
         id: "everything-that-waits-for-you",
         label: "New",
         title: "Decide everything that waits for you on Home",

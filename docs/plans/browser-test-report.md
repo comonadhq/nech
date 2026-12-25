@@ -26,6 +26,7 @@ Done when. A planted failure in CI gives a report with its step, and the files h
 ## Scope
 
 - In. The close of a browser context in `apps/app/e2e`, and one step in `.github/workflows/check.yml`.
+- In. The closed row of the reference in issue 132, because its red test stopped a release.
 - Out. The cause of the stop in issue 135. The next failure shows it.
 - Out. A longer limit, a retry or a skip of a test.
 
@@ -35,6 +36,7 @@ Done when. A planted failure in CI gives a report with its step, and the files h
 |---|---|---|---|---|---|---|
 | D1 | tech | The close never throws. The end of the test reports a failed or waiting close after the first error | A close with a time limit, which guesses a number. A close that drops its error | two-way | delegated | plan |
 | D2 | rule | The files of a failed test are public for 7 days. The jobs of a pull request have no production secret | No files, which hides the reason of each random stop | two-way | delegated | plan |
+| D3 | tech | A part of a docs page that starts on its first use keeps how to find the chosen button, and looks for it when the part works | The button itself, which can be missing at the first look or go away later. A longer wait | two-way | delegated | plan |
 
 ## Domain and effects
 
@@ -56,13 +58,15 @@ State. now
 Depends on. None.
 Exit.
 - `[criterion:BROWSER-REPORT-01]` Given a test whose step fails, when the close of its context fails too, then the report names the step.
-- `[criterion:BROWSER-FILES-01]` Given a browser job that fails or reaches its time limit, when it ends, then the files of its failed tests stay for 7 days.
+- `[criterion:BROWSER-FILES-01]` Given a browser job that fails or reaches its limit, when it ends, then the files of its failed tests stay for 7 days.
+- `[criterion:DOCS-FIRST-USE-01]` Given a link to a route or a first press, when the scripts come before the rows, then this row opens one time.
 Proof. `bun run check`
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
 | 1 | Keep the first error, and use one close in each spec | W1 | d | apps/app/e2e/, tests/e2e-failure-report.test.ts | D1 | `[control:e2e-first-error]` and `[control:e2e-one-close]` pass | `bun test ./tests/e2e-failure-report.test.ts` | report |
 | 2 | Save the files, and look into real ones | W2 | integrator | .github/workflows/check.yml, .agents/skills/nech-app-ui/ | D2 | `[control:e2e-failure-files]` passes, and one planted run shows no value of the runner | `bun run check` | report |
+| 3 | Repair the first use of a docs part | W2 | d | apps/web/src/components/docs/first-use.tsx, apps/web/e2e/docs-scripts.spec.ts | D3 | `[control:docs-first-row]` and `[control:docs-first-press]` pass | `bun run test:e2e:ui --part=website-1` | report |
 
 ## Proof
 
