@@ -70,6 +70,7 @@ function renderStep(profile: GetParticipantResponseDto, answer: string | null) {
       answer:
         answer === null ? { kind: "none" } : { kind: "text", text: answer },
       saved: null,
+      next: null,
       onSaved: () => {},
     }),
     client,
@@ -195,7 +196,7 @@ describe("what others can ask an AI", () => {
     {
       name: "a question that ended with no answer",
       requests: [question({ status: "expired", expiryTrigger: "sweep" })],
-      expected: { status: "no_answer" },
+      expected: { status: "no_answer", earlierAnswer: null },
     },
     {
       name: "a newer question after an ended one",
@@ -206,7 +207,7 @@ describe("what others can ask an AI", () => {
           createdAt: "2026-12-25T12:00:00.000Z",
         }),
       ],
-      expected: { status: "waiting", askedAt: "2026-12-25T12:00:00.000Z" },
+      expected: { status: "waiting", earlierAnswer: null },
     },
   ])(
     "[control:ai-topics-question-state] $name",
@@ -224,6 +225,46 @@ describe("what others can ask an AI", () => {
     },
   );
 
+  test("[control:ai-topics-question-earlier] an answer that the person did not read yet stays while a new question waits", async () => {
+    const answered = question({
+      status: "responded",
+      responseOutcome: "answered",
+      terminalAt: "2026-12-25T10:05:00.000Z",
+    });
+    const waiting = question({
+      id: "55555555-5555-4555-8555-555555555502",
+      createdAt: "2026-12-25T12:00:00.000Z",
+    });
+    answerWith((path) =>
+      Response.json(
+        path.includes(String(answered.id))
+          ? {
+              request: answered,
+              response: {
+                id: "77777777-7777-4777-8777-777777777777",
+                messageId: MESSAGE_ID,
+                responderParticipantId: AI_ID,
+                outcome: "answered",
+                answer: "I know the mail.",
+                asOfAt: null,
+                note: null,
+                sources: [],
+                uncertainties: [],
+                createdAt: "2026-12-25T10:05:00.000Z",
+              },
+            }
+          : { requests: [waiting, answered], hasMore: false, nextCursor: null },
+      ),
+    );
+    expect(
+      await fetchTopicsQuestion({
+        workspaceSlug: "team",
+        participantId: AI_ID,
+        signal: new AbortController().signal,
+      }),
+    ).toEqual({ status: "waiting", earlierAnswer: "I know the mail." });
+  });
+
   test("[control:ai-topics-question-pages] a question behind 25 newer ones is found", async () => {
     const paths: string[] = [];
     answerWith((path) => {
@@ -240,42 +281,71 @@ describe("what others can ask an AI", () => {
         participantId: AI_ID,
         signal: new AbortController().signal,
       }),
-    ).toEqual({ status: "waiting", askedAt: "2026-12-25T10:00:00.000Z" });
+    ).toEqual({ status: "waiting", earlierAnswer: null });
     expect(paths).toHaveLength(2);
   });
 
-  test("[control:ai-topics-stale-save] a save over a newer text writes nothing and shows the newer text", async () => {
-    const bodies: unknown[] = [];
-    const newer = profileOf({
-      description: "I know the mail.",
-      knowledgeDomains: [],
-    });
-    answerWith((path, init) => {
-      if (init?.method !== "POST") return Response.json(newer);
-      bodies.push([path, JSON.parse(String(init.body))]);
-      return Response.json(
-        { error: { code: "CONFLICT", message: "Profile changed." } },
-        { status: 409 },
-      );
-    });
-    expect(
-      await saveAiTopics({
-        workspaceSlug: "team",
-        participantId: AI_ID,
+  test.each([
+    {
+      name: "a different text shows, and nothing changes",
+      newer: { description: "I know the mail.", knowledgeDomains: ["mail"] },
+      revisions: [3],
+      kind: "changed",
+    },
+    {
+      name: "a new name of the AI does not stop the save",
+      newer: { description: null, knowledgeDomains: [] },
+      revisions: [3, 4],
+      kind: "saved",
+    },
+    {
+      name: "the own text from a lost answer counts as saved",
+      newer: {
         description: "I know the calendar.",
         knowledgeDomains: ["calendar"],
-        expectedRevision: 2,
-      }),
-    ).toEqual({ kind: "changed", profile: newer.participant });
-    expect(bodies).toEqual([
-      [
-        `/api/workspaces/team/participants/${AI_ID}/describe`,
-        {
-          description: "I know the calendar.",
-          knowledgeDomains: ["calendar"],
-          expectedRevision: 2,
-        },
-      ],
-    ]);
-  });
+      },
+      revisions: [3],
+      kind: "saved",
+    },
+  ] as const)(
+    "[control:ai-topics-stale-save] $name",
+    async ({ newer, revisions, kind }) => {
+      const { participant: seen } = profileOf({
+        description: null,
+        knowledgeDomains: [],
+      });
+      const present = profileOf(newer);
+      const participant = { ...present.participant, profileRevision: 4 };
+      const sent: unknown[] = [];
+      answerWith((path, init) => {
+        if (init?.method !== "POST") return Response.json({ participant });
+        const body: unknown = JSON.parse(String(init.body));
+        sent.push([path, body]);
+        return sent.length === 1
+          ? Response.json(
+              { error: { code: "CONFLICT", message: "Profile changed." } },
+              { status: 409 },
+            )
+          : Response.json({
+              participant: { ...participant, profileRevision: 5 },
+            });
+      });
+      const text = {
+        description: "I know the calendar.",
+        knowledgeDomains: ["calendar"],
+      };
+      const result = await saveAiTopics({
+        workspaceSlug: "team",
+        seen,
+        ...text,
+      });
+      expect(result.kind).toBe(kind);
+      expect(sent).toEqual(
+        revisions.map((expectedRevision) => [
+          `/api/workspaces/team/participants/${AI_ID}/describe`,
+          { ...text, expectedRevision },
+        ]),
+      );
+    },
+  );
 });
