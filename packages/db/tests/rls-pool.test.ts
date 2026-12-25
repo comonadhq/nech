@@ -1310,6 +1310,8 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         join(migrationsDir, "20270109000100_message_read_one_call.sql"),
         join(migrationsDir, "20270110000100_agent_topics.sql"),
         join(migrationsDir, "20270110000100_agent_topics.sql"),
+        join(migrationsDir, "20270111000100_temporary_objects.sql"),
+        join(migrationsDir, "20270111000100_temporary_objects.sql"),
       ];
       const reapply = Bun.spawnSync(
         [
@@ -1349,6 +1351,9 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
 
     await admin.unsafe(
       `create database ${tempDbName} template ${migratedTemplateDb}`,
+    );
+    await admin.unsafe(
+      `revoke temporary on database ${tempDbName} from public`,
     );
     const tempUrl = ADMIN_URL.replace(/\/postgres$/, `/${tempDbName}`);
     const tempAdmin = postgres(tempUrl, {
