@@ -1,7 +1,7 @@
 "use client";
 
 import type { WaitingItemDto } from "@nech/contracts";
-import { Button, useShortcut } from "@nech/ui";
+import { CompactButton, useShortcut } from "@nech/ui";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import * as React from "react";
@@ -186,9 +186,9 @@ export function WaitingDetail({
       chatHref={waitingItemHref(workspaceSlug, item)}
       foot={
         isGone && onShowNext !== null ? (
-          <Button size="form" variant="secondary" onClick={onShowNext}>
+          <CompactButton size="form" variant="secondary" onClick={onShowNext}>
             Show the next one
-          </Button>
+          </CompactButton>
         ) : null
       }
       onClose={onClose}

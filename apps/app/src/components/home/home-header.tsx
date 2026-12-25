@@ -5,7 +5,7 @@ import {
   type ListAgentReportsResponseDto,
 } from "@nech/contracts";
 import {
-  Button,
+  CompactButton,
   FilterChip,
   FilterLine,
   Menu,
@@ -136,13 +136,13 @@ function FilterPopover({
           }
         />
         {hasFilter ? (
-          <Button
+          <CompactButton
             variant="secondary"
             size="form"
             onClick={() => onChange(NO_FILTER)}
           >
             Clear filters
-          </Button>
+          </CompactButton>
         ) : null}
       </PopoverContent>
     </Popover>
@@ -171,9 +171,9 @@ export function HomeBar({
     <Menu>
       <MenuTrigger
         render={
-          <Button variant="ghost" size="bar-icon" aria-label="More">
+          <CompactButton variant="ghost" size="bar-icon" aria-label="More">
             <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
-          </Button>
+          </CompactButton>
         }
       />
       <MenuContent>
@@ -219,9 +219,13 @@ export function HomeBar({
             trigger={
               <PopoverTrigger
                 render={
-                  <Button variant="ghost" size="bar-icon" aria-label="Filter">
+                  <CompactButton
+                    variant="ghost"
+                    size="bar-icon"
+                    aria-label="Filter"
+                  >
                     <ListFilter aria-hidden="true" className="h-5 w-5" />
-                  </Button>
+                  </CompactButton>
                 }
               />
             }
@@ -280,10 +284,10 @@ export function HomeFilterLine({
           trigger={
             <PopoverTrigger
               render={
-                <Button variant="ghost" size="bar">
+                <CompactButton variant="ghost">
                   <ListFilter aria-hidden="true" className="h-3.5 w-3.5" />
                   Filter
-                </Button>
+                </CompactButton>
               }
             />
           }

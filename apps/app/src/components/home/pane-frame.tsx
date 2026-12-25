@@ -1,6 +1,11 @@
 "use client";
 
-import { Button, SidePane, StateMark, type StateMarkState } from "@nech/ui";
+import {
+  CompactButton,
+  SidePane,
+  StateMark,
+  type StateMarkState,
+} from "@nech/ui";
 import { ChevronLeft, MessageSquare, X } from "lucide-react";
 import Link from "next/link";
 import type * as React from "react";
@@ -38,32 +43,31 @@ export function PaneFrame({
       facts={facts}
       foot={foot}
       back={
-        <Button variant="ghost" size="bar" onClick={onClose}>
+        <CompactButton variant="ghost" onClick={onClose}>
           <ChevronLeft aria-hidden="true" className="h-4 w-4" />
           Back
-        </Button>
+        </CompactButton>
       }
       actions={
         chatHref === null ? null : (
-          <Button
+          <CompactButton
             variant="ghost"
-            size="bar"
             render={<Link href={chatHref} prefetch={false} />}
           >
             <MessageSquare aria-hidden="true" className="h-3.5 w-3.5" />
             <span className="@max-[40rem]/page:sr-only">Open in chat</span>
-          </Button>
+          </CompactButton>
         )
       }
       close={
-        <Button
+        <CompactButton
           variant="ghost"
           size="bar-icon"
           aria-label="Close"
           onClick={onClose}
         >
           <X aria-hidden="true" className="h-4 w-4" />
-        </Button>
+        </CompactButton>
       }
     >
       {children}

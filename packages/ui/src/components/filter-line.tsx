@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import type * as React from "react";
 import { cn } from "../lib/cn";
 import { hasContent } from "../lib/has-content";
-import { Button } from "./button";
+import { CompactButton } from "./compact-button";
 import { ScrollStrip } from "./scroll-strip";
 
 export interface FilterLineProps {
@@ -63,15 +63,14 @@ export function FilterChip({
   onRemove,
 }: FilterChipProps): React.JSX.Element {
   return (
-    <Button
+    <CompactButton
       variant="ghost"
-      size="bar"
       aria-label={removeLabel}
       onClick={onRemove}
       className="bg-accent-subtle pr-1.5 font-normal text-ink focus-visible:-outline-offset-2"
     >
       {label}
       <X aria-hidden="true" className="h-3.5 w-3.5 text-ink-muted" />
-    </Button>
+    </CompactButton>
   );
 }

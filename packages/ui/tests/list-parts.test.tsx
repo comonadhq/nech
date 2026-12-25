@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  Button,
+  CompactButton,
   FilterChip,
   FilterLine,
   ListCells,
@@ -81,7 +81,7 @@ function insuranceRow(props: Partial<ListRowProps> = {}): React.JSX.Element {
       cells={
         <ListCells
           columns={COLUMNS}
-          cells={{ action: <Button size="bar">Answer</Button> }}
+          cells={{ action: <CompactButton>Answer</CompactButton> }}
         />
       }
       age="2 h"
@@ -248,7 +248,7 @@ describe("list parts of @nech/ui", () => {
   });
 
   test("[control:notice-line-mounted] the notice line exists before it has a text, and its action needs a text", async () => {
-    const action = <Button>Show</Button>;
+    const action = <CompactButton>Show</CompactButton>;
     const empty = <NoticeLine action={action} />;
     expect((await readOne(empty, '[role="status"]')).text).toBe("");
     expect(await readElements(empty, "button")).toEqual([]);

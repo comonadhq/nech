@@ -2,7 +2,7 @@
 
 import type { AgentReportDto } from "@nech/contracts";
 import {
-  Button,
+  CompactButton,
   ListCells,
   ListGroup,
   ListLine,
@@ -264,8 +264,7 @@ function HomeListRow({
               ),
             action:
               verb === null || !isWaiting || hasPane ? null : (
-                <Button
-                  size="bar"
+                <CompactButton
                   variant="attention"
                   tabIndex={-1}
                   aria-hidden="true"
@@ -273,7 +272,7 @@ function HomeListRow({
                   onClick={onOpen}
                 >
                   {verb}
-                </Button>
+                </CompactButton>
               ),
           }}
         />
@@ -423,14 +422,13 @@ export function HomeRowsEnd({
       {hasMore ? (
         <ListLine
           action={
-            <Button
+            <CompactButton
               variant="ghost"
-              size="bar"
               disabled={isLoadingMore}
               onClick={onLoadMore}
             >
               {isLoadingMore ? "Loading more" : `Show more (${leftCount} left)`}
-            </Button>
+            </CompactButton>
           }
         />
       ) : null}

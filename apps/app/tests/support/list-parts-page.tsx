@@ -42,8 +42,9 @@ function renderPage(
   sidebarPx: number,
   content: string,
   script = "",
+  scene = "work",
 ): string {
-  return `<!doctype html><html lang="en" data-color-scheme="${scheme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>List parts</title><style>${styles}</style></head><body><div class="flex h-dvh"><div aria-hidden="true" class="shrink-0 bg-sidebar" style="width:${sidebarPx}px"></div><main id="root" class="min-w-0 flex-1">${content}</main></div>${script === "" ? "" : `<script type="module">${script}</script>`}</body></html>`;
+  return `<!doctype html><html lang="en" data-color-scheme="${scheme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>List parts</title><style>${styles}</style></head><body><div class="flex h-dvh"><div aria-hidden="true" class="shrink-0 bg-sidebar" style="width:${sidebarPx}px"></div><main id="root" data-scene="${scene}" class="min-w-0 flex-1">${content}</main></div>${script === "" ? "" : `<script type="module">${script}</script>`}</body></html>`;
 }
 
 const styles = await compileStyles();
@@ -94,12 +95,20 @@ const pages = (["light", "dark"] as const).flatMap((scheme) =>
     withPlot: renderPage(scheme, 264, renderToStaticMarkup(<HomeScene />)),
   })),
 );
+const liveScript = await bundleLivePage();
 const live = renderPage(
   "light",
   264,
   renderToString(
     <WorkScene isPaneOpen={false} notice="" chips={MANY_CHIPS} foot="two" />,
   ),
-  await bundleLivePage(),
+  liveScript,
 );
-process.stdout.write(JSON.stringify({ pages, live }));
+const liveAnswers = renderPage(
+  "light",
+  0,
+  renderToString(<AnswersScene />),
+  liveScript,
+  "answers",
+);
+process.stdout.write(JSON.stringify({ pages, live, liveAnswers }));

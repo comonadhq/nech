@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button, ListLine } from "@nech/ui";
+import { Alert, Button, CompactButton, ListLine } from "@nech/ui";
 import Link from "next/link";
 import type * as React from "react";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
@@ -36,9 +36,9 @@ export function HomeFailed({
     <div className="mx-auto max-w-md px-4 pt-24">
       <Alert tone="danger" className="grid justify-items-start gap-3">
         <span>{text}</span>
-        <Button variant="secondary" size="form" onClick={onRetry}>
+        <CompactButton variant="secondary" size="form" onClick={onRetry}>
           Try again
-        </Button>
+        </CompactButton>
       </Alert>
     </div>
   );

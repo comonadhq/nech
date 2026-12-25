@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, NoticeLine } from "@nech/ui";
+import { CompactButton, NoticeLine } from "@nech/ui";
 import { TriangleAlert } from "lucide-react";
 import type * as React from "react";
 
@@ -62,9 +62,9 @@ export function HomeNotice({
         .join(" ")}
       action={
         action === null ? null : (
-          <Button variant="inverse" size="bar" onClick={action.onPress}>
+          <CompactButton variant="inverse" onClick={action.onPress}>
             {action.label}
-          </Button>
+          </CompactButton>
         )
       }
     />

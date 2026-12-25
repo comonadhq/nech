@@ -1,8 +1,8 @@
-import type * as React from "react";
+import * as React from "react";
 import { cn } from "../lib/cn";
 import { hasContent } from "../lib/has-content";
 import { ANY_DIRECTION, CONTROL_TEXT } from "../lib/list-text";
-import { Button } from "./button";
+import { CompactButton } from "./compact-button";
 import { ScrollStrip } from "./scroll-strip";
 
 export interface PageBarProps {
@@ -25,6 +25,7 @@ export function PageBar({
   narrowActions,
 }: PageBarProps): React.JSX.Element {
   const hasNarrowActions = hasContent(narrowActions);
+  const titleId = React.useId();
   return (
     <header
       data-slot="page-bar"
@@ -34,6 +35,7 @@ export function PageBar({
         {back}
       </div>
       <h1
+        id={titleId}
         ref={titleRef}
         tabIndex={-1}
         className={cn(
@@ -45,6 +47,7 @@ export function PageBar({
       </h1>
       <ScrollStrip
         slot="page-facts"
+        labelledBy={titleId}
         className={cn(
           "gap-1 whitespace-nowrap text-ink-muted touch:gap-2",
           CONTROL_TEXT,
@@ -111,14 +114,13 @@ export function PageFactFilter({
   onPress,
 }: PageFactFilterProps): React.JSX.Element {
   return (
-    <Button
+    <CompactButton
       variant="ghost"
-      size="bar"
       aria-pressed={isActive}
       onClick={onPress}
       className="px-1.5 font-normal text-ink-muted focus-visible:-outline-offset-2 aria-pressed:bg-accent-subtle aria-pressed:text-ink forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:-outline-offset-2"
     >
       <FactText value={value} label={label} />
-    </Button>
+    </CompactButton>
   );
 }

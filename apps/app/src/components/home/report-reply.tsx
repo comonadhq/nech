@@ -1,7 +1,7 @@
 "use client";
 
 import type { AgentReportDto } from "@nech/contracts";
-import { Alert, Button, Label, Textarea } from "@nech/ui";
+import { Alert, CompactButton, Label, Textarea } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
 import * as React from "react";
 import {
@@ -164,7 +164,7 @@ export function ReportReply({
           }
         }}
       />
-      <Button
+      <CompactButton
         type="submit"
         size="form"
         disabled={isBlocked || isSending || text.trim() === ""}
@@ -174,7 +174,7 @@ export function ReportReply({
           : pendingReply?.errorMessage
             ? "Send again"
             : "Send reply"}
-      </Button>
+      </CompactButton>
       <p
         aria-live="polite"
         className={wasSent ? "basis-full text-ink-secondary" : "sr-only"}

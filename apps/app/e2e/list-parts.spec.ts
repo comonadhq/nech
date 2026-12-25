@@ -28,6 +28,7 @@ type Form = (typeof FORMS)[number];
 
 let forms: readonly Record<string, unknown>[] = [];
 let livePage = "";
+let liveAnswersPage = "";
 
 function partsPage(form: Form, isPaneOpen: boolean, scheme = "light"): string {
   const found = forms.find(
@@ -85,12 +86,14 @@ test.beforeAll(async () => {
   if (
     !isRecord(answer) ||
     typeof answer.live !== "string" ||
+    typeof answer.liveAnswers !== "string" ||
     !Array.isArray(answer.pages) ||
     !answer.pages.every(isRecord)
   )
     throw new Error("The test page has an unknown form");
   forms = answer.pages;
   livePage = answer.live;
+  liveAnswersPage = answer.liveAnswers;
 });
 
 test.describe("list parts of @nech/ui", () => {
@@ -558,6 +561,10 @@ test.describe("list parts of @nech/ui", () => {
     const strip = await boxOf(controls);
     const chip = await boxOf(last);
     expect(chip.x + chip.width).toBeLessThanOrEqual(strip.x + strip.width);
+    expect(
+      await controls.evaluate((strip) => strip.scrollWidth > strip.clientWidth),
+    ).toBe(true);
+    await expect(controls).not.toHaveAttribute("tabindex");
     await page.setViewportSize(DESKTOP);
     await page.getByRole("radio", { name: "Board" }).click();
     await expect(page.getByRole("radio", { name: "Board" })).toBeChecked();
@@ -582,6 +589,31 @@ test.describe("list parts of @nech/ui", () => {
       page.getByRole("region", { name: "Insurance for the workshop" }),
     ).toHaveCount(0);
     expect(errors).toEqual([]);
+  });
+
+  test("[control:list-parts-facts-keyboard] the keyboard reaches facts that are only text, and only while they are wider than their place", async ({
+    page,
+  }) => {
+    const title = "Questions about the order of Harbour Cabinets";
+    const facts = page.locator('[data-slot="page-facts"]');
+    const scrolledPx = () => facts.evaluate((strip) => strip.scrollLeft);
+    await page.setViewportSize(PHONE);
+    await page.setContent(liveAnswersPage);
+    await expect(page.getByRole("group", { name: title })).toHaveAttribute(
+      "tabindex",
+      "0",
+    );
+    await assertZeroAxeViolations(page, "facts that are only text");
+    await page.getByRole("button", { name: "Back" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(facts).toBeFocused();
+    expect(await scrolledPx()).toBe(0);
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(scrolledPx).toBeGreaterThan(0);
+
+    await page.setViewportSize(DESKTOP);
+    await expect(facts).not.toHaveAttribute("tabindex");
+    await expect(page.getByRole("group", { name: title })).toHaveCount(0);
   });
 
   for (const scheme of ["light", "dark"] as const) {
