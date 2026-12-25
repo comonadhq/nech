@@ -1,0 +1,665 @@
+{
+  "version": 1,
+  "change": "app-redesign-b05",
+  "base": "bd4add5291f516a454536138abae0bd3e96a6e54",
+  "scope": [
+    {
+      "path": ".astack/app-redesign-b05-links.json",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": ".astack/archive/message-read-one-call.json",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b05.json",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": ".astack/proof/message-read-one-call.json",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "WAIT-STEPS-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "apps/api/tests/b02-agent-reports.test.ts",
+      "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "apps/app/e2e/b16-agents-knowledge.spec.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/e2e/b21-approvals.spec.ts",
+      "obligation": "WAIT-APPROVAL-01"
+    },
+    {
+      "path": "apps/app/e2e/home-reports.spec.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/e2e/needs-you.spec.ts",
+      "obligation": "WAIT-COUNT-01"
+    },
+    {
+      "path": "apps/app/e2e/support/harness.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approval-card.tsx",
+      "obligation": "WAIT-APPROVAL-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approval-content.tsx",
+      "obligation": "WAIT-APPROVAL-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approval-talk-view.tsx",
+      "obligation": "WAIT-APPROVAL-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approval-text-view.tsx",
+      "obligation": "WAIT-APPROVAL-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approvals-view.tsx",
+      "obligation": "WAIT-APPROVAL-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/navigation-links.tsx",
+      "obligation": "WAIT-COUNT-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-controls.tsx",
+      "obligation": "WAIT-COUNT-01"
+    },
+    {
+      "path": "apps/app/src/components/decision-notice.tsx",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/detail-states.tsx",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-client.tsx",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/item-decision.tsx",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/needs-you-count.ts",
+      "obligation": "WAIT-COUNT-01"
+    },
+    {
+      "path": "apps/app/src/components/home/needs-you.tsx",
+      "obligation": "WAIT-COUNT-01"
+    },
+    {
+      "path": "apps/app/src/components/home/read-workspace.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/report-list.tsx",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-agent-reports.ts",
+      "obligation": "WAIT-COUNT-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-may-use-keys.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/waiting-detail.tsx",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/keys-hint.tsx",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-answer-form.tsx",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-detail-card.tsx",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-model.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/source-controls.tsx",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/plain-parameters.tsx",
+      "obligation": "WAIT-APPROVAL-01"
+    },
+    {
+      "path": "apps/app/src/components/use-decision-guard.ts",
+      "obligation": "WAIT-APPROVAL-01"
+    },
+    {
+      "path": "apps/app/src/components/use-item-draft.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/use-now.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/use-press-check.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-chrome.tsx",
+      "obligation": "WAIT-COUNT-01"
+    },
+    {
+      "path": "apps/app/src/lib/agent-reports-model.ts",
+      "obligation": "WAIT-COUNT-01"
+    },
+    {
+      "path": "apps/app/src/lib/approval-talk.ts",
+      "obligation": "WAIT-APPROVAL-01"
+    },
+    {
+      "path": "apps/app/src/lib/approval-text.ts",
+      "obligation": "WAIT-APPROVAL-01"
+    },
+    {
+      "path": "apps/app/src/lib/approvals-model.ts",
+      "obligation": "WAIT-APPROVAL-01"
+    },
+    {
+      "path": "apps/app/src/lib/decision-guard.ts",
+      "obligation": "WAIT-APPROVAL-01"
+    },
+    {
+      "path": "apps/app/src/lib/focus-place.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/lib/item-actions.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/lib/item-content.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/lib/item-memory.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/lib/item-words.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/lib/m5-client-model.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/lib/participant-name.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/lib/steady-place.ts",
+      "obligation": "WAIT-APPROVAL-01"
+    },
+    {
+      "path": "apps/app/src/lib/typing-watch.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/lib/waiting-item-view.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/tests/agent-reports-model.test.ts",
+      "obligation": "WAIT-COUNT-01"
+    },
+    {
+      "path": "apps/app/tests/b05-approval-protection.test.ts",
+      "obligation": "WAIT-APPROVAL-01"
+    },
+    {
+      "path": "apps/app/tests/b05-item-actions.test.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/tests/b05-knowledge-memory-agents-web.test.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "apps/app/tests/b21-approvals-web.test.ts",
+      "obligation": "WAIT-APPROVAL-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "WAIT-STEPS-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "WAIT-STEPS-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "WAIT-STEPS-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "WAIT-STEPS-01"
+    },
+    {
+      "path": "docs/adr/0019-governance-policies-loop-limits-and-bound-approvals.md",
+      "obligation": "WAIT-APPROVAL-01"
+    },
+    {
+      "path": "docs/adr/0021-m7-governance-ui-cli-and-acceptance.md",
+      "obligation": "WAIT-STEPS-01"
+    },
+    {
+      "path": "docs/adr/0041-home-shows-one-row-for-each-task-of-an-ai.md",
+      "obligation": "WAIT-STEPS-01"
+    },
+    {
+      "path": "docs/adr/0054-needs-you-has-each-item-that-waits-for-the-person.md",
+      "obligation": "WAIT-COUNT-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "WAIT-STEPS-01"
+    },
+    {
+      "path": "docs/design/app-redesign/README.md",
+      "obligation": "WAIT-STEPS-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B05.md",
+      "obligation": "WAIT-STEPS-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/index.md",
+      "obligation": "WAIT-STEPS-01"
+    },
+    {
+      "path": "docs/product/README.md",
+      "obligation": "WAIT-STEPS-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "WAIT-STEPS-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "WAIT-STEPS-01"
+    },
+    {
+      "path": "docs/product/workflows/home.md",
+      "obligation": "WAIT-STEPS-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "WAIT-STEPS-01"
+    },
+    {
+      "path": "docs/product/workflows/work.md",
+      "obligation": "WAIT-STEPS-01"
+    },
+    {
+      "path": "formal/NeedsYou.cfg",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "formal/NeedsYou.tla",
+      "obligation": "WAIT-SAFE-01"
+    },
+    {
+      "path": "packages/application/src/messaging.ts",
+      "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "packages/application/tests/messaging.test.ts",
+      "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "packages/contracts/src/waiting-items.ts",
+      "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "packages/contracts/tests/waiting-items.test.ts",
+      "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "packages/db/src/agent-reports.ts",
+      "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "packages/db/src/waiting-items.ts",
+      "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "packages/db/tests/b05-waiting-items.test.ts",
+      "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "packages/domain/src/agent-reports.ts",
+      "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "packages/domain/src/waiting-items.ts",
+      "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "packages/domain/tests/agent-reports.test.ts",
+      "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "packages/domain/tests/waiting-items.test.ts",
+      "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "WAIT-SAFE-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B05.md",
+    "aggregate": {
+      "path": "packages/domain/src/waiting-items.ts",
+      "symbol": "WaitingItem"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Message",
+      "Thread",
+      "Waiting Item",
+      "Request",
+      "Handoff",
+      "Knowledge Request",
+      "Approval"
+    ],
+    "invariants": [
+      {
+        "name": "An item is in Needs you of exactly the person who must act",
+        "modelRef": "OnlyTheActorHasTheRow"
+      },
+      {
+        "name": "An Approval is approved only after all of its text was on the screen",
+        "modelRef": "NoBlindApproval"
+      },
+      {
+        "name": "One item has one decision, also after a lost answer and a retry",
+        "modelRef": "OneDecisionForEachItem"
+      },
+      {
+        "name": "A retry finds the decision that the server stored",
+        "modelRef": "ARetryFindsItsDecision"
+      },
+      {
+        "name": "A row goes away only after the server confirmed the decision",
+        "modelRef": "ARowGoesOnlyAfterTheConfirmation"
+      },
+      {
+        "name": "The count is the number of rows",
+        "modelRef": "TheCountIsTheNumberOfRows"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/app-redesign-b05-links.json",
+      "criteria": [
+        "WAIT-ACTOR-01",
+        "WAIT-ACCESS-01",
+        "WAIT-COUNT-01",
+        "WAIT-APPROVAL-01",
+        "WAIT-SAFE-01",
+        "WAIT-SPEED-01",
+        "WAIT-STEPS-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0054-needs-you-has-each-item-that-waits-for-the-person.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0054-needs-you-has-each-item-that-waits-for-the-person.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0054-needs-you-has-each-item-that-waits-for-the-person.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0054-needs-you-has-each-item-that-waits-for-the-person.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0054-needs-you-has-each-item-that-waits-for-the-person.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0054-needs-you-has-each-item-that-waits-for-the-person.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0054-needs-you-has-each-item-that-waits-for-the-person.md",
+        "decision": "D7"
+      },
+      {
+        "file": "docs/adr/0054-needs-you-has-each-item-that-waits-for-the-person.md",
+        "decision": "D8"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The states of four kinds of items, the access of a person and the pages behind one read, and the protection of a decision behind pure functions.",
+    "callersKnow": [
+      "isWaitingFor tells if an item waits for one person now.",
+      "GET /v1/reports with includeWaiting gives tasks and items with one order, one count and one cursor.",
+      "mayApprove tells if a press on Approve counts.",
+      "createItemMemory keeps the text, the key and the result of each decision."
+    ],
+    "deletionTest": "Without resolveWaitingSide, the read, the pane and the card each repeat the table of states and the cases of a closed chat and of a side that left.",
+    "alternatives": [
+      {
+        "name": "The rule in SQL and again in the app",
+        "rejectedBecause": "The two can differ."
+      },
+      {
+        "name": "A second read for the items",
+        "rejectedBecause": "The page then adds two counts and joins two cursors."
+      },
+      {
+        "name": "A dialog that asks for a confirmation",
+        "rejectedBecause": "It is a third step, and people press it without reading."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/domain/src/waiting-items.ts",
+          "symbol": "selectWaitingItems"
+        },
+        "modelAction": "ReadItems"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/agent-reports.ts",
+          "symbol": "pageAgentReports"
+        },
+        "modelAction": "ReadItems"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/decision-guard.ts",
+          "symbol": "reduceDecisionGuard"
+        },
+        "modelAction": "ShowItem"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/decision-guard.ts",
+          "symbol": "mayApprove"
+        },
+        "modelAction": "PressApprove"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/approvals-model.ts",
+          "symbol": "classifyDecisionResponse"
+        },
+        "modelAction": "RefuseDecision"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/agent-reports-model.ts",
+          "symbol": "dropDecidedItem"
+        },
+        "modelAction": "ConfirmDecision"
+      }
+    ],
+    "omitted": [
+      "Requests, Handoffs and Knowledge Requests. They use the same store for the text and the key, and a mounted test examines each result.",
+      "The place of the buttons on the screen. The control b05-steady-place and two browser controls examine it.",
+      "The access rule of the database. Database controls examine it for a member, a person outside and an AI."
+    ]
+  },
+  "model": {
+    "module": "formal/NeedsYou.tla",
+    "config": "formal/NeedsYou.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two Approvals, one approver, one requester and two keys for each Approval."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "OnlyTheActorHasTheRow",
+      "NoBlindApproval",
+      "OneDecisionForEachItem",
+      "ARetryFindsItsDecision",
+      "ARowGoesOnlyAfterTheConfirmation",
+      "TheCountIsTheNumberOfRows"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/NeedsYou.tla",
+      "action": "ReadItems",
+      "original": "listed' = [i \\in Items |-> Actor(Stored[i])]",
+      "replacement": "listed' = [i \\in Items |-> IF state[i] = \"asked\" THEN \"approver\" ELSE Actor(Stored[i])]",
+      "defect": "N01: A question that stays with the approver who asked it",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyTheActorHasTheRow"
+      }
+    },
+    {
+      "file": "formal/NeedsYou.tla",
+      "action": "ShowItem",
+      "original": "ready' = FALSE /\\ textOpen' = FALSE",
+      "replacement": "ready' = ready /\\ textOpen' = textOpen",
+      "defect": "N02: A button that works at once when a different Approval comes",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoBlindApproval"
+      }
+    },
+    {
+      "file": "formal/NeedsYou.tla",
+      "action": "StoreDecision",
+      "original": "IF storedKey[sent] = key[sent] THEN @ ELSE @ + 1",
+      "replacement": "@ + 1",
+      "defect": "N03: A second send with the same key that stores a second decision",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneDecisionForEachItem"
+      }
+    },
+    {
+      "file": "formal/NeedsYou.tla",
+      "action": "PressApprove",
+      "original": "IF unresolved[shown] THEN @ ELSE @ + 1",
+      "replacement": "@ + 1",
+      "defect": "N04: A retry with a new key, which the server refuses although it stored the decision",
+      "expect": {
+        "kind": "invariant",
+        "name": "ARetryFindsItsDecision"
+      }
+    },
+    {
+      "file": "formal/NeedsYou.tla",
+      "action": "RefuseDecision",
+      "original": "gone' = gone",
+      "replacement": "gone' = [gone EXCEPT ![sent] = TRUE]",
+      "defect": "N05: A refused decision that removes the row",
+      "expect": {
+        "kind": "invariant",
+        "name": "ARowGoesOnlyAfterTheConfirmation"
+      }
+    },
+    {
+      "file": "formal/NeedsYou.tla",
+      "action": "ConfirmDecision",
+      "original": "count' = Cardinality(Rows(listed, gone'))",
+      "replacement": "count' = count",
+      "defect": "N06: A decided row that goes away while the count stays",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheCountIsTheNumberOfRows"
+      }
+    }
+  ],
+  "limits": [
+    "The model has one person who approves. The database controls examine each party.",
+    "The model does not show time. The control b05-no-blind-approval examines each order of five events, and the browser controls examine the 0.7 seconds.",
+    "Decisions by email and Telegram do not have this protection."
+  ]
+}
