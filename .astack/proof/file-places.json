@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "file-places",
-  "base": "9f926cd7ac44aa1e9fbba5d6c43fce43e820609c",
+  "base": "4ef1d63446dea61997ed3bff1b3ebf4d27db17b0",
   "scope": [
     {
-      "path": ".astack/archive/server-timing.json",
+      "path": ".astack/archive/encoded-address.json",
       "obligation": "FILE-PLACES-03"
     },
     {
@@ -12,11 +12,11 @@
       "obligation": "FILE-PLACES-03"
     },
     {
-      "path": ".astack/proof/file-places.json",
+      "path": ".astack/proof/encoded-address.json",
       "obligation": "FILE-PLACES-03"
     },
     {
-      "path": ".astack/proof/server-timing.json",
+      "path": ".astack/proof/file-places.json",
       "obligation": "FILE-PLACES-03"
     },
     {
