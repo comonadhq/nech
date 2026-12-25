@@ -71,7 +71,7 @@ export function HomeList({
   readonly loadedCount: number;
   readonly hasMore: boolean;
   readonly isLoadingMore: boolean;
-  readonly onLoadMore: () => void;
+  readonly onLoadMore: () => Promise<void>;
   readonly onShowAll: (() => void) | null;
   readonly onAddAi: (() => void) | null;
 }): React.JSX.Element {

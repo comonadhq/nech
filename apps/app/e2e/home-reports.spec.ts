@@ -508,3 +508,26 @@ test("[control:b22-e2e-filter-keeps-row] a new filter keeps the open task and th
   await expect(title).toHaveText("Translate help");
   await expect(steer).toHaveValue("Use the second plan");
 });
+
+test("[control:b22-e2e-more-is-busy] a screen reader hears that more rows load", async ({
+  page,
+  board,
+}) => {
+  await seedManyTasks(board);
+  await board.alice.login(page);
+  await openHome(page, board, "?whose=all");
+  let release = () => {};
+  const isReleased = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/reports\?.*cursor=/, async (route) => {
+    await isReleased;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: /^Show more/ }).click();
+  await expect(
+    page.getByRole("button", { name: "Loading more" }),
+  ).toHaveAttribute("aria-busy", "true");
+  release();
+  await expect(row(page, "The task far below")).toBeVisible();
+});

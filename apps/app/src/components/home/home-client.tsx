@@ -231,7 +231,7 @@ export function HomeClient({
               loadedCount={latest?.length ?? 0}
               hasMore={data.hasMore}
               isLoadingMore={data.loadingMore}
-              onLoadMore={() => void data.loadMore().then(list.takeNewOrder)}
+              onLoadMore={() => data.loadMore().then(list.takeNewOrder)}
               onShowAll={
                 filters.whose === "mine"
                   ? () => changeFilters({ whose: "all" })
