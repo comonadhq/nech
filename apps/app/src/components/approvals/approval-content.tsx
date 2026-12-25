@@ -19,13 +19,14 @@ import {
   type DecisionDraft,
   type DecisionPayload,
 } from "../../lib/approvals-model";
-import type { DecisionGuard } from "../../lib/decision-guard";
+import { mayDecide, type DecisionGuard } from "../../lib/decision-guard";
 import { APPROVAL_WORDS, formatExpiry } from "../../lib/item-words";
 import { nameWhoLeft, startSentence } from "../../lib/participant-name";
 import { formatUtcDateTime } from "../../lib/shared";
 import { usePressCheck } from "../use-press-check";
 import { KeysHint } from "../keys-hint";
 import { ApprovalDecision } from "./approval-decision";
+import { ApprovalQuestion } from "./approval-question";
 import { ApprovalTalkView } from "./approval-talk-view";
 import { ApprovalTextView } from "./approval-text-view";
 import { useSeenEnd } from "./use-seen-end";
@@ -271,6 +272,16 @@ export function ApprovalContent({
             }}
           />
         </Field>
+      ) : null}
+      {controls.ask ? (
+        <ApprovalQuestion
+          note={note}
+          noteRef={noteRef}
+          canPress={
+            mayDecide(guard, card.approvalId) && !isBusy && unresolved === null
+          }
+          onAsk={() => decide("request_clarification")}
+        />
       ) : null}
       {frame === undefined ? decision : null}
       {place === "home" && controls.decline ? (

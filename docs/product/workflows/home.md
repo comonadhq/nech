@@ -75,7 +75,7 @@ Edge: after a failed read, the navigation keeps the last number or shows none.
 Trigger: the person selects an Approval in Needs you. No row opens by itself. On a wide screen, the pane opens beside the list.
 
 1. The pane shows what happens in the words of the AI, the action, each parameter, the reason and the expiry. "Approve" and "Decline" always stand at the foot of the pane.
-   When the text does not fit, "Approve" waits until you saw its end. "Show the rest" goes there.
+   When the text does not fit, "Approve" waits until you saw its end. "Show the rest" goes there. "Send again" does not wait, because you saw it before the first press.
 2. When the text is long, the person selects "Show all of the text". Before that, the approve button does not work.
    One text is long after 12 lines or 600 characters. Parameters are long together after 12 of them, or after 24 lines. The page says how much it hides.
 3. The person selects "Approve" with the name of the action, "Decline", or "Ask a question" with a text.

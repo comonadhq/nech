@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, AlertDescription, Button } from "@nech/ui";
+import { Alert, AlertDescription, Button, CompactButton } from "@nech/ui";
 import type * as React from "react";
 import type { ApprovalText } from "../../lib/approval-text";
 import type {
@@ -18,7 +18,7 @@ import { DecisionNotice } from "../decision-notice";
 import type { PressCheck } from "../use-press-check";
 import { ConfirmAction } from "../workspace-chrome";
 
-const MAX_NOTE = 2_000;
+export const MAX_NOTE = 2_000;
 const BUTTON_CLASS =
   "h-auto min-h-10 whitespace-normal [overflow-wrap:anywhere]";
 
@@ -26,11 +26,10 @@ function maySendAgain(
   { approvalId }: ApprovalCardState,
   text: ApprovalText,
   guard: DecisionGuard,
-  isEndSeen: boolean,
   { unresolved }: DecisionDraft,
 ): boolean {
   return unresolved?.decision === "approve"
-    ? mayApprove(guard, approvalId, text) && isEndSeen && !text.isRemoved
+    ? mayApprove(guard, approvalId, text) && !text.isRemoved
     : mayDecide(guard, approvalId);
 }
 
@@ -44,7 +43,7 @@ function describeReadiness(
   if (draft.sending !== null || draft.isCancelling)
     return "Your decision is on its way.";
   if (draft.unresolved !== null)
-    return maySendAgain(card, text, guard, isEndSeen, draft) ||
+    return maySendAgain(card, text, guard, draft) ||
       !mayDecide(guard, card.approvalId)
       ? "Send again, or check the state first."
       : text.isRemoved
@@ -106,17 +105,17 @@ export function ApprovalDecision({
   const canPress =
     mayDecide(guard, card.approvalId) && !isBusy && unresolved === null;
   const mayReadOn =
-    controls.approve && !isEndSeen && mayApprove(guard, card.approvalId, text);
+    controls.approve &&
+    unresolved === null &&
+    !isEndSeen &&
+    mayApprove(guard, card.approvalId, text);
 
   function choose(
     event: { readonly detail: number },
     decision: DecisionPayload["decision"],
   ) {
     if (!press.isMeant(event)) return;
-    const problem =
-      decision === "request_clarification" && note.trim() === ""
-        ? "Write your question first."
-        : findLimitProblem(note, MAX_NOTE);
+    const problem = findLimitProblem(note, MAX_NOTE);
     if (problem !== null) {
       press.setHint(problem);
       noteRef.current?.focus();
@@ -166,39 +165,26 @@ export function ApprovalDecision({
         ) : null}
       </div>
       {controls.decline ? (
-        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+        <div className="flex min-h-(--nech-size-control) items-center gap-3">
           <p
             ref={press.readinessRef}
             id={readinessId}
             tabIndex={-1}
             aria-live={isQuiet ? "off" : "polite"}
             data-testid="approval-readiness"
-            className="min-w-0 flex-1 basis-24 text-xs text-ink-secondary [overflow-wrap:anywhere]"
+            className="min-w-0 flex-1 text-xs text-ink-secondary [overflow-wrap:anywhere]"
           >
             {press.hint ??
               describeReadiness(card, text, guard, isEndSeen, draft)}
           </p>
           {mayReadOn ? (
-            <Button
-              size="lg"
-              className={BUTTON_CLASS}
+            <CompactButton
               variant="secondary"
               data-decision="show-rest"
               onClick={onShowRest}
             >
               Show the rest
-            </Button>
-          ) : controls.ask ? (
-            <Button
-              size="lg"
-              className={BUTTON_CLASS}
-              aria-describedby={readinessId}
-              disabled={!canPress}
-              variant="ghost"
-              onClick={(event) => choose(event, "request_clarification")}
-            >
-              Ask a question
-            </Button>
+            </CompactButton>
           ) : null}
         </div>
       ) : null}
@@ -206,7 +192,7 @@ export function ApprovalDecision({
         isUnknown={unresolved !== null}
         refusal={notice?.kind === "refused" ? notice.text : null}
         otherNews={notice?.text ?? null}
-        canSend={maySendAgain(card, text, guard, isEndSeen, draft) && !isBusy}
+        canSend={maySendAgain(card, text, guard, draft) && !isBusy}
         onSendAgain={(event) => {
           if (press.isMeant(event)) sendAgain();
         }}

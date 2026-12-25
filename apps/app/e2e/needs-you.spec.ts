@@ -462,9 +462,7 @@ test("[control:b05-e2e-refused-elsewhere] when the server refuses a decision aft
   await page.waitForURL((url) => url.pathname !== `/w/${board.slug}`);
   release();
   await expect(
-    page.getByText("deploy.production: The Workspace is read-only now", {
-      exact: false,
-    }),
+    page.getByText(/The Workspace is read-only now.*\(deploy\.production\)/),
   ).toBeVisible();
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await expect(pane(page)).toContainText("The Workspace is read-only now");
@@ -605,7 +603,10 @@ for (const { width, height } of [
     const decline = foot.getByRole("button", { name: "Decline", exact: true });
     await expect(approve(page)).toBeInViewport({ ratio: 1 });
     await expect(decline).toBeInViewport({ ratio: 1 });
-    await expect(foot.getByRole("button", { name: /^Approve/ })).toHaveCount(1);
+    await expect(foot.getByRole("button")).toHaveText([
+      "Approve deploy.production",
+      "Decline",
+    ]);
     await expect(page.getByTestId("approval-text").locator("dt")).toContainText(
       ["What happens, in the words of Alpha Bot"],
     );
@@ -1202,7 +1203,7 @@ test("[control:b05-e2e-question] a question goes to the AI, and the Approval com
   await board.alice.login(page);
   await openFirst(page, board);
   await press(page.getByRole("button", { name: "Ask a question" }));
-  await expect(page.getByTestId("approval-readiness")).toHaveText(
+  await expect(page.getByTestId("question-readiness")).toHaveText(
     "Write your question first.",
   );
   const note = page.getByLabel(/^Note or question/);
@@ -1497,6 +1498,8 @@ for (const theme of ["light", "dark"] as const) {
       );
       await assertZeroAxeViolations(page, `Approval, ${theme}, ${width}`);
       await page.getByRole("button", { name: "Show all of the text" }).click();
+      await assertZeroAxeViolations(page, `More text, ${theme}, ${width}`);
+      await page.getByRole("button", { name: "Show the rest" }).click();
       await expect(approve(page)).toBeEnabled();
       await assertZeroAxeViolations(page, `Open text, ${theme}, ${width}`);
       expect(
@@ -1514,6 +1517,7 @@ for (const theme of ["light", "dark"] as const) {
       await openHome(page, board);
       await row(page, DEPLOY.consequences).click();
       await page.getByRole("button", { name: "Show all of the text" }).click();
+      await page.getByRole("button", { name: "Show the rest" }).click();
       await press(approve(page));
       await expect(homeNotice(page)).toContainText(
         "Approved deploy.production.",

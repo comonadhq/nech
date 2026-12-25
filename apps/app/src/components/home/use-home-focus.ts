@@ -30,7 +30,10 @@ function isOnScreen(element: Element | null): boolean {
 
 function ignoreLateClicks(pressedAt: PressPlace | null): () => void {
   const ignore = (event: MouseEvent) => {
-    if (!isSamePlace(pressedAt, event)) return;
+    if (!isSamePlace(pressedAt, event)) {
+      if (event.type === "mousedown") stop();
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
   };
