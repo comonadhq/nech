@@ -1,0 +1,226 @@
+import type { ReadWorkResponseDto } from "@nech/contracts";
+import { UUID_PATTERN } from "./return-url";
+import {
+  WORK_KIND_WORDS,
+  WORK_STATE_WORDS,
+  type WorkGroupId,
+  type WorkRowDto,
+  type WorkStateId,
+} from "./work-words";
+
+export const WORK_VIEWS = ["list", "board", "approvals"] as const;
+export const WORK_STATES = [
+  "needs_you",
+  "in_progress",
+  "silent",
+  "waits_for_others",
+  "not_started",
+  "finished",
+  "closed",
+  "declined",
+  "failed",
+  "cancelled",
+  "expired",
+] as const satisfies readonly WorkStateId[];
+export const WORK_KINDS = [
+  "request",
+  "handoff",
+] as const satisfies readonly WorkRowDto["kind"][];
+export const WORK_SHOWS = ["waiting", "open", "fits", "hands"] as const;
+
+export interface WorkFilters {
+  readonly chat: string | null;
+  readonly holder: string | null;
+  readonly starter: string | null;
+  readonly state: WorkStateId | null;
+  readonly kind: WorkRowDto["kind"] | null;
+  readonly show: (typeof WORK_SHOWS)[number] | null;
+  readonly who: string | null;
+}
+
+export interface WorkAddress extends WorkFilters {
+  readonly view: (typeof WORK_VIEWS)[number];
+  readonly open: {
+    readonly kind: WorkRowDto["kind"];
+    readonly itemId: string;
+  } | null;
+}
+
+export type WorkSearch = Readonly<Record<string, string | null | undefined>>;
+
+const readId = (value: string | null | undefined): string | null =>
+  value !== null && value !== undefined && UUID_PATTERN.test(value)
+    ? value.toLowerCase()
+    : null;
+const readOne = <Known extends string>(
+  known: readonly Known[],
+  value: string | null | undefined,
+): Known | null => known.find((option) => option === value) ?? null;
+
+export function readWorkAddress(search: WorkSearch): WorkAddress {
+  const requestId = readId(search.requestId);
+  const handoffId = readId(search.handoffId);
+  const who = readId(search.who);
+  const show = readOne(WORK_SHOWS, search.show);
+  const isShowComplete = show === "open" || who !== null;
+  return {
+    view: readOne(WORK_VIEWS, search.view) ?? "list",
+    open:
+      requestId !== null
+        ? { kind: "request", itemId: requestId }
+        : handoffId !== null
+          ? { kind: "handoff", itemId: handoffId }
+          : null,
+    chat: readId(search.in),
+    holder: readId(search.holder),
+    starter: readId(search.from),
+    state: readOne(WORK_STATES, search.state),
+    kind: readOne(WORK_KINDS, search.kind),
+    show: isShowComplete ? show : null,
+    who: show !== null && show !== "open" ? who : null,
+  };
+}
+
+export function writeWorkAddress(
+  address: WorkAddress,
+): Readonly<Record<string, string | null>> {
+  const { view, open, chat, holder, starter, state, kind, show, who } = address;
+  return {
+    view: view === "list" ? null : view,
+    requestId: open?.kind === "request" ? open.itemId : null,
+    handoffId: open?.kind === "handoff" ? open.itemId : null,
+    in: chat,
+    holder,
+    from: starter,
+    state,
+    kind,
+    show,
+    who,
+  };
+}
+
+const ROWS_PARAMETERS = [
+  ["needs_you", "needsYouRows"],
+  ["in_progress", "inProgressRows"],
+  ["silent", "silentRows"],
+  ["waits_for_others", "waitsForOthersRows"],
+  ["not_started", "notStartedRows"],
+  ["finished", "finishedRows"],
+  ["closed", "closedRows"],
+] as const satisfies readonly (readonly [WorkGroupId, string])[];
+
+export type WorkRows = Readonly<Partial<Record<WorkGroupId, number>>>;
+
+export function buildWorkQuery(
+  { chat, holder, starter, state, kind, show, who }: WorkFilters,
+  rows: WorkRows,
+): string {
+  const query = new URLSearchParams();
+  const filters = {
+    conversationId: chat,
+    holderParticipantId: holder,
+    starterParticipantId: starter,
+    state,
+    kind,
+    show,
+    who,
+  };
+  for (const [name, value] of Object.entries(filters))
+    if (value !== null) query.set(name, value);
+  for (const [group, name] of ROWS_PARAMETERS) {
+    const count = rows[group];
+    if (count !== undefined) query.set(name, String(count));
+  }
+  return query.toString();
+}
+
+export const NO_WORK_FILTERS: WorkFilters = {
+  chat: null,
+  holder: null,
+  starter: null,
+  state: null,
+  kind: null,
+  show: null,
+  who: null,
+};
+
+export interface WorkNames {
+  readonly viewerId: string;
+  readonly person: (participantId: string) => string | null;
+  readonly chat: (conversationId: string) => string | null;
+}
+
+export interface WorkChip {
+  readonly label: string;
+  readonly removed: Partial<WorkFilters>;
+}
+
+const UNSEEN = "someone you cannot see";
+const capitalize = (text: string) =>
+  `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
+export function describeWorkFilters(
+  filters: WorkFilters,
+  names: WorkNames,
+): readonly WorkChip[] {
+  const { chat, holder, starter, state, kind, show, who } = filters;
+  const nameOf = (id: string) =>
+    id === names.viewerId ? "you" : (names.person(id) ?? UNSEEN);
+  const chips: WorkChip[] = [];
+  if (state !== null)
+    chips.push({ label: WORK_STATE_WORDS[state], removed: { state: null } });
+  if (chat !== null)
+    chips.push({
+      label: names.chat(chat) ?? "A chat you cannot see",
+      removed: { chat: null },
+    });
+  if (starter !== null)
+    chips.push({
+      label: `Asked by ${nameOf(starter)}`,
+      removed: { starter: null },
+    });
+  if (holder !== null)
+    chips.push({
+      label:
+        holder === names.viewerId
+          ? "You have it"
+          : capitalize(`${nameOf(holder)} has it`),
+      removed: { holder: null },
+    });
+  if (kind !== null)
+    chips.push({ label: WORK_KIND_WORDS[kind], removed: { kind: null } });
+  if (show !== null)
+    chips.push({
+      label: describeShow(show, who === null ? "" : nameOf(who)),
+      removed: { show: null, who: null },
+    });
+  return chips;
+}
+
+function describeShow(
+  show: NonNullable<WorkFilters["show"]>,
+  person: string,
+): string {
+  switch (show) {
+    case "open":
+      return "Free to take";
+    case "waiting":
+      return `Waits for ${person}`;
+    case "fits":
+      return `Fits ${person}`;
+    case "hands":
+      return person === "you"
+        ? "In your hands"
+        : capitalize(`${person} does it now`);
+    default: {
+      const unhandled: never = show;
+      return unhandled;
+    }
+  }
+}
+
+export function countWork(page: ReadWorkResponseDto): number {
+  return page.groups
+    .filter(({ group }) => group !== "finished" && group !== "closed")
+    .reduce((sum, { count }) => sum + count, 0);
+}

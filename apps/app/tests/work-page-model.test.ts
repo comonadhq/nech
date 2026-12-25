@@ -1,0 +1,346 @@
+import { describe, expect, test } from "bun:test";
+import {
+  buildWorkQuery,
+  describeWorkFilters,
+  NO_WORK_FILTERS,
+  readWorkAddress,
+  writeWorkAddress,
+  type WorkFilters,
+} from "../src/lib/work-address";
+import { describeWorkRow } from "../src/lib/work-row";
+import { formatShortTime, type WorkRowDto } from "../src/lib/work-words";
+
+const id = (n: number) =>
+  `30000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const NOW_MS = Date.parse("2026-12-25T12:00:00.000Z");
+const minutesFromNow = (minutes: number) =>
+  new Date(NOW_MS + minutes * 60_000).toISOString();
+const person = (n: number, displayName: string) => ({
+  participantId: id(n),
+  displayName,
+  kind: "human" as const,
+  primaryProvider: null,
+  ownerParticipantId: null,
+  ownerDisplayName: null,
+});
+const alice = person(1, "Alice Morgan");
+const maya = person(2, "Maya Ortiz");
+const claude = {
+  ...person(3, "Claude"),
+  kind: "agent" as const,
+  primaryProvider: "claude",
+  ownerParticipantId: alice.participantId,
+  ownerDisplayName: alice.displayName,
+};
+const copilot = {
+  ...person(4, "Copilot"),
+  kind: "agent" as const,
+  ownerParticipantId: id(9),
+  ownerDisplayName: "Priya Shah",
+};
+const row = (over: Partial<WorkRowDto> = {}): WorkRowDto => ({
+  itemId: id(100),
+  kind: "request",
+  title: "Insurance for the workshop",
+  status: "accepted",
+  group: "in_progress",
+  conversation: {
+    conversationId: id(20),
+    kind: "public_channel",
+    channelSlug: "office",
+    channelName: "office",
+    archived: false,
+  },
+  starter: alice,
+  holder: claude,
+  waitsForParticipantId: null,
+  goneSide: null,
+  changedAt: minutesFromNow(-120),
+  request: {
+    awaiting: null,
+    isClaimable: false,
+    requiredCapabilities: [],
+    expiresAt: minutesFromNow(3 * 24 * 60),
+    leaseExpiresAt: null,
+  },
+  nextAction: null,
+  line: null,
+  ...over,
+});
+const requestFacts = (over: Partial<NonNullable<WorkRowDto["request"]>>) => ({
+  request: {
+    awaiting: null,
+    isClaimable: false,
+    requiredCapabilities: [],
+    expiresAt: minutesFromNow(3 * 24 * 60),
+    leaseExpiresAt: null,
+    ...over,
+  },
+});
+const read = (item: WorkRowDto) =>
+  describeWorkRow(item, {
+    participantId: alice.participantId,
+    capabilities: ["contracts"],
+    nowMs: NOW_MS,
+    formatChat: ({ channelSlug }) => `#${channelSlug}`,
+  });
+
+describe("a row of Work", () => {
+  test("[control:b06-row-names] the own AI has one name, and the AI of a different person keeps the name of its person", () => {
+    const own = read(row());
+    expect([own.starter, own.holder]).toEqual([
+      { name: "You", mustAct: false },
+      { name: "Claude", mustAct: true },
+    ]);
+    expect(read(row({ starter: maya, holder: alice })).description).toBe(
+      "Asked by Maya Ortiz. You have it. #office.",
+    );
+    expect(read(row({ holder: copilot })).holder.name).toBe(
+      "Copilot, Priya Shah",
+    );
+  });
+
+  test("[control:b06-row-turn] one name says who must act, and the state for a screen reader says it too", () => {
+    const question = {
+      status: "needs_input",
+      starter: maya,
+      waitsForParticipantId: maya.participantId,
+      group: "waits_for_others",
+    } as const;
+    const waiting = read(row(question));
+    expect([waiting.starter.mustAct, waiting.holder.mustAct]).toEqual([
+      true,
+      false,
+    ]);
+    expect(waiting.state).toBe("waits for Maya Ortiz");
+    const mine = read(
+      row({
+        ...question,
+        starter: alice,
+        waitsForParticipantId: alice.participantId,
+        group: "needs_you",
+        nextAction: "provide_input",
+        line: { kind: "question", text: "Which offer do you want?" },
+      }),
+    );
+    expect(mine).toMatchObject({
+      isForViewer: true,
+      state: "needs you",
+      button: "Answer",
+      quietText: "Which offer do you want?",
+    });
+  });
+
+  test("an item that waits for nobody has no name that must act", () => {
+    const gone = read(
+      row({
+        status: "submitted",
+        group: "waits_for_others",
+        goneSide: "asker",
+      }),
+    );
+    expect([gone.starter.mustAct, gone.holder.mustAct]).toEqual([false, false]);
+    expect(gone.state).toBe("waits for other people");
+  });
+
+  test.each<[string, Partial<WorkRowDto>, string | null, boolean]>([
+    ["3 days before the end", {}, null, false],
+    [
+      "20 hours before the end",
+      requestFacts({ expiresAt: minutesFromNow(20 * 60) }),
+      "ends in 20 h",
+      false,
+    ],
+    [
+      "40 minutes before the end",
+      requestFacts({ expiresAt: minutesFromNow(40) }),
+      "ends in 40 min",
+      true,
+    ],
+    [
+      "after the end",
+      requestFacts({ expiresAt: minutesFromNow(0) }),
+      "time is over",
+      true,
+    ],
+    [
+      "a result, which has no end",
+      {
+        status: "submitted",
+        ...requestFacts({ expiresAt: minutesFromNow(5) }),
+      },
+      null,
+      false,
+    ],
+    [
+      "work that somebody passed on",
+      { kind: "handoff", request: null },
+      "passed on",
+      false,
+    ],
+    [
+      "a free request that fits",
+      {
+        status: "requested",
+        group: "not_started",
+        holder: null,
+        nextAction: "claim",
+        ...requestFacts({
+          isClaimable: true,
+          requiredCapabilities: ["contracts"],
+        }),
+      },
+      "fits you",
+      false,
+    ],
+    [
+      "a free request with no need",
+      {
+        status: "requested",
+        group: "not_started",
+        holder: null,
+        nextAction: "claim",
+        ...requestFacts({ isClaimable: true }),
+      },
+      null,
+      false,
+    ],
+    [
+      "a declined request",
+      { status: "declined", group: "closed" },
+      "declined",
+      false,
+    ],
+  ])("[control:b06-row-hint] %s", (_name, over, text, isUrgent) => {
+    const { hint } = read(row(over));
+    expect(hint === null ? null : hint.text).toBe(text);
+    expect(hint?.isUrgent ?? false).toBe(isUrgent);
+  });
+
+  test("a free request says so, and a request that ended with nobody says that", () => {
+    const free = {
+      status: "requested",
+      group: "not_started",
+      holder: null,
+      ...requestFacts({ isClaimable: true }),
+    } as const;
+    expect(read(row(free)).holder.name).toBe("free to take");
+    expect(read(row({ ...free, goneSide: "asker" })).holder.name).toBe(
+      "nobody",
+    );
+    expect(
+      read(row({ ...free, status: "expired", group: "closed" })).description,
+    ).toBe("Asked by You. Nobody has it. #office. Nobody finished it.");
+  });
+
+  test("a hidden character of an AI shows its number", () => {
+    const { quietText } = read(
+      row({ line: { kind: "question", text: "pay\u202Eyap" } }),
+    );
+    expect(quietText).toBe("pay[U+202E]yap");
+  });
+
+  test.each([
+    [0, "1 min"],
+    [59, "59 min"],
+    [60, "1 h"],
+    [47 * 60 + 59, "47 h"],
+    [48 * 60, "2 d"],
+  ])("%p minutes read as %p", (minutes, text) => {
+    expect(formatShortTime(minutes * 60_000)).toBe(text);
+  });
+});
+
+describe("the address of Work", () => {
+  const everyFilter = {
+    in: id(20),
+    holder: id(3),
+    from: id(1),
+    state: "silent",
+    kind: "handoff",
+    show: "waiting",
+    who: id(2),
+    view: "board",
+    requestId: id(100),
+  };
+
+  test("[control:b06-address] what a person selects comes back from the address", () => {
+    const written = writeWorkAddress(readWorkAddress(everyFilter));
+    expect(written).toEqual({ ...everyFilter, handoffId: null });
+    expect(
+      Object.values(writeWorkAddress(readWorkAddress({}))).every(
+        (value) => value === null,
+      ),
+    ).toBe(true);
+  });
+
+  test("a wrong value is no filter, and an ID with capital letters works", () => {
+    expect(
+      readWorkAddress({
+        in: "office",
+        state: "done",
+        kind: "task",
+        view: "table",
+        show: "waiting",
+        handoffId: "30000000-0000-4000-8000-0000000000AB",
+      }),
+    ).toEqual({
+      ...NO_WORK_FILTERS,
+      view: "list",
+      open: {
+        kind: "handoff",
+        itemId: "30000000-0000-4000-8000-0000000000ab",
+      },
+    });
+  });
+
+  test("the read has each filter and the rows of each group", () => {
+    const query = new URLSearchParams(
+      buildWorkQuery(readWorkAddress(everyFilter), {
+        silent: 100,
+        finished: 50,
+      }),
+    );
+    expect(Object.fromEntries(query)).toEqual({
+      conversationId: id(20),
+      holderParticipantId: id(3),
+      starterParticipantId: id(1),
+      state: "silent",
+      kind: "handoff",
+      show: "waiting",
+      who: id(2),
+      silentRows: "100",
+      finishedRows: "50",
+    });
+  });
+
+  test("[control:b06-chips] each filter has words, also a person or a chat that the viewer cannot see", () => {
+    const names = {
+      viewerId: id(1),
+      person: (participantId: string) =>
+        participantId === id(3) ? "Claude" : null,
+      chat: () => null,
+    };
+    const chipsOf = (filters: Partial<WorkFilters>) =>
+      describeWorkFilters({ ...NO_WORK_FILTERS, ...filters }, names);
+    expect(
+      describeWorkFilters(readWorkAddress(everyFilter), names).map(
+        ({ label }) => label,
+      ),
+    ).toEqual([
+      "Silent",
+      "A chat you cannot see",
+      "Asked by you",
+      "Claude has it",
+      "Passed on",
+      "Waits for someone you cannot see",
+    ]);
+    expect(chipsOf({ show: "hands", who: id(1) })).toEqual([
+      { label: "In your hands", removed: { show: null, who: null } },
+    ]);
+    expect(chipsOf({ holder: id(1) })[0]?.label).toBe("You have it");
+    expect(chipsOf({ holder: id(2) })[0]?.label).toBe(
+      "Someone you cannot see has it",
+    );
+  });
+});
