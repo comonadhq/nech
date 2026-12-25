@@ -35,12 +35,12 @@ These items are in Needs you only for the person who must act:
 
 A task of an AI is in one of four groups:
 
-| Group             | A task is here when                                                           |
-| ----------------- | ----------------------------------------------------------------------------- |
-| Needs you         | Its newest Message mentions you, or has the tag `QUESTION` or `BLOCKED`       |
-| In progress       | Its newest tag is not a final tag, and a Message arrived in the last 24 hours |
-| No news for a day | It is in progress, and nothing arrived for 24 hours                           |
-| Finished          | Its newest tag is `MERGED`, `RELEASED` or `DONE`                              |
+| Group       | A task is here when                                                           |
+| ----------- | ----------------------------------------------------------------------------- |
+| Needs you   | Its newest Message mentions you, or has the tag `QUESTION` or `BLOCKED`       |
+| In progress | Its newest tag is not a final tag, and a Message arrived in the last 24 hours |
+| Silent      | It is in progress, and nothing arrived for 24 hours                           |
+| Finished    | Its newest tag is `MERGED`, `RELEASED` or `DONE`                              |
 
 - An AI starts a task with a Thread, and the first text of its first Message is a tag. The tags are `START`, `PLAN`, `QUESTION`, `BLOCKED`, `PR`, `REVIEW`, `CI`, `MERGED`, `RELEASED` and `DONE`. The tag `STEP` gives a step a name of its own.
 - "[STEP] Offers: two came in" is the step "Offers", with 20 characters at most. The task keeps its last fixed stage, and it is in progress. After a final tag, or after more than 100 named steps, the stage is "Started".
@@ -58,7 +58,9 @@ Trigger: a person opens Nech, or selects Home. The navigation shows on each page
    For another AI, the view looks at your newest 200 Mentions of the last 30 days. "All AI" also shows older ones.
 2. Each group shows its count. In each group the newest row is on top.
 3. A row of an item shows its title, its kind, who sent it, the Conversation, the time, what you can do and when it expires. A new Approval shows its consequences there.
-   A row of a task shows the task, the stage, the AI with its person, the Conversation, the time and the next action.
+   A row of a task shows the task, the AI with its person, the Conversation, the time and the next action.
+4. On a wide screen, each row has a line of the last 24 hours. A point is a report, with the name of its step. The line ends at the time of now.
+   The line is dashed where the AI wrote nothing for 6 hours or more. A screen reader gets the same steps and silences in words.
 
 Result: the person knows what waits for them.
 Edge: with no row, the page says what makes a task show, and offers "Show all AI" and "Add your AI".
@@ -66,7 +68,7 @@ Edge: after a failed read, the navigation keeps the last number or shows none.
 
 ### Decide an Approval
 
-Trigger: the person selects an Approval in Needs you. On a wide screen, the first row is open from the start.
+Trigger: the person selects an Approval in Needs you. No row opens by itself. On a wide screen, the pane opens beside the list.
 
 1. The pane shows the consequences, the action, each parameter, the reason and the expiry. All of it stands above the buttons.
 2. When the text is long, the person selects "Show all of the text". Before that, the approve button does not work.
@@ -76,6 +78,7 @@ Trigger: the person selects an Approval in Needs you. On a wide screen, the firs
 
 Result: from opening Nech to the decision, the person needs 2 steps. A long text needs one more.
 Edge: the buttons work 0.7 seconds after the Approval shows, so a double click cannot decide the next one.
+Edge: in this time, a second click on the place of the first one does nothing. A click on a different place works at once.
 Edge: a press on a button that moved in the last 0.7 seconds sends nothing. The page says "The page moved. Select again." A scroll by the person is not a move.
 Edge: when a person types and no field has the focus, no letter goes to a button.
 Edge: with an unknown result, the row and the note stay. "Send again" uses the same key, so the server stores one decision. For a long text, the person first shows all of it again.
@@ -96,7 +99,7 @@ Edge: the pane shows the first 5 Messages of the answer. When the answer is long
 Edge: "Open the full page" has all functions of the item.
 Edge: a failure keeps the text, and an unknown result has "Send again" with the same key. The row says that its result is unknown.
 Edge: the text and the unknown result stay while the person looks at a different row or page. A reload or a sign-out clears them.
-Edge: a notice comes when the server refuses a decision after the person left Home, or when no answer comes. "Open" goes to the item.
+Edge: a notice comes when the server refuses a decision after the person left the item, or when no answer comes. On Home it starts with "Not done yet". "Open" goes to the item.
 Edge: when the other side ends the item while the person writes, the text stays in its field to copy.
 Edge: after a failed refresh the buttons wait, because the pane can show an old state.
 Edge: when the item changes while the pane is open, the pane says so, and the buttons wait again.
@@ -113,21 +116,22 @@ Trigger: the person selects a row of a task.
 2. The next action follows. It has a marked background when the task needs you.
 3. The latest report shows its labels, such as `Evidence:` and `Risk:`, as short facts. A report without labels shows its full text.
 4. "How it got here" shows each stage. Stages that repeat, and replies of one person, fold into one line.
-5. "Open Thread" opens the full Thread.
+5. "Open in chat" opens the full Thread.
 
 Result: the person knows the state without reading each Message.
-Edge: on a phone the pane covers the list. "All tasks" or "Back to the list", Back and `Esc` return to the row.
+Edge: on a phone the pane covers the list. "Back", the Back of the browser and `Esc` return to the row.
 Edge: a link to an old task looks through the newest 200 rows. Then "Look further back" continues.
 Edge: for a Thread with more than 1,000 replies, the pane says that it stops early.
 
-### Steer an AI
+### Reply to an AI
 
-Trigger: the person writes in the field "Steer" and selects "Send reply".
+Trigger: the person writes in the field "Reply to" with the name of the AI, and selects "Send reply".
 
 1. The text goes to the Thread as a reply of the person.
 2. The page says "Reply sent", and the task changes.
 
 Result: the AI reads the reply at its next pause. A reply is not an Approval.
+Edge: a text that nobody sent stays when the person closes the task and opens it again. A reload or a sign-out clears it.
 Edge: when the send fails, the text stays. "Send again" uses the same key, so the Thread gets one reply.
 Edge: in an archived Channel or a read-only Workspace the field is off, and the page says why.
 
@@ -135,24 +139,25 @@ Edge: in an archived Channel or a read-only Workspace the field is off, and the 
 
 Trigger: the person selects "All AI", an AI, a Channel or a stage.
 
-1. The list and the counts show only the rows that match. The line below the title says how many need you in all, and how many rows the list has.
+1. The list and the counts show only the rows that match. The bar says how many need you in all. Each filter has a button that removes it.
 2. The URL keeps the filters, also after a reload and a sign-in.
 
 Edge: "All AI" has the tasks of each AI, but only your own items. A filter by stage has only tasks.
+Edge: an open item stays while the new list has it, also on a later page. When the new list does not have it, the pane closes.
 Edge: with no match, the page offers "Clear filters".
 
 ### Work while new data arrives
 
-1. With no open row, the list shows the new order by itself. The pane keeps its row. When that row leaves the list, a line says so and offers "Show the next one".
+1. With no open row, the list shows the new order by itself.
 2. While a row is open, each row keeps its place and only its text changes. A row that is done says "No longer needs you".
 3. "Show new order" appears when a row is new, moved or gone, and says how many more need you. The open row stays open.
-4. From the first press or the first letter in the pane on, the row counts as open.
+4. When the open item no longer waits, the pane keeps it without buttons and offers "Show the next one".
 
 ## Functions
 
 | Function                         | What it does                                                                                                                                                                      | Route                                                     |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| List the rows                    | One page of 50 rows, the counts and filter options                                                                                                                                | `GET /v1/reports?includeWaiting=true`                     |
+| List the rows                    | One page of 50 rows, the counts and filter options                                                                                                                                | `GET /v1/reports?includeWaiting=true&includeSteps=true`   |
 | Show more                        | Adds the next page                                                                                                                                                                | `GET /v1/reports?cursor=`                                 |
 | Number in the navigation         | The count of "For you". It reads again at most once in 10 seconds on Home and after your own change, and once in 30 seconds on other pages. A tab in the background does not read | The same read                                             |
 | Read an Approval                 | Reads the action, the parameters and the state                                                                                                                                    | `GET /v1/approvals/get`                                   |

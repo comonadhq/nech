@@ -86,7 +86,7 @@ The store forgets a result when the server shows a newer state of the item. It k
 When the person left Home, a refused or unknown answer shows as a notice with a link to the item.
 A pane that opens again never shows a state from before, and its buttons are off after a failed read. The server cannot see which result was on the screen.
 A stale or refused answer keeps the row and says why. Each answer from 400 to 499 is a refusal, except 408 and 429.
-From the first press or the first letter on, live data does not take the row away.
+Live data does not take an open row away.
 The pane never changes its item by itself. When the row leaves the list, the pane keeps it without buttons and offers "Show the next one". An AI can therefore not put a different Approval under the hand of a person.
 
 ### D8. The navigation shows the count of "For you"
