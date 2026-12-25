@@ -1,12 +1,16 @@
-#!/bin/sh
+#!/bin/bash
 set -eu
 
-clamd -c /etc/clamav/clamd.conf
+socket=/run/clamav/clamd.ctl
+rm -f "$socket"
+
+clamd -c /etc/clamav/clamd.conf &
+clamd=$!
 
 i=0
-while [ ! -S /run/clamav/clamd.ctl ]; do
+while [ ! -S "$socket" ]; do
   i=$((i + 1))
-  if [ "$i" -ge 90 ]; then
+  if [ "$i" -ge 90 ] || ! kill -0 "$clamd" 2>/dev/null; then
     echo "clamd socket did not become ready" >&2
     exit 1
   fi
@@ -15,4 +19,12 @@ done
 
 freshclam -d --checks=6 --stdout &
 
-exec bun /app/server.ts
+bun /app/server.ts &
+server=$!
+
+trap 'kill "$server" "$clamd" 2>/dev/null; exit 0' TERM INT
+
+code=0
+wait -n "$clamd" "$server" || code=$?
+echo "clamd or the HTTP server ended with code $code, so the scanner stops and Fly starts it again" >&2
+exit 1

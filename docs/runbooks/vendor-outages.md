@@ -11,6 +11,9 @@ Use this procedure when requests to an external service fail.
 3. For offline operation, remove `AI_GATEWAY_API_KEY` and set `NECH_AI_OFFLINE=1`. Use offline mode until an approved gateway meets the residency rules.
 4. Examine the response time from Upstash Redis. After 250 ms, the limiter uses its bounded local counter automatically. A Redis failure alone never causes HTTP 503.
 5. Examine AV scanner responses for HTTP 429 or 5xx. These responses produce `retry` with a `SCANNER_TRANSIENT` verdict.
+   - Ask `https://nech-scanner.fly.dev/health`. A healthy scanner answers `200` in less than 3 seconds. For some seconds after a new virus list, it answers `503`.
+   - When `503` stays for more than 5 minutes, read the log of `nech-scanner`. Look for `Out of memory`. The script `entrypoint.sh` writes one line when a part ends.
+   - Start `deploy.yml` on `main` by hand with `force_scanner` set to `true` and `publish_cli` set to `false`. Then upload a clean test file again.
 6. Keep pending and quarantined files closed to downloads. Never set `NECH_AV_LOCAL_ONLY=1` in production.
 7. If Sentry or the OTLP collector fails, use the structured service logs. Examine the configured endpoint against the [residency rules](../residency.md).
 8. If Supabase Storage fails, inspect `storage` in `/ready`. Restore access to the private buckets before you resume file operations.

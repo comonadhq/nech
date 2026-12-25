@@ -11,7 +11,8 @@ RUN printf '%s\n' \
   'FixStaleSocket true' \
   'LocalSocketMode 666' \
   'User clamav' \
-  'Foreground false' \
+  'Foreground true' \
+  'ConcurrentDatabaseReload no' \
   'StreamMaxLength 110M' \
   'MaxFileSize 110M' \
   'MaxScanSize 150M' \

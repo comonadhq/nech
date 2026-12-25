@@ -352,16 +352,18 @@ jobs:
           NECH_API_ORIGIN: ${{ vars.NECH_API_ORIGIN }}
           NECH_WEB_ORIGIN: ${{ vars.NECH_WEB_ORIGIN }}
         run: bun tooling/release-smoke.ts --target "${NECH_API_ORIGIN}" --docs "${NECH_WEB_ORIGIN}"
-      - name: Verify API, app, and web health and readiness
+      - name: Verify API, app, web, and scanner health
         env:
           NECH_API_ORIGIN: ${{ vars.NECH_API_ORIGIN }}
           NECH_APP_ORIGIN: ${{ vars.NECH_APP_ORIGIN }}
           NECH_WEB_ORIGIN: ${{ vars.NECH_WEB_ORIGIN }}
+          FLY_APP_SCANNER: ${{ vars.FLY_APP_SCANNER }}
         run: >-
           bun tooling/deploy.ts verify
           --api "${NECH_API_ORIGIN}"
           --app "${NECH_APP_ORIGIN}"
           --web "${NECH_WEB_ORIGIN}"
+          --scanner "https://${FLY_APP_SCANNER}.fly.dev"
 
   announce-pages:
     needs: [prepare, smoke]

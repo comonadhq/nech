@@ -133,3 +133,15 @@ test("ClamAV config enables AlertExceedsMax and limit alerts map to non-clean ve
     signature: "Heuristics.Limits.Exceeded.MaxScanSize",
   });
 });
+
+test("[control:scanner-one-list] ClamAV never holds two virus lists in memory, and the scanner ends when ClamAV ends", () => {
+  const dockerfile = readFileSync("infrastructure/scanner/Dockerfile", "utf8");
+  expect(dockerfile).toContain("'ConcurrentDatabaseReload no'");
+  expect(dockerfile).toContain("'Foreground true'");
+  const entrypoint = readFileSync(
+    "infrastructure/scanner/entrypoint.sh",
+    "utf8",
+  );
+  expect(entrypoint).toContain('wait -n "$clamd" "$server"');
+  expect(entrypoint.trimEnd().endsWith("exit 1")).toBe(true);
+});
