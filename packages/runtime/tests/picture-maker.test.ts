@@ -68,6 +68,30 @@ describe("[control:files-picture-maker] The child process that makes a small pic
     expect(await shares.take(100)).not.toBeNull();
   });
 
+  test("the next picture starts only after the work of the first one", async () => {
+    const shares = createMemoryShares({ limitBytes: 100 });
+    const maker = createPictureMaker({ shares });
+    const order: string[] = [];
+    const draw = (name: string) =>
+      Effect.runPromise(
+        maker.withMemory(
+          60,
+          Effect.gen(function* () {
+            order.push(`${name} starts`);
+            yield* Effect.sleep(10);
+            order.push(`${name} ends`);
+          }),
+        ),
+      );
+    await Promise.all([draw("first"), draw("second")]);
+    expect(order).toEqual([
+      "first starts",
+      "first ends",
+      "second starts",
+      "second ends",
+    ]);
+  });
+
   test("a reader who leaves frees the queue at once, at each moment of the wait", async () => {
     const shares = createMemoryShares({ limitBytes: 100 });
     const maker = createPictureMaker({ shares });

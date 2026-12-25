@@ -1,6 +1,6 @@
 const MEMORY_FOR_FILES = 500_000_000;
 const MEMORY_BEFORE_A_CLEANING = 400_000_000;
-const MEMORY_BEFORE_THE_NEXT_CLEANING = 50_000_000;
+const PAUSES_OF_A_CLEANING = 4;
 const COPIES_OF_AN_UPLOAD = 5;
 
 export const memoryOfUpload = (bytes: number): number =>
@@ -133,23 +133,17 @@ export function createMemoryCleaning({
   usedBytes = () => process.memoryUsage.rss(),
   clean = () => Bun.gc(true),
   limitBytes = MEMORY_BEFORE_A_CLEANING,
-  stepBytes = MEMORY_BEFORE_THE_NEXT_CLEANING,
   pauseMs = 200,
 }: {
   readonly usedBytes?: () => number;
   readonly clean?: () => void;
   readonly limitBytes?: number;
-  readonly stepBytes?: number;
   readonly pauseMs?: number;
 } = {}): MemoryCleaning {
   let waiting: readonly (() => void)[] = [];
-  let lastCleaning = Number.NEGATIVE_INFINITY;
-  let bytesAfterCleaning = 0;
+  let nextCleaning = Number.NEGATIVE_INFINITY;
   return (giveBack) => {
-    const used = usedBytes();
-    if (used <= limitBytes) bytesAfterCleaning = 0;
-    const quietBytes = Math.max(limitBytes, bytesAfterCleaning + stepBytes);
-    if (waiting.length === 0 && used <= quietBytes) {
+    if (waiting.length === 0 && usedBytes() <= limitBytes) {
       giveBack();
       return;
     }
@@ -157,14 +151,16 @@ export function createMemoryCleaning({
     if (waiting.length > 1) return;
     setTimeout(
       () => {
+        const started = performance.now();
         clean();
-        lastCleaning = performance.now();
-        bytesAfterCleaning = usedBytes();
+        const ended = performance.now();
+        nextCleaning =
+          ended + Math.max(pauseMs, (ended - started) * PAUSES_OF_A_CLEANING);
         const ready = waiting;
         waiting = [];
         for (const each of ready) each();
       },
-      Math.max(0, lastCleaning + pauseMs - performance.now()),
+      Math.max(0, nextCleaning - performance.now()),
     );
   };
 }

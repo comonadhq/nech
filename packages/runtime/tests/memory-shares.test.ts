@@ -187,7 +187,6 @@ test("below the limit the memory comes back at once, and above it with the next 
       cleanedAt.push(performance.now());
     },
     limitBytes: 100,
-    stepBytes: 0,
     pauseMs: 60,
   });
   const release = (number: number) =>
@@ -217,29 +216,27 @@ test("below the limit the memory comes back at once, and above it with the next 
   expect(second - first).toBeGreaterThanOrEqual(59);
 });
 
-test("a cleaning that frees nothing does not run again until the process needs more", async () => {
-  let usedBytes = 120;
-  let cleanings = 0;
+test("each share above the limit waits for a cleaning, and a long cleaning makes the next pause longer", async () => {
+  const cleanedAt: number[] = [];
+  const back: number[] = [];
   const afterCleaning = createMemoryCleaning({
-    usedBytes: () => usedBytes,
+    usedBytes: () => 101,
     clean: () => {
-      cleanings += 1;
+      const started = performance.now();
+      cleanedAt.push(started);
+      Bun.sleepSync(20);
     },
     limitBytes: 100,
-    stepBytes: 50,
     pauseMs: 1,
   });
-  const release = async () => {
-    afterCleaning(() => undefined);
-    await Bun.sleep(10);
-    return cleanings;
-  };
-  expect(await release()).toBe(1);
-  expect(await release()).toBe(1);
-  usedBytes = 171;
-  expect(await release()).toBe(2);
-  usedBytes = 90;
-  expect(await release()).toBe(2);
-  usedBytes = 101;
-  expect(await release()).toBe(3);
+  afterCleaning(() => back.push(1));
+  await Bun.sleep(30);
+  expect(back).toEqual([1]);
+  afterCleaning(() => back.push(2));
+  await Bun.sleep(30);
+  expect(back).toEqual([1]);
+  await Bun.sleep(120);
+  expect(back).toEqual([1, 2]);
+  const [first = 0, second = 0] = cleanedAt;
+  expect(second - first).toBeGreaterThanOrEqual(99);
 });

@@ -61,41 +61,51 @@ export function fitPicture(
 }
 
 interface JpegFrame extends PictureShape {
-  readonly isProgressive: boolean;
+  readonly comesInManyScans: boolean;
 }
 
-const PROGRESSIVE_FRAMES: ReadonlySet<number> = new Set([
+const FRAMES_WITH_MANY_SCANS: ReadonlySet<number> = new Set([
   0xc2, 0xc6, 0xca, 0xce,
 ]);
+const NO_FRAME: ReadonlySet<number> = new Set([0xc4, 0xc8, 0xcc]);
+const START_OF_A_SCAN = 0xda;
 
-function jpegFrame(bytes: Buffer): JpegFrame | null {
+function* jpegSegments(bytes: Buffer) {
   let at = 2;
   while (at + 9 <= bytes.length) {
-    if (bytes[at] !== 0xff) {
-      at += 1;
-      continue;
-    }
     const marker = bytes[at + 1] ?? 0;
-    if (marker === 0xff) {
+    if (bytes[at] !== 0xff || marker === 0xff) {
       at += 1;
       continue;
     }
-    const isFrame =
-      marker >= 0xc0 &&
-      marker <= 0xcf &&
-      marker !== 0xc4 &&
-      marker !== 0xc8 &&
-      marker !== 0xcc;
-    if (isFrame) {
-      return {
-        width: bytes.readUInt16BE(at + 7),
-        height: bytes.readUInt16BE(at + 5),
-        isProgressive: PROGRESSIVE_FRAMES.has(marker),
-      };
-    }
+    yield { marker, at };
     at += 2 + Math.max(2, bytes.readUInt16BE(at + 2));
   }
-  return null;
+}
+
+function jpegFrame(bytes: Buffer): JpegFrame | null {
+  let frame: (PictureShape & { marker: number; colours: number }) | null = null;
+  for (const { marker, at } of jpegSegments(bytes)) {
+    if (frame === null) {
+      if (marker >= 0xc0 && marker <= 0xcf && !NO_FRAME.has(marker)) {
+        frame = {
+          marker,
+          width: bytes.readUInt16BE(at + 7),
+          height: bytes.readUInt16BE(at + 5),
+          colours: bytes[at + 9] ?? 0,
+        };
+      }
+    } else if (marker === START_OF_A_SCAN) {
+      const coloursOfTheScan = bytes[at + 4] ?? 0;
+      return {
+        ...frame,
+        comesInManyScans:
+          FRAMES_WITH_MANY_SCANS.has(frame.marker) ||
+          coloursOfTheScan < frame.colours,
+      };
+    }
+  }
+  return frame && { ...frame, comesInManyScans: true };
 }
 
 const WEBP_ANIMATION_FLAG = 0x02;
@@ -198,5 +208,5 @@ export function kindOfPicture(
       : jpegFrame(
           Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
         );
-  return frame?.isProgressive === true ? "progressive" : "photo";
+  return frame?.comesInManyScans === true ? "progressive" : "photo";
 }

@@ -4,6 +4,7 @@ import {
   fitPicture,
   PICTURE_FORMS,
   pictureTag,
+  kindOfPicture,
   readPictureShape,
 } from "../src/pictures";
 
@@ -152,4 +153,23 @@ test("[control:files-live-state] one word says what a reader can do with a file"
   expect(state("quarantined", "MALWARE_EXECUTABLE_PE")).toBe("program");
   expect(state("quarantined", "MALWARE_REMOTE:Win.Test")).toBe("virus");
   expect(state("clean", "clean", true)).toBe("revoked");
+});
+
+test("a JPEG that comes in more than one scan needs the memory of a progressive one", () => {
+  const jpeg = (frame: number, colours: number, coloursOfTheScan: number) =>
+    Buffer.concat([
+      Buffer.from([0xff, 0xd8, 0xff, frame, 0, 8 + 3 * colours]),
+      Buffer.from([8, 0, 100, 0, 100, colours]),
+      Buffer.alloc(3 * colours, 1),
+      Buffer.from([0xff, 0xc4, 0, 3, 0]),
+      Buffer.from([0xff, 0xda, 0, 6 + 2 * coloursOfTheScan, coloursOfTheScan]),
+      Buffer.alloc(2 * coloursOfTheScan + 3),
+    ]);
+  const kindOf = (bytes: Buffer) => kindOfPicture("image/jpeg", bytes);
+  expect(kindOf(jpeg(0xc0, 3, 3))).toBe("photo");
+  expect(kindOf(jpeg(0xc0, 1, 1))).toBe("photo");
+  expect(kindOf(jpeg(0xc0, 3, 1))).toBe("progressive");
+  expect(kindOf(jpeg(0xc2, 3, 3))).toBe("progressive");
+  expect(kindOf(jpeg(0xc0, 3, 3).subarray(0, 25))).toBe("progressive");
+  expect(kindOfPicture("image/png")).toBe("drawing");
 });

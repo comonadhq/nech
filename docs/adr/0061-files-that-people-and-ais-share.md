@@ -83,14 +83,15 @@ Then it starts a child process with no key, no address and no token. The child r
 | Limit                               | Value                            | Reason                                                          |
 | ----------------------------------- | -------------------------------- | --------------------------------------------------------------- |
 | Points of a picture                 | 50,000,000                       | The largest photo of a phone has 48 million                     |
-| Pictures in work                    | 4, and 1 above 13 million points | A large picture needs 200 MB of memory                          |
+| Pictures in work                    | 4, and 1 above 13 million points | A large picture needs the memory of many small ones             |
 | Pictures in work for one workspace  | 2                                | A hostile workspace leaves two places for the others            |
 | Requests of one workspace that wait | 60                               | Request 61 gets `503` at once                                   |
 | Small copies in memory              | 48 MB                            | The oldest copy goes first                                      |
 | Pictures for one guest              | 300 each minute                  | 60 requests each minute are too few for a chat with many photos |
 | Memory for uploads and pictures     | One sum for both                 | Both together must fit into the memory of the API               |
 
-Each upload and each picture takes a share of this memory before it starts. The share comes from the bytes of the file and the points of the picture.
+Each upload and each picture takes a share of this memory before it starts. The share comes from the bytes of the file and the points of the picture. A JPEG that comes in more than one scan takes more, because its decoder keeps the complete picture.
+An upload takes one copy of the file while it reads, and five when it is complete. So a slow sender does not keep the pictures of others out.
 Work starts in the order that it came. A piece of work that finds no room holds the later ones back for 3 seconds at most, and it gives up after 10 seconds.
 
 The same picture is in work one time, also when twenty readers ask at the same moment.
