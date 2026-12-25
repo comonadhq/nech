@@ -11,6 +11,7 @@ export interface HomeFocus {
   readonly summaryRef: React.RefObject<HTMLHeadingElement | null>;
   readonly keepOnNextMove: () => void;
   readonly readNextRow: () => void;
+  readonly openWithOnePress: () => void;
 }
 
 type PressPlace = Pick<MouseEvent, "clientX" | "clientY">;
@@ -27,6 +28,23 @@ function isOnScreen(element: Element | null): boolean {
   return element?.checkVisibility({ visibilityProperty: true }) === true;
 }
 
+function ignoreLateClicks(pressedAt: PressPlace | null): () => void {
+  const ignore = (event: MouseEvent) => {
+    if (!isSamePlace(pressedAt, event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const stop = () => {
+    clearTimeout(timer);
+    window.removeEventListener("mousedown", ignore, true);
+    window.removeEventListener("click", ignore, true);
+  };
+  const timer = setTimeout(stop, READY_AFTER_MS);
+  window.addEventListener("mousedown", ignore, true);
+  window.addEventListener("click", ignore, true);
+  return stop;
+}
+
 function focusThroughLateClicks(
   target: HTMLElement,
   decidedAt: PressPlace | null,
@@ -35,11 +53,6 @@ function focusThroughLateClicks(
     element instanceof Element &&
     element !== target &&
     element.contains(target);
-  const ignoreLateClick = (event: MouseEvent) => {
-    if (!isSamePlace(decidedAt, event)) return;
-    event.preventDefault();
-    event.stopPropagation();
-  };
   const takeBack = ({ relatedTarget }: FocusEvent) => {
     if (relatedTarget !== null && !isAroundTarget(relatedTarget)) return;
     requestAnimationFrame(() => {
@@ -47,15 +60,13 @@ function focusThroughLateClicks(
         target.focus({ preventScroll: true });
     });
   };
+  const stopIgnoring = ignoreLateClicks(decidedAt);
   const stop = () => {
     clearTimeout(timer);
-    window.removeEventListener("mousedown", ignoreLateClick, true);
-    window.removeEventListener("click", ignoreLateClick, true);
+    stopIgnoring();
     target.removeEventListener("blur", takeBack);
   };
   const timer = setTimeout(stop, READY_AFTER_MS);
-  window.addEventListener("mousedown", ignoreLateClick, true);
-  window.addEventListener("click", ignoreLateClick, true);
   target.addEventListener("blur", takeBack);
   target.focus();
   return stop;
@@ -120,14 +131,34 @@ function useFocusOfLeavingRow(
     const neighbour = rows[Math.min(place, rows.length - 1)];
     focused.current = null;
     if (document.activeElement === document.body)
-      (sameRow ?? neighbour ?? summaryRef.current)?.focus();
+      (sameRow ?? neighbour ?? summaryRef.current)?.focus({
+        preventScroll: true,
+      });
+  });
+}
+
+function useOpenRowInView(
+  listRef: React.RefObject<HTMLElement | null>,
+  openId: string | null,
+  hasRows: boolean,
+): void {
+  const isDone = React.useRef(false);
+  React.useEffect(() => {
+    if (isDone.current || !hasRows) return;
+    const row = listRowLinks(listRef.current).find(
+      ({ dataset }) => dataset.reportRow === openId,
+    );
+    row?.scrollIntoView({ block: "center" });
+    isDone.current = openId === null || row !== undefined;
   });
 }
 
 export function useHomeFocus({
   openId,
+  hasRows,
 }: {
   readonly openId: string | null;
+  readonly hasRows: boolean;
 }): HomeFocus {
   const listRef = React.useRef<HTMLDivElement>(null);
   const headingRef = React.useRef<HTMLHeadingElement>(null);
@@ -137,6 +168,7 @@ export function useHomeFocus({
   const lastOpenId = React.useRef(openId);
   const lastPress = useLastPress();
   useFocusOfLeavingRow(listRef, summaryRef);
+  useOpenRowInView(listRef, openId, hasRows);
 
   React.useEffect(() => {
     const closedId = lastOpenId.current;
@@ -177,6 +209,9 @@ export function useHomeFocus({
     },
     readNextRow: () => {
       shouldReadNext.current = true;
+    },
+    openWithOnePress: () => {
+      ignoreLateClicks(lastPress.current);
     },
   };
 }

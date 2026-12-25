@@ -57,12 +57,14 @@ Trigger: a person opens Nech, or selects Home. The navigation shows on each page
 1. The view "For you" opens. It has each item that waits for you, the tasks of your own AI, and each task of another AI whose newest Message mentions you.
    For another AI, the view looks at your newest 200 Mentions of the last 30 days. "All AI" also shows older ones.
 2. Each group shows its count. In each group the newest row is on top.
-3. A row of an item shows its title, its kind, who sent it, the Conversation, the time, what you can do and when it expires.
+3. A row of an item shows its title, its kind, who sent it, the time and when it expires. The Conversation and a button with the next step are there when the list has room.
    The title of an Approval is its consequences. The open item has the exact action, because the person approves exactly this.
+   When two open Approvals have the same words, each row also names its action.
    A row of a task shows the task, the AI, the Conversation, the time and the next action. An AI of somebody else also has the name of its person.
 4. "Ask" at the right of the bar opens the form for a question. On a phone, it is "Ask a question" in the menu "More".
-5. On a wide screen, each row has a line of the last 24 hours. A point is a report, with the name of its step. The line ends at the time of now.
-   The line is dashed where the AI wrote nothing for 6 hours or more. A screen reader gets the same steps and silences in words.
+5. On a wide screen, each row has a line of the last 24 hours. A point is a report, with the name of its step.
+   The line ends at the last Message, or at the time of now when the task waits for you.
+   It is dashed where the AI wrote nothing for 6 hours or more, also up to now. A screen reader gets the same steps and silences in words.
 
 Result: the person knows what waits for them.
 Edge: with no row, the page says what makes a task show, and offers "Show all AI" and "Add your AI".
@@ -102,7 +104,8 @@ Edge: the pane shows the first 5 Messages of the answer. When the answer is long
 Edge: "Open the full page" has all functions of the item.
 Edge: a failure keeps the text, and an unknown result has "Send again" with the same key. The row says that its result is unknown.
 Edge: the text and the unknown result stay while the person looks at a different row or page. A reload or a sign-out clears them.
-Edge: a notice comes when the server refuses a decision after the person left the item, or when no answer comes. On Home it starts with "Not done yet". "Open" goes to the item.
+Edge: a notice comes when the server refuses a decision after the person left the item, or when no answer comes. On Home it starts with "Not done yet" and the reason, and ends with the name of the item. "Open" goes to the item.
+Edge: the second press of a double click on a row does nothing for 0.7 seconds. So it presses no button that opens under the finger.
 Edge: when the other side ends the item while the person writes, the text stays in its field to copy.
 Edge: after a failed refresh the buttons wait, because the pane can show an old state.
 Edge: when the item changes while the pane is open, the pane says so, and the buttons wait again.
@@ -115,7 +118,7 @@ Edge: the buttons have the same 0.7 seconds as an Approval.
 
 Trigger: the person selects a row of a task.
 
-1. The pane shows the task, the stage, the AI, its client, the Conversation and the pull request.
+1. The pane shows the task, the stage, the AI, the app that it works through, the Conversation and the pull request.
 2. The next action follows. It has a marked background when the task needs you.
 3. The latest report shows its labels, such as `Evidence:` and `Risk:`, as short facts. A report without labels shows its full text.
 4. "How it got here" shows each stage. Stages that repeat, and replies of one person, fold into one line.

@@ -562,6 +562,23 @@ test("[control:b05-e2e-feed-moves] a new Message that moves the card in a chat d
   expect(await countDecisions(board, approval.id)).toBe(0);
 });
 
+test("[control:b22-e2e-phone-kind] on a phone a row says that it is an Approval, and two Approvals with the same words name their action", async ({
+  page,
+  board,
+}) => {
+  await requestApproval(board, DEPLOY);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await board.alice.login(page);
+  await openHome(page, board);
+  const first = needsYou(page).locator("[data-slot=list-row]").first();
+  await expect(first).toContainText("Approval. Ends in 23 h");
+  await expect(first).not.toContainText(DEPLOY.action);
+  await requestApproval(board, { ...DEPLOY, action: "delete.everything" });
+  await page.reload();
+  for (const action of [DEPLOY.action, "delete.everything"])
+    await expect(needsYou(page)).toContainText(`${action}. Ends in 23 h`);
+});
+
 for (const { width, height } of [
   { width: 1440, height: 900 },
   { width: 1280, height: 720 },
@@ -707,7 +724,9 @@ test("[control:b05-e2e-no-swap] when the shown Approval leaves the list, the pan
   await cancelAsAi(board, newer.id);
   await expect(approve(page)).toHaveCount(0, { timeout: 25_000 });
   await expect(pane(page)).toContainText("keep");
-  await page.getByRole("button", { name: "Show the next one" }).click();
+  await page.getByRole("button", { name: "Show the next one" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(paneTitle(page)).toBeFocused();
   await expect(pane(page)).toContainText("drop");
   await cancelAsAi(board, older.id);
   await expect(approve(page)).toHaveCount(0, { timeout: 25_000 });
@@ -919,7 +938,7 @@ test("[control:b22-e2e-late-refusal] a refusal that comes after the person opene
   await expect(paneTitle(page)).toHaveText("send.invoice");
   release();
   await expect(homeNotice(page)).toHaveText(
-    /^Not done yet\. deploy\.production/,
+    /^Not done yet\. .*\(deploy\.production\)$/,
   );
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await expect(paneTitle(page)).toHaveText(DEPLOY.action);
@@ -1044,7 +1063,7 @@ test("[control:b05-e2e-back-to-list] on a phone a lost answer shows in the list,
   await expect(pane(page)).toHaveCount(0);
   release();
   await expect(homeNotice(page)).toHaveText(
-    "Not done yet. deploy.production: The result is unknown. Open it, and send again.",
+    "Not done yet. The result is unknown. Open it, and send again. (deploy.production)",
   );
   await expect(homeNotice(page)).toBeInViewport();
   await expect(row(page, DEPLOY.consequences)).toContainText(

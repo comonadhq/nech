@@ -245,9 +245,13 @@ export function HomeBar({
 
 export function HomeFilterLine({
   columns,
+  isPhone,
+  onRemoved,
   ...filter
 }: HomeFilterProps & {
   readonly columns: React.ReactNode;
+  readonly isPhone: boolean;
+  readonly onRemoved: () => void;
 }): React.JSX.Element {
   const { filters, choices, view, onChange } = filter;
   const ai = choices?.ais.find(
@@ -256,7 +260,13 @@ export function HomeFilterLine({
   const conversation = choices?.conversations.find(
     ({ conversationId }) => conversationId === filters.conversation,
   );
-  const chips = [
+  const chips: readonly {
+    readonly label: string;
+    readonly off: Partial<ReportFilters>;
+  }[] = [
+    ...(isPhone && filters.whose === "all"
+      ? [{ label: "All AI", off: { whose: "mine" as const, ...NO_FILTER } }]
+      : []),
     ...(filters.ai === null
       ? []
       : [
@@ -307,7 +317,10 @@ export function HomeFilterLine({
           key={label}
           label={label}
           removeLabel={`Remove the filter ${label}`}
-          onRemove={() => onChange(off)}
+          onRemove={() => {
+            onChange(off);
+            onRemoved();
+          }}
         />
       ))}
       columns={columns}

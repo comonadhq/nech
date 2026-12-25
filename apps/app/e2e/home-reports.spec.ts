@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
   test,
@@ -453,6 +453,10 @@ for (const { width, opener } of [
     await page.getByRole("option", { name: /Bob Member/ }).click();
     await dialog.getByLabel("Question", { exact: true }).fill("Which bank?");
     await dialog.getByLabel("Purpose").fill("The invoice");
+    await page.mouse.click(3, 3);
+    await expect(dialog.getByLabel("Question", { exact: true })).toHaveValue(
+      "Which bank?",
+    );
     await dialog.getByRole("button", { name: "Send question" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(homeNotice(page)).toHaveText(
@@ -673,7 +677,7 @@ test("[control:b22-e2e-band] a silence of 6 hours is a dashed line, and a screen
   await expect(
     rowLink(page, "Insurance for the workshop"),
   ).toHaveAccessibleDescription(
-    "Which offer do you want? Claude. #general. Started 20 h ago. Offers, 2 times, 17 h ago. Then nothing for 15 h. Question 2 h ago. Waits for you.",
+    "Which offer do you want? Claude. #general. Started 20 h ago. Offers, 2 times, 17 h ago. Then the AI was silent for 15 h. Question 2 h ago. Waits for you.",
   );
 });
 
@@ -761,4 +765,181 @@ test("[control:b22-e2e-moved-row] the focus stays on a row that moves to a diffe
       document.activeElement?.hasAttribute("data-report-row"),
     ),
   ).toBe(true);
+});
+
+async function centerOf(target: Locator) {
+  const box = await target.boundingBox();
+  if (box === null) throw new Error("Expected a place on the screen");
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+const listPlace = (page: Page, title: string) =>
+  rowLink(page, title).evaluate((link) => {
+    for (let at = link.parentElement; at !== null; at = at.parentElement)
+      if (at.scrollHeight > at.clientHeight + 40 && at.clientHeight > 200)
+        return at.scrollTop;
+    return null;
+  });
+
+async function moveRowTo(page: Page, title: string, y: number): Promise<void> {
+  await expect(row(page, title)).toBeVisible();
+  const { y: now } = await centerOf(row(page, title));
+  await rowLink(page, title).evaluate((link, byPx) => {
+    for (let at = link.parentElement; at !== null; at = at.parentElement)
+      if (at.scrollHeight > at.clientHeight + 40 && at.clientHeight > 200) {
+        at.scrollTop += byPx;
+        return;
+      }
+  }, now - y);
+}
+
+for (const { width, height } of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+])
+  test(`[control:b22-e2e-second-press] at ${width} px the second press of a double click on a row sends no reply and opens no link`, async ({
+    page,
+    board,
+  }) => {
+    const cowork = await addAi(board, "Cowork", board.alice.id);
+    for (let n = 0; n < 45; n += 1)
+      await post(board, cowork, {
+        text:
+          n === 20
+            ? "[START] The task in the middle\nPR: https://github.com/acme/shop/pull/7"
+            : `[START] Task number ${n}`,
+        hoursAgo: 1 + n / 10,
+      });
+    await page.setViewportSize({ width, height });
+    await board.alice.login(page);
+    await openHome(page, board);
+    const title = "The task in the middle";
+    await row(page, title).click();
+    await page.getByLabel("Reply to Cowork").fill("Draft that is not ready");
+    const send = await centerOf(
+      page.getByRole("button", { name: "Send reply" }),
+    );
+    const link = await centerOf(
+      page
+        .locator("[data-slot=side-pane-facts]")
+        .getByRole("link", { name: /#7/ }),
+    );
+    const close = page.getByRole("button", { name: /^(Close|Back)$/ });
+    await close.click();
+    for (const { x, y } of width === 390 ? [send, link] : [send]) {
+      await expect(paneTitle(page)).toHaveCount(0);
+      await moveRowTo(page, title, y);
+      await page.mouse.click(x, y);
+      await page.waitForTimeout(180);
+      await page.mouse.click(x, y);
+      await expect(paneTitle(page)).toHaveText(title);
+      await page.waitForTimeout(900);
+      expect(page.context().pages()).toHaveLength(1);
+      await close.click();
+    }
+    const [sent] =
+      await board.sql`select count(*)::int as n from public.messages where workspace_id = ${board.id} and sender_participant_id = ${board.alice.id}`;
+    expect(sent?.n).toBe(0);
+  });
+
+test("[control:b22-e2e-scroll-stays] a task that moves to a different group leaves the list where the person reads", async ({
+  page,
+  board,
+}) => {
+  await seedManyTasks(board);
+  const cowork = await addAi(board, "Cowork", board.alice.id);
+  const moving = await post(board, cowork, {
+    text: "[START] The task that moves",
+    hoursAgo: 0.5,
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await board.alice.login(page);
+  await openHome(page, board, "?whose=all");
+  await row(page, "The task that moves").click();
+  await page.keyboard.press("Escape");
+  await expect(rowLink(page, "The task that moves")).toBeFocused();
+  await moveRowTo(page, "Bob task 30", 400);
+  await expect(row(page, "Bob task 30")).toBeInViewport();
+  await post(board, cowork, { text: "[QUESTION] Go on?", root: moving });
+  await expect(group(page, "needs_you")).toContainText("The task that moves", {
+    timeout: 25_000,
+  });
+  await expect(row(page, "Bob task 30")).toBeInViewport();
+  expect(await listPlace(page, "Bob task 30")).toBeGreaterThan(400);
+});
+
+test("[control:b22-e2e-filter-focus] after a filter goes away with its chip, the focus is on the title of Home", async ({
+  page,
+  board,
+}) => {
+  await seedTasks(board);
+  await board.alice.login(page);
+  await openHome(page, board, "?stage=REVIEW");
+  await page.getByRole("button", { name: "Remove the filter Review" }).click();
+  await expect(row(page, "Choose an index")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Home", exact: true, level: 1 }),
+  ).toBeFocused();
+});
+
+for (const width of [1440, 390, 320])
+  test(`[control:b22-e2e-whose-ai] at ${width} px a long name of an AI does not hide its person, and a phone says that all AI are shown`, async ({
+    page,
+    board,
+  }) => {
+    const long = await addAi(
+      board,
+      "Buchhaltungsassistentin Hamburg Altona",
+      board.bob.id,
+    );
+    await post(board, long, { text: "[START] Read the invoices", hoursAgo: 1 });
+    await page.setViewportSize({ width, height: 844 });
+    await board.alice.login(page);
+    await openHome(page, board, "?whose=all");
+    const person = row(page, "Read the invoices")
+      .getByText(", Bob Member", { exact: true })
+      .filter({ visible: true });
+    await expect(person).toBeInViewport({ ratio: 1 });
+    expect(
+      await person.evaluate((part) => part.scrollWidth - part.clientWidth),
+    ).toBe(0);
+    const chip = page.getByRole("button", { name: "Remove the filter All AI" });
+    if (width === 1440) {
+      await expect(chip).toHaveCount(0);
+      return;
+    }
+    await chip.click();
+    await expect(page).not.toHaveURL(/whose=all/);
+    await expect(row(page, "Read the invoices")).toHaveCount(0);
+  });
+
+test("[control:b22-e2e-back-to-place] Back from the chat shows the open task in the list again", async ({
+  page,
+  board,
+}) => {
+  await seedManyTasks(board);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await board.alice.login(page);
+  await openHome(page, board, "?whose=all");
+  await moveRowTo(page, "Bob task 40", 400);
+  await row(page, "Bob task 40").click();
+  await page.getByRole("link", { name: "Open in chat" }).click();
+  await page.waitForURL(/channels/);
+  await page.goBack();
+  await expect(paneTitle(page)).toHaveText("Bob task 40");
+  await expect(row(page, "Bob task 40")).toBeInViewport();
+});
+
+test("[control:b22-e2e-client] an open task says through which app the AI works", async ({
+  page,
+  board,
+}) => {
+  const { index } = await seedTasks(board);
+  await board.sql`update public.messages set sender_harness = 'claude-code' where id = ${index}`;
+  await board.alice.login(page);
+  await openHome(page, board);
+  await row(page, "Choose an index").click();
+  await expect(page.locator("[data-slot=side-pane-facts]")).toContainText(
+    "Codex through Claude Code",
+  );
 });

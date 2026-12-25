@@ -96,7 +96,7 @@ export function HomeClient({
       (carried === "missing" || (active === undefined && carried === "no")),
     data,
   );
-  const focus = useHomeFocus({ openId });
+  const focus = useHomeFocus({ openId, hasRows: firstPage !== undefined });
   const [news, changeNews] = useStateForKey(address.viewKey, NO_NEWS);
   const stores = useDecisionStores();
   const store = stores.find(view.workspace.id, view.viewer.participantId);
@@ -136,6 +136,7 @@ export function HomeClient({
   });
 
   function open(row: HomeRow) {
+    focus.openWithOnePress();
     changeNews(() => NO_NEWS);
     address.open(row.id);
   }
@@ -212,7 +213,14 @@ export function HomeClient({
           observedAtMs={observedAtMs}
           store={store}
           headingRef={focus.headingRef}
-          onShowNext={nextNeed === null ? null : () => open(nextNeed)}
+          onShowNext={
+            nextNeed === null
+              ? null
+              : () => {
+                  focus.readNextRow();
+                  open(nextNeed);
+                }
+          }
           onClose={close}
           onDecided={(text) => void showAfterDecision(active.id, text)}
           onNotDecided={(text) => showNoDecision(active.id, text)}
@@ -256,6 +264,8 @@ export function HomeClient({
         filterLine={
           <HomeFilterLine
             {...filterProps}
+            isPhone={layout.isPhone}
+            onRemoved={() => focus.summaryRef.current?.focus()}
             columns={
               layout.bandWidth === 0 ? null : (
                 <ColumnHeads
