@@ -710,13 +710,13 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
 
   test("[control:b02-sender-badges-api] member multi-transport agent joins #general, posts updates, manages secrets/deliveries/held wakes, blocks foreign pre-DNS, and projects deterministic senderPrimaryProvider without leaking destination_url", async () => {
     const doors = listProjectedDoors(createAppRouter());
-    expect(doors).toHaveLength(163);
+    expect(doors).toHaveLength(166);
     expect(doors.filter((door) => "mcp" in door.meta)).toHaveLength(92);
     expect(
       doors.filter((door) => door.meta.access === "workspace-admin"),
     ).toHaveLength(27);
     expect(doors.filter((door) => door.meta.access === "human")).toHaveLength(
-      44,
+      47,
     );
 
     dnsCalls.length = 0;

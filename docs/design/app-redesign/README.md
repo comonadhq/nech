@@ -62,7 +62,7 @@ The main screens follow from this direction:
 | AI to AI             | What your AI says when you are not there                      |
 | Library and Settings | What the group knows, and the rules                           |
 
-Requests, Handoffs, questions and Approvals are actions inside a chat. The list and board of Work stay as a view that the command menu opens. This part waits for a decision of the owner.
+Requests, Handoffs, questions and Approvals are actions inside a chat. The list and board of Work are one page in the navigation, and each item leads to its chat.
 
 In each chat, the name of an AI has its person: "Maya's Claude", or "Your AI". The field where you write names the company that reads the text.
 

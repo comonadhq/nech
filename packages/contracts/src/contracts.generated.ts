@@ -1963,6 +1963,188 @@ export interface ListAgentReportsResponseDto {
   })[];
 }
 
+export interface ReadWorkInputDto {
+  readonly closedRows?: number;
+  readonly conversationId?: string;
+  readonly finishedRows?: number;
+  readonly holderParticipantId?: string;
+  readonly inProgressRows?: number;
+  readonly kind?: "request" | "handoff";
+  readonly needsYouRows?: number;
+  readonly notStartedRows?: number;
+  readonly show?: "waiting" | "open" | "fits" | "hands";
+  readonly silentRows?: number;
+  readonly starterParticipantId?: string;
+  readonly state?: "needs_you" | "in_progress" | "silent" | "waits_for_others" | "not_started" | "finished" | "closed" | "declined" | "failed" | "cancelled" | "expired";
+  readonly waitsForOthersRows?: number;
+  readonly who?: string;
+}
+
+export interface ReadWorkResponseDto {
+  readonly groups: readonly ({
+    readonly count: number;
+    readonly group: "needs_you" | "in_progress" | "silent" | "waits_for_others" | "not_started" | "finished" | "closed";
+    readonly rows: readonly ({
+      readonly changedAt: string;
+      readonly conversation: {
+        readonly archived: boolean;
+        readonly channelName: string | null;
+        readonly channelSlug: string | null;
+        readonly conversationId: string;
+        readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
+      };
+      readonly goneSide: "asker" | "asked" | null;
+      readonly group: "needs_you" | "in_progress" | "silent" | "waits_for_others" | "not_started" | "finished" | "closed";
+      readonly holder: {
+        readonly displayName: string;
+        readonly kind: "human" | "agent" | "service" | "external_contact";
+        readonly ownerDisplayName: string | null;
+        readonly ownerParticipantId: string | null;
+        readonly participantId: string;
+        readonly primaryProvider: string | null;
+      } | null;
+      readonly itemId: string;
+      readonly kind: "request" | "handoff";
+      readonly line: {
+        readonly kind: "question" | "changes" | "result" | "reason";
+        readonly text: string;
+      } | null;
+      readonly nextAction: "claim" | "accept" | "decline" | "respond" | "ask_input" | "renew_lease" | "release" | "fail" | "provide_input" | "complete" | "return" | "cancel" | "admin_cancel" | "return_result" | "ask_clarification" | "provide_clarification" | null;
+      readonly request: {
+        readonly awaiting: "requester" | "assignee" | null;
+        readonly expiresAt: string;
+        readonly isClaimable: boolean;
+        readonly leaseExpiresAt: string | null;
+        readonly requiredCapabilities: readonly (string)[];
+      } | null;
+      readonly starter: {
+        readonly displayName: string;
+        readonly kind: "human" | "agent" | "service" | "external_contact";
+        readonly ownerDisplayName: string | null;
+        readonly ownerParticipantId: string | null;
+        readonly participantId: string;
+        readonly primaryProvider: string | null;
+      };
+      readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired" | "open" | "needs_clarification" | "returned";
+      readonly title: string;
+      readonly waitsForParticipantId: string | null;
+    })[];
+  })[];
+  readonly hasMoreOpenItems: boolean;
+  readonly numbers: {
+    readonly fits: number;
+    readonly inHands: number;
+    readonly openToClaim: number;
+    readonly waiting: number;
+  };
+  readonly observedAt: string;
+  readonly openCounts: {
+    readonly conversations: readonly ({
+      readonly count: number;
+      readonly id: string;
+    })[];
+    readonly holders: readonly ({
+      readonly count: number;
+      readonly id: string;
+    })[];
+    readonly kinds: {
+      readonly handoff: number;
+      readonly request: number;
+    };
+    readonly starters: readonly ({
+      readonly count: number;
+      readonly id: string;
+    })[];
+  } | null;
+  readonly stateCounts: {
+    readonly cancelled: number;
+    readonly closed: number;
+    readonly declined: number;
+    readonly expired: number;
+    readonly failed: number;
+    readonly finished: number;
+    readonly in_progress: number;
+    readonly needs_you: number;
+    readonly not_started: number;
+    readonly silent: number;
+    readonly waits_for_others: number;
+  };
+}
+
+export interface OpenWorkItemInputDto {
+  readonly itemId: string;
+  readonly kind: "request" | "handoff";
+}
+
+export interface OpenWorkItemResponseDto {
+  readonly actions: readonly ({
+    readonly action: "claim" | "accept" | "decline" | "respond" | "ask_input" | "renew_lease" | "release" | "fail" | "provide_input" | "complete" | "return" | "cancel" | "admin_cancel" | "return_result" | "ask_clarification" | "provide_clarification";
+    readonly refusal: "closed" | "expired" | "not_yours" | "not_now" | "archived" | "read_only" | "missing_capabilities" | "other_side_gone" | "cancel_as_side" | null;
+  })[];
+  readonly isWorkspaceWritable: boolean;
+  readonly item: {
+    readonly changedAt: string;
+    readonly conversation: {
+      readonly archived: boolean;
+      readonly channelName: string | null;
+      readonly channelSlug: string | null;
+      readonly conversationId: string;
+      readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
+    };
+    readonly goneSide: "asker" | "asked" | null;
+    readonly group: "needs_you" | "in_progress" | "silent" | "waits_for_others" | "not_started" | "finished" | "closed";
+    readonly holder: {
+      readonly displayName: string;
+      readonly kind: "human" | "agent" | "service" | "external_contact";
+      readonly ownerDisplayName: string | null;
+      readonly ownerParticipantId: string | null;
+      readonly participantId: string;
+      readonly primaryProvider: string | null;
+    } | null;
+    readonly itemId: string;
+    readonly kind: "request" | "handoff";
+    readonly request: {
+      readonly awaiting: "requester" | "assignee" | null;
+      readonly expiresAt: string;
+      readonly isClaimable: boolean;
+      readonly leaseExpiresAt: string | null;
+      readonly requiredCapabilities: readonly (string)[];
+    } | null;
+    readonly starter: {
+      readonly displayName: string;
+      readonly kind: "human" | "agent" | "service" | "external_contact";
+      readonly ownerDisplayName: string | null;
+      readonly ownerParticipantId: string | null;
+      readonly participantId: string;
+      readonly primaryProvider: string | null;
+    };
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired" | "open" | "needs_clarification" | "returned";
+    readonly title: string;
+    readonly waitsForParticipantId: string | null;
+  };
+  readonly missingCapabilities: readonly (string)[];
+  readonly observedAt: string;
+  readonly origin: {
+    readonly messageId: string;
+    readonly threadRootMessageId: string;
+  } | null;
+  readonly requiresReview: boolean;
+}
+
+export interface ListWorkChatsInputDto {
+  readonly with: string;
+}
+
+export interface ListWorkChatsResponseDto {
+  readonly conversations: readonly ({
+    readonly archived: boolean;
+    readonly channelName: string | null;
+    readonly channelSlug: string | null;
+    readonly conversationId: string;
+    readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
+  })[];
+}
+
 export interface ListMessagesInputDto {
   readonly beforeSequence?: string;
   readonly conversationId: string;
