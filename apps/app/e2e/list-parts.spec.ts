@@ -409,6 +409,31 @@ test.describe("list parts of @nech/ui", () => {
       .click({ trial: true });
   });
 
+  test("[control:list-parts-plot-press] a press on the time band opens the row", async ({
+    page,
+  }) => {
+    await page.setViewportSize(DESKTOP);
+    await page.setContent(partsPage("withPlot", false));
+    const rows = await page
+      .locator('li [data-list-column="band"]')
+      .evaluateAll((bands) =>
+        bands.map((band) => {
+          const { left, top, width, height } = band.getBoundingClientRect();
+          const hit = document.elementFromPoint(
+            left + width / 2,
+            top + height / 2,
+          );
+          return {
+            row: band.closest("li")?.querySelector("[data-list-row]")
+              ?.textContent,
+            opens: hit?.closest("[data-list-row]")?.textContent,
+          };
+        }),
+      );
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows).toEqual(rows.map(({ row }) => ({ row, opens: row })));
+  });
+
   test("[control:list-parts-notice-place] a notice moves nothing, and it covers no button and no end of a text", async ({
     page,
   }) => {
