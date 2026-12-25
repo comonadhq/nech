@@ -566,6 +566,7 @@ const MCP_PROMPT_TEXTS: Readonly<Record<McpPromptName, McpPromptText>> = {
       "If your last update says the same, post nothing and tell the user that nothing changed.",
       "Write the result first, then the evidence or a link, then the blocker or the next step. With no summary, use the work of this session. State only what you can show.",
       "Call messages_send with one text block. If the task has a thread, reply there, with threadRootMessageId set to the root and broadcastToChannel: false. Mention who must act.",
+      `In the thread of a task, put a tag first, such as [QUESTION], [BLOCKED] or [DONE]. ${STEP_NAME_RULE}`,
       RETRY_KEY_RULE,
       POST_READERS_RULE,
     ],
