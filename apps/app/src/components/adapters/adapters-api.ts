@@ -1,7 +1,10 @@
+import { ADAPTER_ACCOUNT_KEPT, ADAPTER_KIND_ACTIVE } from "@nech/contracts";
+import { describeCredentialRefusal } from "../../lib/adapters-model";
 import {
   governanceResponses,
   workspaceRequest,
 } from "../../lib/governance-model";
+import { isRecord } from "../../lib/shared";
 
 export type AdapterCredentialOutcome =
   | { readonly kind: "saved"; readonly outcome: string }
@@ -21,13 +24,12 @@ export async function saveAdapterCredential(
   if (status === 200 && governanceResponses.setAdapterCredential(data)) {
     return { kind: "saved", outcome: data.outcome };
   }
-  return { kind: "error", message: "Credential update failed." };
+  return { kind: "error", message: describeCredentialRefusal(status, purpose) };
 }
 
 export type AdapterSaveOutcome =
   | { readonly kind: "saved" }
-  | { readonly kind: "conflict" }
-  | { readonly kind: "error" };
+  | { readonly kind: "refused"; readonly message: string };
 
 export async function saveAdapterSettings(
   workspaceSlug: string,
@@ -46,10 +48,17 @@ export async function saveAdapterSettings(
   if (status === 200 && governanceResponses.setAdapter(data)) {
     return { kind: "saved" };
   }
-  if (status === 409) {
-    return { kind: "conflict" };
-  }
-  return { kind: "error" };
+  if (status !== 409)
+    return { kind: "refused", message: "Check the adapter settings." };
+  const answer =
+    isRecord(data) && isRecord(data.error) ? data.error.message : undefined;
+  return {
+    kind: "refused",
+    message:
+      [ADAPTER_ACCOUNT_KEPT, ADAPTER_KIND_ACTIVE].find(
+        (text) => text === answer,
+      ) ?? "Adapter changed. Reload before saving.",
+  };
 }
 
 export type AdapterBindingOutcome =

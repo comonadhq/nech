@@ -1,6 +1,6 @@
 begin;
 
-select plan(1115);
+select plan(1121);
 
 select is(
   (
@@ -7908,6 +7908,12 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.revoke_adapter_binding_in_tx(uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
     ('private.set_adapter_credential_in_tx(uuid,text,uuid,text,bytea,bytea,bytea)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
     ('private.set_adapter_in_tx(uuid,text,integer,jsonb)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
+    ('private.read_telegram_bot_in_tx(uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
+    ('private.set_telegram_bot_in_tx(uuid,text,text,uuid,text,uuid,text,bytea,bytea,bytea,uuid,text,bytea,bytea,bytea)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
+    ('private.lock_latest_adapter_secret(uuid,uuid,text)'::regprocedure, 'nech_adapter_writer', false, '{nech_adapter_writer}'::text[]),
+    ('private.adapter_has_live_link(uuid,uuid)'::regprocedure, 'nech_adapter_writer', false, '{nech_adapter_writer}'::text[]),
+    ('private.save_adapter_secret(uuid,uuid,text,integer,uuid,text,bytea,bytea,bytea,text)'::regprocedure, 'nech_adapter_writer', false, '{nech_adapter_writer}'::text[]),
+    ('private.record_adapter_audit()'::regprocedure, 'nech_audit_writer', true, '{nech_audit_writer}'::text[]),
     ('private.current_approval_id()'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_worker,nech_audit_reader,nech_auth_helper,nech_governance_writer}'::text[]),
     ('private.current_held_wake_id()'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_worker,nech_audit_reader,nech_auth_helper,nech_delivery_writer}'::text[]),
     ('private.guard_message_update()'::regprocedure, 'postgres', false, '{postgres}'::text[]),

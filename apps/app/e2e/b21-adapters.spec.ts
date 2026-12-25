@@ -1,6 +1,9 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
-import { CREDENTIAL_PURPOSES } from "../src/lib/adapters-model";
+import {
+  CREDENTIAL_PURPOSES,
+  describeCredentialRefusal,
+} from "../src/lib/adapters-model";
 import {
   test,
   choose,
@@ -95,8 +98,19 @@ test.describe("[control:b21-e2e-adapters] Adapters", () => {
           r.url().endsWith("/credentials"),
         );
         await dialog.getByRole("button", { name: "Save credential" }).click();
-        expect(await (await saved).json()).toEqual({ outcome: "ok" });
-        await expect(dialog.getByText("ok", { exact: true })).toBeVisible();
+        const malformed = purpose === "telegram_bot_token";
+        const response = await saved;
+        expect(response.status()).toBe(malformed ? 400 : 200);
+        if (!malformed)
+          expect(await response.json()).toEqual({ outcome: "ok" });
+        await expect(
+          dialog.getByText(
+            malformed ? describeCredentialRefusal(400, purpose) : "ok",
+            {
+              exact: true,
+            },
+          ),
+        ).toBeVisible();
         await expect(input).toHaveValue("");
         await check("saved " + purpose);
         await dialog
@@ -131,6 +145,13 @@ test.describe("[control:b21-e2e-adapters] Adapters", () => {
         purpose: "reply_token_key",
         secret,
       });
+      if (kind === "email")
+        await board.alice.api("adapters/" + id + "/credentials", {
+          purpose: "resend_api_key",
+          secret: randomUUID(),
+        });
+      else
+        await board.sql`insert into private.adapter_credentials(workspace_id,adapter_id,purpose,version,key_id,iv,ciphertext,auth_tag,created_by_participant_id,provider_account) values (${board.id},${id},'telegram_secret_token',1,'test',${Buffer.alloc(12)},${Buffer.alloc(32)},${Buffer.alloc(16)},${board.alice.id},'111')`;
     }
     await board.sql`update auth.users set confirmation_sent_at=email_confirmed_at where id=${board.bob.user}`;
     await board.bob.login(page, "adapters");
@@ -142,6 +163,10 @@ test.describe("[control:b21-e2e-adapters] Adapters", () => {
     await expect(
       page.getByText(board.bob.email + " ·", { exact: false }),
     ).toBeVisible();
+    await expect(
+      page.getByText("The person who controls this mail account"),
+    ).toBeVisible();
+    await expect(page.getByText("Telegram bot: @team_bot")).toBeVisible();
     await check("bound email");
     await page
       .getByRole("button", { name: "Create Telegram link code" })

@@ -94,7 +94,7 @@ test("[control:b19-schema-counts] tenant tables, writer roles, migrations and th
       internal: 27,
       owners: 21,
       roles: 25,
-      migrations: 39,
+      migrations: 40,
     });
     expect(
       Array.from(

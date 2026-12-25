@@ -2096,7 +2096,7 @@ export function createAppRouter() {
             status: 200,
           },
           description:
-            "Set or replace one sealed credential of an Adapter, such as its bot token or webhook secret",
+            "Set or replace one sealed credential of an Adapter, such as a Telegram bot token or a Resend webhook secret",
           contract: {
             inputJsonSchema: setAdapterCredentialContract.inputJsonSchema,
             outputJsonSchema: setAdapterCredentialContract.outputJsonSchema,

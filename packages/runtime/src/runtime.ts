@@ -43,12 +43,18 @@ import {
   mayClaimAdapterEvent,
   type AdapterFailure,
 } from "@nech/application";
+import { TELEGRAM_REPLIES_OFF, TELEGRAM_TOKEN_REPLACED } from "@nech/contracts";
 import {
   Forbidden,
+  telegramBotAccount,
   type AdapterEventClaim,
   type OAuthClientIdentifier,
 } from "@nech/domain";
-import { parseAdapterId, type JwtHumanPrincipal } from "@nech/auth";
+import {
+  parseAdapterId,
+  type AdapterSecretPurpose,
+  type JwtHumanPrincipal,
+} from "@nech/auth";
 import * as store from "@nech/db";
 import {
   ApprovalStore,
@@ -540,6 +546,11 @@ import {
   listConnectionsContract,
   listWorkspaceInvitesContract,
 } from "./contracts";
+import {
+  readTelegramBot,
+  setTelegramWebhook,
+  type TelegramProviderOptions,
+} from "./telegram-bot";
 import { makeInternalAiLayer } from "./ai-adapter";
 import type {
   OutboundWebhookSignedHeaders,
@@ -621,8 +632,17 @@ class PublicConnect extends Context.Service<
 >()("@nech/runtime/PublicConnect") {}
 class AdapterStore extends Context.Service<
   AdapterStore,
-  { db?: RlsDb; cipher?: SecretCipher | undefined }
+  {
+    db?: RlsDb;
+    cipher?: SecretCipher | undefined;
+    telegram?: TelegramProviderOptions | undefined;
+  }
 >()("AdapterStore") {}
+type AdapterWork<T> = (
+  tx: store.RlsTx,
+  actor: JwtHumanPrincipal,
+  cipher: SecretCipher | undefined,
+) => Promise<T>;
 class McpEventsStore extends Context.Service<
   McpEventsStore,
   {
@@ -1044,6 +1064,7 @@ export interface CreateRlsProcessLayerOptions {
   readonly artefactObjectStore?: ArtefactObjectStoreClient | undefined;
   readonly aiModel?: AiModelService | undefined;
   readonly aiTimeoutMs?: number | undefined;
+  readonly telegram?: TelegramProviderOptions | undefined;
 }
 
 export function createProcessLayer(
@@ -1232,7 +1253,11 @@ export function createRlsProcessLayer(
     },
     makeGovernanceStoreLayer(rlsDb),
     makeApprovalStoreLayer(rlsDb),
-    Layer.succeed(AdapterStore, { db: rlsDb, cipher: options?.secretCipher }),
+    Layer.succeed(AdapterStore, {
+      db: rlsDb,
+      cipher: options?.secretCipher,
+      telegram: options?.telegram,
+    }),
     options?.billing,
     rlsDb,
     Layer.succeed(McpEventsStore, {
@@ -2631,90 +2656,207 @@ export function createProcessRuntime(
     }
     return { bindings };
   }
+  function adapterTransaction<T>(
+    admin: boolean,
+    run: AdapterWork<Result<T, AdapterFailure>>,
+  ) {
+    return Effect.gen(function* () {
+      const actor = yield* adapterActor();
+      const { db, cipher } = yield* AdapterStore;
+      if (db === undefined)
+        return yield* Effect.fail(
+          new StorageUnavailable({ reason: "adapter storage unavailable" }),
+        );
+      const result = yield* Effect.tryPromise({
+        try: () =>
+          store.withRlsTransaction<T, AdapterFailure>(db, actor, async (tx) => {
+            if (admin) {
+              const check = await store.isWorkspaceAdminInTx(tx);
+              if (check.ok === false) throw Error("Admin lookup failed");
+              if (check.value === false)
+                return {
+                  ok: false,
+                  error: new Forbidden({
+                    reason: "workspace administrator required",
+                  }),
+                };
+            }
+            return run(tx, actor, cipher);
+          }),
+        catch: () =>
+          new StorageUnavailable({ reason: "adapter storage failure" }),
+      });
+      if (result.ok === false)
+        return yield* Effect.fail(
+          result.error._tag === "QuotaExceeded"
+            ? new QuotaExceeded({ refusal: result.error.refusal })
+            : result.error._tag === "StorageUnavailable"
+              ? result.error === outOfRange
+                ? outOfRange
+                : new StorageUnavailable({
+                    reason: "adapter storage failure",
+                  })
+              : result.error,
+        );
+      return result.value;
+    });
+  }
+  function adapterCall<I, O>(
+    contract: ContractBridge<I, O>,
+    admin: boolean,
+    work: AdapterWork<object>,
+  ) {
+    return adapterTransaction<O>(admin, async (tx, actor, cipher) => {
+      const data = await work(tx, actor, cipher);
+      if (data === outOfRange) return { ok: false, error: outOfRange };
+      if ("outcome" in data && typeof data.outcome === "string") {
+        const error = adapterOutcome(data.outcome);
+        if (error) return { ok: false, error };
+      }
+      const output =
+        "outcome" in data && Object.keys(data).length > 1
+          ? Object.fromEntries(
+              Object.entries(data).filter(([key]) => key !== "outcome"),
+            )
+          : data;
+      const parsed =
+        await contract.outputStandardSchema["~standard"].validate(output);
+      if (parsed.issues)
+        return {
+          ok: false,
+          error: new StorageUnavailable({ reason: "invalid adapter receipt" }),
+        };
+      return { ok: true, value: parsed.value };
+    });
+  }
   function adapterOperation<I, O>(
     contract: ContractBridge<I, O>,
     admin: boolean,
-    prepare: (
-      input: I,
-    ) => (
-      tx: store.RlsTx,
-      actor: JwtHumanPrincipal,
-      cipher: SecretCipher | undefined,
-    ) => Promise<object>,
+    prepare: (input: I) => AdapterWork<object>,
   ) {
     return operation(contract, (input) =>
-      Effect.gen(function* () {
-        const actor = yield* adapterActor();
-        const { db, cipher } = yield* AdapterStore;
-        if (db === undefined)
-          return yield* Effect.fail(
-            new StorageUnavailable({ reason: "adapter storage unavailable" }),
-          );
-        const result = yield* Effect.tryPromise({
-          try: () =>
-            store.withRlsTransaction<O, AdapterFailure>(
-              db,
-              actor,
-              async (tx) => {
-                if (admin) {
-                  const check = await store.isWorkspaceAdminInTx(tx);
-                  if (check.ok === false) throw Error("Admin lookup failed");
-                  if (check.value === false)
-                    return {
-                      ok: false,
-                      error: new Forbidden({
-                        reason: "workspace administrator required",
-                      }),
-                    };
-                }
-                const data = await prepare(input)(tx, actor, cipher);
-                if (data === outOfRange)
-                  return { ok: false, error: outOfRange };
-                if ("outcome" in data && typeof data.outcome === "string") {
-                  const error = adapterOutcome(data.outcome);
-                  if (error) return { ok: false, error };
-                }
-                const output =
-                  "outcome" in data && Object.keys(data).length > 1
-                    ? Object.fromEntries(
-                        Object.entries(data).filter(
-                          ([key]) => key !== "outcome",
-                        ),
-                      )
-                    : data;
-                const parsed =
-                  await contract.outputStandardSchema["~standard"].validate(
-                    output,
-                  );
-                if (parsed.issues)
-                  return {
-                    ok: false,
-                    error: new StorageUnavailable({
-                      reason: "invalid adapter receipt",
-                    }),
-                  };
-                return { ok: true, value: parsed.value };
-              },
-            ),
-          catch: () =>
-            new StorageUnavailable({ reason: "adapter storage failure" }),
-        });
-        if (result.ok === false)
-          return yield* Effect.fail(
-            result.error._tag === "QuotaExceeded"
-              ? new QuotaExceeded({ refusal: result.error.refusal })
-              : result.error._tag === "StorageUnavailable"
-                ? result.error === outOfRange
-                  ? outOfRange
-                  : new StorageUnavailable({
-                      reason: "adapter storage failure",
-                    })
-                : result.error,
-          );
-        return result.value;
-      }),
+      adapterCall(contract, admin, prepare(input)),
     );
   }
+  function sealAdapterSecret(
+    cipher: SecretCipher | undefined,
+    actor: JwtHumanPrincipal,
+    adapter: string,
+    purpose: AdapterSecretPurpose,
+    secret: string,
+  ) {
+    const id = parseAdapterId(adapter);
+    if (id.ok === false || cipher === undefined)
+      throw Error("Adapter cipher unavailable");
+    const secretId = randomUUID();
+    const sealed = cipher.sealAdapter(Buffer.from(secret), {
+      workspaceId: actor.workspaceId,
+      adapterId: id.value,
+      purpose,
+      secretId,
+    });
+    if (sealed.ok === false) throw Error("Adapter seal failed");
+    return { secretId, envelope: sealed.value };
+  }
+  const readPresentBot = (adapter: string) =>
+    adapterTransaction(true, async (tx, actor, cipher) => {
+      const { outcome, present } = await store.readTelegramBotInTx(tx, adapter);
+      const error = adapterOutcome(outcome);
+      if (error) return { ok: false, error };
+      if (present === null || present.account !== null)
+        return { ok: true, value: present };
+      const id = parseAdapterId(adapter);
+      if (id.ok === false || cipher === undefined)
+        throw Error("Adapter cipher unavailable");
+      const token = cipher.openAdapter(present.envelope, {
+        workspaceId: actor.workspaceId,
+        adapterId: id.value,
+        purpose: "telegram_bot_token",
+        secretId: present.secretId,
+      });
+      return {
+        ok: true,
+        value: {
+          secretId: present.secretId,
+          account: token.ok ? telegramBotAccount(token.value.toString()) : null,
+        },
+      };
+    });
+  const saveTelegramBot = (adapterId: string, token: string) =>
+    Effect.gen(function* () {
+      const compared = yield* readPresentBot(adapterId);
+      const account = telegramBotAccount(token);
+      if (account === null)
+        return yield* Effect.fail(
+          new InvalidInput({
+            reason:
+              "A Telegram bot token has a number, a colon and a secret. Copy the whole token from BotFather.",
+            issues: [],
+          }),
+        );
+      const { telegram = {} } = yield* AdapterStore;
+      const bot = yield* Effect.promise(() =>
+        readTelegramBot(telegram, token, account),
+      );
+      switch (bot.kind) {
+        case "unknown_token":
+          return yield* Effect.fail(
+            new InvalidInput({
+              reason:
+                "Telegram does not know this bot token. Copy the present token from BotFather.",
+              issues: [],
+            }),
+          );
+        case "unavailable":
+          return yield* Effect.fail({ _tag: "TelegramUnavailable" } as const);
+        case "found":
+          break;
+        default: {
+          const unreachable: never = bot;
+          return unreachable;
+        }
+      }
+      const { username } = bot;
+      const secret = randomBytes(32).toString("base64url");
+      return yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          const savedId = yield* adapterTransaction(
+            true,
+            async (tx, actor, cipher) => {
+              const seal = (purpose: AdapterSecretPurpose, value: string) =>
+                sealAdapterSecret(cipher, actor, adapterId, purpose, value);
+              const sealed = seal("telegram_bot_token", token);
+              const error = adapterOutcome(
+                await store.setTelegramBotInTx(tx, adapterId, {
+                  account,
+                  username,
+                  compared,
+                  token: sealed,
+                  webhookToken: seal("telegram_secret_token", secret),
+                }),
+              );
+              return error
+                ? { ok: false, error }
+                : { ok: true, value: sealed.secretId };
+            },
+          );
+          const accepted = yield* Effect.promise(() =>
+            setTelegramWebhook(telegram, token, {
+              url: publicApiOrigin + "/adapters/telegram/" + adapterId,
+              secret,
+            }),
+          );
+          const newest = yield* readPresentBot(adapterId).pipe(
+            Effect.match({
+              onFailure: () => false,
+              onSuccess: (present) => present?.secretId === savedId,
+            }),
+          );
+          if (!newest) return { outcome: TELEGRAM_TOKEN_REPLACED };
+          return { outcome: accepted ? "ok" : TELEGRAM_REPLIES_OFF };
+        }),
+      );
+    });
   const notifyApproval = <T>(
     workspaceId: WorkspaceId,
     { outboxId, response }: ApprovalMessage<T>,
@@ -2830,29 +2972,33 @@ export function createProcessRuntime(
       true,
       (input) => async (tx) => store.setAdapter(tx, input),
     ),
-    runSetAdapterCredential: adapterOperation(
+    runSetAdapterCredential: operation(
       setAdapterCredentialContract,
-      true,
-      (input) => async (tx, actor, cipher) => {
-        const id = parseAdapterId(input.adapterId);
-        if (id.ok === false || cipher === undefined)
-          throw Error("Adapter cipher unavailable");
-        const secretId = randomUUID();
-        const sealed = cipher.sealAdapter(Buffer.from(input.secret), {
-          workspaceId: actor.workspaceId,
-          adapterId: id.value,
-          purpose: input.purpose,
-          secretId,
-        });
-        if (sealed.ok === false) throw Error("Adapter seal failed");
-        return store.setAdapterCredential(
-          tx,
-          id.value,
-          input.purpose,
-          secretId,
-          sealed.value,
-        );
-      },
+      ({ adapterId, purpose, secret }) =>
+        purpose === "telegram_bot_token"
+          ? saveTelegramBot(adapterId, secret)
+          : adapterCall(
+              setAdapterCredentialContract,
+              true,
+              async (tx, actor, cipher) => {
+                if (purpose === "telegram_secret_token")
+                  return { outcome: "made_by_nech" };
+                const sealed = sealAdapterSecret(
+                  cipher,
+                  actor,
+                  adapterId,
+                  purpose,
+                  secret,
+                );
+                return store.setAdapterCredential(
+                  tx,
+                  adapterId,
+                  purpose,
+                  sealed.secretId,
+                  sealed.envelope,
+                );
+              },
+            ),
     ),
     runListAdapterBindings: adapterOperation(
       listAdapterBindingsContract,

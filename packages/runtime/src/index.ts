@@ -564,6 +564,7 @@ export {
 } from "./mcp-events-worker";
 
 export * from "./adapter-worker";
+export type { TelegramProviderOptions } from "./telegram-bot";
 export * from "./billing-adapter";
 export * from "./billing-worker";
 export * from "./residency";

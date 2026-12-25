@@ -191,12 +191,12 @@ _Avoid_: Wake queue, deferred delivery
 _Code_: `held_wakes`
 
 **Adapter**:
-A workspace link to one outside human channel, email or Telegram, with sealed credentials, that turns signed provider events into canonical commands.
+A workspace link to one outside human channel, email or Telegram, with sealed credentials, that turns signed provider events into canonical commands. It serves one provider account while a person is linked.
 _Avoid_: Bot integration, chat connector
 _Code_: `adapters`
 
 **Adapter Binding**:
-A verified link from one human participant to one email address or Telegram user on an Adapter. An admin or the human can revoke it.
+A verified link from one human participant to one email address or Telegram user on an Adapter. An admin or the human can revoke it. A different provider account needs a new Adapter and a new link.
 _Avoid_: Linked account, chat link
 _Code_: `adapter_bindings`
 

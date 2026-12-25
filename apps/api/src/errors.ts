@@ -118,6 +118,7 @@ function contactRateLimit(ms: number): ApiErrorSpec {
 export function mapDomainFailureToApiError(
   error:
     | { readonly _tag: "AdapterUnavailable" }
+    | { readonly _tag: "TelegramUnavailable" }
     | ApprovalFailure
     | ComplianceFailure
     | BillingProviderFailure
@@ -332,6 +333,14 @@ export function mapDomainFailureToApiError(
         message: "adapter unavailable",
         httpStatus: 404,
         trpcCode: "NOT_FOUND",
+      };
+    case "TelegramUnavailable":
+      return {
+        code: "STORAGE_UNAVAILABLE",
+        message:
+          "Telegram did not give a valid answer. Nothing changed. Try again.",
+        httpStatus: 503,
+        trpcCode: "INTERNAL_SERVER_ERROR",
       };
     case "ApprovalUnavailable":
       return {

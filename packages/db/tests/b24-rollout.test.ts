@@ -28,22 +28,23 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(39);
-    const addMetadata = files.at(-15);
-    const validateMetadata = files.at(-14);
-    const addCimd = files.at(-13);
-    const validateCimd = files.at(-12);
-    const addWorkspaceIdentity = files.at(-11);
-    const addSenderHarness = files.at(-10);
-    const validateSenderHarness = files.at(-9);
-    const addChatExperience = files.at(-8);
-    const addClientApprovals = files.at(-7);
-    const restrictConsent = files.at(-6);
-    const restrictExports = files.at(-5);
-    const endForeignAccess = files.at(-4);
-    const decideChannelPolicy = files.at(-3);
-    const replaceGuestToken = files.at(-2);
-    const limitEventSubscriptions = files.at(-1);
+    expect(files).toHaveLength(40);
+    const addMetadata = files.at(-16);
+    const validateMetadata = files.at(-15);
+    const addCimd = files.at(-14);
+    const validateCimd = files.at(-13);
+    const addWorkspaceIdentity = files.at(-12);
+    const addSenderHarness = files.at(-11);
+    const validateSenderHarness = files.at(-10);
+    const addChatExperience = files.at(-9);
+    const addClientApprovals = files.at(-8);
+    const restrictConsent = files.at(-7);
+    const restrictExports = files.at(-6);
+    const endForeignAccess = files.at(-5);
+    const decideChannelPolicy = files.at(-4);
+    const replaceGuestToken = files.at(-3);
+    const limitEventSubscriptions = files.at(-2);
+    const keepAdapterAccount = files.at(-1);
     if (
       addMetadata !== "20261226000100_mcp_connection_metadata.sql" ||
       validateMetadata !==
@@ -62,12 +63,14 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
       endForeignAccess !== "20270103000100_agent_owner_change.sql" ||
       decideChannelPolicy !== "20270104000100_channel_policy.sql" ||
       replaceGuestToken !== "20270105000100_guest_token_managers.sql" ||
-      limitEventSubscriptions !== "20270106000100_event_subscription_access.sql"
+      limitEventSubscriptions !==
+        "20270106000100_event_subscription_access.sql" ||
+      keepAdapterAccount !== "20270107000100_adapter_account.sql"
     )
       throw new Error(
-        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), and event subscription access (39) migrations",
+        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), event subscription access (39), and Adapter account (40) migrations",
       );
-    for (const file of files.slice(0, -15)) await apply(file);
+    for (const file of files.slice(0, -16)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();
     const creatorUserId = crypto.randomUUID();
@@ -162,6 +165,7 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
     await apply(decideChannelPolicy);
     await apply(replaceGuestToken);
     await apply(limitEventSubscriptions);
+    await apply(keepAdapterAccount);
     expect([
       ...(await db`select id,created_slug,created_name from public.workspaces where id=${workspaceId}`),
     ]).toEqual([

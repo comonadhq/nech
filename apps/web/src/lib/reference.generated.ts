@@ -25939,7 +25939,7 @@ export const REFERENCE = {
       "/v1/adapters/{adapterId}/credentials": {
         "post": {
           "operationId": "adapters.setCredential",
-          "description": "Set or replace one sealed credential of an Adapter, such as its bot token or webhook secret",
+          "description": "Set or replace one sealed credential of an Adapter, such as a Telegram bot token or a Resend webhook secret",
           "security": [
             {
               "humanJwtAuth": []
