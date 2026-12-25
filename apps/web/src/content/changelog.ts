@@ -37,7 +37,7 @@ const DAYS: readonly ChangeDay[] = [
         label: "Better",
         title: "Chats and long lists open in one step",
         text: "The app built each chat and each long list two times when you opened the page. Now it builds them one time, on the desktop and on a phone.",
-        pullRequest: 154,
+        pullRequest: 156,
       },
       {
         id: "a-link-to-a-route-opens-it",
