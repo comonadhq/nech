@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/browser-test-report.md"],
+  "tests": ["tests/e2e-failure-report.test.ts"],
+  "links": [
+    {
+      "criterion": "BROWSER-REPORT-01",
+      "controls": ["e2e-first-error", "e2e-one-close"]
+    },
+    { "criterion": "BROWSER-FILES-01", "controls": ["e2e-failure-files"] }
+  ],
+  "exemptions": []
+}
