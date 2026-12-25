@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { portInUse } from "../tooling/run-web-e2e";
+import { firstPortOf, portInUse } from "../tooling/run-web-e2e";
 import { STACK_SETTINGS, stackSetting } from "../tooling/stack-settings";
 import {
+  chooseStackText,
+  nechStacks,
   settingsOfADifferentStack,
   settingsOfStack,
 } from "../tooling/with-stack";
@@ -32,6 +34,34 @@ const OTHER_STACK = {
   JWT_SECRET: "secret",
 };
 
+const USERS_OF_THE_FILE_STORE = [
+  "apps/api/tests/artefacts.test.ts",
+  "apps/api/tests/handoffs.test.ts",
+  "apps/worker/tests/artefacts.test.ts",
+  "packages/db/tests/b17-linked-scope.test.ts",
+  "packages/runtime/tests/storage-client.test.ts",
+];
+const ENV_WITH_NO_STACK = Object.fromEntries(
+  Object.entries(process.env).filter(
+    ([name]) => !/^(?:NECH_|SUPABASE_|NEXT_PUBLIC_)/.test(name),
+  ),
+);
+
+async function outcomeOf(command: string, env: Record<string, string>) {
+  const run = Bun.spawn(command.split(" "), {
+    cwd: REPO_ROOT,
+    env: { ...ENV_WITH_NO_STACK, ...env },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(run.stdout).text(),
+    new Response(run.stderr).text(),
+    run.exited,
+  ]);
+  return { text: stdout + stderr, exitCode };
+}
+
 function read(file: string): string {
   return readFileSync(join(REPO_ROOT, file), "utf8");
 }
@@ -40,27 +70,42 @@ describe("a run that writes to a local stack", () => {
   test.concurrent.each(RUNS)(
     "[control:stack-run-stops] %s stops and says what to set",
     async (command) => {
-      const env = Object.fromEntries(
-        Object.entries(process.env).filter(
-          ([name]) => !/^(?:NECH_|SUPABASE_|NEXT_PUBLIC_)/.test(name),
-        ),
-      );
-      const run = Bun.spawn(command.split(" "), {
-        cwd: REPO_ROOT,
-        env,
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      const [stdout, stderr, exitCode] = await Promise.all([
-        new Response(run.stdout).text(),
-        new Response(run.stderr).text(),
-        run.exited,
-      ]);
-      const text = stdout + stderr;
+      const { text, exitCode } = await outcomeOf(command, {});
       expect(exitCode).toBeGreaterThan(0);
       expect(text).toMatch(/Not set: NECH_[A-Z0-9_]+/);
       expect(text).toContain("bun run with-stack");
       expect(text).not.toContain("ECONNREFUSED");
+    },
+    60_000,
+  );
+
+  test.concurrent.each(USERS_OF_THE_FILE_STORE)(
+    "[control:stack-stops-first] %s stops before its first connection when only the file store is missing",
+    async (file) => {
+      let connections = 0;
+      const database = Bun.listen({
+        hostname: "127.0.0.1",
+        port: 0,
+        socket: {
+          open: (socket) => {
+            connections += 1;
+            socket.end();
+          },
+          data: () => {},
+        },
+      });
+      const address = `postgresql://postgres:postgres@127.0.0.1:${database.port}/postgres`;
+      const { text, exitCode } = await outcomeOf(`bun test ./${file}`, {
+        NECH_TEST_ADMIN_DB_URL: address,
+        NECH_TEST_RUNTIME_DB_URL: address,
+        NECH_TEST_WORKER_DB_URL: address,
+      });
+      database.stop(true);
+      expect(exitCode).toBeGreaterThan(0);
+      expect(text).toContain(
+        "Not set: NECH_STORAGE_URL, NECH_STORAGE_SERVICE_KEY.",
+      );
+      expect(connections).toBe(0);
     },
     60_000,
   );
@@ -114,6 +159,24 @@ describe("the settings of a stack", () => {
     );
   });
 
+  test("[control:stack-choice] with more than one stack, the command names each one with its project, port and folder", () => {
+    const docker = [
+      "nech|/home/a/nech/packages/supabase|0.0.0.0:55322->5432/tcp, [::]:55322->5432/tcp",
+      "other|/home/a/other|0.0.0.0:54322->5432/tcp",
+      "nechtar|/home/a/nechtar|0.0.0.0:57322->5432/tcp",
+      "nech-mine|/home/a/mine|0.0.0.0:55722->5432/tcp",
+      "",
+    ].join("\n");
+    const stacks = nechStacks(docker, "nech");
+    expect(stacks.map(({ project, port }) => [project, port])).toEqual([
+      ["nech", "55322"],
+      ["nech-mine", "55722"],
+    ]);
+    expect(chooseStackText(stacks)).toContain(
+      "- nech-mine, port 55722: bun run with-stack --workdir=/home/a/mine <your command>",
+    );
+  });
+
   test("[control:stack-no-mix] the command refuses a setting of a different stack", () => {
     const settings = settingsOfStack(OTHER_STACK);
     expect(settingsOfADifferentStack(settings, {})).toEqual([]);
@@ -135,6 +198,20 @@ describe("the settings of a stack", () => {
     expect(
       stackSetting("NECH_STORAGE_URL", { NECH_STORAGE_URL: " http://x " }),
     ).toBe("http://x");
+  });
+
+  test("[control:stack-other-ports] two browser runs take different ports with one setting", () => {
+    expect(firstPortOf({})).toBe(3700);
+    expect(firstPortOf({ NECH_E2E_FIRST_PORT: "3730" })).toBe(3730);
+    for (const text of ["80", "65534", "3730.5", "web"])
+      expect(() => firstPortOf({ NECH_E2E_FIRST_PORT: text })).toThrow(
+        `NECH_E2E_FIRST_PORT is ${text}.`,
+      );
+    expect(read("tooling/run-web-e2e.ts").match(/\b37\d\d\b/g)).toEqual([
+      "3700",
+      "3730",
+      "3730",
+    ]);
   });
 
   test("[control:stack-own-ports] the browser run finds a server of a different run on its port", () => {

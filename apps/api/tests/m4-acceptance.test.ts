@@ -25,7 +25,7 @@ import {
   type ArtefactScanProcessRuntime,
   type HandoffExportProcessRuntime,
 } from "../../worker/src";
-import { readLocalSupabaseStorageEnv } from "../../../packages/db/tests/test-env";
+import { FILE_STORE } from "../../../packages/db/tests/file-store-env";
 import {
   createApiApp,
   createJoseJwtVerifier,
@@ -131,7 +131,7 @@ describe("Milestone M4 end-to-end API acceptance: Requests + Artefacts + Handoff
   let memberJwt = "";
 
   beforeAll(async () => {
-    const storageEnv = readLocalSupabaseStorageEnv();
+    const storageEnv = FILE_STORE;
     const storageConfig = resolveSupabaseStorageConfigFromEnv({
       NECH_STORAGE_URL: storageEnv.url,
       NECH_STORAGE_SERVICE_KEY: storageEnv.serviceRoleKey,

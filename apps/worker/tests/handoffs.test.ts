@@ -33,9 +33,9 @@ import {
   resolveSupabaseStorageConfigFromEnv,
 } from "@nech/runtime";
 import postgres from "postgres";
+import { FILE_STORE } from "../../../packages/db/tests/file-store-env";
 import {
   createTestHumanJwtVerifier,
-  readLocalSupabaseStorageEnv,
   signHumanTestJwt,
 } from "../../../packages/db/tests/test-env";
 import {
@@ -83,7 +83,7 @@ describe("apps/worker B13 secret-free handoff ZIP export worker and sweep", () =
   const uploadedKeys: string[] = [];
 
   beforeAll(async () => {
-    const storageEnv = readLocalSupabaseStorageEnv();
+    const storageEnv = FILE_STORE;
     storageUrl = storageEnv.url;
     storageServiceKey = storageEnv.serviceRoleKey;
     const cfg = resolveSupabaseStorageConfigFromEnv({

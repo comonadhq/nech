@@ -28,7 +28,7 @@ import {
   type ArtefactScanProcessRuntime,
   type HandoffExportProcessRuntime,
 } from "../../worker/src";
-import { readLocalSupabaseStorageEnv } from "../../../packages/db/tests/test-env";
+import { FILE_STORE } from "../../../packages/db/tests/file-store-env";
 import { noticeQueue } from "../../../packages/runtime/tests/notices";
 import { createApiApp, createJoseJwtVerifier } from "../src";
 import { stackSetting } from "../../../tooling/stack-settings";
@@ -76,7 +76,7 @@ describe("apps/api B13 Handoffs 13 doors, message artefact_ref attachments, and 
   const exportNotices = noticeQueue<HandoffExportNotification>();
 
   beforeAll(async () => {
-    const storageEnv = readLocalSupabaseStorageEnv();
+    const storageEnv = FILE_STORE;
     const storageConfig = resolveSupabaseStorageConfigFromEnv({
       NECH_STORAGE_URL: storageEnv.url,
       NECH_STORAGE_SERVICE_KEY: storageEnv.serviceRoleKey,

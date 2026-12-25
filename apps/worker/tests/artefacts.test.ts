@@ -27,9 +27,9 @@ import {
   resolveSupabaseStorageConfigFromEnv,
 } from "@nech/runtime";
 import postgres from "postgres";
+import { FILE_STORE } from "../../../packages/db/tests/file-store-env";
 import {
   createTestHumanJwtVerifier,
-  readLocalSupabaseStorageEnv,
   signHumanTestJwt,
 } from "../../../packages/db/tests/test-env";
 import {
@@ -133,7 +133,7 @@ describe("apps/worker B12 secret-free artefact scan worker and sweep", () => {
   }
 
   beforeAll(async () => {
-    const supa = readLocalSupabaseStorageEnv();
+    const supa = FILE_STORE;
     storageUrl = supa.url;
     storageServiceKey = supa.serviceRoleKey;
     const cfg = resolveSupabaseStorageConfigFromEnv({

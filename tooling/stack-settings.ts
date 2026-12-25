@@ -38,7 +38,7 @@ function missingSettingText(name: StackSetting, env: Environment): string {
   const missing = (group ?? [name]).filter((each) => isMissing(each, env));
   return [
     `Not set: ${missing.join(", ")}.`,
-    "This run writes to a local stack, so it must know which one. It did not write anything.",
+    "This run connects to a local stack, so it must know which one. It did not connect to any.",
     "- One stack on this machine: bun run supabase:start, and then bun run with-stack <your command>. All checkouts share this stack.",
     "- A stack of your own: bun run with-stack --workdir=<folder of the stack> <your command>, or set these names yourself.",
   ].join("\n");

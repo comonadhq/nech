@@ -29,7 +29,7 @@ import {
   createConfiguredArtefactScanRuntime,
   type ArtefactScanProcessRuntime,
 } from "../../worker/src";
-import { readLocalSupabaseStorageEnv } from "../../../packages/db/tests/test-env";
+import { FILE_STORE } from "../../../packages/db/tests/file-store-env";
 import {
   createApiApp,
   createApiServerFromEnv,
@@ -130,7 +130,7 @@ describe("apps/api B12 binary upload/download, live Storage verification, quaran
   const scanNotifications: ArtefactScanNotification[] = [];
 
   beforeAll(async () => {
-    const supa = readLocalSupabaseStorageEnv();
+    const supa = FILE_STORE;
     storageUrl = supa.url;
     storageServiceKey = supa.serviceRoleKey;
     const storageConfig = resolveSupabaseStorageConfigFromEnv({

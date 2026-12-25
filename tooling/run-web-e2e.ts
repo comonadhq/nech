@@ -69,10 +69,11 @@ export function createE2eSweepTick(steps: readonly E2eSweepStep[]) {
 const REPO_ROOT = resolve(import.meta.dir, "..");
 const NEXT_BIN = join(REPO_ROOT, "node_modules", ".bin", "next");
 const PLAYWRIGHT_BIN = join(REPO_ROOT, "node_modules", ".bin", "playwright");
-const DOCS_PORT = 3702;
+const FIRST_PORT = firstPortOf(process.env);
+const WEB_PORT = FIRST_PORT;
+const API_PORT = FIRST_PORT + 1;
+const DOCS_PORT = FIRST_PORT + 2;
 const DOCS_ORIGIN = `http://127.0.0.1:${DOCS_PORT}`;
-const API_PORT = 3701;
-const WEB_PORT = 3700;
 const API_ORIGIN = `http://127.0.0.1:${API_PORT}`;
 const WEB_ORIGIN = `http://localhost:${WEB_PORT}`;
 const MAX_TAIL_BYTES = 16_384;
@@ -197,6 +198,16 @@ export function readBrowserStack(env: Environment): BrowserStack {
   };
 }
 
+export function firstPortOf(env: Environment): number {
+  const text = (env.NECH_E2E_FIRST_PORT ?? "").trim() || "3700";
+  const port = Number(text);
+  if (!Number.isInteger(port) || port < 1024 || port > 65_533)
+    throw new Error(
+      `NECH_E2E_FIRST_PORT is ${text}. It must be the first of three free ports, such as 3730.`,
+    );
+  return port;
+}
+
 export function portInUse(ports: readonly number[]): number | undefined {
   return ports.find((port) => {
     try {
@@ -311,7 +322,7 @@ async function main(): Promise<number> {
   ]);
   if (busyPort !== undefined)
     throw new Error(
-      `Port ${busyPort} is in use. This run would test the server of a different run, and write to its database.`,
+      `Port ${busyPort} is in use. This run would test the server of a different run, and write to its database. Set NECH_E2E_FIRST_PORT to the first of three free ports, such as 3730.`,
     );
   await waitForHttpReady(
     `${supa.apiUrl}/auth/v1/health`,
