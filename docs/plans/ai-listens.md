@@ -95,7 +95,7 @@ Baseline. 0 of 2 answers say if the change is there.
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Say what a lost answer means | W1 | d | apps/api/src/lost-answer.ts, apps/api/src/errors.ts, apps/api/src/router.ts, apps/api/src/connect.ts, apps/api/src/main.ts, apps/api/tests/lost-answer.test.ts, packages/db/src/rls.ts, packages/application/src/artefacts.ts | D16 | `[control:lost-commit-key]` passes | `bun run test:rls` | report |
+| 1 | Say what a lost answer means | W1 | d | apps/api/src/lost-answer.ts, apps/api/src/errors.ts, apps/api/src/router.ts, apps/api/src/connect.ts, apps/api/src/main.ts, apps/api/tests/lost-answer.test.ts, packages/db/src/rls.ts, packages/application/src/commit-proof.ts | D16 | `[control:lost-commit-key]` passes | `bun run test:rls` | report |
 | 2 | Mark the invite and write the titles | W2 | d | apps/api/src/router.ts | D1 | `[control:b21-openapi-secret]` passes | `bun run test:rls` | report |
 | 3 | Record the proof | W3 | integrator | docs/, formal/, .astack/, apps/web/src/content/changelog.ts | D16 | All gates pass | `bun run check:all` | report |
 

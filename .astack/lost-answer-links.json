@@ -19,7 +19,9 @@
         "lost-statement-invite",
         "refused-write",
         "write-failure-proof",
-        "write-failure-unknown"
+        "write-failure-unknown",
+        "lost-commit-adapter",
+        "lost-read"
       ]
     },
     {

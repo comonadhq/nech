@@ -20,6 +20,14 @@
       "obligation": "LOST-WRITE-01"
     },
     {
+      "path": "apps/api/src/artefacts.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/api/src/compliance.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
       "path": "apps/api/src/connect.ts",
       "obligation": "LOST-RETRY-01"
     },
@@ -88,7 +96,19 @@
       "obligation": "LOST-WRITE-01"
     },
     {
+      "path": "packages/application/src/commit-proof.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/application/src/handoffs.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
       "path": "packages/application/tests/artefacts.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/application/tests/handoffs.test.ts",
       "obligation": "LOST-WRITE-01"
     },
     {
@@ -104,6 +124,10 @@
       "obligation": "LOST-RETRY-01"
     },
     {
+      "path": "packages/db/src/mcp-events.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
       "path": "packages/db/src/rls.ts",
       "obligation": "LOST-WRITE-01"
     },
@@ -113,6 +137,10 @@
     },
     {
       "path": "packages/db/tests/write-failure.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
       "obligation": "LOST-WRITE-01"
     },
     {
