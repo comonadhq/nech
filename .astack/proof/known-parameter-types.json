@@ -1,0 +1,297 @@
+{
+  "version": 1,
+  "change": "known-parameter-types",
+  "base": "d578717d25e60e532f0d6cfa018189b377705afd",
+  "scope": [
+    {
+      "path": ".astack/archive/page-beside-layout.json",
+      "obligation": "TYPES-TRIPS-01"
+    },
+    {
+      "path": ".astack/known-parameter-types-links.json",
+      "obligation": "TYPES-TRIPS-01"
+    },
+    {
+      "path": ".astack/proof/known-parameter-types.json",
+      "obligation": "TYPES-TRIPS-01"
+    },
+    {
+      "path": ".astack/proof/page-beside-layout.json",
+      "obligation": "TYPES-TRIPS-01"
+    },
+    {
+      "path": "AGENTS.md",
+      "obligation": "TYPES-GATE-01"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "obligation": "TYPES-SWITCH-01"
+    },
+    {
+      "path": "apps/api/tests/b18-mcp-sessions.test.ts",
+      "obligation": "TYPES-TRIPS-01"
+    },
+    {
+      "path": "apps/api/tests/known-types-switch.test.ts",
+      "obligation": "TYPES-SWITCH-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "TYPES-TRIPS-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "TYPES-TRIPS-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "TYPES-TRIPS-01"
+    },
+    {
+      "path": "docs/adr/0002-workspace-isolation-and-sql-first-schema.md",
+      "obligation": "TYPES-TRIPS-01"
+    },
+    {
+      "path": "docs/adr/0057-the-api-remembers-the-parameter-types-that-postgresql-gave.md",
+      "obligation": "TYPES-TRIPS-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "TYPES-TRIPS-01"
+    },
+    {
+      "path": "docs/plans/known-parameter-types.md",
+      "obligation": "TYPES-TRIPS-01"
+    },
+    {
+      "path": "docs/runbooks/rollout-rollback.md",
+      "obligation": "TYPES-SWITCH-01"
+    },
+    {
+      "path": "formal/KnownParameterTypes.cfg",
+      "obligation": "TYPES-VALUES-01"
+    },
+    {
+      "path": "formal/KnownParameterTypes.tla",
+      "obligation": "TYPES-VALUES-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "TYPES-SWITCH-01"
+    },
+    {
+      "path": "packages/db/src/known-parameter-types.ts",
+      "obligation": "TYPES-TRIPS-01"
+    },
+    {
+      "path": "packages/db/src/rls.ts",
+      "obligation": "TYPES-TRIPS-01"
+    },
+    {
+      "path": "packages/db/tests/known-parameter-types.test.ts",
+      "obligation": "TYPES-VALUES-01"
+    },
+    {
+      "path": "packages/db/tests/stable-parameter-types.test.ts",
+      "obligation": "TYPES-GATE-01"
+    },
+    {
+      "path": "packages/runtime/src/worker.ts",
+      "obligation": "TYPES-SWITCH-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "TYPES-TRIPS-01"
+    }
+  ],
+  "domain": {
+    "context": "Platform",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/known-parameter-types.md",
+    "aggregate": {
+      "path": "packages/db/src/known-parameter-types.ts",
+      "symbol": "KnownParameterTypesOptions"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Message",
+      "Approval"
+    ],
+    "invariants": [
+      {
+        "name": "No value is stored or compared with a type that the database does not have now",
+        "modelRef": "NoValueIsWrong"
+      },
+      {
+        "name": "An error empties the list for its text",
+        "modelRef": "AnErrorEmptiesTheList"
+      },
+      {
+        "name": "The client sends each statement one time",
+        "modelRef": "OneSendForEachCall"
+      },
+      {
+        "name": "A transaction that changes the meaning of names teaches nothing",
+        "modelRef": "MovedNamesTeachNothing"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/known-parameter-types-links.json",
+      "criteria": [
+        "TYPES-TRIPS-01",
+        "TYPES-VALUES-01",
+        "TYPES-ERROR-01",
+        "TYPES-NAMES-01",
+        "TYPES-GATE-01",
+        "TYPES-SWITCH-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0057-the-api-remembers-the-parameter-types-that-postgresql-gave.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0057-the-api-remembers-the-parameter-types-that-postgresql-gave.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0057-the-api-remembers-the-parameter-types-that-postgresql-gave.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0057-the-api-remembers-the-parameter-types-that-postgresql-gave.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "That the driver needs the types of the parameters, and which trip gets them.",
+    "callersKnow": [
+      "A statement gives the same rows and the same errors as before.",
+      "A migration keeps the type of each present name.",
+      "One word turns the list off."
+    ],
+    "deletionTest": "Without withKnownParameterTypes, each statement with parameters needs two trips again.",
+    "alternatives": [
+      {
+        "name": "Real prepared statements",
+        "rejectedBecause": "PostgreSQL uses one general plan after five runs, and the search takes 8.4 seconds."
+      },
+      {
+        "name": "Types in the code of each call",
+        "rejectedBecause": "A person can write a wrong type, and PostgreSQL accepts some of them."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/known-parameter-types.ts",
+          "symbol": "withKnownParameterTypes"
+        },
+        "modelAction": "SendKnown"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/rls.ts",
+          "symbol": "withRlsTransaction"
+        },
+        "modelAction": "BeginCall"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/tests/stable-parameter-types.test.ts",
+          "symbol": "refusalsOf"
+        },
+        "modelAction": "AddColumnWithNewType"
+      }
+    ],
+    "omitted": [
+      "The limit of 1,000 texts. A test shows which text goes out first.",
+      "A type that is not built into PostgreSQL. A test shows that it asks each time.",
+      "The rows that a caller reads. PostgreSQL decides them for each statement, and the isolation suites run with the list on."
+    ]
+  },
+  "model": {
+    "module": "formal/KnownParameterTypes.tla",
+    "config": "formal/KnownParameterTypes.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Four releases, one column with two types, and one text.",
+      "In the model PostgreSQL accepts each wrong type, which is worse than the real one."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "NoValueIsWrong",
+      "AnErrorEmptiesTheList",
+      "OneSendForEachCall",
+      "MovedNamesTeachNothing"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/KnownParameterTypes.tla",
+      "action": "AddColumnWithNewType",
+      "original": "/\\ removedIn < release\n",
+      "replacement": "",
+      "defect": "N01: A migration that changes a type while the old API runs",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoValueIsWrong"
+      }
+    },
+    {
+      "file": "formal/KnownParameterTypes.tla",
+      "action": "SendKnown",
+      "original": "list' = IF result' = \"right\" THEN list ELSE \"none\"",
+      "replacement": "list' = list",
+      "defect": "N02: An error that does not empty the list",
+      "expect": {
+        "kind": "invariant",
+        "name": "AnErrorEmptiesTheList"
+      }
+    },
+    {
+      "file": "formal/KnownParameterTypes.tla",
+      "action": "SendKnown",
+      "original": "/\\ names = \"fixed\"\n  /\\ list # \"none\"",
+      "replacement": "/\\ list # \"none\"",
+      "defect": "N03: A known type for a name with a different meaning",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoValueIsWrong"
+      }
+    },
+    {
+      "file": "formal/KnownParameterTypes.tla",
+      "action": "AskServer",
+      "original": "IF names = \"fixed\" /\\ Target # \"gone\" THEN Target ELSE list",
+      "replacement": "IF Target # \"gone\" THEN Target ELSE list",
+      "defect": "N04: A transaction with different names that teaches the list",
+      "expect": {
+        "kind": "invariant",
+        "name": "MovedNamesTeachNothing"
+      }
+    },
+    {
+      "file": "formal/KnownParameterTypes.tla",
+      "action": "SendKnown",
+      "original": "sends' = sends + 1",
+      "replacement": "sends' = sends + 2",
+      "defect": "N05: A statement that the client sends again by itself",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneSendForEachCall"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the order of a release, a migration and a statement, and not the text of the statements.",
+    "The gate reads the migrations of this repo. It does not see a change that a person makes by hand.",
+    "The time of a live read depends on the time of one trip to the database."
+  ]
+}

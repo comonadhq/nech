@@ -68,6 +68,7 @@ import {
   createPgCredentialLookupStore,
   createPgWebhookBindingLookupStore,
   createRlsDb,
+  parseKnownParameterTypesSwitch,
   validateRealtimeDirectUrl,
 } from "@nech/db";
 import { parseCanonicalPublicOrigin } from "@nech/domain";
@@ -1323,6 +1324,10 @@ export function createApiServerFromEnv(
   if (databaseUrl === undefined || databaseUrl.trim() === "") {
     throw new Error("DATABASE_URL is required for apps/api (nech_runtime)");
   }
+  const knownTypesSwitch = parseKnownParameterTypesSwitch(
+    env.NECH_KNOWN_PARAMETER_TYPES,
+  );
+  if (!knownTypesSwitch.ok) throw new Error(knownTypesSwitch.error);
   const directUrlResult = validateRealtimeDirectUrl({
     directUrl: env.DATABASE_DIRECT_URL,
     pooledUrl: databaseUrl,
@@ -1665,7 +1670,23 @@ export function createApiServerFromEnv(
         }
       : undefined;
   const secretCipher = createSecretCipher(keyRingResult.value);
-  const rlsDb = createRlsDb({ connectionString: databaseUrl });
+  const statementTypes = { known: 0, new: 0, forgotten: 0 };
+  const rlsDb = createRlsDb({
+    connectionString: databaseUrl,
+    knownParameterTypes: knownTypesSwitch.value,
+    onKnownTypesEvent: (event) => {
+      statementTypes[event] += 1;
+      metrics.increment(`db_statement_types_${event}_total`);
+    },
+  });
+  const reportStatementTypes = () =>
+    logger.info("Parameter types of database statements", {
+      enabled: knownTypesSwitch.value,
+      ...statementTypes,
+    });
+  reportStatementTypes();
+  const statementTypesTimer = setInterval(reportStatementTypes, 3_600_000);
+  statementTypesTimer.unref();
   let deliveryNotifier: DeliveryNotifier | undefined;
   let artefactScanNotifier: ArtefactScanNotifier | undefined;
   let handoffExportNotifier: HandoffExportNotifier | undefined;
@@ -1891,6 +1912,8 @@ export function createApiServerFromEnv(
     close: async () => {
       closingOtlp = true;
       if (metricsTimer !== undefined) clearInterval(metricsTimer);
+      clearInterval(statementTypesTimer);
+      reportStatementTypes();
       await flushingSpans;
       if (queuedSpans.length > 0) {
         drainSpans(true);

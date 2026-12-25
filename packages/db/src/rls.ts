@@ -36,6 +36,10 @@ import { sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres, { type Sql } from "postgres";
 import {
+  withKnownParameterTypes,
+  type KnownTypesEvent,
+} from "./known-parameter-types";
+import {
   messages,
   outboxEvents,
   publicSchema,
@@ -50,6 +54,8 @@ export type RlsTx = Parameters<Parameters<NechDatabase["transaction"]>[0]>[0];
 export interface RlsDbConfig {
   readonly connectionString: string;
   readonly max?: number;
+  readonly knownParameterTypes?: boolean;
+  readonly onKnownTypesEvent?: (event: KnownTypesEvent) => void;
 }
 
 interface InternalRlsHandle {
@@ -232,9 +238,15 @@ class RollbackSentinel extends Error {
 export function createRlsDb(config: RlsDbConfig): RlsDb {
   const client = postgres(config.connectionString, {
     max: config.max ?? 10,
+    max_pipeline: 1,
     prepare: false,
   });
-  const db = drizzle(client, { schema: publicSchema });
+  const db = drizzle(
+    config.knownParameterTypes === false
+      ? client
+      : withKnownParameterTypes(client, { onEvent: config.onKnownTypesEvent }),
+    { schema: publicSchema },
+  );
   const handle: RlsDb = Object.freeze({
     close: async () => {
       await client.end({ timeout: 5 });

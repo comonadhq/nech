@@ -32,6 +32,33 @@ Use this procedure for automated `main` releases through `.github/workflows/depl
 
 A website from before the Markdown copies has no `/terms.md`. While a rollback keeps such a website live, `smoke` is red for each release. This includes a release that changes only the API or the app.
 
+### Known types of parameters
+
+The API remembers the types of the parameters of each database statement. [ADR 0057](../adr/0057-the-api-remembers-the-parameter-types-that-postgresql-gave.md) gives the rules.
+Use this switch when one of these things happens after a release:
+
+- Statements fail with `42883`, `42804` or `22P02`.
+- A value in the database is not the value that a person sent.
+
+1. Run `fly secrets set NECH_KNOWN_PARAMETER_TYPES=off -a nech-api`. This restarts the machines with the present image and builds nothing.
+2. Read the log of each machine with `fly logs -a nech-api`. After the restart, the line `Parameter types of database statements` has `"enabled":false`.
+3. Do a check of the failed action. Each read now takes longer, as before ADR 0057. A person sees no other difference.
+4. When the fault stays, the list is not its cause. Go on with the rollback steps above.
+5. When the repair is live, run `fly secrets unset NECH_KNOWN_PARAMETER_TYPES -a nech-api`. The line then has `"enabled":true`.
+
+The same line comes each hour, and `known`, `new` and `forgotten` count from the start of the process:
+
+- `known` is much larger than `new` after some minutes of normal use. If it is not, the list does not work.
+- `forgotten` grows with each failed statement. If it grows fast after a release, look for the errors above.
+
+A migration that changes the type of a present column or parameter fails in the job `rls`. The message names the column or the function. ADR 0057 D2 gives the three ways out.
+
+A migration that removes a name goes live before a PR adds this name again. Before you merge such a PR:
+
+1. Find the migration that removes the name.
+2. Make sure that the `deploy` run of its commit is green, with the jobs `db-migrate` and `deploy-api`.
+3. Merge the PR only then. Two merges can go out in one deploy, and the gate does not see that.
+
 ### Public pages in two formats
 
 Each Public Page of `nech.ai` gives HTML to a browser and Markdown to a client that asks for it. [ADR 0046](../adr/0046-one-record-for-each-public-page.md) gives the rules.

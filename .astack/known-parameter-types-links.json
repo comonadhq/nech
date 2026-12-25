@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/known-parameter-types.md"],
+  "tests": [
+    "packages/db/tests/known-parameter-types.test.ts",
+    "packages/db/tests/stable-parameter-types.test.ts",
+    "apps/api/tests/known-types-switch.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "TYPES-TRIPS-01",
+      "controls": [
+        "known-types-trips",
+        "known-types-limit",
+        "known-types-transaction"
+      ]
+    },
+    {
+      "criterion": "TYPES-VALUES-01",
+      "controls": [
+        "known-types-values",
+        "known-types-null-first",
+        "known-types-own-type"
+      ]
+    },
+    {
+      "criterion": "TYPES-ERROR-01",
+      "controls": ["known-types-forget"]
+    },
+    {
+      "criterion": "TYPES-NAMES-01",
+      "controls": [
+        "known-types-one-meaning",
+        "known-types-second-version",
+        "known-types-same-names"
+      ]
+    },
+    {
+      "criterion": "TYPES-GATE-01",
+      "controls": [
+        "stable-types-gate",
+        "stable-types-refused",
+        "stable-types-allowed"
+      ]
+    },
+    {
+      "criterion": "TYPES-SWITCH-01",
+      "controls": [
+        "known-types-switch",
+        "known-types-report",
+        "known-types-switch-refused"
+      ]
+    }
+  ],
+  "exemptions": []
+}
