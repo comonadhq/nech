@@ -33,13 +33,13 @@ interface LargeView {
 
 export function PictureGallery({
   messages,
-  hasOlderMessages,
+  hasMoreMessages,
   surface,
   timeContext,
   children,
 }: {
   readonly messages: readonly WebConversationMessage[];
-  readonly hasOlderMessages: boolean;
+  readonly hasMoreMessages: boolean;
   readonly surface: FileSurface;
   readonly timeContext: ClientTimeContext;
   readonly children: React.ReactNode;
@@ -79,7 +79,7 @@ export function PictureGallery({
           addresses={fileAddressesOf(picture.file, surface)}
           place={place}
           total={pictures.length}
-          hasOlder={hasOlderMessages}
+          hasMore={hasMoreMessages}
           timeContext={timeContext}
           findFocus={() =>
             largeView.pressed.isConnected ? largeView.pressed : largeView.list

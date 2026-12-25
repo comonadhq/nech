@@ -36,13 +36,18 @@ export function fileViewOf(
 }
 
 const BOX_OF_ONE: PictureShape = { width: 640, height: 400 };
-const BOX_OF_MANY: PictureShape = { width: 400, height: 240 };
+const BOX_OF_MANY: PictureShape = { width: 336, height: 240 };
+
+export interface PictureBox extends PictureShape {
+  readonly sharesItsRow: boolean;
+}
 
 export function pictureBox(
   shape: PictureShape,
-  picturesInRow: number,
-): PictureShape {
-  const limit = picturesInRow > 1 ? BOX_OF_MANY : BOX_OF_ONE;
+  picturesInMessage: number,
+): PictureBox {
+  const sharesItsRow = picturesInMessage > 1;
+  const limit = sharesItsRow ? BOX_OF_MANY : BOX_OF_ONE;
   const scale = Math.min(
     1,
     limit.width / shape.width,
@@ -51,6 +56,7 @@ export function pictureBox(
   return {
     width: Math.max(1, Math.round(shape.width * scale)),
     height: Math.max(1, Math.round(shape.height * scale)),
+    sharesItsRow,
   };
 }
 

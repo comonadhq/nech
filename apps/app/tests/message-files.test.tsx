@@ -31,7 +31,7 @@ function show(
   return renderPage(
     <PictureGallery
       messages={[]}
-      hasOlderMessages={false}
+      hasMoreMessages={false}
       surface={surface}
       timeContext={DEFAULT_CLIENT_TIME_CONTEXT}
     >
@@ -82,7 +82,9 @@ describe("[control:files-message-picture] a picture inside its message", () => {
   });
 
   test("two pictures get smaller boxes, and a document beside one picture does not change it", () => {
-    expect(show([PICTURE, PICTURE])).toContain("360px");
+    expect(show([PICTURE, PICTURE])).toContain(
+      "width:min(50% - 4px, 336px);aspect-ratio:336 / 224",
+    );
     expect(
       show([PICTURE, { ...FILE, detectedMimeType: "application/pdf" }]),
     ).toContain("600px");
@@ -128,7 +130,7 @@ describe("[control:files-message-card] each other file inside its message", () =
       },
     ]);
     expect(visibleText(html)).toBe(
-      "stand-lisbon.pdf PDF, 2.1 MB Download Inspect stand-lisbon.pdf",
+      "stand-lisbon.pdf PDF, 2.1 MB, press to download Inspect stand-lisbon.pdf",
     );
     expect(html).toContain(
       `href="/api/workspaces/northwind/artefacts/${FILE.artefactId}/download?version=1"`,
@@ -142,7 +144,7 @@ describe("[control:files-message-card] each other file inside its message", () =
   test("a file says its version only when it has more than one", () => {
     expect(visibleText(show([FILE]))).not.toContain("version");
     expect(visibleText(show([{ ...FILE, versionNumber: 3 }]))).toContain(
-      "Picture, 2.1 MB, version 3",
+      "Picture, 2.1 MB, version 3, press to download",
     );
   });
 
@@ -239,7 +241,7 @@ test("[control:files-message-row] files that follow each other stand in one row 
   const html = renderPage(
     <PictureGallery
       messages={[message]}
-      hasOlderMessages={false}
+      hasMoreMessages={false}
       surface={MEMBER}
       timeContext={DEFAULT_CLIENT_TIME_CONTEXT}
     >

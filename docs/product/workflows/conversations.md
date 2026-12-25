@@ -386,7 +386,7 @@ On a desktop pointer device, the action toolbar appears on hover or focus. On ot
 | Try again               | Loads a failed picture again. A second failure shows the file card   | All                                 | Client                                             |
 | File card               | Shows the name, version, kind and size, or why it cannot open        | All                                 | `GET /shell`                                       |
 | Inspect                 | Opens the artefact                                                   | All                                 | `/w/[workspaceSlug]/artefacts?artefactId=`         |
-| Download                | Downloads the referenced version                                     | All                                 | `GET /artefacts/[artefactId]/download?version=`    |
+| Press on a document     | Downloads the referenced version                                     | All                                 | `GET /artefacts/[artefactId]/download?version=`    |
 | Approval Card           | Shows the action, consequences, parameters, reason, names and expiry | All                                 | `GET /approvals/[approvalId]`                      |
 | Approval decision note  | Adds a note to a decision                                            | Required approver, open approval    | Client                                             |
 | Approve                 | Approves the action                                                  | Required approver, open approval    | `POST /approvals/[approvalId]/decide`              |

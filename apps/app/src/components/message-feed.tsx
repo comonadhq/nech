@@ -231,7 +231,7 @@ export function MessageFeed({
       ) : null}
       <PictureGallery
         messages={orderedMessages}
-        hasOlderMessages={history.hasOlder}
+        hasMoreMessages={history.hasOlder}
         surface={{ kind: "workspace", workspaceSlug }}
         timeContext={timeContext}
       >

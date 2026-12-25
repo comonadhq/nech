@@ -71,22 +71,28 @@ function sentenceOf(state: Exclude<CardState, "ready">): string {
   return state === "checking" ? FILE_CHECK_WORDS : refusedFileSentence(state);
 }
 
+function focusNow(link: HTMLAnchorElement | null): void {
+  link?.focus();
+}
+
 const PRESS_AREA = "flex min-w-0 flex-1 items-center gap-3";
 
 export function FileCard({
   file,
   state,
   addresses,
+  takesFocus = false,
 }: {
   readonly file: ArtefactRefBlockDto;
   readonly state: CardState;
   readonly addresses: FileAddresses;
+  readonly takesFocus?: boolean;
 }): React.JSX.Element {
   const { Icon, look } = signOf(file, state);
   const name = fileNameWords(file.filename);
   const version =
     file.versionNumber > 1 ? `, version ${file.versionNumber}` : "";
-  const facts = `${fileKindOf(file).words}, ${fileSizeWords(file.sizeBytes)}${version}`;
+  const facts = `${fileKindOf(file).words}, ${fileSizeWords(file.sizeBytes)}${version}, press to download`;
   const content = (
     <>
       <span
@@ -127,6 +133,7 @@ export function FileCard({
     >
       {state === "ready" ? (
         <a
+          ref={takesFocus ? focusNow : undefined}
           href={addresses.download}
           download={file.filename}
           className={cn(PRESS_AREA, "group/file rounded-lg")}
@@ -136,7 +143,6 @@ export function FileCard({
             className="size-4 shrink-0 text-ink-muted max-md:hidden"
             aria-hidden="true"
           />
-          <span className="sr-only">Download</span>
         </a>
       ) : (
         <div className={PRESS_AREA}>{content}</div>

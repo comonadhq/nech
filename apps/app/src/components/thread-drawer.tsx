@@ -1079,7 +1079,7 @@ export function ThreadDrawer({
         ) : thread !== null ? (
           <PictureGallery
             messages={[thread.root, ...thread.replies]}
-            hasOlderMessages={false}
+            hasMoreMessages={thread.hasMore}
             surface={{ kind: "workspace", workspaceSlug }}
             timeContext={timeContext}
           >

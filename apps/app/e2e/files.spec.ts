@@ -263,9 +263,13 @@ test.describe("Pictures inside a message", () => {
       .getByTestId("message-item")
       .getByTestId("artefact-card");
     await expect(onPhone).toHaveCount(2);
-    const width = (await onPhone.nth(0).boundingBox())?.width ?? 0;
-    expect(width).toBeLessThanOrEqual(390);
-    expect(width).toBeGreaterThan(280);
+    const [left, right] = [
+      await onPhone.nth(0).boundingBox(),
+      await onPhone.nth(1).boundingBox(),
+    ];
+    expect(right?.y).toBe(left?.y);
+    expect(right?.x).toBeGreaterThan((left?.x ?? 390) + (left?.width ?? 0));
+    expect(left?.width).toBeGreaterThan(120);
     expect(
       await small.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -302,6 +306,9 @@ test.describe("Pictures inside a message", () => {
     const messageId = await send("The sign from the street", [
       await share("sign.png", drawPicture(1800, 1200, [60, 60, 110])),
     ]);
+    await send("The table from above", [
+      await share("table.png", drawPicture(1200, 900, [110, 60, 60])),
+    ]);
     const phone = await browser.newContext({
       viewport: { width: 320, height: 640 },
     });
@@ -330,11 +337,22 @@ test.describe("Pictures inside a message", () => {
     };
     const sizesOfFailure = await sizes();
     await assertZeroAxeViolations(page, "a picture that did not load");
+    const second = page
+      .getByTestId("message-item")
+      .filter({ hasText: "The table from above" })
+      .getByTestId("artefact-card");
+    await second.getByRole("button", { name: "Try again" }).press("Enter");
+    await expect(
+      second.getByRole("link", { name: /table\.png.*press to download/ }),
+    ).toBeFocused();
+
     isOnline = true;
     await place.getByRole("button", { name: "Try again" }).click();
     await expect(place.locator("img")).toHaveJSProperty("naturalWidth", 1024);
     expect(await sizes()).toEqual(sizesOfFailure);
     await expect(place).toBeFocused();
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect((await place.boundingBox())?.width).toBeGreaterThan(280);
 
     await place.press("Enter");
     const large = page.getByTestId("picture-dialog");

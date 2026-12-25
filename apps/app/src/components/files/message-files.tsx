@@ -17,6 +17,7 @@ import {
   pictureKeyOf,
   type FileAddresses,
   type FileSurface,
+  type PictureBox,
   type PictureShape,
 } from "../../lib/shared-files";
 import { FileCard } from "./file-card";
@@ -33,8 +34,8 @@ function shapeOf({ width, height }: PictureShape) {
   };
 }
 
-function sizeOf(box: PictureShape) {
-  return { width: `min(100%, ${box.width}px)`, ...shapeOf(box) };
+function widthOf({ width, sharesItsRow }: PictureBox): string {
+  return `min(${sharesItsRow ? "50% - 4px" : "100%"}, ${width}px)`;
 }
 
 function hasRoomForWords({ width, height }: PictureShape): boolean {
@@ -50,7 +51,7 @@ function PicturePlace({
   children,
 }: {
   readonly file: ArtefactRefBlockDto;
-  readonly box: PictureShape;
+  readonly box: PictureBox;
   readonly icon: React.ReactNode;
   readonly words: string;
   readonly bar?: React.ReactNode;
@@ -58,9 +59,17 @@ function PicturePlace({
 }): React.JSX.Element {
   const isInside = hasRoomForWords(box);
   const isLow = isInside && box.height < 128;
+  const hasAction = children !== undefined;
   const content = (
     <>
-      <span className="text-[13px]/[18px] text-ink-muted">{words}</span>
+      <span
+        className={cn(
+          "text-[13px]/[18px] text-ink-muted",
+          hasAction && (isLow ? "@max-[13rem]:sr-only" : "@max-[8rem]:sr-only"),
+        )}
+      >
+        {words}
+      </span>
       {children}
     </>
   );
@@ -70,10 +79,15 @@ function PicturePlace({
       data-artefact-id={file.artefactId}
       data-version-id={file.versionId}
       className="flex max-w-full items-center gap-2"
-      style={isInside ? { width: sizeOf(box).width } : undefined}
+      style={isInside ? { width: widthOf(box) } : undefined}
     >
       <div
-        className={cn(BOX_CLASS, PICTURE_EDGE_CLASS, isInside && "w-full")}
+        className={cn(
+          "@container",
+          BOX_CLASS,
+          PICTURE_EDGE_CLASS,
+          isInside && "w-full",
+        )}
         style={isInside ? shapeOf(box) : { width: box.width, ...shapeOf(box) }}
       >
         <div
@@ -82,7 +96,14 @@ function PicturePlace({
             isLow ? "flex-row" : "flex-col",
           )}
         >
-          {icon}
+          <span
+            className={cn(
+              isInside && !isLow && "@max-[8rem]:hidden",
+              isInside && !isLow && hasAction && "@max-[13rem]:hidden",
+            )}
+          >
+            {icon}
+          </span>
           {isInside ? content : null}
         </div>
         {bar}
@@ -97,7 +118,7 @@ function PictureInCheck({
   box,
 }: {
   readonly file: ArtefactRefBlockDto;
-  readonly box: PictureShape;
+  readonly box: PictureBox;
 }): React.JSX.Element {
   return (
     <PicturePlace
@@ -130,12 +151,13 @@ function MessagePicture({
   readonly pictureKey: string;
   readonly file: ArtefactRefBlockDto;
   readonly shape: PictureShape;
-  readonly box: PictureShape;
+  readonly box: PictureBox;
   readonly addresses: FileAddresses;
 }): React.JSX.Element {
   const openPicture = useOpenPicture();
   const [isBroken, setIsBroken] = React.useState(false);
   const [isSecondTry, setIsSecondTry] = React.useState(false);
+  const [hadFocus, setHadFocus] = React.useState(false);
   const name = fileNameWords(file.filename);
   const findEarlyFailure = React.useCallback(
     (image: HTMLImageElement | null): void => {
@@ -146,7 +168,14 @@ function MessagePicture({
     [],
   );
   if (isBroken && isSecondTry) {
-    return <FileCard file={file} state="ready" addresses={addresses} />;
+    return (
+      <FileCard
+        file={file}
+        state="ready"
+        addresses={addresses}
+        takesFocus={hadFocus}
+      />
+    );
   }
   if (isBroken) {
     return (
@@ -188,7 +217,7 @@ function MessagePicture({
       aria-haspopup="dialog"
       autoFocus={isSecondTry}
       className={cn("h-auto cursor-zoom-in", BOX_CLASS, PICTURE_EDGE_CLASS)}
-      style={sizeOf(box)}
+      style={{ width: widthOf(box), ...shapeOf(box) }}
       onClick={(event) => openPicture(pictureKey, event.currentTarget)}
     >
       <img
@@ -200,7 +229,12 @@ function MessagePicture({
         loading="lazy"
         decoding="async"
         className="absolute inset-0 size-full object-scale-down"
-        onError={() => setIsBroken(true)}
+        onError={({ currentTarget }) => {
+          setHadFocus(
+            currentTarget.closest("button") === document.activeElement,
+          );
+          setIsBroken(true);
+        }}
       />
     </Button>
   );

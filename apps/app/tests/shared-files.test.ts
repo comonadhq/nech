@@ -153,29 +153,42 @@ describe("[control:files-view] what a message shows for a file", () => {
     expect(pictureBox({ width: 1536, height: 1024 }, 1)).toEqual({
       width: 600,
       height: 400,
+      sharesItsRow: false,
     });
     expect(pictureBox({ width: 1200, height: 1600 }, 1)).toEqual({
       width: 300,
       height: 400,
+      sharesItsRow: false,
     });
     expect(pictureBox({ width: 3000, height: 500 }, 1)).toEqual({
       width: 640,
       height: 107,
+      sharesItsRow: false,
     });
     expect(pictureBox({ width: 120, height: 80 }, 1)).toEqual({
       width: 120,
       height: 80,
+      sharesItsRow: false,
     });
     expect(pictureBox({ width: 5000, height: 1 }, 1)).toEqual({
       width: 640,
       height: 1,
+      sharesItsRow: false,
     });
   });
 
   test("two pictures fit side by side into the column of the chat", () => {
-    const { width, height } = pictureBox({ width: 1536, height: 1024 }, 2);
-    expect({ width, height }).toEqual({ width: 360, height: 240 });
-    expect(2 * width + 8).toBeLessThanOrEqual(800);
+    expect(pictureBox({ width: 1536, height: 1024 }, 2)).toEqual({
+      width: 336,
+      height: 224,
+      sharesItsRow: true,
+    });
+    expect(pictureBox({ width: 1200, height: 1600 }, 3)).toEqual({
+      width: 180,
+      height: 240,
+      sharesItsRow: true,
+    });
+    expect(2 * 336 + 8).toBe(680);
   });
 
   test("files that follow each other make one run, and a text divides them", () => {

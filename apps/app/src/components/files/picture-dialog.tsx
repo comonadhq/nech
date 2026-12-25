@@ -130,7 +130,7 @@ export function PictureDialog({
   addresses,
   place,
   total,
-  hasOlder,
+  hasMore,
   timeContext,
   findFocus,
   onStep,
@@ -142,7 +142,7 @@ export function PictureDialog({
   readonly addresses: FileAddresses;
   readonly place: number;
   readonly total: number;
-  readonly hasOlder: boolean;
+  readonly hasMore: boolean;
   readonly timeContext: ClientTimeContext;
   readonly findFocus: () => HTMLElement | null;
   readonly onStep: (step: -1 | 1) => void;
@@ -154,7 +154,7 @@ export function PictureDialog({
   const isGone = place < 0;
   const sent = `${picture.sender}, ${sentAtWords(picture.postedAt, timeContext)}`;
   const hasSteps = !isGone && total > 1;
-  const count = hasSteps && !hasOlder ? `${place + 1} of ${total}` : null;
+  const count = hasSteps && !hasMore ? `${place + 1} of ${total}` : null;
   const steps = {
     before: { step: -1, isPossible: place > 0, onStep },
     after: { step: 1, isPossible: place < total - 1, onStep },

@@ -229,7 +229,7 @@ export function GuestMessagesPanel({
         ) : (
           <PictureGallery
             messages={displayedMessages}
-            hasOlderMessages={false}
+            hasMoreMessages={false}
             surface={surface}
             timeContext={DEFAULT_CLIENT_TIME_CONTEXT}
           >
