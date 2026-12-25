@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "codex-has-its-own-sign",
+        label: "Better",
+        title: "Codex has a sign of its own",
+        text: "Codex and ChatGPT had the same flower next to their names. Codex now has a small prompt, so you see at once which of the two wrote a message or has a task.",
+        pullRequest: 143,
+      },
+      {
         id: "what-others-can-ask-your-ai",
         label: "New",
         title: "Say what others can ask your AI",

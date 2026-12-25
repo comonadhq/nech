@@ -48,6 +48,14 @@
       "obligation": "PARTS-WIDTH-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
       "path": "apps/web/tests/merged-pull-requests.generated.ts",
       "obligation": "PARTS-WIDTH-01"
     },
