@@ -1,30 +1,10 @@
 {
   "version": 1,
   "change": "normal-apps-topics",
-  "base": "cd43027792fce390b67c3df232c8b3266b1d1f44",
+  "base": "e6f79dcde8ae548c4a076cd258354d41a31997c1",
   "scope": [
     {
-      "path": ".agents/skills/nech-api-and-database/references/door.md",
-      "obligation": "TOPICS-ASK-01"
-    },
-    {
-      "path": ".agents/skills/nech-api-and-database/references/migration.md",
-      "obligation": "TOPICS-ASK-01"
-    },
-    {
-      "path": ".agents/skills/nech-product-texts/SKILL.md",
-      "obligation": "TOPICS-ASK-01"
-    },
-    {
-      "path": ".agents/skills/nech-product-texts/references/word-map.md",
-      "obligation": "TOPICS-ASK-01"
-    },
-    {
       "path": ".astack/archive/guest-texts-and-words.json",
-      "obligation": "TOPICS-ASK-01"
-    },
-    {
-      "path": ".astack/archive/mcp-tool-hints.json",
       "obligation": "TOPICS-ASK-01"
     },
     {
@@ -32,15 +12,11 @@
       "obligation": "TOPICS-ASK-01"
     },
     {
-      "path": ".astack/proof/mcp-tool-hints.json",
+      "path": ".astack/proof/guest-texts-and-words.json",
       "obligation": "TOPICS-ASK-01"
     },
     {
       "path": ".astack/proof/normal-apps-topics.json",
-      "obligation": "TOPICS-ASK-01"
-    },
-    {
-      "path": ".astack/repository-skills-links.json",
       "obligation": "TOPICS-ASK-01"
     },
     {
@@ -132,18 +108,6 @@
       "obligation": "TOPICS-KEEP-01"
     },
     {
-      "path": "apps/app/src/components/guest/guest-guardrails-banner.tsx",
-      "obligation": "TOPICS-ASK-01"
-    },
-    {
-      "path": "apps/app/src/components/guest/guest-web-view.tsx",
-      "obligation": "TOPICS-ASK-01"
-    },
-    {
-      "path": "apps/app/src/components/guest/use-guest-session.ts",
-      "obligation": "TOPICS-ASK-01"
-    },
-    {
       "path": "apps/app/src/components/providers.tsx",
       "obligation": "TOPICS-TYPED-01"
     },
@@ -172,10 +136,6 @@
       "obligation": "TOPICS-ASK-01"
     },
     {
-      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
-      "obligation": "TOPICS-ASK-01"
-    },
-    {
       "path": "apps/app/tests/b18-ai-setup.test.ts",
       "obligation": "TOPICS-ASK-01"
     },
@@ -185,10 +145,6 @@
     },
     {
       "path": "apps/app/tests/render-page.ts",
-      "obligation": "TOPICS-ASK-01"
-    },
-    {
-      "path": "apps/web/src/components/marketing/waitlist-confirm.tsx",
       "obligation": "TOPICS-ASK-01"
     },
     {
@@ -232,15 +188,7 @@
       "obligation": "TOPICS-ASK-01"
     },
     {
-      "path": "docs/plans/repository-skills.md",
-      "obligation": "TOPICS-ASK-01"
-    },
-    {
       "path": "docs/product/workflows/agents-and-connections.md",
-      "obligation": "TOPICS-ASK-01"
-    },
-    {
-      "path": "docs/product/workflows/knowledge-and-external.md",
       "obligation": "TOPICS-ASK-01"
     },
     {
@@ -281,10 +229,6 @@
     },
     {
       "path": "packages/contracts/src/mcp-instructions.ts",
-      "obligation": "TOPICS-ASK-01"
-    },
-    {
-      "path": "packages/contracts/src/waitlist.ts",
       "obligation": "TOPICS-ASK-01"
     },
     {
@@ -360,14 +304,6 @@
       "obligation": "TOPICS-OWN-01"
     },
     {
-      "path": "packages/protocols/src/resend-waitlist.ts",
-      "obligation": "TOPICS-ASK-01"
-    },
-    {
-      "path": "packages/protocols/tests/resend-waitlist.test.ts",
-      "obligation": "TOPICS-ASK-01"
-    },
-    {
       "path": "packages/runtime/src/contracts.ts",
       "obligation": "TOPICS-OWN-01"
     },
@@ -401,18 +337,6 @@
     },
     {
       "path": "tests/gates.test.ts",
-      "obligation": "TOPICS-ASK-01"
-    },
-    {
-      "path": "tests/migration-lock-timeout.test.ts",
-      "obligation": "TOPICS-ASK-01"
-    },
-    {
-      "path": "tests/secret-tools.test.ts",
-      "obligation": "TOPICS-ASK-01"
-    },
-    {
-      "path": "tests/waitlist-words.test.ts",
       "obligation": "TOPICS-ASK-01"
     },
     {
