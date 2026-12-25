@@ -70,6 +70,8 @@ export function GovernanceClient(
               onReloadConflict={gov.reloadConflict}
               onDiscard={gov.discard}
             />
+          ) : gov.editors !== null ? (
+            <p className="text-sm text-ink-muted">{gov.editors}</p>
           ) : null}
         </TabsPanel>
       </Tabs>

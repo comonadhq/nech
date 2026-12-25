@@ -83,6 +83,33 @@ test.describe("[control:b21-e2e-governance] Governance", () => {
       await closeContext(context);
     }
   });
+  test("[control:policy-page-journey] an admin edits a public Channel and sees who decides the Policy of a private one", async ({
+    board,
+    page,
+  }) => {
+    await board.sql`
+      update public.participants set role = 'admin' where id = ${board.bob.id}`;
+    await board.sql`
+      insert into public.conversation_members(workspace_id, conversation_id, participant_id, role)
+      values (${board.id}, ${board.vault}, ${board.bob.id}, 'member')`;
+    await board.bob.login(
+      page,
+      "governance?scope=channel&conversationId=" + board.general,
+    );
+    await button(page, "Edit policy").click();
+    await page.getByLabel("maxHopDepth").fill("2");
+    expect(await save(page)).toMatchObject({ target: { scope: "channel" } });
+    await page.goto(
+      board.url + "governance?scope=channel&conversationId=" + board.vault,
+    );
+    await expect(
+      page.getByText(
+        "Only a person who manages this Channel can change this Policy.",
+      ),
+    ).toBeVisible();
+    await expect(button(page, "Edit policy")).toHaveCount(0);
+    await scan(page, "private Channel");
+  });
   test("live policy refresh preserves a draft across conflict and rebase", async ({
     board,
     page,

@@ -29,21 +29,30 @@ export function canOpenContactsView(view: WorkspaceShellView): boolean {
     view.channels.some((c) => c.viewerRole === "owner" && c.archivedAt === null)
   );
 }
+export function managedChannelIds(
+  channels: WorkspaceShellView["channels"],
+  canManageWorkspace: boolean,
+): ReadonlySet<string> {
+  return new Set(
+    channels
+      .filter(
+        (channel) =>
+          channel.viewerRole === "owner" ||
+          (canManageWorkspace && channel.kind === "public_channel"),
+      )
+      .map((channel) => channel.conversationId),
+  );
+}
 export function managedConversationIds(
   view: WorkspaceShellView,
 ): ReadonlySet<string> {
-  const ids = new Set<string>();
-  for (const channel of view.channels) {
-    if (
-      channel.viewerRole === "owner" ||
-      (view.viewer.canManageWorkspace && channel.kind === "public_channel")
-    )
-      ids.add(channel.conversationId);
-  }
-  if (view.viewer.canManageWorkspace)
-    for (const channel of view.discoverableChannels)
-      ids.add(channel.conversationId);
-  return ids;
+  const { canManageWorkspace } = view.viewer;
+  return new Set([
+    ...managedChannelIds(view.channels, canManageWorkspace),
+    ...(canManageWorkspace
+      ? view.discoverableChannels.map((channel) => channel.conversationId)
+      : []),
+  ]);
 }
 export function contactActionsFor(
   view: WorkspaceShellView,
