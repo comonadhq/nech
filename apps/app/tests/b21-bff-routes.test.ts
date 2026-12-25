@@ -228,7 +228,10 @@ test("[control:b05-older-api] after a rollback of only the API, Home still gets 
     Response.json({ error: { code, message: "no" } }, { status });
   const read = async (reply: (query: URLSearchParams) => Response) => {
     const queries: string[] = [];
-    let answer = { status: 0, body: null };
+    let answer: { readonly status: number; readonly body: unknown } = {
+      status: 0,
+      body: null,
+    };
     await fakeApi(
       (_body, url) => {
         const { searchParams } = new URL(url);
