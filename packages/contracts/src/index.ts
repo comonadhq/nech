@@ -500,6 +500,8 @@ export {
   MAX_REPORT_TITLE_CODE_POINTS,
   readAgentReport,
   readReportTag,
+  REPORT_START_CHARACTERS,
+  REPORT_START_PATTERN,
   REPORT_GAP_MS,
   summarizeAgentReport,
   type AgentReportContent,

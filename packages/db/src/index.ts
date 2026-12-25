@@ -798,10 +798,10 @@ export {
   type AgentReportFactsRecord,
 } from "./agent-reports";
 export {
-  listReportHistories,
-  listReportHistoriesInTx,
+  listReportReplies,
+  listReportRepliesInTx,
   MAX_STEP_REPLIES,
-  type ReportHistoryRecord,
+  type ReportRepliesRecord,
   type ReportPlace,
 } from "./report-histories";
 export {

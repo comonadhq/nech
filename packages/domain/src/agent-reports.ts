@@ -278,29 +278,36 @@ export function foldReportSteps(
 
 export interface ReportHistory {
   readonly steps: readonly ReportStep[];
-  readonly lastReportAt: Date;
-  readonly isCut: boolean;
+  readonly lastReportAt: Date | null;
+  readonly isComplete: boolean;
 }
 
-export interface ReportHistoryFacts {
+export interface ReportReplies {
   readonly reports: readonly TaggedReport[];
-  readonly lastReportAt: Date;
-  readonly isCut: boolean;
+  readonly lastFromAiAt: Date | null;
+  readonly isComplete: boolean;
 }
 
 export function addReportHistories(
   page: AgentReportPage,
-  histories: ReadonlyMap<MessageId, ReportHistoryFacts>,
+  facts: readonly AgentReportFacts[],
+  repliesByRoot: ReadonlyMap<MessageId, ReportReplies>,
 ): AgentReportPage {
+  const rootById = new Map(facts.map(({ root }) => [root.messageId, root]));
   return {
     ...page,
     reports: page.reports.map((report) => {
-      const facts = histories.get(report.rootMessageId);
-      if (facts === undefined) return report;
-      const { reports, lastReportAt, isCut } = facts;
+      const root = rootById.get(report.rootMessageId);
+      const replies = repliesByRoot.get(report.rootMessageId);
+      if (root === undefined || replies === undefined) return report;
+      const { reports, lastFromAiAt, isComplete } = replies;
       return {
         ...report,
-        history: { steps: foldReportSteps(reports), lastReportAt, isCut },
+        history: {
+          steps: foldReportSteps([root, ...reports]),
+          lastReportAt: lastFromAiAt ?? (isComplete ? root.postedAt : null),
+          isComplete,
+        },
       };
     }),
   };
@@ -468,8 +475,8 @@ const ReportHistorySchema = Schema.Struct({
       hasGap: Schema.Boolean,
     }),
   ),
-  lastReportAt: IsoUtcTimestampSchema,
-  isCut: Schema.Boolean,
+  lastReportAt: Schema.NullOr(IsoUtcTimestampSchema),
+  isComplete: Schema.Boolean,
 });
 
 export const AgentReportSchema = Schema.Struct({
@@ -670,7 +677,7 @@ export function toListAgentReportsWireRecord({
                 firstAt: step.firstAt.toISOString(),
                 lastAt: step.lastAt.toISOString(),
               })),
-              lastReportAt: history.lastReportAt.toISOString(),
+              lastReportAt: history.lastReportAt?.toISOString() ?? null,
             },
           }),
     })),

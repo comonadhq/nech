@@ -275,11 +275,15 @@ function toTitle(inlines: readonly RichInline[]): string {
     .trim();
 }
 
+const HIDDEN_CHARACTERS = /[\p{Default_Ignorable_Code_Point}\u2800\s]/gu;
+
 function readStepName(tag: ReportTag | null, title: string): string | null {
   if (tag !== "STEP") return null;
   const name = title.split(/:(?=\s|$)|：/u)[0]?.trim() ?? "";
-  const length = Array.from(name).length;
-  return length > 0 && length <= MAX_STEP_NAME_CODE_POINTS ? name : null;
+  return name.replace(HIDDEN_CHARACTERS, "") !== "" &&
+    Array.from(name).length <= MAX_STEP_NAME_CODE_POINTS
+    ? name
+    : null;
 }
 
 function findPullRequestInInlines(
@@ -406,24 +410,64 @@ function flattenFact(fact: AgentReportFact): string {
     .trim();
 }
 
-const LEADING_TAG = new RegExp(
-  `^\\[(${REPORT_TAGS.join("|")})\\](?=[ \\t\\n]|$)([^\\n]*)`,
+export const REPORT_START_CHARACTERS = 300;
+export const REPORT_START_PATTERN = `^ {0,3}(?:#{1,6} +|[-*+] +|[0-9]{1,9}[.)] +)?([*_~]{0,3})\\[(${REPORT_TAGS.join("|")})\\]`;
+const REPORT_START = new RegExp(
+  `${REPORT_START_PATTERN}(?=[*_~]*(?:[ \\t\\n]|$))([^\\n]*)`,
 );
-const PERHAPS_MARKUP = /[^\p{L}\p{N} ,.:;()'"%+/=–—：-]|:\/\//u;
+
+const PLAIN_LINE = /^[\p{L}\p{N} .,;:!?()'"%/+=#&$€£-]*$/u;
+
+function toPlainLine(line: string): string {
+  if (PLAIN_LINE.test(line))
+    return line
+      .replace(/ +/g, " ")
+      .replace(/^[ :-]+/, "")
+      .trimEnd();
+  return toTitle([
+    {
+      kind: "text",
+      text: line
+        .replace(/\[([^\]]*)\]\([^)\s]*\)/g, "$1")
+        .replace(/[*~`]+|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, ""),
+    },
+  ]);
+}
+
+function closesOnLine(mark: string, line: string): boolean {
+  if (mark === "") return true;
+  const end = line.indexOf(mark);
+  return (
+    end !== -1 &&
+    !/\s$|[*_~`\\]/.test(line.slice(0, end)) &&
+    /^(?:[\s.,:;!?)]|$)/.test(line.slice(end + mark.length))
+  );
+}
 
 export function readReportTag(
   text: string,
 ): Pick<AgentReportSummary, "tag" | "stepName"> {
-  const [, leading, line = ""] = LEADING_TAG.exec(text) ?? [];
-  const tag = REPORT_TAGS.find((known) => known === leading);
-  if (tag !== undefined && tag !== "STEP") return { tag, stepName: null };
-  if (tag === "STEP" && line.trim() !== "" && !PERHAPS_MARKUP.test(line))
-    return {
-      tag,
-      stepName: readStepName(tag, toTitle([{ kind: "text", text: line }])),
-    };
-  const report = summarizeAgentReport({ blocks: [{ type: "text", text }] });
-  return { tag: report.tag, stepName: report.stepName };
+  const start = REPORT_START.exec(text);
+  const [whole = "", mark = "", leading, line = ""] = start ?? [];
+  const tag = REPORT_TAGS.find((known) => known === leading) ?? null;
+  if (tag === null || !closesOnLine(mark, line))
+    return { tag: null, stepName: null };
+  if (tag !== "STEP") return { tag, stepName: null };
+  const ownTitle = toPlainLine(line);
+  const title =
+    ownTitle === ""
+      ? (text
+          .slice(whole.length)
+          .split("\n")
+          .map(toPlainLine)
+          .find((candidate) => candidate !== "") ?? "")
+      : ownTitle;
+  const isLabel = ownTitle === "" && LABEL_PATTERN.test(title);
+  return {
+    tag,
+    stepName:
+      isLabel || title.includes("nech:p:") ? null : readStepName(tag, title),
+  };
 }
 
 export function summarizeAgentReport(input: {

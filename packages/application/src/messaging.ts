@@ -13,7 +13,7 @@ import {
   type AgentReportFactsSnapshot,
   type AgentReportListing,
   type AgentReportQuery,
-  type ReportHistoryFacts,
+  type ReportReplies,
   type WaitingItemsSnapshot,
 } from "@nech/domain";
 import { Forbidden, InvalidInput } from "@nech/domain";
@@ -137,10 +137,10 @@ export interface MessageReadScope {
     },
     MessageQueryFailure | StorageUnavailable
   >;
-  readonly listReportHistories: (
+  readonly listReportReplies: (
     reports: readonly AgentReport[],
   ) => Effect.Effect<
-    ReadonlyMap<MessageId, ReportHistoryFacts>,
+    ReadonlyMap<MessageId, ReportReplies>,
     MessageQueryFailure | StorageUnavailable
   >;
   readonly pollInbox: (
@@ -361,7 +361,8 @@ export function listAgentReports(
           ...(query.includeSteps
             ? addReportHistories(
                 page,
-                yield* scope.listReportHistories(page.reports),
+                tasks.facts,
+                yield* scope.listReportReplies(page.reports),
               )
             : page),
           hasOlderReports: tasks.hasOlderReports || items.hasMoreItems,

@@ -170,7 +170,7 @@ describe("GET /v1/reports", () => {
     );
     expect(withoutSteps).toEqual([...plain.reports]);
     for (const { history, stage, newestAt } of full.reports) {
-      expect(history?.isCut).toBe(false);
+      expect(history?.isComplete).toBe(true);
       expect(history?.steps.at(-1)?.tag).toBe(stage);
       expect(history?.lastReportAt).toBe(newestAt);
     }

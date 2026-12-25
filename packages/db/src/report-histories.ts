@@ -2,21 +2,26 @@ import {
   parseMessageId,
   type ConversationId,
   type MessageId,
+  type ParticipantId,
   type ParticipantPrincipal,
 } from "@nech/auth";
-import { readReportTag, REPORT_TAGS, type ReportTag } from "@nech/contracts";
+import {
+  readReportTag,
+  REPORT_START_CHARACTERS,
+  REPORT_START_PATTERN,
+  type ReportTag,
+} from "@nech/contracts";
 import { sql } from "drizzle-orm";
 import { corrupt, type StorageResult } from "./agent-reports";
 import { toPgUuidArrayLiteral } from "./messaging";
 import { isRecord, withRlsTransaction, type RlsDb, type RlsTx } from "./rls";
 
-export const MAX_STEP_REPLIES = 100;
-const MAX_CHECKED_CHARACTERS = 600;
-const TAG_TEXT_PATTERN = `\\[(${REPORT_TAGS.join("|")})\\]`;
+export const MAX_STEP_REPLIES = 101;
 
 export interface ReportPlace {
   readonly conversationId: ConversationId;
   readonly rootMessageId: MessageId;
+  readonly aiParticipantId: ParticipantId;
 }
 
 export interface TaggedReportRecord {
@@ -25,10 +30,10 @@ export interface TaggedReportRecord {
   readonly postedAt: Date;
 }
 
-export interface ReportHistoryRecord {
+export interface ReportRepliesRecord {
   readonly reports: readonly TaggedReportRecord[];
-  readonly lastReportAt: Date;
-  readonly isCut: boolean;
+  readonly lastFromAiAt: Date | null;
+  readonly isComplete: boolean;
 }
 
 function readTagged(said: readonly unknown[]): readonly TaggedReportRecord[] {
@@ -46,46 +51,41 @@ function readTagged(said: readonly unknown[]): readonly TaggedReportRecord[] {
   });
 }
 
-export async function listReportHistoriesInTx(
+export async function listReportRepliesInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   places: readonly ReportPlace[],
-): Promise<StorageResult<ReadonlyMap<MessageId, ReportHistoryRecord>>> {
-  const histories = new Map<MessageId, ReportHistoryRecord>();
-  if (places.length === 0) return { ok: true, value: histories };
-  const inWorkspace = sql`m.workspace_id = ${principal.workspaceId}::uuid`;
-  const said = sql`m.sequence, m.sender_participant_id,
-    floor(extract(epoch from m.posted_at) * 1000)::float8 as at,
-    left(m.blocks->0->>'text', ${MAX_CHECKED_CHARACTERS}) as text`;
+): Promise<StorageResult<ReadonlyMap<MessageId, ReportRepliesRecord>>> {
+  const replies = new Map<MessageId, ReportRepliesRecord>();
+  if (places.length === 0) return { ok: true, value: replies };
   const rows = await tx.execute(sql`
-    select root.id::text as root_id, history.*
+    select root.id::text as root_id, talk.*
     from unnest(
       ${toPgUuidArrayLiteral(places.map((place) => place.conversationId))}::uuid[],
-      ${toPgUuidArrayLiteral(places.map((place) => place.rootMessageId))}::uuid[]
-    ) root(conversation_id, id)
-    cross join lateral (
-      select ${said} from public.messages m
-      where ${inWorkspace} and m.conversation_id = root.conversation_id
-        and m.id = root.id and m.deleted_at is null
-    ) first
+      ${toPgUuidArrayLiteral(places.map((place) => place.rootMessageId))}::uuid[],
+      ${toPgUuidArrayLiteral(places.map((place) => place.aiParticipantId))}::uuid[]
+    ) root(conversation_id, id, ai_id)
     cross join lateral (
       select
-        coalesce(max(reply.at) filter (where reply.sender_participant_id = first.sender_participant_id), first.at) as last_report_at,
+        max(reply.at) filter (where reply.sender_participant_id = root.ai_id) as last_from_ai_at,
         count(*)::int as reply_count,
-        jsonb_build_array(jsonb_build_object('at', first.at, 'text', first.text))
-          || coalesce(jsonb_agg(jsonb_build_object('at', reply.at, 'text', reply.text) order by reply.sequence)
-            filter (where reply.place <= ${MAX_STEP_REPLIES} and reply.text ~ ${TAG_TEXT_PATTERN}), '[]'::jsonb) as said
+        coalesce(jsonb_agg(jsonb_build_object('at', reply.at, 'text', reply.text) order by reply.sequence)
+          filter (where reply.place <= ${MAX_STEP_REPLIES} and reply.text ~ ${REPORT_START_PATTERN}), '[]'::jsonb) as said
       from (
         select newest.*, row_number() over (order by newest.sequence desc) as place
         from (
-          select ${said} from public.messages m
-          where ${inWorkspace} and m.conversation_id = root.conversation_id
+          select m.sequence, m.sender_participant_id,
+            floor(extract(epoch from m.posted_at) * 1000)::float8 as at,
+            left(m.blocks->0->>'text', ${REPORT_START_CHARACTERS}) as text
+          from public.messages m
+          where m.workspace_id = ${principal.workspaceId}::uuid
+            and m.conversation_id = root.conversation_id
             and m.thread_root_message_id = root.id and m.deleted_at is null
           order by m.sequence desc
           limit ${MAX_STEP_REPLIES + 1}
         ) newest
       ) reply
-    ) history`);
+    ) talk`);
   for (const row of rows) {
     const id =
       isRecord(row) && typeof row.root_id === "string"
@@ -94,21 +94,24 @@ export async function listReportHistoriesInTx(
     if (
       !isRecord(row) ||
       id?.ok !== true ||
-      typeof row.last_report_at !== "number" ||
+      !(
+        row.last_from_ai_at === null || typeof row.last_from_ai_at === "number"
+      ) ||
       typeof row.reply_count !== "number" ||
       !Array.isArray(row.said)
     )
-      return corrupt("report history");
-    histories.set(id.value, {
+      return corrupt("report replies");
+    replies.set(id.value, {
       reports: readTagged(row.said),
-      lastReportAt: new Date(row.last_report_at),
-      isCut: row.reply_count > MAX_STEP_REPLIES,
+      lastFromAiAt:
+        row.last_from_ai_at === null ? null : new Date(row.last_from_ai_at),
+      isComplete: row.reply_count <= MAX_STEP_REPLIES,
     });
   }
-  return { ok: true, value: histories };
+  return { ok: true, value: replies };
 }
 
-export async function listReportHistories(
+export async function listReportReplies(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
   places: readonly ReportPlace[],
@@ -116,7 +119,7 @@ export async function listReportHistories(
   return withRlsTransaction(
     rlsDb,
     principal,
-    (tx) => listReportHistoriesInTx(tx, principal, places),
+    (tx) => listReportRepliesInTx(tx, principal, places),
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
 }

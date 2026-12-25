@@ -251,8 +251,8 @@ const reportHistory = exact<ReportHistoryDto>({
       hasGap: bool,
     }),
   ),
-  lastReportAt: timestamp,
-  isCut: bool,
+  lastReportAt: nullable(timestamp),
+  isComplete: bool,
 });
 export const parseListAgentReportsResponse = parser(
   exact<Dto.ListAgentReportsResponseDto>({

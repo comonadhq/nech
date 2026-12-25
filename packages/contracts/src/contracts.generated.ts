@@ -1790,8 +1790,8 @@ export interface AgentReportDto {
   };
   readonly group: "needs_you" | "in_progress" | "quiet" | "finished";
   readonly history?: {
-    readonly isCut: boolean;
-    readonly lastReportAt: string;
+    readonly isComplete: boolean;
+    readonly lastReportAt: string | null;
     readonly steps: readonly ({
       readonly firstAt: string;
       readonly hasGap: boolean;
@@ -1901,8 +1901,8 @@ export interface ListAgentReportsResponseDto {
     };
     readonly group: "needs_you" | "in_progress" | "quiet" | "finished";
     readonly history?: {
-      readonly isCut: boolean;
-      readonly lastReportAt: string;
+      readonly isComplete: boolean;
+      readonly lastReportAt: string | null;
       readonly steps: readonly ({
         readonly firstAt: string;
         readonly hasGap: boolean;

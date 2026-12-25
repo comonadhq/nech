@@ -4,6 +4,7 @@ import {
   authenticateHumanJwt,
   parseConversationId,
   parseMessageId,
+  parseParticipantId,
   parseWorkspaceId,
   type MessageId,
   type ParticipantPrincipal,
@@ -11,10 +12,14 @@ import {
 import {
   createPgCredentialLookupStore,
   createRlsDb,
-  listReportHistories,
+  listReportReplies,
+  listReportRepliesInTx,
   MAX_STEP_REPLIES,
+  withRlsTransaction,
   type RlsDb,
+  type RlsTx,
 } from "@nech/db";
+import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import {
   ADMIN_URL,
@@ -35,14 +40,15 @@ function must<T>(
 const START = Date.parse("2026-12-24T08:00:00.000Z");
 const HOUR = 3_600_000;
 
-describe("the history of a task", () => {
+describe("the replies of a task", () => {
   const admin = postgres(ADMIN_URL, {
     max: 1,
     prepare: false,
     onnotice: () => {},
   });
   const ws = must(parseWorkspaceId(randomUUID()));
-  const [alice, bob, ai] = [randomUUID(), randomUUID(), randomUUID()];
+  const [alice, bob] = [randomUUID(), randomUUID()];
+  const ai = must(parseParticipantId(randomUUID()));
   const [aliceUser, bobUser] = [randomUUID(), randomUUID()];
   const vault = must(parseConversationId(randomUUID()));
   let sequence = 0;
@@ -69,29 +75,29 @@ describe("the history of a task", () => {
     principal: ParticipantPrincipal,
     ...rootIds: readonly MessageId[]
   ) {
-    const histories = must(
-      await listReportHistories(
+    const replies = must(
+      await listReportReplies(
         db,
         principal,
         rootIds.map((rootMessageId) => ({
           conversationId: vault,
           rootMessageId,
+          aiParticipantId: ai,
         })),
       ),
     );
+    const toHours = (time: Date) => (time.getTime() - START) / HOUR;
     return rootIds.map((id) => {
-      const history = histories.get(id);
-      return history === undefined
-        ? null
-        : {
-            reports: history.reports.map(({ tag, stepName, postedAt }) => [
-              tag,
-              stepName,
-              (postedAt.getTime() - START) / HOUR,
-            ]),
-            lastReport: (history.lastReportAt.getTime() - START) / HOUR,
-            isCut: history.isCut,
-          };
+      const { reports = [], lastFromAiAt, isComplete } = replies.get(id) ?? {};
+      return {
+        reports: reports.map(({ tag, stepName, postedAt }) => [
+          tag,
+          stepName,
+          toHours(postedAt),
+        ]),
+        lastFromAi: lastFromAiAt ? toHours(lastFromAiAt) : null,
+        isComplete,
+      };
     });
   }
 
@@ -139,40 +145,81 @@ describe("the history of a task", () => {
     expect(await read(asAlice, root, quiet)).toEqual([
       {
         reports: [
-          ["START", null, 0],
           ["STEP", "Offers", 1],
           ["STEP", "Booked", 3],
         ],
-        lastReport: 5,
-        isCut: false,
+        lastFromAi: 5,
+        isComplete: true,
       },
-      { reports: [["PLAN", null, 7]], lastReport: 7, isCut: false },
+      { reports: [], lastFromAi: null, isComplete: true },
     ]);
   });
 
   test("[control:b22-history-access] a person outside the chat gets nothing, also with the ID of the task", async () => {
     const root = await say(0, ai, "[START] A private task");
     await say(1, ai, "[DONE] Ready", root);
-    expect(await read(asBob, root)).toEqual([null]);
-    expect((await read(asAlice, root))[0]?.reports).toHaveLength(2);
+    expect(await read(asBob, root)).toEqual([
+      { reports: [], lastFromAi: null, isComplete: true },
+    ]);
+    expect((await read(asAlice, root))[0]?.reports).toHaveLength(1);
   });
 
-  test("[control:b22-history-cut] a very long task gives its newest reports and says that older ones exist", async () => {
+  test("[control:b22-history-cut] a very long task gives its newest reports, and it says when nobody looked at the older ones", async () => {
     const root = await say(0, ai, "[START] A long task");
-    for (let round = 1; round <= MAX_STEP_REPLIES; round += 1)
-      await say(round, ai, "[CI] Again", root);
-    const [whole] = await read(asAlice, root);
-    expect([whole?.reports.length, whole?.isCut]).toEqual([
-      MAX_STEP_REPLIES + 1,
-      false,
+    await say(1, ai, "[PLAN] The first report", root);
+    for (let round = 2; round <= MAX_STEP_REPLIES; round += 1)
+      await say(round, alice, "Only talk", root);
+    expect(await read(asAlice, root)).toEqual([
+      { reports: [["PLAN", null, 1]], lastFromAi: 1, isComplete: true },
     ]);
-    await say(MAX_STEP_REPLIES + 1, ai, "[DONE] Ready", root);
-    const [cut] = await read(asAlice, root);
-    expect([cut?.reports.length, cut?.isCut]).toEqual([
-      MAX_STEP_REPLIES + 1,
-      true,
+    await say(MAX_STEP_REPLIES + 1, alice, "One more", root);
+    expect(await read(asAlice, root)).toEqual([
+      { reports: [], lastFromAi: 1, isComplete: false },
     ]);
-    expect(cut?.reports[0]).toEqual(["START", null, 0]);
-    expect(cut?.reports.at(-1)).toEqual(["DONE", null, MAX_STEP_REPLIES + 1]);
+    await say(MAX_STEP_REPLIES + 2, alice, "And one more", root);
+    expect(await read(asAlice, root)).toEqual([
+      { reports: [], lastFromAi: null, isComplete: false },
+    ]);
+  });
+
+  test("[control:b22-asks-once] the read asks one time who the caller is, for one task and for many", async () => {
+    const roots = await Promise.all(
+      Array.from({ length: 12 }, (_, n) => say(n, ai, "[START] One of many")),
+    );
+    for (const root of roots) await say(20, ai, "[CI] Green", root);
+    await admin`alter role nech_runtime set track_functions = 'all'`;
+    const counting = createRlsDb({ connectionString: RUNTIME_URL, max: 1 });
+    try {
+      const countQuestions = async (tx: RlsTx) => {
+        const [row] = await tx.execute(
+          sql`select coalesce(sum(calls), 0)::int as calls from pg_stat_xact_user_functions where funcname = 'member_conversation_ids_without_window'`,
+        );
+        return Number(row?.calls);
+      };
+      const countFor = (rootIds: readonly MessageId[]) =>
+        withRlsTransaction(counting, asAlice, async (tx) => {
+          const before = await countQuestions(tx);
+          must(
+            await listReportRepliesInTx(
+              tx,
+              asAlice,
+              rootIds.map((rootMessageId) => ({
+                conversationId: vault,
+                rootMessageId,
+                aiParticipantId: ai,
+              })),
+            ),
+          );
+          return {
+            ok: true as const,
+            value: (await countQuestions(tx)) - before,
+          };
+        });
+      expect(must(await countFor(roots.slice(0, 1)))).toBe(1);
+      expect(must(await countFor(roots))).toBe(1);
+    } finally {
+      await counting.close();
+      await admin`alter role nech_runtime reset track_functions`;
+    }
   });
 });
