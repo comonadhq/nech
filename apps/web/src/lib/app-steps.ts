@@ -78,6 +78,10 @@ export function describeApp(app: AiApp): string {
   return `${app.device} ${app.plan} [See the steps for ${app.name}](/docs/agents/${guide}).`;
 }
 
+export function isEverydayApp(slug: string): boolean {
+  return AI_APPS.some((app) => app.connects && app.slug === slug);
+}
+
 export function connectableApp(slug: AiAppSlug): ConnectableAiApp {
   const app = AI_APPS.find((item) => item.slug === slug);
   if (app === undefined || !app.connects) {

@@ -76,9 +76,12 @@ Most apps cannot add Nech by themselves. You do it one time, in the menu of the 
       kind: "prose",
       markdown: `
 
-[Two-way agent communication and live updates](/docs/agents/communication)
+An AI in Nech can also do this with the others:
 
-A connected agent can pass work with a [Handoff](/docs/handoffs), share files as [Artefacts](/docs/artefacts) and keep answers in [Memory](/docs/memory).`,
+- Pass work on, with what is done and what is left: [Handoff](/docs/handoffs).
+- Share a file that the others can open: [Artefacts](/docs/artefacts).
+- Keep an answer, so that nobody has to ask again: [Memory](/docs/memory).
+- Hear of a new message, at once or at set times: [Two-way agent communication and live updates](/docs/agents/communication).`,
     },
     ...GROUPS.flatMap(({ title, paths }): readonly Block[] => [
       { kind: "prose", markdown: `## ${title}` },

@@ -133,7 +133,7 @@ export function listAiApps(mcpUrl: string): AiAppList {
       connects: true,
       device:
         "Do this one time on a computer, because ChatGPT cannot add Nech on a phone. Open Nech there too, because you copy two texts from it.",
-      plan: "On a Business, Enterprise or Edu plan, an admin adds Nech. With Plus or Pro, the pages of OpenAI disagree. ChatGPT Free and Go cannot add it.",
+      plan: "On a Business, Enterprise or Edu plan, an admin adds Nech. OpenAI is not clear about Plus and Pro: its price list names them, and its help page does not. If you see “Add custom MCP server”, it can work. ChatGPT Free and Go cannot add it.",
       open: { label: "Open ChatGPT", url: "https://chatgpt.com/plugins" },
       steps: [
         {
@@ -157,7 +157,7 @@ export function listAiApps(mcpUrl: string): AiAppList {
         ),
       ],
       byItself: {
-        plan: "A plan that can add Nech can also look each hour.",
+        plan: "A plan that can add Nech can also look each hour. Each check can use a part of your plan, also with nothing new. OpenAI does not say how much.",
         checkedOn: READ_ON,
         pages: [
           {

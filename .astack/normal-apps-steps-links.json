@@ -12,6 +12,7 @@
       "criterion": "APPS-ONE-01",
       "controls": [
         "apps-only-own-steps",
+        "apps-end-of-steps",
         "apps-address",
         "apps-way-back",
         "b18-setup-journey",

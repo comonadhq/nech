@@ -88,6 +88,10 @@
       "obligation": "APPS-DAY-01"
     },
     {
+      "path": "apps/web/src/content/agent-guide.ts",
+      "obligation": "APPS-DAY-01"
+    },
+    {
       "path": "apps/web/src/content/agents-hub.ts",
       "obligation": "APPS-DAY-01"
     },

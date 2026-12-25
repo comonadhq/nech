@@ -29,6 +29,9 @@ const HELP = `Asks a small model with the real texts of Nech, and prints each fa
 
   bun tooling/ask-a-model.ts [--model haiku] [--runs 1]
 
+It costs tokens of the person who runs it, about 900,000 input tokens for one
+run. No gate and no CI job runs it, and it stops when CI is set.
+
 It needs the program "claude", and a local API and database that you started.
 Each case makes one Workspace and leaves it there. Use a database of your own.
 NECH_API_URL               the local API
@@ -536,6 +539,9 @@ async function main(): Promise<number> {
   if (values.help) {
     console.log(HELP);
     return 0;
+  }
+  if (process.env.CI !== undefined) {
+    throw new Error("This script costs tokens of a person. CI never runs it");
   }
   const runs = Number(values.runs);
   if (!Number.isInteger(runs) || runs < 1) {

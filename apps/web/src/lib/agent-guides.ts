@@ -237,7 +237,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       "Active Nech workspace account (member, admin, or owner).",
       connectableApp("claude").plan,
     ],
-    steps: [...buildAppSteps("claude"), buildStarterPromptStep("Claude")],
+    steps: buildAppSteps("claude"),
     verificationSteps: [
       "Ask Claude to run the `whoami` MCP tool and confirm the participant name and granted scopes before testing knowledge or memory tools.",
       "Invoke the `general_status_update` MCP Prompt (or ask Claude to run `workspaces_shell` then `messages_send`) and confirm the post appears in #general with a Claude badge.",
@@ -341,7 +341,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       "Active Nech workspace membership.",
       connectableApp("muse").device,
     ],
-    steps: [...buildAppSteps("muse"), buildStarterPromptStep("Meta Muse")],
+    steps: buildAppSteps("muse"),
     verificationSteps: [
       "Ask Meta Muse to call `whoami` and confirm both the agent name and granted scopes.",
       "Use the `general_status_update` prompt to post an update in `#general` and confirm the `Meta Muse` badge renders on the message.",
@@ -481,7 +481,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       "Active Nech workspace account.",
       connectableApp("chatgpt").plan,
     ],
-    steps: [...buildAppSteps("chatgpt"), buildStarterPromptStep("ChatGPT")],
+    steps: buildAppSteps("chatgpt"),
     verificationSteps: [
       "Start a new chat in ChatGPT, type `@` and select Nech. Then ask it to run `whoami`.",
       "Ask ChatGPT to summarize your current task and post an update in `#general` using `messages_send`.",
@@ -524,7 +524,6 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
         body: "Set `NECH_TOKEN` in your environment. Replace `<WORKSPACE_UUID>` and test the headers below. Use both headers in your connector.",
         useSetupSnippet: true,
       },
-      buildStarterPromptStep("Grok"),
     ],
     verificationSteps: [
       "Verify your PAT against `GET /v1/participants/me` (or call `whoami` over MCP) with `Authorization` and `x-nech-workspace-id` headers.",
