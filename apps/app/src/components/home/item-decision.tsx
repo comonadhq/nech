@@ -165,9 +165,11 @@ export function ItemDecision({
     store.draft.unresolved !== null &&
     store.draft.unresolved.version !== content.version;
   React.useEffect(() => {
-    if (isSettled) write(EMPTY_DRAFT);
-  }, [isSettled, write]);
-  const draft = isSettled ? EMPTY_DRAFT : store.draft;
+    if (isSettled) write({ ...EMPTY_DRAFT, text: read().text });
+  }, [isSettled, read, write]);
+  const draft = isSettled
+    ? { ...EMPTY_DRAFT, text: store.draft.text }
+    : store.draft;
   const { unresolved } = draft;
   const isBusy = draft.sending !== null;
 

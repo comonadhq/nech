@@ -1393,6 +1393,67 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   }, 20_000);
 
+  test("[control:b05-text-after-change] when the other side ends an item after a lost answer, the text of the person stays", async () => {
+    await withMountedDom(async (dom) => {
+      const requestId = "00000000-0000-4000-8000-0000000000af";
+      const { request, item } = makeWaitingRequest(requestId);
+      const client = createAppQueryClient();
+      const memory = createItemMemory<ItemDraft>();
+      let shown = { ...request };
+      dom.setFetch(async (_input, init) => {
+        if (init?.method === "POST") throw new Error("no network");
+        return Response.json({
+          request: shown,
+          transitions: [],
+          responses: [],
+          historyTruncated: false,
+        });
+      });
+      const page = await dom.mount(
+        wrapProviders(
+          React.createElement(ItemDecision, {
+            item,
+            isGone: false,
+            isReadOnly: false,
+            nowMs: Date.now(),
+            workspaceSlug: "team",
+            viewerParticipantId: PART_ID,
+            memory,
+            onEngage: () => {},
+            onDecided: () => {},
+            onNotDecided: () => {},
+            onChanged: () => {},
+          }),
+          { chrome: SAMPLE_CHROME, queryClient: client },
+        ),
+      );
+      const field = () =>
+        walkNodes(page.container).find((node) => node.tagName === "TEXTAREA");
+      for (let turn = 0; turn < 40 && field() === undefined; turn += 1)
+        await flushDom();
+      await React.act(
+        () =>
+          new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+      );
+      await setInputValue(field(), "A test is missing");
+      await clickNode(findButtonByText(page.container, "Send back"));
+      await flushDom();
+      expect(page.container.textContent).toContain("The result is unknown.");
+
+      shown = { ...request, status: "expired", transitionCount: 3 };
+      await React.act(() =>
+        client.invalidateQueries({ queryKey: ["waiting-item"] }),
+      );
+      await flushDom();
+      expect(page.container.textContent).not.toContain(
+        "The result is unknown.",
+      );
+      expect(field()?.value).toBe("A test is missing");
+      expect(field()?.hasAttribute("readOnly")).toBe(true);
+      await page.unmount();
+    });
+  }, 20_000);
+
   test("[control:b05-answer-is-meant] the answer to a question waits like each other decision, and an unknown result keeps its key", async () => {
     await withMountedDom(async (dom) => {
       const sent: string[] = [];
