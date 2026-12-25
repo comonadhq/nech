@@ -113,6 +113,7 @@ Other effects:
 - A yes can fail at the limit of automatic Messages of `ADR 0019 D4`. The answer then stays, and the person reads the reason.
 - In the minutes before the new API is live, the old API refuses such an answer with `503` and stores nothing.
 - An open tab of the old web app cannot read a list with a waiting question, because its parser refuses `waitsForPerson`. A reload repairs it.
+- An AI app can keep an old list of tools for days. The official MCP client then refuses an answer with `waitsForPerson`, `personDecision` or an empty `messageId`, because the old format forbids them. Each AI app needs one refresh of its Nech connection after the release. The two fields stay in `structuredContent`, because some apps show their AI only this part.
 - The page AI to AI shows such a question as open, and it does not say that the answer waits.
 - A Pending Answer is not in the export of a Workspace, because only one person can read it. The deletion of a Workspace removes it.
 - The migration adds two private tables. Four new doors serve only a signed-in person.
