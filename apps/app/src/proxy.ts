@@ -17,6 +17,7 @@ import {
 import { getCanonicalWebOrigin, NO_STORE_HEADERS } from "./lib/origin";
 import { findPageToReopen } from "./lib/page-form";
 import { sanitizeReturnUrl } from "./lib/return-url";
+import { PROXY_TIME_HEADER, proxyTimeSince } from "./lib/server-timing";
 import {
   applyCookiesToResponse,
   createSupabaseRouteClient,
@@ -80,6 +81,7 @@ function isOAuthPath(pathname: string): boolean {
   );
 }
 
+const SHELL_PATH = /^\/api\/workspaces\/[^/]+\/shell$/;
 const LIVE_TICKET_PATH = /^\/api\/workspaces\/[^/]+\/realtime\/ticket$/;
 
 function mayOmitPerson({ method, nextUrl }: NextRequest): boolean {
@@ -165,6 +167,7 @@ function buildLoginRedirect(
 }
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
+  const startedAt = performance.now();
   const { pathname, search } = request.nextUrl;
   const pageToReopen = findPageToReopen(request);
   if (pageToReopen !== null) {
@@ -292,6 +295,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       applyCookiesToResponse(response, pendingCookies);
       return response;
     }
+    if (SHELL_PATH.test(pathname))
+      request.headers.set(PROXY_TIME_HEADER, proxyTimeSince(startedAt));
     const response =
       refuseOtherPerson(request, authenticatedUserId) ??
       NextResponse.next({ request });
