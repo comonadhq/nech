@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/files-and-mockups.md"],
+  "tests": [
+    "packages/application/tests/pictures.test.ts",
+    "packages/application/tests/call-limit.test.ts",
+    "packages/runtime/tests/picture-maker.test.ts",
+    "packages/runtime/tests/memory-shares.test.ts",
+    "packages/domain/tests/artefact-view.test.ts",
+    "packages/db/tests/file-read-rule.test.ts",
+    "apps/api/tests/pictures.test.ts",
+    "apps/app/tests/message-files.test.tsx",
+    "apps/app/e2e/files.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "FILES-PLACE-01",
+      "controls": [
+        "files-message-picture",
+        "files-chat-picture",
+        "files-picture-failure"
+      ]
+    },
+    {
+      "criterion": "FILES-SMALL-01",
+      "controls": ["files-picture-maker", "files-picture-view"]
+    },
+    {
+      "criterion": "FILES-VIEW-01",
+      "controls": ["files-picture-door", "files-picture-refusal"]
+    },
+    {
+      "criterion": "FILES-QUEUE-01",
+      "controls": ["files-picture-queue", "files-picture-wait", "memory-shares"]
+    },
+    {
+      "criterion": "FILES-CARD-01",
+      "controls": ["files-message-card", "files-message-row"]
+    },
+    {
+      "criterion": "FILES-RULE-01",
+      "controls": ["files-read-rule"]
+    },
+    {
+      "criterion": "FILES-AI-01",
+      "controls": [
+        "files-ai-door",
+        "files-ai-words",
+        "files-ai-refusal",
+        "files-ai-limit"
+      ]
+    }
+  ],
+  "exemptions": []
+}

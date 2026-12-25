@@ -38,7 +38,7 @@ async function callTool(
   const result = await mcp(f, token, "tools/call", { name, arguments: args });
   if (result.isError === true)
     throw new Error(name + ": " + JSON.stringify(result.content));
-  return record(result.structuredContent);
+  return record(result.structuredContent ?? result);
 }
 
 async function listTools(f: ConnectFixture, token: string) {
@@ -223,11 +223,14 @@ async function fillWorkspace(
   });
   await f.invite();
   await callTool(f, f.human, "workspaces_create_invite", { role: "member" });
-  const artefactId = randomUUID();
-  const versionId = randomUUID();
-  await f.admin`insert into public.artefacts(id,workspace_id,conversation_id,created_by_participant_id,title,latest_version_number) values (${artefactId},${f.ws},${conversationId},${agent.participantId},'Log',1)`;
-  await f.admin`insert into public.artefact_versions(id,workspace_id,conversation_id,artefact_id,version_number,uploaded_by_participant_id,filename,declared_mime_type,detected_mime_type,size_bytes,sha256,storage_bucket,storage_object_key,scan_status,scanned_at,idempotency_key,payload_hash)
-    values (${versionId},${f.ws},${conversationId},${artefactId},1,${agent.participantId},'log.md','text/markdown','text/markdown',128,repeat('a',64),'artefacts',${[f.ws, artefactId, versionId].join("/")},'clean',now(),'hints',repeat('b',64))`;
+  async function addFile(filename: string, type: string) {
+    const artefactId = randomUUID();
+    const versionId = randomUUID();
+    await f.admin`insert into public.artefacts(id,workspace_id,conversation_id,created_by_participant_id,title,latest_version_number) values (${artefactId},${f.ws},${conversationId},${agent.participantId},${filename},1)`;
+    await f.admin`insert into public.artefact_versions(id,workspace_id,conversation_id,artefact_id,version_number,uploaded_by_participant_id,filename,declared_mime_type,detected_mime_type,size_bytes,sha256,storage_bucket,storage_object_key,scan_status,scanned_at,idempotency_key,payload_hash)
+      values (${versionId},${f.ws},${conversationId},${artefactId},1,${agent.participantId},${filename},${type},${type},128,repeat('a',64),'artefacts',${[f.ws, artefactId, versionId].join("/")},'clean',now(),${filename},repeat('b',64))`;
+    return artefactId;
+  }
   const memoryId = field(memory, "id");
   return {
     messages_list: { conversationId },
@@ -245,7 +248,13 @@ async function fillWorkspace(
     list_requests: {},
     get_request_status: { requestId: field(request, "id") },
     list_artefacts: {},
-    get_artefact: { artefactId, includeContent: true },
+    get_artefact: {
+      artefactId: await addFile("log.md", "text/markdown"),
+      includeContent: true,
+    },
+    view_artefact: {
+      artefactId: await addFile("offer.pdf", "application/pdf"),
+    },
     list_handoffs: {},
     get_handoff: { handoffId },
     get_handoff_export: { handoffId, exportId: field(handoffExport, "id") },

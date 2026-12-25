@@ -55,7 +55,7 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       tables: 71,
       roles: 25,
       owners: 21,
-      migrations: 50,
+      migrations: 52,
     });
     expect(Object.keys(publicSchema)).toHaveLength(44);
     const actions = Object.fromEntries(
@@ -82,7 +82,7 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       readdirSync(join(root, "migrations")).filter((name) =>
         name.endsWith(".sql"),
       ),
-    ).toHaveLength(50);
+    ).toHaveLength(52);
     for (const [schema, migration] of [
       ["99za_conversation_read_rule", "20270115000300_conversation_read_rule"],
       ["99zb_channel_read_rule", "20270115000400_channel_read_rule"],
@@ -129,6 +129,25 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
     );
     expect(readFileSync(join(root, "schemas/99x_agent_topics.sql"))).toEqual(
       readFileSync(join(root, "migrations/20270110000100_agent_topics.sql")),
+    );
+    expect(
+      readFileSync(join(root, "schemas/99zd_artefact_picture_shape.sql")),
+    ).toEqual(
+      readFileSync(
+        join(root, "migrations/20270115000100_artefact_picture_shape.sql"),
+      ),
+    );
+    expect(
+      readFileSync(
+        join(root, "schemas/99zd_artefact_picture_shape_validate.sql"),
+      ),
+    ).toEqual(
+      readFileSync(
+        join(
+          root,
+          "migrations/20270115000200_artefact_picture_shape_validate.sql",
+        ),
+      ),
     );
     expect(
       readFileSync(join(root, "schemas/99w_message_read_one_call.sql")),

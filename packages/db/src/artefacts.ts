@@ -118,6 +118,12 @@ export interface PublishArtefactVersionInputRecord extends PreflightPublishArtef
   readonly versionId: ArtefactVersionId;
 }
 
+export interface ArtefactPictureShapeInputRecord {
+  readonly versionId: ArtefactVersionId;
+  readonly width: number;
+  readonly height: number;
+}
+
 export type PreflightPublishArtefactOutcome =
   | { readonly _tag: "Ready" }
   | { readonly _tag: "Replayed"; readonly value: PublishedArtefactRecord };
@@ -133,6 +139,7 @@ export interface ResolvedArtefactDownloadRecord {
   readonly detectedMimeType: string;
   readonly sizeBytes: number;
   readonly sha256: string;
+  readonly picturePoints: number | null;
 }
 
 export interface ArtefactListCursorRecord {
@@ -270,7 +277,9 @@ export type ArtefactDbFailure =
   | { readonly _tag: "Conflict"; readonly reason: string }
   | DbFailure;
 
-function isArtefactScanStatus(value: unknown): value is ArtefactScanStatus {
+export function isArtefactScanStatus(
+  value: unknown,
+): value is ArtefactScanStatus {
   return (
     value === "pending" ||
     value === "scanning" ||
@@ -630,6 +639,43 @@ export async function publishArtefactVersion(
   );
 }
 
+export async function recordArtefactPictureShapeInTx(
+  tx: RlsTx,
+  input: ArtefactPictureShapeInputRecord,
+): Promise<Result<true, ArtefactDbFailure>> {
+  try {
+    const rows = await tx.execute(sql`
+      select outcome
+      from private.record_artefact_picture_shape_in_tx(
+        ${input.versionId}::uuid,
+        ${input.width}::integer,
+        ${input.height}::integer
+      )
+    `);
+    const first = rows[0];
+    if (!isRecord(first) || typeof first.outcome !== "string") {
+      return {
+        ok: false,
+        error: storageFailure(
+          "record_artefact_picture_shape_in_tx returned no row",
+        ),
+      };
+    }
+    return first.outcome === "ok"
+      ? { ok: true, value: true }
+      : { ok: false, error: mapPublishOutcomeFailure(first.outcome) };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `record_artefact_picture_shape_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
+    };
+  }
+}
+
 export async function resolveArtefactDownloadInTx(
   tx: RlsTx,
   input: {
@@ -640,12 +686,13 @@ export async function resolveArtefactDownloadInTx(
 ): Promise<Result<ResolvedArtefactDownloadRecord, ArtefactDbFailure>> {
   try {
     const rows = await tx.execute(sql`
-      select *
+      select file.*, version.picture_width::float8 * version.picture_height as picture_points
       from private.resolve_artefact_download_in_tx(
         ${input.artefactId}::uuid,
         ${input.versionNumber}::integer,
         ${input.recordAudit}::boolean
-      )
+      ) as file
+      left join public.artefact_versions as version on version.id = file.version_id
     `);
     const first = rows[0];
     if (!isRecord(first) || typeof first.outcome !== "string") {
@@ -701,6 +748,10 @@ export async function resolveArtefactDownloadInTx(
             detectedMimeType: first.detected_mime_type,
             sizeBytes: sizeBytes.value,
             sha256: first.sha256,
+            picturePoints:
+              typeof first.picture_points === "number"
+                ? first.picture_points
+                : null,
           },
         };
       }

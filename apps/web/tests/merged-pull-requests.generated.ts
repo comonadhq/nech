@@ -349,5 +349,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 158,
     "merged": "2026-12-25",
     "title": "feat(api): Home can ask for the steps of each task, and an AI can name its own step (B22/S2)"
+  },
+  {
+    "number": 159,
+    "merged": "2026-12-25",
+    "title": "feat(api): one list has all requests and handoffs, and says what each person can do now (B06/S1)"
   }
 ];

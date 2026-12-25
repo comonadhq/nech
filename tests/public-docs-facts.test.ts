@@ -9,6 +9,7 @@ import {
 } from "@nech/contracts";
 import {
   ARTEFACT_SCAN_STATUS_VALUES,
+  canShowAsPicture,
   CONTACT_SCOPES,
   CreateHandoffInputSchema,
   CreateMemoryInputSchema,
@@ -29,6 +30,8 @@ import {
   MAX_ARTEFACT_STORAGE_BYTES,
   MAX_ARTEFACT_TITLE_CODE_POINTS,
   MAX_ARTEFACT_UPLOAD_BYTES,
+  MAX_PICTURE_POINTS,
+  PICTURE_FORMS,
   MAX_EXPORT_BINARY_BYTES,
   MAX_HANDOFF_CITATION_LABEL_CODE_POINTS,
   MAX_HANDOFF_CITATION_REFERENCE_CODE_POINTS,
@@ -443,9 +446,42 @@ describe("the limits that a reader meets first", () => {
       ["App", "Yes"],
       ["Guest page", "Yes"],
       ["REST", "Yes, with a personal access token"],
-      ["MCP", "No"],
+      ["MCP", "No, but an AI sees pictures and reads text files"],
       ["CLI", "No"],
     ]);
+  });
+
+  test("the page of files names the sizes and the types that an AI gets", () => {
+    expect(REFERENCE.mcpTools.map(({ name }) => name)).toContain(
+      "view_artefact",
+    );
+    const points = (longestSide: number) => longestSide.toLocaleString("en");
+    expect(rowsOf(ARTEFACTS, ["File", "What the AI gets"])).toEqual([
+      [
+        "JPEG, PNG, WebP, GIF or BMP",
+        `The picture, at most ${points(PICTURE_FORMS.ai.longestSide)} pixels wide or high`,
+      ],
+      [
+        "The same, with detail set to high",
+        `The picture, at most ${points(PICTURE_FORMS.aiHigh.longestSide)} pixels, for small text`,
+      ],
+      [
+        "Text, Markdown, CSV or JSON",
+        `The first ${MAX_ARTEFACT_PREVIEW_BYTES / 1024} KiB of the text`,
+      ],
+      [
+        "PDF, office file and each other type",
+        "A note that Nech cannot show it to an AI yet",
+      ],
+    ]);
+    expect(
+      ["jpeg", "png", "webp", "gif", "bmp"].every((type) =>
+        canShowAsPicture(`image/${type}`),
+      ),
+    ).toBe(true);
+    expect(textOf(ARTEFACTS)).toContain(
+      `with up to ${MAX_PICTURE_POINTS / 1_000_000} megapixels`,
+    );
   });
 
   test("the CLI has a command for each Memory tool, and only a person in the app can confirm or reject", () => {

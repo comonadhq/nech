@@ -22,6 +22,7 @@ import {
   ArtefactRevoked,
   ArtefactScanFailed,
   ArtefactUnavailable,
+  canShowAsPicture,
   buildArtefactStorageObjectKey,
   computeArtefactScanRetryDelaySeconds,
   Conflict,
@@ -34,12 +35,15 @@ import {
   MAX_ARTEFACT_STORAGE_BYTES,
   MessageUnavailable,
   PayloadTooLarge,
+  PICTURE_FORMS,
   RequestUnavailable,
   scanBytesWithLocalScanner,
   StorageUnavailable,
   Unauthenticated,
   type AdminRevokeArtefactCommand,
+  type ArtefactContent,
   type ArtefactDueWorkItem,
+  type ArtefactNotAPicture,
   type ArtefactPreviewUnavailableReason,
   type ArtefactScanDecision,
   type ArtefactScanResultStatus,
@@ -53,16 +57,27 @@ import {
   type ListArtefactsSnapshot,
   type MalwareScanInput,
   type MalwareScanOutcome,
+  type PictureShape,
+  type PictureSize,
   type PublishArtefactCommand,
   type PublishedArtefactSnapshot,
+  type RateLimited,
   type RevokeArtefactCommand,
   type RevokedArtefactSnapshot,
   type ScanArtefactVersionInput,
   type ScanArtefactVersionResult,
+  type ViewArtefactQuery,
+  type ViewedArtefact,
 } from "@nech/domain";
 import { Context, Data, Effect, Layer } from "effect";
+import { createCallLimit } from "./call-limit";
 import { provesThatNothingWasSaved } from "./commit-proof";
 import { ParticipantInvocation } from "./messaging";
+import {
+  createPictureViews,
+  PictureMaker,
+  type ShownPicture,
+} from "./pictures";
 import {
   openStoredFile,
   readStoredText,
@@ -196,6 +211,7 @@ export interface PreflightPublishArtefactInput {
 export interface PublishArtefactVersionTxInput extends PreflightPublishArtefactInput {
   readonly artefactId: ArtefactId;
   readonly versionId: ArtefactVersionId;
+  readonly picture: PictureShape | null;
 }
 
 export type PreflightPublishOutcome =
@@ -213,6 +229,7 @@ export interface ResolvedArtefactDownload {
   readonly detectedMimeType: string;
   readonly sizeBytes: number;
   readonly sha256: string;
+  readonly picturePoints: number | null;
 }
 
 export interface GetArtefactMetaSnapshot {
@@ -299,6 +316,23 @@ export interface ArtefactServiceShape {
     Unauthenticated | ArtefactDownloadTxFailure,
     ParticipantInvocation
   >;
+  readonly picture: (input: {
+    readonly artefactId: ArtefactId;
+    readonly versionNumber: number | null;
+    readonly size: PictureSize;
+    readonly knownTag: string | null;
+  }) => Effect.Effect<
+    ShownPicture,
+    Unauthenticated | ArtefactDownloadTxFailure | ArtefactNotAPicture,
+    ParticipantInvocation
+  >;
+  readonly view: (
+    query: ViewArtefactQuery,
+  ) => Effect.Effect<
+    ViewedArtefact,
+    Unauthenticated | ArtefactDownloadTxFailure | RateLimited,
+    ParticipantInvocation
+  >;
   readonly revoke: (
     command: RevokeArtefactCommand,
   ) => Effect.Effect<
@@ -319,6 +353,47 @@ export class ArtefactService extends Context.Service<
   ArtefactService,
   ArtefactServiceShape
 >()("@nech/application/ArtefactService") {}
+
+const VIEWS_OF_ONE_CALLER = { limit: 60, windowMs: 60_000 };
+
+function inWordsForAnAi(
+  failure: ArtefactDownloadTxFailure,
+): ArtefactDownloadTxFailure {
+  switch (failure._tag) {
+    case "ArtefactNotReady":
+      return new ArtefactNotReady({
+        reason:
+          "Nech still checks this file for viruses. Try again in some seconds.",
+      });
+    case "ArtefactQuarantined":
+      return new ArtefactQuarantined({
+        reason:
+          "Nech refused this file after its check, so nobody can open it. Ask the person who shared it for a different file.",
+      });
+    case "ArtefactScanFailed":
+      return new ArtefactScanFailed({
+        reason:
+          "Nech could not check this file for viruses, so nobody can open it. Ask the person who shared it to upload it again.",
+      });
+    case "ArtefactRevoked":
+      return new ArtefactRevoked({
+        reason: "Somebody took this file back, so nobody can open it.",
+      });
+    case "ArtefactUnavailable":
+      return new ArtefactUnavailable({
+        reason:
+          "This file does not exist, or it is not in the part of the chat that you can read.",
+      });
+    case "InvalidInput":
+    case "Forbidden":
+    case "StorageUnavailable":
+      return failure;
+    default: {
+      const unhandled: never = failure;
+      return unhandled;
+    }
+  }
+}
 
 function mapDownloadFailureToPreviewReason(
   error: ArtefactDownloadTxFailure,
@@ -348,12 +423,14 @@ function mapDownloadFailureToPreviewReason(
 export const ArtefactServiceLive: Layer.Layer<
   ArtefactService,
   never,
-  ArtefactUnitOfWork | ArtefactObjectStore
+  ArtefactUnitOfWork | ArtefactObjectStore | PictureMaker
 > = Layer.effect(
   ArtefactService,
   Effect.gen(function* () {
     const uow = yield* ArtefactUnitOfWork;
     const objectStore = yield* ArtefactObjectStore;
+    const pictures = createPictureViews(objectStore, yield* PictureMaker);
+    const limitViews = createCallLimit(VIEWS_OF_ONE_CALLER);
     let bucketEnsured = false;
 
     const ensureBucketReady = (): Effect.Effect<void, StorageUnavailable> =>
@@ -473,6 +550,7 @@ export const ArtefactServiceLive: Layer.Layer<
                     detectedMimeType: command.detectedMimeType,
                     sizeBytes: command.sizeBytes,
                     sha256: command.sha256,
+                    picture: command.picture,
                     idempotencyKey: command.idempotencyKey,
                   }),
                 )
@@ -678,6 +756,107 @@ export const ArtefactServiceLive: Layer.Layer<
             sizeBytes: resolved.sizeBytes,
             sha256: resolved.sha256,
             body,
+          };
+        }),
+
+      picture: (input) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          if (!principal.scopes.includes("artefacts:read")) {
+            return yield* Effect.fail(
+              new Forbidden({ reason: "missing artefacts:read scope" }),
+            );
+          }
+          const resolved = yield* uow.transaction(principal, (repo) =>
+            repo.resolveDownload({
+              artefactId: input.artefactId,
+              versionNumber: input.versionNumber,
+              recordAudit: false,
+            }),
+          );
+          return yield* pictures.show({
+            workspaceId: principal.workspaceId,
+            resolved,
+            form: PICTURE_FORMS[input.size],
+            knownTag: input.knownTag,
+          });
+        }),
+
+      view: (query) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          if (!principal.scopes.includes("artefacts:read")) {
+            return yield* Effect.fail(
+              new Forbidden({ reason: "missing artefacts:read scope" }),
+            );
+          }
+          yield* limitViews(principal.participantId);
+          const resolved = yield* uow
+            .transaction(principal, (repo) =>
+              repo.resolveDownload({
+                artefactId: query.artefactId,
+                versionNumber: query.versionNumber,
+                recordAudit: true,
+              }),
+            )
+            .pipe(Effect.mapError(inWordsForAnAi));
+          const readContent = (): Effect.Effect<ArtefactContent> => {
+            if (canShowAsPicture(resolved.detectedMimeType)) {
+              return pictures
+                .copy({
+                  workspaceId: principal.workspaceId,
+                  resolved,
+                  form: PICTURE_FORMS[
+                    query.detail === "high" ? "aiHigh" : "ai"
+                  ],
+                })
+                .pipe(
+                  Effect.map(({ bytes }): ArtefactContent => ({
+                    _tag: "Picture",
+                    bytes,
+                    detail: query.detail,
+                  })),
+                  Effect.catchTags({
+                    ArtefactNotAPicture: () =>
+                      Effect.succeed<ArtefactContent>({
+                        _tag: "UnreadablePicture",
+                      }),
+                    StorageUnavailable: () =>
+                      Effect.succeed<ArtefactContent>({ _tag: "NotNow" }),
+                  }),
+                );
+            }
+            return isSafePreviewMimeType(resolved.detectedMimeType)
+              ? readStoredText(objectStore, resolved).pipe(
+                  Effect.map((stored): ArtefactContent => {
+                    switch (stored._tag) {
+                      case "Text":
+                        return stored;
+                      case "NotUtf8":
+                        return { _tag: "UnreadableText" };
+                      case "Changed":
+                        return { _tag: "NotNow" };
+                      default: {
+                        const unhandled: never = stored;
+                        return unhandled;
+                      }
+                    }
+                  }),
+                  Effect.catchTags({
+                    StorageUnavailable: () =>
+                      Effect.succeed<ArtefactContent>({ _tag: "NotNow" }),
+                  }),
+                )
+              : Effect.succeed({ _tag: "OtherType" });
+          };
+          return {
+            filename: resolved.filename,
+            versionNumber: resolved.versionNumber,
+            detectedMimeType: resolved.detectedMimeType,
+            sizeBytes: resolved.sizeBytes,
+            content: yield* readContent(),
           };
         }),
 

@@ -1324,6 +1324,16 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         ),
         join(migrationsDir, "20270112000300_work_read_rule_handoffs.sql"),
         join(migrationsDir, "20270112000300_work_read_rule_handoffs.sql"),
+        join(migrationsDir, "20270115000100_artefact_picture_shape.sql"),
+        join(migrationsDir, "20270115000100_artefact_picture_shape.sql"),
+        join(
+          migrationsDir,
+          "20270115000200_artefact_picture_shape_validate.sql",
+        ),
+        join(
+          migrationsDir,
+          "20270115000200_artefact_picture_shape_validate.sql",
+        ),
         join(migrationsDir, "20270115000300_conversation_read_rule.sql"),
         join(migrationsDir, "20270115000300_conversation_read_rule.sql"),
         join(migrationsDir, "20270115000400_channel_read_rule.sql"),
