@@ -46,6 +46,49 @@ describe("[control:ai-topics-read] the answer of an AI becomes one sentence and 
       },
     },
     {
+      name: "a list with numbers",
+      answer:
+        "I can read the calendar of Sam.\n\nTopics:\n1. Calendar\n2. School mail\n3) Travel plans",
+      expected: {
+        sentence: "I can read the calendar of Sam.",
+        topics: ["Calendar", "School mail", "Travel plans"],
+      },
+    },
+    {
+      name: "a heading with no colon, and a list that explains each topic",
+      answer:
+        "I can read the calendar of Sam.\n\n## Topics\n\n* **Calendar**: meetings and visits\n* **Mail**: invoices",
+      expected: {
+        sentence: "I can read the calendar of Sam.",
+        topics: ["Calendar", "Mail"],
+      },
+    },
+    {
+      name: "a source below the line with the topics",
+      answer:
+        "I can read the mail of Sam.\nTopics: calendar, mail\nSource: whoami",
+      expected: {
+        sentence: "I can read the mail of Sam.",
+        topics: ["calendar", "mail"],
+      },
+    },
+    {
+      name: "the topics first and then the sentence",
+      answer: "Topics: calendar, mail\n\nI can read the mail of Sam.",
+      expected: {
+        sentence: "I can read the mail of Sam.",
+        topics: ["calendar", "mail"],
+      },
+    },
+    {
+      name: "the signs of a Chinese keyboard",
+      answer: "我可以读取 Sam 的日历。\nTopics：calendar，mail、invoices",
+      expected: {
+        sentence: "我可以读取 Sam 的日历。",
+        topics: ["calendar", "mail", "invoices"],
+      },
+    },
+    {
       name: "no line with topics",
       answer: "I can help with\nresearch and writing.",
       expected: {
@@ -70,6 +113,12 @@ describe("[control:ai-topics-read] the answer of an AI becomes one sentence and 
       "word ".repeat(100).trimEnd(),
     );
   });
+
+  test("a long answer with almost no spaces keeps its text", () => {
+    expect([
+      ...readAiTopics(`我可以 ${"读".repeat(600)}😀`).sentence,
+    ]).toHaveLength(500);
+  });
 });
 
 describe("[control:ai-topics-words] a topic keeps its meaning, or the person sees that Nech cannot use it", () => {
@@ -81,8 +130,8 @@ describe("[control:ai-topics-words] a topic keeps its meaning, or the person see
       ["lodz", "dorde", "oeuvre", "thorr", "isi", "cafe"],
     ],
     [
-      "ops:billing, node.js, Q&A, mail/calendar",
-      ["ops:billing", "node.js", "q-a", "mail-calendar"],
+      "ops:billing, node.js, Q&A, mail/calendar, mail: invoices",
+      ["ops:billing", "node.js", "q-a", "mail-calendar", "mail-invoices"],
     ],
   ] as const)("%s", (text, topics) => {
     expect(readTopicList(text)).toEqual({ topics: [...topics], dropped: [] });
@@ -118,8 +167,16 @@ test("[control:ai-topics-hidden] a text loses each character that a person canno
     .join("");
   expect(
     removeHiddenCharacters(
-      `I read\u202e the\u200b mail\u00ad${order}\ufe0f\u0007.\nAnd more.`,
+      `I r\u200ce\u200dad\u202e the\u200b mail\u00ad${order}\ufe0f\u0007.\nAnd more.`,
     ),
   ).toBe("I read the mail.\nAnd more.");
   expect(readAiTopics(`I read mail.${order}`).sentence).toBe("I read mail.");
+});
+
+test.each([
+  { name: "a Persian word", text: "می\u200cخواهم" },
+  { name: "a family", text: "\u{1f468}\u200d\u{1f469}\u200d\u{1f467}" },
+  { name: "a red heart", text: "\u2764\ufe0f" },
+])("[control:ai-topics-seen] $name keeps its form", ({ text }) => {
+  expect(removeHiddenCharacters(text)).toBe(text);
 });
