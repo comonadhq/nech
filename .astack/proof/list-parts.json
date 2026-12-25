@@ -1,0 +1,317 @@
+{
+  "version": 1,
+  "change": "list-parts",
+  "base": "819b3ac9fde0261820a527b7d5f84afbf8425cb7",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-app-ui/references/parts-and-tokens.md",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": ".astack/archive/app-redesign-b05.json",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": ".astack/list-parts-links.json",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b05.json",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": ".astack/proof/list-parts.json",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "apps/app/e2e/list-parts.spec.ts",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "apps/app/tests/support/list-parts-items.ts",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "apps/app/tests/support/list-parts-live.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "apps/app/tests/support/list-parts-page.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "apps/app/tests/support/list-parts-scenes.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "docs/plans/list-parts.md",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "formal/ListParts.cfg",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "formal/ListParts.tla",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/design-tokens/src/css.ts",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/design-tokens/src/tokens.generated.css",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/design-tokens/src/tokens.ts",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/design-tokens/tests/tokens.test.ts",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/components/button.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/components/filter-line.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/components/input.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/components/list-columns.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/components/list-group.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/components/list-page.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/components/list-row.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/components/notice-line.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/components/page-bar.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/components/participant-avatar.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/components/question-answer.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/components/scroll-strip.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/components/segmented-control.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/components/side-pane.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/components/state-mark.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/index.ts",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/lib/has-content.ts",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/src/lib/list-text.ts",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "packages/ui/tests/list-parts.test.tsx",
+      "obligation": "PARTS-WIDTH-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "PARTS-WIDTH-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/list-parts.md",
+    "aggregate": {
+      "path": "packages/ui/src/components/list-columns.tsx",
+      "symbol": "ListColumn"
+    },
+    "terms": ["Workspace", "Participant", "Request", "Handoff"],
+    "invariants": [
+      {
+        "name": "The names, the plot and the rows have one place for each column",
+        "modelRef": "ColumnsAgree"
+      },
+      {
+        "name": "A row keeps its height when an item opens or closes",
+        "modelRef": "RowKeepsItsHeight"
+      },
+      {
+        "name": "The keyboard never stays in a list that nobody can see",
+        "modelRef": "FocusIsVisible"
+      },
+      {
+        "name": "A notice leaves the buttons of an open item free",
+        "modelRef": "NoticeLeavesTheFoot"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/list-parts-links.json",
+      "criteria": [
+        "PARTS-ROW-01",
+        "PARTS-WIDTH-01",
+        "PARTS-SIZE-01",
+        "PARTS-ANSWER-01",
+        "PARTS-LOOK-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0027-ui-sdk-hard-gate-and-beta-26-primitives.md",
+        "decision": "D1"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How the list, the columns and the open item find their place for each width.",
+    "callersKnow": [
+      "A part has slots, and an empty slot takes no place.",
+      "The names, the plot and the cells take the same list of columns.",
+      "The app keeps the words, the data, the address, the keys and the focus."
+    ],
+    "deletionTest": "Without these parts, Work, Home and each later list page repeat the sizes, the limits and the grid, and two pages soon differ.",
+    "alternatives": [
+      {
+        "name": "Parts that know Requests and Handoffs",
+        "rejectedBecause": "Home, a thread of questions, Library and People have other things in a row."
+      },
+      {
+        "name": "A width from a script",
+        "rejectedBecause": "The server cannot know the width, so the columns move after the first paint."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/ui/src/components/list-page.tsx",
+          "symbol": "ListPage"
+        },
+        "modelAction": "OpenItem"
+      },
+      {
+        "concrete": {
+          "path": "packages/ui/src/components/list-columns.tsx",
+          "symbol": "ListCells"
+        },
+        "modelAction": "Resize"
+      },
+      {
+        "concrete": {
+          "path": "packages/ui/src/components/notice-line.tsx",
+          "symbol": "NoticeLine"
+        },
+        "modelAction": "SetNotice"
+      }
+    ],
+    "omitted": [
+      "The model has three widths. The browser test measures the limits of 960 and 640 px on both sides.",
+      "The app moves the focus. The model shows what it must do, and no part does it."
+    ]
+  },
+  "model": {
+    "module": "formal/ListParts.tla",
+    "config": "formal/ListParts.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Three widths, two rows, one open item and three parts that draw a column."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "RowKeepsItsHeight",
+      "ColumnsAgree",
+      "FocusIsVisible",
+      "NoticeLeavesTheFoot"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/ListParts.tla",
+      "action": "OpenItem",
+      "original": "columnPlace' = [part \\in Drawn |-> ColumnsAt(ListWidth(page, row))]",
+      "replacement": "columnPlace' = [columnPlace EXCEPT ![\"rows\"] = ColumnsAt(ListWidth(page, row))]",
+      "defect": "N01: Only the rows follow the new width of the list",
+      "expect": {
+        "kind": "invariant",
+        "name": "ColumnsAgree"
+      }
+    },
+    {
+      "file": "formal/ListParts.tla",
+      "action": "OpenItem",
+      "original": "focus' = \"pane\"",
+      "replacement": "focus' = \"list\"",
+      "defect": "N02: The focus stays in a list that the open item covers",
+      "expect": {
+        "kind": "invariant",
+        "name": "FocusIsVisible"
+      }
+    },
+    {
+      "file": "formal/ListParts.tla",
+      "action": "Resize",
+      "original": "rowHeight' = HeightOn(size)",
+      "replacement": "rowHeight' = rowHeight",
+      "defect": "N03: The rows keep the height of a different size",
+      "expect": {
+        "kind": "invariant",
+        "name": "RowKeepsItsHeight"
+      }
+    },
+    {
+      "file": "formal/ListParts.tla",
+      "action": "OpenItem",
+      "original": "noticePlace' = NoticeAt(page, row)",
+      "replacement": "noticePlace' = noticePlace",
+      "defect": "N04: The notice keeps its place when an item covers the list",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoticeLeavesTheFoot"
+      }
+    }
+  ],
+  "limits": [
+    "The model does not know pixels. The browser test measures them.",
+    "No test runs Safari or Firefox. The grid inside a grid needs a browser from 2023 or later.",
+    "No page uses the parts yet, so no journey of a person is proven here."
+  ]
+}
