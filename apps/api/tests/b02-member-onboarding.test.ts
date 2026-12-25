@@ -719,7 +719,7 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
       doors.filter((door) => door.meta.access === "workspace-admin"),
     ).toHaveLength(27);
     expect(doors.filter((door) => door.meta.access === "human")).toHaveLength(
-      43,
+      44,
     );
 
     dnsCalls.length = 0;
