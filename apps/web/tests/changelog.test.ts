@@ -39,10 +39,12 @@ describe("[control:public-changelog] the changelog for people who use Nech", () 
 
   test("each entry stands on the day when its pull request merged", () => {
     expect(
-      CHANGES.filter(
-        ({ pullRequest, date }) =>
-          (DAY_ON_MAIN.get(pullRequest) ?? date) !== date,
-      ),
+      CHANGES.flatMap(({ pullRequest, date }) => {
+        const merged = DAY_ON_MAIN.get(pullRequest) ?? date;
+        return merged === date
+          ? []
+          : [`#${pullRequest} merged on ${merged}. Move its entry to that day`];
+      }),
     ).toEqual([]);
   });
 
