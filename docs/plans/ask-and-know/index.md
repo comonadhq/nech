@@ -57,7 +57,7 @@ Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 Depends on. None.
 Blocks.
 - B01 Hold the answer to a question of an outsider until a yes or an Answer Permission. Lane. c. Brief. B01.md.
-- B02 Hold a reply to a normal Message of a guest in the same way, and ask one time when a person shares a chat. Lane. c. Depends on. B01. Brief. stub.
+- B02 Hold a reply to a normal Message of a guest or in a direct chat in the same way, and ask one time when a person shares a chat. It also validates the two constraints of `knowledge_responses` from B01. Lane. c. Depends on. B01. Brief. stub.
 
 ### M2 A question and its answer belong together
 

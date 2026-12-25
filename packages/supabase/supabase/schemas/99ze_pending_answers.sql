@@ -20,8 +20,6 @@ alter table public.knowledge_responses
     (decided_by_participant_id is null) = (person_decision is null)
     and (person_decision is null or person_decision in ('sent', 'changed', 'refused'))
   ) not valid;
-alter table public.knowledge_responses validate constraint knowledge_responses_decider_fkey;
-alter table public.knowledge_responses validate constraint knowledge_responses_person_decision_check;
 
 grant select (decided_by_participant_id, person_decision) on table public.knowledge_responses to nech_tenant;
 

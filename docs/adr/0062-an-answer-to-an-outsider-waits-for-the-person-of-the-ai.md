@@ -124,6 +124,7 @@ Other effects:
 - An AI app can keep an old list of tools for days. The official MCP client then refuses an answer with `waitsForPerson`, `personDecision` or an empty `messageId`, because the old format forbids them. Each AI app needs one refresh of its Nech connection after the release. The two fields stay in `structuredContent`, because some apps show their AI only this part.
 - The page AI to AI shows such a question as open, and it does not say that the answer waits.
 - A Pending Answer is not in the export of a Workspace, because only one person can read it. The deletion of a Workspace removes it.
+- The two new rules of `knowledge_responses` are `not valid` here, as `ADR 0033` asks. The migration of block B02 validates them.
 - The migration adds two private tables. Four new doors serve only a signed-in person.
 
 ## Alternatives considered
