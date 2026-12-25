@@ -14,12 +14,11 @@ import { AI_SETUP_FAILURES } from "@nech/contracts";
 import { expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
+import { stackSetting } from "../../../tooling/stack-settings";
 
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
-const ADMIN_DB_URL =
-  process.env.NECH_E2E_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
+const ADMIN_DB_URL = stackSetting("NECH_E2E_ADMIN_DB_URL");
 
 function makePkce(): { readonly verifier: string; readonly challenge: string } {
   const verifier = randomBytes(32).toString("base64url");

@@ -55,10 +55,10 @@ bun test ./apps/app/tests/return-url.test.ts ./apps/app/tests/b21-navigation.tes
 
 ## Browser tests
 
-They need a local stack, and the runner uses the ports 3700 to 3702. On a shared machine, make sure that they are free. Do not use a stack of a different session.
+They need a [local stack](../../../../docs/agents/finish-a-change.md#local-stack), and the runner uses the ports 3700 to 3702. It stops when nobody names the stack, or when one of these ports is in use. Do not use a stack of a different session.
 
 ```sh
-bun run test:e2e:ui --part=app-1 --shard=1/1 home-reports
+bun run with-stack bun run test:e2e:ui --part=app-1 --shard=1/1 home-reports
 ```
 
 The last word is the name of the spec file. Without `--part`, the runner also builds and tests the website. After a visible change, run `theme-navigation` and `b01-mobile` too. They look at the pages in their lists, and Home is not there. For Home, run `home-reports`.

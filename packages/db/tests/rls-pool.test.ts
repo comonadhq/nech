@@ -32,7 +32,7 @@ import { messages } from "../src/schema/workspaces";
 import {
   ADMIN_URL,
   ANON_KEY,
-  REST_URL,
+  readLocalRestUrl,
   RUNTIME_URL,
   SUPABASE_WORKDIR,
   WORKER_RUNTIME_URL,
@@ -595,7 +595,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
 
     for (const headers of headerSets) {
       for (const probe of restProbes) {
-        const response = await fetch(`${REST_URL}${probe.path}`, {
+        const response = await fetch(`${readLocalRestUrl()}${probe.path}`, {
           method: probe.method,
           headers,
           ...(probe.body !== undefined ? { body: probe.body } : {}),

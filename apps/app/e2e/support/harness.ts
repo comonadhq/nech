@@ -6,9 +6,6 @@ import {
 import { EXPECTED_PERSON_ID_HEADER } from "../../src/lib/tab-person";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type BrowserContext, type Page } from "@playwright/test";
-const SUPABASE_URL =
-  process.env.NECH_E2E_SUPABASE_URL ?? "http://127.0.0.1:55321";
-const SERVICE_ROLE_KEY = process.env.NECH_E2E_SUPABASE_SERVICE_ROLE_KEY ?? "";
 export function isRecord(
   value: unknown,
 ): value is Readonly<Record<string, unknown>> {
@@ -19,15 +16,18 @@ export async function createSupabaseUser(
   email: string,
   password: string,
 ): Promise<string> {
-  const response = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
-    method: "POST",
-    headers: {
-      apikey: SERVICE_ROLE_KEY,
-      authorization: `Bearer ${SERVICE_ROLE_KEY}`,
-      "content-type": "application/json",
+  const response = await fetch(
+    `${stackSetting("NECH_E2E_SUPABASE_URL")}/auth/v1/admin/users`,
+    {
+      method: "POST",
+      headers: {
+        apikey: stackSetting("NECH_E2E_SUPABASE_SERVICE_ROLE_KEY"),
+        authorization: `Bearer ${stackSetting("NECH_E2E_SUPABASE_SERVICE_ROLE_KEY")}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ email, password, email_confirm: true }),
     },
-    body: JSON.stringify({ email, password, email_confirm: true }),
-  });
+  );
   const body: unknown = await response.json();
   if (!response.ok || !isRecord(body) || typeof body.id !== "string") {
     throw new Error(
@@ -42,11 +42,11 @@ export async function signInPasswordToken(
   password: string,
 ): Promise<string> {
   const response = await fetch(
-    `${SUPABASE_URL}/auth/v1/token?grant_type=password`,
+    `${stackSetting("NECH_E2E_SUPABASE_URL")}/auth/v1/token?grant_type=password`,
     {
       method: "POST",
       headers: {
-        apikey: SERVICE_ROLE_KEY,
+        apikey: stackSetting("NECH_E2E_SUPABASE_SERVICE_ROLE_KEY"),
         "content-type": "application/json",
       },
       body: JSON.stringify({ email, password }),
@@ -67,12 +67,12 @@ export async function signInPasswordToken(
 
 export async function deleteSupabaseUser(userId: string): Promise<void> {
   const response = await fetch(
-    `${SUPABASE_URL}/auth/v1/admin/users/${userId}`,
+    `${stackSetting("NECH_E2E_SUPABASE_URL")}/auth/v1/admin/users/${userId}`,
     {
       method: "DELETE",
       headers: {
-        apikey: SERVICE_ROLE_KEY,
-        authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+        apikey: stackSetting("NECH_E2E_SUPABASE_SERVICE_ROLE_KEY"),
+        authorization: `Bearer ${stackSetting("NECH_E2E_SUPABASE_SERVICE_ROLE_KEY")}`,
       },
     },
   );
@@ -331,11 +331,10 @@ export const test = base.extend<{
   },
   board: async ({ baseURL }, use) => {
     expect(baseURL).toBe(webOrigin);
-    const sql = postgres(
-      process.env.NECH_E2E_ADMIN_DB_URL ??
-        "postgresql://postgres:postgres@127.0.0.1:55322/postgres",
-      { max: 2, prepare: false },
-    );
+    const sql = postgres(stackSetting("NECH_E2E_ADMIN_DB_URL"), {
+      max: 2,
+      prepare: false,
+    });
     const users: string[] = [];
     try {
       await use(await createWorkspace(sql, users));
@@ -402,6 +401,7 @@ export function pauseChannel(board: Board, conversationId: string) {
 }
 
 import type { GetBillingResponseDto } from "@nech/contracts/schemas";
+import { stackSetting } from "../../../../tooling/stack-settings";
 export function signStripeEvent(
   payload: Readonly<Record<string, unknown>>,
   nowSec: number,

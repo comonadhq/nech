@@ -12,12 +12,11 @@ import { randomUUID } from "node:crypto";
 
 import { expect } from "@playwright/test";
 import postgres from "postgres";
+import { stackSetting } from "../../../tooling/stack-settings";
 
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
-const ADMIN_DB_URL =
-  process.env.NECH_E2E_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
+const ADMIN_DB_URL = stackSetting("NECH_E2E_ADMIN_DB_URL");
 
 test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP export, feed cards, and live redaction", () => {
   const admin = postgres(ADMIN_DB_URL, { max: 2, prepare: false });

@@ -11,6 +11,7 @@ import {
   test,
   webOrigin,
 } from "./support/harness";
+import { stackSetting } from "../../../tooling/stack-settings";
 
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 
@@ -56,9 +57,8 @@ test.describe("[control:b03-oversight-e2e]", () => {
     const alicePage = await aliceContext.newPage();
 
     const bobPassword = "BobOversightPass!123";
-    const serviceKey = process.env.NECH_E2E_SUPABASE_SERVICE_ROLE_KEY ?? "";
-    const supabaseUrl =
-      process.env.NECH_E2E_SUPABASE_URL ?? "http://127.0.0.1:55321";
+    const serviceKey = stackSetting("NECH_E2E_SUPABASE_SERVICE_ROLE_KEY");
+    const supabaseUrl = stackSetting("NECH_E2E_SUPABASE_URL");
 
     try {
       const updatePwRes = await fetch(
