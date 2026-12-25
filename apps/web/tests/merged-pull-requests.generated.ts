@@ -219,5 +219,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 114,
     "merged": "2026-12-25",
     "title": "docs(api): name who can use each contact route, and give the browser tests a fixed order"
+  },
+  {
+    "number": 116,
+    "merged": "2026-12-25",
+    "title": "feat(db): one read of Messages asks one time which Conversations a caller is in"
   }
 ];

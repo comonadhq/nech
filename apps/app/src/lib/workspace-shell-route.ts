@@ -7,10 +7,10 @@ import {
   jsonError,
   parseExpectedWorkspaceHeader,
 } from "./route-helpers";
-import { loadWorkspaceShell } from "./workspace-shell";
+import { refreshWorkspaceShell } from "./workspace-shell";
 
 export interface WorkspaceShellRouteDeps {
-  readonly loadShell?: typeof loadWorkspaceShell;
+  readonly loadShell?: typeof refreshWorkspaceShell;
 }
 
 export async function handleWorkspaceShellGet(
@@ -50,7 +50,7 @@ export async function handleWorkspaceShellGet(
           ? { includeDirectory: true, messageLimit: 1 }
           : undefined;
 
-  const loadShell = deps.loadShell ?? loadWorkspaceShell;
+  const loadShell = deps.loadShell ?? refreshWorkspaceShell;
   const outcome = await loadShell(workspaceSlug, query, {
     allowFallback: !strict && query?.conversationId === undefined,
   });
