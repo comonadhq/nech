@@ -89,6 +89,7 @@ export interface AgentReportFacts {
   readonly conversation: AgentReportConversation;
   readonly root: AgentReportMessage & { readonly tag: ReportTag };
   readonly latestReport: AgentReportMessage & { readonly tag: ReportTag };
+  readonly latestStage: WorkflowStatusTag | null;
   readonly newest: AgentReportMessage;
   readonly newestMentionsViewer: boolean;
 }
@@ -197,6 +198,18 @@ function resolveGroup(
   }
 }
 
+function resolveStage({
+  latestReport: { tag },
+  latestStage,
+}: AgentReportFacts): WorkflowStatusTag {
+  if (tag !== "STEP") return tag;
+  const isOver =
+    latestStage === "MERGED" ||
+    latestStage === "RELEASED" ||
+    latestStage === "DONE";
+  return latestStage === null || isOver ? "START" : latestStage;
+}
+
 export function classifyAgentReport(
   facts: AgentReportFacts,
   viewer: ReportViewer,
@@ -209,7 +222,7 @@ export function classifyAgentReport(
     conversation: facts.conversation,
     title: facts.root.title,
     pullRequest: facts.latestReport.pullRequest ?? facts.root.pullRequest,
-    stage: facts.latestReport.tag === "STEP" ? "START" : facts.latestReport.tag,
+    stage: resolveStage(facts),
     group: resolveGroup(facts, need, viewer.observedAt),
     need,
     nextAction: source.nextAction ?? source.title,

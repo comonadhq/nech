@@ -283,6 +283,55 @@ describe("agent report facts", () => {
     ).toHaveLength(300);
   }, 30_000);
 
+  test("[control:b22-stage-stays] a named step of the AI keeps the last fixed stage of the task, also below talk and in a long Thread", async () => {
+    const begin = async (title: string, ...replies: readonly string[]) => {
+      const root = await say(vault, aliceAi, `[START] ${title}`);
+      for (const text of replies) await say(vault, aliceAi, text, root);
+      return root;
+    };
+    await begin("In review", "[REVIEW] Round one", "[STEP] Offers: two");
+    const talked = await begin("Talked", "[PR] Ready", "[STEP] Waits");
+    await say(vault, alice, "Good, go on", talked);
+    await begin("Only steps", "[STEP] Offers: one", "[STEP] Booked");
+    await begin("Began again", "[DONE] Ready", "[STEP] One more thing");
+    await begin(
+      "Many steps",
+      "[CI] Green",
+      ...Array.from({ length: 12 }, (_, round) => `[STEP] Draft: ${round}`),
+    );
+    await begin(
+      "False words",
+      "[BLOCKED] No key",
+      "The word [CI] in a sentence",
+      "[STEP] Waits: for a key",
+    );
+    await say(vault, aliceAi, "[STEP] Named from the start");
+    const { byTitle } = await read(asAlice, "mine");
+    const found = [
+      "In review",
+      "Talked",
+      "Only steps",
+      "Began again",
+      "Many steps",
+      "False words",
+      "Named from the start",
+      "Vault task",
+    ].map((title) => {
+      const fact = byTitle.get(title);
+      return [title, fact?.latestReport.tag, fact?.latestStage];
+    });
+    expect(found).toEqual([
+      ["In review", "STEP", "REVIEW"],
+      ["Talked", "STEP", "PR"],
+      ["Only steps", "STEP", "START"],
+      ["Began again", "STEP", "DONE"],
+      ["Many steps", "STEP", "CI"],
+      ["False words", "STEP", "BLOCKED"],
+      ["Named from the start", "STEP", null],
+      ["Vault task", "START", "START"],
+    ]);
+  });
+
   test("[control:b02-report-mention-places] a Mention in the first Message, or two in one Thread, gives one report, and a deleted first Message gives none", async () => {
     const first = await say(
       general,

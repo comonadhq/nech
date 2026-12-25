@@ -109,6 +109,7 @@ function reports(count: number): readonly AgentReport[] {
         conversation: conversation(10 + (i % 2)),
         root: base,
         latestReport: base,
+        latestStage: "START",
         newest: base,
         newestMentionsViewer: i % 4 === 0,
       },

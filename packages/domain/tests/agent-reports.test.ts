@@ -10,6 +10,7 @@ import {
   REPORT_TAGS,
   WORKFLOW_STATUS_TAGS,
   type ReportTag,
+  type WorkflowStatusTag,
 } from "@nech/contracts";
 import {
   AGENT_REPORT_GROUPS,
@@ -93,6 +94,7 @@ function facts({
     },
     root: { ...base, tag: "START" },
     latestReport: { ...base, tag: stage },
+    latestStage: stage === "STEP" ? null : stage,
     newest: { ...base, tag: newestTag, senderParticipantId: sender },
     newestMentionsViewer: mentions,
   };
@@ -356,17 +358,19 @@ describe("the steps of a task", () => {
     }
   });
 
-  test("[control:b22-old-answer] a task whose newest report is a named step is in progress, and its stage is one that each open tab knows", () => {
-    const { stage, group } = classifyAgentReport(
-      facts({ stage: "STEP" }),
-      viewer,
-    );
-    expect([stage, group]).toEqual(["START", "in_progress"]);
-    expect(
-      classifyAgentReport(
-        facts({ stage: "STEP", ageMs: QUIET_AFTER_MS }),
+  test("[control:b22-old-answer] a named step keeps the last fixed stage, and a task that goes on after its end has started again", () => {
+    const after = (latestStage: WorkflowStatusTag | null, ageMs = 0) => {
+      const { stage, group } = classifyAgentReport(
+        { ...facts({ stage: "STEP", ageMs }), latestStage },
         viewer,
-      ).group,
-    ).toBe("quiet");
+      );
+      return [stage, group];
+    };
+    expect(after("REVIEW")).toEqual(["REVIEW", "in_progress"]);
+    expect(after("BLOCKED")).toEqual(["BLOCKED", "in_progress"]);
+    expect(after(null)).toEqual(["START", "in_progress"]);
+    for (const ended of ["MERGED", "RELEASED", "DONE"] as const)
+      expect(after(ended)).toEqual(["START", "in_progress"]);
+    expect(after("REVIEW", QUIET_AFTER_MS)).toEqual(["REVIEW", "quiet"]);
   });
 });
