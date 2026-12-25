@@ -5,12 +5,12 @@ The plan is [B06](../../plans/app-redesign/B06.md), and the decisions about the 
 
 ## What is done
 
-| Part                                                                                      | Place                                                                           | State                            |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------- |
-| The static parts of a list page, the sizes and the colours                                | Branch `alex/ui-list-parts`, pull request #143, plan `docs/plans/list-parts.md` | In review                        |
-| The read rules, the list, one item, the shared chats and the permitted actions            | Branch `alex/b06-server`, steps 1 to 3 of B06/S1                                | Built. It follows #126           |
-| The words, the rows and the address of the page as pure functions, with 23 tests          | Branch `alex/b06-page`, one commit on top of `alex/b06-server`                  | Built, and no page uses them yet |
-| The page itself, the board, the two forms, the approvals, the redirects and the documents | B06/S2                                                                          | Open                             |
+| Part                                                                                      | Place                                                                             | State                                |
+| ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------ |
+| The static parts of a list page, the sizes and the colours                                | On `main` with #143, plan `docs/plans/list-parts.md`                              | Done                                 |
+| The read rules, the list, one item, the shared chats and the permitted actions            | The change that brings this document to `main`, from the branch `alex/b06-server` | Done, and no page uses the doors yet |
+| The words, the rows and the address of the page as pure functions, with 23 tests          | Branch `alex/b06-page`, on top of `alex/b06-server`. Merge `main` into it first   | Built, and no page uses them yet     |
+| The page itself, the board, the two forms, the approvals, the redirects and the documents | B06/S2                                                                            | Open                                 |
 
 The three files of the page model are in `apps/app/src/lib/`:
 
@@ -174,7 +174,7 @@ The open item has one button "Keep it" beside the time that is left. `Take` has 
 - The gate for colours reads `bg-`, `text-`, `border-` and `outline-`. A wrong name in `fill-`, `stroke-` or `ring-` gives no error and no colour.
 - A focus from a script scrolls the page by itself. A test of the scroll must press `Tab`.
 - `playwright test work` also matches the path of a worktree. Always write the complete name of the file.
-- A test needs the address of your own stack. After the change for issue 111, a run with no named stack stops. Before it, 42 test files take the shared stack with no warning.
+- A test needs the address of your own stack. Start it with `bun run with-stack --workdir=<folder of your stack>`. With no address, a run stops.
 - Keep `data-slot="side-pane"` on the outer element of the open item. The press check of Home looks for it.
 - Use `CompactButton` and `CompactInput` for a bar, a row and a form. The public website loads `Button` and `Input`, and its home page has only some hundred bytes left.
 - A test that leaves an open request makes the worker sweep it. End each open request of a test.

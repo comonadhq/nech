@@ -1,14 +1,10 @@
 {
   "version": 1,
   "change": "app-redesign-b06",
-  "base": "edab7f2d655e0887978ca61c5041252d9f84c421",
+  "base": "f91129a2b42867dda266da246cee6f7be180d334",
   "scope": [
     {
       "path": ".astack/app-redesign-b06-links.json",
-      "obligation": "WORK-LIST-01"
-    },
-    {
-      "path": ".astack/archive/normal-apps-topics.json",
       "obligation": "WORK-LIST-01"
     },
     {
@@ -20,11 +16,7 @@
       "obligation": "WORK-LIST-01"
     },
     {
-      "path": ".astack/proof/normal-apps-topics.json",
-      "obligation": "WORK-LIST-01"
-    },
-    {
-      "path": ".astack/temporary-objects-links.json",
+      "path": ".astack/proof/temporary-objects.json",
       "obligation": "WORK-LIST-01"
     },
     {
@@ -76,23 +68,11 @@
       "obligation": "WORK-LIST-01"
     },
     {
-      "path": "apps/web/tests/changelog.test.ts",
-      "obligation": "WORK-LIST-01"
-    },
-    {
-      "path": "apps/web/tests/merged-pull-requests.generated.ts",
-      "obligation": "WORK-LIST-01"
-    },
-    {
       "path": "docs/adr/0053-one-read-asks-one-time-which-conversations-a-caller-is-in.md",
       "obligation": "WORK-LIST-01"
     },
     {
       "path": "docs/adr/0055-one-list-of-requests-and-handoffs.md",
-      "obligation": "WORK-LIST-01"
-    },
-    {
-      "path": "docs/adr/0058-only-the-roles-that-need-it-make-temporary-objects.md",
       "obligation": "WORK-LIST-01"
     },
     {
@@ -113,22 +93,6 @@
     },
     {
       "path": "docs/plans/app-redesign/index.md",
-      "obligation": "WORK-LIST-01"
-    },
-    {
-      "path": "docs/plans/temporary-objects.md",
-      "obligation": "WORK-LIST-01"
-    },
-    {
-      "path": "docs/runbooks/backup-restore.md",
-      "obligation": "WORK-LIST-01"
-    },
-    {
-      "path": "formal/TemporaryObjects.cfg",
-      "obligation": "WORK-LIST-01"
-    },
-    {
-      "path": "formal/TemporaryObjects.tla",
       "obligation": "WORK-LIST-01"
     },
     {
@@ -228,10 +192,6 @@
       "obligation": "WORK-LIST-01"
     },
     {
-      "path": "packages/db/tests/temporary-objects.test.ts",
-      "obligation": "WORK-LIST-01"
-    },
-    {
       "path": "packages/db/tests/work-read-rules.test.ts",
       "obligation": "WORK-RULES-01"
     },
@@ -292,23 +252,11 @@
       "obligation": "WORK-LIST-01"
     },
     {
-      "path": "packages/supabase/supabase/migrations/20270111000100_temporary_objects.sql",
-      "obligation": "WORK-RULES-01"
-    },
-    {
       "path": "packages/supabase/supabase/migrations/20270112000100_work_read_rules.sql",
       "obligation": "WORK-RULES-01"
     },
     {
-      "path": "packages/supabase/supabase/schemas/99y_temporary_objects.sql",
-      "obligation": "WORK-RULES-01"
-    },
-    {
       "path": "packages/supabase/supabase/schemas/99z_work_read_rules.sql",
-      "obligation": "WORK-RULES-01"
-    },
-    {
-      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
       "obligation": "WORK-RULES-01"
     },
     {
@@ -322,10 +270,6 @@
     {
       "path": "tooling/parity-doors.ts",
       "obligation": "WORK-ACCESS-01"
-    },
-    {
-      "path": "tooling/schema-drift.ts",
-      "obligation": "WORK-LIST-01"
     }
   ],
   "domain": {
