@@ -1,22 +1,33 @@
 "use client";
 
-import { Alert, Button, useShortcut } from "@nech/ui";
+import { ColumnHeads, ListPage, ListPlot, useShortcut } from "@nech/ui";
 import * as React from "react";
 import {
+  findClockOffsetMs,
   findNextNeed,
   type HomeRow,
-  type ReportFilters,
 } from "../../lib/agent-reports-model";
+import type { NotDecided, NotDecidedItem } from "../../lib/decision-news";
 import type { AiSetupLinks } from "../../lib/env";
+import { layoutHome } from "../../lib/home-layout";
+import { formatClock, listTicks } from "../../lib/time-band";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { AiSetupDialog } from "../ai-setup/ai-setup-dialog";
+import { AskQuestion } from "../knowledge/ask-question-dialog";
 import { useNow } from "../use-now";
 import { useDecisionStores, useUnknownResults } from "./decision-store";
-import { HomeFilters, HomeHeader, summarizeHome } from "./home-header";
-import { HomeList, HomeListSkeleton } from "./home-list";
-import { HomeNews, NO_NEWS } from "./home-news";
+import { HomeBar, HomeFilterLine } from "./home-header";
+import { HomeNotice, NO_NEWS } from "./home-news";
 import { HomePane, MissingRow } from "./home-pane";
+import { HomeRows, HomeRowsEnd } from "./home-rows";
+import {
+  HomeEmpty,
+  HomeFailed,
+  HomeLoading,
+  ReadOnlyLine,
+} from "./home-states";
 import { useNeedsYouCount } from "./needs-you-count";
+import { BandHours, BandScale } from "./time-band";
 import { useAgentReports } from "./use-agent-reports";
 import { useHomeAddress } from "./use-home-address";
 import { useHomeFocus } from "./use-home-focus";
@@ -25,20 +36,10 @@ import { useMayUseKeys } from "./use-may-use-keys";
 import { useRowSearch } from "./use-row-search";
 import { useStateForKey } from "./use-state-for-key";
 
-const WIDE = "(min-width: 64rem)";
-
-function subscribeToWidth(listener: () => void): () => void {
-  const wide = window.matchMedia(WIDE);
-  wide.addEventListener("change", listener);
-  return () => wide.removeEventListener("change", listener);
-}
-
-function useHasRoomForPane(): boolean {
-  return React.useSyncExternalStore(
-    subscribeToWidth,
-    () => window.matchMedia(WIDE).matches,
-    () => false,
-  );
+function useLastKnown<T>(value: T | undefined): T | undefined {
+  const [last, setLast] = React.useState(value);
+  if (value !== undefined && value !== last) setLast(value);
+  return value ?? last;
 }
 
 function useIsOnPage(): React.RefObject<boolean> {
@@ -50,6 +51,24 @@ function useIsOnPage(): React.RefObject<boolean> {
     };
   }, []);
   return isOnPage;
+}
+
+const NO_LAYOUT = layoutHome(0, false);
+
+function usePageWidth(): readonly [
+  number | null,
+  React.RefCallback<HTMLElement>,
+] {
+  const [width, setWidth] = React.useState<number | null>(null);
+  const measure = React.useCallback((element: HTMLElement | null) => {
+    if (element === null) return;
+    const read = () => setWidth(element.clientWidth);
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return [width, measure];
 }
 
 export function HomeClient({
@@ -65,40 +84,61 @@ export function HomeClient({
   const { rows: latest, firstPage } = data;
   const list = useHomeRows({
     latest,
+    readAtMs: data.readAtMs,
+    isLost: data.isLost,
     isComplete: data.isComplete,
     viewKey: address.viewKey,
     openId,
-    hasRoomForPane: useHasRoomForPane(),
   });
-  const { active, isPaneShown } = list;
+  const { active, carried } = list;
   const isSearching = useRowSearch(
-    openId !== null && active === undefined && !address.isClosing,
+    openId !== null &&
+      !address.isClosing &&
+      (carried === "missing" || (active === undefined && carried === "no")),
     data,
   );
-  const paneId = isPaneShown ? list.activeId : null;
-  const focus = useHomeFocus({ openId, activeId: list.activeId });
+  const focus = useHomeFocus({ openId, hasRows: firstPage !== undefined });
   const [news, changeNews] = useStateForKey(address.viewKey, NO_NEWS);
   const stores = useDecisionStores();
-  const store = stores.find(view.workspace.id, view.viewer.participantId);
+  const workspaceId = view.workspace.id;
+  const store = stores.find(workspaceId, view.viewer.participantId);
   const unknownResults = useUnknownResults(store);
   const mayUseKeys = useMayUseKeys();
   const allNeeds = useNeedsYouCount();
   const [addAiOpen, setAddAiOpen] = React.useState(false);
+  const [isAsking, setIsAsking] = React.useState(false);
   const ownNowMs = useNow();
-  const nowMs = ownNowMs === null ? null : ownNowMs + data.clockOffsetMs;
+  const knownPage = useLastKnown(firstPage);
+  const observedAtMs =
+    knownPage === undefined ? 0 : Date.parse(knownPage.observedAt);
+  const isReadOnly = knownPage?.isReadOnly === true;
+  const nowMs =
+    ownNowMs === null || knownPage === undefined
+      ? ownNowMs
+      : ownNowMs + findClockOffsetMs([knownPage]);
+  const [pageWidth, measurePage] = usePageWidth();
+
+  const isCarriedInCache = carried === "stale" && latest !== undefined;
+  const { refresh } = data;
+  React.useEffect(() => {
+    if (isCarriedInCache) void refresh();
+  }, [isCarriedInCache, refresh]);
+  const drop = React.useRef(address.dropOpenRow);
+  React.useLayoutEffect(() => {
+    drop.current = address.dropOpenRow;
+  });
+  React.useEffect(() => {
+    if (carried === "gone") drop.current();
+  }, [carried]);
 
   const isOnPage = useIsOnPage();
-  const current = React.useRef({ sections: list.sections, paneId, openId });
+  const current = React.useRef({ sections: list.sections, openId });
   React.useLayoutEffect(() => {
-    current.current = { sections: list.sections, paneId, openId };
+    current.current = { sections: list.sections, openId };
   });
 
-  function changeFilters(next: Partial<ReportFilters>) {
-    if (openId !== null) focus.keepOnNextMove();
-    address.changeFilters(next);
-  }
-  function open(row: HomeRow) {
-    list.showInPane(row);
+  function open(row: HomeRow, { detail }: { readonly detail: number }) {
+    if (detail > 0) focus.openWithOnePress();
     changeNews(() => NO_NEWS);
     address.open(row.id);
   }
@@ -111,174 +151,256 @@ export function HomeClient({
     const { sections } = current.current;
     await data.forget(decidedId);
     if (!isOnPage.current) return;
-    const now = current.current;
-    changeNews(() => ({ text, isDone: true }));
+    changeNews(() => ({ kind: "done", text }));
     list.dropRow(decidedId);
-    if (now.paneId !== decidedId) {
-      list.leavePane(decidedId);
-      return;
-    }
+    if (current.current.openId !== decidedId) return;
     const next = findNextNeed(sections, decidedId);
-    list.showInPane(next);
     focus.readNextRow();
-    if (now.openId === null) return;
     if (next === null) address.goToList();
     else {
       focus.keepOnNextMove();
       address.moveOpenTo(next.id);
     }
   }
-  function showNoDecision(itemId: string, text: string) {
-    if (!isOnPage.current)
-      stores.tellNotDecided({
-        itemId,
-        text,
-        href: `/w/${view.workspace.slug}?report=${itemId}`,
-      });
-    else if (current.current.paneId !== itemId)
-      changeNews(() => ({ text, isDone: false }));
+  function tellNotDecided(itemId: string, notDecided: NotDecided) {
+    stores.tellNotDecided({
+      ...notDecided,
+      workspaceId,
+      itemId,
+      href: `/w/${view.workspace.slug}?report=${itemId}`,
+    });
   }
+  React.useEffect(
+    () =>
+      stores.tellOnHome({
+        workspaceId,
+        show: (item: NotDecidedItem) => {
+          if (current.current.openId !== item.itemId)
+            changeNews(() => ({ kind: "not_decided", item }));
+        },
+      }),
+    [stores, workspaceId, changeNews],
+  );
+  const isNewsItemOver =
+    news.kind === "not_decided" &&
+    data.isComplete &&
+    !hasFilter &&
+    latest?.some(({ id }) => id === news.item.itemId) === false;
   React.useEffect(() => {
-    if (paneId !== null) stores.forgetNotDecided(paneId);
-  }, [stores, paneId]);
+    if (openId !== null) stores.forgetNotDecided(openId);
+  }, [stores, openId]);
 
-  const observedAtMs =
-    firstPage === undefined ? 0 : Date.parse(firstPage.observedAt);
   const total = Object.values(firstPage?.counts ?? {}).reduce(
     (sum, count) => sum + count,
     0,
   );
   const canAddAi = view.viewer.role !== "contact";
-  const [firstRow] = list.rows;
-  const failure = data.error ? (
-    <Alert tone="danger">
-      <span>{data.error}</span>{" "}
-      <Button variant="secondary" size="sm" onClick={() => void data.refresh()}>
-        Try again
-      </Button>
-    </Alert>
-  ) : null;
+  const addAi = canAddAi ? () => setAddAiOpen(true) : null;
+  const ask =
+    view.viewer.canSend && !isReadOnly ? () => setIsAsking(true) : null;
+  const shownNowMs = nowMs ?? observedAtMs;
+  const layout =
+    pageWidth === null ? NO_LAYOUT : layoutHome(pageWidth, openId !== null);
+  const ticks = listTicks(shownNowMs);
+  const isEmpty =
+    total === 0 && list.sections.every(({ rows }) => rows.length === 0);
+  const filterProps = {
+    view,
+    filters,
+    hasFilter,
+    choices: firstPage,
+    onChange: address.changeFilters,
+  };
+
+  const nextNeed = openId === null ? null : findNextNeed(list.sections, openId);
+
+  function renderPane(): React.ReactNode {
+    if (active !== undefined)
+      return (
+        <HomePane
+          key={active.id}
+          row={active}
+          isListed={list.isActiveListed || carried !== "no"}
+          isListComplete={data.isComplete}
+          isReadOnly={isReadOnly}
+          mayUseKeys={mayUseKeys}
+          view={view}
+          nowMs={nowMs}
+          observedAtMs={observedAtMs}
+          store={store}
+          headingRef={focus.headingRef}
+          onShowNext={
+            nextNeed === null
+              ? null
+              : () => {
+                  focus.readNextRow();
+                  open(nextNeed, { detail: 0 });
+                }
+          }
+          onClose={close}
+          onDecided={(text) => void showAfterDecision(active.id, text)}
+          onNotDecided={(news) => tellNotDecided(active.id, news)}
+          onChanged={() => void data.refresh()}
+        />
+      );
+    if (openId === null || address.isClosing) return null;
+    if (firstPage === undefined) return null;
+    return (
+      <MissingRow
+        isSearching={isSearching}
+        hasMore={data.hasMore}
+        isLoadingMore={data.loadingMore}
+        loadMore={data.loadMore}
+        onLookInAll={
+          filters.whose === "all" && !hasFilter ? null : address.lookInAll
+        }
+        headingRef={focus.headingRef}
+        onClose={close}
+      />
+    );
+  }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6">
-      <div
-        className={openId === null ? "space-y-5" : "hidden space-y-5 lg:block"}
-      >
-        <HomeHeader
-          view={view}
-          titleRef={focus.summaryRef}
-          summary={
-            firstPage === undefined
-              ? "What needs you, and what each AI does"
-              : summarizeHome({
-                  needs: firstPage.counts.needs_you,
-                  total,
-                  allNeeds,
-                  isWholeView: filters.whose === "mine" && !hasFilter,
-                })
-          }
-          isReadOnly={data.isReadOnly}
-          newOrder={
-            list.hasNewOrder
-              ? { newNeeds: list.newNeeds, onShow: list.takeNewOrder }
-              : null
-          }
-        />
-        <HomeFilters
-          view={view}
-          filters={filters}
-          hasFilter={hasFilter}
-          choices={firstPage}
-          onChange={changeFilters}
-        />
-      </div>
-      <HomeNews
-        news={news}
-        hasLeftTheList={list.hasLeftTheList}
-        isPaneShown={isPaneShown}
-        onShowNext={
-          firstRow === undefined
-            ? null
-            : () => {
-                changeNews(() => NO_NEWS);
-                list.showInPane(firstRow);
-                focus.readNextRow();
-              }
-        }
-      />
-      {firstPage === undefined ? (
-        (failure ?? <HomeListSkeleton />)
-      ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <div
-            ref={focus.listRef}
-            className={
-              openId === null ? "space-y-4" : "hidden space-y-4 lg:block"
+    <div ref={measurePage} className="h-full">
+      <ListPage
+        bar={
+          <HomeBar
+            {...filterProps}
+            titleRef={focus.summaryRef}
+            needs={
+              filters.whose === "mine" && !hasFilter
+                ? (firstPage?.counts.needs_you ?? null)
+                : allNeeds
             }
-          >
-            {failure}
-            <HomeList
-              sections={list.sections}
-              hasFilter={hasFilter}
-              view={view}
-              nowMs={nowMs ?? observedAtMs}
-              unknownResults={unknownResults}
-              mayUseKeys={mayUseKeys}
-              activeId={paneId}
-              onOpen={open}
-              firstPage={firstPage}
-              total={total}
-              loadedCount={latest?.length ?? 0}
-              hasMore={data.hasMore}
-              isLoadingMore={data.loadingMore}
-              onLoadMore={() => data.loadMore().then(list.takeNewOrder)}
-              onShowAll={
-                filters.whose === "mine"
-                  ? () => changeFilters({ whose: "all" })
-                  : null
-              }
-              onAddAi={canAddAi ? () => setAddAiOpen(true) : null}
-            />
-          </div>
-          {active === undefined ? (
-            openId === null || address.isClosing ? null : (
-              <MissingRow
-                isSearching={isSearching}
-                hasMore={data.hasMore}
-                isLoadingMore={data.loadingMore}
-                loadMore={data.loadMore}
-                onLookInAll={
-                  filters.whose === "all" && !hasFilter
-                    ? null
-                    : address.lookInAll
-                }
-                onClose={close}
+            counts={firstPage?.counts}
+            onAddAi={addAi}
+            onAsk={ask}
+          />
+        }
+        filterLine={
+          <HomeFilterLine
+            {...filterProps}
+            isPhone={layout.isPhone}
+            onRemoved={() => focus.summaryRef.current?.focus()}
+            columns={
+              layout.bandWidth === 0 ? null : (
+                <ColumnHeads
+                  columns={layout.columns}
+                  age={openId === null ? "Last message" : undefined}
+                  plot={
+                    <BandScale
+                      ticks={ticks}
+                      nowText={formatClock(shownNowMs)}
+                      width={layout.bandWidth}
+                    />
+                  }
+                />
+              )
+            }
+          />
+        }
+        plot={
+          isEmpty ? null : (
+            <ListPlot columns={layout.columns}>
+              <BandHours ticks={ticks} />
+            </ListPlot>
+          )
+        }
+        notice={
+          <HomeNotice
+            failure={
+              data.error === "" || firstPage === undefined
+                ? null
+                : { text: data.error, onRetry: () => void data.refresh() }
+            }
+            news={news}
+            isItemOver={isNewsItemOver}
+            onOpenItem={(id) => {
+              changeNews(() => NO_NEWS);
+              address.open(id);
+            }}
+            newOrder={
+              list.hasNewOrder
+                ? {
+                    newNeeds: list.newNeeds,
+                    isAllAi: filters.whose === "all",
+                    onShow: list.takeNewOrder,
+                  }
+                : null
+            }
+          />
+        }
+        pane={renderPane()}
+      >
+        <div ref={focus.listRef}>
+          {isReadOnly ? <ReadOnlyLine view={view} /> : null}
+          {firstPage === undefined ? (
+            data.error === "" ? (
+              <HomeLoading />
+            ) : (
+              <HomeFailed
+                text={data.error}
+                onRetry={() => void data.refresh()}
               />
             )
-          ) : isPaneShown ? (
-            <HomePane
-              key={active.id}
-              row={active}
-              isListed={list.isActiveListed}
-              isListComplete={data.isComplete}
-              isReadOnly={data.isReadOnly}
-              mayUseKeys={mayUseKeys}
-              view={view}
-              nowMs={nowMs}
-              observedAtMs={observedAtMs}
-              store={store}
-              headingRef={focus.headingRef}
-              onBack={close}
-              onEngage={() => {
-                if (openId === null) open(active);
-              }}
-              onDecided={(text) => void showAfterDecision(active.id, text)}
-              onNotDecided={(text) => showNoDecision(active.id, text)}
-              onChanged={() => void data.refresh()}
+          ) : isEmpty ? (
+            <HomeEmpty
+              hasFilter={hasFilter}
+              onClearFilters={() =>
+                address.changeFilters({
+                  ai: null,
+                  conversation: null,
+                  stage: null,
+                })
+              }
+              onShowAll={
+                filters.whose === "mine"
+                  ? () => address.changeFilters({ whose: "all" })
+                  : null
+              }
+              onAddAi={addAi}
             />
-          ) : null}
+          ) : (
+            <HomeRows
+              listRef={focus.listRef}
+              sections={list.sections}
+              counts={firstPage.counts}
+              hasFilter={hasFilter}
+              isAllAi={filters.whose === "all"}
+              view={view}
+              nowMs={shownNowMs}
+              ticks={ticks}
+              layout={layout}
+              unknownResults={unknownResults}
+              mayUseKeys={mayUseKeys}
+              hrefOf={(row) => address.hrefOf(row.id)}
+              activeId={openId}
+              onOpen={open}
+            />
+          )}
+          {firstPage === undefined ? null : (
+            <HomeRowsEnd
+              hasMore={data.hasMore}
+              isLoadingMore={data.loadingMore}
+              leftCount={total - (latest?.length ?? 0)}
+              hasOlderReports={firstPage.hasOlderReports}
+              onLoadMore={() => data.loadMore().then(list.takeNewOrder)}
+            />
+          )}
         </div>
-      )}
+      </ListPage>
+      {isAsking ? (
+        <AskQuestion
+          view={view}
+          onCreated={() =>
+            changeNews(() => ({
+              kind: "done",
+              text: "Question sent. The answer comes to All questions.",
+            }))
+          }
+          onClose={() => setIsAsking(false)}
+        />
+      ) : null}
       {canAddAi ? (
         <AiSetupDialog
           open={addAiOpen}

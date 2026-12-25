@@ -1,0 +1,20 @@
+export interface NotDecided {
+  readonly itemName: string;
+  readonly refusal: string | null;
+}
+
+export interface NotDecidedItem extends NotDecided {
+  readonly workspaceId: string;
+  readonly itemId: string;
+  readonly href: string;
+}
+
+export function describeNotDecided(
+  { itemName, refusal }: NotDecided,
+  isOver: boolean,
+): string {
+  if (refusal !== null) return `Not done yet. ${refusal} (${itemName})`;
+  return isOver
+    ? `This no longer waits for you. Open it to see the result. (${itemName})`
+    : `The result is unknown. Open it, and send again. (${itemName})`;
+}

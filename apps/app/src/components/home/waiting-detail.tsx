@@ -1,19 +1,18 @@
 "use client";
 
 import type { WaitingItemDto } from "@nech/contracts";
-import { Badge, Button, ParticipantAvatar, useShortcut } from "@nech/ui";
+import { CompactButton, useShortcut } from "@nech/ui";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { waitingItemHref } from "../../lib/agent-reports-model";
 import { showHiddenCharacters } from "../../lib/approval-text";
+import type { NotDecided } from "../../lib/decision-news";
 import type { ItemMemory } from "../../lib/item-memory";
 import { formatExpiry } from "../../lib/item-words";
 import { parseGetKnowledgeRequestResponse } from "../../lib/m5-client-model";
-import { formatSenderName } from "../../lib/sender-person";
 import { formatUtcDateTime } from "../../lib/shared";
-import { describeItem, itemPageHref } from "../../lib/waiting-item-view";
+import { itemPageHref, KIND_WORDS } from "../../lib/waiting-item-view";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { ApprovalCard } from "../approvals/approval-card";
 import {
@@ -25,6 +24,8 @@ import { useWorkspaceEvent } from "../workspace-chrome";
 import type { DecisionStore } from "./decision-store";
 import { DetailFailure, NoLongerWaits, RefreshFailure } from "./detail-states";
 import { ItemDecision } from "./item-decision";
+import { PaneFrame } from "./pane-frame";
+import { PaneParty } from "./pane-party";
 import { AccessLostError, readWorkspace } from "./read-workspace";
 import { formatReportConversation } from "./report-conversation";
 import { focusFromShortcut } from "./use-may-use-keys";
@@ -44,7 +45,7 @@ function QuestionToAnswer({
   readonly workspaceSlug: string;
   readonly memory: ItemMemory<KnowledgeDraft>;
   readonly onDecided: (text: string) => void;
-  readonly onNotDecided: (text: string) => void;
+  readonly onNotDecided: (news: NotDecided) => void;
 }): React.JSX.Element {
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const { data, error, refetch } = useQuery({
@@ -114,7 +115,9 @@ function QuestionToAnswer({
         foldsDetails
         isClosed={!isOpen || isReadOnly}
         onSaved={() => onDecided(`Answer sent. ${item.title}`)}
-        onNotSaved={(reason) => onNotDecided(`${item.title}: ${reason}`)}
+        onNotSaved={(refusal) =>
+          onNotDecided({ itemName: item.title, refusal })
+        }
       />
       {error === null ? null : (
         <RefreshFailure onRetry={() => void refetch()} />
@@ -132,8 +135,8 @@ export function WaitingDetail({
   nowMs,
   store,
   headingRef,
-  onBack,
-  onEngage,
+  onShowNext,
+  onClose,
   onDecided,
   onNotDecided,
   onChanged,
@@ -146,19 +149,19 @@ export function WaitingDetail({
   readonly nowMs: number | null;
   readonly store: DecisionStore;
   readonly headingRef: React.Ref<HTMLHeadingElement>;
-  readonly onBack: () => void;
-  readonly onEngage: () => void;
+  readonly onShowNext: (() => void) | null;
+  readonly onClose: () => void;
   readonly onDecided: (text: string) => void;
-  readonly onNotDecided: (text: string) => void;
+  readonly onNotDecided: (news: NotDecided) => void;
   readonly onChanged: () => void;
 }): React.JSX.Element {
   const workspaceSlug = view.workspace.slug;
   const viewerParticipantId = view.viewer.participantId;
-  const { kindWord } = describeItem(item, nowMs);
-  const paneRef = React.useRef<HTMLElement>(null);
+  const paneRef = React.useRef<HTMLDivElement>(null);
   const focusButton = (...names: readonly string[]) => {
+    const pane = paneRef.current?.closest('[data-slot="side-pane"]');
     for (const name of names) {
-      const button = paneRef.current?.querySelector<HTMLButtonElement>(
+      const button = pane?.querySelector<HTMLButtonElement>(
         `[data-decision="${name}"]:not(:disabled)`,
       );
       if (button === null || button === undefined) continue;
@@ -169,114 +172,112 @@ export function WaitingDetail({
   const whenAllowed = { when: mayUseKeys };
   useShortcut(
     "a",
-    () => focusButton("send-again", "approve", "open-text"),
+    () => focusButton("send-again", "approve", "open-text", "show-rest"),
     whenAllowed,
   );
   useShortcut("d", () => focusButton("decline"), whenAllowed);
 
-  return (
-    <article
-      ref={paneRef}
-      data-testid="waiting-detail"
-      onInput={onEngage}
-      className="space-y-5 rounded-xl border border-edge bg-surface p-4 sm:p-5"
-    >
-      <header className="space-y-2">
-        <Button
-          variant="ghost"
-          size="lg"
-          className="-ml-3 lg:hidden"
-          onClick={onBack}
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to the list
-        </Button>
-        <h2
-          ref={headingRef}
-          tabIndex={-1}
-          data-testid="report-title"
-          className="text-xl font-semibold text-ink [overflow-wrap:anywhere]"
-        >
-          {showHiddenCharacters(item.title)}
-        </h2>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink-secondary">
-          <Badge tone="warning">{kindWord}</Badge>
-          <span className="flex min-w-0 items-center gap-2">
-            <ParticipantAvatar
-              displayName={item.from.displayName}
-              participantId={item.from.participantId}
-              senderKind={item.from.kind}
-              primaryProvider={item.from.primaryProvider}
-              size="sm"
-            />
-            <span className="[overflow-wrap:anywhere]">
-              {formatSenderName({
-                senderDisplayName: item.from.displayName,
-                senderKind: item.from.kind,
-                senderOwnerDisplayName: item.from.ownerDisplayName,
-              })}
-            </span>
+  const showNext =
+    isGone && onShowNext !== null ? (
+      <CompactButton size="form" variant="secondary" onClick={onShowNext}>
+        Show the next one
+      </CompactButton>
+    ) : null;
+  const renderPane = (body: React.ReactNode, foot: React.ReactNode) => (
+    <PaneFrame
+      kind={KIND_WORDS[item.kind]}
+      mark={isGone ? "closed" : "need"}
+      state={
+        isGone || item.closesAt === null
+          ? undefined
+          : formatExpiry(item.closesAt, nowMs)
+      }
+      title={showHiddenCharacters(item.title)}
+      headingRef={headingRef}
+      chatHref={waitingItemHref(workspaceSlug, item)}
+      foot={
+        foot === null ? (
+          showNext
+        ) : (
+          <>
+            <div className="min-w-0 basis-full py-2">{foot}</div>
+            {showNext}
+          </>
+        )
+      }
+      onClose={onClose}
+      facts={
+        <>
+          <PaneParty
+            party={item.from}
+            viewerParticipantId={viewerParticipantId}
+          />
+          <span className="[overflow-wrap:anywhere]">
+            {formatReportConversation(item.conversation, view)}
           </span>
-          {item.closesAt === null || isGone ? null : (
-            <time
-              dateTime={item.closesAt}
-              title={`${formatUtcDateTime(item.closesAt)} UTC`}
-            >
-              {formatExpiry(item.closesAt, nowMs)}
+          {item.closesAt === null || item.kind === "approval" ? null : (
+            <time dateTime={item.closesAt}>
+              Until {formatUtcDateTime(item.closesAt)} UTC
             </time>
           )}
           <Link
-            href={waitingItemHref(workspaceSlug, item)}
-            className="inline-flex min-h-10 items-center text-accent underline [overflow-wrap:anywhere]"
-          >
-            {formatReportConversation(item.conversation, view)}
-          </Link>
-          <Link
             href={itemPageHref(workspaceSlug, item)}
-            className="inline-flex min-h-10 items-center text-accent underline"
+            className="text-accent underline"
           >
             Open the full page
           </Link>
-        </div>
-      </header>
-      {item.kind === "approval" ? (
-        <ApprovalCard
-          approvalId={item.itemId}
-          workspaceSlug={workspaceSlug}
-          viewer={viewerParticipantId}
-          place="home"
-          isGone={isGone}
-          memory={store.approvals}
-          onEngage={onEngage}
-          onChange={onChanged}
-          onDecided={onDecided}
-          onNotDecided={onNotDecided}
-        />
-      ) : item.kind === "knowledge_request" ? (
-        <QuestionToAnswer
-          item={item}
-          isGone={isGone}
-          isReadOnly={isReadOnly}
-          workspaceSlug={workspaceSlug}
-          memory={store.questions}
-          onDecided={onDecided}
-          onNotDecided={onNotDecided}
-        />
-      ) : (
-        <ItemDecision
-          item={item}
-          isGone={isGone}
-          isReadOnly={isReadOnly}
-          nowMs={nowMs}
-          workspaceSlug={workspaceSlug}
-          viewerParticipantId={viewerParticipantId}
-          memory={store.items}
-          onEngage={onEngage}
-          onDecided={onDecided}
-          onNotDecided={onNotDecided}
-          onChanged={onChanged}
-        />
-      )}
-    </article>
+        </>
+      }
+    >
+      <div
+        ref={paneRef}
+        data-testid="waiting-detail"
+        className="mt-4 space-y-5"
+      >
+        {body}
+      </div>
+    </PaneFrame>
+  );
+  if (item.kind === "approval")
+    return (
+      <ApprovalCard
+        approvalId={item.itemId}
+        workspaceSlug={workspaceSlug}
+        viewer={viewerParticipantId}
+        place="home"
+        frame={renderPane}
+        isGone={isGone}
+        memory={store.approvals}
+        onChange={onChanged}
+        onDecided={onDecided}
+        onNotDecided={onNotDecided}
+      />
+    );
+  return renderPane(
+    item.kind === "knowledge_request" ? (
+      <QuestionToAnswer
+        item={item}
+        isGone={isGone}
+        isReadOnly={isReadOnly}
+        workspaceSlug={workspaceSlug}
+        memory={store.questions}
+        onDecided={onDecided}
+        onNotDecided={onNotDecided}
+      />
+    ) : (
+      <ItemDecision
+        item={item}
+        isGone={isGone}
+        isReadOnly={isReadOnly}
+        nowMs={nowMs}
+        workspaceSlug={workspaceSlug}
+        viewerParticipantId={viewerParticipantId}
+        memory={store.items}
+        onDecided={onDecided}
+        onNotDecided={onNotDecided}
+        onChanged={onChanged}
+      />
+    ),
+    null,
   );
 }

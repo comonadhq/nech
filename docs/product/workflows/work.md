@@ -188,7 +188,7 @@ Bound parameters:
 
 Protection against a mistake:
 
-- The buttons work 0.7 seconds after a different Approval shows, after its long text opens, and after each answer of the server. The card says when they work.
+- The buttons work 0.7 seconds after a different Approval shows, after its long text opens, and after each answer of the server. The buttons show it, and a screen reader hears it.
 - A press of a finger or a mouse counts only when the buttons stood still for 0.7 seconds. If not, the card says `The page moved. Select again.` A scroll by the person is not a move.
 - **Confirm cancel approval** works 0.7 seconds after its dialog opened. This is also true for each other dialog that asks for a confirmation.
 - After an admin removed the content, the card says so, and it has no **Approve**.

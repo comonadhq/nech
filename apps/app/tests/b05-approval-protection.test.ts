@@ -30,7 +30,10 @@ import {
   type SeenPlace,
 } from "../src/lib/steady-place";
 import { isOtherLetter, isStillTyping } from "../src/lib/typing-watch";
-import { describeItem } from "../src/lib/waiting-item-view";
+import {
+  describeItem,
+  findApprovalsWithEqualWords,
+} from "../src/lib/waiting-item-view";
 
 const FIRST = "10000000-0000-4000-8000-000000000001";
 const SECOND = "10000000-0000-4000-8000-000000000002";
@@ -364,41 +367,91 @@ describe("the talk about an Approval", () => {
 });
 
 describe("the row of an item that waits", () => {
-  const next = (over: Partial<WaitingItemDto>) =>
-    describeItem(
-      {
-        itemId: FIRST,
-        kind: "request",
-        status: "needs_input",
-        side: "asker",
-        title: "t",
-        about: null,
-        from: {
-          participantId: FIRST,
-          displayName: "Codex",
-          kind: "agent",
-          primaryProvider: null,
-          ownerParticipantId: null,
-          ownerDisplayName: null,
-        },
-        conversation: {
-          conversationId: SECOND,
-          kind: "public_channel",
-          channelSlug: "general",
-          channelName: "General",
-          archived: false,
-        },
-        originMessageId: null,
-        newestAt: "2026-12-25T00:00:00.000Z",
-        closesAt: null,
-        isPeerGone: false,
-        question: null,
-        answer: null,
-        isAnswerCut: false,
-        ...over,
-      },
-      null,
-    ).next;
+  const waiting = (over: Partial<WaitingItemDto>): WaitingItemDto => ({
+    itemId: FIRST,
+    kind: "request",
+    status: "needs_input",
+    side: "asker",
+    title: "t",
+    about: null,
+    from: {
+      participantId: FIRST,
+      displayName: "Codex",
+      kind: "agent",
+      primaryProvider: null,
+      ownerParticipantId: null,
+      ownerDisplayName: null,
+    },
+    conversation: {
+      conversationId: SECOND,
+      kind: "public_channel",
+      channelSlug: "general",
+      channelName: "General",
+      archived: false,
+    },
+    originMessageId: null,
+    newestAt: "2026-12-25T00:00:00.000Z",
+    closesAt: null,
+    isPeerGone: false,
+    question: null,
+    answer: null,
+    isAnswerCut: false,
+    ...over,
+  });
+  const describeWith = (over: Partial<WaitingItemDto>) =>
+    describeItem(waiting(over), Date.parse("2026-12-25T01:00:00.000Z"));
+  const next = (over: Partial<WaitingItemDto>) => describeWith(over).next;
+
+  test("[control:b22-plain-words] an Approval has its consequences as the title, and its action when it has none", () => {
+    const approval = {
+      kind: "approval",
+      status: "pending",
+      side: "asked",
+      title: "mails.send",
+      closesAt: "2026-12-26T00:00:00.000Z",
+    } as const;
+    const about = "Hall and Berg each get one mail.";
+    const words = (over: Partial<WaitingItemDto>) => {
+      const { title, next: line } = describeWith({ ...approval, ...over });
+      return [title, line];
+    };
+    expect([
+      words({ about }),
+      words({ about: "Hall gets\u202E one mail." }),
+      words({ about: null }),
+      words({ about: "  " }),
+      words({ about: "[redacted]" }),
+      words({ about, status: "clarification_requested", answer: "Yes" }),
+      words({ about, kind: "request", status: "requested" }),
+    ]).toEqual([
+      [about, "Ends in 23 h"],
+      ["Hall gets[U+202E] one mail.", "Ends in 23 h"],
+      ["mails.send", "Ends in 23 h. Approve or decline"],
+      ["mails.send", "Ends in 23 h. Approve or decline"],
+      ["mails.send", "Ends in 23 h. Approve or decline"],
+      [about, "Ends in 23 h. Your question has an answer. Approve or decline"],
+      ["mails.send", "Ends in 23 h. Accept or decline"],
+    ]);
+  });
+
+  test("[control:b22-equal-words] only open Approvals with the same words get their action in the row", () => {
+    const item = (itemId: string, over: Partial<WaitingItemDto>) => ({
+      ...waiting({ kind: "approval", status: "pending" }),
+      itemId,
+      ...over,
+    });
+    const about = "Customers get the new version.";
+    expect([
+      ...findApprovalsWithEqualWords([
+        item("a", { about }),
+        item("b", { about: `${about} ` }),
+        item("c", { about: "Hall gets one mail." }),
+        item("d", { about: null }),
+        item("e", { about: null }),
+        item("f", { about, kind: "request" }),
+      ]),
+    ]).toEqual(["a", "b"]);
+  });
 
   test("[control:b05-row-is-true] the row names only what the person can do now", () => {
     const approval = {
@@ -432,7 +485,7 @@ describe("the row of an item that waits", () => {
       }),
     ]).toEqual([
       "Approve or decline",
-      "Customers get the new version",
+      null,
       "Approve or decline",
       "Your question has an answer. Approve or decline",
       "Nobody can answer your question. Approve or decline",

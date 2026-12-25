@@ -40,9 +40,11 @@ export async function GET(
       buildListQuery(query),
       parseListAgentReportsResponse,
     );
-  const { includeWaiting, ...tasksOnly } = input;
+  const { includeSteps, ...withoutSteps } = input;
   const result = await read(input);
   const isPerhapsAnOlderApi =
-    includeWaiting === true && !result.ok && result.status === 400;
-  return relayApiResult(isPerhapsAnOlderApi ? await read(tasksOnly) : result);
+    includeSteps === true && !result.ok && result.status === 400;
+  return relayApiResult(
+    isPerhapsAnOlderApi ? await read(withoutSteps) : result,
+  );
 }

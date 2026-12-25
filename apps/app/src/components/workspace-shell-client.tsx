@@ -605,7 +605,7 @@ export function WorkspaceShellClient({
     ) : null;
 
   return (
-    <ShellMain className="relative h-[calc(100dvh-3rem)] min-h-0 overflow-hidden md:h-dvh">
+    <ShellMain className="relative h-[calc(100dvh-3rem)] min-h-0 overflow-hidden md:h-[calc(100dvh-var(--shell-top))]">
       <ConversationHeader
         workspaceSlug={workspaceSlug}
         activeLabel={activeLabel}

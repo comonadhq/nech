@@ -38,11 +38,15 @@ export function SidePane({
     <section
       aria-labelledby={nameId}
       data-slot="side-pane"
-      className="grid h-full min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] bg-surface text-ink @max-[40rem]/page:row-span-3 @max-[40rem]/page:grid-rows-subgrid"
+      className={cn(
+        "h-full min-h-0 min-w-0 overflow-y-auto bg-surface text-ink [scrollbar-color:var(--nech-color-edge-strong)_transparent] [scrollbar-width:thin]",
+        "tall:grid tall:grid-cols-[minmax(0,1fr)] tall:grid-rows-[auto_minmax(0,1fr)_auto] tall:overflow-visible",
+        "tall:@max-[40rem]/page:row-span-4 tall:@max-[40rem]/page:grid-rows-subgrid",
+      )}
     >
       <header
         className={cn(
-          "flex h-(--nech-size-page-bar) items-center gap-1 pr-2 pl-4 touch:gap-2",
+          "sticky top-0 z-10 flex h-(--nech-size-page-bar) items-center gap-1 bg-surface pr-2 pl-4 touch:gap-2",
           CONTROL_TEXT,
         )}
       >
@@ -73,7 +77,7 @@ export function SidePane({
         tabIndex={0}
         data-slot="side-pane-body"
         className={cn(
-          "min-h-0 overflow-y-auto px-4 pt-2 pb-4 wrap-anywhere [scrollbar-color:var(--nech-color-edge-strong)_transparent] [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring @max-[40rem]/page:scroll-pb-14 @max-[40rem]/page:pb-14",
+          "min-h-0 px-4 pt-2 pb-4 wrap-anywhere [scrollbar-color:var(--nech-color-edge-strong)_transparent] [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring tall:overflow-y-auto",
           CONTROL_TEXT,
         )}
       >
@@ -101,14 +105,16 @@ export function SidePane({
         {children}
       </div>
       {hasContent(foot) ? (
-        <div
-          data-slot="side-pane-foot"
-          className={cn(
-            "flex max-h-[60dvh] min-h-(--nech-size-pane-foot) flex-wrap items-center gap-2 overflow-y-auto border-t border-edge bg-surface px-4 pt-1.25 pb-[calc(0.375rem+env(safe-area-inset-bottom))] [&>p]:basis-full @max-[40rem]/page:[&>:not(button)]:basis-full @max-[40rem]/page:[&>button]:flex-1",
-            CONTROL_TEXT,
-          )}
-        >
-          {foot}
+        <div className="min-w-0 tall:@max-[40rem]/page:row-start-4">
+          <div
+            data-slot="side-pane-foot"
+            className={cn(
+              "flex min-h-(--nech-size-pane-foot) flex-wrap items-center gap-2 border-t border-edge bg-surface px-4 pt-1.25 pb-[calc(0.375rem+env(safe-area-inset-bottom))] [&>p]:basis-full tall:max-h-[60dvh] tall:overflow-y-auto @max-[40rem]/page:[&>:not(button)]:basis-full @max-[40rem]/page:[&>button]:flex-1",
+              CONTROL_TEXT,
+            )}
+          >
+            {foot}
+          </div>
         </div>
       ) : null}
     </section>

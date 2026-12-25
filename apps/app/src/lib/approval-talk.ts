@@ -19,6 +19,26 @@ export interface KnownItem {
 
 export type RequesterPlace = "here" | "away" | "removed";
 
+export function findRequesterPlace(
+  card: Pick<ApprovalCardState, "requesterParticipantId"> | undefined,
+  {
+    viewer,
+    isKnown,
+    isInWorkspace,
+    isAway,
+  }: {
+    readonly viewer: string;
+    readonly isKnown: boolean;
+    readonly isInWorkspace: (participantId: string) => boolean;
+    readonly isAway: boolean;
+  },
+): RequesterPlace {
+  if (card === undefined || !isKnown) return "here";
+  const { requesterParticipantId: requester } = card;
+  if (requester !== viewer && !isInWorkspace(requester)) return "removed";
+  return isAway ? "away" : "here";
+}
+
 export function showMentions(
   text: string,
   nameOf: (participantId: string) => string,

@@ -321,6 +321,11 @@ export const MERGED_PULL_REQUESTS: readonly {
     "title": "test: a run that uses a local stack stops when nobody names the stack"
   },
   {
+    "number": 149,
+    "merged": "2026-12-25",
+    "title": "feat(files): a picture shows inside its message, and an AI sees it"
+  },
+  {
     "number": 150,
     "merged": "2026-12-25",
     "title": "fix(app): an encoded address of a page asks a person to sign in"
@@ -354,5 +359,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 159,
     "merged": "2026-12-25",
     "title": "feat(api): one list has all requests and handoffs, and says what each person can do now (B06/S1)"
+  },
+  {
+    "number": 160,
+    "merged": "2026-12-25",
+    "title": "feat(app): Home shows the day of your AIs on one time line (B22/S5)"
   }
 ];

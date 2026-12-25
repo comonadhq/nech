@@ -1,9 +1,9 @@
 import type { WaitingItemDto } from "@nech/contracts";
 import { listItemActions } from "./item-actions";
-import { REMOVED_TEXT } from "./approval-text";
-import { formatExpiry } from "./item-words";
+import { REMOVED_TEXT, showHiddenCharacters } from "./approval-text";
+import { formatShortExpiry } from "./item-words";
 
-const KIND_WORDS = {
+export const KIND_WORDS = {
   approval: "Approval",
   request: "Request",
   handoff: "Handoff",
@@ -20,8 +20,18 @@ const KIND_PAGES = {
 >;
 
 export interface ItemDescription {
+  readonly title: string;
   readonly kindWord: string;
-  readonly next: string;
+  readonly next: string | null;
+}
+
+function readConsequences({ kind, about }: WaitingItemDto): string | null {
+  return kind !== "approval" ||
+    about === null ||
+    about === REMOVED_TEXT ||
+    about.trim() === ""
+    ? null
+    : about;
 }
 
 function joinChoices(labels: readonly string[]): string {
@@ -33,7 +43,7 @@ function joinChoices(labels: readonly string[]): string {
 }
 
 function describeNext(item: WaitingItemDto): string {
-  const { kind, status, side, isPeerGone, about, answer, from } = item;
+  const { kind, status, side, isPeerGone, answer, from } = item;
   if (status === "clarification_requested") {
     if (side === "asked")
       return answer === null
@@ -47,9 +57,7 @@ function describeNext(item: WaitingItemDto): string {
     return `${from.displayName} left. ${joinChoices(listItemActions(item).map(({ label }) => label))}`;
   switch (status) {
     case "pending":
-      return about === null || about === REMOVED_TEXT
-        ? "Approve or decline"
-        : about;
+      return "Approve or decline";
     case "requested":
       return "Accept or decline";
     case "submitted":
@@ -69,17 +77,61 @@ function describeNext(item: WaitingItemDto): string {
   }
 }
 
+export function verbOf({
+  kind,
+  status,
+  side,
+}: Pick<WaitingItemDto, "kind" | "status" | "side">): string {
+  switch (status) {
+    case "pending":
+    case "requested":
+      return "Decide";
+    case "clarification_requested":
+      return side === "asked" ? "Decide" : "Answer";
+    case "submitted":
+    case "returned":
+      return "Check";
+    case "needs_input":
+      return side === "asker" ? "Answer" : "Change";
+    case "open":
+      return kind === "handoff" ? "Decide" : "Answer";
+    case "needs_clarification":
+      return "Answer";
+    default: {
+      const unhandled: never = status;
+      return unhandled;
+    }
+  }
+}
+
+export function findApprovalsWithEqualWords(
+  items: readonly WaitingItemDto[],
+): ReadonlySet<string> {
+  const idsByWords = new Map<string, string[]>();
+  for (const item of items) {
+    const words = readConsequences(item)?.trim();
+    if (words !== undefined)
+      idsByWords.set(words, [...(idsByWords.get(words) ?? []), item.itemId]);
+  }
+  return new Set(
+    [...idsByWords.values()].filter((ids) => ids.length > 1).flat(),
+  );
+}
+
 export function describeItem(
   item: WaitingItemDto,
-  nowMs: number | null,
+  nowMs: number,
 ): ItemDescription {
-  const next = describeNext(item).replace(/\.$/u, "");
+  const consequences = readConsequences(item);
+  const isPlain = item.status === "pending" && consequences !== null;
+  const words = [
+    item.closesAt === null ? null : formatShortExpiry(item.closesAt, nowMs),
+    isPlain ? null : describeNext(item).replace(/\.$/u, ""),
+  ].filter((part) => part !== null);
   return {
+    title: showHiddenCharacters(consequences ?? item.title),
     kindWord: KIND_WORDS[item.kind],
-    next:
-      item.closesAt === null
-        ? next
-        : `${formatExpiry(item.closesAt, nowMs)}. ${next}`,
+    next: words.length === 0 ? null : words.join(". "),
   };
 }
 

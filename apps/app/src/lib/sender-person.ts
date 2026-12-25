@@ -21,6 +21,42 @@ export function resolveSenderPerson(sender: SenderIdentity): SenderPerson {
     : { kind: "named", name: sender.senderOwnerDisplayName };
 }
 
+export interface OwnedParty {
+  readonly displayName: string;
+  readonly kind: SenderKind;
+  readonly ownerParticipantId: string | null;
+  readonly ownerDisplayName: string | null;
+}
+
+export interface PartyName {
+  readonly name: string;
+  readonly person: string;
+}
+
+export function splitPartyName(
+  viewerParticipantId: string,
+  party: OwnedParty,
+): PartyName {
+  const isOwn = party.ownerParticipantId === viewerParticipantId;
+  const whole = formatSenderName({
+    senderDisplayName: party.displayName,
+    senderKind: party.kind,
+    senderOwnerDisplayName: isOwn ? undefined : party.ownerDisplayName,
+  });
+  return {
+    name: party.displayName,
+    person: whole.slice(party.displayName.length),
+  };
+}
+
+export function namePartyFor(
+  viewerParticipantId: string,
+  party: OwnedParty,
+): string {
+  const { name, person } = splitPartyName(viewerParticipantId, party);
+  return `${name}${person}`;
+}
+
 export function formatSenderName(sender: SenderIdentity): string {
   if (sender.senderKind === "external_contact") {
     return `${sender.senderDisplayName} (Guest)`;

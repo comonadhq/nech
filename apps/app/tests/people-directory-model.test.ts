@@ -11,7 +11,9 @@ import { parseSearchMessagesResponse } from "../src/lib/workspace-shell-model";
 import { identifyOversightSender } from "../src/lib/oversight-model";
 import {
   formatSenderName,
+  namePartyFor,
   resolveSenderPerson,
+  type OwnedParty,
 } from "../src/lib/sender-person";
 
 const NOW = Date.parse("2026-12-24T12:00:00.000Z");
@@ -312,6 +314,36 @@ describe("People and AI directory", () => {
         ),
       ),
     ).toBe("Partner (Guest)");
+  });
+
+  test("[control:b22-own-ai-name] a person reads only the name of the own AI, and the person beside each other AI", () => {
+    const viewer = "11111111-1111-4111-8111-111111111111";
+    const other = "22222222-2222-4222-8222-222222222222";
+    const name = (over: Partial<OwnedParty>) =>
+      namePartyFor(viewer, {
+        displayName: "Claude",
+        kind: "agent",
+        ownerParticipantId: viewer,
+        ownerDisplayName: "Alice",
+        ...over,
+      });
+    expect([
+      name({}),
+      name({ ownerParticipantId: other }),
+      name({ ownerParticipantId: null, ownerDisplayName: null }),
+      name({ kind: "human", ownerParticipantId: null, ownerDisplayName: null }),
+      name({
+        kind: "external_contact",
+        ownerParticipantId: null,
+        ownerDisplayName: null,
+      }),
+    ]).toEqual([
+      "Claude",
+      "Claude, Alice",
+      "Claude (No person recorded)",
+      "Claude",
+      "Claude (Guest)",
+    ]);
   });
 
   test("[control:b17-sender-name] a sender name has the person of an AI and the mark of a guest", () => {
