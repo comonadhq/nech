@@ -365,6 +365,13 @@ describe("B14 application ParticipantProfileService, KnowledgeService, and sweep
                   reason: "knowledge request expired",
                 });
               },
+              listPendingAnswers: () =>
+                Effect.succeed({ items: [], hasMore: false }),
+              decidePendingAnswer: () =>
+                Effect.fail(new InvalidInput({ reason: "unused", issues: [] })),
+              listAnswerPermissions: () => Effect.succeed({ items: [] }),
+              endAnswerPermission: () =>
+                Effect.fail(new InvalidInput({ reason: "unused", issues: [] })),
               cancelKnowledgeRequest: (cmd) => {
                 knowledgeTxCommitted += 1;
                 return Effect.succeed({

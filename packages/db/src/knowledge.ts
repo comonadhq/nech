@@ -27,6 +27,10 @@ import {
 import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { parseBigIntString } from "./messaging";
 import {
+  isDecidedAnswerStatus,
+  type DecidedAnswerStatusRecord,
+} from "./pending-answers";
+import {
   getInternalRlsClient,
   isRecord,
   parseOptionalDate,
@@ -42,6 +46,7 @@ import {
   knowledgeRequests,
   knowledgeResponses,
   messages,
+  participants,
 } from "./schema/workspaces";
 
 export const DEFAULT_KNOWLEDGE_LIST_LIMIT = 50;
@@ -144,6 +149,7 @@ export interface KnowledgeRequestSummaryRecord {
   readonly updatedAt: Date;
   readonly terminalAt: Date | null;
   readonly responseOutcome: KnowledgeOutcomeRecord | null;
+  readonly waitsForPerson: boolean;
 }
 
 export interface KnowledgeResponseRecord {
@@ -157,6 +163,12 @@ export interface KnowledgeResponseRecord {
   readonly asOfAt: Date | null;
   readonly messageId: MessageId;
   readonly createdAt: Date;
+  readonly personDecision: PersonDecisionRecord | null;
+}
+
+export interface PersonDecisionRecord {
+  readonly decision: DecidedAnswerStatusRecord;
+  readonly displayName: string | null;
 }
 
 export interface KnowledgeRequestDetailRecord {
@@ -228,6 +240,14 @@ export interface AnsweredKnowledgeRecord {
   readonly replayed: boolean;
 }
 
+export interface WaitingAnswerRecord {
+  readonly knowledgeRequestId: KnowledgeRequestId;
+  readonly outcome: KnowledgeOutcomeRecord;
+  readonly asOfAt: Date | null;
+  readonly createdAt: Date;
+  readonly replayed: boolean;
+}
+
 export interface CancelledKnowledgeRecord {
   readonly knowledgeRequestId: KnowledgeRequestId;
   readonly status: KnowledgeStatusRecord;
@@ -257,6 +277,10 @@ export type AnswerKnowledgeTxOutcome =
   | {
       readonly _tag: "Answered";
       readonly value: AnsweredKnowledgeRecord;
+    }
+  | {
+      readonly _tag: "WaitsForPerson";
+      readonly value: WaitingAnswerRecord;
     }
   | {
       readonly _tag: "Expired";
@@ -542,6 +566,7 @@ function parseKnowledgeSummaryFromRow(row: {
   readonly updatedAt: unknown;
   readonly terminalAt: unknown;
   readonly responseOutcome: unknown;
+  readonly waitingForPersonSince: unknown;
 }): Result<KnowledgeRequestSummaryRecord, string> {
   const id = parseRequiredId(
     row.id,
@@ -621,6 +646,8 @@ function parseKnowledgeSummaryFromRow(row: {
       updatedAt: updatedAt.value,
       terminalAt: terminalAt.value,
       responseOutcome: row.responseOutcome,
+      waitsForPerson:
+        row.status === "open" && row.waitingForPersonSince !== null,
     },
   };
 }
@@ -1045,6 +1072,7 @@ export async function askKnowledgeInTx(
       updatedAt: row.updated_at,
       terminalAt: row.terminal_at,
       responseOutcome: null,
+      waitingForPersonSince: null,
     });
     if (!fallback.ok) return storageFailure(fallback.error);
     return {
@@ -1108,6 +1136,7 @@ async function loadKnowledgeSummaryByIdInTx(
         updatedAt: knowledgeRequests.updatedAt,
         terminalAt: knowledgeRequests.terminalAt,
         responseOutcome: knowledgeResponses.outcome,
+        waitingForPersonSince: knowledgeRequests.waitingForPersonSince,
       })
       .from(knowledgeRequests)
       .leftJoin(
@@ -1260,6 +1289,7 @@ export async function listKnowledgeRequestsInTx(
         updatedAt: knowledgeRequests.updatedAt,
         terminalAt: knowledgeRequests.terminalAt,
         responseOutcome: knowledgeResponses.outcome,
+        waitingForPersonSince: knowledgeRequests.waitingForPersonSince,
       })
       .from(knowledgeRequests)
       .leftJoin(
@@ -1346,8 +1376,17 @@ async function loadKnowledgeDetailInternalInTx(
       asOfAt: knowledgeResponses.asOfAt,
       messageId: knowledgeResponses.messageId,
       createdAt: knowledgeResponses.createdAt,
+      personDecision: knowledgeResponses.personDecision,
+      deciderDisplayName: participants.displayName,
     })
     .from(knowledgeResponses)
+    .leftJoin(
+      participants,
+      and(
+        eq(participants.workspaceId, knowledgeResponses.workspaceId),
+        eq(participants.id, knowledgeResponses.decidedByParticipantId),
+      ),
+    )
     .where(
       and(
         eq(knowledgeResponses.workspaceId, principal.workspaceId),
@@ -1392,7 +1431,11 @@ async function loadKnowledgeDetailInternalInTx(
     !isKnowledgeOutcome(respRow.outcome) ||
     !uncertainties.ok ||
     !asOfAt.ok ||
-    !createdAt.ok
+    !createdAt.ok ||
+    !(
+      respRow.personDecision === null ||
+      isDecidedAnswerStatus(respRow.personDecision)
+    )
   ) {
     return storageFailure("corrupt knowledge_responses row");
   }
@@ -1421,6 +1464,13 @@ async function loadKnowledgeDetailInternalInTx(
         asOfAt: asOfAt.value,
         messageId: messageId.value,
         createdAt: createdAt.value,
+        personDecision:
+          respRow.personDecision === null
+            ? null
+            : {
+                decision: respRow.personDecision,
+                displayName: respRow.deciderDisplayName,
+              },
       },
     },
   };
@@ -1569,6 +1619,37 @@ export async function answerKnowledgeRequestInTx(
   switch (row.outcome) {
     case "ok":
       break;
+    case "waits_for_person": {
+      const asOfAt = parseOptionalDate(row.as_of_at);
+      const createdAt = parseRequiredDate(row.created_at, "created_at");
+      if (
+        !asOfAt.ok ||
+        !createdAt.ok ||
+        !isKnowledgeOutcome(row.response_outcome) ||
+        typeof row.replayed !== "boolean"
+      ) {
+        return storageFailure("corrupt waiting answer receipt");
+      }
+      return {
+        ok: true,
+        value: {
+          _tag: "WaitsForPerson",
+          value: {
+            knowledgeRequestId: input.knowledgeRequestId,
+            outcome: row.response_outcome,
+            asOfAt: asOfAt.value,
+            createdAt: createdAt.value,
+            replayed: row.replayed,
+          },
+        },
+      };
+    }
+    case "answer_already_waits":
+      return rejectedAnswer({
+        _tag: "InvalidTransition",
+        reason:
+          "your first answer already waits for your person, so continue with other work",
+      });
     case "knowledge_request_expired":
       return {
         ok: true,

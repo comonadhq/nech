@@ -240,6 +240,8 @@ export {
   mapCancelKnowledgeOutcome,
   sweepExpiredKnowledgeRequests,
   type AnswerKnowledgeOutcome,
+  type AnswerKnowledgeReceipt,
+  type DecidedAnswerReceipt,
   type CancelKnowledgeOutcome,
   type ExpireKnowledgeRequestOutcome,
   type KnowledgeMutationTxFailure,

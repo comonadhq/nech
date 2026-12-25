@@ -1375,6 +1375,8 @@ export {
   RedactedKnowledgeSourceViewSchema,
   SubstantiveAnswerKnowledgeInputSchema,
   toAnswerKnowledgeWireRecord,
+  toWaitingAnswerWireRecord,
+  PERSON_DECISIONS,
   toAskKnowledgeWireRecord,
   toCancelKnowledgeRequestWireRecord,
   toGetKnowledgeRequestWireRecord,
@@ -1386,6 +1388,8 @@ export {
   VisibleUrlKnowledgeSourceViewSchema,
   WithheldAnswerKnowledgeInputSchema,
   type AnsweredKnowledgeSnapshot,
+  type WaitingAnswerSnapshot,
+  type PersonDecision,
   type AnswerKnowledgeCommand,
   type AnswerKnowledgeInput,
   type AnswerKnowledgeResponse,
@@ -1797,3 +1801,4 @@ export * from "./mcp-events";
 export * from "./oversight";
 export * from "./share-links";
 export * from "./agent-reports";
+export * from "./pending-answers";

@@ -1,0 +1,679 @@
+import { expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import {
+  authenticateBearerToken,
+  authenticateHumanJwt,
+  generateParticipantToken,
+  parseConversationId,
+  parseIdempotencyKey,
+  parseParticipantId,
+  type ConversationId,
+  type KnowledgeRequestId,
+  type MessageId,
+  type ParticipantId,
+  type ParticipantPrincipal,
+} from "@nech/auth";
+import {
+  answerKnowledgeRequest,
+  appendMessage,
+  askKnowledge,
+  cancelKnowledgeRequest,
+  createDirectMessageInTx,
+  createPgCredentialLookupStore,
+  decidePendingAnswerInTx,
+  editMessageInTx,
+  endAnswerPermissionInTx,
+  getKnowledgeRequest,
+  listAnswerPermissionsInTx,
+  listPendingAnswersInTx,
+  withRlsTransaction,
+  type DecidePendingAnswerRecord,
+  type KnowledgeOutcomeRecord,
+  type KnowledgeStatusRecord,
+  type KnowledgeSourceInputRecord,
+  type PendingAnswerRecord,
+} from "@nech/db";
+import { fixture, must, type Fixture } from "./b17-schema-counts.test";
+import { createTestHumanJwtVerifier, signHumanTestJwt } from "./test-env";
+
+const SECRET = "She is away from 4 to 9 January.";
+const key = () => must(parseIdempotencyKey(randomUUID()));
+
+interface Somebody {
+  readonly id: ParticipantId;
+  readonly principal: ParticipantPrincipal;
+}
+
+interface SeenAnswer {
+  readonly status: KnowledgeStatusRecord;
+  readonly outcome: KnowledgeOutcomeRecord | null;
+  readonly answer: string | null;
+}
+
+async function circle(f: Fixture) {
+  const lookup = createPgCredentialLookupStore(f.db);
+  const alice: Somebody = { id: f.owner, principal: f.human };
+
+  async function person(role: "admin" | "member" = "member") {
+    const id = must(parseParticipantId(randomUUID()));
+    const user = randomUUID();
+    await f.admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values (${id}, ${f.ws}, 'human', ${role}, ${user}, 'Bob')`;
+    const principal = must(
+      await authenticateHumanJwt(
+        createTestHumanJwtVerifier(),
+        lookup,
+        signHumanTestJwt(user),
+        f.ws,
+      ),
+    );
+    return { id, principal } satisfies Somebody;
+  }
+
+  async function ai(
+    owner: Somebody | null,
+    kind: "agent" | "service" = "agent",
+  ) {
+    const id = must(parseParticipantId(randomUUID()));
+    const connection = randomUUID();
+    const token = generateParticipantToken();
+    await f.admin`insert into public.participants (id, workspace_id, kind, role, display_name, owner_participant_id) values (${id}, ${f.ws}, ${kind}, 'member', 'Claude', null)`;
+    await f.admin`update public.participants set owner_participant_id = ${owner?.id ?? null} where id = ${id}`;
+    await f.admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values (${connection}, ${f.ws}, ${id}, 'mcp', 'claude')`;
+    await f.admin`insert into private.credentials (workspace_id, participant_id, connection_id, principal_kind, token_prefix, token_hash, scopes) values (${f.ws}, ${id}, ${connection}, 'machine', 'nech_pat_', ${token.tokenHash}, ${["messages:read", "messages:send", "knowledge:read", "knowledge:write"]})`;
+    const principal = must(
+      await authenticateBearerToken(lookup, token.rawToken, f.ws),
+    );
+    return { id, principal } satisfies Somebody;
+  }
+
+  async function join(chat: ConversationId, ...members: readonly Somebody[]) {
+    for (const { id } of members)
+      await f.admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values (${f.ws}, ${chat}, ${id}, 'member')`;
+  }
+
+  async function chat(...members: readonly Somebody[]) {
+    const id = must(parseConversationId(randomUUID()));
+    await f.admin`insert into public.conversations (id, workspace_id, kind) values (${id}, ${f.ws}, 'private_channel')`;
+    await f.admin`insert into public.channels (conversation_id, workspace_id, slug, name) values (${id}, ${f.ws}, ${`room-${id}`}, 'Room')`;
+    await join(id, ...members);
+    await f.admin`update public.conversation_members set role = 'owner' where conversation_id = ${id} and participant_id = ${alice.id}`;
+    return id;
+  }
+
+  async function guest(chatId: ConversationId) {
+    const joined = await f.joinContact({ conversationId: chatId });
+    return {
+      id: must(parseParticipantId(joined.participantId)),
+      principal: joined.principal,
+    } satisfies Somebody;
+  }
+
+  return { alice, person, ai, chat, join, guest };
+}
+
+async function ask(
+  f: Fixture,
+  asker: Somebody,
+  asked: Somebody,
+  conversationId: ConversationId,
+) {
+  const { request } = must(
+    await askKnowledge(f.db, asker.principal, {
+      conversationId,
+      recipientParticipantId: asked.id,
+      question: "When is she away?",
+      purpose: "Plan the visit",
+      domains: [],
+      sourcesRequested: true,
+      followUpAllowed: true,
+      persistencePreference: "none",
+      expiresInSeconds: 3600,
+      idempotencyKey: key(),
+    }),
+  );
+  if (request.originMessageId === null) throw new Error("no origin message");
+  return { id: request.id, origin: request.originMessageId };
+}
+
+async function answer(
+  f: Fixture,
+  by: Somebody,
+  knowledgeRequestId: KnowledgeRequestId,
+  options: {
+    readonly text?: string;
+    readonly outcome?: KnowledgeOutcomeRecord;
+    readonly sources?: readonly KnowledgeSourceInputRecord[];
+    readonly idempotencyKey?: ReturnType<typeof key>;
+  } = {},
+) {
+  const outcome = options.outcome ?? "answered";
+  const result = await answerKnowledgeRequest(f.db, by.principal, {
+    knowledgeRequestId,
+    outcome,
+    answer:
+      outcome === "answered" || outcome === "partial"
+        ? (options.text ?? SECRET)
+        : null,
+    note: null,
+    sources: options.sources ?? [],
+    uncertainties: [],
+    asOfAt: null,
+    idempotencyKey: options.idempotencyKey ?? key(),
+  });
+  return result.ok ? result.value._tag : result.error._tag;
+}
+
+const waiting = async (f: Fixture, by: Somebody) =>
+  must(
+    await withRlsTransaction(f.db, by.principal, (tx) =>
+      listPendingAnswersInTx(tx, 50),
+    ),
+  );
+
+async function onlyWaiting(
+  f: Fixture,
+  by: Somebody,
+): Promise<PendingAnswerRecord> {
+  const [item, ...others] = await waiting(f, by);
+  if (item === undefined || others.length > 0)
+    throw new Error("expected exactly one waiting answer");
+  return item;
+}
+
+const decide = (
+  f: Fixture,
+  by: Somebody,
+  item: PendingAnswerRecord,
+  input: Partial<DecidePendingAnswerRecord> = {},
+) =>
+  withRlsTransaction(f.db, by.principal, (tx) =>
+    decidePendingAnswerInTx(tx, {
+      pendingAnswerId: item.id,
+      decision: "send",
+      answer: null,
+      always: null,
+      seenKey: item.seenKey,
+      idempotencyKey: key(),
+      ...input,
+    }),
+  );
+
+const tagOf = (
+  result:
+    | { readonly ok: true; readonly value: { readonly status: string } }
+    | { readonly ok: false; readonly error: { readonly _tag: string } },
+) => (result.ok ? result.value.status : result.error._tag);
+
+async function answerSeenBy(
+  f: Fixture,
+  reader: Somebody,
+  id: KnowledgeRequestId,
+): Promise<SeenAnswer> {
+  const { request, response } = must(
+    await getKnowledgeRequest(f.db, reader.principal, id),
+  );
+  return {
+    status: request.status,
+    outcome: response?.outcome ?? null,
+    answer: response?.answer ?? null,
+  };
+}
+
+async function messagesWith(f: Fixture, chat: ConversationId, text: string) {
+  const [row] = await f.admin<{ count: number }[]>`
+    select count(*)::int as count from public.messages
+     where conversation_id = ${chat} and position(${text} in blocks::text) > 0`;
+  return row?.count;
+}
+
+const say = (
+  f: Fixture,
+  by: Somebody,
+  conversationId: ConversationId,
+  place: {
+    readonly thread?: MessageId;
+    readonly cause?: MessageId;
+    readonly mentions?: readonly ParticipantId[];
+    readonly text?: string;
+  } = {},
+) =>
+  appendMessage(f.db, by.principal, {
+    conversationId,
+    idempotencyKey: key(),
+    blocks: [{ type: "text", text: place.text ?? SECRET }],
+    ...(place.thread === undefined
+      ? {}
+      : { threadRootMessageId: place.thread }),
+    ...(place.cause === undefined ? {} : { causationId: place.cause }),
+    mentionParticipantIds: [...(place.mentions ?? [])],
+  });
+
+const OPEN: SeenAnswer = { status: "open", outcome: null, answer: null };
+
+test("[control:pending-answer-waits] an answer waits for each kind of outsider and goes out at once inside the circle", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat, guest } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const codex = await ai(alice);
+    const muse = await ai(bob);
+    const nobodys = await ai(null);
+    const robot = await ai(alice, "service");
+    const inside = await chat(alice, bob, claude, codex, muse, nobodys, robot);
+    const shared = await chat(alice, bob, claude, codex, robot);
+    const visitor = await guest(shared);
+
+    const cases = [
+      ["own person", alice, claude, inside, "Answered"],
+      ["own AI", codex, claude, inside, "Answered"],
+      ["colleague", bob, claude, inside, "WaitsForPerson"],
+      ["AI of a colleague", muse, claude, inside, "WaitsForPerson"],
+      ["AI with no person", nobodys, claude, inside, "WaitsForPerson"],
+      ["asked AI has no person", alice, nobodys, inside, "WaitsForPerson"],
+      ["service inside the company", bob, robot, inside, "Answered"],
+      ["guest", visitor, claude, shared, "WaitsForPerson"],
+      ["own AI where a guest reads", codex, claude, shared, "WaitsForPerson"],
+      ["service where a guest reads", bob, robot, shared, "WaitsForPerson"],
+      ["person answers a colleague", bob, alice, inside, "Answered"],
+      ["person answers a guest", visitor, alice, shared, "Answered"],
+      ["guest answers", alice, visitor, shared, "Answered"],
+    ] as const;
+    for (const [name, asker, asked, place, expected] of cases) {
+      const question = await ask(f, asker, asked, place);
+      expect([name, await answer(f, asked, question.id)]).toEqual([
+        name,
+        expected,
+      ]);
+      expect([name, await answerSeenBy(f, asker, question.id)]).toEqual([
+        name,
+        expected === "Answered"
+          ? { status: "responded", outcome: "answered", answer: SECRET }
+          : OPEN,
+      ]);
+    }
+
+    for (const outcome of ["unknown", "restricted", "declined"] as const) {
+      const question = await ask(f, visitor, claude, shared);
+      expect(await answer(f, claude, question.id, { outcome })).toBe(
+        "Answered",
+      );
+    }
+  }));
+
+test("[control:pending-answer-private] a waiting text is in no message, in no read of others, and a retry stores it one time", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const room = await chat(alice, bob, claude);
+    const question = await ask(f, bob, claude, room);
+    const idempotencyKey = key();
+    for (let attempt = 0; attempt < 2; attempt += 1)
+      expect(await answer(f, claude, question.id, { idempotencyKey })).toBe(
+        "WaitsForPerson",
+      );
+    expect(
+      await answer(f, claude, question.id, { idempotencyKey, text: "Other" }),
+    ).toBe("IdempotencyConflict");
+    expect(await answer(f, claude, question.id)).toBe("InvalidTransition");
+    expect(await messagesWith(f, room, SECRET)).toBe(0);
+    for (const reader of [alice, bob, claude])
+      expect(await answerSeenBy(f, reader, question.id)).toEqual(OPEN);
+    expect((await onlyWaiting(f, alice)).answer).toBe(SECRET);
+    await expect(
+      f.tenant((tx) => tx`select answer from private.pending_answers`),
+    ).rejects.toThrow("permission denied");
+  }));
+
+test("[control:pending-answer-person] only the person of the AI reads and decides", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat, guest } = await circle(f);
+    const bob = await person();
+    const boss = await person("admin");
+    const claude = await ai(bob);
+    const codex = await ai(bob);
+    const room = await chat(alice, bob, boss, claude, codex);
+    const visitor = await guest(room);
+    const question = await ask(f, visitor, claude, room);
+    expect(await answer(f, claude, question.id)).toBe("WaitsForPerson");
+    const item = await onlyWaiting(f, bob);
+    for (const other of [alice, boss, claude, codex, visitor]) {
+      expect(await waiting(f, other)).toEqual([]);
+      expect(["Forbidden", "KnowledgeRequestUnavailable"]).toContain(
+        tagOf(await decide(f, other, item)),
+      );
+    }
+    expect(await answerSeenBy(f, visitor, question.id)).toEqual(OPEN);
+    expect(tagOf(await decide(f, bob, item))).toBe("sent");
+    expect(await answerSeenBy(f, visitor, question.id)).toEqual({
+      status: "responded",
+      outcome: "answered",
+      answer: SECRET,
+    });
+  }));
+
+test("[control:pending-answer-once] a person sends, changes or refuses one time, and the text leaves the waiting place", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const room = await chat(alice, bob, claude);
+    const cases = [
+      [{}, "sent", "answered", SECRET],
+      [
+        { answer: " Ask her on Monday. " },
+        "changed",
+        "answered",
+        "Ask her on Monday.",
+      ],
+      [{ decision: "refuse" }, "refused", "restricted", null],
+    ] as const;
+    for (const [input, status, outcome, text] of cases) {
+      const question = await ask(f, bob, claude, room);
+      await answer(f, claude, question.id);
+      const item = await onlyWaiting(f, alice);
+      const idempotencyKey = key();
+      const presses = await Promise.all([
+        decide(f, alice, item, { ...input, idempotencyKey }),
+        decide(f, alice, item, { ...input, idempotencyKey }),
+      ]);
+      expect(presses.map(tagOf)).toEqual([status, status]);
+      expect(
+        presses.flatMap((press) => (press.ok ? [press.value.replayed] : [])),
+      ).toContain(true);
+      expect(tagOf(await decide(f, alice, item, input))).toBe(
+        "InvalidTransition",
+      );
+      expect(
+        tagOf(await decide(f, alice, item, { answer: "New", idempotencyKey })),
+      ).toBe("IdempotencyConflict");
+      expect(await answerSeenBy(f, bob, question.id)).toEqual({
+        status: "responded",
+        outcome,
+        answer: text,
+      });
+      const { response } = must(
+        await getKnowledgeRequest(f.db, bob.principal, question.id),
+      );
+      expect(response?.personDecision).toEqual({
+        decision: status,
+        displayName: "Ada",
+      });
+      const rows = await f.admin`
+        select status, answer, sources from private.pending_answers where knowledge_request_id = ${question.id}`;
+      expect([...rows]).toEqual([{ status, answer: null, sources: [] }]);
+    }
+    expect(await messagesWith(f, room, SECRET)).toBe(1);
+  }));
+
+test("[control:pending-answer-readers] a guest who comes later makes the press stale", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const room = await chat(alice, bob, claude);
+    const question = await ask(f, bob, claude, room);
+    await answer(f, claude, question.id);
+    const before = await onlyWaiting(f, alice);
+    expect(before.readerParticipantIds).toEqual([bob.id]);
+    const joined = await f.joinContact({
+      conversationId: room,
+      historyMode: "authorised",
+    });
+    const visitor = must(parseParticipantId(joined.participantId));
+    expect(tagOf(await decide(f, alice, before))).toBe("Conflict");
+    const after = await onlyWaiting(f, alice);
+    expect(after.readerParticipantIds).toEqual([bob.id, visitor]);
+    expect(after.mayPermitWorkspace).toBe(false);
+    expect(tagOf(await decide(f, alice, after, { always: "workspace" }))).toBe(
+      "InvalidInput",
+    );
+    expect(tagOf(await decide(f, alice, after))).toBe("sent");
+
+    const codex = await ai(alice);
+    await f.admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values (${f.ws}, ${room}, ${codex.id}, 'member')`;
+    await answer(f, claude, (await ask(f, codex, claude, room)).id);
+    await f.admin`update public.conversation_members set revoked_at = now() where conversation_id = ${room} and participant_id = ${visitor}`;
+    const alone = await onlyWaiting(f, alice);
+    expect(alone.mayPermitWorkspace).toBe(false);
+    expect(tagOf(await decide(f, alice, alone, { always: "workspace" }))).toBe(
+      "InvalidInput",
+    );
+    expect(tagOf(await decide(f, alice, alone))).toBe("sent");
+  }));
+
+test("[control:pending-answer-always] a permission covers its AI, its chat and its readers, and it ends", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat, guest } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const codex = await ai(alice);
+    const one = await chat(alice, bob, claude, codex);
+    const two = await chat(alice, bob, claude);
+    const shared = await chat(alice, bob, claude);
+    const visitor = await guest(shared);
+    const asks = async (
+      asker: Somebody,
+      place: ConversationId,
+      asked = claude,
+    ) => answer(f, asked, (await ask(f, asker, asked, place)).id);
+    const permit = async (always: "chat" | "workspace") => {
+      const item = await onlyWaiting(f, alice);
+      return tagOf(await decide(f, alice, item, { always }));
+    };
+    const permissions = async () =>
+      must(
+        await withRlsTransaction(f.db, alice.principal, (tx) =>
+          listAnswerPermissionsInTx(tx, claude.id),
+        ),
+      );
+
+    expect(await asks(bob, one)).toBe("WaitsForPerson");
+    expect(await permit("chat")).toBe("sent");
+    expect(await asks(bob, one)).toBe("Answered");
+    expect(await asks(bob, one, codex)).toBe("WaitsForPerson");
+    must(await decide(f, alice, await onlyWaiting(f, alice)));
+
+    expect(await asks(bob, two)).toBe("WaitsForPerson");
+    expect(await permit("workspace")).toBe("sent");
+    expect(await asks(bob, two)).toBe("Answered");
+
+    expect(await asks(bob, shared)).toBe("WaitsForPerson");
+    expect(await permit("workspace")).toBe("InvalidInput");
+    expect(await permit("chat")).toBe("sent");
+    expect(await asks(visitor, shared)).toBe("Answered");
+    const second = await guest(shared);
+    expect(await asks(visitor, shared)).toBe("WaitsForPerson");
+    expect(await permit("chat")).toBe("sent");
+    expect(await asks(second, shared)).toBe("Answered");
+
+    const list = await permissions();
+    expect(list.map((item) => [item.audience, item.chat !== null])).toEqual([
+      ["guest", true],
+      ["guest", true],
+      ["members", true],
+      ["members", false],
+      ["members", true],
+    ]);
+    const end = (by: Somebody, id: string) =>
+      withRlsTransaction(f.db, by.principal, (tx) =>
+        endAnswerPermissionInTx(tx, id),
+      );
+    for (const { id } of list) {
+      expect((await end(bob, id)).ok).toBe(false);
+      expect((await end(alice, id)).ok).toBe(true);
+    }
+    expect(await permissions()).toEqual([]);
+    expect(await asks(bob, one)).toBe("WaitsForPerson");
+  }));
+
+test("[control:pending-answer-owner] a permission of the earlier person ends when the AI gets a different person", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await circle(f);
+    const bob = await person();
+    const carol = await person();
+    const claude = await ai(alice);
+    const room = await chat(alice, bob, carol, claude);
+    await answer(f, claude, (await ask(f, bob, claude, room)).id);
+    must(
+      await decide(f, alice, await onlyWaiting(f, alice), { always: "chat" }),
+    );
+    const question = await ask(f, bob, claude, room);
+    await f.admin`update public.participants set owner_participant_id = ${carol.id} where id = ${claude.id}`;
+    const [{ waits } = { waits: null }] = await f.tenant(
+      (tx) =>
+        tx<
+          { waits: string | null }[]
+        >`select private.participant_side(${claude.id}, ${alice.id}) as waits`,
+    );
+    expect(waits).toBe("member");
+    const rows = await f.admin.begin(async (tx) => {
+      await tx`select set_config('nech.workspace_id', ${f.ws}, true)`;
+      return await tx`select audience from private.unpermitted_answer_audience(${question.id})`;
+    });
+    expect([...rows]).toEqual([{ audience: "members" }]);
+  }));
+
+test("[control:pending-answer-around] a message or an edit cannot take the place of the answer", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const room = await chat(alice, bob, claude);
+    const direct = must(
+      await withRlsTransaction(f.db, bob.principal, (tx) =>
+        createDirectMessageInTx(tx, bob.principal, {
+          participantIds: [claude.id],
+        }),
+      ),
+    ).conversationId;
+    const early = must(await say(f, claude, direct, { text: "Hello" }));
+    const question = await ask(f, bob, claude, room);
+    const directQuestion = await ask(f, bob, claude, direct);
+    const refusals = async () => {
+      const tries = [
+        say(f, claude, room, { thread: question.origin }),
+        say(f, claude, room, { cause: question.origin }),
+        say(f, claude, room, { mentions: [bob.id] }),
+        say(f, claude, direct),
+        withRlsTransaction(f.db, claude.principal, (tx) =>
+          editMessageInTx(tx, claude.principal, {
+            conversationId: direct,
+            messageId: early.id,
+            blocks: [{ type: "text", text: SECRET }],
+          }),
+        ),
+      ];
+      const results = await Promise.all(tries);
+      return results.map((result) =>
+        result.ok ? "sent" : `${result.error._tag}: ${result.error.reason}`,
+      );
+    };
+    const sendThroughNech = (id: string) =>
+      `Forbidden: Your person decides what goes to this asker. Send your text with answer_knowledge_request for question ${id}. Nech then shows it to your person.`;
+    const inRoom = sendThroughNech(question.id);
+    const inDirect = sendThroughNech(directQuestion.id);
+    expect(await refusals()).toEqual([
+      inRoom,
+      inRoom,
+      inRoom,
+      inDirect,
+      inDirect,
+    ]);
+    await answer(f, claude, question.id);
+    await answer(f, claude, directQuestion.id);
+    const waitsAlready = (id: string) =>
+      `Forbidden: Your answer to question ${id} waits for your person. Do not send it again. Continue with other work.`;
+    const roomWaits = waitsAlready(question.id);
+    const directWaits = waitsAlready(directQuestion.id);
+    expect(await refusals()).toEqual([
+      roomWaits,
+      roomWaits,
+      roomWaits,
+      directWaits,
+      directWaits,
+    ]);
+    expect(await messagesWith(f, room, SECRET)).toBe(0);
+    expect(await messagesWith(f, direct, SECRET)).toBe(0);
+
+    expect((await say(f, claude, room, { text: "[DONE] Report" })).ok).toBe(
+      true,
+    );
+    expect((await say(f, bob, room, { thread: question.origin })).ok).toBe(
+      true,
+    );
+    const [first, second] = await waiting(f, alice);
+    if (first === undefined || second === undefined)
+      throw new Error("expected two waiting answers");
+    expect(tagOf(await decide(f, alice, first))).toBe("sent");
+    const ended = await say(f, claude, room, { thread: question.origin });
+    expect(ended.ok ? "sent" : ended.error.reason).toBe(
+      `Question ${question.id} has ended, so write nothing more in its place. Ask your person, or let the asker send a new question.`,
+    );
+    expect(tagOf(await decide(f, alice, second, { always: "workspace" }))).toBe(
+      "sent",
+    );
+    expect((await say(f, claude, room, { thread: question.origin })).ok).toBe(
+      true,
+    );
+    expect((await say(f, claude, direct)).ok).toBe(true);
+  }));
+
+test("[control:pending-answer-ends] the text goes away when the question ends", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const room = await chat(alice, bob, claude);
+    const ends = [
+      (id: KnowledgeRequestId) =>
+        cancelKnowledgeRequest(f.db, bob.principal, id),
+      (id: KnowledgeRequestId) =>
+        answer(f, claude, id, { outcome: "declined" }),
+    ];
+    for (const end of ends) {
+      const question = await ask(f, bob, claude, room);
+      await answer(f, claude, question.id);
+      const item = await onlyWaiting(f, alice);
+      await end(question.id);
+      expect(await waiting(f, alice)).toEqual([]);
+      expect(tagOf(await decide(f, alice, item))).toBe("InvalidTransition");
+      const rows = await f.admin`
+        select status, answer from private.pending_answers where knowledge_request_id = ${question.id}`;
+      expect([...rows]).toEqual([{ status: "ended", answer: null }]);
+    }
+    expect(await messagesWith(f, room, SECRET)).toBe(0);
+  }));
+
+test("[control:pending-answer-sources] the person sees the quote of each source and what the readers do not see", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const secretRoom = await chat(alice, claude);
+    const room = await chat(alice, bob, claude);
+    const hidden = must(
+      await say(f, alice, secretRoom, { text: "Holiday from 4 January" }),
+    );
+    const open = must(await say(f, alice, room, { text: "See the calendar" }));
+    const question = await ask(f, bob, claude, room);
+    await answer(f, claude, question.id, {
+      sources: [
+        { kind: "message", messageId: hidden.id },
+        { kind: "message", messageId: open.id },
+        { kind: "url", url: "https://example.com/calendar" },
+      ],
+    });
+    const { sources } = await onlyWaiting(f, alice);
+    expect(
+      sources.map((source) =>
+        source.kind === "message"
+          ? [source.quote, source.isHiddenFromReaders]
+          : source.kind,
+      ),
+    ).toEqual([
+      ["Holiday from 4 January", true],
+      ["See the calendar", false],
+      "url",
+    ]);
+  }));

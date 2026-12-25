@@ -10,6 +10,7 @@ import {
   canAnswerKnowledgeRequest,
   canCancelKnowledgeRequest,
 } from "./knowledge-model";
+import { decisionText } from "./pending-answer-text";
 import { SourceList } from "./source-controls";
 
 export function KnowledgeDetailCard({
@@ -41,9 +42,17 @@ export function KnowledgeDetailCard({
           <h2 className="text-xl font-semibold">{request.question}</h2>
           <p>{request.purpose}</p>
           <Badge>{request.status}</Badge>
+          {request.waitsForPerson ? (
+            <p>The answer waits for the yes of the person of this AI.</p>
+          ) : null}
           {response ? (
             <>
               <Badge>{response.outcome}</Badge>
+              {response.personDecision ? (
+                <p className="text-sm text-ink-muted">
+                  {decisionText(response.personDecision)}
+                </p>
+              ) : null}
               <p className="whitespace-pre-wrap">{response.answer}</p>
               <p>{response.note}</p>
               {response.asOfAt ? (

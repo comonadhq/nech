@@ -1,0 +1,161 @@
+import { Schema } from "effect";
+import {
+  PERSON_DECISIONS,
+  SubstantiveAnswerKnowledgeInputSchema,
+} from "./knowledge";
+import { IsoUtcTimestampSchema, UuidStringSchema } from "./messaging";
+import { ConversationKindSchema } from "./workspaces";
+
+export const DEFAULT_PENDING_ANSWER_LIMIT = 50;
+export const MAX_PENDING_ANSWER_LIMIT = 99;
+
+export const PARTICIPANT_SIDES = ["mine", "member", "outside"] as const;
+export type ParticipantSide = (typeof PARTICIPANT_SIDES)[number];
+
+export const PENDING_ANSWER_DECISIONS = ["send", "refuse"] as const;
+export const ANSWER_ALWAYS_VALUES = ["chat", "workspace"] as const;
+
+const AnswerPartySchema = Schema.Struct({
+  participantId: UuidStringSchema,
+  displayName: Schema.String,
+  kind: Schema.Literals(["human", "agent", "service", "external_contact"]),
+  primaryProvider: Schema.NullOr(Schema.String),
+  ownerDisplayName: Schema.NullOr(Schema.String),
+});
+
+const AnswerReaderSchema = Schema.Struct({
+  ...AnswerPartySchema.fields,
+  side: Schema.Literals(PARTICIPANT_SIDES),
+});
+
+const AnswerChatSchema = Schema.Struct({
+  conversationId: UuidStringSchema,
+  kind: ConversationKindSchema,
+  channelSlug: Schema.NullOr(Schema.String),
+  channelName: Schema.NullOr(Schema.String),
+});
+
+const PendingAnswerSourceSchema = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("url"), url: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("message"),
+    messageId: UuidStringSchema,
+    senderDisplayName: Schema.NullOr(Schema.String),
+    postedAt: Schema.NullOr(IsoUtcTimestampSchema),
+    quote: Schema.NullOr(Schema.String),
+    isHiddenFromReaders: Schema.Boolean,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("artefact_version"),
+    artefactVersionId: UuidStringSchema,
+    filename: Schema.NullOr(Schema.String),
+    isHiddenFromReaders: Schema.Boolean,
+  }),
+]);
+
+export const PendingAnswerSchema = Schema.Struct({
+  id: UuidStringSchema,
+  knowledgeRequestId: UuidStringSchema,
+  chat: AnswerChatSchema,
+  agent: AnswerPartySchema,
+  asker: AnswerReaderSchema,
+  question: Schema.String,
+  purpose: Schema.String,
+  askedAt: IsoUtcTimestampSchema,
+  expiresAt: IsoUtcTimestampSchema,
+  outcome: Schema.Literals(["answered", "partial"]),
+  answer: Schema.String,
+  note: Schema.NullOr(Schema.String),
+  uncertainties: Schema.Array(Schema.String),
+  asOfAt: IsoUtcTimestampSchema,
+  sources: Schema.Array(PendingAnswerSourceSchema),
+  readers: Schema.Array(AnswerReaderSchema),
+  mayPermitWorkspace: Schema.Boolean,
+  seenKey: Schema.String,
+  waitsSince: IsoUtcTimestampSchema,
+});
+
+export const ListPendingAnswersInputSchema = Schema.Struct({
+  limit: Schema.optionalKey(
+    Schema.Int.check(
+      Schema.isGreaterThanOrEqualTo(1),
+      Schema.isLessThanOrEqualTo(MAX_PENDING_ANSWER_LIMIT),
+    ),
+  ),
+});
+
+export const ListPendingAnswersResponseSchema = Schema.Struct({
+  items: Schema.Array(PendingAnswerSchema),
+  hasMore: Schema.Boolean,
+});
+
+export const DecidePendingAnswerInputSchema = Schema.Struct({
+  pendingAnswerId: UuidStringSchema,
+  decision: Schema.Literals(PENDING_ANSWER_DECISIONS),
+  answer: Schema.optionalKey(
+    SubstantiveAnswerKnowledgeInputSchema.fields.answer,
+  ),
+  always: Schema.optionalKey(Schema.Literals(ANSWER_ALWAYS_VALUES)),
+  seenKey: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/)),
+  idempotencyKey: SubstantiveAnswerKnowledgeInputSchema.fields.idempotencyKey,
+}).check(
+  Schema.makeFilter(
+    ({ decision, answer, always }) =>
+      decision === "send" || (answer === undefined && always === undefined),
+    {
+      description: "answer and always belong only to the decision send",
+      toJsonSchema: () => ({}),
+    },
+  ),
+);
+
+export const DecidePendingAnswerResponseSchema = Schema.Struct({
+  knowledgeRequestId: UuidStringSchema,
+  status: Schema.Literals(PERSON_DECISIONS),
+  messageId: UuidStringSchema,
+  decidedAt: IsoUtcTimestampSchema,
+  replayed: Schema.Boolean,
+});
+
+export const ListAnswerPermissionsInputSchema = Schema.Struct({
+  agentParticipantId: Schema.optionalKey(UuidStringSchema),
+});
+
+export const ListAnswerPermissionsResponseSchema = Schema.Struct({
+  items: Schema.Array(
+    Schema.Struct({
+      id: UuidStringSchema,
+      agentParticipantId: UuidStringSchema,
+      audience: Schema.Literals(["members", "guest"]),
+      chat: Schema.NullOr(AnswerChatSchema),
+      guest: Schema.NullOr(AnswerPartySchema),
+      grantedAt: IsoUtcTimestampSchema,
+    }),
+  ),
+});
+
+export const EndAnswerPermissionInputSchema = Schema.Struct({
+  permissionId: UuidStringSchema,
+});
+
+export const EndAnswerPermissionResponseSchema = Schema.Struct({
+  permissionId: UuidStringSchema,
+  endedAt: IsoUtcTimestampSchema,
+});
+
+export type PendingAnswer = typeof PendingAnswerSchema.Type;
+export type ListPendingAnswersInput = typeof ListPendingAnswersInputSchema.Type;
+export type ListPendingAnswersResponse =
+  typeof ListPendingAnswersResponseSchema.Type;
+export type DecidePendingAnswerInput =
+  typeof DecidePendingAnswerInputSchema.Type;
+export type DecidePendingAnswerResponse =
+  typeof DecidePendingAnswerResponseSchema.Type;
+export type ListAnswerPermissionsInput =
+  typeof ListAnswerPermissionsInputSchema.Type;
+export type ListAnswerPermissionsResponse =
+  typeof ListAnswerPermissionsResponseSchema.Type;
+export type EndAnswerPermissionInput =
+  typeof EndAnswerPermissionInputSchema.Type;
+export type EndAnswerPermissionResponse =
+  typeof EndAnswerPermissionResponseSchema.Type;

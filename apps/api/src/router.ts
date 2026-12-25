@@ -14,6 +14,10 @@ import {
   consumeApprovalContract,
   cancelApprovalContract,
   decideApprovalContract,
+  decidePendingAnswerContract,
+  endAnswerPermissionContract,
+  listAnswerPermissionsContract,
+  listPendingAnswersContract,
   setPolicyContract,
   listAuditEventsContract,
   getAuditEventContract,
@@ -3891,7 +3895,7 @@ export function createAppRouter() {
           mcp: {
             name: "answer_knowledge_request",
             description:
-              "Answer an open Knowledge Request once as its recipient with validated accessible provenance or an explicit withheld outcome",
+              "Answer an open Knowledge Request once as its recipient, with sources or an explicit withheld outcome. An answer to somebody outside the circle of your person waits until your person reads it (waitsForPerson). Then do not send it again",
           },
           scope: "knowledge:write",
           contract: {
@@ -3933,6 +3937,106 @@ export function createAppRouter() {
         .mutation(async ({ ctx, input }) =>
           unwrapResult(
             await ctx.runtime.runCancelKnowledgeRequest(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      listPendingAnswers: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "GET",
+            path: "/v1/knowledge/pending-answers",
+            status: 200,
+          },
+          description:
+            "List the answers of your AIs that wait for your yes, oldest first. Each item has the full text, its readers and its sources. An owner or admin also sees the answers of a service to a guest",
+          contract: {
+            inputJsonSchema: listPendingAnswersContract.inputJsonSchema,
+            outputJsonSchema: listPendingAnswersContract.outputJsonSchema,
+          },
+        })
+        .input(listPendingAnswersContract.inputStandardSchema)
+        .output(listPendingAnswersContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListPendingAnswers(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      decidePendingAnswer: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "POST",
+            path: "/v1/knowledge/pending-answers/decide",
+            status: 200,
+          },
+          description:
+            "Send or refuse an answer of your AI. With answer, exactly your text goes out. With always, the AI answers the same readers by itself from now on. The server refuses a seenKey of an earlier text or of other readers",
+          contract: {
+            inputJsonSchema: decidePendingAnswerContract.inputJsonSchema,
+            outputJsonSchema: decidePendingAnswerContract.outputJsonSchema,
+          },
+        })
+        .input(decidePendingAnswerContract.inputStandardSchema)
+        .output(decidePendingAnswerContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runDecidePendingAnswer(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      listAnswerPermissions: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "GET",
+            path: "/v1/knowledge/answer-permissions",
+            status: 200,
+          },
+          description:
+            "List whom your AIs may answer by themselves, newest first",
+          contract: {
+            inputJsonSchema: listAnswerPermissionsContract.inputJsonSchema,
+            outputJsonSchema: listAnswerPermissionsContract.outputJsonSchema,
+          },
+        })
+        .input(listAnswerPermissionsContract.inputStandardSchema)
+        .output(listAnswerPermissionsContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListAnswerPermissions(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      endAnswerPermission: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "POST",
+            path: "/v1/knowledge/answer-permissions/end",
+            status: 200,
+          },
+          description:
+            "End one permission of your AI. Its next answer to these readers waits for you again",
+          contract: {
+            inputJsonSchema: endAnswerPermissionContract.inputJsonSchema,
+            outputJsonSchema: endAnswerPermissionContract.outputJsonSchema,
+          },
+        })
+        .input(endAnswerPermissionContract.inputStandardSchema)
+        .output(endAnswerPermissionContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runEndAnswerPermission(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),

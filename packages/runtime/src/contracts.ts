@@ -40,6 +40,7 @@ import {
 } from "@nech/domain";
 import {
   sendMessage,
+  type AnswerKnowledgeReceipt,
   type ParticipantInvocation,
   type UnitOfWork,
 } from "@nech/application";
@@ -70,6 +71,14 @@ import {
   AdminUpdateParticipantProfileInputSchema,
   RenameAgentResponseSchema,
   AdminUpdateParticipantProfileResponseSchema,
+  ListPendingAnswersInputSchema,
+  ListPendingAnswersResponseSchema,
+  DecidePendingAnswerInputSchema,
+  DecidePendingAnswerResponseSchema,
+  ListAnswerPermissionsInputSchema,
+  ListAnswerPermissionsResponseSchema,
+  EndAnswerPermissionInputSchema,
+  EndAnswerPermissionResponseSchema,
   AnswerKnowledgeInputSchema,
   AnswerKnowledgeResponseSchema,
   ApproveOAuthInputSchema,
@@ -369,6 +378,7 @@ import {
   SupersedeMemoryInputSchema,
   toAdminCancelRequestWireRecord,
   toAnswerKnowledgeWireRecord,
+  toWaitingAnswerWireRecord,
   toAskKnowledgeWireRecord,
   toCancelKnowledgeRequestWireRecord,
   toChannelInstructionsWireRecord,
@@ -465,7 +475,6 @@ import {
   type AdminUpdateParticipantProfileInput,
   type RenameAgentResponse,
   type AdminUpdateParticipantProfileResponse,
-  type AnsweredKnowledgeSnapshot,
   type AnswerKnowledgeCommand,
   type AnswerKnowledgeInput,
   type AnswerKnowledgeResponse,
@@ -1143,6 +1152,33 @@ export const decideApprovalContract = createContractBridge(
   DecideApprovalResponseSchema,
   { input: "DecideApprovalInput", output: "DecideApprovalResponse" },
 );
+export const listPendingAnswersContract = createContractBridge(
+  "knowledge.listPendingAnswers",
+  ListPendingAnswersInputSchema,
+  ListPendingAnswersResponseSchema,
+  { input: "ListPendingAnswersInput", output: "ListPendingAnswersResponse" },
+);
+export const decidePendingAnswerContract = createContractBridge(
+  "knowledge.decidePendingAnswer",
+  DecidePendingAnswerInputSchema,
+  DecidePendingAnswerResponseSchema,
+  { input: "DecidePendingAnswerInput", output: "DecidePendingAnswerResponse" },
+);
+export const listAnswerPermissionsContract = createContractBridge(
+  "knowledge.listAnswerPermissions",
+  ListAnswerPermissionsInputSchema,
+  ListAnswerPermissionsResponseSchema,
+  {
+    input: "ListAnswerPermissionsInput",
+    output: "ListAnswerPermissionsResponse",
+  },
+);
+export const endAnswerPermissionContract = createContractBridge(
+  "knowledge.endAnswerPermission",
+  EndAnswerPermissionInputSchema,
+  EndAnswerPermissionResponseSchema,
+  { input: "EndAnswerPermissionInput", output: "EndAnswerPermissionResponse" },
+);
 export const setPolicyContract = createContractBridge(
   "policies.set",
   SetPolicyInputSchema,
@@ -1537,6 +1573,10 @@ const namedContracts = [
   ["ConsumeApproval", consumeApprovalContract],
   ["CancelApproval", cancelApprovalContract],
   ["DecideApproval", decideApprovalContract],
+  ["ListPendingAnswers", listPendingAnswersContract],
+  ["DecidePendingAnswer", decidePendingAnswerContract],
+  ["ListAnswerPermissions", listAnswerPermissionsContract],
+  ["EndAnswerPermission", endAnswerPermissionContract],
   ["SetPolicy", setPolicyContract],
   ["GetBilling", getBillingContract],
   ["ListBillingPlans", listBillingPlansContract],
@@ -4916,9 +4956,12 @@ export function decodeAnswerKnowledgeInput(
 }
 
 export function encodeAnswerKnowledge(
-  snapshot: AnsweredKnowledgeSnapshot,
+  receipt: AnswerKnowledgeReceipt,
 ): Effect.Effect<AnswerKnowledgeResponse, OutputEncodingFailure> {
-  if (!isValidDate(snapshot.asOfAt) || !isValidDate(snapshot.createdAt)) {
+  if (
+    !isValidDate(receipt.value.asOfAt) ||
+    !isValidDate(receipt.value.createdAt)
+  ) {
     return Effect.fail(
       new OutputEncodingFailure({
         reason: "knowledge answer contains invalid timestamp",
@@ -4926,7 +4969,9 @@ export function encodeAnswerKnowledge(
     );
   }
   return answerKnowledgeContract.encodeOutput(
-    toAnswerKnowledgeWireRecord(snapshot),
+    receipt._tag === "WaitsForPerson"
+      ? toWaitingAnswerWireRecord(receipt.value)
+      : toAnswerKnowledgeWireRecord(receipt.value),
   );
 }
 

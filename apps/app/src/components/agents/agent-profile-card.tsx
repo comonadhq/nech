@@ -7,6 +7,7 @@ import {
 import { Alert, Badge, Button, HarnessIcon } from "@nech/ui";
 import * as React from "react";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { AnswerPermissions } from "./answer-permissions";
 import { RenameAgent } from "./rename-agent";
 import { AskQuestion } from "../knowledge/ask-question-dialog";
 import { Choice, MultiChoice, TextField } from "../workspace-chrome";
@@ -223,6 +224,14 @@ export function AgentProfileCard({
                     view.participants,
                   )}
                 </p>
+              ) : null}
+              {profile.kind === "agent" || profile.kind === "service" ? (
+                <AnswerPermissions
+                  key={profile.participantId}
+                  workspace={view.workspace}
+                  agentParticipantId={profile.participantId}
+                  agentName={profile.displayName}
+                />
               ) : null}
               <div className="flex flex-wrap gap-2">
                 {admin ? (
