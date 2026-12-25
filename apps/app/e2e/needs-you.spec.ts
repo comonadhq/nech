@@ -261,7 +261,6 @@ test("[control:b05-e2e-no-accident] a double click, a held key and the keys A an
   await expect(page.getByTestId("report-title")).toHaveText("delete.backups");
   await expect(approve(page, "delete.backups")).toBeDisabled();
   await expect(readiness(page)).toHaveText("The buttons work in a moment.");
-  await expect(page.getByTestId("report-title")).toBeFocused();
   await page.mouse.click(0, 0);
   await expect(readiness(page)).toHaveText(WORKS_NOW);
   expect(await statusOf(board, first.id)).toBe("approved");
@@ -881,6 +880,8 @@ test("[control:b05-e2e-unknown] after a lost answer the row stays, and a second 
   await expect(page.getByTestId("home-decided")).toContainText(
     "Approved deploy.production.",
   );
+  await expect(page.getByTestId("report-title")).toHaveText("send.invoice");
+  await expect(page.getByTestId("report-title")).toBeFocused();
   expect(keys).toHaveLength(2);
   expect(keys[1]).toBe(keys[0]);
   expect(await countDecisions(board, approval.id)).toBe(1);
