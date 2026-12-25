@@ -72,7 +72,7 @@ A trigger on `messages` and on `message_mentions` refuses a Message or an edit o
 
 - It stands in the Thread of such a question, also after the question ended.
 - It names the question or its answer as its cause.
-- It mentions the asker while the question is open. An edit counts too when the Message had the Mention before.
+- It mentions the asker while the question is open. An edit counts too while the Message keeps the Mention.
 - The Conversation is a direct chat, and the question is open. This covers each Thread of that chat.
 
 The last two cases also count after a question ended with no answer, while or after a text waited. They end when the asker writes something new there.
