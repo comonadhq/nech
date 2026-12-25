@@ -5,7 +5,7 @@ import {
   readTopicList,
   removeHiddenCharacters,
 } from "@nech/contracts";
-import { Alert, Button } from "@nech/ui";
+import { Alert, Button, Input, Label } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
 import * as React from "react";
 import { TextField } from "../chrome/workspace-controls";
@@ -44,6 +44,7 @@ export function AiTopicsForm({
 }: AiTopicsFormProps): React.JSX.Element {
   const client = useOptionalQueryClient();
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
+  const topicsId = React.useId();
   const hintRef = React.useRef<HTMLParagraphElement | null>(null);
   const [opened] = React.useState(start);
   const kept = useAiTopicsDraft(opened.seen.participantId);
@@ -101,13 +102,20 @@ export function AiTopicsForm({
         disabled={save.isPending}
         onChange={(sentenceText) => change({ sentence: sentenceText })}
       />
-      <TextField
-        label="Topics, with a comma between them"
-        value={draft.topics}
-        disabled={save.isPending}
-        onChange={(topicText) => change({ topics: topicText })}
-        onEnter={() => change({ topics: endTopic(draft.topics) })}
-      />
+      <div className="space-y-1">
+        <Label htmlFor={topicsId}>Topics, with a comma between them</Label>
+        <Input
+          id={topicsId}
+          value={draft.topics}
+          disabled={save.isPending}
+          onChange={(event) => change({ topics: event.currentTarget.value })}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            change({ topics: endTopic(draft.topics) });
+          }}
+        />
+      </div>
       <div aria-live="polite" className="space-y-2 text-sm wrap-anywhere">
         {dropped.length > 0 ? (
           <p data-testid="ai-topics-dropped" className="text-warning">

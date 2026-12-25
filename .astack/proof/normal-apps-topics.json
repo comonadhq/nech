@@ -108,10 +108,6 @@
       "obligation": "TOPICS-KEEP-01"
     },
     {
-      "path": "apps/app/src/components/chrome/workspace-controls.tsx",
-      "obligation": "TOPICS-TYPED-01"
-    },
-    {
       "path": "apps/app/src/components/providers.tsx",
       "obligation": "TOPICS-TYPED-01"
     },

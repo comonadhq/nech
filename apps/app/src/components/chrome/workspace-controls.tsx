@@ -238,14 +238,12 @@ export function TextField({
   onChange,
   multiline = false,
   disabled = false,
-  onEnter,
 }: {
   readonly label: string;
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly multiline?: boolean;
   readonly disabled?: boolean;
-  readonly onEnter?: () => void;
 }) {
   const id = React.useId();
   const Control = multiline ? Textarea : Input;
@@ -257,12 +255,6 @@ export function TextField({
         disabled={disabled}
         value={value}
         onChange={(event) => onChange(event.currentTarget.value)}
-        onKeyDown={(event) => {
-          if (onEnter === undefined || event.key !== "Enter") return;
-          if (event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          onEnter();
-        }}
       />
     </div>
   );
