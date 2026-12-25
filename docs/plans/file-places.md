@@ -86,7 +86,7 @@ Proof. `bun run check && bun run test:rls`
 ## Risks
 
 - A download above 1 MiB comes without its length in the standard header. The header `X-Nech-Size` has it, and the app reads it there.
-- Three places can be too few when many people upload at the same moment. A machine with two times the memory permits approximately 8 places.
+- Three places can be too few when many people upload at the same moment. By an estimate, which nobody measured, a machine with two times the memory permits approximately 8 places.
 
 ## Gates
 
