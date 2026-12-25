@@ -229,7 +229,7 @@ describe("The words of the band", () => {
     );
   });
 
-  test("[control:b22-band-words] a silence after the last step and a message without a tag have words too", () => {
+  test("[control:b22-band-words-end] a silence after the last step and a message without a tag have words too", () => {
     expect(
       describeTask(
         history([step("PLAN", 12)], 1, { silences: [[12, 3]] }),
@@ -258,7 +258,7 @@ describe("The words of the band", () => {
     );
   });
 
-  test("[control:b22-band-words] a silent task says how long, and a cut one says that older steps can be missing", () => {
+  test("[control:b22-band-words-silent] a silent task says how long, and a cut one says that older steps can be missing", () => {
     expect(
       describeTask(
         history([step("START", 90), step("CI", 47)], 47, { isComplete: false }),
@@ -288,7 +288,7 @@ describe("The labels of the band", () => {
     ]);
   });
 
-  test("[control:b22-band-labels] a narrow band has only the label of the last step, inside its edges", () => {
+  test("[control:b22-band-labels-narrow] a narrow band has only the label of the last step, inside its edges", () => {
     const band = build(
       history([step("START", 23.9), step("PR", 0.1)], 0.1),
       "moving",
@@ -310,7 +310,7 @@ test("[control:b22-band-hours] the hours are full hours of the day in the time z
   expect(listTicks(now)[0]?.place).toBeCloseTo(1 - 3.2 / 24, 5);
 });
 
-test("[control:b22-band-hours] each line stands on a full quarter of the day, also on a day when the clock changes at midnight", () => {
+test("[control:b22-band-hours-narrow] each line stands on a full quarter of the day, also on a day when the clock changes at midnight", () => {
   const zone = process.env.TZ;
   process.env.TZ = "Africa/Cairo";
   try {
@@ -330,7 +330,7 @@ test("[control:b22-band-hours] each line stands on a full quarter of the day, al
   }
 });
 
-test("[control:b22-band-hours] in a narrow band, no hour covers a different one, and midnight stays", () => {
+test("[control:b22-band-hours-clock] in a narrow band, no hour covers a different one, and midnight stays", () => {
   const now = new Date(2026, 11, 25, 9, 12).getTime();
   const shown = (width: number) =>
     pickScaleTicks(listTicks(now), width).map(({ text }) => text);
