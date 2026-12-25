@@ -192,28 +192,39 @@ export function createPictureViews(
     }
     const tag = pictureTag(resolved.sha256, form);
 
-    const make = Effect.gen(function* () {
-      const bytes = yield* readStoredArtefact(
-        objectStore,
-        resolved,
-        MAX_ARTEFACT_UPLOAD_BYTES,
-      );
-      const shape = readPictureShape(bytes, resolved.detectedMimeType);
-      const made =
-        shape === null
-          ? Effect.fail(notAPicture())
-          : maker.make({ tag, bytes, form });
-      const isLarge =
-        shape !== null && shape.width * shape.height > LARGE_PICTURE_POINTS;
-      return yield* (isLarge ? placeOfLarge.withPermits(1)(made) : made).pipe(
-        Effect.tapError((failure) => failures.remember(tag, failure)),
-      );
-    });
+    const make = (turn: "first" | "large") =>
+      Effect.gen(function* () {
+        const bytes = yield* readStoredArtefact(
+          objectStore,
+          resolved,
+          MAX_ARTEFACT_UPLOAD_BYTES,
+        );
+        const shape = readPictureShape(bytes, resolved.detectedMimeType);
+        if (
+          turn === "first" &&
+          shape !== null &&
+          shape.width * shape.height > LARGE_PICTURE_POINTS
+        ) {
+          return null;
+        }
+        const made =
+          shape === null
+            ? Effect.fail(notAPicture())
+            : maker.make({ tag, bytes, form });
+        return yield* made.pipe(
+          Effect.tapError((failure) => failures.remember(tag, failure)),
+        );
+      });
     const findOrMake = Effect.gen(function* () {
       const found = maker.find(tag);
       if (found !== undefined) return found;
       yield* failures.refuseAgain(tag);
-      return yield* places.withPermits(1)(make);
+      const small = yield* places.withPermits(1)(make("first"));
+      if (small !== null) return small;
+      const large = yield* placeOfLarge.withPermits(1)(
+        places.withPermits(1)(make("large")),
+      );
+      return large ?? (yield* Effect.fail(notAPicture()));
     });
     const found = maker.find(tag);
     return (

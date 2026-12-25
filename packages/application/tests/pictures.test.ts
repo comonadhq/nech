@@ -35,6 +35,7 @@ function workspace(id: string): WorkspaceId {
 
 const WORKSPACE = workspace("10000000-0000-4000-8000-000000000001");
 const HOSTILE_WORKSPACE = workspace("10000000-0000-4000-8000-000000000002");
+const THIRD_WORKSPACE = workspace("10000000-0000-4000-8000-000000000003");
 
 function setUp(
   bytes: Uint8Array,
@@ -251,6 +252,44 @@ describe("[control:files-picture-queue] The work for the pictures of many worksp
         expect(
           yield* Effect.result(view(resolved, "chat", null)),
         ).toMatchObject({ failure: { _tag: "StorageUnavailable" } });
+      }),
+    );
+  });
+
+  test("large pictures that wait leave the places to the small ones", async () => {
+    const large = [7_000, 7_001, 7_002, 7_003].map((width) =>
+      png(width, 7_000),
+    );
+    const { fileOf, viewPicture } = setUp(png(1, 1), "image/png", (tag) =>
+      large.some((bytes) => tag.startsWith(computeSha256Hex(bytes)))
+        ? Effect.never
+        : Effect.succeed(Uint8Array.of(1)),
+    );
+    const show = (workspaceId: WorkspaceId, bytes: Uint8Array) =>
+      viewPicture({
+        workspaceId,
+        resolved: fileOf(bytes),
+        form: PICTURE_FORMS.chat,
+        knownTag: null,
+      });
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        for (const [index, bytes] of large.entries()) {
+          yield* Effect.forkChild(
+            show(index < 2 ? HOSTILE_WORKSPACE : WORKSPACE, bytes),
+          );
+        }
+        yield* Effect.sleep(20);
+        const shown = yield* Effect.forEach(
+          [40, 41, 42].map((width) => png(width, 20)),
+          (bytes) => show(THIRD_WORKSPACE, bytes),
+          { concurrency: "unbounded" },
+        );
+        expect(shown.map(({ _tag }) => _tag)).toEqual([
+          "Picture",
+          "Picture",
+          "Picture",
+        ]);
       }),
     );
   });
