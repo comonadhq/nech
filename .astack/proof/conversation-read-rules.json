@@ -1,14 +1,14 @@
 {
   "version": 1,
   "change": "conversation-read-rules",
-  "base": "fe070653dbdc6de406e37c2df3bb55142b5e040e",
+  "base": "aec3b2011de8aa5adbf375c66085c5ab2ee51dd4",
   "scope": [
     {
       "path": ".agents/skills/nech-api-and-database/references/migration.md",
       "obligation": "CHATS-SAME-01"
     },
     {
-      "path": ".astack/archive/files-picture-in-chat.json",
+      "path": ".astack/archive/new-home.json",
       "obligation": "CHATS-SAME-01"
     },
     {
@@ -20,11 +20,23 @@
       "obligation": "CHATS-SAME-01"
     },
     {
-      "path": ".astack/proof/files-picture-in-chat.json",
+      "path": ".astack/proof/new-home.json",
       "obligation": "CHATS-SAME-01"
     },
     {
       "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "CHATS-SAME-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
       "obligation": "CHATS-SAME-01"
     },
     {
