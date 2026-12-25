@@ -145,6 +145,10 @@ test("[control:mcp-open-answers] each answer format of the list is open at each 
         type: "object",
         ...(mcp.inputJsonSchema ?? contract.inputJsonSchema),
       });
+      if ("contentOnly" in mcp) {
+        expect(outputSchema).toBeUndefined();
+        continue;
+      }
       expect(JSON.stringify(outputSchema)).not.toContain(CLOSED);
       expect(JSON.stringify(outputSchema)).not.toContain('"oneOf"');
       expect(JSON.stringify(contract.outputJsonSchema)).toContain(CLOSED);

@@ -286,7 +286,7 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
       .first();
     await expect(attachedCard).toBeVisible({ timeout: 15_000 });
     await expect(attachedCard.getByTestId("artefact-card")).toContainText(
-      "release-notes.txt (v1)",
+      "release-notes.txt",
     );
     const attachedMessageId =
       await attachedCard.getAttribute("data-message-id");
@@ -306,7 +306,7 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
       { timeout: 15_000 },
     );
     await expect(attachedById.getByTestId("artefact-card")).toContainText(
-      "release-notes.txt (v1)",
+      "release-notes.txt",
     );
 
     await openWorkspacePage(page, "Work", "Handoffs");

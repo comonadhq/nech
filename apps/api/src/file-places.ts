@@ -1,3 +1,5 @@
+import { memoryOfUpload, memoryShares, type MemoryShares } from "@nech/runtime";
+
 export const MAX_JSON_BODY_BYTES = 4_194_304;
 export const JSON_BYTES_WITHOUT_PLACE = 262_144;
 export const MAX_SMALL_JSON_BYTES = 65_536;
@@ -9,6 +11,7 @@ export interface FileCaller {
 
 export interface FilePlace {
   readonly ended: AbortSignal;
+  readonly startWork: (bytes: number) => Promise<boolean>;
   readonly release: () => void;
 }
 
@@ -53,37 +56,8 @@ interface Waiting {
   readonly serve: () => void;
 }
 
-export function createMemoryCleaning({
-  usedBytes = () => process.memoryUsage.rss(),
-  clean = () => Bun.gc(true),
-  limitBytes = 400_000_000,
-  pauseMs = 200,
-}: {
-  readonly usedBytes?: () => number;
-  readonly clean?: () => void;
-  readonly limitBytes?: number;
-  readonly pauseMs?: number;
-} = {}): () => void {
-  let isPlanned = false;
-  let lastCleaning = Number.NEGATIVE_INFINITY;
-  return () => {
-    if (isPlanned) return;
-    isPlanned = true;
-    setTimeout(
-      () => {
-        isPlanned = false;
-        if (usedBytes() <= limitBytes) return;
-        lastCleaning = performance.now();
-        clean();
-      },
-      Math.max(0, lastCleaning + pauseMs - performance.now()),
-    );
-  };
-}
-
 export function createFilePlaces(
   limits: FilePlaceLimits = FILE_PLACE_LIMITS,
-  onRelease: () => void = () => undefined,
 ): FilePlaces {
   const held = new Set<FileCaller>();
   const queue = new Set<Waiting>();
@@ -109,7 +83,6 @@ export function createFilePlaces(
     const release = (): void => {
       if (!held.delete(holder)) return;
       clearTimeout(timer);
-      onRelease();
       for (const waiting of queue) {
         if (isFreeFor(waiting.caller)) waiting.serve();
       }
@@ -118,7 +91,11 @@ export function createFilePlaces(
       end.abort();
       release();
     }, limits.longestHoldMs);
-    return { ended: end.signal, release };
+    return {
+      ended: end.signal,
+      startWork: () => Promise.resolve(true),
+      release,
+    };
   };
 
   return {
@@ -150,10 +127,35 @@ export function createFilePlaces(
   };
 }
 
-export const filePlaces = createFilePlaces(
-  FILE_PLACE_LIMITS,
-  createMemoryCleaning(),
-);
+export const filePlaces = createFilePlaces();
+
+export async function takePlaceAndMemory(
+  caller: FileCaller,
+  bytes: number,
+  signal: AbortSignal,
+  places: FilePlaces = filePlaces,
+  shares: MemoryShares = memoryShares,
+): Promise<FilePlace | null> {
+  const place = await places.take(caller, signal);
+  if (place === null) return null;
+  const share = await shares.take(bytes, signal);
+  if (share === null) {
+    place.release();
+    return null;
+  }
+  return {
+    ended: place.ended,
+    startWork: (allBytes) =>
+      share.growTo(
+        memoryOfUpload(allBytes),
+        AbortSignal.any([signal, place.ended]),
+      ),
+    release: () => {
+      share.release();
+      place.release();
+    },
+  };
+}
 
 export function fileCallerOf(principal: {
   readonly workspaceId: string;
@@ -184,16 +186,17 @@ export async function readBodyInPlace(
   }: {
     readonly maxBytes: number;
     readonly bytesWithoutPlace: number;
-    readonly takePlace: () => Promise<FilePlace | null>;
+    readonly takePlace: (bytes: number) => Promise<FilePlace | null>;
   },
 ): Promise<FileBody> {
   const declared = Number(request.headers.get("content-length") ?? "0");
   if (declared > maxBytes) return { kind: "too_large" };
+  const possibleBytes = declared > 0 ? declared : maxBytes;
   let place: FilePlace | null = null;
   const needsPlace = (bytes: number): boolean =>
     place === null && bytes > bytesWithoutPlace;
   if (bytesWithoutPlace === 0 || needsPlace(declared)) {
-    place = await takePlace();
+    place = await takePlace(possibleBytes);
     if (place === null) return { kind: "no_place" };
   }
   const reader = request.body?.getReader();
@@ -211,10 +214,13 @@ export async function readBodyInPlace(
     length += part.length;
     if (length > maxBytes) return stop("too_large");
     if (needsPlace(length)) {
-      place = await takePlace();
+      place = await takePlace(possibleBytes);
       if (place === null) return stop("no_place");
     }
     parts.push(part);
+  }
+  if (place !== null && !(await place.startWork(length))) {
+    return stop("no_place");
   }
   return { kind: "read", bytes: Buffer.concat(parts, length), place };
 }

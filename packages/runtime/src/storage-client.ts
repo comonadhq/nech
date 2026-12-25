@@ -28,6 +28,7 @@ export interface SupabaseStorageConfig {
 
 export interface ArtefactObjectStoreRequestOptions {
   readonly timeoutMs?: number | undefined;
+  readonly signal?: AbortSignal | undefined;
 }
 
 export interface PutArtefactObjectInput {
@@ -656,7 +657,12 @@ export function createSupabaseArtefactObjectStore(
           headers: baseHeaders,
           secretSentinels: sentinels,
         },
-        { maxResponseBytes: maxBytes, ca: config.ca, ...timeoutOpts.value },
+        {
+          maxResponseBytes: maxBytes,
+          ca: config.ca,
+          signal: options?.signal,
+          ...timeoutOpts.value,
+        },
       );
       if (!res.ok) {
         return { ok: false, error: mapEgressFailure(res.error, sentinels) };

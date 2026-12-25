@@ -169,6 +169,7 @@ import {
   updateConnectionContract,
   updateMemoryContract,
   updateParticipantProfileContract,
+  viewArtefactContract,
   workspaceShellContract,
   type JsonSchemaObject,
   type NechProcessRuntime,
@@ -223,6 +224,7 @@ interface McpReadDoorMeta {
   readonly mcp: McpToolText & {
     readonly writes?: undefined;
     readonly afterLostAnswer?: undefined;
+    readonly contentOnly?: true;
   };
 }
 
@@ -3161,6 +3163,33 @@ export function createAppRouter() {
         .query(async ({ ctx, input }) =>
           unwrapResult(
             await ctx.runtime.runGetArtefact(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      view: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "GET", path: "/v1/artefacts/view", status: 200 },
+          mcp: {
+            name: "view_artefact",
+            title: "Look at a file",
+            contentOnly: true,
+            description:
+              'See a picture or read a text file that somebody shared. Give the artefactId of an artefact_ref block in a message. A picture comes as an image, at most 1024 points wide or high. With detail "high" it has at most 2048 points, for small text. A text file comes with its first 64 KiB',
+          },
+          scope: "artefacts:read",
+          contract: {
+            inputJsonSchema: viewArtefactContract.inputJsonSchema,
+            outputJsonSchema: viewArtefactContract.outputJsonSchema,
+          },
+        })
+        .input(viewArtefactContract.inputStandardSchema)
+        .output(viewArtefactContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runViewArtefact(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),

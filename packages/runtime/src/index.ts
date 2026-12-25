@@ -137,6 +137,7 @@ export {
   decodeFindAgentsInput,
   decodeFindKnowledgeSourcesInput,
   decodeGetArtefactInput,
+  decodeViewArtefactInput,
   decodeGetChannelInstructionsInput,
   decodeGetHandoffExportInput,
   decodeGetHandoffInput,
@@ -291,6 +292,7 @@ export {
   findKnowledgeSourcesContract,
   formatSanitizedIssue,
   getArtefactContract,
+  viewArtefactContract,
   getChannelInstructionsContract,
   getHandoffContract,
   getHandoffExportContract,
@@ -619,3 +621,8 @@ export function operationalSecretSentinels(
   ].filter((value): value is string => Boolean(value));
 }
 export { applyRestorePlan } from "./restore-reconcile";
+export {
+  memoryOfUpload,
+  memoryShares,
+  type MemoryShares,
+} from "./memory-shares";
