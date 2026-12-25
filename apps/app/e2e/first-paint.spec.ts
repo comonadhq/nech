@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
-import { test, type Board } from "./support/harness";
+import { closeContext, test, type Board } from "./support/harness";
 
 async function seedMessages(
   { sql, id, general, alice, bob }: Board,
@@ -164,7 +164,38 @@ for (const width of [1440, 390]) {
       await expect(page.getByTestId("realtime-status")).toHaveText("Live");
       await page.waitForTimeout(1_000);
       expect(await places(page)).toEqual(painted);
-      await context.close();
+      await closeContext(context);
     });
   }
 }
+
+test("[control:first-paint-scrolled] a long text that a person scrolled before the app is ready opens in full, and Show less starts at its first line", async ({
+  board,
+  page,
+}) => {
+  const [long = ""] = await seedMessages(board, [LONG], false, 1);
+  await board.bob.login(page);
+  const scripts = Promise.withResolvers<void>();
+  await page.route("**/_next/static/**/*.js*", async (route) => {
+    await scripts.promise;
+    await route.continue();
+  });
+  await page.reload({ waitUntil: "commit" });
+  const card = page.locator(`[data-message-id="${long}"]`);
+  const text = card.locator("[data-clipped]");
+  await expect(text).toBeVisible();
+  await expect
+    .poll(() =>
+      text.evaluate((region) => {
+        region.scrollTop = 300;
+        return region.scrollTop;
+      }),
+    )
+    .toBe(300);
+  scripts.resolve();
+  const toggle = card.getByTestId("message-collapse-toggle");
+  await expect(toggle).toHaveText("Show less");
+  await toggle.click();
+  await expect(toggle).toHaveText("Show more");
+  expect(await text.evaluate((region) => region.scrollTop)).toBe(0);
+});

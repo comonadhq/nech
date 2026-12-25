@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { test } from "./support/harness";
+import { closeContext, test } from "./support/harness";
 
 const drawerOf = (page: Page) => page.getByTestId("thread-drawer");
 const replyOf = (page: Page) =>
@@ -88,7 +88,7 @@ test("[control:reply-unsent-asks-phone] on a phone, one failed reply with only a
   await expect(drawerOf(page).getByTestId("unsent-message")).toContainText(
     "I have it",
   );
-  await context.close();
+  await closeContext(context);
 });
 
 test("[control:reply-unsent-asks] a reply that failed keeps its text and its files, and the browser asks before the page closes", async ({
@@ -202,7 +202,7 @@ test("[control:reply-root-deleted] when somebody deletes the first message, the 
   await message.hover();
   await message.getByRole("button", { name: "Delete" }).click();
   await message.getByRole("button", { name: "Confirm delete" }).click();
-  await context.close();
+  await closeContext(context);
   await expect(drawerOf(page)).toContainText("The root message was deleted.");
   await expect(drawerOf(page).getByText("A long answer")).toBeVisible();
   await drawerOf(page)

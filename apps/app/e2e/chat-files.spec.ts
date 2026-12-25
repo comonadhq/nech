@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
-import { assertZeroAxeViolations, test } from "./support/harness";
+import { closeContext, assertZeroAxeViolations, test } from "./support/harness";
 
 const PIXEL =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -159,7 +159,7 @@ test("[control:chat-files-e2e-phone] the empty field has one line, and a phone o
   await page.getByRole("button", { name: "Remove IMG_1.png" }).tap();
   await expect(tilesOf(page)).toHaveCount(0);
   await expect.poll(() => heightOf(page)).toBeLessThanOrEqual(64);
-  await context.close();
+  await closeContext(context);
 });
 
 test("[control:chat-files-e2e-refused] a refused file keeps the text and the other files, and the message can go without it", async ({
@@ -328,7 +328,7 @@ test("[control:chat-files-e2e-many] with ten files on a small phone, the list sc
   await tilesOf(page).last().scrollIntoViewIfNeeded();
   await expect(tilesOf(page).last()).toBeInViewport();
   await assertZeroAxeViolations(page, "ten files on a small phone");
-  await context.close();
+  await closeContext(context);
 });
 
 test("[control:chat-files-e2e-private] a private file and its text for one person reach nobody in a channel with a guest that is open then", async ({
@@ -600,7 +600,7 @@ for (const [width, height] of [
     await expect(page.getByText(/in #general get 10 files/)).toBeInViewport({
       ratio: 1,
     });
-    await context.close();
+    await closeContext(context);
   });
 
 test("[control:chat-files-e2e-tablet] in the narrow panel of a thread, a person can remove a file and read its state", async ({
@@ -639,5 +639,29 @@ test("[control:chat-files-e2e-tablet] in the narrow panel of a thread, a person 
   );
   await remove.click();
   await expect(drawer.getByTestId("file-tile")).toHaveCount(1);
-  await context.close();
+  await closeContext(context);
+});
+
+test("[control:chat-files-e2e-renamed] Open of the note finds the unsent message also after a rename of the channel", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  const gate = Promise.withResolvers<void>();
+  await page.route("**/api/workspaces/*/messages", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await gate.promise;
+    await route.abort();
+  });
+  await composerOf(page).fill("Before the rename");
+  await sendOf(page).click();
+  await page.getByRole("link", { name: "Library" }).click();
+  await page.waitForURL(/\/memory/);
+  await board.sql`update public.channels set slug = 'all-hands' where conversation_id = ${board.general}`;
+  await board.alice.message("A new name for this channel");
+  await expect(page.getByRole("link", { name: "all-hands" })).toBeVisible();
+  gate.resolve();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await page.waitForURL(/\/channels\/all-hands/);
+  await expect(unsentOf(page)).toContainText("Before the rename");
 });

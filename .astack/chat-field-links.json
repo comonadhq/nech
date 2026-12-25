@@ -59,6 +59,7 @@
         "chat-files-e2e-receiver",
         "chat-files-e2e-private",
         "chat-files-no-access",
+        "chat-files-e2e-renamed",
         "reply-draft-scope"
       ]
     },
@@ -92,7 +93,12 @@
     },
     {
       "criterion": "FIELD-PAINT-01",
-      "controls": ["first-paint-place", "first-place", "first-place-script"]
+      "controls": [
+        "first-paint-place",
+        "first-paint-scrolled",
+        "first-place",
+        "first-place-script"
+      ]
     }
   ],
   "exemptions": []
