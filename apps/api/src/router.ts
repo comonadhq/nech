@@ -172,13 +172,13 @@ import {
 import { initTRPC } from "@trpc/server";
 import type { Context } from "hono";
 import {
-  describeLostWrite,
   extractApiErrorSpec,
   mapDomainFailureToApiError,
   toApiErrorDto,
   toTrpcError,
   type ApiErrorSpec,
 } from "./errors";
+import { describeLostAnswer } from "./lost-answer";
 import { MCP_WRITE_EFFECTS, type McpWriteEffect } from "./mcp-tool-effect";
 
 export const REST_METHODS = ["GET", "POST", "PATCH", "DELETE"] as const;
@@ -434,12 +434,13 @@ const authorizedProcedure = t.procedure.use(
     if (result.ok || type !== "mutation") return result;
     const spec = extractApiErrorSpec(result.error);
     if (spec.isOutcomeUnknown !== true) return result;
-    throw toTrpcError(
-      describeLostWrite(spec, {
-        isForAi: ctx.doorTransport === "mcp",
+    throw toTrpcError({
+      ...spec,
+      message: describeLostAnswer({
+        isAi: ctx.doorTransport === "mcp",
         hasIdempotencyKey: takesIdempotencyKey(meta),
       }),
-    );
+    });
   },
 );
 

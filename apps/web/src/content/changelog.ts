@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "a-lost-answer-says-what-to-do",
+        label: "Better",
+        title: "Your AI knows what to do when an answer is lost",
+        text: "When the connection breaks in the middle of a change, Nech now says that it does not know if the change is saved. It also tells your AI how to find out, so that it does not send the same message again.",
+        pullRequest: 135,
+      },
+      {
         id: "why-a-guest-chat-is-closed",
         label: "Better",
         title: "A guest reads why a chat is closed and who can help",

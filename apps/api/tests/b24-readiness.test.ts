@@ -80,7 +80,7 @@ test("[control:b24-readiness] serves independent liveness and waits for each adm
   });
 });
 
-test("drain refuses new traffic while an admitted response stream is open", async () => {
+test("[control:lost-release] drain refuses new traffic while an admitted response stream is open", async () => {
   const db = createRlsDb({ connectionString: "postgresql://localhost/test" });
   const runtime = createProcessRuntime(createRlsProcessLayer(db));
   const drain = createDrainState();

@@ -7,7 +7,8 @@ import {
   type ConnectFormat,
 } from "@nech/contracts";
 import { QuotaExceeded } from "@nech/domain";
-import { mapDomainFailureToApiError, UNKNOWN_OUTCOME } from "./errors";
+import { mapDomainFailureToApiError } from "./errors";
+import { UNKNOWN_OUTCOME } from "./lost-answer";
 import { randomBytes } from "node:crypto";
 import {
   generateExternalContactToken,

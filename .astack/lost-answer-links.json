@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/ai-listens.md"],
+  "tests": [
+    "apps/api/tests/lost-answer.test.ts",
+    "apps/api/tests/b24-readiness.test.ts",
+    "apps/api/tests/b21-doors.test.ts",
+    "apps/api/tests/mcp-tool-hints.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "LOST-WRITE-01",
+      "controls": ["lost-commit-person", "lost-commit-no-key"]
+    },
+    {
+      "criterion": "LOST-RETRY-01",
+      "controls": ["lost-commit-key", "lost-commit-redeem"]
+    },
+    {
+      "criterion": "LOST-RELEASE-01",
+      "controls": ["lost-release", "b24-readiness"]
+    },
+    {
+      "criterion": "LOST-SECRET-01",
+      "controls": [
+        "b21-openapi-secret",
+        "b21-door-counts",
+        "b21-adapters-available"
+      ]
+    },
+    {
+      "criterion": "LOST-TITLES-01",
+      "controls": [
+        "mcp-tool-hints",
+        "mcp-effect-destructive",
+        "mcp-read-writes-nothing"
+      ]
+    }
+  ],
+  "exemptions": []
+}

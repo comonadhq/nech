@@ -1,0 +1,246 @@
+{
+  "version": 1,
+  "change": "lost-answer",
+  "base": "cd43027792fce390b67c3df232c8b3266b1d1f44",
+  "scope": [
+    {
+      "path": ".astack/archive/mcp-tool-hints.json",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": ".astack/lost-answer-links.json",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": ".astack/proof/lost-answer.json",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": ".astack/proof/mcp-tool-hints.json",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/api/src/connect.ts",
+      "obligation": "LOST-RETRY-01"
+    },
+    {
+      "path": "apps/api/src/errors.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/api/src/lost-answer.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "obligation": "LOST-RELEASE-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "LOST-TITLES-01"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "LOST-SECRET-01"
+    },
+    {
+      "path": "apps/api/tests/b24-readiness.test.ts",
+      "obligation": "LOST-RELEASE-01"
+    },
+    {
+      "path": "apps/api/tests/doors.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/api/tests/lost-answer.test.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "LOST-SECRET-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "docs/plans/ai-listens.md",
+      "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "formal/LostAnswer.cfg",
+      "obligation": "LOST-RETRY-01"
+    },
+    {
+      "path": "formal/LostAnswer.tla",
+      "obligation": "LOST-RETRY-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "LOST-WRITE-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/ai-listens.md",
+    "aggregate": {
+      "path": "apps/api/src/lost-answer.ts",
+      "symbol": "LostAnswerReader"
+    },
+    "terms": ["Message", "Invitation", "Workspace Invite", "Drain"],
+    "invariants": [
+      {
+        "name": "An AI that follows the text saves a change one time at most",
+        "modelRef": "TheChangeIsThereOneTimeAtMost"
+      },
+      {
+        "name": "A normal answer means that the change is there",
+        "modelRef": "DoneMeansSaved"
+      },
+      {
+        "name": "A call that the API refuses during a release saved nothing",
+        "modelRef": "AFirstRefusalSavedNothing"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/lost-answer-links.json",
+      "criteria": [
+        "LOST-WRITE-01",
+        "LOST-RETRY-01",
+        "LOST-RELEASE-01",
+        "LOST-SECRET-01",
+        "LOST-TITLES-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0003-effect-v4-domain-core-and-all-doors-hono-api.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0059-each-mcp-tool-says-what-it-does.md",
+        "decision": "D1"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which door, call and database error stand behind a lost answer.",
+    "callersKnow": [
+      "A write with a lost answer can be there or not.",
+      "A repeated call with the same key gives the first result."
+    ],
+    "deletionTest": "Without describeLostAnswer, each door must know by itself if a call writes and if it has a key.",
+    "alternatives": [
+      {
+        "name": "One text for reads and writes",
+        "rejectedBecause": "A read changes nothing, so the warning is wrong there."
+      },
+      {
+        "name": "Nech repeats the call by itself",
+        "rejectedBecause": "A call with no key can then change something two times."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/api/src/lost-answer.ts",
+          "symbol": "describeLostAnswer"
+        },
+        "modelAction": "SaveAndLoseAnswer"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/readiness.ts",
+          "symbol": "admitRequest"
+        },
+        "modelAction": "RefuseDuringRelease"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/router.ts",
+          "symbol": "takesIdempotencyKey"
+        },
+        "modelAction": "FollowTheText"
+      }
+    ],
+    "omitted": [
+      "The text for a person. A test compares it.",
+      "The titles of the tools and the mark of the invite. Tests compare them."
+    ]
+  },
+  "model": {
+    "module": "formal/LostAnswer.tla",
+    "config": "formal/LostAnswer.cfg",
+    "dependencies": [],
+    "bounds": ["One change, with or without a key, and two sends."],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "TheChangeIsThereOneTimeAtMost",
+      "DoneMeansSaved",
+      "AFirstRefusalSavedNothing"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/LostAnswer.tla",
+      "action": "FollowTheText",
+      "original": "[] text = \"unknown\" /\\ hasKey -> \"send\"\n               [] OTHER -> \"look\"",
+      "replacement": "[] OTHER -> \"send\"",
+      "defect": "N01: An AI with no key sends again and does not look",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheChangeIsThereOneTimeAtMost"
+      }
+    },
+    {
+      "file": "formal/LostAnswer.tla",
+      "action": "SaveAndLoseAnswer",
+      "original": "saved' = IF hasKey /\\ saved > 0 THEN saved ELSE saved + 1",
+      "replacement": "saved' = saved + 1",
+      "defect": "N02: A repeat with the same key saves again",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheChangeIsThereOneTimeAtMost"
+      }
+    },
+    {
+      "file": "formal/LostAnswer.tla",
+      "action": "SaveAndLoseAnswer",
+      "original": "text' = \"unknown\"",
+      "replacement": "text' = \"did not start\"",
+      "defect": "N03: A lost answer says that the call did not start",
+      "expect": {
+        "kind": "invariant",
+        "name": "AFirstRefusalSavedNothing"
+      }
+    },
+    {
+      "file": "formal/LostAnswer.tla",
+      "action": "FailBeforeSave",
+      "original": "text' = \"unknown\"",
+      "replacement": "text' = \"done\"",
+      "defect": "N04: A failure that looks like success",
+      "expect": {
+        "kind": "invariant",
+        "name": "DoneMeansSaved"
+      }
+    }
+  ],
+  "limits": [
+    "The model has an AI that follows the text. A different AI can ignore it.",
+    "When the API stops in the middle of a call, the client gets no answer, and no text helps.",
+    "A failure before the save also says unknown, because the driver does not tell the two cases apart.",
+    "The tests cut the connection to PostgreSQL on one machine, and not the pooler of production."
+  ]
+}
