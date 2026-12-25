@@ -16,6 +16,14 @@ export const KNOWLEDGE_OUTCOMES = [
 
 export type KnowledgeAnswerOutcome = (typeof KNOWLEDGE_OUTCOMES)[number];
 
+export const OUTCOME_WORDS: Readonly<Record<KnowledgeAnswerOutcome, string>> = {
+  answered: "I know the answer",
+  partial: "I know a part of it",
+  unknown: "I do not know",
+  restricted: "I cannot share this",
+  declined: "I do not want to answer",
+};
+
 export const KNOWLEDGE_ROLES = ["requester", "recipient", "any"] as const;
 export type KnowledgeRoleFilter = (typeof KNOWLEDGE_ROLES)[number];
 

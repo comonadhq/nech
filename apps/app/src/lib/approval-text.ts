@@ -3,6 +3,7 @@ import type { ApprovalCardState } from "./approvals-model";
 const REMOVED_TEXT = "[redacted]";
 const MAX_FOLDED_CHARACTERS = 600;
 const MAX_FOLDED_LINES = 12;
+export const MAX_FOLDED_PARAMETERS = 12;
 const EMOJI_OR_HIDDEN =
   /\p{Extended_Pictographic}\uFE0F?(?:\u200D\p{Extended_Pictographic}\uFE0F?)*|[\p{Cc}\p{Cf}\p{Co}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
 const PICTOGRAPH = /^\p{Extended_Pictographic}/u;
@@ -56,8 +57,8 @@ export interface FoldedText {
   readonly hidden: string;
 }
 
-function countOf(count: number, unit: string): string {
-  return `${count} more ${unit}${count === 1 ? "" : "s"}`;
+export function countOf(count: number, unit: string): string {
+  return `${count.toLocaleString("en-GB")} more ${unit}${count === 1 ? "" : "s"}`;
 }
 
 export function foldText(text: string): FoldedText {
@@ -68,13 +69,22 @@ export function foldText(text: string): FoldedText {
     .join("");
   const rest = text.slice(start.length);
   const lines = rest.split("\n").length - 1;
+  const characters = countOf(Array.from(rest).length, "character");
   return {
     start,
-    hidden:
-      lines > 0
-        ? countOf(lines, "line")
-        : countOf(Array.from(rest).length, "character"),
+    hidden: lines > 0 ? `${countOf(lines, "line")}, ${characters}` : characters,
   };
+}
+
+export function describeParameters(
+  parameters: Readonly<Record<string, unknown>>,
+): readonly ApprovalParameter[] {
+  return Object.entries(parameters).map(([name, value]) => ({
+    name: showHiddenCharacters(
+      name.trim() === name && name !== "" ? name : JSON.stringify(name),
+    ),
+    text: showHiddenCharacters(formatValue(value)),
+  }));
 }
 
 export function describeApprovalText({
@@ -85,18 +95,17 @@ export function describeApprovalText({
   const shown = {
     reason: showHiddenCharacters(reason),
     consequences: showHiddenCharacters(consequences),
-    parameters: Object.entries(parameters).map(([name, value]) => ({
-      name: showHiddenCharacters(name),
-      text: showHiddenCharacters(formatValue(value)),
-    })),
+    parameters: describeParameters(parameters),
   };
   return {
     ...shown,
-    isLong: [
-      shown.reason,
-      shown.consequences,
-      ...shown.parameters.flatMap(({ name, text }) => [name, text]),
-    ].some(isLongText),
+    isLong:
+      shown.parameters.length > MAX_FOLDED_PARAMETERS ||
+      [
+        shown.reason,
+        shown.consequences,
+        ...shown.parameters.flatMap(({ name, text }) => [name, text]),
+      ].some(isLongText),
     isRemoved: reason === REMOVED_TEXT && consequences === REMOVED_TEXT,
   };
 }

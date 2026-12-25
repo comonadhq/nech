@@ -104,8 +104,12 @@ function keepGoneRow(row: HomeRow): HomeRow {
 export function holdRowOrder(
   held: readonly HomeSection[],
   latest: readonly HomeRow[],
+  isComplete: boolean,
 ): HeldRows {
   const latestById = new Map(latest.map((row) => [row.id, row]));
+  const lastRow = latest.at(-1);
+  const isPerhapsOnNextPage = (row: HomeRow) =>
+    !isComplete && lastRow !== undefined && compareRows(row, lastRow) > 0;
   const heldIds = new Set(
     held
       .filter(({ group }) => group === "needs_you")
@@ -114,7 +118,11 @@ export function holdRowOrder(
   return {
     sections: held.map(({ group, rows }) => ({
       group,
-      rows: rows.map((row) => latestById.get(row.id) ?? keepGoneRow(row)),
+      rows: rows.map(
+        (row) =>
+          latestById.get(row.id) ??
+          (isPerhapsOnNextPage(row) ? row : keepGoneRow(row)),
+      ),
     })),
     hasNewOrder: orderKey(held) !== orderKey(groupRows(latest)),
     newNeeds: latest.filter((row) => needsViewer(row) && !heldIds.has(row.id))
@@ -150,6 +158,17 @@ export function dropDecidedItem(
     waiting: (page.waiting ?? []).filter((item) => item.itemId !== itemId),
     counts: { ...page.counts, needs_you: page.counts.needs_you - 1 },
   }));
+}
+
+export function findNextExpiryMs(
+  pages: readonly ListAgentReportsResponseDto[],
+): number | null {
+  const waits = pages.flatMap(({ observedAt, waiting = [] }) =>
+    waiting.flatMap(({ closesAt }) =>
+      closesAt === null ? [] : [Date.parse(closesAt) - Date.parse(observedAt)],
+    ),
+  );
+  return waits.length === 0 ? null : Math.min(...waits);
 }
 
 export type TraceStep =
@@ -251,8 +270,13 @@ export function buildReportsQuery(
   return query;
 }
 
-function newestFirst(a: HomeRow, b: HomeRow): number {
+function placeOfGroup({ group }: HomeRow): number {
+  return REPORT_GROUPS.findIndex(({ id }) => id === group);
+}
+
+function compareRows(a: HomeRow, b: HomeRow): number {
   return (
+    placeOfGroup(a) - placeOfGroup(b) ||
     Date.parse(b.newestAt) - Date.parse(a.newestAt) ||
     (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
   );
@@ -267,7 +291,7 @@ export function mergeHomePages(
     const needs = [
       ...tasks.filter((row) => row.group === "needs_you"),
       ...waiting.map(toItemRow),
-    ].sort(newestFirst);
+    ].sort(compareRows);
     const others = tasks.filter((row) => row.group !== "needs_you");
     for (const row of [...needs, ...others])
       if (!byId.has(row.id)) byId.set(row.id, row);

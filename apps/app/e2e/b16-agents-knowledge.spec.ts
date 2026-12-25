@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { OUTCOME_WORDS } from "../src/components/knowledge/knowledge-model";
 import {
   assertZeroAxeViolations,
   choose,
@@ -87,7 +88,7 @@ test("[control:b16-agents-ui] [control:b16-knowledge-ui] edits profiles, asks in
       "unknown",
       "restricted",
       "declined",
-    ]) {
+    ] as const) {
       const question = "Review " + outcome;
       const result = await bob.write("knowledge/requests", {
         conversationId: general,
@@ -102,7 +103,8 @@ test("[control:b16-agents-ui] [control:b16-knowledge-ui] edits profiles, asks in
         .getByLabel("Answer", { exact: true })
         .fill("The release is ready.");
       await page.getByLabel("Note", { exact: true }).fill("Private note");
-      if (outcome !== "answered") await choose(page, "Outcome", outcome);
+      if (outcome !== "answered")
+        await choose(page, "Outcome", OUTCOME_WORDS[outcome]);
       if (outcome === "answered") {
         await choose(page, "Source type", "message");
         await page.getByLabel("Source ID").fill(privateMessage);

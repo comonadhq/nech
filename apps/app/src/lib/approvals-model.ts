@@ -58,30 +58,46 @@ export interface DecisionKeyLedger {
   readonly approvalId: string;
   readonly keys: ReadonlyMap<string, string>;
 }
+export interface ApprovalNotice {
+  readonly kind: "done" | "changed" | "refused";
+  readonly text: string;
+}
 export interface DecisionDraft {
   readonly note: string;
   readonly ledger: DecisionKeyLedger;
+  readonly sending: DecisionPayload | null;
   readonly unresolved: DecisionPayload | null;
+  readonly notice: ApprovalNotice | null;
 }
-export type DecisionMemory = Map<string, DecisionDraft>;
 
 export function createDecisionDraft(approvalId: string): DecisionDraft {
   return {
     note: "",
     ledger: { approvalId, keys: new Map() },
+    sending: null,
     unresolved: null,
+    notice: null,
   };
+}
+
+export function isDecisionOpen(
+  status: ApprovalStatus,
+  decision: DecisionPayload["decision"] | undefined,
+): boolean {
+  return (
+    status === "pending" ||
+    (status === "clarification_requested" &&
+      decision !== "request_clarification")
+  );
 }
 
 export function settleDecisionDraft(
   draft: DecisionDraft,
   { approvalId, status }: Pick<ApprovalCardState, "approvalId" | "status">,
 ): DecisionDraft {
-  const isStillOpen =
-    status === "pending" ||
-    (status === "clarification_requested" &&
-      draft.unresolved?.decision !== "request_clarification");
-  return isStillOpen ? draft : createDecisionDraft(approvalId);
+  if (isDecisionOpen(status, draft.unresolved?.decision)) return draft;
+  const { sending, notice } = draft;
+  return { ...createDecisionDraft(approvalId), sending, notice };
 }
 
 export type DecisionOutcome =

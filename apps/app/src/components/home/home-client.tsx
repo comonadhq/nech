@@ -31,6 +31,7 @@ import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { AiSetupDialog } from "../ai-setup/ai-setup-dialog";
 import { useNow } from "../use-now";
 import { Choice } from "../workspace-chrome";
+import { useNeedsYouCount } from "./needs-you-count";
 import { formatReportConversation } from "./report-conversation";
 import { ReportDetail } from "./report-detail";
 import { ReportList } from "./report-list";
@@ -68,6 +69,29 @@ function describeNeeds(count: number): string {
   return count === 1 ? "1 needs you" : `${count} need you`;
 }
 
+const WIDE = "(min-width: 64rem)";
+
+function subscribeToWidth(listener: () => void): () => void {
+  const wide = window.matchMedia(WIDE);
+  wide.addEventListener("change", listener);
+  return () => wide.removeEventListener("change", listener);
+}
+
+function useHasRoomForPane(): boolean {
+  return React.useSyncExternalStore(
+    subscribeToWidth,
+    () => window.matchMedia(WIDE).matches,
+    () => false,
+  );
+}
+
+interface News {
+  readonly text: string;
+  readonly isDone: boolean;
+}
+
+const NO_NEWS: News = { text: "", isDone: true };
+
 export function HomeClient({
   view,
   aiSetupLinks,
@@ -93,8 +117,10 @@ export function HomeClient({
   const { rows: latest, firstPage } = data;
   const [addAiOpen, setAddAiOpen] = React.useState(false);
   const [memory] = React.useState(createHomeMemory);
-  const [decidedText, setDecidedText] = React.useState("");
+  const [news, setNews] = React.useState(NO_NEWS);
   const nowMs = useNow();
+  const hasRoomForPane = useHasRoomForPane();
+  const allNeeds = useNeedsYouCount();
 
   const [held, setHeld] = React.useState<readonly HomeSection[] | null>(null);
   if (openId !== null && held === null && latest !== undefined)
@@ -120,18 +146,26 @@ export function HomeClient({
           hasNewOrder: false,
           newNeeds: 0,
         }
-      : holdRowOrder(held, latest ?? []);
+      : holdRowOrder(held, latest ?? [], data.isComplete);
   const rows = shown.sections.flatMap((section) => section.rows);
 
   const [pinnedId, setPinnedId] = React.useState<string | null>(null);
   const isPinnedShown = rows.some((row) => row.id === pinnedId);
   const firstId = rows[0]?.id ?? null;
-  if (!isPinnedShown && pinnedId !== firstId) setPinnedId(firstId);
+  if (!isPinnedShown && pinnedId !== firstId) {
+    setPinnedId(firstId);
+    if (pinnedId !== null && openId === null && hasRoomForPane)
+      setNews({
+        text: "The row that you saw left the list. You see a different one now.",
+        isDone: false,
+      });
+  }
   const activeId = openId ?? (isPinnedShown ? pinnedId : firstId);
   const listed = rows.find((row) => row.id === activeId);
   const active =
     listed ??
     (lastOpened !== null && lastOpened.id === openId ? lastOpened : undefined);
+  const isPaneShown = openId !== null || hasRoomForPane;
 
   const isSearching =
     openId !== null &&
@@ -172,15 +206,29 @@ export function HomeClient({
     if (listRef.current?.offsetParent === null) headingRef.current?.focus();
   }, [openId]);
 
+  const isOnPage = React.useRef(false);
+  React.useEffect(() => {
+    isOnPage.current = true;
+    return () => {
+      isOnPage.current = false;
+    };
+  }, []);
+  const current = React.useRef({ sections: shown.sections, activeId, openId });
+  React.useLayoutEffect(() => {
+    current.current = { sections: shown.sections, activeId, openId };
+  });
+
   function changeFilters(next: Parameters<typeof setUrl>[0]) {
     setHeld(null);
+    setPinnedId(null);
+    setNews(NO_NEWS);
     keepsFocus.current = openId !== null;
     hasOwnHistoryEntry.current = false;
     void setUrl({ ...next, report: null });
   }
   function open(row: HomeRow) {
     setPinnedId(row.id);
-    setDecidedText("");
+    setNews(NO_NEWS);
     const next = { ...url, report: row.id };
     if (openId !== null || hasOwnHistoryEntry.current) {
       void setUrl(next);
@@ -195,41 +243,47 @@ export function HomeClient({
     window.history.pushState(null, "", serializeHome(listAddress, next));
     queueMicrotask(() => void setUrl(next));
   }
-  function close() {
-    if (openId === null) return;
-    setPinnedId(openId);
+  function goToList() {
     if (hasOwnHistoryEntry.current) {
       hasOwnHistoryEntry.current = false;
       isGoingBack.current = true;
       window.history.back();
     } else if (!isGoingBack.current) void setUrl({ report: null });
   }
+  function close() {
+    if (openId === null) return;
+    setPinnedId(openId);
+    goToList();
+  }
   useShortcut("escape", close, { when: () => openId !== null });
-  const current = React.useRef({ sections: shown.sections, activeId, openId });
-  current.current = { sections: shown.sections, activeId, openId };
-  function showAfterDecision(decidedId: string, text: string) {
+  async function showAfterDecision(decidedId: string, text: string) {
+    const { sections } = current.current;
+    await data.forget(decidedId);
+    if (!isOnPage.current) return;
     const now = current.current;
-    setDecidedText(text);
-    setHeld((sections) =>
-      sections === null
+    setNews({ text, isDone: true });
+    setHeld((heldSections) =>
+      heldSections === null
         ? null
-        : sections.map((section) => ({
+        : heldSections.map((section) => ({
             ...section,
             rows: section.rows.filter((row) => row.id !== decidedId),
           })),
     );
-    void data.forget(decidedId);
     if (now.activeId !== decidedId) return;
-    const nextId = findNextNeed(now.sections, decidedId);
+    const nextId = findNextNeed(sections, decidedId);
     setPinnedId(nextId);
     setLastOpened(null);
     shouldReadNext.current = true;
     if (now.openId === null) return;
-    if (nextId === null) close();
+    if (nextId === null) goToList();
     else {
       keepsFocus.current = true;
       void setUrl({ report: nextId });
     }
+  }
+  function showNoDecision(itemId: string, text: string) {
+    if (current.current.activeId !== itemId) setNews({ text, isDone: false });
   }
   React.useEffect(() => {
     if (!shouldReadNext.current) return;
@@ -248,6 +302,23 @@ export function HomeClient({
       ? 0
       : Object.values(firstPage.counts).reduce((sum, count) => sum + count, 0);
   const canAddAi = view.viewer.role !== "contact";
+  const summary =
+    firstPage === undefined
+      ? "What needs you, and what each AI does"
+      : hasFilter
+        ? [
+            allNeeds === null ? "" : `${describeNeeds(allNeeds)}. `,
+            `These filters show ${firstPage.counts.needs_you}.`,
+          ].join("")
+        : describeNeeds(firstPage.counts.needs_you);
+  const failure = data.error ? (
+    <Alert tone="danger">
+      <span>{data.error}</span>{" "}
+      <Button variant="secondary" size="sm" onClick={() => void data.refresh()}>
+        Try again
+      </Button>
+    </Alert>
+  ) : null;
 
   return (
     <div className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6">
@@ -267,9 +338,7 @@ export function HomeClient({
               className="text-sm text-ink-secondary"
               data-testid="home-summary"
             >
-              {firstPage === undefined
-                ? "What needs you, and what each AI does"
-                : describeNeeds(firstPage.counts.needs_you)}
+              {summary}
             </p>
           </div>
           {shown.hasNewOrder ? (
@@ -370,28 +439,12 @@ export function HomeClient({
       <p
         aria-live="polite"
         data-testid="home-decided"
-        className={
-          decidedText === "" ? "sr-only" : "text-sm font-medium text-success"
-        }
+        className={`min-h-5 text-sm font-medium [overflow-wrap:anywhere] ${news.isDone ? "text-success" : "text-ink"}`}
       >
-        {decidedText}
+        {news.text}
       </p>
-      {data.error ? (
-        <Alert tone="danger">
-          <span>{data.error}</span>{" "}
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void data.refresh()}
-          >
-            Try again
-          </Button>
-        </Alert>
-      ) : null}
       {firstPage === undefined ? (
-        data.error ? null : (
-          <ReportSkeleton />
-        )
+        (failure ?? <ReportSkeleton />)
       ) : (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <div
@@ -400,6 +453,7 @@ export function HomeClient({
               openId === null ? "space-y-4" : "hidden space-y-4 lg:block"
             }
           >
+            {failure}
             {total === 0 && rows.length === 0 ? (
               <div
                 data-testid="reports-empty"
@@ -432,6 +486,7 @@ export function HomeClient({
               <ReportList
                 sections={shown.sections}
                 counts={firstPage.counts}
+                hasFilter={hasFilter}
                 view={view}
                 observedAtMs={observedAtMs}
                 activeId={activeId}
@@ -498,18 +553,15 @@ export function HomeClient({
                 </Button>
               </div>
             )
-          ) : (
-            <div
-              className={
-                openId === null
-                  ? "hidden lg:sticky lg:top-4 lg:block"
-                  : "lg:sticky lg:top-4"
-              }
-            >
+          ) : isPaneShown ? (
+            <div className="lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
               {active.kind === "item" ? (
                 <WaitingDetail
                   key={active.id}
                   item={active.item}
+                  isGone={
+                    listed === undefined ? data.isComplete : active.isGone
+                  }
                   view={view}
                   nowMs={nowMs}
                   memory={memory}
@@ -518,7 +570,8 @@ export function HomeClient({
                   onEngage={() => {
                     if (openId === null) open(active);
                   }}
-                  onDecided={(text) => showAfterDecision(active.id, text)}
+                  onDecided={(text) => void showAfterDecision(active.id, text)}
+                  onNotDecided={(text) => showNoDecision(active.id, text)}
                   onChanged={() => void data.refresh()}
                 />
               ) : (
@@ -540,7 +593,7 @@ export function HomeClient({
                 />
               )}
             </div>
-          )}
+          ) : null}
         </div>
       )}
       {canAddAi ? (

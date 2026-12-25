@@ -6,295 +6,331 @@ import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { showHiddenCharacters } from "../../lib/approval-text";
 import { mayDecide } from "../../lib/decision-guard";
-import { buildItemActionBody, type ItemAction } from "../../lib/item-actions";
+import {
+  buildItemActionBody,
+  describeRefusal,
+  findTextProblem,
+  nameTextField,
+  type ItemAction,
+} from "../../lib/item-actions";
 import {
   describeHandoffContent,
   describeRequestContent,
   type ItemContent,
 } from "../../lib/item-content";
+import type { ItemMemory } from "../../lib/item-memory";
 import { isAmbiguousSubmissionStatus } from "../../lib/m4-client-model";
-import { readApiError } from "../../lib/shared";
 import {
   fetchHandoffDetail,
   submitHandoffTransition,
 } from "../handoffs/handoffs-api";
+import { PlainParameters } from "../plain-parameters";
 import { useOptionalWorkspaceId } from "../providers";
 import {
   fetchRequestDetail,
   submitRequestTransition,
 } from "../requests/requests-api";
 import { useDecisionGuard } from "../use-decision-guard";
+import { useItemDraft } from "../use-item-draft";
+import { useSteadyPress } from "../use-steady-press";
 import { useWorkspaceEvent } from "../workspace-chrome";
+import { DetailFailure, NoLongerWaits } from "./detail-states";
 
-export interface UnsentAction {
+interface UnsentAction {
   readonly action: ItemAction;
   readonly body: Readonly<Record<string, string | number>>;
   readonly key: string;
+  readonly version: string;
 }
 
 export interface ItemDraft {
   readonly text: string;
+  readonly sending: UnsentAction | null;
   readonly unresolved: UnsentAction | null;
+  readonly refusal: string | null;
 }
 
-const EMPTY_DRAFT: ItemDraft = { text: "", unresolved: null };
-
-type ActionResult =
-  | { readonly kind: "confirmed" }
-  | { readonly kind: "unknown" }
-  | { readonly kind: "refused"; readonly reason: string };
+const EMPTY_DRAFT: ItemDraft = {
+  text: "",
+  sending: null,
+  unresolved: null,
+  refusal: null,
+};
 
 async function sendAction(
   workspaceSlug: string,
   item: WaitingItemDto,
   { action, body, key }: UnsentAction,
-): Promise<ActionResult> {
+) {
   const common = {
     workspaceSlug,
     action: action.action,
     idempotencyKey: key,
     extra: body,
   };
-  const result =
-    item.kind === "request"
-      ? await submitRequestTransition({ ...common, requestId: item.itemId })
-      : await submitHandoffTransition({ ...common, handoffId: item.itemId });
-  if (result.ok) return { kind: "confirmed" };
-  if (isAmbiguousSubmissionStatus(result.status)) return { kind: "unknown" };
-  return {
-    kind: "refused",
-    reason:
-      "message" in result
-        ? result.message
-        : readApiError(result.raw, "The server refused this action."),
-  };
+  return item.kind === "request"
+    ? submitRequestTransition({ ...common, requestId: item.itemId })
+    : submitHandoffTransition({ ...common, handoffId: item.itemId });
 }
 
 export function ItemDecision({
   item,
+  isGone,
   workspaceSlug,
   viewerParticipantId,
   memory,
   onEngage,
   onDecided,
+  onNotDecided,
   onChanged,
 }: {
   readonly item: WaitingItemDto;
+  readonly isGone: boolean;
   readonly workspaceSlug: string;
   readonly viewerParticipantId: string;
-  readonly memory: Map<string, ItemDraft>;
+  readonly memory: ItemMemory<ItemDraft>;
   readonly onEngage: () => void;
   readonly onDecided: (text: string) => void;
+  readonly onNotDecided: (text: string) => void;
   readonly onChanged: () => void;
 }): React.JSX.Element {
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
-  const detail = useQuery<ItemContent>({
+  const detail = useQuery({
     queryKey: ["waiting-item", workspaceScope, item.kind, item.itemId],
     retry: false,
     queryFn: async ({ signal }) =>
       item.kind === "request"
-        ? describeRequestContent(
-            await fetchRequestDetail({
+        ? {
+            kind: "request" as const,
+            detail: await fetchRequestDetail({
               workspaceSlug,
               requestId: item.itemId,
               signal,
             }),
-            viewerParticipantId,
-          )
-        : describeHandoffContent(
-            await fetchHandoffDetail({
+          }
+        : {
+            kind: "handoff" as const,
+            detail: await fetchHandoffDetail({
               workspaceSlug,
               handoffId: item.itemId,
               signal,
             }),
-            viewerParticipantId,
-          ),
+          },
   });
-  useWorkspaceEvent(["requests", "handoffs"], () => void detail.refetch());
-  const content = detail.data;
+  const { data, isError, refetch } = detail;
+  useWorkspaceEvent(["requests", "handoffs"], () => void refetch());
+  const content: ItemContent | undefined = React.useMemo(() => {
+    if (data === undefined || isError) return undefined;
+    return data.kind === "request"
+      ? describeRequestContent(data.detail, item, viewerParticipantId)
+      : describeHandoffContent(data.detail, item, viewerParticipantId);
+  }, [data, isError, item, viewerParticipantId]);
+  const actions = isGone ? [] : (content?.actions ?? []);
   const choiceId =
     content === undefined
       ? null
-      : [item.itemId, ...content.actions.map(({ action }) => action)].join();
+      : [item.itemId, ...actions.map(({ action }) => action)].join();
   const { guard, tellGuard } = useDecisionGuard(choiceId);
   const isReady = choiceId !== null && mayDecide(guard, choiceId);
-  const [draft, setDraft] = React.useState(
-    () => memory.get(item.itemId) ?? EMPTY_DRAFT,
-  );
-  const keep = (next: ItemDraft) => {
-    memory.set(item.itemId, next);
-    setDraft(next);
-  };
-  const [notice, setNotice] = React.useState<string | null>(null);
-  const [missingText, setMissingText] = React.useState<string | null>(null);
-  const [isBusy, setIsBusy] = React.useState(false);
-  const isSending = React.useRef(false);
+
+  const store = useItemDraft(memory, item.itemId, EMPTY_DRAFT);
+  const { read, write } = store;
+  const isSettled =
+    content !== undefined &&
+    store.draft.unresolved !== null &&
+    store.draft.unresolved.version !== content.version;
+  React.useEffect(() => {
+    if (isSettled) write(EMPTY_DRAFT);
+  }, [isSettled, write]);
+  const draft = isSettled ? EMPTY_DRAFT : store.draft;
+  const { unresolved } = draft;
+  const isBusy = draft.sending !== null;
+
+  const [hint, setHint] = React.useState<string | null>(null);
   const textRef = React.useRef<HTMLTextAreaElement>(null);
+  const buttonsRef = React.useRef<HTMLDivElement>(null);
+  const noticeRef = React.useRef<HTMLDivElement>(null);
+  const isSteadyPress = useSteadyPress(buttonsRef, {
+    isActive: actions.length > 0,
+    countsScroll: false,
+  });
   const textId = React.useId();
   const readinessId = React.useId();
+  const hasNotice = unresolved !== null || draft.refusal !== null;
+  React.useEffect(() => {
+    if (hasNotice && document.activeElement === document.body)
+      noticeRef.current?.focus();
+  }, [hasNotice]);
 
   async function send(unsent: UnsentAction) {
-    if (isSending.current || content === undefined) return;
-    if (!isReady) return;
+    if (read().sending !== null || !isReady) return;
     onEngage();
-    isSending.current = true;
-    setIsBusy(true);
-    setNotice(null);
+    write({ ...read(), sending: unsent, unresolved: null, refusal: null });
     const result = await sendAction(workspaceSlug, item, unsent);
-    isSending.current = false;
     tellGuard("answered");
-    setIsBusy(false);
-    switch (result.kind) {
-      case "confirmed":
-        memory.delete(item.itemId);
-        onDecided(`${unsent.action.done}. ${item.title}`);
-        return;
-      case "unknown":
-        keep({ ...draft, unresolved: unsent });
-        return;
-      case "refused":
-        keep({ ...draft, unresolved: null });
-        setNotice(result.reason);
-        void detail.refetch();
-        onChanged();
-        return;
-      default: {
-        const unhandled: never = result;
-        return unhandled;
-      }
+    if (result.ok) {
+      write(EMPTY_DRAFT);
+      onDecided(`${unsent.action.done}. ${item.title}`);
+      return;
     }
+    if (isAmbiguousSubmissionStatus(result.status)) {
+      write({ ...read(), sending: null, unresolved: unsent });
+      onNotDecided(
+        `${item.title}: The result is unknown. Open it, and send again.`,
+      );
+      return;
+    }
+    const refusal = describeRefusal(result.status);
+    write({ ...read(), sending: null, refusal });
+    onNotDecided(`${item.title}: ${refusal}`);
+    void refetch();
+    onChanged();
   }
 
-  function press(action: ItemAction, leaseToken: number | null) {
-    if (action.needsText && draft.text.trim() === "") {
-      setMissingText(action.label);
+  function press(
+    event: { readonly detail: number },
+    action: ItemAction,
+    { leaseToken, isDeadlineOver, version }: ItemContent,
+  ) {
+    if (!isSteadyPress(event)) {
+      setHint("The page moved. Select again.");
+      return;
+    }
+    const problem = findTextProblem(action, draft.text);
+    setHint(problem);
+    if (problem !== null) {
       textRef.current?.focus();
       return;
     }
     void send({
       action,
-      body: {
-        ...buildItemActionBody(action, draft.text),
-        ...(leaseToken === null ? {} : { leaseToken }),
-      },
+      body: buildItemActionBody(action, draft.text, {
+        leaseToken,
+        isDeadlineOver,
+      }),
       key: crypto.randomUUID(),
+      version,
     });
   }
 
   if (content === undefined)
-    return detail.isError ? (
-      <Alert tone="danger">
-        <AlertDescription>
-          {detail.error.message}{" "}
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void detail.refetch()}
-          >
-            Try again
-          </Button>
-        </AlertDescription>
-      </Alert>
+    return isError ? (
+      <DetailFailure
+        reason="Unable to read this now."
+        onRetry={() => void refetch()}
+      />
     ) : (
       <p className="text-sm text-ink-secondary">Loading the details</p>
     );
 
-  const { actions, leaseToken, sections } = content;
-  const unresolved =
-    actions.find(({ action }) => action === draft.unresolved?.action.action) ===
-    undefined
-      ? null
-      : draft.unresolved;
   return (
     <div className="space-y-4">
-      {sections.map(({ label, text }) => (
-        <section key={label} className="space-y-1 text-sm text-ink">
-          <h3 className="font-semibold">{label}</h3>
-          <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-            {showHiddenCharacters(text)}
-          </p>
+      {content.sections.map((section) => (
+        <section key={section.label} className="space-y-1 text-sm text-ink">
+          <h3 className="font-semibold">{section.label}</h3>
+          {section.kind === "text" ? (
+            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {showHiddenCharacters(section.text)}
+            </p>
+          ) : (
+            <PlainParameters parameters={section.data} isOpen />
+          )}
         </section>
       ))}
-      {actions.length > 0 ? (
-        <div className="space-y-1">
-          <Label htmlFor={textId}>
-            {actions.every(({ needsText }) => needsText)
-              ? "Your answer"
-              : "Note or question"}
-          </Label>
-          <Textarea
-            ref={textRef}
-            id={textId}
-            value={draft.text}
-            disabled={isBusy || unresolved !== null}
-            onChange={(event) => {
-              keep({ ...draft, text: event.target.value });
-              setMissingText(null);
-            }}
-          />
+      {actions.length === 0 ? (
+        <NoLongerWaits />
+      ) : (
+        <>
+          {item.isPeerGone ? (
+            <p className="text-sm text-ink-secondary">
+              {item.from.displayName} is not in this chat any more, so you have
+              fewer choices.
+            </p>
+          ) : null}
+          {content.isDeadlineOver &&
+          actions.some(({ renewsDeadline }) => renewsDeadline) ? (
+            <p className="text-sm text-ink-secondary">
+              The deadline is over. When you send it back, it gets 3 more days.
+            </p>
+          ) : null}
+          <div className="space-y-1">
+            <Label htmlFor={textId}>{nameTextField(actions)}</Label>
+            <Textarea
+              ref={textRef}
+              id={textId}
+              value={draft.text}
+              disabled={isBusy || unresolved !== null}
+              onChange={(event) => {
+                write({ ...read(), text: event.target.value });
+                setHint(null);
+              }}
+            />
+          </div>
+          <div ref={buttonsRef} className="flex flex-wrap gap-2">
+            {actions.map((action, index) => (
+              <Button
+                key={action.action}
+                size="lg"
+                variant={index === 0 ? "primary" : "secondary"}
+                className="h-auto min-h-10 whitespace-normal"
+                aria-describedby={readinessId}
+                data-decision={
+                  action.action === "decline"
+                    ? "decline"
+                    : index === 0
+                      ? "approve"
+                      : undefined
+                }
+                disabled={isBusy || !isReady || unresolved !== null}
+                onClick={(event) => press(event, action, content)}
+              >
+                {action.label}
+              </Button>
+            ))}
+          </div>
           <p
             id={readinessId}
             aria-live="polite"
+            data-testid="item-readiness"
             className="text-xs text-ink-secondary"
           >
-            {missingText !== null
-              ? `Write your text first, then select "${missingText}".`
-              : isReady
-                ? "The buttons are ready."
-                : "The buttons work in a moment."}
+            {isBusy
+              ? "Your decision is on its way."
+              : (hint ??
+                (isReady
+                  ? "The buttons work now."
+                  : "The buttons work in a moment."))}
           </p>
-        </div>
-      ) : (
-        <Alert tone="info">
-          <AlertDescription>This no longer waits for you.</AlertDescription>
-        </Alert>
+        </>
       )}
-      {notice === null ? null : (
-        <Alert tone="danger">
-          <AlertDescription>
-            {notice} Nothing changed, and your text is still here.
-          </AlertDescription>
-        </Alert>
-      )}
-      {unresolved === null ? (
-        <div className="flex flex-wrap gap-2">
-          {actions.map((action, index) => (
+      <div
+        ref={noticeRef}
+        tabIndex={-1}
+        className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+      >
+        {unresolved === null ? null : (
+          <Alert tone="warning">
+            <AlertDescription>
+              The result is unknown. Send again to finish. The server counts it
+              only once.
+            </AlertDescription>
             <Button
-              key={action.action}
+              className="mt-2"
               size="lg"
-              variant={index === 0 ? "primary" : "secondary"}
-              className="h-auto min-h-10 whitespace-normal"
-              aria-describedby={readinessId}
-              data-decision={
-                index === 0
-                  ? "approve"
-                  : action.action === "decline"
-                    ? "decline"
-                    : undefined
-              }
+              data-decision="send-again"
               disabled={isBusy || !isReady}
-              onClick={() => press(action, leaseToken)}
+              onClick={() => void send(unresolved)}
             >
-              {action.label}
+              Send again
             </Button>
-          ))}
-        </div>
-      ) : (
-        <Alert tone="warning">
-          <AlertDescription>
-            The result is unknown. Send again to finish. The server counts it
-            only once.
-          </AlertDescription>
-          <Button
-            className="mt-2"
-            size="lg"
-            disabled={isBusy || !isReady}
-            onClick={() => void send(unresolved)}
-          >
-            Send again
-          </Button>
-        </Alert>
-      )}
+          </Alert>
+        )}
+        {unresolved !== null || draft.refusal === null ? null : (
+          <Alert tone="danger">
+            <AlertDescription>{draft.refusal}</AlertDescription>
+          </Alert>
+        )}
+      </div>
     </div>
   );
 }

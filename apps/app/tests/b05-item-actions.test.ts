@@ -6,7 +6,14 @@ import {
   nextRequestState,
   REQUEST_PARTICIPANT_TRANSITION_ACTION_VALUES,
 } from "@nech/domain";
-import { buildItemActionBody, listItemActions } from "../src/lib/item-actions";
+import {
+  buildItemActionBody,
+  describeRefusal,
+  findTextProblem,
+  listItemActions,
+  nameTextField,
+  type ItemAction,
+} from "../src/lib/item-actions";
 
 const SIDES = ["asker", "asked"] as const;
 const STATES: readonly Pick<WaitingItemDto, "kind" | "status" | "side">[] = [
@@ -19,11 +26,39 @@ const STATES: readonly Pick<WaitingItemDto, "kind" | "status" | "side">[] = [
   { kind: "handoff", status: "returned", side: "asker" },
 ];
 
+const PEER_NEEDED = [
+  "accept",
+  "ask_input",
+  "provide_input",
+  "return",
+  "respond",
+];
+const NO_FACTS = { leaseToken: null, isDeadlineOver: false };
+
+function findAction(
+  state: Pick<WaitingItemDto, "kind" | "status" | "side">,
+  name: string,
+): ItemAction {
+  const found = listItemActions({ ...state, isPeerGone: false }).find(
+    ({ action }) => action === name,
+  );
+  if (found === undefined) throw new Error(name);
+  return found;
+}
+
 describe("the actions of a waiting item", () => {
   test("[control:b05-actions-allowed] each person who must act has an action, and the server accepts each one", () => {
-    for (const { kind, status, side } of STATES) {
-      const actions = listItemActions({ kind, status, side });
+    const whole = STATES.flatMap((state) =>
+      [false, true].map((isPeerGone) => ({ ...state, isPeerGone })),
+    );
+    for (const state of whole) {
+      const { kind, status, side, isPeerGone } = state;
+      const actions = listItemActions(state);
       expect(actions.length).toBeGreaterThan(0);
+      if (kind === "request" && isPeerGone)
+        expect(
+          actions.filter(({ action }) => PEER_NEEDED.includes(action)),
+        ).toEqual([]);
       for (const { action } of actions) {
         if (kind === "request") {
           const known = REQUEST_PARTICIPANT_TRANSITION_ACTION_VALUES.find(
@@ -89,24 +124,111 @@ describe("the actions of a waiting item", () => {
         }
     expect(states).toHaveLength(STATES.length);
     expect(
-      listItemActions({ kind: "request", status: "requested", side: "asker" }),
+      listItemActions({
+        kind: "request",
+        status: "requested",
+        side: "asker",
+        isPeerGone: false,
+      }),
     ).toEqual([]);
     expect(
-      listItemActions({ kind: "handoff", status: "returned", side: "asked" }),
+      listItemActions({
+        kind: "handoff",
+        status: "returned",
+        side: "asked",
+        isPeerGone: false,
+      }),
     ).toEqual([]);
   });
 
+  const newRequest = {
+    kind: "request",
+    status: "requested",
+    side: "asked",
+  } as const;
+  const newResult = {
+    kind: "request",
+    status: "needs_input",
+    side: "asked",
+  } as const;
+  const review = {
+    kind: "request",
+    status: "submitted",
+    side: "asker",
+  } as const;
+
   test("the text goes into the field of the action, and an empty text goes nowhere", () => {
-    const [accept, decline] = listItemActions({
-      kind: "request",
-      status: "requested",
-      side: "asked",
-    });
-    if (accept === undefined || decline === undefined) throw new Error("none");
-    expect(buildItemActionBody(decline, " Too late ")).toEqual({
+    const decline = findAction(newRequest, "decline");
+    expect(buildItemActionBody(decline, " Too late ", NO_FACTS)).toEqual({
       reason: "Too late",
     });
-    expect(buildItemActionBody(decline, "  ")).toEqual({});
-    expect(buildItemActionBody(accept, "text")).toEqual({});
+    expect(buildItemActionBody(decline, "  ", NO_FACTS)).toEqual({});
+  });
+
+  test("[control:b05-no-lost-text] an action that sends no text stops when the person wrote one, and an action that needs text stops without it", () => {
+    const accept = findAction(newRequest, "accept");
+    expect(findTextProblem(accept, "text")).toBe(
+      '"Accept the Request" sends no text. Remove your text here, or write it in the chat.',
+    );
+    expect(findTextProblem(accept, " ")).toBeNull();
+    const sendBack = findAction(review, "return");
+    expect(findTextProblem(sendBack, " ")).toBe(
+      'Write your text first, then select "Send back".',
+    );
+    expect(findTextProblem(sendBack, "Add a test")).toBeNull();
+    expect(
+      STATES.map((state) =>
+        nameTextField(listItemActions({ ...state, isPeerGone: false })),
+      ),
+    ).toEqual([
+      "Reason, if you decline",
+      "Note or question",
+      "Your answer",
+      "Your answer",
+      "Note or question",
+      "Your answer",
+      "Note",
+    ]);
+  });
+
+  test("[control:b05-lease-only-where-accepted] the lease goes only with an action that the server reads it from", () => {
+    const facts = { leaseToken: 7, isDeadlineOver: false };
+    expect(
+      buildItemActionBody(findAction(newResult, "respond"), "Done", facts),
+    ).toEqual({
+      text: "Done",
+      leaseToken: 7,
+    });
+    expect(
+      buildItemActionBody(findAction(review, "complete"), "", facts),
+    ).toEqual({});
+    expect(
+      buildItemActionBody(findAction(review, "return"), "Again", facts),
+    ).toEqual({
+      feedback: "Again",
+    });
+  });
+
+  test("a result that goes back after its deadline gets three more days", () => {
+    const late = { leaseToken: null, isDeadlineOver: true };
+    expect(
+      buildItemActionBody(findAction(review, "return"), "Again", late),
+    ).toEqual({
+      feedback: "Again",
+      expiresInSeconds: 259_200,
+    });
+    expect(
+      buildItemActionBody(findAction(review, "complete"), "", late),
+    ).toEqual({});
+  });
+
+  test("a refusal says what happened in plain words", () => {
+    expect([402, 403, 404, 409, 400].map(describeRefusal)).toEqual([
+      "The Workspace is read-only now, or its plan has reached a limit.",
+      "You cannot act on this now.",
+      "You cannot act on this now.",
+      "Somebody changed this first. You see its new state now.",
+      "The server refused this action.",
+    ]);
   });
 });

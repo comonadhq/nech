@@ -1,5 +1,5 @@
 import type { WaitingItemDto } from "@nech/contracts";
-import { formatTimeLeft } from "./item-words";
+import { formatExpiry } from "./item-words";
 
 const KIND_WORDS = {
   approval: "Approval",
@@ -51,12 +51,10 @@ function describeNext({ kind, status, side }: WaitingItemDto): string {
 
 export function describeItem(
   item: WaitingItemDto,
-  nowMs: number,
+  nowMs: number | null,
 ): ItemDescription {
   const expiry =
-    item.closesAt === null
-      ? ""
-      : `. Expires ${formatTimeLeft(item.closesAt, nowMs)}`;
+    item.closesAt === null ? "" : `. ${formatExpiry(item.closesAt, nowMs)}`;
   return {
     kindWord: KIND_WORDS[item.kind],
     next: `${describeNext(item)}${expiry}`,

@@ -157,6 +157,7 @@ function ReportRow({
 export function ReportList({
   sections,
   counts,
+  hasFilter,
   view,
   observedAtMs,
   activeId,
@@ -164,6 +165,7 @@ export function ReportList({
 }: {
   readonly sections: readonly HomeSection[];
   readonly counts: ListAgentReportsResponseDto["counts"];
+  readonly hasFilter: boolean;
   readonly view: WorkspaceShellView;
   readonly observedAtMs: number;
   readonly activeId: string | null;
@@ -193,7 +195,7 @@ export function ReportList({
       {REPORT_GROUPS.map(({ id, title }) => {
         const rows =
           sections.find((section) => section.group === id)?.rows ?? [];
-        if (rows.length === 0 && id !== "needs_you") return null;
+        if (rows.length === 0 && (hasFilter || id !== "needs_you")) return null;
         const headingId = `${headingPrefix}-${id}`;
         return (
           <section

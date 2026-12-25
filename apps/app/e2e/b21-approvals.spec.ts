@@ -25,20 +25,23 @@ test.describe("[control:b21-e2e-approvals] Approvals", () => {
     const waiting = { name: "publish Waits for a decision" };
     await expect(page.getByRole("heading", waiting)).toBeVisible();
     const terms = page.getByTestId("approval-text");
-    await expect(terms.getByRole("term")).toHaveText([
+    await expect(terms.locator("> div > dt")).toHaveText([
       "Consequences",
       "Action",
-      "edition",
+      "Parameters (1)",
       "Reason",
       "Used once",
     ]);
-    await expect(terms.getByRole("definition")).toHaveText([
+    await expect(terms.locator("> div > dd")).toHaveText([
       "Public release",
       "publish",
-      "7",
+      "edition7",
       "Review draft",
       "Alpha Bot cannot change this Approval or use it again.",
     ]);
+    const parameters = terms.getByTestId("parameters");
+    await expect(parameters.getByRole("term")).toHaveText("edition");
+    await expect(parameters.getByRole("definition")).toHaveText("7");
     await page.getByRole("button", { name: "Technical details" }).click();
     await expect(page.getByText(approval.hash, { exact: true })).toBeVisible();
     await scan(page, "approver");
@@ -49,7 +52,7 @@ test.describe("[control:b21-e2e-approvals] Approvals", () => {
       await expect(reader.getByRole("heading", waiting)).toBeVisible();
       await expect(
         reader.getByRole("button", {
-          name: /^(Approve publish|Decline|Ask a question|Cancel)$/,
+          name: /^(Approve publish|Decline|Ask a question|Cancel Approval)$/,
         }),
       ).toHaveCount(0);
       await scan(reader, "reader");
@@ -117,11 +120,13 @@ test.describe("[control:b21-e2e-approvals] Approvals", () => {
     }
     await page.goto(board.url + "approvals?approvalId=" + own);
     const dialog = page.getByRole("dialog", { name: "Approval details" });
-    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: "Cancel Approval" }),
+    ).toBeVisible();
     await scan(page, "requester");
-    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await dialog.getByRole("button", { name: "Cancel Approval" }).click();
     await scan(page, "confirm cancellation");
-    await button("Confirm cancel").click();
+    await button("Confirm cancel approval").click();
     await expect(dialog.getByText("Cancelled", { exact: true })).toBeVisible();
     await scan(page, "cancelled");
     const expiring = randomUUID();
@@ -159,7 +164,9 @@ test.describe("[control:b21-e2e-approvals] Approvals", () => {
     await expect(
       dialog.getByText(
         "This Approval changed. The card shows its current state.",
-        { exact: false },
+        {
+          exact: false,
+        },
       ),
     ).toBeVisible();
     await scan(page, "stale decision");

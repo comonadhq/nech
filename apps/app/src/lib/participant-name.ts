@@ -1,5 +1,5 @@
-import { formatSenderName } from "../../lib/sender-person";
-import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { formatSenderName } from "./sender-person";
+import type { WorkspaceShellView } from "./workspace-shell-model";
 
 const VIEWER_NAME = "you";
 const LEFT_NAME = "a person who left";

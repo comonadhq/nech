@@ -5,6 +5,7 @@ import type {
   RequestSummaryDto,
 } from "@nech/contracts";
 import type { BadgeProps } from "@nech/ui";
+import { formatUtcDateTime } from "./shared";
 
 export interface StateWords {
   readonly text: string;
@@ -69,10 +70,13 @@ const TIME_UNITS = [
   ["minute", 60_000],
 ] as const;
 
-export function formatTimeLeft(iso: string, nowMs: number): string {
+export function formatExpiry(iso: string, nowMs: number | null): string {
+  if (nowMs === null) return `Expires ${formatUtcDateTime(iso)} UTC`;
   const leftMs = Date.parse(iso) - nowMs;
+  if (leftMs <= 0) return "Expired";
   const format = new Intl.RelativeTimeFormat("en-GB", { numeric: "always" });
   for (const [unit, size] of TIME_UNITS)
-    if (leftMs >= size) return format.format(Math.floor(leftMs / size), unit);
-  return "in less than a minute";
+    if (leftMs >= size)
+      return `Expires ${format.format(Math.floor(leftMs / size), unit)}`;
+  return "Expires in less than a minute";
 }

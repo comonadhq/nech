@@ -11,6 +11,7 @@ import {
   findLatestReport,
   foldReportTrace,
   dropDecidedItem,
+  findNextExpiryMs,
   findNextNeed,
   groupRows,
   holdRowOrder,
@@ -172,12 +173,16 @@ describe("agent reports on Home", () => {
       task(2, "in_progress"),
       task(3, "in_progress"),
     ]);
-    const next = holdRowOrder(held, [
-      task(9, "needs_you"),
-      task(3, "needs_you", { stage: "QUESTION" }),
-      task(1, "finished", { stage: "DONE" }),
-      task(2, "in_progress", { nextAction: "Merge" }),
-    ]);
+    const next = holdRowOrder(
+      held,
+      [
+        task(9, "needs_you"),
+        task(3, "needs_you", { stage: "QUESTION" }),
+        task(1, "finished", { stage: "DONE" }),
+        task(2, "in_progress", { nextAction: "Merge" }),
+      ],
+      true,
+    );
     const places = (sections: typeof held) =>
       sections.map(({ group, rows }) => [group, rows.map((row) => row.id)]);
     expect(places(next.sections)).toEqual(places(held));
@@ -188,6 +193,7 @@ describe("agent reports on Home", () => {
       holdRowOrder(
         held,
         held.flatMap(({ rows }) => rows),
+        true,
       ),
     ).toEqual({ sections: held, hasNewOrder: false, newNeeds: 0 });
   });
@@ -198,9 +204,11 @@ describe("agent reports on Home", () => {
       task(2, "needs_you", { need: "question" }),
       toItemRow(item(3)),
     ]);
-    const next = holdRowOrder(held, [
-      task(2, "needs_you", { need: "question" }),
-    ]);
+    const next = holdRowOrder(
+      held,
+      [task(2, "needs_you", { need: "question" })],
+      true,
+    );
     expect(
       next.sections[0]?.rows.map((row) => [row.id, needsViewer(row)]),
     ).toEqual([
@@ -212,9 +220,40 @@ describe("agent reports on Home", () => {
     expect(next.hasNewOrder).toBe(true);
   });
 
+  test("[control:b05-next-page-is-not-gone] with more pages to load, only a row that comes before the last loaded one is gone", () => {
+    const at = (n: number, hour: number) =>
+      toItemRow(item(n, { newestAt: `2026-12-24T0${hour}:00:00.000Z` }));
+    const held = groupRows([at(1, 9), at(2, 8), at(3, 7)]);
+    const needs = (latest: readonly HomeRow[], isComplete: boolean) =>
+      holdRowOrder(held, latest, isComplete).sections[0]?.rows.map(needsViewer);
+    expect(needs([at(4, 9), at(2, 8)], false)).toEqual([false, true, true]);
+    expect(needs([at(4, 9), at(2, 8)], true)).toEqual([false, true, false]);
+    expect(needs([at(1, 9), task(5, "in_progress")], false)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  test("[control:b05-next-expiry] the list asks again when the first item expires", () => {
+    const closing = (n: number, closesAt: string | null) =>
+      item(n, { closesAt });
+    expect(
+      findNextExpiryMs([page({ waiting: [closing(1, null)] })]),
+    ).toBeNull();
+    expect(
+      findNextExpiryMs([
+        page({ waiting: [closing(1, "2026-12-24T13:00:00.000Z")] }),
+        page({ waiting: [closing(2, "2026-12-24T12:00:30.000Z")] }),
+      ]),
+    ).toBe(30_000);
+  });
+
   test("[control:b02-hold-same-group] a new order inside one group is offered", () => {
     const [a, b] = [task(1, "in_progress"), task(2, "in_progress")];
-    expect(holdRowOrder(groupRows([a, b]), [b, a]).hasNewOrder).toBe(true);
+    expect(holdRowOrder(groupRows([a, b]), [b, a], true).hasNewOrder).toBe(
+      true,
+    );
   });
 
   test("[control:b05-count-equals-rows] while a row is open, the rows that need the person and the new ones are the count", () => {
@@ -234,6 +273,7 @@ describe("agent reports on Home", () => {
           toItemRow(item(3)),
         ]),
         latest,
+        true,
       );
       const shown = sections
         .filter(({ group }) => group === "needs_you")
@@ -251,7 +291,7 @@ describe("agent reports on Home", () => {
       task(4, "in_progress"),
     ]);
     const latest = [toItemRow(item(1)), toItemRow(item(2)), task(4, "quiet")];
-    const { sections } = holdRowOrder(held, latest);
+    const { sections } = holdRowOrder(held, latest, true);
     expect(findNextNeed(sections, uuid(1))).toBe(uuid(2));
     expect(findNextNeed(sections, uuid(2))).toBe(uuid(1));
     expect(findNextNeed(groupRows([toItemRow(item(1))]), uuid(1))).toBeNull();

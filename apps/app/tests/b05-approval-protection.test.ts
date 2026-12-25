@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { describeApprovalTalk } from "../src/lib/approval-talk";
 import {
   describeApprovalText,
   foldText,
@@ -15,8 +16,15 @@ import {
   mayDecide,
   NOTHING_SHOWN,
   reduceDecisionGuard,
+  READY_AFTER_MS,
   type DecisionGuardEvent,
 } from "../src/lib/decision-guard";
+import {
+  isPlaceSteady,
+  NOWHERE,
+  observePlace,
+  type SeenPlace,
+} from "../src/lib/steady-place";
 
 const FIRST = "10000000-0000-4000-8000-000000000001";
 const SECOND = "10000000-0000-4000-8000-000000000002";
@@ -116,17 +124,26 @@ describe("the text of an Approval", () => {
     expect(isLong({ consequences: `a${"\n".repeat(12)}b` })).toBe(true);
     expect(isLong({ parameters: { script: "x".repeat(601) } })).toBe(true);
     expect(isLong({ parameters: { [`k${"x".repeat(700)}`]: 1 } })).toBe(true);
+    const many = (count: number) =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, index) => [`part${index}`, "x"]),
+      );
+    expect(isLong({ parameters: many(12) })).toBe(false);
+    expect(isLong({ parameters: many(13) })).toBe(true);
   });
 
   test("folded text says how much is hidden", () => {
     expect(foldText(`${"a\n".repeat(12)}b\nc`)).toEqual({
       start: `${"a\n".repeat(11)}a`,
-      hidden: "2 more lines",
+      hidden: "2 more lines, 4 more characters",
     });
     expect(foldText("x".repeat(601))).toEqual({
       start: "x".repeat(600),
       hidden: "1 more character",
     });
+    expect(foldText(`a\n${"x".repeat(20_598)}`).hidden).toBe(
+      "20,000 more characters",
+    );
   });
 
   test("[control:b05-redacted] removed content is not the text of an Approval", () => {
@@ -135,6 +152,90 @@ describe("the text of an Approval", () => {
       describeApprovalText(approval({ ...removed, parameters: {} })).isRemoved,
     ).toBe(true);
     expect(describeApprovalText(approval()).isRemoved).toBe(false);
+  });
+});
+
+describe("the place of the buttons", () => {
+  const at = (top: number, scrolled = 0): SeenPlace => ({
+    onScreen: { left: 0, top, width: 300, height: 40 },
+    onPage: { left: 0, top: top + scrolled, width: 300, height: 40 },
+  });
+  const see = (looks: readonly (readonly [number, SeenPlace | null])[]) =>
+    looks.reduce(
+      (steady, [nowMs, seen]) => observePlace(steady, seen, nowMs),
+      NOWHERE,
+    );
+
+  test("[control:b05-steady-place] a press counts only when the buttons stood still for the whole time", () => {
+    expect(READY_AFTER_MS).toBe(700);
+    const still = see([
+      [1000, at(500)],
+      [1100, at(500)],
+    ]);
+    expect(isPlaceSteady(still, 1699)).toBe(false);
+    expect(isPlaceSteady(still, 1700)).toBe(true);
+    const moved = see([
+      [1000, at(500)],
+      [2000, at(460)],
+    ]);
+    expect(isPlaceSteady(moved, 2000)).toBe(false);
+    expect(isPlaceSteady(moved, 2700)).toBe(true);
+    const cameBack = see([
+      [1000, at(500)],
+      [2000, null],
+      [2100, at(500)],
+    ]);
+    expect(isPlaceSteady(cameBack, 2100)).toBe(false);
+    expect(isPlaceSteady(NOWHERE, 9999)).toBe(false);
+  });
+
+  test("a scroll by the person does not start the time again, and a scroll in a chat does", () => {
+    const scrolled = see([
+      [1000, at(500, 0)],
+      [2000, at(300, 200)],
+    ]);
+    expect(isPlaceSteady(scrolled, 2000)).toBe(true);
+    const onlyScreen = (top: number): SeenPlace => ({
+      ...at(top),
+      onPage: null,
+    });
+    const inChat = see([
+      [1000, onlyScreen(500)],
+      [2000, onlyScreen(300)],
+    ]);
+    expect(isPlaceSteady(inChat, 2000)).toBe(false);
+  });
+});
+
+describe("the talk about an Approval", () => {
+  const talk = (
+    viewer: string,
+    known: Parameters<typeof describeApprovalTalk>[3],
+    status: "pending" | "clarification_requested" = "clarification_requested",
+  ) =>
+    describeApprovalTalk(
+      {
+        status,
+        requesterParticipantId: FIRST,
+        requiredApproverParticipantId: SECOND,
+      },
+      viewer,
+      { requester: "Codex", approver: "Alice" },
+      known,
+    )?.state;
+  const nothingKnown = { item: undefined, isListComplete: false };
+  const notInList = { item: undefined, isListComplete: true };
+
+  test("[control:b05-who-it-waits-for] the page says who an Approval with a question waits for", () => {
+    expect(talk(SECOND, notInList, "pending")).toBeUndefined();
+    expect(talk(SECOND, notInList)).toBe(
+      "Waits for an answer from Codex. You can decide at any time.",
+    );
+    expect(talk(FIRST, notInList)).toBe("You answered. Alice decides now.");
+    for (const viewer of [FIRST, SECOND, "somebody"])
+      expect(talk(viewer, nothingKnown)).toBe(
+        "There is a question about this Approval to Codex.",
+      );
   });
 });
 

@@ -6,56 +6,94 @@ import {
   type GetHandoffResponseDto,
   type GetRequestStatusResponseDto,
   type WaitingFacts,
+  type WaitingItemDto,
 } from "@nech/contracts";
+import { describeParameters, type ApprovalParameter } from "./approval-text";
 import { listItemActions, type ItemAction } from "./item-actions";
 
-export interface ItemSection {
-  readonly label: string;
-  readonly text: string;
-}
+const DEADLINE_MARGIN_MS = 5 * 60_000;
+
+export type ItemSection = { readonly label: string } & (
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "data"; readonly data: readonly ApprovalParameter[] }
+);
 
 export interface ItemContent {
+  readonly version: string;
   readonly sections: readonly ItemSection[];
   readonly actions: readonly ItemAction[];
   readonly leaseToken: number | null;
+  readonly isDeadlineOver: boolean;
+}
+
+function writeText(
+  label: string,
+  text: string | null | undefined,
+): readonly ItemSection[] {
+  return text === null || text === undefined || text.trim() === ""
+    ? []
+    : [{ kind: "text", label, text }];
+}
+
+function writeData(
+  label: string,
+  data: Readonly<Record<string, unknown>> | undefined,
+): readonly ItemSection[] {
+  return data === undefined || Object.keys(data).length === 0
+    ? []
+    : [{ kind: "data", label, data: describeParameters(data) }];
+}
+
+function writeList(
+  label: string,
+  lines: readonly string[],
+): readonly ItemSection[] {
+  return writeText(label, lines.map((line) => `• ${line}`).join("\n"));
 }
 
 function findActions(
-  facts: WaitingFacts & { readonly kind: "request" | "handoff" },
+  facts: Omit<
+    WaitingFacts,
+    "isArchived" | "isPeerGone" | "isDirectChat" | "kind"
+  > & { readonly kind: "request" | "handoff" },
+  { conversation, isPeerGone }: WaitingItemDto,
   viewerParticipantId: string,
 ): readonly ItemAction[] {
-  const side = findWaitingSide(facts);
+  const whole: WaitingFacts = {
+    ...facts,
+    isArchived: conversation.archived,
+    isPeerGone,
+    isDirectChat: conversation.kind === "dm",
+  };
+  const side = findWaitingSide(whole);
   const status = WAITING_STATUSES.find((known) => known === facts.status);
-  const isWaiting = isWaitingFor(facts, {
+  const isWaiting = isWaitingFor(whole, {
     participantId: viewerParticipantId,
     observedAtMs: Date.now(),
   });
   return isWaiting && side !== null && status !== undefined
-    ? listItemActions({ kind: facts.kind, status, side })
+    ? listItemActions({ kind: facts.kind, status, side, isPeerGone })
     : [];
-}
-
-function sectionsWithText(
-  entries: readonly (readonly [string, string | null | undefined])[],
-): readonly ItemSection[] {
-  return entries.flatMap(([label, text]) =>
-    text === null || text === undefined || text.trim() === ""
-      ? []
-      : [{ label, text }],
-  );
 }
 
 export function describeRequestContent(
   { request, responses, transitions }: GetRequestStatusResponseDto,
+  item: WaitingItemDto,
   viewerParticipantId: string,
 ): ItemContent {
   const noteOf = (action: "ask_input" | "return") =>
     transitions
       .filter((step) => step.action === action)
       .toSorted((a, b) => b.seq - a.seq)[0]?.note;
-  const result = responses.toSorted((a, b) => b.attempt - a.attempt)[0]?.text;
+  const result =
+    request.status === "requested"
+      ? undefined
+      : responses.toSorted((a, b) => b.attempt - a.attempt)[0];
   return {
+    version: `${request.status}.${request.awaiting}.${request.transitionCount}`,
     leaseToken: request.lease?.token ?? null,
+    isDeadlineOver:
+      Date.parse(request.expiresAt) - Date.now() < DEADLINE_MARGIN_MS,
     actions: findActions(
       {
         kind: "request",
@@ -64,29 +102,30 @@ export function describeRequestContent(
         askerParticipantId: request.requesterParticipantId,
         askedParticipantId: request.assigneeParticipantId,
         closesAtMs: request.overdue ? 0 : null,
-        isArchived: false,
-        isPeerGone: false,
-        isDirectChat: false,
       },
+      item,
       viewerParticipantId,
     ),
-    sections: sectionsWithText([
-      [
+    sections: [
+      ...writeText(
         "Question",
         request.awaiting === "requester" ? noteOf("ask_input") : null,
-      ],
-      [
+      ),
+      ...writeText(
         "What must change",
         request.awaiting === "assignee" ? noteOf("return") : null,
-      ],
-      ["Result", request.status === "requested" ? null : result],
-      ["Request", request.body],
-    ]),
+      ),
+      ...writeText("Result", result?.text),
+      ...writeData("Data of the result", result?.data),
+      ...writeText("Request", request.body),
+      ...writeData("Data of the Request", request.input),
+    ],
   };
 }
 
 export function describeHandoffContent(
-  { handoff, transitions }: GetHandoffResponseDto,
+  { handoff, items, transitions }: GetHandoffResponseDto,
+  item: WaitingItemDto,
   viewerParticipantId: string,
 ): ItemContent {
   const question = transitions
@@ -94,8 +133,11 @@ export function describeHandoffContent(
     .toSorted(
       (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
     )[0]?.note;
+  const evidence = items.length + handoff.citations.length;
   return {
+    version: `${handoff.status}.${handoff.updatedAt}`,
     leaseToken: null,
+    isDeadlineOver: false,
     actions: findActions(
       {
         kind: "handoff",
@@ -104,19 +146,28 @@ export function describeHandoffContent(
         askerParticipantId: handoff.senderParticipantId,
         askedParticipantId: handoff.recipientParticipantId,
         closesAtMs: null,
-        isArchived: false,
-        isPeerGone: false,
-        isDirectChat: false,
       },
+      item,
       viewerParticipantId,
     ),
-    sections: sectionsWithText([
-      ["Question", handoff.status === "needs_clarification" ? question : null],
-      ["Result", handoff.resultSummary],
-      ["Objective", handoff.objective],
-      ["Summary", handoff.summary],
-      ["Expected result", handoff.expectedResult],
-      ["Open questions", handoff.openQuestions.join("\n")],
-    ]),
+    sections: [
+      ...writeText(
+        "Question",
+        handoff.status === "needs_clarification" ? question : null,
+      ),
+      ...writeText("Result", handoff.resultSummary),
+      ...writeText("Objective", handoff.objective),
+      ...writeText("Summary", handoff.summary),
+      ...writeText("Expected result", handoff.expectedResult),
+      ...writeList("Constraints", handoff.constraints),
+      ...writeList("Decisions", handoff.decisions),
+      ...writeList("Open questions", handoff.openQuestions),
+      ...writeText(
+        "Evidence",
+        evidence === 0
+          ? null
+          : `${evidence} ${evidence === 1 ? "item" : "items"}. Open the full page to read ${evidence === 1 ? "it" : "them"}.`,
+      ),
+    ],
   };
 }

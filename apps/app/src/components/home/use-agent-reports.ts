@@ -1,9 +1,6 @@
 "use client";
 
-import type {
-  ListAgentReportsResponseDto,
-  WaitingItemDto,
-} from "@nech/contracts";
+import type { ListAgentReportsResponseDto } from "@nech/contracts";
 import {
   infiniteQueryOptions,
   useInfiniteQuery,
@@ -18,13 +15,14 @@ import {
   mergeHomePages,
   type ReportFilters,
 } from "../../lib/agent-reports-model";
+import type { KnownItem } from "../../lib/approval-talk";
 import { parseListAgentReportsResponse } from "../../lib/m5-client-model";
 import { readApiError, readJsonSafe } from "../../lib/shared";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import { useOptionalWorkspaceId } from "../providers";
 
 const REFRESH_INTERVAL_MS = 5 * 60_000;
-const FRESH_MS = 10_000;
+const FRESH_MS = 30_000;
 
 export const FOR_YOU: ReportFilters = {
   whose: "mine",
@@ -104,18 +102,30 @@ export function refreshReports(
   });
 }
 
-export function findWaitingItem(
+export function findKnownItem(
   queryClient: QueryClient,
   workspaceScope: string,
   itemId: string,
-): WaitingItemDto | undefined {
-  return queryClient
+): KnownItem {
+  const pages = queryClient
     .getQueriesData<InfiniteData<ListAgentReportsResponseDto>>({
       queryKey: ["agent-reports", workspaceScope],
     })
-    .flatMap(([, data]) => data?.pages ?? [])
-    .flatMap(({ waiting }) => waiting ?? [])
-    .find((item) => item.itemId === itemId);
+    .map(([, data]) => data?.pages ?? []);
+  return {
+    item: pages
+      .flat()
+      .flatMap(({ waiting }) => waiting ?? [])
+      .find((item) => item.itemId === itemId),
+    isListComplete:
+      queryClient
+        .getQueryData<InfiniteData<ListAgentReportsResponseDto>>([
+          "agent-reports",
+          workspaceScope,
+          FOR_YOU,
+        ])
+        ?.pages.at(-1)?.nextCursor === null,
+  };
 }
 
 export async function forgetDecidedItem(
@@ -132,7 +142,7 @@ export async function forgetDecidedItem(
         ? undefined
         : { ...data, pages: [...dropDecidedItem(data.pages, itemId)] },
   );
-  await refreshReports(queryClient, workspaceScope);
+  void refreshReports(queryClient, workspaceScope);
 }
 
 export function useAgentReports(workspaceSlug: string, filters: ReportFilters) {
@@ -146,6 +156,7 @@ export function useAgentReports(workspaceSlug: string, filters: ReportFilters) {
   );
   return {
     firstPage: pages?.[0],
+    isComplete: pages?.at(-1)?.nextCursor === null,
     pageCount: pages?.length ?? 0,
     rows,
     error: query.isError ? query.error.message : "",

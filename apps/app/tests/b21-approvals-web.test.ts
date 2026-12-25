@@ -129,16 +129,15 @@ test("[control:b21-web-approval-model] only current visible approvals expose con
               nameOf: (id) => id,
               nowMs: 0,
               workspaceSlug: "acme",
-              hasOwnTitle: true,
-              isAnswered: false,
-              questionHref: null,
+              place: "page",
+              talk: null,
+              threadHref: null,
               guard: NOTHING_SHOWN,
+              draft: model.createDecisionDraft(approvalId),
+              hasReadFailed: false,
+              isCancelling: false,
               onOpenText: () => {},
-              note: "",
               setNote: () => {},
-              notice: null,
-              busy: false,
-              unresolved: null,
               decide: (decision) => calls.push(source + decision),
               sendAgain: () => {},
               cancel: () => {},
@@ -181,6 +180,40 @@ test("[control:b21-web-approval-model] only current visible approvals expose con
       }
   }
   expect(calls).toEqual([]);
+});
+test("[control:b05-removed-is-not-approved] an Approval with removed content shows no Approve button, and it can still be declined", () => {
+  const removed = "[redacted]";
+  const card = model.toApprovalCard(
+    { ...dto, status: "pending", reason: removed, consequences: removed },
+    1,
+  );
+  const html = renderToStaticMarkup(
+    createElement(ApprovalContent, {
+      view: { kind: "loaded", card },
+      text: describeApprovalText(card),
+      viewer: "reviewer",
+      nameOf: (id) => id,
+      nowMs: 0,
+      workspaceSlug: "acme",
+      place: "page",
+      talk: null,
+      threadHref: null,
+      guard: NOTHING_SHOWN,
+      draft: model.createDecisionDraft(approvalId),
+      hasReadFailed: false,
+      isCancelling: false,
+      onOpenText: () => {},
+      setNote: () => {},
+      decide: () => {},
+      sendAgain: () => {},
+      cancel: () => {},
+      load: () => {},
+    }),
+  );
+  expect(html).toContain("The content of this Approval was removed.");
+  expect(html).toContain('data-decision="decline"');
+  expect(html).not.toContain('data-decision="approve"');
+  expect(html).not.toContain("You approve exactly this");
 });
 test("[control:b21-web-decision-key] ambiguous retries retain every signature until settlement", () => {
   const a = { approvalId, decision: "approve", note: null } as const;

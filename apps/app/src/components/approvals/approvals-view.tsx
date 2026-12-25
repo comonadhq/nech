@@ -29,9 +29,10 @@ import {
   type ApprovalCardState,
 } from "../../lib/approvals-model";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
-import { APPROVAL_WORDS, formatTimeLeft } from "../../lib/item-words";
+import { APPROVAL_WORDS, formatExpiry } from "../../lib/item-words";
 import { formatUtcDateTime } from "../../lib/shared";
-import { findWaitingItem } from "../home/use-agent-reports";
+import { findKnownItem } from "../home/use-agent-reports";
+import { describeApprovalTalk } from "../../lib/approval-talk";
 import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
 import { useNow } from "../use-now";
 import {
@@ -39,7 +40,7 @@ import {
   useWorkspaceChrome,
   useWorkspaceEvent,
 } from "../workspace-chrome";
-import { nameParticipant } from "./participant-name";
+import { nameParticipant } from "../../lib/participant-name";
 import { ApprovalCard } from "./approval-card";
 import {
   APPROVAL_TABS,
@@ -80,8 +81,16 @@ export function ApprovalsClient({
     chrome.status === "ready" ? chrome.sidebar.participants : [];
   const nameOf = (participantId: string) =>
     nameParticipant(participants, viewer, participantId);
-  const isAnswered = (id: string) =>
-    findWaitingItem(queryClient, workspaceScope, id)?.side === "asked";
+  const describeState = (row: ApprovalCardState) =>
+    describeApprovalTalk(
+      row,
+      viewer,
+      {
+        requester: nameOf(row.requesterParticipantId),
+        approver: nameOf(row.requiredApproverParticipantId),
+      },
+      findKnownItem(queryClient, workspaceScope, row.approvalId),
+    )?.state ?? null;
   const params = new URLSearchParams(query);
   const initialTabParam = params.get("tab");
   const initialTab: ApprovalQueueTab = isApprovalQueueTab(initialTabParam)
@@ -261,7 +270,7 @@ export function ApprovalsClient({
               >
                 <Button
                   variant="secondary"
-                  className="h-auto max-w-full whitespace-normal break-words text-left"
+                  className="h-auto min-h-10 max-w-full whitespace-normal break-words text-left"
                   onClick={() =>
                     void setUiState({ approvalId: row.approvalId })
                   }
@@ -272,10 +281,7 @@ export function ApprovalsClient({
                   From {nameOf(row.requesterParticipantId)}
                 </span>
                 <Badge tone={APPROVAL_WORDS[row.status].tone}>
-                  {row.status === "clarification_requested" &&
-                  !isAnswered(row.approvalId)
-                    ? `Waits for an answer of ${nameOf(row.requesterParticipantId)}`
-                    : APPROVAL_WORDS[row.status].text}
+                  {APPROVAL_WORDS[row.status].text}
                 </Badge>
                 {row.status === "pending" ||
                 row.status === "clarification_requested" ? (
@@ -284,9 +290,14 @@ export function ApprovalsClient({
                     title={`${formatUtcDateTime(row.expiresAt)} UTC`}
                     className="text-sm text-ink-secondary"
                   >
-                    Expires {formatTimeLeft(row.expiresAt, nowMs)}
+                    {formatExpiry(row.expiresAt, nowMs)}
                   </time>
                 ) : null}
+                {describeState(row) === null ? null : (
+                  <p className="w-full text-sm text-ink-secondary">
+                    {describeState(row)}
+                  </p>
+                )}
               </Card>
             ))
           ) : (
@@ -326,6 +337,7 @@ export function ApprovalsClient({
               approvalId={approvalId}
               workspaceSlug={workspaceSlug}
               viewer={viewer}
+              place="page"
               onChange={() => router.refresh()}
             />
           ) : null}

@@ -10,9 +10,11 @@ import {
   type CredentialSummaryDto,
   type GetApprovalResponseDto,
   type GetMemoryResponseDto,
+  type GetRequestStatusResponseDto,
   type ListContactsResponseDto,
   type ListInvitationsResponseDto,
   type MemoryWriteResponseDto,
+  type WaitingItemDto,
 } from "@nech/contracts";
 import type {
   GetBillingResponseDto,
@@ -74,6 +76,10 @@ import {
   evaluateGovernanceEditGuard,
   isGovernanceScope,
 } from "../src/components/governance/governance-view-model";
+import {
+  ItemDecision,
+  type ItemDraft,
+} from "../src/components/home/item-decision";
 import { HeldWakesPanel } from "../src/components/held-wakes-panel";
 import { InviteAcceptView } from "../src/components/invite-accept-view";
 import { LoginForm } from "../src/components/login-form";
@@ -94,8 +100,12 @@ import {
 } from "../src/components/workspace-chrome";
 import { WorkspaceShellClient } from "../src/components/workspace-shell-client";
 import { validateOAuthAuthorize } from "../src/lib/api-client";
-import { toApprovalCard } from "../src/lib/approvals-model";
+import {
+  createDecisionDraft,
+  toApprovalCard,
+} from "../src/lib/approvals-model";
 import { NOTHING_SHOWN, READY_AFTER_MS } from "../src/lib/decision-guard";
+import { createItemMemory } from "../src/lib/item-memory";
 import type { ConnectPageManifest } from "../src/lib/contacts-model";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
 
@@ -615,16 +625,15 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         nameOf: (id) => id,
         nowMs: 0,
         workspaceSlug: "team",
-        hasOwnTitle: true,
-        isAnswered: false,
-        questionHref: null,
+        place: "page",
+        talk: null,
+        threadHref: null,
         guard: NOTHING_SHOWN,
+        draft: createDecisionDraft(PART_ID),
+        hasReadFailed: false,
+        isCancelling: false,
         onOpenText: () => {},
-        note: "",
         setNote: () => {},
-        notice: null,
-        busy: false,
-        unresolved: null,
         decide: () => {},
         sendAgain: () => {},
         cancel: () => {},
@@ -1019,6 +1028,170 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         "Approved deploy.prod. A person who left can do this once.",
       ]);
       await unmount();
+    });
+  }, 20_000);
+
+  test("[control:b05-row-after-confirmation] a Request keeps its row, its text and its key until the server confirms the decision", async () => {
+    await withMountedDom(async (dom) => {
+      const requestId = "00000000-0000-4000-8000-0000000000ac";
+      const bodies: string[] = [];
+      const reported: string[] = [];
+      const notDecided: string[] = [];
+      const memory = createItemMemory<ItemDraft>();
+      const request: GetRequestStatusResponseDto["request"] = {
+        id: requestId,
+        claimable: false,
+        requiredCapabilities: [],
+        conversationId: CONV_ID,
+        requesterParticipantId: PART_ID,
+        assigneeParticipantId: CONN_ID,
+        title: "Check the release",
+        status: "submitted",
+        requiresReview: true,
+        overdue: false,
+        lease: { token: 7, expiresAt: "2099-12-30T00:00:00.000Z" },
+        awaiting: null,
+        correlationId: CONN_ID,
+        transitionCount: 2,
+        createdAt: "2026-12-20T00:00:00.000Z",
+        updatedAt: "2026-12-20T00:00:00.000Z",
+        expiresAt: "2099-12-30T00:00:00.000Z",
+        terminalAt: null,
+        body: "Look at the build",
+        input: { commit: "3298afd0" },
+      };
+      const item: WaitingItemDto = {
+        itemId: requestId,
+        kind: "request",
+        status: "submitted",
+        side: "asker",
+        title: request.title,
+        from: {
+          participantId: CONN_ID,
+          displayName: "Codex",
+          kind: "agent",
+          primaryProvider: null,
+          ownerParticipantId: null,
+          ownerDisplayName: null,
+        },
+        conversation: {
+          conversationId: CONV_ID,
+          kind: "public_channel",
+          channelSlug: "general",
+          channelName: "General",
+          archived: false,
+        },
+        originMessageId: null,
+        newestAt: request.updatedAt,
+        closesAt: null,
+        isPeerGone: false,
+        question: null,
+        answer: null,
+      };
+      let answer: () => Promise<Response> = async () => {
+        throw new Error("no network");
+      };
+      dom.setFetch(async (_input, init) => {
+        if (init?.method !== "POST")
+          return Response.json({
+            request,
+            transitions: [],
+            responses: [],
+            historyTruncated: false,
+          });
+        bodies.push(String(init.body));
+        return answer();
+      });
+      const refuse = (status: number) => async () =>
+        Response.json(
+          { error: { code: "X", message: "raw text" } },
+          { status },
+        );
+      const mount = () =>
+        dom.mount(
+          wrapProviders(
+            React.createElement(ItemDecision, {
+              item,
+              isGone: false,
+              workspaceSlug: "team",
+              viewerParticipantId: PART_ID,
+              memory,
+              onEngage: () => {},
+              onDecided: (text) => reported.push(text),
+              onNotDecided: (text) => notDecided.push(text),
+              onChanged: () => {},
+            }),
+            { chrome: SAMPLE_CHROME },
+          ),
+        );
+      let page = await mount();
+      const button = (text: string) => findButtonByText(page.container, text);
+      const field = () =>
+        walkNodes(page.container).find((node) => node.tagName === "TEXTAREA");
+      const waitUntilReady = async () => {
+        for (let turn = 0; turn < 40 && field() === undefined; turn += 1)
+          await flushDom();
+        await React.act(
+          () =>
+            new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+        );
+      };
+      const press = async (text: string) => {
+        await waitUntilReady();
+        const target = button(text);
+        await clickNode(target);
+        await clickNode(target);
+        await flushDom();
+      };
+
+      for (let turn = 0; turn < 40 && field() === undefined; turn += 1)
+        await flushDom();
+      expect(page.container.textContent).toContain("3298afd0");
+      await clickNode(button("Send back"));
+      expect(bodies).toEqual([]);
+      await press("Send back");
+      expect(bodies).toEqual([]);
+      expect(page.container.textContent).toContain("Write your text first");
+
+      await setInputValue(field(), "Add a test");
+      await press("Send back");
+      expect(bodies).toHaveLength(1);
+      expect(JSON.parse(bodies[0] ?? "")).toEqual({
+        action: "return",
+        idempotencyKey: expect.any(String),
+        feedback: "Add a test",
+      });
+      expect(page.container.textContent).toContain("The result is unknown.");
+
+      await page.unmount();
+      page = await mount();
+      await waitUntilReady();
+      expect(field()?.value).toBe("Add a test");
+      expect(button("Accept the result")?.hasAttribute("disabled")).toBe(true);
+      answer = refuse(402);
+      await press("Send again");
+      expect(bodies).toHaveLength(2);
+      expect(bodies[1]).toBe(bodies[0]);
+      expect(page.container.textContent).toContain("read-only now");
+      expect(page.container.textContent).not.toContain("raw text");
+      expect(field()?.value).toBe("Add a test");
+
+      answer = refuse(409);
+      await press("Send back");
+      expect(bodies).toHaveLength(3);
+      expect(bodies[2]).not.toBe(bodies[0]);
+      expect(page.container.textContent).toContain(
+        "Somebody changed this first.",
+      );
+      expect(reported).toEqual([]);
+      expect(notDecided).toHaveLength(3);
+
+      answer = async () => Response.json({ request });
+      await press("Send back");
+      expect(bodies).toHaveLength(4);
+      expect(reported).toEqual(["Sent back. Check the release"]);
+      expect(memory.read(requestId)?.text).toBe("");
+      await page.unmount();
     });
   }, 20_000);
 
