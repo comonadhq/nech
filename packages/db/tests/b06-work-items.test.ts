@@ -211,12 +211,24 @@ describe("one list of Requests and Handoffs", () => {
       awaiting: "assignee",
       ...step("return", "Use the prices of this year"),
     } as const;
-    await request({
-      title: "asked",
-      status: "needs_input",
-      awaiting: "requester",
-      ...step("ask_input", "\n\n  Which offer do you want?\nBoth are good."),
-    });
+    await world.addTransition(
+      await request({
+        title: "asked",
+        status: "needs_input",
+        awaiting: "requester",
+        ...step("ask_input", "An old question"),
+      }),
+      { ...TO_ALICE, chat: "lines" },
+      {
+        seq: 2,
+        action: "ask_input",
+        from: "accepted",
+        to: "needs_input",
+        awaitingAfter: "requester",
+        at: new Date(),
+        note: "\n\n  Which offer do you want?\nBoth are good.",
+      },
+    );
     await world.addResponse(
       await request(returned),
       { ...TO_ALICE, chat: "lines" },
@@ -249,10 +261,24 @@ describe("one list of Requests and Handoffs", () => {
       status: "accepted",
       ...step("provide_input", "Take the cheaper one"),
     });
-    await handoff({
+    const askedTwice = await handoff({
       title: "handoff asked",
       status: "needs_clarification",
-      ...step("ask_clarification", "Which photos?"),
+      ...step("ask_clarification", "An old question"),
+    });
+    await admin`insert into public.handoff_transitions
+      (workspace_id, conversation_id, handoff_id, actor_participant_id, action, from_status, to_status, note, message_id, idempotency_key, payload_hash, created_at)
+      select workspace_id, conversation_id, handoff_id, actor_participant_id, action, from_status, to_status, 'Which photos?', message_id, ${randomUUID()}, payload_hash, created_at + interval '1 second'
+      from public.handoff_transitions where handoff_id = ${askedTwice}`;
+    await request({
+      title: "redacted result",
+      status: "submitted",
+      ...step("respond", "[redacted]"),
+    });
+    await handoff({
+      title: "redacted handoff result",
+      status: "completed",
+      ...step("return_result", "[redacted]"),
     });
     await handoff({
       title: "handoff result",
@@ -283,6 +309,8 @@ describe("one list of Requests and Handoffs", () => {
       declined: { kind: "reason", text: "No time this week" },
       "no reason": null,
       answered: null,
+      "redacted result": null,
+      "redacted handoff result": null,
       "handoff asked": { kind: "question", text: "Which photos?" },
       "handoff result": { kind: "result", text: "Twelve photos are ready" },
     });

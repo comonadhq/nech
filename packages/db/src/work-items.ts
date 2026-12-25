@@ -582,6 +582,7 @@ export async function readWorkInTx(
 }
 
 const STORED_LINE_CHARACTERS = 1_000;
+const REDACTED_TEXT = "[redacted]";
 const NOTE_ACTIONS: Readonly<
   Record<Exclude<WorkLineQueryRecord["source"], "result">, readonly string[]>
 > = {
@@ -638,7 +639,7 @@ export async function readWorkLinesInTx(
   const rows = await tx.execute(sql`
     select line.id::text as id, left(ltrim(line.text, E' \t\r\n'), ${STORED_LINE_CHARACTERS}) as text
     from (${sql.join(selectNotes(principal, lines), sql` union all `)}) line
-    where line.text is not null`);
+    where line.text <> ${REDACTED_TEXT}`);
   const texts = new Map<string, string>();
   for (const { id, text } of rows) {
     if (typeof id !== "string" || typeof text !== "string")

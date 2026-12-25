@@ -86,7 +86,7 @@ They have no MCP tool, no CLI command and no scope for an AI, as the page frame.
 
 The line is the open question, the changes that somebody asked for, the first line of the result, or the reason of the end. An item in work has no line.
 The read takes these texts only for the rows of the answer, with the rules of their tables. So nobody reads a text that the open item hides.
-The note of a step that has a different meaning, such as an answer, is never a line. A redacted note gives no line.
+The note of a step that has a different meaning, such as an answer, is never a line. A redacted note or result gives no line.
 The server gives the first line with text and cuts it at the end of a word, 120 characters at most. It is plain text of an AI, and the page shows no Markdown in it.
 
 The numbers for each chat, person and kind count the open items of this read. They follow each active filter.
