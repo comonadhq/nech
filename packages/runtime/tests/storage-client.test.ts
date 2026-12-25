@@ -6,11 +6,9 @@ import {
   MAX_ARTEFACT_STORAGE_BYTES,
   MAX_ARTEFACT_UPLOAD_BYTES,
 } from "@nech/domain";
-import {
-  readLocalSupabaseJwtSecret,
-  readLocalSupabaseStorageEnv,
-  signTestJwt,
-} from "../../db/tests/test-env";
+import { FILE_STORE } from "../../db/tests/file-store-env";
+import { SUPABASE_JWT_SECRET } from "../../db/tests/sign-in-env";
+import { signTestJwt } from "../../db/tests/test-env";
 import { Cause, Effect, Exit } from "effect";
 import {
   createMemoryArtefactObjectStore,
@@ -276,7 +274,7 @@ describe("B12 configured Storage egress transport and private Supabase Storage c
   });
 
   test("[control:b12-bucket-private] provisions private artefacts bucket on live Supabase Storage, fails closed on public bucket, enforces x-upsert=false, and blocks anon and authenticated direct Storage access", async () => {
-    const localEnv = readLocalSupabaseStorageEnv();
+    const localEnv = FILE_STORE;
     const origin = parseConfiguredStorageOrigin(localEnv.url, {
       nodeEnv: "test",
     });
@@ -397,7 +395,7 @@ describe("B12 configured Storage egress transport and private Supabase Storage c
         expect(anonPublicGet.value.status).not.toBe(200);
       }
 
-      const supabaseJwtSecret = readLocalSupabaseJwtSecret();
+      const supabaseJwtSecret = SUPABASE_JWT_SECRET;
       const nowSec = Math.floor(Date.now() / 1000);
       const authJwt = signTestJwt(
         {
@@ -757,7 +755,7 @@ describe("B12 configured Storage egress transport and private Supabase Storage c
       });
     }
 
-    const localEnv = readLocalSupabaseStorageEnv();
+    const localEnv = FILE_STORE;
     const liveOrigin = parseConfiguredStorageOrigin(localEnv.url, {
       nodeEnv: "test",
     });

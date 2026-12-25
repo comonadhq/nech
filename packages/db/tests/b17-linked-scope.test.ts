@@ -1,7 +1,8 @@
 import { test, expect } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { REPO_ROOT, readLocalSupabaseStorageEnv } from "./test-env";
+import { FILE_STORE } from "./file-store-env";
+import { REPO_ROOT } from "./test-env";
 import {
   createProcessRuntime,
   createRlsProcessLayer,
@@ -589,7 +590,7 @@ test("only the uploader can read a clean unanchored upload before attaching it",
   fixture(async (f) => {
     const uploader = await f.joinContact(),
       peer = await f.joinContact();
-    const storage = readLocalSupabaseStorageEnv();
+    const storage = FILE_STORE;
     const store = createSupabaseArtefactObjectStore(
       must(
         resolveSupabaseStorageConfigFromEnv({
