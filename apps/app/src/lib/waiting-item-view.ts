@@ -104,6 +104,20 @@ export function verbOf({
   }
 }
 
+export function findApprovalsWithEqualWords(
+  items: readonly WaitingItemDto[],
+): ReadonlySet<string> {
+  const idsByWords = new Map<string, string[]>();
+  for (const item of items) {
+    const words = readConsequences(item)?.trim();
+    if (words !== undefined)
+      idsByWords.set(words, [...(idsByWords.get(words) ?? []), item.itemId]);
+  }
+  return new Set(
+    [...idsByWords.values()].filter((ids) => ids.length > 1).flat(),
+  );
+}
+
 export function describeItem(
   item: WaitingItemDto,
   nowMs: number,

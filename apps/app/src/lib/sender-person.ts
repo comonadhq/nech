@@ -28,16 +28,33 @@ export interface OwnedParty {
   readonly ownerDisplayName: string | null;
 }
 
-export function namePartyFor(
+export interface PartyName {
+  readonly name: string;
+  readonly person: string;
+}
+
+export function splitPartyName(
   viewerParticipantId: string,
   party: OwnedParty,
-): string {
+): PartyName {
   const isOwn = party.ownerParticipantId === viewerParticipantId;
-  return formatSenderName({
+  const whole = formatSenderName({
     senderDisplayName: party.displayName,
     senderKind: party.kind,
     senderOwnerDisplayName: isOwn ? undefined : party.ownerDisplayName,
   });
+  return {
+    name: party.displayName,
+    person: whole.slice(party.displayName.length),
+  };
+}
+
+export function namePartyFor(
+  viewerParticipantId: string,
+  party: OwnedParty,
+): string {
+  const { name, person } = splitPartyName(viewerParticipantId, party);
+  return `${name}${person}`;
 }
 
 export function formatSenderName(sender: SenderIdentity): string {

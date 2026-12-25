@@ -36,9 +36,14 @@ import {
   type BandTick,
   type TimeBand,
 } from "../../lib/time-band";
-import { describeItem, verbOf } from "../../lib/waiting-item-view";
+import {
+  describeItem,
+  findApprovalsWithEqualWords,
+  verbOf,
+} from "../../lib/waiting-item-view";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { formatReportConversation } from "./report-conversation";
+import { PartyName } from "./party-name";
 import { BandHours, TimeBandLine } from "./time-band";
 
 export const GROUP_MARKS: Readonly<Record<ReportGroup, StateMarkState>> = {
@@ -71,6 +76,7 @@ interface RowView {
   };
   readonly place: string;
   readonly next: string | null;
+  readonly kindWord: string | null;
   readonly verb: string | null;
   readonly band: TimeBand | null;
   readonly bandState: BandState;
@@ -88,6 +94,7 @@ function viewRow(
   row: HomeRow,
   view: WorkspaceShellView,
   nowMs: number,
+  hasTwin: boolean,
 ): RowView {
   if (row.kind === "task") {
     const { report } = row;
@@ -98,6 +105,7 @@ function viewRow(
       party: report.ai,
       place: formatReportConversation(report.conversation, view),
       next: report.nextAction === report.title ? null : report.nextAction,
+      kindWord: null,
       verb: report.need === null ? null : TASK_VERBS[report.need],
       band:
         history === undefined
@@ -109,12 +117,16 @@ function viewRow(
     };
   }
   const { item } = row;
-  const { title, kindWord, next } = describeItem(item, nowMs);
+  const { title, kindWord, next: line } = describeItem(item, nowMs);
+  const next = hasTwin
+    ? joinSentences([item.title, line ?? ""]).replace(/\.$/u, "")
+    : line;
   return {
     title,
     party: item.from,
     place: formatReportConversation(item.conversation, view),
     next,
+    kindWord,
     verb: verbOf(item),
     band: buildItemBand(row.newestAt, kindWord, nowMs),
     bandState: row.isGone ? "moving" : "need",
@@ -130,6 +142,7 @@ function HomeListRow({
   layout,
   href,
   hasUnknownResult,
+  hasTwin,
   isCurrent,
   hasPane,
   onOpen,
@@ -141,6 +154,7 @@ function HomeListRow({
   readonly layout: HomeLayout;
   readonly href: string;
   readonly hasUnknownResult: boolean;
+  readonly hasTwin: boolean;
   readonly isCurrent: boolean;
   readonly hasPane: boolean;
   readonly onOpen: () => void;
@@ -148,9 +162,24 @@ function HomeListRow({
   const isWaiting = needsViewer(row);
   const wasDone = group === "needs_you" && !isWaiting;
   const isOneLine = group === "finished";
-  const { title, party, place, next, verb, band, bandState, bandWords } =
-    React.useMemo(() => viewRow(row, view, nowMs), [row, view, nowMs]);
-  const name = namePartyFor(view.viewer.participantId, party);
+  const {
+    title,
+    party,
+    place,
+    next,
+    kindWord,
+    verb,
+    band,
+    bandState,
+    bandWords,
+  } = React.useMemo(
+    () => viewRow(row, view, nowMs, hasTwin),
+    [row, view, nowMs, hasTwin],
+  );
+  const viewerParticipantId = view.viewer.participantId;
+  const name = (
+    <PartyName party={party} viewerParticipantId={viewerParticipantId} />
+  );
   const age = formatAge(nowMs - Date.parse(row.newestAt));
   const news = hasUnknownResult
     ? "The result is unknown. Open it, and send again."
@@ -192,7 +221,12 @@ function HomeListRow({
         />
       }
       state={isWaiting ? "needs you" : undefined}
-      description={joinSentences([news ?? "", name, place, bandWords])}
+      description={joinSentences([
+        news ?? "",
+        namePartyFor(viewerParticipantId, party),
+        place,
+        bandWords,
+      ])}
       lead={
         <ParticipantAvatar
           size="row"
@@ -208,7 +242,7 @@ function HomeListRow({
           noteText
         ) : (
           <span className="flex min-w-0 gap-2.5">
-            <span className="max-w-1/2 shrink-0 truncate text-ink-secondary">
+            <span className="max-w-1/2 shrink-0 text-ink-secondary">
               {name}
             </span>
             <span className="min-w-0 flex-1 truncate [unicode-bidi:plaintext]">
@@ -219,10 +253,9 @@ function HomeListRow({
       }
       narrowNote={
         <>
-          <span className="max-w-2/5 shrink-0 truncate text-ink-secondary">
-            {name}
-          </span>
+          <span className="max-w-1/2 shrink-0 text-ink-secondary">{name}</span>
           <span className="min-w-0 flex-1 truncate [unicode-bidi:plaintext]">
+            {isWaiting && kindWord !== null ? `${kindWord}. ` : null}
             {news}
           </span>
           {isWaiting ? <StateMark state="need" className="h-3 w-3" /> : null}
@@ -234,7 +267,7 @@ function HomeListRow({
           cells={{
             who: (
               <span className="grid min-w-0">
-                <span className="truncate">{name}</span>
+                {name}
                 {isOneLine ? null : (
                   <span className="truncate text-ink-muted">{place}</span>
                 )}
@@ -334,6 +367,17 @@ export function HomeRows({
   readonly onOpen: (row: HomeRow) => void;
 }): React.JSX.Element {
   useRowKeys(listRef, activeId, mayUseKeys);
+  const twins = React.useMemo(
+    () =>
+      findApprovalsWithEqualWords(
+        sections.flatMap(({ rows }) =>
+          rows.flatMap((row) =>
+            row.kind === "item" && !row.isGone ? [row.item] : [],
+          ),
+        ),
+      ),
+    [sections],
+  );
   const plot = (
     <ListPlot columns={layout.columns}>
       <BandHours ticks={ticks} />
@@ -355,6 +399,7 @@ export function HomeRows({
             layout={layout}
             href={hrefOf(row)}
             hasUnknownResult={unknownResults.has(row.id)}
+            hasTwin={twins.has(row.id)}
             isCurrent={row.id === activeId}
             hasPane={activeId !== null}
             onOpen={() => onOpen(row)}
