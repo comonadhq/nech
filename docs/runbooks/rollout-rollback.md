@@ -48,7 +48,7 @@ When a browser gets Markdown at a page address, or a client that asks for Markdo
 2. Otherwise make a new PR that changes `apps/web/src/proxy.ts`:
    - Remove the lines that answer with `copyOf`, and the entry of `config.matcher` with `has`.
    - Keep the other lines and entries. They answer 404 for the internal addresses, such as `/md/home`. Without them, a browser gets Markdown there and `web-e2e` is red.
-   - In the same PR, remove each check that sends `Accept: text/markdown`. These checks are in `apps/web/tests/markdown-delivery.test.ts`, `apps/web/e2e/page-formats.spec.ts`, `tooling/page-formats.ts` and `tooling/release-smoke.ts`. If the check stays in `tooling/release-smoke.ts`, the release fails.
+   - In the same PR, remove each check that sends `Accept: text/markdown`. These checks are in `tooling/page-formats.ts`, `tooling/release-smoke.ts`, `tests/page-formats.test.ts`, `tests/b24-release-smoke.test.ts`, `apps/web/tests/markdown-delivery.test.ts` and `apps/web/e2e/page-formats.spec.ts`. If a check stays in one of the tests, `check` is red. If it stays in `tooling/release-smoke.ts`, the release fails.
 3. After the deploy, open `https://nech.ai/terms` in a browser and `https://nech.ai/terms.md` in a client. Each page address now gives only HTML. The `.md` addresses stay, because they are rewrites in `apps/web/next.config.ts`.
 
 To announce the changed pages to search engines again:
