@@ -207,14 +207,16 @@ describe("A Thread that opens again", () => {
 });
 
 describe("A message with files", () => {
-  test("[control:chat-files-draft] a new text keeps the chosen files, and a new file keeps the text", () => {
-    const { memory } = createHarness();
+  test("[control:chat-files-draft] a chosen file starts no upload, a new text keeps it, and a new file keeps the text", async () => {
+    const { memory, calls } = createHarness();
     memory.setDraft(office, { files: [fileOf("a")] });
     memory.setDraft(office, { text: "The window" });
     memory.setDraft(office, { files: [fileOf("a"), fileOf("b")] });
     const { text, files } = memory.getDraft(office);
     expect(text).toBe("The window");
     expect(files.map(({ id }) => id)).toEqual(["a", "b"]);
+    await settle();
+    expect(calls).toEqual([]);
   });
 
   test("[control:chat-files-order] the files go up one after the other, and the message leaves after the last check", async () => {

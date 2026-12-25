@@ -52,6 +52,45 @@ test("[control:reply-stays] a reply that nobody sent stays when the window gets 
   await expect(replyOf(page)).toHaveValue("");
 });
 
+test("[control:reply-unsent-asks-phone] on a phone, one failed reply with only a text is enough for the question of the browser", async ({
+  board,
+  browser,
+}) => {
+  await board.alice.message("Who has the invoice?");
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  await board.bob.login(page);
+  await page.route("**/api/workspaces/*/messages", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.continue(),
+  );
+  await openThread(page, "Who has the invoice?");
+  await replyOf(page).fill("I have it");
+  await drawerOf(page).getByRole("button", { name: "Send reply" }).tap();
+  await expect(drawerOf(page).getByTestId("unsent-message")).toHaveAttribute(
+    "data-status",
+    "failed",
+  );
+  await drawerOf(page).getByRole("button", { name: "Close thread" }).tap();
+  await expect(drawerOf(page)).toHaveCount(0);
+
+  const question = page.waitForEvent("dialog");
+  await page.evaluate(() => {
+    setTimeout(() => window.location.reload(), 0);
+  });
+  const dialog = await question;
+  expect(dialog.type()).toBe("beforeunload");
+  await dialog.dismiss();
+  await openThread(page, "Who has the invoice?");
+  await expect(drawerOf(page).getByTestId("unsent-message")).toContainText(
+    "I have it",
+  );
+  await context.close();
+});
+
 test("[control:reply-unsent-asks] a reply that failed keeps its text and its files, and the browser asks before the page closes", async ({
   board,
   page,

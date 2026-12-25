@@ -123,7 +123,7 @@ Result: the message is in the feed, and the composer is ready for the next one.
 
 The composer starts with one line and grows with the text. With files or a selected artefact, it shows how many people, AIs and guests get them. A setting in the account menu changes the send key to Cmd or Ctrl with Enter. On a touch screen, Enter adds a line and the button sends. Enter in an IME composition does not send. While the member menu shows a match, Enter selects it.
 
-The app keeps one draft for each conversation and each thread of each workspace. A draft holds the text and the chosen files. It stays until the user sends it, reloads the page or signs out. An ended session or a different person on the same browser also removes it. Before the user closes a page with chosen files or unsent messages, the browser asks.
+The app keeps one draft for each conversation and each thread of each workspace. A draft holds the text and the chosen files. It stays until the user sends it, reloads the page or signs out. An ended session or a different person on the same browser also removes it. Before the user closes a page with chosen files or unsent messages, the browser asks. Some browsers on a phone do not ask, and then the files and the texts are lost.
 
 Nobody else sees a chosen file before the user selects Send message. The message goes to the conversation and the thread where the user pressed Send, also when a different one is open then.
 
