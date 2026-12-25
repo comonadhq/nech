@@ -25,9 +25,9 @@ The policies `requests_select_member`, `request_transitions_select_member` and `
 
 Two questions stand in front of these cases, the list of `ADR 0053 D1` and the scope. They only remove rows, and they keep the read fast.
 A statement has one caller, because the API sets the caller before the statement. Each caller reads the same rows as before.
-The rules of `request_responses`, `handoff_items` and `handoff_transitions` do not change, because a page reads them for one item only.
+The rules of `request_responses`, `handoff_items` and `handoff_transitions` do not change. A page reads `handoff_items` for one item only, and D7 reads the two others only for the rows of one answer.
 
-### D2. One door gives both kinds in six groups, with exact counts
+### D2. One door gives both kinds in seven groups, with exact counts
 
 `GET /v1/work` reads one snapshot. It has a short row for each open item, 5,000 at most, and the numbers of the closed items.
 The rows of Done and Closed come only when a person opens them. A group shows 50 rows, and a call can ask for up to 1,000.
@@ -39,11 +39,13 @@ With more than 5,000 open items, the read first keeps those of the viewer and of
 | Needs input | `needs_input`                                | `needs_clarification`   |
 | In review   | `submitted`                                  | `returned`              |
 | In progress | `accepted`                                   | `accepted`              |
+| Silent      | `accepted`, with no change for 24 hours      | the same                |
 | Requested   | `requested`                                  | `open`                  |
 | Done        | `completed`                                  | `completed`             |
 | Closed      | `declined`, `failed`, `cancelled`, `expired` | `declined`, `cancelled` |
 
 A closed item keeps its own word and never has the word or the mark of Done.
+Home and Work use one constant for the 24 hours, `QUIET_AFTER_MS`. Work knows only the last step, so a page says "no change" and never "no report".
 
 ### D3. The newest change is first, and the renewal of a Claim Lease is not a change
 
@@ -67,10 +69,23 @@ Two differences are intended. An admin who is a side gets one cancel. A claim in
 
 An item that a person cannot read gives the same answer as an item that does not exist.
 
+Each row of the list has one next step for the viewer, from the same function. It is the button of the row, so a row and its open item never disagree.
+A row has a next step when the item waits for the viewer. It also has one when the viewer does the work now or can take it.
+
 ### D6. The three doors are for people
 
 They have no MCP tool, no CLI command and no scope for an AI, as the page frame. An AI keeps `list_requests` and `list_handoffs`.
 `GET /v1/work/chats?with=<id>` gives the open chats that the viewer and that Participant are both in. The dialog for a new item needs it.
+
+### D7. A row has one short line, and the numbers of the filter come from the same read
+
+The line is the open question, the changes that somebody asked for, the first line of the result, or the reason of the end. An item in work has no line.
+The read takes these texts only for the rows of the answer, with the rules of their tables. So nobody reads a text that the open item hides.
+The note of a step that has a different meaning, such as an answer, is never a line. A redacted note gives no line.
+The server gives the first line with text and cuts it at the end of a word, 120 characters at most. It is plain text of an AI, and the page shows no Markdown in it.
+
+The numbers for each chat, person and kind count the open items of this read. They follow each active filter.
+With more than 5,000 open items there are no numbers, because a number below the true one is wrong.
 
 ## Domain and effects
 
@@ -84,6 +99,7 @@ None. `docs/plans/app-redesign/B06.md` holds the executable domain block.
 - An access that ends stops the read in the next statement. A statement or a cursor that already runs keeps its list, as in `ADR 0053 D2`. The application uses no cursor for these tables.
 - The read of a guest is not faster, because the check of the History Window stays. It takes 4 to 5 milliseconds for each item on a busy machine.
 - A read of one item asks for the list two times. It takes 15 milliseconds for a person in 3,000 Conversations, and it took 2 before.
+- The short lines of 100 rows add 60 milliseconds on a busy machine, and 1,700 rows add 1 second.
 - The migration replaces three policies. It adds no table, function, role or index, and it changes no row.
 - A rollback of the API or the web app needs no change of the database.
 

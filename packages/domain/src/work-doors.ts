@@ -25,9 +25,10 @@ import {
   REQUEST_WORK_ACTIONS,
   WORK_REFUSALS,
   type WorkActionAnswer,
-  type WorkActionFacts,
 } from "./work-actions";
+import { WAITING_SIDES } from "./waiting-items";
 import {
+  toWorkActionFacts,
   toWorkItem,
   WORK_CLOSED_WORDS,
   WORK_GROUPS,
@@ -35,8 +36,15 @@ import {
   type WorkItemFacts,
   type WorkPage,
   type WorkQuery,
+  type WorkRow,
   type WorkShow,
 } from "./work-items";
+import {
+  toWorkLine,
+  WORK_LINE_KINDS,
+  workLineSource,
+  type WorkLineKind,
+} from "./work-lines";
 
 export const DEFAULT_WORK_ROWS = 50;
 export const MAX_WORK_ROWS = 1_000;
@@ -48,9 +56,29 @@ export interface WorkItemRef {
   readonly itemId: string;
 }
 
+export type WorkLineQuery = WorkItemRef & {
+  readonly source: WorkLineKind;
+};
+export type WorkLineTexts = ReadonlyMap<string, string>;
+
+export interface WorkPageAnswer {
+  readonly page: WorkPage;
+  readonly lineTexts: WorkLineTexts;
+}
+
+export function findWorkLines({ groups }: WorkPage): readonly WorkLineQuery[] {
+  return groups.flatMap(({ rows }) =>
+    rows.flatMap((row) => {
+      const source = workLineSource(row);
+      return source === null
+        ? []
+        : [{ kind: row.kind, itemId: row.itemId, source }];
+    }),
+  );
+}
+
 export interface WorkItemDetail {
   readonly item: WorkItemFacts;
-  readonly requiresReview: boolean;
   readonly origin: {
     readonly messageId: MessageId;
     readonly threadRootMessageId: MessageId;
@@ -65,57 +93,24 @@ export interface WorkItemDetail {
 export interface OpenWorkItem
   extends
     WorkActionAnswer,
-    Pick<WorkItemDetail, "requiresReview" | "origin" | "isWorkspaceWritable"> {
+    Pick<WorkItemDetail, "origin" | "isWorkspaceWritable"> {
   readonly observedAt: Date;
+  readonly requiresReview: boolean;
   readonly item: WorkItem;
-}
-
-function actionFactsOf({
-  item,
-  requiresReview,
-  isWorkspaceWritable,
-}: WorkItemDetail): WorkActionFacts {
-  const chat = {
-    isArchived: item.conversation.archived,
-    isWorkspaceWritable,
-    goneSide: item.goneSide,
-  };
-  if (item.kind === "handoff")
-    return {
-      ...chat,
-      kind: "handoff",
-      status: item.status,
-      senderParticipantId: item.starter.participantId,
-      recipientParticipantId: item.holder.participantId,
-      isDirectChat: item.conversation.kind === "dm",
-    };
-  return {
-    ...chat,
-    kind: "request",
-    status: item.status,
-    awaiting: item.awaiting,
-    isClaimable: item.isClaimable,
-    requiresReview,
-    requesterParticipantId: item.starter.participantId,
-    assigneeParticipantId: item.holder?.participantId ?? null,
-    requiredCapabilities: item.requiredCapabilities,
-    expiresAt: item.expiresAt,
-    leaseExpiresAt: item.leaseExpiresAt,
-  };
 }
 
 export function openWorkItem(
   detail: WorkItemDetail,
   { participantId, observedAt }: ReportViewer,
 ): OpenWorkItem {
-  const { requiresReview, origin, isWorkspaceWritable, viewer } = detail;
+  const { item, origin, isWorkspaceWritable, viewer } = detail;
   return {
     observedAt,
-    item: toWorkItem(detail.item, observedAt),
-    requiresReview,
+    item: toWorkItem(item, observedAt),
+    requiresReview: item.kind === "request" && item.requiresReview,
     origin,
     isWorkspaceWritable,
-    ...allowedWorkActions(actionFactsOf(detail), {
+    ...allowedWorkActions(toWorkActionFacts(item, isWorkspaceWritable), {
       ...viewer,
       participantId,
       observedAt,
@@ -130,6 +125,12 @@ const RowsSchema = Schema.optionalKey(
   ),
 );
 const WORK_STATES = [...WORK_GROUPS, ...WORK_CLOSED_WORDS] as const;
+const WorkActionSchema = Schema.Literals([
+  ...new Set([...REQUEST_WORK_ACTIONS, ...HANDOFF_WORK_ACTIONS]),
+]);
+const ValueCountsSchema = Schema.Array(
+  Schema.Struct({ id: UuidStringSchema, count: CountSchema }),
+);
 
 export const ReadWorkInputSchema = Schema.Struct({
   conversationId: Schema.optionalKey(UuidStringSchema),
@@ -142,6 +143,7 @@ export const ReadWorkInputSchema = Schema.Struct({
   needsInputRows: RowsSchema,
   inReviewRows: RowsSchema,
   inProgressRows: RowsSchema,
+  silentRows: RowsSchema,
   requestedRows: RowsSchema,
   doneRows: RowsSchema,
   closedRows: RowsSchema,
@@ -158,6 +160,7 @@ export const WorkItemSchema = Schema.Struct({
   starter: WaitingPartySchema,
   holder: Schema.NullOr(WaitingPartySchema),
   waitsForParticipantId: Schema.NullOr(UuidStringSchema),
+  goneSide: Schema.NullOr(Schema.Literals(WAITING_SIDES)),
   changedAt: IsoUtcTimestampSchema,
   request: Schema.NullOr(
     Schema.Struct({
@@ -170,19 +173,31 @@ export const WorkItemSchema = Schema.Struct({
   ),
 });
 
+export const WorkRowSchema = Schema.Struct({
+  ...WorkItemSchema.fields,
+  nextAction: Schema.NullOr(WorkActionSchema),
+  line: Schema.NullOr(
+    Schema.Struct({
+      kind: Schema.Literals(WORK_LINE_KINDS),
+      text: Schema.String,
+    }),
+  ),
+});
+
 export const ReadWorkResponseSchema = Schema.Struct({
   observedAt: IsoUtcTimestampSchema,
   groups: Schema.Array(
     Schema.Struct({
       group: Schema.Literals(WORK_GROUPS),
       count: CountSchema,
-      rows: Schema.Array(WorkItemSchema),
+      rows: Schema.Array(WorkRowSchema),
     }),
   ),
   stateCounts: Schema.Struct({
     needs_input: CountSchema,
     in_review: CountSchema,
     in_progress: CountSchema,
+    silent: CountSchema,
     requested: CountSchema,
     done: CountSchema,
     closed: CountSchema,
@@ -197,6 +212,14 @@ export const ReadWorkResponseSchema = Schema.Struct({
     openToClaim: CountSchema,
     fits: CountSchema,
   }),
+  openCounts: Schema.NullOr(
+    Schema.Struct({
+      conversations: ValueCountsSchema,
+      holders: ValueCountsSchema,
+      starters: ValueCountsSchema,
+      kinds: Schema.Struct({ request: CountSchema, handoff: CountSchema }),
+    }),
+  ),
   hasMoreOpenItems: Schema.Boolean,
 });
 
@@ -218,9 +241,7 @@ export const OpenWorkItemResponseSchema = Schema.Struct({
   isWorkspaceWritable: Schema.Boolean,
   actions: Schema.Array(
     Schema.Struct({
-      action: Schema.Literals([
-        ...new Set([...REQUEST_WORK_ACTIONS, ...HANDOFF_WORK_ACTIONS]),
-      ]),
+      action: WorkActionSchema,
       refusal: Schema.NullOr(Schema.Literals(WORK_REFUSALS)),
     }),
   ),
@@ -288,6 +309,7 @@ export function parseReadWorkQuery(
         needs_input: input.needsInputRows ?? DEFAULT_WORK_ROWS,
         in_review: input.inReviewRows ?? DEFAULT_WORK_ROWS,
         in_progress: input.inProgressRows ?? DEFAULT_WORK_ROWS,
+        silent: input.silentRows ?? DEFAULT_WORK_ROWS,
         requested: input.requestedRows ?? DEFAULT_WORK_ROWS,
         done: input.doneRows ?? 0,
         closed: input.closedRows ?? 0,
@@ -317,6 +339,7 @@ function toWorkItemWireRecord(
     starter: item.starter,
     holder: item.holder,
     waitsForParticipantId: item.waitsForParticipantId,
+    goneSide: item.goneSide,
     changedAt: item.changedAt.toISOString(),
     request:
       item.kind === "handoff"
@@ -331,14 +354,30 @@ function toWorkItemWireRecord(
   };
 }
 
-export function toReadWorkWireRecord(page: WorkPage): ReadWorkResponse {
+function toWorkRowWireRecord(
+  row: WorkRow,
+  lineTexts: WorkLineTexts,
+): Schema.Schema.Type<typeof WorkRowSchema> {
+  const kind = workLineSource(row);
+  const text = toWorkLine(lineTexts.get(row.itemId) ?? "");
+  return {
+    ...toWorkItemWireRecord(row),
+    nextAction: row.nextAction,
+    line: kind === null || text === null ? null : { kind, text },
+  };
+}
+
+export function toReadWorkWireRecord({
+  page,
+  lineTexts,
+}: WorkPageAnswer): ReadWorkResponse {
   return {
     ...page,
     observedAt: page.observedAt.toISOString(),
     groups: page.groups.map(({ group, count, rows }) => ({
       group,
       count,
-      rows: rows.map(toWorkItemWireRecord),
+      rows: rows.map((row) => toWorkRowWireRecord(row, lineTexts)),
     })),
   };
 }

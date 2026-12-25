@@ -1943,15 +1943,16 @@ export interface ReadWorkInputDto {
   readonly needsInputRows?: number;
   readonly requestedRows?: number;
   readonly show?: "waiting" | "open" | "fits";
+  readonly silentRows?: number;
   readonly starterParticipantId?: string;
-  readonly state?: "needs_input" | "in_review" | "in_progress" | "requested" | "done" | "closed" | "declined" | "failed" | "cancelled" | "expired";
+  readonly state?: "needs_input" | "in_review" | "in_progress" | "silent" | "requested" | "done" | "closed" | "declined" | "failed" | "cancelled" | "expired";
   readonly who?: string;
 }
 
 export interface ReadWorkResponseDto {
   readonly groups: readonly ({
     readonly count: number;
-    readonly group: "needs_input" | "in_review" | "in_progress" | "requested" | "done" | "closed";
+    readonly group: "needs_input" | "in_review" | "in_progress" | "silent" | "requested" | "done" | "closed";
     readonly rows: readonly ({
       readonly changedAt: string;
       readonly conversation: {
@@ -1961,6 +1962,7 @@ export interface ReadWorkResponseDto {
         readonly conversationId: string;
         readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
       };
+      readonly goneSide: "asker" | "asked" | null;
       readonly holder: {
         readonly displayName: string;
         readonly kind: "human" | "agent" | "service" | "external_contact";
@@ -1971,6 +1973,11 @@ export interface ReadWorkResponseDto {
       } | null;
       readonly itemId: string;
       readonly kind: "request" | "handoff";
+      readonly line: {
+        readonly kind: "question" | "changes" | "result" | "reason";
+        readonly text: string;
+      } | null;
+      readonly nextAction: "claim" | "accept" | "decline" | "respond" | "ask_input" | "renew_lease" | "release" | "fail" | "provide_input" | "complete" | "return" | "cancel" | "admin_cancel" | "return_result" | "ask_clarification" | "provide_clarification" | null;
       readonly request: {
         readonly awaiting: "requester" | "assignee" | null;
         readonly expiresAt: string;
@@ -1999,6 +2006,24 @@ export interface ReadWorkResponseDto {
     readonly waiting: number;
   };
   readonly observedAt: string;
+  readonly openCounts: {
+    readonly conversations: readonly ({
+      readonly count: number;
+      readonly id: string;
+    })[];
+    readonly holders: readonly ({
+      readonly count: number;
+      readonly id: string;
+    })[];
+    readonly kinds: {
+      readonly handoff: number;
+      readonly request: number;
+    };
+    readonly starters: readonly ({
+      readonly count: number;
+      readonly id: string;
+    })[];
+  } | null;
   readonly stateCounts: {
     readonly cancelled: number;
     readonly closed: number;
@@ -2010,6 +2035,7 @@ export interface ReadWorkResponseDto {
     readonly in_review: number;
     readonly needs_input: number;
     readonly requested: number;
+    readonly silent: number;
   };
 }
 
@@ -2033,6 +2059,7 @@ export interface OpenWorkItemResponseDto {
       readonly conversationId: string;
       readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
     };
+    readonly goneSide: "asker" | "asked" | null;
     readonly holder: {
       readonly displayName: string;
       readonly kind: "human" | "agent" | "service" | "external_contact";

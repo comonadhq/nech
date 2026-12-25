@@ -127,6 +127,7 @@ describe("the doors of Work", () => {
       ["needs_input", 0, []],
       ["in_review", 1, ["Move the refunds"]],
       ["in_progress", 0, []],
+      ["silent", 0, []],
       ["requested", 1, ["Check the numbers"]],
       ["done", 0, []],
       ["closed", 0, []],
@@ -137,6 +138,30 @@ describe("the doors of Work", () => {
       openToClaim: 0,
       fits: 0,
     });
+    expect(page.openCounts?.kinds).toEqual({ request: 1, handoff: 1 });
+    expect(
+      page.groups.flatMap(({ rows }) =>
+        rows.map(({ title, nextAction, goneSide, line }) => ({
+          title,
+          nextAction,
+          goneSide,
+          line,
+        })),
+      ),
+    ).toEqual([
+      {
+        title: "Move the refunds",
+        nextAction: "complete",
+        goneSide: null,
+        line: null,
+      },
+      {
+        title: "Check the numbers",
+        nextAction: "accept",
+        goneSide: null,
+        line: null,
+      },
+    ]);
   });
 
   test("[control:b06-door-item] a person opens one item, and an item that they cannot read looks like no item", async () => {
@@ -177,6 +202,7 @@ describe("the doors of Work", () => {
       `who=${world.person("bob")}`,
       "state=finished",
       "doneRows=1001",
+      "silentRows=-1",
       "conversationId=general",
     ])
       expect({

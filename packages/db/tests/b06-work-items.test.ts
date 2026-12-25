@@ -7,13 +7,16 @@ import {
   listWaitingItemFacts,
   readWorkInTx,
   readWorkItemInTx,
+  readWorkLinesInTx,
   withRlsTransaction,
   type RlsDb,
 } from "@nech/db";
 import {
+  findWorkLines,
   openWorkItem,
   selectWaitingItems,
   selectWorkItems,
+  toReadWorkWireRecord,
   WORK_GROUPS,
   type WorkGroup,
   type WorkPage,
@@ -55,6 +58,7 @@ const allRows = (rows: number): WorkQuery["windows"] => ({
   needs_input: rows,
   in_review: rows,
   in_progress: rows,
+  silent: rows,
   requested: rows,
   done: rows,
   closed: rows,
@@ -143,6 +147,7 @@ describe("one list of Requests and Handoffs", () => {
         ["archived", "private_channel", ["alice", "bob"]],
         ["direct", "dm", ["alice", "gone"]],
         ["busy", "public_channel", ["alice", "bob", "codex"]],
+        ["lines", "public_channel", ["alice", "bob"]],
         ["left", "public_channel", ["alice", "bob", "codex", "gone", "leaver"]],
       ],
     });
@@ -182,6 +187,7 @@ describe("one list of Requests and Handoffs", () => {
       needs_input: 3,
       in_review: 2,
       in_progress: 2,
+      silent: 0,
       requested: 2,
       done: 2,
       closed: 6,
@@ -192,12 +198,108 @@ describe("one list of Requests and Handoffs", () => {
     });
   });
 
+  test("[control:b06-lines] each row shows the question, the result or the reason of its last step, and no text of a different step", async () => {
+    const step = (action: string, text: string | null) => ({
+      chat: "lines",
+      lastStep: { action, text },
+    });
+    const returned = {
+      title: "sent back",
+      status: "needs_input",
+      awaiting: "assignee",
+      ...step("return", "Use the prices of this year"),
+    } as const;
+    await request({
+      title: "asked",
+      status: "needs_input",
+      awaiting: "requester",
+      ...step("ask_input", "\n\n  Which offer do you want?\nBoth are good."),
+    });
+    await world.addResponse(
+      await request(returned),
+      { ...TO_ALICE, chat: "lines" },
+      1,
+      "86 prices",
+    );
+    const second = await request({
+      title: "result",
+      status: "submitted",
+      ...step("respond", "First try"),
+    });
+    await world.addResponse(
+      second,
+      { ...TO_ALICE, chat: "lines" },
+      2,
+      "Three couriers, from 19 pounds",
+    );
+    await request({
+      title: "declined",
+      status: "declined",
+      ...step("decline", "No time this week"),
+    });
+    await request({
+      title: "no reason",
+      status: "cancelled",
+      ...step("cancel", null),
+    });
+    await request({
+      title: "answered",
+      status: "accepted",
+      ...step("provide_input", "Take the cheaper one"),
+    });
+    await handoff({
+      title: "handoff asked",
+      status: "needs_clarification",
+      ...step("ask_clarification", "Which photos?"),
+    });
+    await handoff({
+      title: "handoff result",
+      status: "completed",
+      ...step("return_result", "Twelve photos are ready"),
+    });
+    const lineTextsAs = async (name: string) => {
+      const page = await readAs(name, { conversationId: world.chat("lines") });
+      const principal = world.principalOf(name);
+      const lineTexts = must(
+        await withRlsTransaction(db, principal, (tx) =>
+          readWorkLinesInTx(tx, principal, findWorkLines(page)),
+        ),
+      );
+      return { page, lineTexts };
+    };
+    const answer = await lineTextsAs("alice");
+    expect(
+      Object.fromEntries(
+        toReadWorkWireRecord(answer).groups.flatMap(({ rows }) =>
+          rows.map(({ title, line }) => [title, line]),
+        ),
+      ),
+    ).toEqual({
+      asked: { kind: "question", text: "Which offer do you want?" },
+      "sent back": { kind: "changes", text: "Use the prices of this year" },
+      result: { kind: "result", text: "Three couriers, from 19 pounds" },
+      declined: { kind: "reason", text: "No time this week" },
+      "no reason": null,
+      answered: null,
+      "handoff asked": { kind: "question", text: "Which photos?" },
+      "handoff result": { kind: "result", text: "Twelve photos are ready" },
+    });
+    const carol = world.principalOf("carol");
+    expect(
+      must(
+        await withRlsTransaction(db, carol, (tx) =>
+          readWorkLinesInTx(tx, carol, findWorkLines(answer.page)),
+        ),
+      ).size,
+    ).toBe(0);
+  });
+
   test("[control:b06-outsider] a person outside the chat gets no row, no count and no name, and cannot open the item", async () => {
     const itemId = await request({ title: "outside", status: "requested" });
     for (const outsider of ["carol", "olivia"]) {
       const page = await readAs(outsider, {});
       expect(titlesOf(page)).toEqual([]);
-      expect(Object.values(page.stateCounts)).toEqual(Array(10).fill(0));
+      expect(Object.values(page.stateCounts)).toEqual(Array(11).fill(0));
       expect(Object.values(page.numbers)).toEqual([0, 0, 0, 0]);
       const refused = await openAs(outsider, "request", itemId);
       expect(refused.ok).toBe(false);
@@ -604,6 +706,7 @@ describe("one list of Requests and Handoffs", () => {
       "home",
       "leases",
       "left",
+      "lines",
       "states",
       "windows",
     ]);

@@ -61,6 +61,7 @@ interface WorkRequestRow extends WorkRowFacts {
   readonly status: RequestStatus;
   readonly awaiting: RequestAwaiting | null;
   readonly isClaimable: boolean;
+  readonly requiresReview: boolean;
   readonly requiredCapabilities: readonly string[];
   readonly expiresAt: Date;
   readonly leaseExpiresAt: Date | null;
@@ -100,6 +101,7 @@ export interface WorkSnapshotRecord {
     readonly rowsOfState: readonly WorkItemFactsRecord[];
   };
   readonly people: ReadonlyMap<ParticipantId, WorkReaderRecord>;
+  readonly isWorkspaceWritable: boolean;
 }
 
 export interface ReadWorkQueryRecord {
@@ -123,9 +125,12 @@ export interface WorkItemRef {
   readonly itemId: string;
 }
 
+export type WorkLineQueryRecord = WorkItemRef & {
+  readonly source: "question" | "changes" | "result" | "reason";
+};
+
 export interface WorkItemDetailRecord {
   readonly item: WorkItemFactsRecord;
-  readonly requiresReview: boolean;
   readonly origin: {
     readonly messageId: MessageId;
     readonly threadRootMessageId: MessageId;
@@ -236,7 +241,6 @@ interface StoredRow {
   readonly conversationId: ConversationId;
   readonly starterId: ParticipantId;
   readonly holderId: ParticipantId | null;
-  readonly requiresReview: boolean;
 }
 
 const isTextArray = (value: unknown): value is readonly string[] =>
@@ -265,6 +269,7 @@ function parseWorkRow(row: Record<string, unknown>): WorkRow | undefined {
     row.kind !== "request" ||
     status === undefined ||
     typeof row.is_claimable !== "boolean" ||
+    typeof row.requires_review !== "boolean" ||
     typeof row.expires_at_ms !== "number" ||
     !isTextArray(row.required_capabilities) ||
     !(
@@ -284,6 +289,7 @@ function parseWorkRow(row: Record<string, unknown>): WorkRow | undefined {
     status,
     awaiting: row.awaiting,
     isClaimable: row.is_claimable,
+    requiresReview: row.requires_review,
     requiredCapabilities: row.required_capabilities,
     expiresAt: new Date(row.expires_at_ms),
     leaseExpiresAt:
@@ -298,8 +304,7 @@ function parseStoredRow(stored: unknown): StoredRow | undefined {
     !isRecord(stored) ||
     typeof stored.conversation_id !== "string" ||
     typeof stored.starter_id !== "string" ||
-    !(stored.holder_id === null || typeof stored.holder_id === "string") ||
-    typeof stored.requires_review !== "boolean"
+    !(stored.holder_id === null || typeof stored.holder_id === "string")
   )
     return undefined;
   const row = parseWorkRow(stored);
@@ -319,7 +324,6 @@ function parseStoredRow(stored: unknown): StoredRow | undefined {
     conversationId: conversationId.value,
     starterId: starterId.value,
     holderId: holderId?.value ?? null,
-    requiresReview: stored.requires_review,
   };
 }
 
@@ -569,8 +573,76 @@ export async function readWorkInTx(
       hasMoreOpenItems: open.value.length > maxOpenItems,
       closed: { counts: counts.value, rowsOfState: closedItems.value },
       people: people.value,
+      isWorkspaceWritable: !(await loadIsReadOnlyInTx(tx, principal)),
     },
   };
+}
+
+const STORED_LINE_CHARACTERS = 1_000;
+const NOTE_ACTIONS: Readonly<
+  Record<Exclude<WorkLineQueryRecord["source"], "result">, readonly string[]>
+> = {
+  question: ["ask_input", "ask_clarification"],
+  changes: ["return"],
+  reason: ["decline", "fail", "cancel"],
+};
+
+function selectNotes(
+  { workspaceId }: ParticipantPrincipal,
+  lines: readonly WorkLineQueryRecord[],
+): SQL[] {
+  const idsOf = (kind: WorkItemRef["kind"], source: string) =>
+    toPgUuidArrayLiteral(
+      lines
+        .filter((line) => line.kind === kind && line.source === source)
+        .map(({ itemId }) => itemId),
+    );
+  const notes = (["question", "changes", "reason"] as const).flatMap(
+    (source) => {
+      const actions = `{${NOTE_ACTIONS[source].join(",")}}`;
+      return [
+        sql`select asked.id, (select t.note from public.request_transitions t
+            where t.workspace_id = ${workspaceId}::uuid and t.request_id = asked.id
+              and t.action = any(${actions}::text[])
+            order by t.seq desc limit 1) as text
+          from unnest(${idsOf("request", source)}::uuid[]) as asked(id)`,
+        sql`select asked.id, (select t.note from public.handoff_transitions t
+            where t.workspace_id = ${workspaceId}::uuid and t.handoff_id = asked.id
+              and t.action = any(${actions}::text[])
+            order by t.created_at desc, t.id desc limit 1) as text
+          from unnest(${idsOf("handoff", source)}::uuid[]) as asked(id)`,
+      ];
+    },
+  );
+  return [
+    ...notes,
+    sql`select asked.id, (select r.text from public.request_responses r
+        where r.workspace_id = ${workspaceId}::uuid and r.request_id = asked.id
+        order by r.attempt desc limit 1) as text
+      from unnest(${idsOf("request", "result")}::uuid[]) as asked(id)`,
+    sql`select h.id, h.result_summary as text from public.handoffs h
+      where h.workspace_id = ${workspaceId}::uuid
+        and h.id = any(${idsOf("handoff", "result")}::uuid[])`,
+  ];
+}
+
+export async function readWorkLinesInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  lines: readonly WorkLineQueryRecord[],
+): Promise<WorkResult<ReadonlyMap<string, string>>> {
+  if (lines.length === 0) return { ok: true, value: new Map() };
+  const rows = await tx.execute(sql`
+    select line.id::text as id, left(ltrim(line.text, E' \t\r\n'), ${STORED_LINE_CHARACTERS}) as text
+    from (${sql.join(selectNotes(principal, lines), sql` union all `)}) line
+    where line.text is not null`);
+  const texts = new Map<string, string>();
+  for (const { id, text } of rows) {
+    if (typeof id !== "string" || typeof text !== "string")
+      return corrupt("work line");
+    texts.set(id, text);
+  }
+  return { ok: true, value: texts };
 }
 
 async function loadOriginInTx(
@@ -651,7 +723,6 @@ export async function readWorkItemInTx(
     ok: true,
     value: {
       item,
-      requiresReview: row.requiresReview,
       origin: origin.value,
       isWorkspaceWritable: !(await loadIsReadOnlyInTx(tx, principal)),
       viewer: {

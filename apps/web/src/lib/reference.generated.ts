@@ -15420,6 +15420,16 @@ export const REFERENCE = {
               }
             },
             {
+              "name": "silentRows",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              }
+            },
+            {
               "name": "starterParticipantId",
               "in": "query",
               "required": false,
@@ -15439,6 +15449,7 @@ export const REFERENCE = {
                   "needs_input",
                   "in_review",
                   "in_progress",
+                  "silent",
                   "requested",
                   "done",
                   "closed",
@@ -15486,6 +15497,7 @@ export const REFERENCE = {
                                 "needs_input",
                                 "in_review",
                                 "in_progress",
+                                "silent",
                                 "requested",
                                 "done",
                                 "closed"
@@ -15728,6 +15740,20 @@ export const REFERENCE = {
                                       }
                                     ]
                                   },
+                                  "goneSide": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "asker",
+                                          "asked"
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "changedAt": {
                                     "type": "string",
                                     "format": "date-time"
@@ -15789,6 +15815,63 @@ export const REFERENCE = {
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "nextAction": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "claim",
+                                          "accept",
+                                          "decline",
+                                          "respond",
+                                          "ask_input",
+                                          "renew_lease",
+                                          "release",
+                                          "fail",
+                                          "provide_input",
+                                          "complete",
+                                          "return",
+                                          "cancel",
+                                          "admin_cancel",
+                                          "return_result",
+                                          "ask_clarification",
+                                          "provide_clarification"
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "line": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "question",
+                                              "changes",
+                                              "result",
+                                              "reason"
+                                            ]
+                                          },
+                                          "text": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "kind",
+                                          "text"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -15800,8 +15883,11 @@ export const REFERENCE = {
                                   "starter",
                                   "holder",
                                   "waitsForParticipantId",
+                                  "goneSide",
                                   "changedAt",
-                                  "request"
+                                  "request",
+                                  "nextAction",
+                                  "line"
                                 ],
                                 "additionalProperties": false
                               }
@@ -15829,6 +15915,11 @@ export const REFERENCE = {
                             "maximum": 9007199254740991
                           },
                           "in_progress": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "silent": {
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 9007199254740991
@@ -15873,6 +15964,7 @@ export const REFERENCE = {
                           "needs_input",
                           "in_review",
                           "in_progress",
+                          "silent",
                           "requested",
                           "done",
                           "closed",
@@ -15915,6 +16007,114 @@ export const REFERENCE = {
                         ],
                         "additionalProperties": false
                       },
+                      "openCounts": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "conversations": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "count"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "holders": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "count"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "starters": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "count"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "kinds": {
+                                "type": "object",
+                                "properties": {
+                                  "request": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "handoff": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "request",
+                                  "handoff"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "conversations",
+                              "holders",
+                              "starters",
+                              "kinds"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "hasMoreOpenItems": {
                         "type": "boolean"
                       }
@@ -15924,6 +16124,7 @@ export const REFERENCE = {
                       "groups",
                       "stateCounts",
                       "numbers",
+                      "openCounts",
                       "hasMoreOpenItems"
                     ],
                     "additionalProperties": false
@@ -16239,6 +16440,20 @@ export const REFERENCE = {
                               }
                             ]
                           },
+                          "goneSide": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "asker",
+                                  "asked"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "changedAt": {
                             "type": "string",
                             "format": "date-time"
@@ -16311,6 +16526,7 @@ export const REFERENCE = {
                           "starter",
                           "holder",
                           "waitsForParticipantId",
+                          "goneSide",
                           "changedAt",
                           "request"
                         ],

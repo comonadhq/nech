@@ -17,6 +17,8 @@ import {
   type WaitingItemsSnapshot,
   type WorkItemDetail,
   type WorkItemRef,
+  type WorkLineQuery,
+  type WorkLineTexts,
   type WorkQuery,
   type WorkSnapshot,
 } from "@nech/domain";
@@ -147,6 +149,9 @@ export interface MessageReadScope {
   readonly readWork: (
     query: WorkQuery,
   ) => Effect.Effect<WorkSnapshot, WorkReadFailure>;
+  readonly readWorkLines: (
+    lines: readonly WorkLineQuery[],
+  ) => Effect.Effect<WorkLineTexts, WorkReadFailure>;
   readonly readWorkItem: (
     ref: WorkItemRef,
   ) => Effect.Effect<WorkItemDetail, WorkReadFailure>;

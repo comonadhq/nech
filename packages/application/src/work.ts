@@ -1,12 +1,13 @@
 import type { ParticipantId } from "@nech/auth";
 import {
+  findWorkLines,
   openWorkItem,
   selectWorkItems,
   type AgentReportConversation,
   type OpenWorkItem,
   type Unauthenticated,
   type WorkItemRef,
-  type WorkPage,
+  type WorkPageAnswer,
   type WorkQuery,
 } from "@nech/domain";
 import { Effect } from "effect";
@@ -21,17 +22,23 @@ export type WorkFailure = Unauthenticated | WorkReadFailure;
 export function readWork(
   query: WorkQuery,
   now: Date,
-): Effect.Effect<WorkPage, WorkFailure, ParticipantInvocation | UnitOfWork> {
+): Effect.Effect<
+  WorkPageAnswer,
+  WorkFailure,
+  ParticipantInvocation | UnitOfWork
+> {
   return Effect.gen(function* () {
     const principal = yield* (yield* ParticipantInvocation).currentPrincipal;
-    const snapshot = yield* (yield* UnitOfWork).readSnapshot(
-      principal,
-      (scope) => scope.readWork(query),
+    return yield* (yield* UnitOfWork).readSnapshot(principal, (scope) =>
+      Effect.gen(function* () {
+        const page = selectWorkItems(yield* scope.readWork(query), query, {
+          participantId: principal.participantId,
+          observedAt: now,
+        });
+        const lineTexts = yield* scope.readWorkLines(findWorkLines(page));
+        return { page, lineTexts };
+      }),
     );
-    return selectWorkItems(snapshot, query, {
-      participantId: principal.participantId,
-      observedAt: now,
-    });
   });
 }
 

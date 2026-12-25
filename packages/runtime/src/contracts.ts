@@ -715,7 +715,7 @@ import {
   type ReadWorkInput,
   type ReadWorkResponse,
   type WorkItemRef,
-  type WorkPage,
+  type WorkPageAnswer,
   type WorkQuery,
   type ListMessagesQuery,
   type ListMessagesResponse,
@@ -3309,9 +3309,9 @@ export function decodeReadWorkInput(
 }
 
 export function encodeReadWork(
-  page: WorkPage,
+  answer: WorkPageAnswer,
 ): Effect.Effect<ReadWorkResponse, OutputEncodingFailure> {
-  return readWorkContract.encodeOutput(toReadWorkWireRecord(page));
+  return readWorkContract.encodeOutput(toReadWorkWireRecord(answer));
 }
 
 export function decodeOpenWorkItemInput(

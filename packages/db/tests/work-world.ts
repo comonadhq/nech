@@ -46,6 +46,7 @@ export interface NewItem {
   readonly needs?: readonly string[];
   readonly requiresReview?: boolean;
   readonly origin?: string;
+  readonly lastStep?: { readonly action: string; readonly text: string | null };
 }
 
 export async function buildWorkWorld(
@@ -145,6 +146,9 @@ export async function buildWorkWorld(
       readonly from: string | null;
       readonly to: string;
       readonly at: Date;
+      readonly awaitingAfter?: string | null;
+      readonly note?: string | null;
+      readonly responseId?: string | null;
     },
   ): Promise<void> {
     await admin`insert into public.request_transitions ${admin({
@@ -159,7 +163,29 @@ export async function buildWorkWorld(
       actor_participant_id: person(item.starter),
       message_id: item.origin ?? (await say(item.chat)),
       occurred_at: change.at,
+      awaiting_after: change.awaitingAfter ?? null,
+      note: change.note ?? null,
+      response_id: change.responseId ?? null,
     })}`;
+  }
+
+  async function addResponse(
+    requestId: string,
+    item: Pick<NewItem, "chat" | "starter" | "holder">,
+    attempt: number,
+    text: string,
+  ): Promise<string> {
+    const id = randomUUID();
+    await admin`insert into public.request_responses ${admin({
+      id,
+      workspace_id: ws,
+      conversation_id: chat(item.chat),
+      request_id: requestId,
+      responder_participant_id: person(item.holder ?? item.starter),
+      attempt,
+      text,
+    })}`;
+    return id;
   }
 
   async function addRequest(item: NewItem): Promise<string> {
@@ -204,15 +230,23 @@ export async function buildWorkWorld(
         at: createdAt,
       },
     );
+    const { action, text } = item.lastStep ?? { action: "accept", text: null };
+    const responseId =
+      action === "respond" && text !== null
+        ? await addResponse(id, item, 1, text)
+        : null;
     await addTransition(
       id,
       { chat: item.chat, starter: item.starter },
       {
         seq: 1,
-        action: "accept",
-        from: "requested",
-        to: "accepted",
+        action,
+        from: action === "accept" ? "requested" : "accepted",
+        to: action === "accept" ? "accepted" : item.status,
         at: changedAt,
+        awaitingAfter: action === "accept" ? null : (item.awaiting ?? null),
+        note: action === "respond" ? null : text,
+        responseId,
       },
     );
     return id;
@@ -242,7 +276,24 @@ export async function buildWorkWorld(
       created_at: new Date(changedAt.getTime() - 600 * MINUTE),
       updated_at: changedAt,
       closed_at: ENDED.includes(item.status) ? changedAt : null,
+      result_summary:
+        item.lastStep?.action === "return_result" ? item.lastStep.text : null,
     })}`;
+    if (item.lastStep !== undefined)
+      await admin`insert into public.handoff_transitions ${admin({
+        workspace_id: ws,
+        conversation_id: chat(item.chat),
+        handoff_id: id,
+        actor_participant_id: person(item.holder),
+        action: item.lastStep.action,
+        from_status: "accepted",
+        to_status: item.status,
+        note:
+          item.lastStep.action === "return_result" ? null : item.lastStep.text,
+        message_id: origin,
+        idempotency_key: randomUUID(),
+        payload_hash: HASH,
+      })}`;
     return id;
   }
 
@@ -259,6 +310,7 @@ export async function buildWorkWorld(
     say,
     addMember,
     addTransition,
+    addResponse,
     addRequest,
     addHandoff,
     endEachItem: async () => {

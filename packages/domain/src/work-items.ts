@@ -7,15 +7,25 @@ import {
   type WaitingFacts,
   type WaitingSide,
 } from "@nech/contracts";
-import type { AgentReportConversation, ReportViewer } from "./agent-reports";
+import {
+  QUIET_AFTER_MS,
+  type AgentReportConversation,
+  type ReportViewer,
+} from "./agent-reports";
 import type { HandoffStatus } from "./handoffs";
 import type { RequestAwaiting, RequestStatus } from "./requests";
 import type { WaitingParty } from "./waiting-items";
+import {
+  allowedWorkActions,
+  type WorkAction,
+  type WorkActionFacts,
+} from "./work-actions";
 
 export const WORK_GROUPS = [
   "needs_input",
   "in_review",
   "in_progress",
+  "silent",
   "requested",
   "done",
   "closed",
@@ -30,6 +40,18 @@ export const WORK_CLOSED_WORDS = [
 ] as const;
 export type WorkClosedWord = (typeof WORK_CLOSED_WORDS)[number];
 export type WorkState = WorkGroup | WorkClosedWord;
+
+type StoredWorkGroup = Exclude<WorkGroup, "silent">;
+
+const FORWARD_ACTIONS: ReadonlySet<WorkAction> = new Set([
+  "claim",
+  "accept",
+  "provide_input",
+  "provide_clarification",
+  "respond",
+  "return_result",
+  "complete",
+]);
 
 export const WORK_GROUP_BY_STATUS = {
   request: {
@@ -53,8 +75,8 @@ export const WORK_GROUP_BY_STATUS = {
     cancelled: "closed",
   },
 } as const satisfies {
-  readonly request: Readonly<Record<RequestStatus, WorkGroup>>;
-  readonly handoff: Readonly<Record<HandoffStatus, WorkGroup>>;
+  readonly request: Readonly<Record<RequestStatus, StoredWorkGroup>>;
+  readonly handoff: Readonly<Record<HandoffStatus, StoredWorkGroup>>;
 };
 
 interface WorkFactsOfBothKinds {
@@ -72,6 +94,7 @@ export interface WorkRequestFacts extends WorkFactsOfBothKinds {
   readonly status: RequestStatus;
   readonly awaiting: RequestAwaiting | null;
   readonly isClaimable: boolean;
+  readonly requiresReview: boolean;
   readonly requiredCapabilities: readonly string[];
   readonly expiresAt: Date;
   readonly leaseExpiresAt: Date | null;
@@ -86,7 +109,12 @@ export interface WorkHandoffFacts extends WorkFactsOfBothKinds {
 export type WorkItemFacts = WorkRequestFacts | WorkHandoffFacts;
 
 export type WorkItem = WorkItemFacts & {
+  readonly group: WorkGroup;
   readonly waitsForParticipantId: ParticipantId | null;
+};
+
+export type WorkRow = WorkItem & {
+  readonly nextAction: WorkAction | null;
 };
 
 export type WorkClosedCounts = Readonly<
@@ -106,6 +134,7 @@ export interface WorkSnapshot {
     readonly rowsOfState: readonly WorkItemFacts[];
   };
   readonly people: ReadonlyMap<ParticipantId, WorkReader>;
+  readonly isWorkspaceWritable: boolean;
 }
 
 export type WorkShow =
@@ -122,12 +151,24 @@ export interface WorkQuery {
   readonly windows: Readonly<Record<WorkGroup, number>>;
 }
 
+export interface WorkValueCount<Id> {
+  readonly id: Id;
+  readonly count: number;
+}
+
+export interface WorkOpenCounts {
+  readonly conversations: readonly WorkValueCount<ConversationId>[];
+  readonly holders: readonly WorkValueCount<ParticipantId>[];
+  readonly starters: readonly WorkValueCount<ParticipantId>[];
+  readonly kinds: Readonly<Record<WorkItemFacts["kind"], number>>;
+}
+
 export interface WorkPage {
   readonly observedAt: Date;
   readonly groups: readonly {
     readonly group: WorkGroup;
     readonly count: number;
-    readonly rows: readonly WorkItem[];
+    readonly rows: readonly WorkRow[];
   }[];
   readonly stateCounts: Readonly<Record<WorkState, number>>;
   readonly numbers: {
@@ -136,6 +177,7 @@ export interface WorkPage {
     readonly openToClaim: number;
     readonly fits: number;
   };
+  readonly openCounts: WorkOpenCounts | null;
   readonly hasMoreOpenItems: boolean;
 }
 
@@ -144,10 +186,15 @@ const NO_CLOSED_ITEMS: WorkSnapshot["closed"] = {
   rowsOfState: [],
 };
 
-function groupOf(item: WorkItemFacts): WorkGroup {
-  return item.kind === "request"
-    ? WORK_GROUP_BY_STATUS.request[item.status]
-    : WORK_GROUP_BY_STATUS.handoff[item.status];
+function groupOf(item: WorkItemFacts, observedAt: Date): WorkGroup {
+  const group =
+    item.kind === "request"
+      ? WORK_GROUP_BY_STATUS.request[item.status]
+      : WORK_GROUP_BY_STATUS.handoff[item.status];
+  const unchangedForMs = observedAt.getTime() - item.changedAt.getTime();
+  return group === "in_progress" && unchangedForMs >= QUIET_AFTER_MS
+    ? "silent"
+    : group;
 }
 
 function waitingFactsOf(item: WorkItemFacts): WaitingFacts {
@@ -203,8 +250,66 @@ function findPersonWhoMustAct(
 export function toWorkItem(item: WorkItemFacts, observedAt: Date): WorkItem {
   return {
     ...item,
+    group: groupOf(item, observedAt),
     waitsForParticipantId: findPersonWhoMustAct(item, observedAt),
   };
+}
+
+export function toWorkActionFacts(
+  item: WorkItemFacts,
+  isWorkspaceWritable: boolean,
+): WorkActionFacts {
+  const chat = {
+    isArchived: item.conversation.archived,
+    isWorkspaceWritable,
+    goneSide: item.goneSide,
+  };
+  if (item.kind === "handoff")
+    return {
+      ...chat,
+      kind: "handoff",
+      status: item.status,
+      senderParticipantId: item.starter.participantId,
+      recipientParticipantId: item.holder.participantId,
+      isDirectChat: item.conversation.kind === "dm",
+    };
+  return {
+    ...chat,
+    kind: "request",
+    status: item.status,
+    awaiting: item.awaiting,
+    isClaimable: item.isClaimable,
+    requiresReview: item.requiresReview,
+    requesterParticipantId: item.starter.participantId,
+    assigneeParticipantId: item.holder?.participantId ?? null,
+    requiredCapabilities: item.requiredCapabilities,
+    expiresAt: item.expiresAt,
+    leaseExpiresAt: item.leaseExpiresAt,
+  };
+}
+
+function findNextAction(
+  item: WorkItem,
+  { people, isWorkspaceWritable }: WorkSnapshot,
+  { participantId, observedAt }: ReportViewer,
+): WorkAction | null {
+  const mustAct = item.waitsForParticipantId === participantId;
+  if (item.waitsForParticipantId !== null && !mustAct) return null;
+  const { actions } = allowedWorkActions(
+    toWorkActionFacts(item, isWorkspaceWritable),
+    {
+      participantId,
+      observedAt,
+      canManageWorkspace: false,
+      capabilities: people.get(participantId)?.capabilities ?? [],
+    },
+  );
+  const allowed = actions
+    .filter(({ refusal }) => refusal === null)
+    .map(({ action }) => action);
+  const forward = allowed.find((action) => FORWARD_ACTIONS.has(action));
+  const canOnlyEnd = mustAct && item.goneSide !== null;
+  return forward ?? (canOnlyEnd ? allowed[0] : undefined) ?? null;
 }
 
 function isOpenToClaim(
@@ -273,8 +378,8 @@ function isInHandsOf(item: WorkItem, viewer: ReportViewer): boolean {
   );
 }
 
-function matchesState(item: WorkItemFacts, state: WorkState): boolean {
-  return groupOf(item) === state || item.status === state;
+function matchesState(item: WorkItem, state: WorkState): boolean {
+  return item.group === state || item.status === state;
 }
 
 function byNewestChange(a: WorkItemFacts, b: WorkItemFacts): number {
@@ -284,16 +389,43 @@ function byNewestChange(a: WorkItemFacts, b: WorkItemFacts): number {
   );
 }
 
+function countValues<Id>(ids: readonly Id[]): readonly WorkValueCount<Id>[] {
+  const counts = new Map<Id, number>();
+  for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+  return [...counts]
+    .map(([id, count]) => ({ id, count }))
+    .sort((a, b) => b.count - a.count);
+}
+
+function countOpenItems(items: readonly WorkItem[]): WorkOpenCounts {
+  return {
+    conversations: countValues(
+      items.map(({ conversation }) => conversation.conversationId),
+    ),
+    holders: countValues(
+      items.flatMap(({ holder }) =>
+        holder === null ? [] : [holder.participantId],
+      ),
+    ),
+    starters: countValues(items.map(({ starter }) => starter.participantId)),
+    kinds: {
+      request: items.filter(({ kind }) => kind === "request").length,
+      handoff: items.filter(({ kind }) => kind === "handoff").length,
+    },
+  };
+}
+
 function countStates(
-  open: readonly WorkItemFacts[],
+  open: readonly WorkItem[],
   closed: WorkClosedCounts,
 ): WorkPage["stateCounts"] {
   const count = (group: WorkGroup) =>
-    open.filter((item) => groupOf(item) === group).length;
+    open.filter((item) => item.group === group).length;
   return {
     needs_input: count("needs_input"),
     in_review: count("in_review"),
     in_progress: count("in_progress"),
+    silent: count("silent"),
     requested: count("requested"),
     closed: closed.declined + closed.failed + closed.cancelled + closed.expired,
     ...closed,
@@ -332,18 +464,22 @@ export function selectWorkItems(
     open.filter((item) => matches(item, show)),
     closed.counts,
   );
-  const shown = [
-    ...openInState.filter((item) => matches(item, show)),
-    ...closed.rowsOfState.map(toItem),
-  ].sort(byNewestChange);
+  const openShown = openInState.filter((item) => matches(item, show));
+  const shown = [...openShown, ...closed.rowsOfState.map(toItem)].sort(
+    byNewestChange,
+  );
   return {
     observedAt,
     groups: WORK_GROUPS.map((group) => ({
       group,
       count: countGroup(group, state, stateCounts),
       rows: shown
-        .filter((item) => groupOf(item) === group)
-        .slice(0, windows[group]),
+        .filter((item) => item.group === group)
+        .slice(0, windows[group])
+        .map((item) => ({
+          ...item,
+          nextAction: findNextAction(item, snapshot, viewer),
+        })),
     })),
     stateCounts,
     numbers: {
@@ -352,6 +488,7 @@ export function selectWorkItems(
       openToClaim: countOf({ by: "open" }),
       fits: countOf({ by: "fits", participantId }),
     },
+    openCounts: snapshot.hasMoreOpenItems ? null : countOpenItems(openShown),
     hasMoreOpenItems: snapshot.hasMoreOpenItems,
   };
 }

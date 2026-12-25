@@ -71,7 +71,7 @@ _Avoid_: Inbox item, to-do
 _Code_: `WaitingItem`
 
 **Work Item**:
-A Request or a Handoff as Work shows it: in one of six groups, with the person who has it and the person who must act.
+A Request or a Handoff as Work shows it: in one of seven groups, with the person who has it and the person who must act.
 _Avoid_: Work card
 _Code_: `WorkItem`
 

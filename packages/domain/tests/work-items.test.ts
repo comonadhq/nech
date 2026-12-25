@@ -59,6 +59,7 @@ const request = (over: Partial<WorkRequestFacts> = {}): WorkRequestFacts => ({
   status: "requested",
   awaiting: null,
   isClaimable: false,
+  requiresReview: true,
   requiredCapabilities: [],
   expiresAt: minutes(60),
   leaseExpiresAt: null,
@@ -97,12 +98,14 @@ const snapshot = (
   hasMoreOpenItems: false,
   closed: NONE_CLOSED,
   people: new Map(),
+  isWorkspaceWritable: true,
   ...over,
 });
 const windows = (size: number): WorkQuery["windows"] => ({
   needs_input: size,
   in_review: size,
   in_progress: size,
+  silent: size,
   requested: size,
   done: size,
   closed: size,
@@ -193,6 +196,7 @@ describe("groups of Work", () => {
       "needs_input",
       "in_review",
       "in_progress",
+      "silent",
       "requested",
       "done",
       "closed",
@@ -312,7 +316,7 @@ describe("filters and numbers of Work", () => {
 
   test("with no filter the page counts each group, and the numbers of the viewer", () => {
     const page = selectWorkItems(full, query(), asAlice);
-    expect(countsOf(page)).toEqual([0, 2, 1, 5, 6, 10]);
+    expect(countsOf(page)).toEqual([0, 2, 1, 0, 5, 6, 10]);
     expect(page.numbers).toEqual({
       waiting: 3,
       inHands: 1,
@@ -328,12 +332,13 @@ describe("filters and numbers of Work", () => {
       query({ state: "declined" }),
       asAlice,
     );
-    expect(countsOf(page)).toEqual([0, 0, 0, 0, 0, 3]);
+    expect(countsOf(page)).toEqual([0, 0, 0, 0, 0, 0, 3]);
     expect(idsOf(page)).toEqual([uuid(50)]);
     expect(page.stateCounts).toEqual({
       needs_input: 0,
       in_review: 2,
       in_progress: 1,
+      silent: 0,
       requested: 5,
       done: 6,
       closed: 10,
@@ -355,7 +360,7 @@ describe("filters and numbers of Work", () => {
     const forBob = selectWorkItems(full, waitingOnAlice, asBob);
     expect(idsOf(forAlice)).toEqual([uuid(4), uuid(2), uuid(5)]);
     expect(idsOf(forBob)).toEqual(idsOf(forAlice));
-    expect(countsOf(forBob)).toEqual([0, 2, 0, 1, 0, 0]);
+    expect(countsOf(forBob)).toEqual([0, 2, 0, 0, 1, 0, 0]);
     expect(forBob.numbers.waiting).toBe(1);
   });
 
