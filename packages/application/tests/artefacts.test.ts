@@ -26,6 +26,7 @@ import {
   type ArtefactVersionSnapshot,
   type PublishedArtefactSnapshot,
 } from "@nech/domain";
+import { COMMIT_OUTCOME_UNKNOWN } from "@nech/contracts";
 import { Cause, Context, Effect, Exit, Fiber, Layer } from "effect";
 import {
   ArtefactObjectStore,
@@ -238,6 +239,7 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
       | "deny_preflight"
       | "replay_preflight"
       | "fail_commit"
+      | "unknown_commit"
       | "race_replay_commit"
       | "ok" = "deny_preflight";
     let storedMeta = makeSnapshot(existingArtId, existingVerId, {
@@ -269,6 +271,11 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
         if (mode === "fail_commit") {
           return Effect.fail(
             new StorageUnavailable({ reason: "db commit aborted" }),
+          );
+        }
+        if (mode === "unknown_commit") {
+          return Effect.fail(
+            new StorageUnavailable({ reason: COMMIT_OUTCOME_UNKNOWN }),
           );
         }
         if (mode === "race_replay_commit") {
@@ -395,12 +402,23 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
     expect(fakeStore.getDeleteCalls()).toBe(1);
     expect(fakeStore.blobs.size).toBe(1);
 
+    mode = "unknown_commit";
+    const unknownCommit = await callService(writePrincipal, (svc) =>
+      svc.publish(cmd),
+    );
+    expect(Exit.isFailure(unknownCommit)).toBe(true);
+    expect(fakeStore.getPutCalls()).toBe(2);
+    expect(fakeStore.getDeleteCalls()).toBe(1);
+    expect(fakeStore.blobs.size).toBe(2);
+    for (const key of [...fakeStore.blobs.keys()].slice(1))
+      fakeStore.blobs.delete(key);
+
     mode = "race_replay_commit";
     const racedCommit = await callService(writePrincipal, (svc) =>
       svc.publish(cmd),
     );
     expect(Exit.isSuccess(racedCommit)).toBe(true);
-    expect(fakeStore.getPutCalls()).toBe(2);
+    expect(fakeStore.getPutCalls()).toBe(3);
     expect(fakeStore.getDeleteCalls()).toBe(2);
     expect(fakeStore.blobs.size).toBe(1);
 

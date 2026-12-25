@@ -63,8 +63,20 @@ import {
   type ScanArtefactVersionInput,
   type ScanArtefactVersionResult,
 } from "@nech/domain";
-import { Context, Data, Effect, Layer } from "effect";
+import { isCommitOutcomeUnknown } from "@nech/contracts";
+import { Cause, Context, Data, Effect, Layer, Option } from "effect";
 import { ParticipantInvocation } from "./messaging";
+
+function provesThatNothingWasSaved(
+  cause: Cause.Cause<{ readonly _tag: string; readonly reason?: string }>,
+): boolean {
+  if (Cause.hasInterrupts(cause)) return false;
+  const failure = Option.getOrUndefined(Cause.findErrorOption(cause));
+  return (
+    failure?._tag !== "StorageUnavailable" ||
+    !isCommitOutcomeUnknown(failure.reason ?? "")
+  );
+}
 
 export type ArtefactMutationTxFailure =
   | InvalidInput
@@ -473,7 +485,13 @@ export const ArtefactServiceLive: Layer.Layer<
                     idempotencyKey: command.idempotencyKey,
                   }),
                 )
-                .pipe(Effect.onError(() => cleanupOrphanBestEffort(objectKey)));
+                .pipe(
+                  Effect.onError((cause) =>
+                    provesThatNothingWasSaved(cause)
+                      ? cleanupOrphanBestEffort(objectKey)
+                      : Effect.void,
+                  ),
+                );
 
               if (published.replayed && published.version.id !== versionId) {
                 yield* cleanupOrphanBestEffort(objectKey);
