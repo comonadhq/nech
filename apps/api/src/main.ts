@@ -146,6 +146,11 @@ import {
   type RealtimeBroker,
 } from "./realtime";
 import {
+  READS_WITH_TIMING,
+  sendServerTiming,
+  timeStatement,
+} from "./server-timing";
+import {
   createAppRouter,
   jsonApiError,
   listProjectedDoors,
@@ -547,6 +552,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     }
     return;
   });
+
+  app.on("GET", READS_WITH_TIMING, sendServerTiming);
 
   app.get("/openapi.json", (c) => c.json(openApiDoc));
 
@@ -1674,6 +1681,7 @@ export function createApiServerFromEnv(
   const rlsDb = createRlsDb({
     connectionString: databaseUrl,
     knownParameterTypes: knownTypesSwitch.value,
+    onStatement: timeStatement,
     onKnownTypesEvent: (event) => {
       statementTypes[event] += 1;
       metrics.increment(`db_statement_types_${event}_total`);
