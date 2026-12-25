@@ -1,22 +1,22 @@
 {
   "version": 1,
   "change": "lost-answer",
-  "base": "9f926cd7ac44aa1e9fbba5d6c43fce43e820609c",
+  "base": "b79e8ea81bc09a3f6cfd2cad8b5e5544b5a82fcc",
   "scope": [
     {
-      "path": ".astack/archive/server-timing.json",
-      "obligation": "LOST-WRITE-01"
+      "path": ".astack/archive/file-places.json",
+      "obligation": "LOST-RELEASE-01"
     },
     {
       "path": ".astack/lost-answer-links.json",
       "obligation": "LOST-WRITE-01"
     },
     {
-      "path": ".astack/proof/lost-answer.json",
-      "obligation": "LOST-WRITE-01"
+      "path": ".astack/proof/file-places.json",
+      "obligation": "LOST-RELEASE-01"
     },
     {
-      "path": ".astack/proof/server-timing.json",
+      "path": ".astack/proof/lost-answer.json",
       "obligation": "LOST-WRITE-01"
     },
     {
@@ -34,6 +34,10 @@
     {
       "path": "apps/api/src/errors.ts",
       "obligation": "LOST-WRITE-01"
+    },
+    {
+      "path": "apps/api/src/file-places.ts",
+      "obligation": "LOST-RELEASE-01"
     },
     {
       "path": "apps/api/src/lost-answer.ts",
@@ -61,6 +65,10 @@
     },
     {
       "path": "apps/api/tests/b24-readiness.test.ts",
+      "obligation": "LOST-RELEASE-01"
+    },
+    {
+      "path": "apps/api/tests/file-places.test.ts",
       "obligation": "LOST-RELEASE-01"
     },
     {
