@@ -141,8 +141,9 @@ export function ListRow({
           ) : null}
           {hasContent(aside) ? (
             <span
+              data-slot="row-aside"
               className={cn(
-                "ml-auto shrink-0 whitespace-nowrap text-ink-muted @max-[32rem]/list:hidden",
+                "ml-auto max-w-1/2 shrink-0 truncate text-ink-muted @max-[32rem]/list:hidden",
                 DETAIL_TEXT,
               )}
             >

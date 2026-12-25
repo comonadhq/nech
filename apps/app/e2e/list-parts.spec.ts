@@ -434,6 +434,57 @@ test.describe("list parts of @nech/ui", () => {
     expect(rows).toEqual(rows.map(({ row }) => ({ row, opens: row })));
   });
 
+  test("[control:list-parts-aside] a long name at the end of a title leaves half of the place to the title", async ({
+    page,
+  }) => {
+    for (const [width, isPaneOpen] of [
+      [1_440, false],
+      [1_440, true],
+      [1_100, false],
+      [800, false],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.setContent(partsPage("desktop", isPaneOpen));
+      const asides = await page
+        .locator('[data-slot="row-aside"]')
+        .evaluateAll((texts) =>
+          texts.map((text) => {
+            const row = text.closest("li");
+            const link = row?.querySelector("[data-list-row]");
+            const next = row?.querySelector('[data-list-column="turn"]');
+            const box = text.getBoundingClientRect();
+            return {
+              text: text.textContent,
+              isCut: text.scrollWidth > text.clientWidth,
+              isTitleAsWide:
+                link !== undefined &&
+                link !== null &&
+                (link.scrollWidth <= link.clientWidth ||
+                  link.clientWidth >= box.width - 10),
+              isInItsColumn:
+                next !== undefined &&
+                next !== null &&
+                box.right <= next.getBoundingClientRect().left,
+            };
+          }),
+        );
+      const good = { isTitleAsWide: true, isInItsColumn: true };
+      expect({ width, isPaneOpen, asides }).toEqual({
+        width,
+        isPaneOpen,
+        asides: [
+          { text: "ends in 40 min", isCut: false, ...good },
+          { text: "no change for 47 h", isCut: false, ...good },
+          {
+            text: "Claude, Maximiliane Oberhauser-Lindqvist, Harbour Cabinets and Sons",
+            isCut: true,
+            ...good,
+          },
+        ],
+      });
+    }
+  });
+
   test("[control:list-parts-notice-place] a notice moves nothing, and it covers no button and no end of a text", async ({
     page,
   }) => {

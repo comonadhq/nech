@@ -113,6 +113,12 @@ export const WORK_GROUPS: readonly WorkGroup[] = [
       age: `${index + 1} d`,
       provider: null,
       action: "Take",
+      ...(index === 1
+        ? {
+            aside:
+              "Claude, Maximiliane Oberhauser-Lindqvist, Harbour Cabinets and Sons",
+          }
+        : {}),
     })),
   },
 ];
