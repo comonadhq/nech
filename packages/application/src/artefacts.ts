@@ -63,21 +63,9 @@ import {
   type ScanArtefactVersionInput,
   type ScanArtefactVersionResult,
 } from "@nech/domain";
-import { isCommitOutcomeUnknown } from "@nech/contracts";
-import { Cause, Context, Data, Effect, Layer, Option } from "effect";
+import { Context, Data, Effect, Layer } from "effect";
+import { provesThatNothingWasSaved } from "./commit-proof";
 import { ParticipantInvocation } from "./messaging";
-
-function provesThatNothingWasSaved(
-  cause: Cause.Cause<{ readonly _tag: string; readonly reason?: string }>,
-): boolean {
-  if (Cause.hasInterrupts(cause)) return false;
-  const failure = Option.getOrUndefined(Cause.findErrorOption(cause));
-  if (failure === undefined) return false;
-  return (
-    failure._tag !== "StorageUnavailable" ||
-    !isCommitOutcomeUnknown(failure.reason ?? "")
-  );
-}
 
 export type ArtefactMutationTxFailure =
   | InvalidInput
