@@ -1,5 +1,16 @@
 set lock_timeout = '5s';
 
+do $$ begin
+  for attempt in 1..400 loop
+    begin
+      lock table private.contact_rate_limits, public.artefact_versions, public.artefacts in access exclusive mode nowait;
+      return;
+    exception when lock_not_available then perform pg_catalog.pg_sleep(0.01);
+    end;
+  end loop;
+  raise exception 'the tables are in use' using errcode = '55P03';
+end $$;
+
 drop policy if exists artefacts_select_member on public.artefacts;
 create policy artefacts_select_member on public.artefacts for select to nech_tenant
   using (
