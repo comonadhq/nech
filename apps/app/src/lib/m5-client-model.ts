@@ -1,6 +1,5 @@
 import {
   removeHiddenCharacters,
-  RESERVED_MENTION_HANDLES,
   WAITING_STATUSES,
   REPORT_TAGS,
   WORKFLOW_STATUS_TAGS,
@@ -8,102 +7,37 @@ import {
 import type * as Dto from "@nech/contracts";
 import { isParticipantScopeDto } from "./connections-model";
 import {
+  array,
+  bool,
+  exact,
+  handle,
+  id,
+  integer,
+  nonBlank,
+  nonNegative,
+  nullable,
+  oneOf,
+  optional,
+  parser,
+  positive,
+  sequence,
+  string,
+  tag,
+  timestamp,
+  type Guard,
+} from "./dto-guards";
+import {
   isMemoryKind,
   isMemoryStatus,
   isRedactionReason,
   parseRequestSummary,
 } from "./m4-client-model";
-import { UUID_PATTERN } from "./return-url";
 import { isRecord } from "./shared";
 import {
   parseConversationMessage,
   type WebConversationMessage,
 } from "./workspace-shell-model";
 
-type Guard<T> = (value: unknown) => value is T;
-
-function exact<T extends object>(fields: {
-  readonly [K in keyof T]-?: Guard<T[K]>;
-}): Guard<T> {
-  return (value): value is T => {
-    if (!isRecord(value)) return false;
-    for (const key of Object.keys(value)) {
-      if (!Object.hasOwn(fields, key) || value[key] === undefined) return false;
-    }
-    for (const key in fields) {
-      if (!fields[key](Object.hasOwn(value, key) ? value[key] : undefined))
-        return false;
-    }
-    return true;
-  };
-}
-
-function parser<T>(check: Guard<T>) {
-  return (raw: unknown): T | undefined => (check(raw) ? raw : undefined);
-}
-
-function optional<T>(check: Guard<T>): Guard<T | undefined> {
-  return (value): value is T | undefined => value === undefined || check(value);
-}
-
-function nullable<T>(check: Guard<T>): Guard<T | null> {
-  return (value): value is T | null => value === null || check(value);
-}
-
-function array<T>(
-  check: Guard<T>,
-  max = Infinity,
-  min = 0,
-): Guard<readonly T[]> {
-  return (value): value is readonly T[] =>
-    Array.isArray(value) &&
-    value.length >= min &&
-    value.length <= max &&
-    value.every(check);
-}
-
-function oneOf<const T extends string | boolean>(
-  ...choices: readonly T[]
-): Guard<T> {
-  return (value): value is T => choices.some((choice) => choice === value);
-}
-
-function integer(min: number, max = 2147483647): Guard<number> {
-  return (value): value is number =>
-    typeof value === "number" &&
-    Number.isSafeInteger(value) &&
-    value >= min &&
-    value <= max;
-}
-
-function nonBlank(max: number): Guard<string> {
-  return (value): value is string =>
-    typeof value === "string" &&
-    value.trim() !== "" &&
-    Array.from(value).length <= max;
-}
-
-const string: Guard<string> = (value): value is string =>
-  typeof value === "string";
-const bool = oneOf(true, false);
-const id: Guard<string> = (value): value is string =>
-  string(value) && UUID_PATTERN.test(value);
-const sequence: Guard<string> = (value): value is string =>
-  string(value) &&
-  /^[1-9]\d{0,18}$/.test(value) &&
-  BigInt(value) <= 9223372036854775807n;
-const timestamp: Guard<string> = (value): value is string =>
-  string(value) &&
-  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/.test(value) &&
-  Number.isFinite(Date.parse(value));
-const handle: Guard<string> = (value): value is string =>
-  string(value) &&
-  /^[a-z0-9][a-z0-9_-]{0,30}[a-z0-9]$/.test(value) &&
-  !RESERVED_MENTION_HANDLES.includes(value);
-const tag: Guard<string> = (value): value is string =>
-  string(value) && /^[a-z0-9](?:[a-z0-9._:-]{0,62}[a-z0-9])?$/.test(value);
-const nonNegative = integer(0);
-const positive = integer(1);
 const idempotencyKey = nonBlank(256);
 const note = optional(nonBlank(2000));
 const page = { hasMore: bool, nextCursor: nullable(nonBlank(512)) };
@@ -201,7 +135,7 @@ const reportAi = {
   ownerParticipantId: nullable(id),
   ownerDisplayName: nullable(string),
 };
-const reportConversation = {
+export const reportConversation = {
   conversationId: id,
   kind: oneOf("public_channel", "private_channel", "dm", "group_dm"),
   channelSlug: nullable(string),
