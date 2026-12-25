@@ -60,7 +60,7 @@ Trigger: a person opens Nech, or selects Home. The navigation shows on each page
 3. A row of an item shows its title, its kind, who sent it, the time and when it expires. The Conversation and a button with the next step are there when the list has room.
    The title of an Approval is its consequences. The open item has the exact action, because the person approves exactly this.
    When two open Approvals have the same words, each row also names its action.
-   A row of a task shows the task, the AI, the Conversation, the time and the next action. An AI of somebody else also has the name of its person.
+   A row of a task shows the task, the AI, the time and the next action, and the Conversation when there is room. An AI of somebody else also has the name of its person.
 4. "Ask" at the right of the bar opens the form for a question. On a phone, it is "Ask a question" in the menu "More".
 5. On a wide screen, each row has a line of the last 24 hours. A point is a report, with the name of its step.
    The line ends at the last Message, or at the time of now when the task waits for you.
@@ -81,7 +81,7 @@ Trigger: the person selects an Approval in Needs you. No row opens by itself. On
 3. The person selects "Approve" with the name of the action, "Decline", or "Ask a question" with a text.
 4. When the server confirms, the row goes away, a line says what happened, and the next row opens.
 
-Result: from opening Nech to the decision, the person needs 2 steps. A long text needs one more.
+Result: from opening Nech to the decision, the person needs 2 steps. A text that does not fit needs one more, and a long text needs up to two more.
 Edge: in a window lower than 480 px, such as at a zoom of 400 %, the whole pane scrolls. The buttons then stand after the text.
 Edge: the buttons work 0.7 seconds after the Approval shows, so a double click cannot decide the next one.
 Edge: in this time, a second click on the place of the first one does nothing. A click on a different place works at once.
