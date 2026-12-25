@@ -48,9 +48,10 @@ export function pageCopier(
     try {
       await navigator.clipboard.write([
         new ClipboardItem({
-          "text/plain": readPage(address).then(
-            (markdown) => new Blob([textOf(markdown)], { type: "text/plain" }),
-          ),
+          "text/plain": readPage(address).then((markdown) => {
+            if (press !== newest) throw new Error("A later press copies");
+            return new Blob([textOf(markdown)], { type: "text/plain" });
+          }),
         }),
       ]);
     } catch {

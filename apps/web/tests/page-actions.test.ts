@@ -176,6 +176,21 @@ describe("[control:public-copy-text] copy of a page", () => {
     expect(shown).toEqual(["quiet", "quiet", "copied"]);
   });
 
+  test("a slow first press does not put its text over the text of a later press", async () => {
+    const slow = Promise.withResolvers<Response>();
+    const { shown, clipboard, copy } = openBrowser({
+      answers: [slow.promise, page(TERMS_MARKDOWN)],
+    });
+    const first = copy();
+    await copy(pagePrompt);
+    const prompt = `text/plain|${pagePrompt(TERMS_MARKDOWN)}`;
+    expect(clipboard.text).toBe(prompt);
+    slow.resolve(page(TERMS_MARKDOWN));
+    await first;
+    expect(shown).toEqual(["quiet", "quiet", "copied"]);
+    expect(clipboard.text).toBe(prompt);
+  });
+
   test("a slow read shows after a short time, and the same press again waits for that read", async () => {
     jest.useFakeTimers();
     const slow = Promise.withResolvers<Response>();
