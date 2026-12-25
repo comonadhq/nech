@@ -34,7 +34,7 @@ The most frequent fault here is a false sentence. More than twenty review findin
 6. **Read the page as an agent gets it.** This command needs no server:
 
    ```sh
-   bun -e 'import { publicPage } from "./apps/web/src/lib/public-page/page"; import { pageMarkdown } from "./apps/web/src/lib/public-page/page-markdown"; console.log(pageMarkdown(publicPage("/docs/memory")))'
+   bun -e 'import { publicPage } from "./apps/web/src/lib/public-page/page.ts"; import { pageMarkdown } from "./apps/web/src/lib/public-page/page-markdown.ts"; console.log(pageMarkdown(publicPage("/docs/memory")))'
    ```
 
 7. **Look at the page** when more than words changed, at 390 and 1440 px. [Look and limits](references/look-and-limits.md#look-at-a-page) says how.

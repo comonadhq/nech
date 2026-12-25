@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/repository-skills.md"],
+  "tests": ["tests/repository-skills.test.ts"],
+  "links": [
+    {
+      "criterion": "SKILL-NAMES-01",
+      "controls": ["skills-no-decay", "skills-decay-found", "skills-valid-head"]
+    },
+    {
+      "criterion": "SKILL-SOURCE-01",
+      "controls": ["skills-one-source", "skills-link-repair"]
+    },
+    {
+      "criterion": "SKILL-FIND-01",
+      "controls": ["skills-in-agents-md", "skills-each-file-found"]
+    }
+  ],
+  "exemptions": []
+}

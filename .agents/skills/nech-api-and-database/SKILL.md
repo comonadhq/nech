@@ -35,14 +35,14 @@ Two things cost the most time here. Fixed counts stand in more than ten test fil
 
 ## Decisions that you meet often
 
-| Decision               | What it asks                                                                       |
-| ---------------------- | ---------------------------------------------------------------------------------- |
-| ADR 0002 D1, D2 and D3 | One membership table, SQL by hand, and each query in a transaction with a role     |
-| ADR 0003 D1            | `effect` stays in `packages/domain`, `packages/application` and `packages/runtime` |
-| ADR 0003 D4            | One operation owns one transaction                                                 |
-| ADR 0005 D1            | The order of row locks, so that a revoke and a send cannot pass each other         |
-| ADR 0044, ADR 0048     | Only the Agent Owner gives access to an AI, and each access comes from that owner  |
-| ADR 0053 D1            | One read asks one time which Conversations a caller is in                          |
+| Decision                 | What it asks                                                                       |
+| ------------------------ | ---------------------------------------------------------------------------------- |
+| ADR 0002 D1, D2 and D3   | One membership table, SQL by hand, and each query in a transaction with a role     |
+| ADR 0003 D1              | `effect` stays in `packages/domain`, `packages/application` and `packages/runtime` |
+| ADR 0003 D4              | One operation owns one transaction                                                 |
+| ADR 0005 D1              | The order of row locks, so that a revoke and a send cannot pass each other         |
+| ADR 0044, ADR 0048       | Only the Agent Owner gives access to an AI, and each access comes from that owner  |
+| ADR 0053 D1, ADR 0056 D1 | A read rule asks one time who the caller is and which Conversations they are in    |
 
 ## Rules, with the reason
 

@@ -1,0 +1,279 @@
+{
+  "version": 1,
+  "change": "repository-skills",
+  "base": "bd4add5291f516a454536138abae0bd3e96a6e54",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-api-and-database/SKILL.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".agents/skills/nech-api-and-database/references/door.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".agents/skills/nech-api-and-database/references/migration.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".agents/skills/nech-api-and-database/references/speed-and-release.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".agents/skills/nech-app-ui/SKILL.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".agents/skills/nech-app-ui/references/data-and-address.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".agents/skills/nech-app-ui/references/parts-and-tokens.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".agents/skills/nech-app-ui/references/pictures-and-tests.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".agents/skills/nech-marketing-pages/SKILL.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".agents/skills/nech-marketing-pages/references/changelog.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".agents/skills/nech-marketing-pages/references/claims.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".agents/skills/nech-marketing-pages/references/look-and-limits.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".agents/skills/nech-marketing-pages/references/pages.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".agents/skills/nech-product-texts/SKILL.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".agents/skills/nech-product-texts/references/agent-texts.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".agents/skills/nech-product-texts/references/pairs.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".agents/skills/nech-product-texts/references/word-map.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".astack/archive/message-read-one-call.json",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".astack/proof/message-read-one-call.json",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".astack/proof/repository-skills.json",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".astack/repository-skills-links.json",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": ".claude/skills",
+      "obligation": "SKILL-SOURCE-01"
+    },
+    {
+      "path": "AGENTS.md",
+      "obligation": "SKILL-FIND-01"
+    },
+    {
+      "path": "docs/agents/finish-a-change.md",
+      "obligation": "SKILL-FIND-01"
+    },
+    {
+      "path": "docs/plans/repository-skills.md",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": "formal/RepositorySkills.cfg",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": "formal/RepositorySkills.tla",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": "tests/repository-skills.test.ts",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": "tooling/repository-skills.ts",
+      "obligation": "SKILL-NAMES-01"
+    },
+    {
+      "path": "tooling/view-pictures.ts",
+      "obligation": "SKILL-NAMES-01"
+    }
+  ],
+  "domain": {
+    "context": "Platform",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/repository-skills.md",
+    "aggregate": {
+      "path": "tooling/repository-skills.ts",
+      "symbol": "SkillFile"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Channel",
+      "UI SDK Gate",
+      "Public Page"
+    ],
+    "invariants": [
+      {
+        "name": "A skill on main names only files that exist",
+        "modelRef": "SkillsNameRealFiles"
+      },
+      {
+        "name": "AGENTS.md has one row for each skill",
+        "modelRef": "EachSkillHasOneRow"
+      },
+      {
+        "name": "Each tool reads the same source",
+        "modelRef": "EachToolReadsOneSource"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/repository-skills-links.json",
+      "criteria": ["SKILL-NAMES-01", "SKILL-SOURCE-01", "SKILL-FIND-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0027-ui-sdk-hard-gate-and-beta-26-primitives.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0046-one-record-for-each-public-page.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0002-workspace-isolation-and-sql-first-schema.md",
+        "decision": "D2"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How a skill text becomes a list of paths, commands, links and decisions, and how each of them is found in the repository.",
+    "callersKnow": [
+      "The function gets the path and the text of a skill file and gives one sentence for each wrong name.",
+      "A name with a placeholder matches when at least one file has that form."
+    ],
+    "deletionTest": "Without the test, a moved file leaves a wrong step in a skill, and each new agent follows it.",
+    "alternatives": [
+      {
+        "name": "A copy of the skills in the folder of each tool",
+        "rejectedBecause": "Two copies become two different rules after the first change."
+      },
+      {
+        "name": "A review of the skills by hand",
+        "rejectedBecause": "A person who moves a file does not know that a skill names it."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "tooling/repository-skills.ts",
+          "symbol": "problemsOf"
+        },
+        "modelAction": "MergeBranch"
+      },
+      {
+        "concrete": {
+          "path": "tooling/repository-skills.ts",
+          "symbol": "skillNames"
+        },
+        "modelAction": "ListSkill"
+      },
+      {
+        "concrete": {
+          "path": "tooling/repository-skills.ts",
+          "symbol": "bridgeProblem"
+        },
+        "modelAction": "ChangeSource"
+      }
+    ],
+    "omitted": [
+      "The model does not know if a rule in a skill is good. The test of use with fresh agents examined that.",
+      "The tool for pictures has no unit test, because the CI job for unit tests has no browser."
+    ]
+  },
+  "model": {
+    "module": "formal/RepositorySkills.tla",
+    "config": "formal/RepositorySkills.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two skills and one file. A branch can write, list, name, move and merge in each order."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "SkillsNameRealFiles",
+      "EachSkillHasOneRow",
+      "EachToolReadsOneSource"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/RepositorySkills.tla",
+      "action": "MergeBranch",
+      "original": "/\\ \\A s \\in skills : named[s] \\subseteq files",
+      "replacement": "/\\ TRUE",
+      "defect": "N01: A merge with no look at the names in a skill",
+      "expect": {
+        "kind": "invariant",
+        "name": "SkillsNameRealFiles"
+      }
+    },
+    {
+      "file": "formal/RepositorySkills.tla",
+      "action": "MergeBranch",
+      "original": "/\\ listed = skills",
+      "replacement": "/\\ TRUE",
+      "defect": "N02: A merge of a skill that no table lists",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachSkillHasOneRow"
+      }
+    },
+    {
+      "file": "formal/RepositorySkills.tla",
+      "action": "MergeBranch",
+      "original": "/\\ source = \"link\"",
+      "replacement": "/\\ TRUE",
+      "defect": "N03: A merge of a copy in place of the link",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachToolReadsOneSource"
+      }
+    }
+  ],
+  "limits": [
+    "The test proves that each name exists, and not that each sentence is true.",
+    "Cursor and Antigravity did not run. Their documents name the folder."
+  ]
+}

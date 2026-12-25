@@ -67,14 +67,17 @@ A `create or replace` with the same parameters keeps its owner and grants.
 
 ## A read rule
 
-A policy asks about the caller one time for each statement and not for each row (ADR 0053 D1):
+A policy asks about the caller one time for each statement and not for each row (ADR 0053 D1, ADR 0056 D1):
 
 ```sql
-conversation_id in (select private.member_conversation_ids())
-and (select private.has_scope('messages:read'))
+conversation_id in (select private.member_conversation_ids_without_window('<scope>'))
 ```
 
-A call for each row made Home take 2.6 seconds. Keep such a function `volatile`, because an access that ends must stop the next statement. A change of `private.is_conversation_member` needs the same change in `private.member_conversation_ids`.
+- The function answers three questions in one call: the Conversations of the caller, the scope, and that the caller is no guest.
+- A guest gets an empty list. When guests can read the table, add the complete check of the row as a second case. The policy `messages_select_member` is the model.
+- A check for each row made Home take 2.6 seconds.
+- Keep such a function `volatile`, because an access that ends must stop the next statement.
+- A change of `private.is_conversation_member` needs the same change in `private.member_conversation_ids`.
 
 `packages/db/tests/message-read-rule.test.ts` compares an old and a new rule for each kind of caller. Copy it for a new rule.
 
