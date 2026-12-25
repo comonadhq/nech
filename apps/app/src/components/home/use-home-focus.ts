@@ -82,7 +82,7 @@ function useFocusOfLeavingRow(
   summaryRef: React.RefObject<HTMLElement | null>,
 ): void {
   const focused = React.useRef<{
-    readonly row: Element;
+    readonly row: HTMLElement;
     readonly place: number;
   } | null>(null);
   React.useEffect(() => {
@@ -106,13 +106,21 @@ function useFocusOfLeavingRow(
       list.removeEventListener("focusout", forget);
     };
   }, [listRef]);
-  React.useEffect(() => {
-    if (focused.current === null || focused.current.row.isConnected) return;
+  React.useLayoutEffect(() => {
+    if (focused.current === null) return;
+    const { row, place } = focused.current;
     const rows = listRowLinks(listRef.current);
-    const next = rows[Math.min(focused.current.place, rows.length - 1)];
+    if (row.isConnected) {
+      focused.current = { row, place: rows.indexOf(row) };
+      return;
+    }
+    const sameRow = rows.find(
+      ({ dataset }) => dataset.reportRow === row.dataset.reportRow,
+    );
+    const neighbour = rows[Math.min(place, rows.length - 1)];
     focused.current = null;
     if (document.activeElement === document.body)
-      (next ?? summaryRef.current)?.focus();
+      (sameRow ?? neighbour ?? summaryRef.current)?.focus();
   });
 }
 

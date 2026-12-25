@@ -684,3 +684,27 @@ test("[control:b22-e2e-hidden-menu] without the menu, the reply field stays insi
     ),
   ).toBe(0);
 });
+
+test("[control:b22-e2e-moved-row] the focus stays on a row that moves to a different group, and goes to its neighbour only when the row is gone", async ({
+  page,
+  board,
+}) => {
+  const { codex, search } = await seedTasks(board);
+  await board.alice.login(page);
+  await openHome(page, board);
+  await rowLink(page, "Make search fast").focus();
+  await post(board, codex, { text: "[QUESTION] Can I merge?", root: search });
+  await expect(group(page, "needs_you")).toContainText("Make search fast", {
+    timeout: 25_000,
+  });
+  await expect(rowLink(page, "Make search fast")).toBeFocused();
+  await board.sql`update public.messages set deleted_at = now(), deleted_by_participant_id = ${codex}, blocks = '[]'::jsonb where id = ${search}`;
+  await expect(row(page, "Make search fast")).toHaveCount(0, {
+    timeout: 45_000,
+  });
+  expect(
+    await page.evaluate(() =>
+      document.activeElement?.hasAttribute("data-report-row"),
+    ),
+  ).toBe(true);
+});
