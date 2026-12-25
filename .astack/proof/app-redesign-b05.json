@@ -8,7 +8,7 @@
       "obligation": "WAIT-SAFE-01"
     },
     {
-      "path": ".astack/lists-beside-frame-links.json",
+      "path": ".astack/archive/lists-beside-frame.json",
       "obligation": "WAIT-SAFE-01"
     },
     {
@@ -236,10 +236,6 @@
       "obligation": "WAIT-SAFE-01"
     },
     {
-      "path": "apps/app/src/lib/workspace-shell.ts",
-      "obligation": "WAIT-SAFE-01"
-    },
-    {
       "path": "apps/app/tests/agent-reports-model.test.ts",
       "obligation": "WAIT-COUNT-01"
     },
@@ -264,10 +260,6 @@
       "obligation": "WAIT-APPROVAL-01"
     },
     {
-      "path": "apps/app/tests/lists-beside-frame.test.ts",
-      "obligation": "WAIT-SAFE-01"
-    },
-    {
       "path": "apps/web/src/content/changelog.ts",
       "obligation": "WAIT-STEPS-01"
     },
@@ -277,6 +269,10 @@
     },
     {
       "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "WAIT-STEPS-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
       "obligation": "WAIT-STEPS-01"
     },
     {
@@ -312,10 +308,6 @@
       "obligation": "WAIT-STEPS-01"
     },
     {
-      "path": "docs/plans/lists-beside-frame.md",
-      "obligation": "WAIT-STEPS-01"
-    },
-    {
       "path": "docs/product/README.md",
       "obligation": "WAIT-STEPS-01"
     },
@@ -338,14 +330,6 @@
     {
       "path": "docs/product/workflows/work.md",
       "obligation": "WAIT-STEPS-01"
-    },
-    {
-      "path": "formal/ListsBesideFrame.cfg",
-      "obligation": "WAIT-SAFE-01"
-    },
-    {
-      "path": "formal/ListsBesideFrame.tla",
-      "obligation": "WAIT-SAFE-01"
     },
     {
       "path": "formal/NeedsYou.cfg",
@@ -422,6 +406,10 @@
     {
       "path": "packages/runtime/src/rls.ts",
       "obligation": "WAIT-ACTOR-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "WAIT-SAFE-01"
     }
   ],
   "domain": {
