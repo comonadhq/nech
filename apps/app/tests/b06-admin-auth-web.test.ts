@@ -1667,6 +1667,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         React.createElement(HomeRows, {
           listRef: React.createRef<HTMLDivElement>(),
           ticks: [],
+          isAllAi: false,
           layout: layoutHome(1200, false),
           hrefOf: ({ id }) => `?report=${id}`,
           sections: [
