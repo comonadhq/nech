@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "a-double-click-keeps-your-place",
+        label: "Fixed",
+        title: "A double click on Approve keeps your place on Home",
+        text: "After you decide, the next item opens and you can go on with the keyboard. A second click no longer lands in the note of that item.",
+        pullRequest: 141,
+      },
+      {
         id: "everything-that-waits-for-you",
         label: "New",
         title: "Decide everything that waits for you on Home",
