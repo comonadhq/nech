@@ -1,13 +1,13 @@
 import {
   detectLinkHostHint,
-  isWorkflowStatusTag,
+  isReportTag,
   resolveRichLink,
   RICH_TEXT_LIMITS,
   sanitizeLinkLabelText,
   shortenUrlLabel,
   shouldHideRawMentionIds,
   trimBareUrl,
-  WORKFLOW_STATUS_TAGS,
+  REPORT_TAGS,
   type RichInline,
   type RichLinkDecision,
   type RichMentionAtom,
@@ -546,7 +546,7 @@ const UNICODE_WORD_BEFORE = /[\p{L}\p{M}\p{N}_/#&]/u;
 const CHANNEL_PATTERN =
   /#([a-z0-9][a-z0-9-]{0,62})(?![\p{L}\p{M}\p{N}_-]|\.[A-Za-z0-9])/iuy;
 const STATUS_PATTERN = new RegExp(
-  `\\[(${WORKFLOW_STATUS_TAGS.join("|")})\\](?=[*_~]*(?:[ \\t\\n]|$))`,
+  `\\[(${REPORT_TAGS.join("|")})\\](?=[*_~]*(?:[ \\t\\n]|$))`,
   "y",
 );
 
@@ -959,7 +959,7 @@ export function parseInlineLines(
       if (state.leading) {
         STATUS_PATTERN.lastIndex = i;
         const matchedTag = STATUS_PATTERN.exec(text)?.[1];
-        if (isWorkflowStatusTag(matchedTag)) {
+        if (isReportTag(matchedTag)) {
           emittedStatus = true;
           emitNode({ kind: "status", tag: matchedTag });
           i += matchedTag.length + 2;

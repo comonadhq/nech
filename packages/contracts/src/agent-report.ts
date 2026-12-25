@@ -1,3 +1,11 @@
+import {
+  findReportStart,
+  isMarkClosed,
+  mayStartUnusually,
+  readPlainName,
+  STEP_NAME_END,
+  type ReportStart,
+} from "./report-start";
 import { parseRichMessageBlocks, type RichTextDocument } from "./rich-text";
 import {
   DEFAULT_WORKSPACE_ORIGINS,
@@ -5,7 +13,7 @@ import {
   type ExternalHref,
   type RichBlock,
   type RichInline,
-  type WorkflowStatusTag,
+  type ReportTag,
 } from "./rich-text-links";
 import {
   collectBlockParts,
@@ -27,7 +35,8 @@ export interface AgentReportPullRequest {
 }
 
 export interface AgentReportContent {
-  readonly tag: WorkflowStatusTag | null;
+  readonly tag: ReportTag | null;
+  readonly stepName: string | null;
   readonly title: string;
   readonly titleLine: readonly RichInline[];
   readonly lead: readonly RichBlock[];
@@ -37,12 +46,16 @@ export interface AgentReportContent {
 }
 
 export interface AgentReportSummary {
-  readonly tag: WorkflowStatusTag | null;
+  readonly tag: ReportTag | null;
+  readonly stepName: string | null;
   readonly title: string;
   readonly nextAction: string | null;
   readonly pullRequest: AgentReportPullRequest | null;
 }
 
+export const REPORT_GAP_MS = 6 * 60 * 60 * 1000;
+export const MAX_STEP_NAME_CODE_POINTS = 20;
+export const STEP_NAME_RULE = `For a step without a tag of its own, write [STEP], a name of ${MAX_STEP_NAME_CODE_POINTS} characters at most and a colon, such as "[STEP] Offers: two came in".`;
 export const MAX_REPORT_TITLE_CODE_POINTS = 160;
 export const MAX_REPORT_NEXT_ACTION_CODE_POINTS = 280;
 
@@ -72,9 +85,7 @@ type ReportPart =
     }
   | { readonly kind: "block"; readonly block: RichBlock };
 
-function findInlineTag(
-  inlines: readonly RichInline[],
-): WorkflowStatusTag | null {
+function findInlineTag(inlines: readonly RichInline[]): ReportTag | null {
   for (const node of inlines) {
     if (node.kind === "status") return node.tag;
     if (
@@ -89,14 +100,12 @@ function findInlineTag(
   return null;
 }
 
-function firstTag(
-  tags: Iterable<WorkflowStatusTag | null>,
-): WorkflowStatusTag | null {
+function firstTag(tags: Iterable<ReportTag | null>): ReportTag | null {
   for (const tag of tags) if (tag !== null) return tag;
   return null;
 }
 
-function findBlockTag(blocks: readonly RichBlock[]): WorkflowStatusTag | null {
+function findBlockTag(blocks: readonly RichBlock[]): ReportTag | null {
   for (const block of blocks) {
     switch (block.kind) {
       case "paragraph":
@@ -132,7 +141,7 @@ function findBlockTag(blocks: readonly RichBlock[]): WorkflowStatusTag | null {
 
 export function findReportTag(
   documents: readonly RichTextDocument[],
-): WorkflowStatusTag | null {
+): ReportTag | null {
   return firstTag(documents.map((document) => findBlockTag(document.blocks)));
 }
 
@@ -274,6 +283,24 @@ function toTitle(inlines: readonly RichInline[]): string {
     .trim();
 }
 
+const HIDDEN_CHARACTERS = /[\p{Default_Ignorable_Code_Point}\u2800\s]/gu;
+
+const NAMES_A_PERSON = /(?:^|[\s(])@\S|nech:p:/u;
+
+function isStepName(name: string): boolean {
+  return (
+    name.replace(HIDDEN_CHARACTERS, "") !== "" &&
+    Array.from(name).length <= MAX_STEP_NAME_CODE_POINTS &&
+    !NAMES_A_PERSON.test(name)
+  );
+}
+
+function readStepName(tag: ReportTag | null, title: string): string | null {
+  if (tag !== "STEP") return null;
+  const name = title.split(STEP_NAME_END)[0]?.trim() ?? "";
+  return isStepName(name) ? name : null;
+}
+
 function findPullRequestInInlines(
   inlines: readonly RichInline[],
 ): AgentReportPullRequest | null {
@@ -375,6 +402,7 @@ export function readAgentReport(
     null;
   return {
     tag,
+    stepName: readStepName(tag, title),
     title,
     titleLine,
     lead,
@@ -395,6 +423,37 @@ function flattenFact(fact: AgentReportFact): string {
   return stripDisallowedPreviewChars(parts.join(" "))
     .replace(/\s+/g, " ")
     .trim();
+}
+
+export const REPORT_START_CHARACTERS = 300;
+
+function closeCutMark(text: string, start: ReportStart | null): string {
+  return start !== null &&
+    start.mark !== "" &&
+    start.end + start.line.length === text.length &&
+    Array.from(text).length === REPORT_START_CHARACTERS
+    ? `${text.trimEnd()}${start.mark}`
+    : text;
+}
+
+export function readReportTag(
+  source: string,
+): Pick<AgentReportSummary, "tag" | "stepName"> {
+  const text = source.replace(/\r\n?/g, "\n");
+  const start = findReportStart(text);
+  if (start === null && !mayStartUnusually(text))
+    return { tag: null, stepName: null };
+  if (start !== null && isMarkClosed(start)) {
+    if (start.tag !== "STEP") return { tag: start.tag, stepName: null };
+    const name = readPlainName(start);
+    if (name !== null)
+      return { tag: start.tag, stepName: isStepName(name) ? name : null };
+  }
+  const { tag, stepName } = summarizeAgentReport({
+    blocks: [{ type: "text", text: closeCutMark(text, start) }],
+    mentions: [],
+  });
+  return { tag, stepName };
 }
 
 export function summarizeAgentReport(input: {
@@ -443,6 +502,7 @@ export function summarizeAgentReport(input: {
       : truncateCodePoints(report.title, MAX_REPORT_TITLE_CODE_POINTS);
   return {
     tag: report.tag,
+    stepName: report.stepName,
     title,
     nextAction:
       nextAction === ""

@@ -86,6 +86,7 @@ const query = (over: Partial<AgentReportQuery> = {}): AgentReportQuery => ({
   _tag: "AgentReportQuery",
   audience: "all",
   includeWaiting: true,
+  includeSteps: false,
   limit: 50,
   ...over,
 });
@@ -99,6 +100,7 @@ function reports(count: number): readonly AgentReport[] {
       title: `Task ${i}`,
       nextAction: null,
       pullRequest: null,
+      stepName: null,
       tag: WORKFLOW_STATUS_TAGS[i % 10] ?? "START",
     };
     return classifyAgentReport(
@@ -107,6 +109,7 @@ function reports(count: number): readonly AgentReport[] {
         conversation: conversation(10 + (i % 2)),
         root: base,
         latestReport: base,
+        latestStage: "START",
         newest: base,
         newestMentionsViewer: i % 4 === 0,
       },

@@ -801,6 +801,13 @@ export {
   type AgentReportFactsRecord,
 } from "./agent-reports";
 export {
+  listReportReplies,
+  listReportRepliesInTx,
+  MAX_STEP_REPLIES,
+  type TaskRepliesRecord,
+  type ReportPlace,
+} from "./report-histories";
+export {
   listWaitingItemFacts,
   listHomeFactsInTx,
   MAX_WAITING_ITEMS_PER_KIND,

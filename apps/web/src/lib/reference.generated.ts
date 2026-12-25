@@ -14518,7 +14518,7 @@ export const REFERENCE = {
       "/v1/reports": {
         "get": {
           "operationId": "reports.list",
-          "description": "List the tasks that AI Participants report in the Conversations of the signed-in person, one row for each Thread, with the count of each group. With includeWaiting, also list the Approvals, Requests, Handoffs and Knowledge Requests that wait for this person",
+          "description": "List the tasks that AI Participants report in the Conversations of the signed-in person, one row for each Thread, with the count of each group. With includeWaiting, also list the Approvals, Requests, Handoffs and Knowledge Requests that wait for this person. With includeSteps, each task also has its steps with their times",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -14575,6 +14575,14 @@ export const REFERENCE = {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 512
+              }
+            },
+            {
+              "name": "includeSteps",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean"
               }
             },
             {
@@ -14831,6 +14839,108 @@ export const REFERENCE = {
                             "newestAt": {
                               "type": "string",
                               "format": "date-time"
+                            },
+                            "history": {
+                              "type": "object",
+                              "properties": {
+                                "steps": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "tag": {
+                                        "type": "string",
+                                        "enum": [
+                                          "START",
+                                          "PLAN",
+                                          "QUESTION",
+                                          "BLOCKED",
+                                          "PR",
+                                          "REVIEW",
+                                          "CI",
+                                          "MERGED",
+                                          "RELEASED",
+                                          "DONE",
+                                          "STEP"
+                                        ]
+                                      },
+                                      "name": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "rounds": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "firstAt": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      },
+                                      "lastAt": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      }
+                                    },
+                                    "required": [
+                                      "tag",
+                                      "name",
+                                      "rounds",
+                                      "firstAt",
+                                      "lastAt"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "silences": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "from": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      },
+                                      "to": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      }
+                                    },
+                                    "required": [
+                                      "from",
+                                      "to"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "lastFromAiAt": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "isComplete": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "steps",
+                                "silences",
+                                "lastFromAiAt",
+                                "isComplete"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [

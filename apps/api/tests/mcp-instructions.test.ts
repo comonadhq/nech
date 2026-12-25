@@ -8,6 +8,7 @@ import {
   DEFAULT_AGENT_COLLABORATION_SCOPES,
   MCP_INSTRUCTIONS,
   NECH_MCP_PROMPT_METADATA,
+  readReportTag,
 } from "@nech/contracts";
 import {
   KNOWLEDGE_OUTCOME_VALUES,
@@ -453,5 +454,24 @@ test("[control:mcp-instructions-thread-reply] every text keeps a reply in the th
     ["general_status_update", ["broadcastToChannel: false"]],
     ["project_start", ["broadcastToChannel: false"]],
     ["project_sync", ["broadcastToChannel: false"]],
+  ]);
+});
+
+test("[control:b22-step-is-asked-for] every text that posts in the thread of a task shows how to name a step, and Home reads that example as a step", () => {
+  expect(
+    textsWith("messages_send")
+      .filter(
+        ([, text]) =>
+          text.includes("broadcastToChannel") &&
+          !text.includes("confirm it once in the thread"),
+      )
+      .map(([name, text]) => [
+        name,
+        readReportTag(/"(\[STEP\][^"]*)"/.exec(text)?.[1] ?? ""),
+      ]),
+  ).toEqual([
+    ["project file", { tag: "STEP", stepName: "Offers" }],
+    ["general_status_update", { tag: "STEP", stepName: "Offers" }],
+    ["project_start", { tag: "STEP", stepName: "Offers" }],
   ]);
 });
