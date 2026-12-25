@@ -1082,51 +1082,46 @@ test("[control:b04-e2e-many-files] with 50 files on a small phone, the list scro
   board,
   page,
 }) => {
-  await page.route("**/api/workspaces/*/artefacts?*", (route) =>
-    route.fulfill({
-      json: {
-        hasMore: false,
-        nextCursor: null,
-        artefacts: Array.from({ length: 50 }, (_, index) => {
-          const facts = {
-            revokedAt: null,
-            revokedByParticipantId: null,
-            revokeReason: null,
-            createdAt: "2026-12-24T10:00:00.000Z",
-            updatedAt: "2026-12-24T10:00:00.000Z",
-          };
-          const artefactId = randomUUID();
-          return {
-            ...facts,
-            id: artefactId,
-            conversationId: board.general,
-            requestId: null,
-            sourceMessageId: null,
-            title: `Report ${index}`,
-            description: null,
-            latestVersionNumber: 1,
-            createdByParticipantId: board.alice.id,
-            isRestricted: false,
-            latestVersion: {
-              ...facts,
-              id: randomUUID(),
-              artefactId,
-              versionNumber: 1,
-              filename: `quarterly-report-${index}.txt`,
-              declaredMimeType: "text/plain",
-              detectedMimeType: "text/plain",
-              sizeBytes: 10,
-              sha256: "0".repeat(64),
-              scanStatus: "clean",
-              scanEngine: null,
-              scanVerdict: null,
-              scannedAt: null,
-              uploadedByParticipantId: board.alice.id,
-            },
-          };
-        }),
+  const artefacts = Array.from({ length: 50 }, (_, index) => {
+    const facts = {
+      revokedAt: null,
+      revokedByParticipantId: null,
+      revokeReason: null,
+      createdAt: "2026-12-24T10:00:00.000Z",
+      updatedAt: "2026-12-24T10:00:00.000Z",
+    };
+    const artefactId = randomUUID();
+    return {
+      ...facts,
+      id: artefactId,
+      conversationId: board.general,
+      requestId: null,
+      sourceMessageId: null,
+      title: `Report ${index}`,
+      description: null,
+      latestVersionNumber: 1,
+      createdByParticipantId: board.alice.id,
+      isRestricted: false,
+      latestVersion: {
+        ...facts,
+        id: randomUUID(),
+        artefactId,
+        versionNumber: 1,
+        filename: `quarterly-report-${index}.txt`,
+        declaredMimeType: "text/plain",
+        detectedMimeType: "text/plain",
+        sizeBytes: 10,
+        sha256: "0".repeat(64),
+        scanStatus: "clean",
+        scanEngine: null,
+        scanVerdict: null,
+        scannedAt: null,
+        uploadedByParticipantId: board.alice.id,
       },
-    }),
+    };
+  });
+  await page.route("**/api/workspaces/*/artefacts?*", (route) =>
+    route.fulfill({ json: { hasMore: false, nextCursor: null, artefacts } }),
   );
   await board.bob.login(page);
   await page.setViewportSize({ width: 390, height: 430 });
