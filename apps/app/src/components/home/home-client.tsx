@@ -1,6 +1,6 @@
 "use client";
 
-import { WORKFLOW_STATUS_TAGS, type AgentReportDto } from "@nech/contracts";
+import { WORKFLOW_STATUS_TAGS } from "@nech/contracts";
 import {
   Alert,
   Button,
@@ -16,22 +16,26 @@ import {
 } from "nuqs";
 import * as React from "react";
 import {
-  groupReports,
-  holdReportOrder,
+  findNextNeed,
+  groupRows,
+  holdRowOrder,
   parseReportId,
   STAGE_LABELS,
+  type HomeRow,
+  type HomeSection,
   type ReportFilters,
-  type ReportSection,
 } from "../../lib/agent-reports-model";
 import type { AiSetupLinks } from "../../lib/env";
 import { formatSenderName } from "../../lib/sender-person";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { AiSetupDialog } from "../ai-setup/ai-setup-dialog";
+import { useNow } from "../use-now";
 import { Choice } from "../workspace-chrome";
 import { formatReportConversation } from "./report-conversation";
 import { ReportDetail } from "./report-detail";
 import { ReportList } from "./report-list";
 import { useAgentReports } from "./use-agent-reports";
+import { createHomeMemory, WaitingDetail } from "./waiting-detail";
 
 const EVERY = "every";
 const MAX_SEARCHED_PAGES = 4;
@@ -59,6 +63,11 @@ function ReportSkeleton(): React.JSX.Element {
   );
 }
 
+function describeNeeds(count: number): string {
+  if (count === 0) return "Nothing needs you";
+  return count === 1 ? "1 needs you" : `${count} need you`;
+}
+
 export function HomeClient({
   view,
   aiSetupLinks,
@@ -81,47 +90,48 @@ export function HomeClient({
     filters.stage !== null;
   const openId = parseReportId(url.report);
   const data = useAgentReports(view.workspace.slug, filters);
-  const { reports, firstPage } = data;
+  const { rows: latest, firstPage } = data;
   const [addAiOpen, setAddAiOpen] = React.useState(false);
+  const [memory] = React.useState(createHomeMemory);
+  const [decidedText, setDecidedText] = React.useState("");
+  const nowMs = useNow();
 
-  const [held, setHeld] = React.useState<readonly ReportSection[] | null>(null);
-  if (openId !== null && held === null && reports !== undefined)
-    setHeld(groupReports(reports));
+  const [held, setHeld] = React.useState<readonly HomeSection[] | null>(null);
+  if (openId !== null && held === null && latest !== undefined)
+    setHeld(groupRows(latest));
   if (openId === null && held !== null) setHeld(null);
-  const [lastOpened, setLastOpened] = React.useState<AgentReportDto | null>(
-    null,
-  );
-  const openReport = reports?.find((row) => row.rootMessageId === openId);
-  if (openReport !== undefined && openReport !== lastOpened)
-    setLastOpened(openReport);
-  const isOpenIn = (list: readonly AgentReportDto[]) =>
-    list.some((report) => report.rootMessageId === openId);
+  const [lastOpened, setLastOpened] = React.useState<HomeRow | null>(null);
+  const openRow = latest?.find((row) => row.id === openId);
+  if (openRow !== undefined && openRow !== lastOpened) setLastOpened(openRow);
+  const heldRows = held?.flatMap((section) => section.rows) ?? [];
   if (
     held !== null &&
     openId !== null &&
-    reports !== undefined &&
-    !isOpenIn(held.flatMap((section) => section.rows)) &&
-    lastOpened?.rootMessageId !== openId &&
-    reports.length !== held.flatMap((section) => section.rows).length
+    latest !== undefined &&
+    !heldRows.some((row) => row.id === openId) &&
+    lastOpened?.id !== openId &&
+    latest.length !== heldRows.length
   )
-    setHeld(groupReports(reports));
+    setHeld(groupRows(latest));
   const shown =
     held === null
-      ? { sections: groupReports(reports ?? []), hasNewOrder: false }
-      : holdReportOrder(held, reports ?? []);
+      ? {
+          sections: groupRows(latest ?? []),
+          hasNewOrder: false,
+          newNeeds: 0,
+        }
+      : holdRowOrder(held, latest ?? []);
   const rows = shown.sections.flatMap((section) => section.rows);
 
   const [pinnedId, setPinnedId] = React.useState<string | null>(null);
-  const isPinnedShown = rows.some((row) => row.rootMessageId === pinnedId);
-  const firstId = rows[0]?.rootMessageId ?? null;
+  const isPinnedShown = rows.some((row) => row.id === pinnedId);
+  const firstId = rows[0]?.id ?? null;
   if (!isPinnedShown && pinnedId !== firstId) setPinnedId(firstId);
   const activeId = openId ?? (isPinnedShown ? pinnedId : firstId);
-  const listed = rows.find((row) => row.rootMessageId === activeId);
+  const listed = rows.find((row) => row.id === activeId);
   const active =
     listed ??
-    (lastOpened !== null && lastOpened.rootMessageId === openId
-      ? { ...lastOpened, need: null }
-      : undefined);
+    (lastOpened !== null && lastOpened.id === openId ? lastOpened : undefined);
 
   const isSearching =
     openId !== null &&
@@ -136,6 +146,8 @@ export function HomeClient({
 
   const listRef = React.useRef<HTMLDivElement>(null);
   const headingRef = React.useRef<HTMLHeadingElement>(null);
+  const summaryRef = React.useRef<HTMLHeadingElement>(null);
+  const shouldReadNext = React.useRef(false);
   const hasOwnHistoryEntry = React.useRef(false);
   const isGoingBack = React.useRef(false);
   const keepsFocus = React.useRef(false);
@@ -166,9 +178,10 @@ export function HomeClient({
     hasOwnHistoryEntry.current = false;
     void setUrl({ ...next, report: null });
   }
-  function open(report: AgentReportDto) {
-    setPinnedId(report.rootMessageId);
-    const next = { ...url, report: report.rootMessageId };
+  function open(row: HomeRow) {
+    setPinnedId(row.id);
+    setDecidedText("");
+    const next = { ...url, report: row.id };
     if (openId !== null || hasOwnHistoryEntry.current) {
       void setUrl(next);
       return;
@@ -192,6 +205,41 @@ export function HomeClient({
     } else if (!isGoingBack.current) void setUrl({ report: null });
   }
   useShortcut("escape", close, { when: () => openId !== null });
+  const current = React.useRef({ sections: shown.sections, activeId, openId });
+  current.current = { sections: shown.sections, activeId, openId };
+  function showAfterDecision(decidedId: string, text: string) {
+    const now = current.current;
+    setDecidedText(text);
+    setHeld((sections) =>
+      sections === null
+        ? null
+        : sections.map((section) => ({
+            ...section,
+            rows: section.rows.filter((row) => row.id !== decidedId),
+          })),
+    );
+    void data.forget(decidedId);
+    if (now.activeId !== decidedId) return;
+    const nextId = findNextNeed(now.sections, decidedId);
+    setPinnedId(nextId);
+    setLastOpened(null);
+    shouldReadNext.current = true;
+    if (now.openId === null) return;
+    if (nextId === null) close();
+    else {
+      keepsFocus.current = true;
+      void setUrl({ report: nextId });
+    }
+  }
+  React.useEffect(() => {
+    if (!shouldReadNext.current) return;
+    shouldReadNext.current = false;
+    const title = headingRef.current;
+    (title === null || title.offsetParent === null
+      ? summaryRef.current
+      : title
+    )?.focus();
+  }, [activeId]);
 
   const observedAtMs =
     firstPage === undefined ? 0 : Date.parse(firstPage.observedAt);
@@ -208,24 +256,30 @@ export function HomeClient({
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold">Home</h1>
+            <h1
+              ref={summaryRef}
+              tabIndex={-1}
+              className="text-2xl font-semibold"
+            >
+              Home
+            </h1>
             <p
               className="text-sm text-ink-secondary"
               data-testid="home-summary"
             >
               {firstPage === undefined
-                ? "What each AI did, does next and needs"
-                : firstPage.counts.needs_you === 1
-                  ? "1 task needs you"
-                  : `${firstPage.counts.needs_you} tasks need you`}
+                ? "What needs you, and what each AI does"
+                : describeNeeds(firstPage.counts.needs_you)}
             </p>
           </div>
           {shown.hasNewOrder ? (
             <Button
               variant="secondary"
-              onClick={() => setHeld(groupReports(reports ?? []))}
+              onClick={() => setHeld(groupRows(latest ?? []))}
             >
-              Show new order
+              {shown.newNeeds === 0
+                ? "Show new order"
+                : `Show new order, ${shown.newNeeds} more ${shown.newNeeds === 1 ? "needs" : "need"} you`}
             </Button>
           ) : null}
         </div>
@@ -308,11 +362,20 @@ export function HomeClient({
           ) : null}
         </div>
         <p className="text-xs text-ink-secondary">
-          &quot;For you&quot; has the tasks of your own AI, and each task whose
-          newest Message mentions you.
+          &quot;For you&quot; has each item that waits for you, the tasks of
+          your own AI, and each task whose newest Message mentions you.
         </p>
       </div>
 
+      <p
+        aria-live="polite"
+        data-testid="home-decided"
+        className={
+          decidedText === "" ? "sr-only" : "text-sm font-medium text-success"
+        }
+      >
+        {decidedText}
+      </p>
       {data.error ? (
         <Alert tone="danger">
           <span>{data.error}</span>{" "}
@@ -387,23 +450,23 @@ export function HomeClient({
               >
                 {data.loadingMore
                   ? "Loading more"
-                  : `Show more tasks (${total - (reports?.length ?? 0)} left)`}
+                  : `Show more (${total - (latest?.length ?? 0)} left)`}
               </Button>
             ) : null}
             {firstPage.hasOlderReports ? (
               <p className="text-xs text-ink-secondary">
-                This Workspace has many Messages. Home shows only its newest
-                tasks.
+                This Workspace has much to show. Home has only the newest part.
               </p>
             ) : null}
           </div>
           {active === undefined ? (
             openId === null ? null : isSearching ? (
-              <p className="text-sm text-ink-secondary">Looking for the task</p>
+              <p className="text-sm text-ink-secondary">Looking for the row</p>
             ) : (
               <div className="space-y-3 rounded-xl border border-edge bg-surface p-5">
                 <p className="text-sm text-ink-secondary">
-                  This task is not in the list that you see now.
+                  This is not in the list that you see now. Perhaps somebody
+                  decided it, or it expired.
                 </p>
                 {data.hasMore ? (
                   <Button
@@ -443,18 +506,39 @@ export function HomeClient({
                   : "lg:sticky lg:top-4"
               }
             >
-              <ReportDetail
-                key={active.rootMessageId}
-                report={active}
-                view={view}
-                observedAtMs={observedAtMs}
-                headingRef={headingRef}
-                onBack={close}
-                onWrite={() => {
-                  if (openId === null) open(active);
-                }}
-                onChanged={() => void data.refresh()}
-              />
+              {active.kind === "item" ? (
+                <WaitingDetail
+                  key={active.id}
+                  item={active.item}
+                  view={view}
+                  nowMs={nowMs}
+                  memory={memory}
+                  headingRef={headingRef}
+                  onBack={close}
+                  onEngage={() => {
+                    if (openId === null) open(active);
+                  }}
+                  onDecided={(text) => showAfterDecision(active.id, text)}
+                  onChanged={() => void data.refresh()}
+                />
+              ) : (
+                <ReportDetail
+                  key={active.id}
+                  report={
+                    listed === undefined
+                      ? { ...active.report, need: null }
+                      : active.report
+                  }
+                  view={view}
+                  observedAtMs={observedAtMs}
+                  headingRef={headingRef}
+                  onBack={close}
+                  onWrite={() => {
+                    if (openId === null) open(active);
+                  }}
+                  onChanged={() => void data.refresh()}
+                />
+              )}
             </div>
           )}
         </div>

@@ -22,35 +22,45 @@ test.describe("[control:b21-e2e-approvals] Approvals", () => {
   }) => {
     const approval = await requestApproval(board, input);
     await board.alice.login(page);
-    const badge = page.getByRole("heading", { name: "publish pending" });
-    await expect(badge).toBeVisible();
-    for (const text of [
-      "Reason: Review draft",
-      "Consequences: Public release",
-      "Parameters SHA-256: " + approval.hash,
-      "Expires " + approval.expires,
-    ])
-      await expect(page.getByText(text, { exact: true })).toBeVisible();
+    const waiting = { name: "publish Waits for a decision" };
+    await expect(page.getByRole("heading", waiting)).toBeVisible();
+    const terms = page.getByTestId("approval-text");
+    await expect(terms.getByRole("term")).toHaveText([
+      "Consequences",
+      "Action",
+      "edition",
+      "Reason",
+      "Used once",
+    ]);
+    await expect(terms.getByRole("definition")).toHaveText([
+      "Public release",
+      "publish",
+      "7",
+      "Review draft",
+      "Alpha Bot cannot change this Approval or use it again.",
+    ]);
+    await page.getByRole("button", { name: "Technical details" }).click();
+    await expect(page.getByText(approval.hash, { exact: true })).toBeVisible();
     await scan(page, "approver");
     const context = await browser.newContext(),
       reader = await context.newPage();
     try {
       await board.bob.login(reader);
-      await expect(
-        reader.getByRole("heading", { name: "publish pending" }),
-      ).toBeVisible();
+      await expect(reader.getByRole("heading", waiting)).toBeVisible();
       await expect(
         reader.getByRole("button", {
-          name: /^(Approve|Decline|Request clarification|Cancel)$/,
+          name: /^(Approve publish|Decline|Ask a question|Cancel)$/,
         }),
       ).toHaveCount(0);
       await scan(reader, "reader");
-      await page.getByLabel("Decision note").fill("Ready to publish");
+      await page
+        .getByLabel("Note or question for Alpha Bot")
+        .fill("Ready to publish");
       await scan(page, "decision note");
       const decision = page.waitForResponse(
         "**/approvals/" + approval.id + "/decide",
       );
-      await page.getByRole("button", { name: "Approve", exact: true }).click();
+      await page.getByRole("button", { name: "Approve publish" }).click();
       const receipt = await decision;
       expect(receipt.status()).toBe(200);
       expect(receipt.request().postDataJSON()).toMatchObject({
@@ -59,11 +69,9 @@ test.describe("[control:b21-e2e-approvals] Approvals", () => {
       });
       for (const p of [page, reader]) {
         await expect(
-          p.getByRole("heading", { name: "publish approved" }).first(),
+          p.getByRole("heading", { name: "publish Approved" }).first(),
         ).toBeVisible();
-        await expect(
-          p.getByRole("heading", { name: "publish pending" }),
-        ).toHaveCount(0);
+        await expect(p.getByRole("heading", waiting)).toHaveCount(0);
         await scan(p, "approved");
       }
     } finally {
@@ -98,8 +106,8 @@ test.describe("[control:b21-e2e-approvals] Approvals", () => {
       await scan(page, name);
     }
     for (const [label, value, count] of [
-      ["Status", "approved", 0],
-      ["Status", "pending", 1],
+      ["Status", "Approved", 0],
+      ["Status", "Waits for a decision", 1],
       ["Conversation", "Vault", 0],
       ["Conversation", "General", 1],
     ] as const) {
@@ -114,7 +122,7 @@ test.describe("[control:b21-e2e-approvals] Approvals", () => {
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await scan(page, "confirm cancellation");
     await button("Confirm cancel").click();
-    await expect(dialog.getByText("cancelled", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Cancelled", { exact: true })).toBeVisible();
     await scan(page, "cancelled");
     const expiring = randomUUID();
     await board.sql`insert into public.approvals(id,workspace_id,conversation_id,requester_participant_id,required_approver_participant_id,
@@ -123,7 +131,7 @@ test.describe("[control:b21-e2e-approvals] Approvals", () => {
       action,parameters,parameters_sha256,reason,consequences,'pending',${randomUUID()},create_payload_hash,now()-interval '1 hour',now()+interval '10 seconds'
       from public.approvals where id=${pending.id}`;
     await page.goto(board.url + "approvals?approvalId=" + expiring);
-    await expect(button("Approve")).toBeVisible();
+    await expect(button("Approve publish")).toBeVisible();
     await scan(page, "pending detail");
     const intercepted = Promise.withResolvers<void>(),
       resume = Promise.withResolvers<void>();
@@ -133,7 +141,7 @@ test.describe("[control:b21-e2e-approvals] Approvals", () => {
       await route.continue();
     });
     const stale = page.waitForResponse("**/approvals/" + expiring + "/decide");
-    await button("Approve").click();
+    await button("Approve publish").click();
     await intercepted.promise;
     try {
       await expect

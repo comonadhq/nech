@@ -116,7 +116,7 @@ test("[control:b02-home-groups] Home is the first screen, with one row for each 
   await board.alice.login(page);
   await page.goto("/");
   await expect(page).toHaveURL(`${webOrigin}/w/${board.slug}`);
-  await expect(page.getByTestId("home-summary")).toHaveText("2 tasks need you");
+  await expect(page.getByTestId("home-summary")).toHaveText("2 need you");
   await expect(group(page, "needs_you").getByTestId("report-row")).toHaveCount(
     2,
   );

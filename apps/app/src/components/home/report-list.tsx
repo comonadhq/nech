@@ -4,13 +4,22 @@ import type {
   AgentReportDto,
   ListAgentReportsResponseDto,
 } from "@nech/contracts";
-import { Badge, Button, ParticipantAvatar, useShortcut } from "@nech/ui";
+import {
+  Badge,
+  Button,
+  ParticipantAvatar,
+  useShortcut,
+  type BadgeProps,
+} from "@nech/ui";
 import * as React from "react";
 import {
+  needsViewer,
   REPORT_GROUPS,
   STAGE_LABELS,
-  type ReportSection,
+  type HomeRow,
+  type HomeSection,
 } from "../../lib/agent-reports-model";
+import { describeItem } from "../../lib/waiting-item-view";
 import { formatLastContact } from "../../lib/people-directory-model";
 import { formatSenderName } from "../../lib/sender-person";
 import { formatUtcDateTime } from "../../lib/shared";
@@ -22,71 +31,121 @@ function rowButtons(list: HTMLElement | null): readonly HTMLElement[] {
   return [...(list?.querySelectorAll<HTMLElement>("[data-report-row]") ?? [])];
 }
 
+interface RowView {
+  readonly title: string;
+  readonly badge: {
+    readonly text: string;
+    readonly tone: BadgeProps["tone"];
+  };
+  readonly party: {
+    readonly participantId: string;
+    readonly displayName: string;
+    readonly kind: "human" | AgentReportDto["ai"]["kind"];
+    readonly primaryProvider: string | null;
+    readonly ownerDisplayName: string | null;
+  };
+  readonly conversation: AgentReportDto["conversation"];
+  readonly next: string | null;
+}
+
+function viewRow(row: HomeRow, nowMs: number): RowView {
+  if (row.kind === "task") {
+    const { report } = row;
+    return {
+      title: report.title,
+      badge: {
+        text: STAGE_LABELS[report.stage],
+        tone: statusTagTone(report.stage),
+      },
+      party: report.ai,
+      conversation: report.conversation,
+      next: report.nextAction === report.title ? null : report.nextAction,
+    };
+  }
+  const { title, from, conversation } = row.item;
+  const { kindWord, next } = describeItem(row.item, nowMs);
+  return {
+    title,
+    badge: { text: kindWord, tone: "warning" },
+    party: from,
+    conversation,
+    next,
+  };
+}
+
 function ReportRow({
-  report,
+  row,
   view,
   observedAtMs,
   isSelected,
   onOpen,
 }: {
-  readonly report: AgentReportDto;
+  readonly row: HomeRow;
   readonly view: WorkspaceShellView;
   readonly observedAtMs: number;
   readonly isSelected: boolean;
   readonly onOpen: () => void;
 }): React.JSX.Element {
+  const { title, badge, party, conversation, next } = viewRow(
+    row,
+    observedAtMs,
+  );
+  const wasDone = row.group === "needs_you" && !needsViewer(row);
   return (
     <li>
       <Button
         variant="ghost"
-        data-report-row={report.rootMessageId}
+        data-report-row={row.id}
+        data-row-kind={row.kind === "task" ? "task" : row.item.kind}
         data-testid="report-row"
         aria-current={isSelected ? "true" : undefined}
         className={`h-auto w-full items-start justify-start gap-3 whitespace-normal px-3 py-2.5 text-left font-normal ${isSelected ? "bg-accent-subtle" : ""}`}
         onClick={onOpen}
       >
         <ParticipantAvatar
-          displayName={report.ai.displayName}
-          participantId={report.ai.participantId}
-          senderKind={report.ai.kind}
-          primaryProvider={report.ai.primaryProvider}
+          displayName={party.displayName}
+          participantId={party.participantId}
+          senderKind={party.kind}
+          primaryProvider={party.primaryProvider}
           size="sm"
           className="mt-0.5"
         />
         <span className="min-w-0 flex-1 space-y-1">
           <span className="flex items-start justify-between gap-3">
             <span className="line-clamp-2 min-w-0 font-semibold text-ink [overflow-wrap:anywhere]">
-              {report.title}
+              {title}
             </span>
             <time
-              dateTime={report.newestAt}
-              title={`${formatUtcDateTime(report.newestAt)} UTC`}
+              dateTime={row.newestAt}
+              title={`${formatUtcDateTime(row.newestAt)} UTC`}
               className="shrink-0 pt-0.5 text-xs text-ink-secondary"
             >
-              {formatLastContact(report.newestAt, observedAtMs)}
+              {formatLastContact(row.newestAt, observedAtMs)}
             </time>
           </span>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-secondary">
-            <Badge tone={statusTagTone(report.stage)}>
-              {STAGE_LABELS[report.stage]}
-            </Badge>
+            <Badge tone={badge.tone}>{badge.text}</Badge>
             <span className="[overflow-wrap:anywhere]">
               {formatSenderName({
-                senderDisplayName: report.ai.displayName,
-                senderKind: report.ai.kind,
-                senderOwnerDisplayName: report.ai.ownerDisplayName,
+                senderDisplayName: party.displayName,
+                senderKind: party.kind,
+                senderOwnerDisplayName: party.ownerDisplayName,
               })}
             </span>
             <span className="[overflow-wrap:anywhere]">
-              {formatReportConversation(report.conversation, view)}
+              {formatReportConversation(conversation, view)}
             </span>
           </span>
-          {report.nextAction === report.title ? null : (
+          {wasDone ? (
+            <span className="block text-xs text-ink-secondary">
+              No longer needs you
+            </span>
+          ) : next === null ? null : (
             <span
               data-testid="report-next"
               className="line-clamp-2 block text-xs text-ink-secondary [overflow-wrap:anywhere]"
             >
-              {report.nextAction}
+              {next}
             </span>
           )}
         </span>
@@ -103,12 +162,12 @@ export function ReportList({
   activeId,
   onOpen,
 }: {
-  readonly sections: readonly ReportSection[];
+  readonly sections: readonly HomeSection[];
   readonly counts: ListAgentReportsResponseDto["counts"];
   readonly view: WorkspaceShellView;
   readonly observedAtMs: number;
   readonly activeId: string | null;
-  readonly onOpen: (report: AgentReportDto) => void;
+  readonly onOpen: (row: HomeRow) => void;
 }): React.JSX.Element {
   const listRef = React.useRef<HTMLDivElement>(null);
   const headingPrefix = React.useId();
@@ -154,19 +213,20 @@ export function ReportList({
             </h2>
             {rows.length === 0 ? (
               <p className="px-3 pb-2 text-sm text-ink-secondary">
-                No task needs you. A task shows here when its newest Message
-                mentions you, asks a question or says that it is blocked.
+                Nothing needs you now. Approvals, Requests, Handoffs and
+                questions that wait for you show here, and each task whose
+                newest Message mentions you, asks a question or is blocked.
               </p>
             ) : (
               <ul className="divide-y divide-edge">
-                {rows.map((report) => (
+                {rows.map((row) => (
                   <ReportRow
-                    key={report.rootMessageId}
-                    report={report}
+                    key={row.id}
+                    row={row}
                     view={view}
                     observedAtMs={observedAtMs}
-                    isSelected={report.rootMessageId === activeId}
-                    onOpen={() => onOpen(report)}
+                    isSelected={row.id === activeId}
+                    onOpen={() => onOpen(row)}
                   />
                 ))}
               </ul>

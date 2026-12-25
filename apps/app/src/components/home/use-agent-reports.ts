@@ -1,21 +1,37 @@
 "use client";
 
-import type { ListAgentReportsResponseDto } from "@nech/contracts";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import type {
+  ListAgentReportsResponseDto,
+  WaitingItemDto,
+} from "@nech/contracts";
+import {
+  infiniteQueryOptions,
+  useInfiniteQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from "@tanstack/react-query";
 import * as React from "react";
 import {
   buildReportsQuery,
-  mergeReportPages,
+  dropDecidedItem,
+  mergeHomePages,
   type ReportFilters,
 } from "../../lib/agent-reports-model";
 import { parseListAgentReportsResponse } from "../../lib/m5-client-model";
 import { readApiError, readJsonSafe } from "../../lib/shared";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import { useOptionalWorkspaceId } from "../providers";
-import { useWorkspaceEvent } from "../workspace-chrome";
 
 const REFRESH_INTERVAL_MS = 5 * 60_000;
-const LIVE_REFRESH_GAP_MS = 10_000;
+const FRESH_MS = 10_000;
+
+export const FOR_YOU: ReportFilters = {
+  whose: "mine",
+  ai: null,
+  conversation: null,
+  stage: null,
+};
 
 async function fetchReportsPage(
   workspaceSlug: string,
@@ -40,70 +56,110 @@ async function fetchReportsPage(
   return page;
 }
 
-export function useAgentReports(workspaceSlug: string, filters: ReportFilters) {
-  const queryClient = useQueryClient();
-  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
-  const query = useInfiniteQuery({
+function subscribeToVisibility(listener: () => void): () => void {
+  document.addEventListener("visibilitychange", listener);
+  return () => document.removeEventListener("visibilitychange", listener);
+}
+
+function useIsTabVisible(): boolean {
+  return React.useSyncExternalStore(
+    subscribeToVisibility,
+    () => document.visibilityState === "visible",
+    () => true,
+  );
+}
+
+function reportsQuery(
+  workspaceSlug: string,
+  workspaceScope: string,
+  filters: ReportFilters,
+) {
+  return infiniteQueryOptions({
     queryKey: ["agent-reports", workspaceScope, filters],
     initialPageParam: "",
     retry: false,
+    staleTime: FRESH_MS,
     refetchInterval: REFRESH_INTERVAL_MS,
     queryFn: ({ pageParam, signal }) =>
       fetchReportsPage(workspaceSlug, filters, pageParam, signal),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
+}
 
-  const refresh = React.useCallback(
-    () =>
-      queryClient.invalidateQueries({
-        queryKey: ["agent-reports", workspaceScope],
-      }),
-    [queryClient, workspaceScope],
-  );
-
-  const read = React.useRef({ isRunning: false, endedAt: 0 });
-  React.useEffect(() => {
-    read.current = {
-      isRunning: query.isFetching,
-      endedAt: Math.max(query.dataUpdatedAt, query.errorUpdatedAt),
-    };
-  }, [query.isFetching, query.dataUpdatedAt, query.errorUpdatedAt]);
-  const waiting = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  React.useEffect(
-    () => () => {
-      if (waiting.current !== null) clearTimeout(waiting.current);
-    },
-    [],
-  );
-  useWorkspaceEvent(["shell"], () => {
-    if (waiting.current !== null) return;
-    const refreshWhenFree = () => {
-      const gap = read.current.isRunning
-        ? LIVE_REFRESH_GAP_MS
-        : read.current.endedAt + LIVE_REFRESH_GAP_MS - Date.now();
-      if (gap > 0) {
-        waiting.current = setTimeout(refreshWhenFree, gap);
-        return;
-      }
-      waiting.current = null;
-      void refresh();
-    };
-    refreshWhenFree();
+export function useReportsQuery(workspaceSlug: string, filters: ReportFilters) {
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
+  const enabled = useIsTabVisible();
+  return useInfiniteQuery({
+    ...reportsQuery(workspaceSlug, workspaceScope, filters),
+    enabled,
   });
+}
 
+export function refreshReports(
+  queryClient: QueryClient,
+  workspaceScope: string,
+): Promise<void> {
+  return queryClient.invalidateQueries({
+    queryKey: ["agent-reports", workspaceScope],
+  });
+}
+
+export function findWaitingItem(
+  queryClient: QueryClient,
+  workspaceScope: string,
+  itemId: string,
+): WaitingItemDto | undefined {
+  return queryClient
+    .getQueriesData<InfiniteData<ListAgentReportsResponseDto>>({
+      queryKey: ["agent-reports", workspaceScope],
+    })
+    .flatMap(([, data]) => data?.pages ?? [])
+    .flatMap(({ waiting }) => waiting ?? [])
+    .find((item) => item.itemId === itemId);
+}
+
+export async function forgetDecidedItem(
+  queryClient: QueryClient,
+  workspaceScope: string,
+  itemId: string,
+): Promise<void> {
+  const queryKey = ["agent-reports", workspaceScope];
+  await queryClient.cancelQueries({ queryKey });
+  queryClient.setQueriesData<InfiniteData<ListAgentReportsResponseDto>>(
+    { queryKey },
+    (data) =>
+      data === undefined
+        ? undefined
+        : { ...data, pages: [...dropDecidedItem(data.pages, itemId)] },
+  );
+  await refreshReports(queryClient, workspaceScope);
+}
+
+export function useAgentReports(workspaceSlug: string, filters: ReportFilters) {
+  const queryClient = useQueryClient();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
+  const query = useReportsQuery(workspaceSlug, filters);
   const pages = query.data?.pages;
-  const reports = React.useMemo(
-    () => (pages === undefined ? undefined : mergeReportPages(pages)),
+  const rows = React.useMemo(
+    () => (pages === undefined ? undefined : mergeHomePages(pages)),
     [pages],
   );
   return {
     firstPage: pages?.[0],
     pageCount: pages?.length ?? 0,
-    reports,
+    rows,
     error: query.isError ? query.error.message : "",
     hasMore: query.hasNextPage,
     loadingMore: query.isFetchingNextPage,
     loadMore: query.fetchNextPage,
-    refresh,
+    refresh: React.useCallback(
+      () => refreshReports(queryClient, workspaceScope),
+      [queryClient, workspaceScope],
+    ),
+    forget: React.useCallback(
+      (itemId: string) =>
+        forgetDecidedItem(queryClient, workspaceScope, itemId),
+      [queryClient, workspaceScope],
+    ),
   };
 }

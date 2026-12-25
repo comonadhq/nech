@@ -1,0 +1,28 @@
+import { formatSenderName } from "../../lib/sender-person";
+import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+
+const VIEWER_NAME = "you";
+const LEFT_NAME = "a person who left";
+
+export function nameParticipant(
+  participants: WorkspaceShellView["participants"],
+  viewerParticipantId: string,
+  participantId: string,
+): string {
+  if (participantId === viewerParticipantId) return VIEWER_NAME;
+  const participant = participants.find(
+    (candidate) => candidate.participantId === participantId,
+  );
+  return participant === undefined
+    ? LEFT_NAME
+    : formatSenderName({
+        senderDisplayName: participant.displayName,
+        senderKind: participant.kind,
+      });
+}
+
+export function startSentence(name: string): string {
+  return name === VIEWER_NAME || name === LEFT_NAME
+    ? name.charAt(0).toUpperCase() + name.slice(1)
+    : name;
+}

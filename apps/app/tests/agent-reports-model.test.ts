@@ -3,15 +3,24 @@ import {
   parseRichMessageBlocks,
   WORKFLOW_STATUS_TAGS,
   type AgentReportDto,
+  type ListAgentReportsResponseDto,
+  type WaitingItemDto,
 } from "@nech/contracts";
 import {
   buildReportsQuery,
   findLatestReport,
   foldReportTrace,
-  groupReports,
-  holdReportOrder,
-  mergeReportPages,
+  dropDecidedItem,
+  findNextNeed,
+  groupRows,
+  holdRowOrder,
+  mergeHomePages,
+  needsViewer,
   reportThreadHref,
+  toItemRow,
+  toTaskRow,
+  waitingItemHref,
+  type HomeRow,
   type ReportMessage,
 } from "../src/lib/agent-reports-model";
 import { parseListAgentReportsResponse } from "../src/lib/m5-client-model";
@@ -110,64 +119,153 @@ function message(
   };
 }
 
+function item(n: number, over: Partial<WaitingItemDto> = {}): WaitingItemDto {
+  return {
+    itemId: uuid(n),
+    kind: "approval",
+    status: "pending",
+    side: "asked",
+    title: "deploy.production",
+    from: report(1, "quiet").ai,
+    conversation: report(1, "quiet").conversation,
+    originMessageId: null,
+    newestAt: "2026-12-24T11:00:00.000Z",
+    closesAt: "2026-12-26T11:00:00.000Z",
+    ...over,
+  };
+}
+
+function page(input: {
+  readonly reports?: readonly AgentReportDto[];
+  readonly waiting?: readonly WaitingItemDto[];
+  readonly needsYou?: number;
+}): ListAgentReportsResponseDto {
+  return {
+    observedAt: "2026-12-24T12:00:00.000Z",
+    reports: input.reports ?? [],
+    ...(input.waiting === undefined ? {} : { waiting: input.waiting }),
+    counts: {
+      needs_you: input.needsYou ?? 0,
+      in_progress: 2,
+      quiet: 0,
+      finished: 0,
+    },
+    ais: [],
+    conversations: [],
+    hasOlderReports: false,
+    nextCursor: null,
+  };
+}
+
 describe("agent reports on Home", () => {
+  const task = (...args: Parameters<typeof report>) =>
+    toTaskRow(report(...args));
+  const describeRow = (row: HomeRow | undefined) =>
+    row?.kind === "task" ? row.report : undefined;
+
   test("[control:b02-hold-order] live data changes the text of a held row, and never its place", () => {
-    const held = groupReports([
-      report(1, "needs_you"),
-      report(2, "in_progress"),
-      report(3, "in_progress"),
+    const held = groupRows([
+      task(1, "needs_you"),
+      task(2, "in_progress"),
+      task(3, "in_progress"),
     ]);
-    const next = holdReportOrder(held, [
-      report(9, "needs_you"),
-      report(3, "needs_you", { stage: "QUESTION" }),
-      report(1, "finished", { stage: "DONE" }),
-      report(2, "in_progress", { nextAction: "Merge" }),
+    const next = holdRowOrder(held, [
+      task(9, "needs_you"),
+      task(3, "needs_you", { stage: "QUESTION" }),
+      task(1, "finished", { stage: "DONE" }),
+      task(2, "in_progress", { nextAction: "Merge" }),
     ]);
     const places = (sections: typeof held) =>
-      sections.map(({ group, rows }) => [
-        group,
-        rows.map((row) => row.rootMessageId),
-      ]);
+      sections.map(({ group, rows }) => [group, rows.map((row) => row.id)]);
     expect(places(next.sections)).toEqual(places(held));
-    expect(next.sections[0]?.rows[0]?.stage).toBe("DONE");
-    expect(next.sections[1]?.rows[0]?.nextAction).toBe("Merge");
+    expect(describeRow(next.sections[0]?.rows[0])?.stage).toBe("DONE");
+    expect(describeRow(next.sections[1]?.rows[0])?.nextAction).toBe("Merge");
     expect(next.hasNewOrder).toBe(true);
     expect(
-      holdReportOrder(
+      holdRowOrder(
         held,
         held.flatMap(({ rows }) => rows),
       ),
-    ).toEqual({
-      sections: held,
-      hasNewOrder: false,
-    });
+    ).toEqual({ sections: held, hasNewOrder: false, newNeeds: 0 });
   });
 
   test("[control:b02-hold-gone] a held row that left the list no longer needs the person, and the new order is offered", () => {
-    const held = groupReports([
-      report(1, "needs_you", { need: "mention" }),
-      report(2, "needs_you", { need: "question" }),
+    const held = groupRows([
+      task(1, "needs_you", { need: "mention" }),
+      task(2, "needs_you", { need: "question" }),
+      toItemRow(item(3)),
     ]);
-    const next = holdReportOrder(held, [
-      report(2, "needs_you", { need: "question" }),
+    const next = holdRowOrder(held, [
+      task(2, "needs_you", { need: "question" }),
     ]);
     expect(
-      next.sections[0]?.rows.map(({ rootMessageId, need }) => [
-        rootMessageId,
-        need,
-      ]),
+      next.sections[0]?.rows.map((row) => [row.id, needsViewer(row)]),
     ).toEqual([
-      [uuid(1), null],
-      [uuid(2), "question"],
+      [uuid(1), false],
+      [uuid(2), true],
+      [uuid(3), false],
     ]);
+    expect(describeRow(next.sections[0]?.rows[0])?.need).toBeNull();
     expect(next.hasNewOrder).toBe(true);
   });
 
   test("[control:b02-hold-same-group] a new order inside one group is offered", () => {
-    const [a, b] = [report(1, "in_progress"), report(2, "in_progress")];
-    expect(holdReportOrder(groupReports([a, b]), [b, a]).hasNewOrder).toBe(
-      true,
-    );
+    const [a, b] = [task(1, "in_progress"), task(2, "in_progress")];
+    expect(holdRowOrder(groupRows([a, b]), [b, a]).hasNewOrder).toBe(true);
+  });
+
+  test("[control:b05-count-equals-rows] while a row is open, the rows that need the person and the new ones are the count", () => {
+    for (let mask = 0; mask < 64; mask += 1) {
+      const isIn = (n: number) => (mask & (1 << n)) !== 0;
+      const all = [0, 1, 2, 3, 4, 5].map((n) =>
+        n % 2 === 0
+          ? task(n, isIn(n) ? "needs_you" : "in_progress")
+          : toItemRow(item(n)),
+      );
+      const latest = all.filter((row, n) => row.kind === "task" || isIn(n));
+      const { sections, newNeeds } = holdRowOrder(
+        groupRows([
+          task(0, "needs_you"),
+          toItemRow(item(1)),
+          task(2, "in_progress"),
+          toItemRow(item(3)),
+        ]),
+        latest,
+      );
+      const shown = sections
+        .filter(({ group }) => group === "needs_you")
+        .flatMap(({ rows }) => rows)
+        .filter(needsViewer).length;
+      expect(shown + newNeeds).toBe(latest.filter(needsViewer).length);
+    }
+  });
+
+  test("[control:b05-next-row] after a decision the next row that still needs the person opens, then the one before", () => {
+    const held = groupRows([
+      toItemRow(item(1)),
+      toItemRow(item(2)),
+      task(3, "needs_you"),
+      task(4, "in_progress"),
+    ]);
+    const latest = [toItemRow(item(1)), toItemRow(item(2)), task(4, "quiet")];
+    const { sections } = holdRowOrder(held, latest);
+    expect(findNextNeed(sections, uuid(1))).toBe(uuid(2));
+    expect(findNextNeed(sections, uuid(2))).toBe(uuid(1));
+    expect(findNextNeed(groupRows([toItemRow(item(1))]), uuid(1))).toBeNull();
+  });
+
+  test("[control:b05-drop-decided] a decided item leaves each page and each count at once, and an unknown one changes nothing", () => {
+    const pages = [
+      page({ waiting: [item(1), item(2)], needsYou: 3 }),
+      page({ waiting: [item(3)], needsYou: 3 }),
+    ];
+    const dropped = dropDecidedItem(pages, uuid(2));
+    expect(mergeHomePages(dropped).map(({ id }) => id)).toEqual([
+      uuid(1),
+      uuid(3),
+    ]);
+    expect(dropped.map(({ counts }) => counts.needs_you)).toEqual([2, 2]);
+    expect(dropDecidedItem(pages, uuid(9))).toBe(pages);
   });
 
   test("[control:b02-trace] repeated stages and replies of one person each fold into one line", () => {
@@ -207,24 +305,27 @@ describe("agent reports on Home", () => {
     ).toBe("2");
   });
 
-  test("[control:b02-merge-pages] a task that moved between two pages shows once", () => {
-    const page = {
-      observedAt: "2026-12-24T12:00:00.000Z",
-      counts: { needs_you: 0, in_progress: 2, quiet: 0, finished: 0 },
-      ais: [],
-      conversations: [],
-      hasOlderReports: false,
-      nextCursor: null,
-    };
+  test("[control:b02-merge-pages] a task that moved between two pages shows once, and items stand between tasks by time", () => {
+    const at = (minute: number) =>
+      `2026-12-24T10:${String(minute).padStart(2, "0")}:00.000Z`;
     expect(
-      mergeReportPages([
-        { ...page, reports: [report(1, "in_progress")] },
-        {
-          ...page,
-          reports: [report(1, "in_progress"), report(2, "in_progress")],
-        },
-      ]).map((row) => row.rootMessageId),
-    ).toEqual([uuid(1), uuid(2)]);
+      mergeHomePages([
+        page({
+          reports: [
+            report(1, "needs_you", { newestAt: at(30) }),
+            report(2, "needs_you", { newestAt: at(10) }),
+          ],
+          waiting: [item(3, { newestAt: at(20) })],
+        }),
+        page({
+          reports: [
+            report(2, "needs_you", { newestAt: at(10) }),
+            report(4, "in_progress"),
+          ],
+          waiting: [item(5, { newestAt: at(5) })],
+        }),
+      ]).map(({ id }) => id),
+    ).toEqual([1, 3, 2, 5, 4].map(uuid));
   });
 
   test("[control:b02-home-url] a sign-in keeps the filters of Home and drops what it does not know", () => {
@@ -262,7 +363,11 @@ describe("agent reports on Home", () => {
         { whose: "mine", ai: null, conversation: null, stage: "CI" },
         "",
       ).toString(),
-    ).toBe("audience=mine&stage=CI");
+    ).toBe("audience=mine&includeWaiting=true&stage=CI");
+    expect(waitingItemHref("team", item(1))).toBe("/w/team/channels/general");
+    expect(waitingItemHref("team", item(1, { originMessageId: uuid(6) }))).toBe(
+      `/w/team/channels/general?thread=${uuid(6)}`,
+    );
   });
 
   test("[control:b02-response] the client refuses a response with an unknown group", () => {
@@ -276,6 +381,14 @@ describe("agent reports on Home", () => {
       nextCursor: null,
     };
     expect(parseListAgentReportsResponse(response)).toEqual(response);
+    const withItem = { ...response, waiting: [item(2)] };
+    expect(parseListAgentReportsResponse(withItem)).toEqual(withItem);
+    expect(
+      parseListAgentReportsResponse({
+        ...response,
+        waiting: [{ ...item(2), secret: "x" }],
+      }),
+    ).toBeUndefined();
     expect(
       parseListAgentReportsResponse({
         ...response,

@@ -95,6 +95,7 @@ import {
 import { WorkspaceShellClient } from "../src/components/workspace-shell-client";
 import { validateOAuthAuthorize } from "../src/lib/api-client";
 import { toApprovalCard } from "../src/lib/approvals-model";
+import { NOTHING_SHOWN, READY_AFTER_MS } from "../src/lib/decision-guard";
 import type { ConnectPageManifest } from "../src/lib/contacts-model";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
 
@@ -609,12 +610,24 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     const unavailableHtml = renderToStaticMarkup(
       React.createElement(ApprovalContent, {
         view: { kind: "unavailable", loadedSeq: 2, reason: "unavailable" },
+        text: undefined,
         viewer: PART_ID,
+        nameOf: (id) => id,
+        nowMs: 0,
+        workspaceSlug: "team",
+        hasOwnTitle: true,
+        isAnswered: false,
+        questionHref: null,
+        guard: NOTHING_SHOWN,
+        onOpenText: () => {},
         note: "",
         setNote: () => {},
-        notice: "",
+        notice: null,
         busy: false,
-        submit: () => {},
+        unresolved: null,
+        decide: () => {},
+        sendAgain: () => {},
+        cancel: () => {},
         load: () => {},
       }),
     );
@@ -883,6 +896,131 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expect(lineCount).toBeLessThanOrEqual(400);
     }
   });
+
+  test("[control:b05-press-is-guarded] a press in the guard time sends nothing, a double press sends one decision, and only a confirmed answer reports a decision", async () => {
+    await withMountedDom(async (dom) => {
+      const approvalId = "00000000-0000-4000-8000-0000000000ab";
+      const longText = "x".repeat(700);
+      const sent: string[] = [];
+      const reported: string[] = [];
+      let answer: () => Promise<Response> = async () => {
+        throw new Error("no network");
+      };
+      const respond = (status: number, body: unknown) => async () =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { "content-type": "application/json" },
+        });
+      const approval: GetApprovalResponseDto = {
+        approvalId,
+        conversationId: CONV_ID,
+        requesterParticipantId: CONN_ID,
+        requiredApproverParticipantId: PART_ID,
+        status: "pending",
+        action: "deploy.prod",
+        parameters: { script: longText },
+        parametersSha256: "a".repeat(64),
+        reason: "Deploy release",
+        consequences: "Deploys new build",
+        expiresAt: "2099-12-30T00:00:00.000Z",
+        artefactVersionId: null,
+        artefactSha256: null,
+        requestId: null,
+        handoffId: null,
+        decidedAt: null,
+        consumedAt: null,
+        createdAt: "2026-12-20T00:00:00.000Z",
+        terminalAt: null,
+      };
+      dom.setFetch(async (input, init) => {
+        if (!String(input).endsWith("/decide")) return respond(200, approval)();
+        sent.push(String(init?.body));
+        return answer();
+      });
+      const { container, unmount } = await dom.mount(
+        wrapProviders(
+          React.createElement(ApprovalCard, {
+            workspaceSlug: "team",
+            approvalId,
+            viewer: PART_ID,
+            onDecided: (text) => reported.push(text),
+          }),
+          { chrome: SAMPLE_CHROME },
+        ),
+      );
+      const button = (text: string) => findButtonByText(container, text);
+      const isOff = (text: string) => button(text)?.hasAttribute("disabled");
+      for (
+        let turn = 0;
+        turn < 40 && button("Approve") === undefined;
+        turn += 1
+      )
+        await flushDom();
+      expect(isOff("Approve")).toBe(true);
+      expect(isOff("Decline")).toBe(true);
+      expect(container.textContent).toContain("The buttons work in a moment.");
+      await clickNode(button("Decline"));
+      await clickNode(button("Approve"));
+      expect(sent).toEqual([]);
+
+      const waitUntilReady = () =>
+        React.act(
+          () =>
+            new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+        );
+      await waitUntilReady();
+      expect(isOff("Decline")).toBe(false);
+      await clickNode(button("Approve"));
+      expect(sent).toEqual([]);
+      expect(container.textContent).not.toContain(longText);
+      await clickNode(button("Show all of the text"));
+      expect(container.textContent).toContain(longText);
+      await clickNode(button("Approve"));
+      expect(sent).toEqual([]);
+
+      const press = async (text: string) => {
+        await waitUntilReady();
+        const target = button(text);
+        await clickNode(target);
+        await clickNode(target);
+        await flushDom();
+      };
+      await press("Approve");
+      expect(sent).toHaveLength(1);
+      expect(container.textContent).toContain("The result is unknown.");
+      expect(reported).toEqual([]);
+
+      answer = respond(402, {
+        error: { code: "QUOTA_EXCEEDED", message: "read only" },
+      });
+      await press("Send again");
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toBe(sent[0]);
+      expect(container.textContent).toContain("read-only now");
+      expect(reported).toEqual([]);
+
+      answer = respond(409, {
+        error: { code: "INVALID_TRANSITION", message: "approved" },
+      });
+      await press("Approve");
+      expect(sent).toHaveLength(3);
+      expect(container.textContent).toContain("This Approval changed.");
+      expect(reported).toEqual([]);
+
+      answer = respond(200, {
+        approvalId,
+        messageId: CONN_ID,
+        status: "approved",
+        replayed: false,
+      });
+      await press("Approve");
+      expect(sent).toHaveLength(4);
+      expect(reported).toEqual([
+        "Approved deploy.prod. A person who left can do this once.",
+      ]);
+      await unmount();
+    });
+  }, 20_000);
 
   test("regression: real mounted ApprovalCard duplicates hydrate cleanly and ApprovalsClient aborts load-more across filter changes", async () => {
     await withMountedDom(async (dom) => {

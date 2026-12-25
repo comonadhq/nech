@@ -12,6 +12,8 @@ import {
   parseConversationMessage,
   type WorkspaceShellView,
 } from "../src/lib/workspace-shell-model";
+import { describeApprovalText } from "../src/lib/approval-text";
+import { NOTHING_SHOWN } from "../src/lib/decision-guard";
 import * as model from "../src/lib/approvals-model";
 const approvalId = crypto.randomUUID();
 const dto = {
@@ -119,12 +121,27 @@ test("[control:b21-web-approval-model] only current visible approvals expose con
           renderToStaticMarkup(
             createElement(ApprovalContent, {
               view,
+              text:
+                view.kind === "loaded"
+                  ? describeApprovalText(view.card)
+                  : undefined,
               viewer,
+              nameOf: (id) => id,
+              nowMs: 0,
+              workspaceSlug: "acme",
+              hasOwnTitle: true,
+              isAnswered: false,
+              questionHref: null,
+              guard: NOTHING_SHOWN,
+              onOpenText: () => {},
               note: "",
               setNote: () => {},
-              notice: "",
+              notice: null,
               busy: false,
-              submit: (d) => calls.push(source + d),
+              unresolved: null,
+              decide: (decision) => calls.push(source + decision),
+              sendAgain: () => {},
+              cancel: () => {},
               load: () => calls.push("get"),
             }),
           );

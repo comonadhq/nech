@@ -3,6 +3,7 @@
 import {
   Alert,
   AlertDescription,
+  Badge,
   Button,
   Card,
   Dialog,
@@ -28,8 +29,17 @@ import {
   type ApprovalCardState,
 } from "../../lib/approvals-model";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
-import { useOptionalQueryClient } from "../providers";
-import { Choice, useWorkspaceEvent } from "../workspace-chrome";
+import { APPROVAL_WORDS, formatTimeLeft } from "../../lib/item-words";
+import { formatUtcDateTime } from "../../lib/shared";
+import { findWaitingItem } from "../home/use-agent-reports";
+import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
+import { useNow } from "../use-now";
+import {
+  Choice,
+  useWorkspaceChrome,
+  useWorkspaceEvent,
+} from "../workspace-chrome";
+import { nameParticipant } from "./participant-name";
 import { ApprovalCard } from "./approval-card";
 import {
   APPROVAL_TABS,
@@ -63,6 +73,15 @@ export function ApprovalsClient({
 }: ApprovalsClientProps) {
   const router = useRouter();
   const queryClient = useOptionalQueryClient();
+  const chrome = useWorkspaceChrome();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
+  const nowMs = useNow();
+  const participants =
+    chrome.status === "ready" ? chrome.sidebar.participants : [];
+  const nameOf = (participantId: string) =>
+    nameParticipant(participants, viewer, participantId);
+  const isAnswered = (id: string) =>
+    findWaitingItem(queryClient, workspaceScope, id)?.side === "asked";
   const params = new URLSearchParams(query);
   const initialTabParam = params.get("tab");
   const initialTab: ApprovalQueueTab = isApprovalQueueTab(initialTabParam)
@@ -200,7 +219,10 @@ export function ApprovalsClient({
         <Choice
           label="Status"
           value={statusFilter ?? "any"}
-          options={["any", ...statuses]}
+          options={[
+            { id: "any", label: "Any" },
+            ...statuses.map((id) => ({ id, label: APPROVAL_WORDS[id].text })),
+          ]}
           onChange={(v) =>
             void setFilterState({ status: v === "any" ? null : v })
           }
@@ -246,8 +268,25 @@ export function ApprovalsClient({
                 >
                   {row.action}
                 </Button>
-                <span>{row.status}</span>
-                <span>Expires {row.expiresAt}</span>
+                <span className="text-sm text-ink-secondary">
+                  From {nameOf(row.requesterParticipantId)}
+                </span>
+                <Badge tone={APPROVAL_WORDS[row.status].tone}>
+                  {row.status === "clarification_requested" &&
+                  !isAnswered(row.approvalId)
+                    ? `Waits for an answer of ${nameOf(row.requesterParticipantId)}`
+                    : APPROVAL_WORDS[row.status].text}
+                </Badge>
+                {row.status === "pending" ||
+                row.status === "clarification_requested" ? (
+                  <time
+                    dateTime={row.expiresAt}
+                    title={`${formatUtcDateTime(row.expiresAt)} UTC`}
+                    className="text-sm text-ink-secondary"
+                  >
+                    Expires {formatTimeLeft(row.expiresAt, nowMs)}
+                  </time>
+                ) : null}
               </Card>
             ))
           ) : (
