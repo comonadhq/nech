@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "home-one-job",
-  "base": "819b3ac9fde0261820a527b7d5f84afbf8425cb7",
+  "base": "79a5a8dd400c93f9a3d5631857e7306025a45100",
   "scope": [
     {
-      "path": ".astack/archive/app-redesign-b05.json",
+      "path": ".astack/archive/browser-test-report.json",
       "obligation": "HOME-SPLIT-01"
     },
     {
@@ -12,11 +12,15 @@
       "obligation": "HOME-SPLIT-01"
     },
     {
-      "path": ".astack/proof/app-redesign-b05.json",
+      "path": ".astack/proof/browser-test-report.json",
       "obligation": "HOME-SPLIT-01"
     },
     {
       "path": ".astack/proof/home-one-job.json",
+      "obligation": "HOME-SPLIT-01"
+    },
+    {
+      "path": "apps/app/e2e/home-reports.spec.ts",
       "obligation": "HOME-SPLIT-01"
     },
     {
@@ -56,7 +60,19 @@
       "obligation": "HOME-SPLIT-01"
     },
     {
+      "path": "apps/app/src/components/home/use-row-search.ts",
+      "obligation": "HOME-SPLIT-01"
+    },
+    {
       "path": "apps/app/src/components/home/use-state-for-key.ts",
+      "obligation": "HOME-SPLIT-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "HOME-SPLIT-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
       "obligation": "HOME-SPLIT-01"
     },
     {
@@ -142,11 +158,12 @@
     ]
   },
   "abstraction": {
-    "hides": "The address, the held order of the rows, the row in the pane and the place of the focus, each behind one hook of Home.",
+    "hides": "The address, the held order of the rows, the row in the pane and the place of the focus, each behind one hook of Home. The search for a row on a later page is a fourth hook.",
     "callersKnow": [
       "useHomeAddress gives the filters and the open row, and it alone writes the history of the browser.",
       "useHomeRows never changes the row in the pane without a press.",
-      "useHomeFocus puts the focus on the next title and keeps it there through late clicks."
+      "useHomeFocus puts the focus on the next title and keeps it there through late clicks.",
+      "useRowSearch reads at most four pages for a row that the address names, and none while the page closes the row."
     ],
     "deletionTest": "Without the three hooks, the page component holds the history, the order and the focus together, and each change of the layout touches all three.",
     "alternatives": [
@@ -171,6 +188,13 @@
         "concrete": {
           "path": "apps/app/src/components/home/use-home-focus.ts",
           "symbol": "useHomeFocus"
+        },
+        "modelAction": "ShowItem"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/home/use-row-search.ts",
+          "symbol": "useRowSearch"
         },
         "modelAction": "ShowItem"
       },
