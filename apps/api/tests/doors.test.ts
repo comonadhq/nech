@@ -409,7 +409,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(() => parseApiPort("abc")).toThrow();
   });
 
-  test("REST, tRPC and MCP answer a storage outage with the same error", async () => {
+  test("REST, tRPC and MCP answer a storage outage with the same code, and MCP adds the next step", async () => {
     const failingRuntime: NechProcessRuntime = {
       ...processRuntime,
       runPostMessage: async () => ({
@@ -471,7 +471,8 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(await restOutage.json()).toEqual({
       error: {
         code: "STORAGE_UNAVAILABLE",
-        message: "storage temporarily unavailable",
+        message:
+          "The database did not answer. Nech does not know if the change was saved.",
       },
     });
     const trpcOutageJson: unknown = await trpcOutage.json();
@@ -481,7 +482,8 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
           httpStatus: 503,
           apiError: {
             code: "STORAGE_UNAVAILABLE",
-            message: "storage temporarily unavailable",
+            message:
+              "The database did not answer. Nech does not know if the change was saved.",
           },
         },
       },
@@ -496,7 +498,8 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
             text: JSON.stringify({
               error: {
                 code: "STORAGE_UNAVAILABLE",
-                message: "storage temporarily unavailable",
+                message:
+                  "The database did not answer. Nech does not know if the change was saved. Send the same call again with the same idempotencyKey.",
               },
             }),
           },
@@ -600,7 +603,8 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
           text: JSON.stringify({
             error: {
               code: "STORAGE_UNAVAILABLE",
-              message: "storage temporarily unavailable",
+              message:
+                "The database did not answer. Nech does not know if the change was saved. Send the same call again with the same idempotencyKey.",
             },
           }),
         },

@@ -34,7 +34,10 @@ import { TRPCError } from "@trpc/server";
 
 export type TrpcErrorCode = TRPCError["code"];
 
-export type ApiErrorSpec = { readonly retryAfterSeconds?: number } & (
+export type ApiErrorSpec = {
+  readonly retryAfterSeconds?: number;
+  readonly isOutcomeUnknown?: true;
+} & (
   | {
       readonly code: Exclude<ApiErrorCode, "MEMORY_VERSION_CONFLICT">;
       readonly message: string;
@@ -466,12 +469,30 @@ export function mapDomainFailureToApiError(
         message: "storage temporarily unavailable",
         httpStatus: 503,
         trpcCode: "INTERNAL_SERVER_ERROR",
+        isOutcomeUnknown: true,
       };
     default: {
       const unhandled: never = error;
       return unhandled;
     }
   }
+}
+
+export const UNKNOWN_OUTCOME =
+  "The database did not answer. Nech does not know if the change was saved.";
+
+export function describeLostWrite(
+  spec: ApiErrorSpec,
+  {
+    isForAi,
+    hasIdempotencyKey,
+  }: { readonly isForAi: boolean; readonly hasIdempotencyKey: boolean },
+): ApiErrorSpec {
+  if (!isForAi) return { ...spec, message: UNKNOWN_OUTCOME };
+  const nextStep = hasIdempotencyKey
+    ? "Send the same call again with the same idempotencyKey."
+    : "Read the present state before you call again.";
+  return { ...spec, message: `${UNKNOWN_OUTCOME} ${nextStep}` };
 }
 
 export function toTrpcError(spec: ApiErrorSpec): TRPCError {

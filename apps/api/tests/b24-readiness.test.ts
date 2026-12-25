@@ -134,7 +134,7 @@ test("drain refuses new traffic while an admitted response stream is open", asyn
         error: {
           code: "STORAGE_UNAVAILABLE",
           message:
-            "Nech restarts for a release. Nothing was saved. Send the same call again after 1 second.",
+            "Nech restarts for a release and did not start this call. Send the same call again after 1 second.",
         },
       },
     ]);

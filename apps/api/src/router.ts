@@ -172,6 +172,7 @@ import {
 import { initTRPC } from "@trpc/server";
 import type { Context } from "hono";
 import {
+  describeLostWrite,
   extractApiErrorSpec,
   mapDomainFailureToApiError,
   toApiErrorDto,
@@ -414,17 +415,33 @@ function assertAuthorized(
   return ctx.auth.principal;
 }
 
-const authorizedProcedure = t.procedure.use(async ({ ctx, meta, next }) => {
-  const denied = await ctx.chargeRequest?.();
-  if (denied) throw toTrpcError(denied);
-  const principal = assertAuthorized(ctx, meta);
-  return next({
-    ctx: {
-      ...ctx,
-      principal,
-    },
-  });
-});
+function takesIdempotencyKey(meta: ProcedureMeta | undefined): boolean {
+  const properties = meta?.contract.inputJsonSchema.properties;
+  return isRecord(properties) && Object.hasOwn(properties, "idempotencyKey");
+}
+
+const authorizedProcedure = t.procedure.use(
+  async ({ ctx, meta, type, next }) => {
+    const denied = await ctx.chargeRequest?.();
+    if (denied) throw toTrpcError(denied);
+    const principal = assertAuthorized(ctx, meta);
+    const result = await next({
+      ctx: {
+        ...ctx,
+        principal,
+      },
+    });
+    if (result.ok || type !== "mutation") return result;
+    const spec = extractApiErrorSpec(result.error);
+    if (spec.isOutcomeUnknown !== true) return result;
+    throw toTrpcError(
+      describeLostWrite(spec, {
+        isForAi: ctx.doorTransport === "mcp",
+        hasIdempotencyKey: takesIdempotencyKey(meta),
+      }),
+    );
+  },
+);
 
 function unwrapResult<T>(
   result:

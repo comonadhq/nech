@@ -7,7 +7,7 @@ import {
   type ConnectFormat,
 } from "@nech/contracts";
 import { QuotaExceeded } from "@nech/domain";
-import { mapDomainFailureToApiError } from "./errors";
+import { mapDomainFailureToApiError, UNKNOWN_OUTCOME } from "./errors";
 import { randomBytes } from "node:crypto";
 import {
   generateExternalContactToken,
@@ -81,12 +81,15 @@ function invalid(c: Context) {
     400,
   );
 }
-function storageUnavailable(c: Context) {
+function storageUnavailable(
+  c: Context,
+  message = "storage temporarily unavailable",
+) {
   return c.json(
     {
       error: {
         code: "STORAGE_UNAVAILABLE",
-        message: "storage temporarily unavailable",
+        message,
       },
     },
     503,
@@ -318,7 +321,7 @@ export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
           ),
         );
       if (result.error._tag === "StorageUnavailable")
-        return storageUnavailable(c);
+        return storageUnavailable(c, UNKNOWN_OUTCOME);
       if (result.error._tag === "InvalidInput") return invalid(c);
       return unavailable(c);
     }
