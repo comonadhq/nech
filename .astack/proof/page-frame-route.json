@@ -1,0 +1,202 @@
+{
+  "version": 1,
+  "change": "page-frame-route",
+  "base": "24f00259a6d075249163959131f5eb3efedae50c",
+  "scope": [
+    {
+      "path": ".astack/archive/message-read-rule.json",
+      "obligation": "FRAME-CALLS-01"
+    },
+    {
+      "path": ".astack/page-frame-route-links.json",
+      "obligation": "FRAME-CALLS-01"
+    },
+    {
+      "path": ".astack/proof/message-read-rule.json",
+      "obligation": "FRAME-CALLS-01"
+    },
+    {
+      "path": ".astack/proof/page-frame-route.json",
+      "obligation": "FRAME-CALLS-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-route.ts",
+      "obligation": "FRAME-CALLS-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell.ts",
+      "obligation": "FRAME-CALLS-01"
+    },
+    {
+      "path": "apps/app/tests/workspace-shell-route.test.ts",
+      "obligation": "FRAME-CALLS-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "FRAME-CALLS-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "FRAME-CALLS-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "FRAME-CALLS-01"
+    },
+    {
+      "path": "docs/plans/page-frame-route.md",
+      "obligation": "FRAME-CALLS-01"
+    },
+    {
+      "path": "formal/PageFrameRoute.cfg",
+      "obligation": "FRAME-CALLS-01"
+    },
+    {
+      "path": "formal/PageFrameRoute.tla",
+      "obligation": "FRAME-CALLS-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "FRAME-CALLS-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/page-frame-route.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "symbol": "WorkspaceShellView"
+    },
+    "terms": ["Workspace", "Participant", "Channel", "Conversation", "Message"],
+    "invariants": [
+      {
+        "name": "Each person gets the same answer as before",
+        "modelRef": "TheAnswerIsTheSame"
+      },
+      {
+        "name": "One read of the frame makes two calls to the API at most",
+        "modelRef": "TwoCallsAtMost"
+      },
+      {
+        "name": "A person with no session causes no call to the API",
+        "modelRef": "NoCallWithoutASession"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/page-frame-route-links.json",
+      "criteria": ["FRAME-CALLS-01", "FRAME-ANSWER-01", "FRAME-REFUSAL-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0016-thread-first-surface-mit-cli-and-m5-acceptance.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How the web app finds the Workspace of a person before it reads the frame.",
+    "callersKnow": [
+      "The route gives the frame with the list of Workspaces of the person.",
+      "The pages share one lookup with the layout."
+    ],
+    "deletionTest": "Without lookupWorkspace, the route and the layout each repeat the session, the list of Workspaces and four refusals.",
+    "alternatives": [
+      {
+        "name": "A cache for the frame",
+        "rejectedBecause": "It can show old numbers after a live event."
+      },
+      {
+        "name": "One loader for the pages and the route",
+        "rejectedBecause": "It adds a call at the first load of a page."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/workspace-shell.ts",
+          "symbol": "lookupWorkspace"
+        },
+        "modelAction": "FindWorkspace"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/workspace-shell.ts",
+          "symbol": "refreshWorkspaceShell"
+        },
+        "modelAction": "ReadFrame"
+      }
+    ],
+    "omitted": [
+      "An unknown Channel address reads the frame one more time, as before. A test counts it.",
+      "The tab of a different person. The proxy refuses it before the route, and the change does not touch it.",
+      "The content of the frame. The test compares its text."
+    ]
+  },
+  "model": {
+    "module": "formal/PageFrameRoute.tla",
+    "config": "formal/PageFrameRoute.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One read with each combination of three sessions, three lists of Workspaces, two addresses and four frames."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "TheAnswerIsTheSame",
+      "TwoCallsAtMost",
+      "NoCallWithoutASession"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/PageFrameRoute.tla",
+      "action": "FindWorkspace",
+      "original": "IF place = \"unknown\" THEN \"not found\" ELSE \"none\"",
+      "replacement": "IF place = \"unknown\" THEN \"not available\" ELSE \"none\"",
+      "defect": "N01: A different text for an unknown address",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheAnswerIsTheSame"
+      }
+    },
+    {
+      "file": "formal/PageFrameRoute.tla",
+      "action": "ReadFrame",
+      "original": "IF frame = \"ok\" THEN \"frame\" ELSE Refusal(frame)",
+      "replacement": "\"frame\"",
+      "defect": "N02: A frame for a person who lost the access",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheAnswerIsTheSame"
+      }
+    },
+    {
+      "file": "formal/PageFrameRoute.tla",
+      "action": "ReadFrame",
+      "original": "calls' = calls + 1",
+      "replacement": "calls' = calls + 4",
+      "defect": "N03: A route that loads the frame of the layout first",
+      "expect": {
+        "kind": "invariant",
+        "name": "TwoCallsAtMost"
+      }
+    },
+    {
+      "file": "formal/PageFrameRoute.tla",
+      "action": "ReadSession",
+      "original": "step' = IF session = \"live\" THEN \"workspaces\" ELSE \"done\"",
+      "replacement": "step' = \"workspaces\"",
+      "defect": "N04: A call to the API with no session",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoCallWithoutASession"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the order of the steps and each refusal, and not the content of the frame.",
+    "The time of the live read depends on the time of one trip to the database."
+  ]
+}
