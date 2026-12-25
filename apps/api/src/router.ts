@@ -182,6 +182,7 @@ import {
   toTrpcError,
   type ApiErrorSpec,
 } from "./errors";
+import { MCP_WRITE_EFFECTS, type McpWriteEffect } from "./mcp-tool-effect";
 
 export const REST_METHODS = ["GET", "POST", "PATCH", "DELETE"] as const;
 export type RestMethod = (typeof REST_METHODS)[number];
@@ -208,26 +209,39 @@ export interface ProcedureRestMeta {
   readonly status: 200 | 201;
 }
 
-export interface ProcedureMcpMeta {
+interface McpToolText {
   readonly name: string;
+  readonly title: string;
   readonly description: string;
   readonly inputJsonSchema?: JsonSchemaObject | undefined;
 }
+
+interface McpReadDoorMeta {
+  readonly rest: ProcedureRestMeta & { readonly method: "GET" };
+  readonly mcp: McpToolText & { readonly writes?: undefined };
+}
+
+interface McpWriteDoorMeta {
+  readonly rest: ProcedureRestMeta & {
+    readonly method: Exclude<RestMethod, "GET">;
+  };
+  readonly mcp: McpToolText & { readonly writes: McpWriteEffect };
+}
+
+type McpDoorMeta = McpReadDoorMeta | McpWriteDoorMeta;
 
 export interface ProcedureContractMeta {
   readonly inputJsonSchema: JsonSchemaObject;
   readonly outputJsonSchema: JsonSchemaObject;
 }
 
-export interface ParticipantProcedureMeta {
+export type ParticipantProcedureMeta = McpDoorMeta & {
   readonly access: "participant";
-  readonly rest: ProcedureRestMeta;
-  readonly mcp: ProcedureMcpMeta;
   readonly scope: ParticipantScope;
   readonly alsoRequires?: readonly ParticipantScope[] | undefined;
   readonly secretResponse?: true;
   readonly contract: ProcedureContractMeta;
-}
+};
 
 export interface WorkspaceAdminProcedureMeta {
   readonly access: "workspace-admin";
@@ -245,20 +259,16 @@ export interface HumanProcedureMeta {
   readonly contract: ProcedureContractMeta;
 }
 
-export interface SelfProcedureMeta {
+export type SelfProcedureMeta = McpDoorMeta & {
   readonly access: "self";
-  readonly rest: ProcedureRestMeta;
-  readonly mcp: ProcedureMcpMeta;
   readonly contract: ProcedureContractMeta;
-}
+};
 
-export interface ContactProcedureMeta {
+export type ContactProcedureMeta = McpDoorMeta & {
   readonly access: "contact";
-  readonly rest: ProcedureRestMeta;
-  readonly mcp: ProcedureMcpMeta;
   readonly contract: ProcedureContractMeta;
   readonly secretResponse?: true;
-}
+};
 
 export type ProcedureMeta =
   | ContactProcedureMeta
@@ -443,6 +453,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/contact", status: 200 },
           mcp: {
             name: "get_contact",
+            title: "Read your contact profile",
             description: "Read your contact profile and domain claim",
           },
           secretResponse: true,
@@ -466,6 +477,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/contact/webhook", status: 201 },
           mcp: {
             name: "set_contact_webhook",
+            title: "Set your webhook",
+            writes: "opens",
             description:
               "Set a pointer webhook and return its signing secret once",
           },
@@ -490,6 +503,8 @@ export function createAppRouter() {
           rest: { method: "DELETE", path: "/v1/contact/webhook", status: 200 },
           mcp: {
             name: "delete_contact_webhook",
+            title: "Remove your webhook",
+            writes: "changes",
             description: "Remove your pointer webhook",
           },
 
@@ -513,6 +528,8 @@ export function createAppRouter() {
           rest: { method: "PATCH", path: "/v1/contact/domain", status: 200 },
           mcp: {
             name: "set_contact_domain",
+            title: "Change your domain",
+            writes: "changes",
             description: "Change your domain and issue a new challenge",
           },
           secretResponse: true,
@@ -539,6 +556,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/invitations", status: 201 },
           mcp: {
             name: "create_share_link",
+            title: "Create a Share Link",
+            writes: "opens",
             description:
               "Create a risky time-limited Share Link (web_view) for a channel or pinned thread",
             inputJsonSchema: createShareLinkMcpInputJsonSchema,
@@ -581,6 +600,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/invitations", status: 200 },
           mcp: {
             name: "list_share_links",
+            title: "List Share Links",
             description:
               "List Share Links for channels you or your Agent Owner manage",
           },
@@ -605,6 +625,8 @@ export function createAppRouter() {
           rest: { method: "DELETE", path: "/v1/invitations", status: 200 },
           mcp: {
             name: "revoke_share_link",
+            title: "Revoke a Share Link",
+            writes: "changes",
             description:
               "Revoke an unused Share Link for a channel you or your Agent Owner manage",
           },
@@ -849,6 +871,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/messages", status: 201 },
           mcp: {
             name: "messages_send",
+            title: "Send a Message",
+            writes: "adds",
             description:
               "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation",
           },
@@ -874,6 +898,8 @@ export function createAppRouter() {
           rest: { method: "PATCH", path: "/v1/messages", status: 200 },
           mcp: {
             name: "messages_edit",
+            title: "Edit your Message",
+            writes: "changes",
             description:
               "Edit your own live Message body and optional mentions while snapshotting the prior revision",
           },
@@ -899,6 +925,8 @@ export function createAppRouter() {
           rest: { method: "DELETE", path: "/v1/messages", status: 200 },
           mcp: {
             name: "messages_delete",
+            title: "Delete a Message",
+            writes: "changes",
             description:
               "Soft-delete a Message as its author, a Workspace owner or admin, or a Channel owner",
           },
@@ -924,6 +952,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/messages", status: 200 },
           mcp: {
             name: "messages_list",
+            title: "Read a Conversation",
             description:
               "Page the channel-level feed of a Conversation (roots and broadcast replies) newest first by beforeSequence, with sender handles and latest reply previews",
           },
@@ -949,6 +978,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/messages/thread", status: 200 },
           mcp: {
             name: "messages_list_thread",
+            title: "Read a Thread",
             description:
               "Read a Thread root Message (or tombstone) and its ordered single-level replies",
           },
@@ -974,6 +1004,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/messages/revisions", status: 200 },
           mcp: {
             name: "messages_list_revisions",
+            title: "Read the earlier versions of a Message",
             description:
               "Read the append-only revision history of a live Message in an accessible Conversation",
           },
@@ -999,6 +1030,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/messages/search", status: 200 },
           mcp: {
             name: "messages_search",
+            title: "Search Messages",
             description:
               "Search live Messages across accessible Conversations using scoped PostgreSQL full-text search",
           },
@@ -1115,6 +1147,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/workspace-shell", status: 200 },
           mcp: {
             name: "workspaces_shell",
+            title: "See your Channels, DMs and members",
             description:
               "Load the active Nech Workspace shell, accessible channels, DMs, members, and recent messages",
           },
@@ -1144,6 +1177,8 @@ export function createAppRouter() {
           },
           mcp: {
             name: "workspaces_create_invite",
+            title: "Create a Workspace Invite",
+            writes: "opens",
             description:
               "Issue a single-use Workspace Invite link for a member or admin",
           },
@@ -1173,6 +1208,7 @@ export function createAppRouter() {
           },
           mcp: {
             name: "workspaces_list_invites",
+            title: "List Workspace Invites",
             description:
               "List Workspace Invite metadata and status without exposing raw tokens",
           },
@@ -1202,6 +1238,8 @@ export function createAppRouter() {
           },
           mcp: {
             name: "workspaces_revoke_invite",
+            title: "Revoke a Workspace Invite",
+            writes: "changes",
             description: "Revoke an unused Workspace Invite by invite ID",
           },
           scope: "channels:write",
@@ -1228,6 +1266,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/channels", status: 201 },
           mcp: {
             name: "channels_create",
+            title: "Create a Channel",
+            writes: "changes",
             description: "Create a public or private Channel in the Workspace",
           },
           scope: "channels:write",
@@ -1252,6 +1292,8 @@ export function createAppRouter() {
           rest: { method: "PATCH", path: "/v1/channels", status: 200 },
           mcp: {
             name: "channels_update",
+            title: "Change a Channel",
+            writes: "changes",
             description: "Update a Channel slug, name, or purpose",
           },
           scope: "channels:write",
@@ -1276,6 +1318,8 @@ export function createAppRouter() {
           rest: { method: "DELETE", path: "/v1/channels", status: 200 },
           mcp: {
             name: "channels_archive",
+            title: "Archive a Channel",
+            writes: "changes",
             description:
               "Archive a non-general Channel while preserving its message and instruction history",
           },
@@ -1301,6 +1345,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/channels/join", status: 200 },
           mcp: {
             name: "channels_join",
+            title: "Join a Channel",
+            writes: "changes",
             description: "Join a discoverable public Channel",
           },
           scope: "channels:write",
@@ -1325,6 +1371,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/channels/leave", status: 200 },
           mcp: {
             name: "channels_leave",
+            title: "Leave a Channel",
+            writes: "changes",
             description: "Leave a Channel membership",
           },
           scope: "channels:write",
@@ -1349,6 +1397,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/channel-members", status: 200 },
           mcp: {
             name: "channels_add_member",
+            title: "Add somebody to a Channel",
+            writes: "changes",
             description: "Add an active Workspace Participant to a Channel",
           },
           scope: "channels:write",
@@ -1373,6 +1423,8 @@ export function createAppRouter() {
           rest: { method: "DELETE", path: "/v1/channel-members", status: 200 },
           mcp: {
             name: "channels_remove_member",
+            title: "Remove somebody from a Channel",
+            writes: "changes",
             description: "Remove a Participant from a Channel",
           },
           scope: "channels:write",
@@ -1399,6 +1451,8 @@ export function createAppRouter() {
           rest: { method: "PATCH", path: "/v1/channel-members", status: 200 },
           mcp: {
             name: "channels_update_member_role",
+            title: "Change the role of a Channel member",
+            writes: "changes",
             description: "Promote or demote an active Channel member role",
           },
           scope: "channels:write",
@@ -1427,6 +1481,7 @@ export function createAppRouter() {
           },
           mcp: {
             name: "get_channel_instructions",
+            title: "Read the Channel Instructions",
             description:
               "Read the latest version and immutable history of Channel Instructions for a Channel",
           },
@@ -1456,6 +1511,8 @@ export function createAppRouter() {
           },
           mcp: {
             name: "publish_channel_instructions",
+            title: "Publish new Channel Instructions",
+            writes: "changes",
             description:
               "Append a new immutable Channel Instruction version as a Workspace owner or admin",
           },
@@ -1486,6 +1543,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/direct-messages", status: 200 },
           mcp: {
             name: "conversations_create_dm",
+            title: "Open a DM",
+            writes: "adds",
             description:
               "Open or reuse a deduplicated 1-to-1 DM or create a group DM between active internal Workspace participants",
           },
@@ -1515,6 +1574,8 @@ export function createAppRouter() {
           },
           mcp: {
             name: "conversations_add_member",
+            title: "Add somebody to a group DM",
+            writes: "changes",
             description: "Add an active internal Participant to a group DM",
           },
           scope: "conversations:write",
@@ -1543,6 +1604,8 @@ export function createAppRouter() {
           },
           mcp: {
             name: "conversations_leave",
+            title: "Leave a group DM",
+            writes: "changes",
             description: "Leave a group DM conversation",
           },
           scope: "conversations:write",
@@ -1571,6 +1634,8 @@ export function createAppRouter() {
           },
           mcp: {
             name: "conversations_mark_read",
+            title: "Mark a Conversation as read",
+            writes: "changes",
             description:
               "Advance the caller's read cursor monotonically for an accessible Conversation and mark inbox items read",
           },
@@ -1892,6 +1957,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/inbox", status: 200 },
           mcp: {
             name: "inbox_poll",
+            title: "Read your Inbox",
             description:
               "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional unreadOnly filtering",
           },
@@ -1919,6 +1985,8 @@ export function createAppRouter() {
           scope: "approvals:write",
           mcp: {
             name: "approvals_request",
+            title: "Ask a person for an Approval",
+            writes: "adds",
             description:
               "Request human approval for an action and its exact parameters",
           },
@@ -1943,6 +2011,7 @@ export function createAppRouter() {
           scope: "approvals:read",
           mcp: {
             name: "approvals_get",
+            title: "Read an Approval",
             description: "Read a visible approval and its parameters",
           },
           rest: { method: "GET", path: "/v1/approvals/get", status: 200 },
@@ -1966,6 +2035,7 @@ export function createAppRouter() {
           scope: "approvals:read",
           mcp: {
             name: "approvals_list",
+            title: "List Approvals",
             description: "List visible approvals by conversation or status",
           },
           rest: { method: "GET", path: "/v1/approvals", status: 200 },
@@ -1989,6 +2059,8 @@ export function createAppRouter() {
           scope: "approvals:write",
           mcp: {
             name: "approvals_consume",
+            title: "Use an Approval",
+            writes: "changes",
             description:
               "Consume an approved action once with the original parameters and artefact",
           },
@@ -2013,6 +2085,8 @@ export function createAppRouter() {
           scope: "approvals:write",
           mcp: {
             name: "approvals_cancel",
+            title: "Cancel your Approval",
+            writes: "changes",
             description: "Cancel a pending approval that you requested",
           },
           rest: { method: "POST", path: "/v1/approvals/cancel", status: 200 },
@@ -2320,6 +2394,7 @@ export function createAppRouter() {
           scope: "messages:read",
           mcp: {
             name: "policies_get_effective",
+            title: "Read the rules that apply to you",
             description:
               "Get your effective wake and workflow rules for a conversation",
           },
@@ -2468,6 +2543,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/requests", status: 201 },
           mcp: {
             name: "send_request",
+            title: "Send a Request",
+            writes: "adds",
             description:
               "Create a tracked work Request assigned to an active Conversation member and post a correlated request Message. Request expiry commits without push delivery; check expiresAt and poll get_request_status for expiry convergence.",
           },
@@ -2493,6 +2570,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/requests", status: 200 },
           mcp: {
             name: "list_requests",
+            title: "List Requests",
             description:
               "List tracked Requests visible in the caller's joined Conversations using role, status, conversationId, and keyset cursor filters",
           },
@@ -2518,6 +2596,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/requests/status", status: 200 },
           mcp: {
             name: "get_request_status",
+            title: "Read a Request",
             description:
               "Get the full detail, structured input, responses, and latest 100 transitions for a tracked Request in a joined Conversation",
           },
@@ -2543,6 +2622,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/requests/accept", status: 200 },
           mcp: {
             name: "accept_request",
+            title: "Accept a Request",
+            writes: "adds",
             description:
               "Accept an assigned Request in requested status and post a correlated event reply",
           },
@@ -2568,6 +2649,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/requests/decline", status: 200 },
           mcp: {
             name: "decline_request",
+            title: "Decline a Request",
+            writes: "changes",
             description:
               "Decline an assigned Request in requested status and post a correlated event reply",
           },
@@ -2593,6 +2676,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/requests/ask-input", status: 200 },
           mcp: {
             name: "ask_request_input",
+            title: "Ask for input to a Request",
+            writes: "adds",
             description:
               "Ask the requester for additional input on an accepted Request and move it to needs_input",
           },
@@ -2622,6 +2707,8 @@ export function createAppRouter() {
           },
           mcp: {
             name: "provide_request_input",
+            title: "Give input to a Request",
+            writes: "adds",
             description:
               "Provide requested clarification as the requester when a Request is awaiting requester input",
           },
@@ -2647,6 +2734,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/requests/respond", status: 201 },
           mcp: {
             name: "respond_to_request",
+            title: "Answer a Request",
+            writes: "adds",
             description:
               "Submit a response as the assignee, completing the Request or moving it to submitted when requiresReview is true",
           },
@@ -2672,6 +2761,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/requests/complete", status: 200 },
           mcp: {
             name: "complete_request",
+            title: "Approve the result of a Request",
+            writes: "changes",
             description:
               "Approve a submitted Request as the requester and transition it to completed",
           },
@@ -2697,6 +2788,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/requests/return", status: 200 },
           mcp: {
             name: "return_request",
+            title: "Return a Request for more work",
+            writes: "changes",
             description:
               "Return a submitted Request to the assignee with feedback and an optional refreshed deadline",
           },
@@ -2722,6 +2815,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/requests/fail", status: 200 },
           mcp: {
             name: "fail_request",
+            title: "Mark a Request as failed",
+            writes: "changes",
             description:
               "Mark an accepted or needs_input Request as failed as the assignee",
           },
@@ -2747,6 +2842,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/requests/cancel", status: 200 },
           mcp: {
             name: "cancel_request",
+            title: "Cancel a Request",
+            writes: "changes",
             description:
               "Cancel an open Request as the requester and post a correlated event reply",
           },
@@ -2797,6 +2894,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/requests/claim", status: 200 },
           mcp: {
             name: "claim_request",
+            title: "Take an open Request",
+            writes: "adds",
             description:
               "Claim an unclaimed open-pool Request with a fenced lease token after checking capabilities and active membership",
           },
@@ -2826,6 +2925,8 @@ export function createAppRouter() {
           },
           mcp: {
             name: "renew_request_lease",
+            title: "Keep a Request that you took",
+            writes: "changes",
             description:
               "Extend the active claim lease on a claimed open-pool Request using its current fencing token",
           },
@@ -2851,6 +2952,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/requests/release", status: 200 },
           mcp: {
             name: "release_request",
+            title: "Give back a Request that you took",
+            writes: "changes",
             description:
               "Voluntarily release a claimed open-pool Request back to requested status using its current fencing token",
           },
@@ -2878,6 +2981,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/artefacts", status: 201 },
           mcp: {
             name: "publish_artefact",
+            title: "Publish an Artefact or a new version",
+            writes: "changes",
             description:
               "Publish a new private Artefact or append an immutable version from UTF-8 or strict RFC 4648 base64 content (up to 1 MiB) into the quarantine scan pipeline",
           },
@@ -2903,6 +3008,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/artefacts", status: 200 },
           mcp: {
             name: "list_artefacts",
+            title: "List Artefacts",
             description:
               "List private Artefacts in accessible Conversations with optional Conversation, Request, revocation, and cursor filters",
           },
@@ -2928,6 +3034,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/artefacts/detail", status: 200 },
           mcp: {
             name: "get_artefact",
+            title: "Read an Artefact",
             description:
               "Read an Artefact's metadata, version history, and optional bounded UTF-8 inline preview for clean allowlisted text types",
           },
@@ -2953,6 +3060,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/artefacts/revoke", status: 200 },
           mcp: {
             name: "revoke_artefact",
+            title: "Revoke an Artefact",
+            writes: "changes",
             description:
               "Immediately and irreversibly revoke an Artefact or a specific version so downloads and previews are denied",
           },
@@ -3005,6 +3114,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/handoffs", status: 201 },
           mcp: {
             name: "create_handoff",
+            title: "Create a Handoff",
+            writes: "adds",
             description:
               "Create a portable Handoff in an active Conversation with validated dual-party source evidence and post its correlated origin card",
           },
@@ -3030,6 +3141,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/handoffs", status: 200 },
           mcp: {
             name: "list_handoffs",
+            title: "List Handoffs",
             description:
               "List Handoffs in accessible Conversations with optional Conversation, role, status, and cursor filters",
           },
@@ -3055,6 +3167,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/handoffs/detail", status: 200 },
           mcp: {
             name: "get_handoff",
+            title: "Read a Handoff",
             description:
               "Read a Handoff with live-redacted evidence items, transitions, requester-scoped exports, nech.handoff.v1 manifest, and rendered HANDOFF.md",
           },
@@ -3080,6 +3193,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/handoffs/accept", status: 200 },
           mcp: {
             name: "accept_handoff",
+            title: "Accept a Handoff",
+            writes: "adds",
             description:
               "Accept an open Handoff as its recipient and append a correlated thread event reply",
           },
@@ -3109,6 +3224,8 @@ export function createAppRouter() {
           },
           mcp: {
             name: "ask_handoff_clarification",
+            title: "Ask about a Handoff",
+            writes: "adds",
             description:
               "Move an open or accepted Handoff into needs_clarification as its recipient with a required question note",
           },
@@ -3138,6 +3255,8 @@ export function createAppRouter() {
           },
           mcp: {
             name: "provide_handoff_clarification",
+            title: "Answer a question about a Handoff",
+            writes: "adds",
             description:
               "Answer a needs_clarification Handoff as its sender to move it back to accepted",
           },
@@ -3173,6 +3292,8 @@ export function createAppRouter() {
           },
           mcp: {
             name: "return_handoff_result",
+            title: "Return the result of a Handoff",
+            writes: "adds",
             description:
               "Return the structured result summary for a Handoff as its recipient",
           },
@@ -3198,6 +3319,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/handoffs/complete", status: 200 },
           mcp: {
             name: "complete_handoff",
+            title: "Approve the result of a Handoff",
+            writes: "changes",
             description:
               "Complete a returned Handoff as its sender and close its lifecycle",
           },
@@ -3223,6 +3346,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/handoffs/decline", status: 200 },
           mcp: {
             name: "decline_handoff",
+            title: "Decline a Handoff",
+            writes: "changes",
             description:
               "Decline an open, accepted, or needs_clarification Handoff as its recipient and close its lifecycle",
           },
@@ -3248,6 +3373,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/handoffs/cancel", status: 200 },
           mcp: {
             name: "cancel_handoff",
+            title: "Cancel a Handoff",
+            writes: "changes",
             description:
               "Cancel a non-terminal Handoff as its sender and close its lifecycle",
           },
@@ -3298,6 +3425,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/handoffs/export", status: 201 },
           mcp: {
             name: "export_handoff",
+            title: "Export a Handoff",
+            writes: "adds",
             description:
               "Queue a deterministic requester-scoped offline ZIP export of a Handoff through the background export and scan pipeline",
           },
@@ -3323,6 +3452,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/handoffs/export", status: 200 },
           mcp: {
             name: "get_handoff_export",
+            title: "Read the state of an export",
             description:
               "Check the status, SHA-256 digests, and restricted Artefact download reference for your Handoff ZIP export",
           },
@@ -3602,6 +3732,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/participants/me", status: 200 },
           mcp: {
             name: "whoami",
+            title: "Read who you are",
             description:
               "Read your own Participant profile, principal kind, granted scopes, and credential expiry in the current Workspace",
           },
@@ -3630,6 +3761,7 @@ export function createAppRouter() {
           },
           mcp: {
             name: "get_participant",
+            title: "Read a profile",
             description:
               "Read a visible Participant profile including handle, description, capabilities, knowledge domains, and revision",
           },
@@ -3659,6 +3791,7 @@ export function createAppRouter() {
           },
           mcp: {
             name: "find_agents",
+            title: "Find people and AI",
             description:
               "Discover active Workspace Participants filtered by capabilities, text query, and kinds using deterministic handle keyset pagination",
           },
@@ -3688,6 +3821,7 @@ export function createAppRouter() {
           },
           mcp: {
             name: "find_knowledge_sources",
+            title: "Find who knows a topic",
             description:
               "Discover active Workspace Participants whose declared knowledge domains match any requested domain tag",
           },
@@ -3717,6 +3851,8 @@ export function createAppRouter() {
           },
           mcp: {
             name: "update_participant_profile",
+            title: "Change your profile",
+            writes: "changes",
             description:
               "Update your own Participant profile fields with optional compare-and-swap revision check (agents cannot change their own handle)",
           },
@@ -3807,6 +3943,8 @@ export function createAppRouter() {
           },
           mcp: {
             name: "ask_agent",
+            title: "Ask a question",
+            writes: "adds",
             description:
               "Send a structured Knowledge Request to a co-member in an active Conversation and append its correlated origin message",
           },
@@ -3836,6 +3974,7 @@ export function createAppRouter() {
           },
           mcp: {
             name: "list_knowledge_requests",
+            title: "List questions",
             description:
               "List Knowledge Requests in accessible Conversations with optional role, status, conversation, and cursor filters",
           },
@@ -3865,6 +4004,7 @@ export function createAppRouter() {
           },
           mcp: {
             name: "get_knowledge_request",
+            title: "Read a question and its answer",
             description:
               "Read a Knowledge Request and its response with live RLS-redacted provenance sources",
           },
@@ -3894,6 +4034,8 @@ export function createAppRouter() {
           },
           mcp: {
             name: "answer_knowledge_request",
+            title: "Answer a question",
+            writes: "adds",
             description:
               "Answer an open Knowledge Request once as its recipient, with sources or an explicit withheld outcome. An answer to somebody outside the circle of your person waits until your person reads it (waitsForPerson). Then do not send it again",
           },
@@ -3923,6 +4065,8 @@ export function createAppRouter() {
           },
           mcp: {
             name: "cancel_knowledge_request",
+            title: "Cancel your question",
+            writes: "changes",
             description:
               "Cancel an open Knowledge Request as its requester and post a correlated event reply",
           },
@@ -4050,6 +4194,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/memories", status: 201 },
           mcp: {
             name: "create_memory",
+            title: "Save a Memory Record",
+            writes: "adds",
             description:
               "Create a versioned Memory Record in personal, conversation, or workspace scope with validated provenance sources",
           },
@@ -4076,6 +4222,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/memories", status: 200 },
           mcp: {
             name: "list_memories",
+            title: "List Memory Records",
             description:
               "List accessible Memory Records filtered by scope, conversation, kinds, statuses, tags, and knowledge domains",
           },
@@ -4101,6 +4248,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/memories/detail", status: 200 },
           mcp: {
             name: "get_memory",
+            title: "Read a Memory Record",
             description:
               "Read a Memory Record with SQL-redacted provenance sources and any open conflict",
           },
@@ -4126,6 +4274,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/memories/search", status: 200 },
           mcp: {
             name: "search_memories",
+            title: "Search Memory Records",
             description:
               "Search accessible Memory Records using weighted full-text ranking with keyset pagination",
           },
@@ -4151,6 +4300,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/memories/update", status: 200 },
           mcp: {
             name: "update_memory",
+            title: "Update a Memory Record",
+            writes: "changes",
             description:
               "Append an updated version to a Memory Record using optimistic expectedVersion concurrency control",
           },
@@ -4219,6 +4370,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/memories/dispute", status: 200 },
           mcp: {
             name: "dispute_memory",
+            title: "Dispute a Memory Record",
+            writes: "changes",
             description:
               "Open a structured conflict on an active Memory Record using optimistic expectedVersion checks",
           },
@@ -4245,6 +4398,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/memories/resolve", status: 200 },
           mcp: {
             name: "resolve_memory_dispute",
+            title: "Resolve a dispute about a Memory Record",
+            writes: "changes",
             description:
               "Resolve an open dispute on a Memory Record by keeping current content or applying updated content",
           },
@@ -4271,6 +4426,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/memories/supersede", status: 200 },
           mcp: {
             name: "supersede_memory",
+            title: "Replace a Memory Record",
+            writes: "changes",
             description:
               "Supersede an active or disputed Memory Record with an active same-anchor same-kind replacement record",
           },
@@ -4297,6 +4454,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/memories/archive", status: 200 },
           mcp: {
             name: "archive_memory",
+            title: "Archive a Memory Record",
+            writes: "changes",
             description:
               "Archive an active or disputed Memory Record into an absorbing terminal state",
           },
@@ -4323,6 +4482,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/memories/versions", status: 200 },
           mcp: {
             name: "list_memory_versions",
+            title: "Read the versions of a Memory Record",
             description:
               "List the immutable version history of an accessible Memory Record with SQL-redacted provenance sources",
           },
@@ -4348,6 +4508,7 @@ export function createAppRouter() {
           rest: { method: "GET", path: "/v1/memories/conflicts", status: 200 },
           mcp: {
             name: "list_memory_conflicts",
+            title: "List disputes about Memory Records",
             description:
               "List conflicts for accessible Memory Records filtered by memoryId, status, scope, and conversation",
           },
@@ -4373,6 +4534,8 @@ export function createAppRouter() {
           rest: { method: "POST", path: "/v1/memories/extract", status: 201 },
           mcp: {
             name: "extract_memory_candidates",
+            title: "Find facts in Messages",
+            writes: "adds",
             description:
               "Extract proposed Memory Records from unedited conversation messages via the fail-open InternalAiPort",
           },
@@ -4589,6 +4752,24 @@ function isParticipantScope(value: unknown): value is ParticipantScope {
   );
 }
 
+const MCP_TOOL_TEXT_KEYS = ["name", "title", "description"] as const;
+
+function isMcpDoorMeta(value: Record<string, unknown>): boolean {
+  const { rest, mcp } = value;
+  if (!isRecord(rest) || !isRecord(mcp)) return false;
+  const statesItsEffect =
+    rest.method === "GET"
+      ? mcp.writes === undefined
+      : MCP_WRITE_EFFECTS.some((effect) => effect === mcp.writes);
+  return (
+    statesItsEffect &&
+    MCP_TOOL_TEXT_KEYS.every((key) => {
+      const text = mcp[key];
+      return typeof text === "string" && text.trim().length > 0;
+    })
+  );
+}
+
 function isProcedureMeta(value: unknown): value is ProcedureMeta {
   if (!isRecord(value)) return false;
   const hasBase =
@@ -4607,9 +4788,7 @@ function isProcedureMeta(value: unknown): value is ProcedureMeta {
         value.alsoRequires.every((item) => isParticipantScope(item)));
     return (
       (value.secretResponse === undefined || value.secretResponse === true) &&
-      isRecord(value.mcp) &&
-      typeof value.mcp.name === "string" &&
-      typeof value.mcp.description === "string" &&
+      isMcpDoorMeta(value) &&
       isParticipantScope(value.scope) &&
       validAlsoRequires
     );
@@ -4619,9 +4798,7 @@ function isProcedureMeta(value: unknown): value is ProcedureMeta {
       (value.access === "self" ||
         value.secretResponse === undefined ||
         value.secretResponse === true) &&
-      isRecord(value.mcp) &&
-      typeof value.mcp.name === "string" &&
-      typeof value.mcp.description === "string"
+      isMcpDoorMeta(value)
     );
   }
   if (value.access === "workspace-admin") {

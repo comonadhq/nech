@@ -244,5 +244,15 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 125,
     "merged": "2026-12-25",
     "title": "perf(api): a known database statement needs one trip and not two"
+  },
+  {
+    "number": 127,
+    "merged": "2026-12-25",
+    "title": "perf(app): the two lists of the sidebar start with the frame and not after it"
+  },
+  {
+    "number": 129,
+    "merged": "2026-12-25",
+    "title": "docs(agents): any agent finds the rules for the app, the texts, the public pages and the backend"
   }
 ];
