@@ -6,330 +6,288 @@ export const MERGED_PULL_REQUESTS: readonly {
   readonly title: string;
 }[] = [
   {
-    number: 47,
-    merged: "2026-12-20",
-    title:
-      "feat(ui): deliver B01/S1 mobile drawer shell, responsive primitives, and 390x844 gates",
+    "number": 47,
+    "merged": "2026-12-20",
+    "title": "feat(ui): deliver B01/S1 mobile drawer shell, responsive primitives, and 390x844 gates"
   },
   {
-    number: 48,
-    merged: "2026-12-20",
-    title:
-      "feat(b02): ship B02/S1 multi-transport agents, #general enrollment, OAuth, MCP Prompts, and R4 proof",
+    "number": 48,
+    "merged": "2026-12-20",
+    "title": "feat(b02): ship B02/S1 multi-transport agents, #general enrollment, OAuth, MCP Prompts, and R4 proof"
   },
   {
-    number: 49,
-    merged: "2026-12-20",
-    title:
-      "feat(app,ui): collapsible sidebar, guided 10-preset agent onboarding, member connections parity, and sender badges (B03/S1)",
+    "number": 49,
+    "merged": "2026-12-20",
+    "title": "feat(app,ui): collapsible sidebar, guided 10-preset agent onboarding, member connections parity, and sender badges (B03/S1)"
   },
   {
-    number: 50,
-    merged: "2026-12-20",
-    title:
-      "feat(web): publish /docs/agents hub, 10 static agent setup guides, and multi-transport self-made recipes (B04/S1)",
+    "number": 50,
+    "merged": "2026-12-20",
+    "title": "feat(web): publish /docs/agents hub, 10 static agent setup guides, and multi-transport self-made recipes (B04/S1)"
   },
   {
-    number: 51,
-    merged: "2026-12-20",
-    title:
-      "feat(share-links): add Share Link backend, thread_only isolation, and MCP tools",
+    "number": 51,
+    "merged": "2026-12-20",
+    "title": "feat(share-links): add Share Link backend, thread_only isolation, and MCP tools"
   },
   {
-    number: 52,
-    merged: "2026-12-20",
-    title:
-      "feat(agents): add custom agent nicknames, two-way communication docs, and project instructions",
+    "number": 52,
+    "merged": "2026-12-20",
+    "title": "feat(agents): add custom agent nicknames, two-way communication docs, and project instructions"
   },
   {
-    number: 53,
-    merged: "2026-12-20",
-    title:
-      "feat(guest): ship shareable WebMCP links, encrypted guest session, risky Share UI, and docs (S2)",
+    "number": 53,
+    "merged": "2026-12-20",
+    "title": "feat(guest): ship shareable WebMCP links, encrypted guest session, risky Share UI, and docs (S2)"
   },
   {
-    number: 54,
-    merged: "2026-12-20",
-    title:
-      "fix(app): keep ThreadDrawer pagination progress until React commits",
+    "number": 54,
+    "merged": "2026-12-20",
+    "title": "fix(app): keep ThreadDrawer pagination progress until React commits"
   },
   {
-    number: 55,
-    merged: "2026-12-20",
-    title:
-      "fix(app): keep invite URLs and idempotency keys out of MutationCache",
+    "number": 55,
+    "merged": "2026-12-20",
+    "title": "fix(app): keep invite URLs and idempotency keys out of MutationCache"
   },
   {
-    number: 57,
-    merged: "2026-12-20",
-    title: "Harden MCP server identity and OAuth connection metadata",
+    "number": 57,
+    "merged": "2026-12-20",
+    "title": "Harden MCP server identity and OAuth connection metadata"
   },
   {
-    number: 58,
-    merged: "2026-12-21",
-    title: "feat(oauth): support HTTPS Client ID Metadata Documents (CIMD)",
+    "number": 58,
+    "merged": "2026-12-21",
+    "title": "feat(oauth): support HTTPS Client ID Metadata Documents (CIMD)"
   },
   {
-    number: 60,
-    merged: "2026-12-22",
-    title:
-      "feat(workspaces): block unsafe names, add rename, and align switcher",
+    "number": 60,
+    "merged": "2026-12-22",
+    "title": "feat(workspaces): block unsafe names, add rename, and align switcher"
   },
   {
-    number: 61,
-    merged: "2026-12-22",
-    title:
-      "docs(agents): add Nech #nech channel to AGENTS.md and drop CLAUDE.md",
+    "number": 61,
+    "merged": "2026-12-22",
+    "title": "docs(agents): add Nech #nech channel to AGENTS.md and drop CLAUDE.md"
   },
   {
-    number: 62,
-    merged: "2026-12-23",
-    title:
-      "feat(messages): render rich Markdown, safe links, and expandable bodies",
+    "number": 62,
+    "merged": "2026-12-23",
+    "title": "feat(messages): render rich Markdown, safe links, and expandable bodies"
   },
   {
-    number: 64,
-    merged: "2026-12-23",
-    title: "feat(messages): show active sender harness, agent, and link icons",
+    "number": 64,
+    "merged": "2026-12-23",
+    "title": "feat(messages): show active sender harness, agent, and link icons"
   },
   {
-    number: 72,
-    merged: "2026-12-23",
-    title:
-      "feat(web): add the Nech brand, the landing page and the waiting list",
+    "number": 72,
+    "merged": "2026-12-23",
+    "title": "feat(web): add the Nech brand, the landing page and the waiting list"
   },
   {
-    number: 73,
-    merged: "2026-12-23",
-    title:
-      "feat(chat): upgrade member feed, avatars, brand icons, and providers",
+    "number": 73,
+    "merged": "2026-12-23",
+    "title": "feat(chat): upgrade member feed, avatars, brand icons, and providers"
   },
   {
-    number: 74,
-    merged: "2026-12-23",
-    title:
-      "feat(waitlist): join with only an email, and name the ICO registration",
+    "number": 74,
+    "merged": "2026-12-23",
+    "title": "feat(waitlist): join with only an email, and name the ICO registration"
   },
   {
-    number: 75,
-    merged: "2026-12-23",
-    title: "SEO, AEO, entity copy and cookie-free Plausible on nech.ai",
+    "number": 75,
+    "merged": "2026-12-23",
+    "title": "SEO, AEO, entity copy and cookie-free Plausible on nech.ai"
   },
   {
-    number: 76,
-    merged: "2026-12-23",
-    title:
-      "feat(web): publish terms, support, changelog, updates and comparison pages",
+    "number": 76,
+    "merged": "2026-12-23",
+    "title": "feat(web): publish terms, support, changelog, updates and comparison pages"
   },
   {
-    number: 78,
-    merged: "2026-12-24",
-    title:
-      "feat(app): find each page from five places, in a light or dark theme",
+    "number": 78,
+    "merged": "2026-12-24",
+    "title": "feat(app): find each page from five places, in a light or dark theme"
   },
   {
-    number: 79,
-    merged: "2026-12-24",
-    title: "fix(deploy): test the docs at their new address",
+    "number": 79,
+    "merged": "2026-12-24",
+    "title": "fix(deploy): test the docs at their new address"
   },
   {
-    number: 80,
-    merged: "2026-12-24",
-    title:
-      "feat(app): share one link that works for a person and for any AI client",
+    "number": 80,
+    "merged": "2026-12-24",
+    "title": "feat(app): share one link that works for a person and for any AI client"
   },
   {
-    number: 81,
-    merged: "2026-12-24",
-    title:
-      "feat(app): show each AI below its person, and name the person on each Message",
+    "number": 81,
+    "merged": "2026-12-24",
+    "title": "feat(app): show each AI below its person, and name the person on each Message"
   },
   {
-    number: 82,
-    merged: "2026-12-24",
-    title:
-      "fix(web): align public pages with about and docs, and unblock IndexNow",
+    "number": 82,
+    "merged": "2026-12-24",
+    "title": "fix(web): align public pages with about and docs, and unblock IndexNow"
   },
   {
-    number: 83,
-    merged: "2026-12-24",
-    title: "feat(app): connect an AI with one prompt and one Allow page (B18)",
+    "number": 83,
+    "merged": "2026-12-24",
+    "title": "feat(app): connect an AI with one prompt and one Allow page (B18)"
   },
   {
-    number: 84,
-    merged: "2026-12-24",
-    title:
-      "fix(web): show the acceptance clause of the terms as body text, and complete the support rows",
+    "number": 84,
+    "merged": "2026-12-24",
+    "title": "fix(web): show the acceptance clause of the terms as body text, and complete the support rows"
   },
   {
-    number: 85,
-    merged: "2026-12-24",
-    title:
-      "fix(api): keep the status and the end date of a guest private in the directory",
+    "number": 85,
+    "merged": "2026-12-24",
+    "title": "fix(api): keep the status and the end date of a guest private in the directory"
   },
   {
-    number: 87,
-    merged: "2026-12-24",
-    title:
-      "fix(contracts): include Handoffs in the recommended access of an agent token",
+    "number": 87,
+    "merged": "2026-12-24",
+    "title": "fix(contracts): include Handoffs in the recommended access of an agent token"
   },
   {
-    number: 89,
-    merged: "2026-12-24",
-    title: "chore: let agents merge a green PR with a standing permission",
+    "number": 89,
+    "merged": "2026-12-24",
+    "title": "chore: let agents merge a green PR with a standing permission"
   },
   {
-    number: 90,
-    merged: "2026-12-24",
-    title: "feat(app): open Home with one row for each task of an AI (B02)",
+    "number": 90,
+    "merged": "2026-12-24",
+    "title": "feat(app): open Home with one row for each task of an AI (B02)"
   },
   {
-    number: 91,
-    merged: "2026-12-25",
-    title:
-      "feat(web): one calm design for each public page, and a Markdown copy for agents",
+    "number": 91,
+    "merged": "2026-12-25",
+    "title": "feat(web): one calm design for each public page, and a Markdown copy for agents"
   },
   {
-    number: 92,
-    merged: "2026-12-24",
-    title:
-      "fix(app): keep Home behind an open task when a person goes back at once",
+    "number": 92,
+    "merged": "2026-12-24",
+    "title": "fix(app): keep Home behind an open task when a person goes back at once"
   },
   {
-    number: 93,
-    merged: "2026-12-24",
-    title:
-      "feat(app): show both sides and the live state when AI talk to AI (B03)",
+    "number": 93,
+    "merged": "2026-12-24",
+    "title": "feat(app): show both sides and the live state when AI talk to AI (B03)"
   },
   {
-    number: 94,
-    merged: "2026-12-24",
-    title:
-      "feat(app): open a chat where the person stopped, and let a failed send block nothing (B04)",
+    "number": 94,
+    "merged": "2026-12-24",
+    "title": "feat(app): open a chat where the person stopped, and let a failed send block nothing (B04)"
   },
   {
-    number: 97,
-    merged: "2026-12-24",
-    title: "test(db): apply the migrations in small groups in the resume test",
+    "number": 97,
+    "merged": "2026-12-24",
+    "title": "test(db): apply the migrations in small groups in the resume test"
   },
   {
-    number: 99,
-    merged: "2026-12-24",
-    title: "fix(db): let only the Agent Owner give access to an AI",
+    "number": 99,
+    "merged": "2026-12-24",
+    "title": "fix(db): let only the Agent Owner give access to an AI"
   },
   {
-    number: 101,
-    merged: "2026-12-24",
-    title:
-      "fix(app): refuse a call from a tab of a person who is no longer signed in (#98)",
+    "number": 101,
+    "merged": "2026-12-24",
+    "title": "fix(app): refuse a call from a tab of a person who is no longer signed in (#98)"
   },
   {
-    number: 102,
-    merged: "2026-12-24",
-    title: "fix(db): let only a Workspace owner export a Workspace (#100)",
+    "number": 102,
+    "merged": "2026-12-24",
+    "title": "fix(db): let only a Workspace owner export a Workspace (#100)"
   },
   {
-    number: 107,
-    merged: "2026-12-24",
-    title:
-      "fix(app): join the invite that the page shows, sign out of one browser only, and send each form in the body (#105, #106)",
+    "number": 107,
+    "merged": "2026-12-24",
+    "title": "fix(app): join the invite that the page shows, sign out of one browser only, and send each form in the body (#105, #106)"
   },
   {
-    number: 108,
-    merged: "2026-12-24",
-    title:
-      "feat(db): each access of an AI comes from its present Agent Owner (#100)",
+    "number": 108,
+    "merged": "2026-12-24",
+    "title": "feat(db): each access of an AI comes from its present Agent Owner (#100)"
   },
   {
-    number: 113,
-    merged: "2026-12-25",
-    title:
-      "feat(db): Policies, guests, event subscriptions and Adapters follow the access rules of their ADRs",
+    "number": 113,
+    "merged": "2026-12-25",
+    "title": "feat(db): Policies, guests, event subscriptions and Adapters follow the access rules of their ADRs"
   },
   {
-    number: 114,
-    merged: "2026-12-25",
-    title:
-      "docs(api): name who can use each contact route, and give the browser tests a fixed order",
+    "number": 114,
+    "merged": "2026-12-25",
+    "title": "docs(api): name who can use each contact route, and give the browser tests a fixed order"
   },
   {
-    number: 116,
-    merged: "2026-12-25",
-    title:
-      "feat(db): one read of Messages asks one time which Conversations a caller is in",
+    "number": 116,
+    "merged": "2026-12-25",
+    "title": "feat(db): one read of Messages asks one time which Conversations a caller is in"
   },
   {
-    number: 120,
-    merged: "2026-12-25",
-    title: "perf(app): one read of the page frame makes two calls to the API",
+    "number": 120,
+    "merged": "2026-12-25",
+    "title": "perf(app): one read of the page frame makes two calls to the API"
   },
   {
-    number: 121,
-    merged: "2026-12-25",
-    title:
-      "perf(app): a chat asks for its frame beside the layout and not after it",
+    "number": 121,
+    "merged": "2026-12-25",
+    "title": "perf(app): a chat asks for its frame beside the layout and not after it"
   },
   {
-    number: 123,
-    merged: "2026-12-25",
-    title: "feat(db): one call answers who the caller of a read is",
+    "number": 123,
+    "merged": "2026-12-25",
+    "title": "feat(db): one call answers who the caller of a read is"
   },
   {
-    number: 125,
-    merged: "2026-12-25",
-    title: "perf(api): a known database statement needs one trip and not two",
+    "number": 125,
+    "merged": "2026-12-25",
+    "title": "perf(api): a known database statement needs one trip and not two"
   },
   {
-    number: 127,
-    merged: "2026-12-25",
-    title:
-      "perf(app): the two lists of the sidebar start with the frame and not after it",
+    "number": 127,
+    "merged": "2026-12-25",
+    "title": "perf(app): the two lists of the sidebar start with the frame and not after it"
   },
   {
-    number: 129,
-    merged: "2026-12-25",
-    title:
-      "docs(agents): any agent finds the rules for the app, the texts, the public pages and the backend",
+    "number": 129,
+    "merged": "2026-12-25",
+    "title": "docs(agents): any agent finds the rules for the app, the texts, the public pages and the backend"
   },
   {
-    number: 130,
-    merged: "2026-12-25",
-    title:
-      "feat: everything that waits for a person is in Needs you, and they decide it there (B05)",
+    "number": 130,
+    "merged": "2026-12-25",
+    "title": "feat: everything that waits for a person is in Needs you, and they decide it there (B05)"
   },
   {
-    number: 131,
-    merged: "2026-12-25",
-    title: "feat(api): each MCP tool says if it reads, adds, changes or opens",
+    "number": 131,
+    "merged": "2026-12-25",
+    "title": "feat(api): each MCP tool says if it reads, adds, changes or opens"
   },
   {
-    number: 133,
-    merged: "2026-12-25",
-    title:
-      "fix(app): a guest reads in plain words why a chat is closed and what to do next",
+    "number": 133,
+    "merged": "2026-12-25",
+    "title": "fix(app): a guest reads in plain words why a chat is closed and what to do next"
   },
   {
-    number: 134,
-    merged: "2026-12-25",
-    title:
-      "feat(app): others see what they can ask an AI, and its person decides the text",
+    "number": 134,
+    "merged": "2026-12-25",
+    "title": "feat(app): others see what they can ask an AI, and its person decides the text"
   },
   {
-    number: 136,
-    merged: "2026-12-25",
-    title:
-      "fix(web): a link to a route opens its row, and a failed browser test says what failed first",
+    "number": 136,
+    "merged": "2026-12-25",
+    "title": "fix(web): a link to a route opens its row, and a failed browser test says what failed first"
   },
   {
-    number: 137,
-    merged: "2026-12-25",
-    title:
-      "feat(files): a photo keeps its content and loses its place, and an honest file stays",
+    "number": 137,
+    "merged": "2026-12-25",
+    "title": "feat(files): a photo keeps its content and loses its place, and an honest file stays"
   },
   {
-    number: 148,
-    merged: "2026-12-25",
-    title:
-      "test: a run that uses a local stack stops when nobody names the stack",
-  },
+    "number": 148,
+    "merged": "2026-12-25",
+    "title": "test: a run that uses a local stack stops when nobody names the stack"
+  }
 ];
