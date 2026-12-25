@@ -8,7 +8,7 @@
       "obligation": "BROWSER-FILES-01"
     },
     {
-      "path": ".astack/archive/app-redesign-b05.json",
+      "path": ".astack/archive/normal-apps-topics.json",
       "obligation": "BROWSER-FILES-01"
     },
     {
@@ -16,11 +16,11 @@
       "obligation": "BROWSER-FILES-01"
     },
     {
-      "path": ".astack/proof/app-redesign-b05.json",
+      "path": ".astack/proof/browser-test-report.json",
       "obligation": "BROWSER-FILES-01"
     },
     {
-      "path": ".astack/proof/browser-test-report.json",
+      "path": ".astack/proof/normal-apps-topics.json",
       "obligation": "BROWSER-FILES-01"
     },
     {
@@ -40,7 +40,19 @@
       "obligation": "BROWSER-REPORT-01"
     },
     {
-      "path": "apps/web/tests/changelog.test.ts",
+      "path": "apps/web/e2e/docs-scripts.spec.ts",
+      "obligation": "DOCS-FIRST-USE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/first-use.tsx",
+      "obligation": "DOCS-FIRST-USE-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "DOCS-FIRST-USE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
       "obligation": "BROWSER-FILES-01"
     },
     {
@@ -105,7 +117,7 @@
     ],
     "controls": {
       "matrix": ".astack/browser-test-report-links.json",
-      "criteria": ["BROWSER-REPORT-01", "BROWSER-FILES-01"]
+      "criteria": ["BROWSER-REPORT-01", "BROWSER-FILES-01", "DOCS-FIRST-USE-01"]
     },
     "adrs": [
       {
@@ -156,6 +168,7 @@
     ],
     "omitted": [
       "The model has no time limit of a test. A step that waits for the limit counts as failed.",
+      "The model does not have the first use of a docs part. Three browser tests show it, and they are red on the old code.",
       "The unit tests do not run the end of a real test, because their CI job has no browser. Planted faults with the real Playwright examined it."
     ]
   },
