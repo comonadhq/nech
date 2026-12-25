@@ -24,6 +24,14 @@
       "obligation": "SCANNER-ALARM-01"
     },
     {
+      "path": "apps/web/tests/changelog.test.ts",
+      "obligation": "SCANNER-ENDS-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "SCANNER-ENDS-01"
+    },
+    {
       "path": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
       "obligation": "SCANNER-ENDS-01"
     },
