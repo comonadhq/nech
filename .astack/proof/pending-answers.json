@@ -1,30 +1,10 @@
 {
   "version": 1,
   "change": "pending-answers",
-  "base": "edab7f2d655e0887978ca61c5041252d9f84c421",
+  "base": "fe24d3ad8665826e9b786c41c970cbfde8f87ade",
   "scope": [
     {
-      "path": ".agents/skills/nech-app-ui/references/pictures-and-tests.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": ".astack/archive/browser-test-report.json",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": ".astack/archive/files-keep-and-clean.json",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": ".astack/archive/normal-apps-topics.json",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": ".astack/browser-test-report-links.json",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": ".astack/files-keep-and-clean-links.json",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -32,15 +12,11 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": ".astack/proof/normal-apps-topics.json",
+      "path": ".astack/proof/files-keep-and-clean.json",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
       "path": ".astack/proof/pending-answers.json",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": ".github/workflows/check.yml",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -108,23 +84,11 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "apps/app/e2e/b10-oauth-connections.spec.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "apps/app/e2e/pending-answers.spec.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "apps/app/e2e/rich-messages.spec.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "apps/app/e2e/support/ai.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/e2e/support/harness.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -144,23 +108,7 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "apps/app/src/components/artefacts/artefact-detail-card.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/artefacts/artefacts-list-card.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/artefacts/upload-artefact-card.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "apps/app/src/components/decision-notice.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/app/src/components/guest/guest-artefacts-panel.tsx",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -188,31 +136,11 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "apps/app/src/lib/file-words.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "apps/app/src/lib/m5-client-model.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "apps/app/tests/file-words.test.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "apps/app/tests/pending-answers.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/web/e2e/docs-scripts.spec.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/web/src/components/docs/first-use.tsx",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "apps/web/src/content/artefacts.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -232,10 +160,6 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "docs/adr/0012-private-artefacts-quarantine-and-revocation.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "docs/adr/0014-knowledge-requests-profiles-mentions-and-pool-claims.md",
       "obligation": "HOLD-OUTSIDE-01"
     },
@@ -244,19 +168,11 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "docs/adr/0026-agent-oversight-ownership-and-member-mcp-oauth.md",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
       "path": "docs/adr/0042-ai-to-ai-shows-both-sides-and-the-live-state.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "docs/adr/0061-files-that-people-and-ais-share.md",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -276,39 +192,7 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "docs/plans/browser-test-report.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "docs/plans/files-and-mockups.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "docs/plans/repository-skills.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "docs/product/workflows/knowledge-and-external.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "docs/product/workflows/work.md",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "formal/BrowserTestReport.cfg",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "formal/BrowserTestReport.tla",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "formal/FilesKeepAndClean.cfg",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "formal/FilesKeepAndClean.tla",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -416,10 +300,6 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "packages/domain/src/artefacts.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "packages/domain/src/index.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
@@ -429,22 +309,6 @@
     },
     {
       "path": "packages/domain/src/pending-answers.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "packages/domain/src/private-file-data.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "packages/domain/tests/artefacts.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "packages/domain/tests/file-types.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "packages/domain/tests/private-file-data.test.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
@@ -484,15 +348,7 @@
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
-      "path": "tests/e2e-failure-report.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
       "path": "tests/gates.test.ts",
-      "obligation": "HOLD-OUTSIDE-01"
-    },
-    {
-      "path": "tests/public-docs-facts.test.ts",
       "obligation": "HOLD-OUTSIDE-01"
     },
     {
