@@ -7,3 +7,6 @@ export const POLICY_REFUSAL =
 
 export const GUEST_TOKEN_REFUSAL =
   "Only a person who manages each Channel of this guest can replace its token. To stop the guest now, an owner of its first Channel, or an owner or admin of the Workspace, can end its access.";
+
+export const TOPIC_WAITS_REFUSAL =
+  "The first message of this link answers somebody outside, so your person reads it first. Send it with messages_send, and share its thread after your person sent it.";

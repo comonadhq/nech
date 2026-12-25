@@ -119,6 +119,108 @@ as $$
      exists (select 1 from readers g where g.audience = 'guest'))
 $$;
 
+create or replace function private.can_guest_read_place(
+  p_conversation_id uuid,
+  p_guest_participant_id uuid,
+  p_thread_root_message_id uuid
+)
+returns boolean
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+      from public.conversation_members cm
+     where cm.workspace_id = private.current_workspace_id()
+       and cm.conversation_id = p_conversation_id
+       and cm.participant_id = p_guest_participant_id
+       and cm.revoked_at is null
+       and case
+         when cm.history_mode = 'thread_only' then
+           p_thread_root_message_id is not null and cm.pinned_thread_root_id = p_thread_root_message_id
+         when p_thread_root_message_id is null then true
+         else exists (
+           select 1 from public.messages root
+            where root.workspace_id = cm.workspace_id
+              and root.conversation_id = cm.conversation_id
+              and root.id = p_thread_root_message_id
+              and (root.sequence > cm.history_floor_sequence or exists (
+                select 1 from private.contact_history_selections chosen
+                 where chosen.workspace_id = cm.workspace_id
+                   and chosen.conversation_id = cm.conversation_id
+                   and chosen.participant_id = cm.participant_id
+                   and chosen.root_message_id = root.id
+              ))
+         )
+       end
+  )
+$$;
+
+create or replace function private.guests_who_read(
+  p_conversation_id uuid,
+  p_thread_root_message_id uuid,
+  p_asker_participant_id uuid
+)
+returns setof uuid
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  select g.id
+    from public.conversation_members cm
+    join public.participants g
+      on g.workspace_id = cm.workspace_id
+     and g.id = cm.participant_id
+     and g.kind = 'external_contact'
+     and g.revoked_at is null
+    join public.contacts ct
+      on ct.workspace_id = g.workspace_id
+     and ct.participant_id = g.id
+     and ct.status in ('active', 'blocked')
+   where cm.workspace_id = private.current_workspace_id()
+     and cm.conversation_id = p_conversation_id
+     and cm.revoked_at is null
+     and (
+       g.id = p_asker_participant_id
+       or private.can_guest_read_place(p_conversation_id, g.id, p_thread_root_message_id)
+     )
+$$;
+
+create or replace function private.answer_audience(p_knowledge_request_id uuid)
+returns table (audience text, guest_participant_id uuid)
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  select 'members'::text, null::uuid
+    from public.knowledge_requests kr
+    join public.participants a
+      on a.workspace_id = kr.workspace_id
+     and a.id = kr.recipient_participant_id
+     and a.kind = 'agent'
+   where kr.workspace_id = private.current_workspace_id()
+     and kr.id = p_knowledge_request_id
+     and private.participant_side(a.id, kr.requester_participant_id) = 'member'
+  union all
+  select 'guest'::text, readers.id
+    from public.knowledge_requests kr
+    join public.participants a
+      on a.workspace_id = kr.workspace_id
+     and a.id = kr.recipient_participant_id
+     and a.kind in ('agent', 'service')
+    join public.messages origin
+      on origin.workspace_id = kr.workspace_id
+     and origin.id = kr.origin_message_id
+   cross join lateral private.guests_who_read(
+     kr.conversation_id, coalesce(origin.thread_root_message_id, origin.id), kr.requester_participant_id) readers(id)
+   where kr.workspace_id = private.current_workspace_id()
+     and kr.id = p_knowledge_request_id
+$$;
+
 create or replace function private.message_audience(
   p_agent_participant_id uuid,
   p_conversation_id uuid,
@@ -138,25 +240,8 @@ as $$
      and a.kind = 'agent'
      and private.participant_side(a.id, p_reply_to_participant_id) = 'member'
   union all
-  select 'guest'::text, g.id
-    from public.conversation_members cm
-    join public.participants g
-      on g.workspace_id = cm.workspace_id
-     and g.id = cm.participant_id
-     and g.kind = 'external_contact'
-     and g.revoked_at is null
-    join public.contacts ct
-      on ct.workspace_id = g.workspace_id
-     and ct.participant_id = g.id
-     and ct.status in ('active', 'blocked')
-   where cm.workspace_id = private.current_workspace_id()
-     and cm.conversation_id = p_conversation_id
-     and cm.revoked_at is null
-     and case
-       when p_thread_root_message_id is null then cm.history_mode <> 'thread_only'
-       else private.is_message_in_member_window(
-         cm.workspace_id, cm.conversation_id, g.id, p_thread_root_message_id)
-     end
+  select 'guest'::text, readers.id
+    from private.guests_who_read(p_conversation_id, p_thread_root_message_id, p_reply_to_participant_id) readers(id)
 $$;
 
 create or replace function private.unpermitted_message_audience(
@@ -378,6 +463,27 @@ begin
 end;
 $$;
 
+create or replace function private.is_share_notice(
+  p_conversation_id uuid,
+  p_sender_participant_id uuid,
+  p_idempotency_key text
+)
+returns boolean
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  select p_idempotency_key like 'share-notice:%' and exists (
+    select 1 from public.invitations i
+     where i.workspace_id = private.current_workspace_id()
+       and i.conversation_id = p_conversation_id
+       and i.created_by_participant_id = p_sender_participant_id
+       and i.created_at >= pg_catalog.transaction_timestamp()
+       and p_idempotency_key = 'share-notice:' || i.id::text
+  )
+$$;
+
 create or replace function private.refuse_message_in_place_of_answer()
 returns trigger
 language plpgsql
@@ -411,7 +517,8 @@ begin
      where pa.workspace_id = v_message.workspace_id
        and pa.message_id = v_message.id
        and pa.status in ('sent', 'changed')
-  )) then
+  )) or private.is_share_notice(
+    v_message.conversation_id, v_message.sender_participant_id, v_message.idempotency_key) then
     return new;
   end if;
 
@@ -1276,7 +1383,11 @@ begin
 end;
 $$;
 
-grant create on schema private to nech_knowledge_writer, nech_connect_writer, nech_audit_writer;
+grant create on schema private to nech_knowledge_writer, nech_connect_writer, nech_audit_writer, nech_message_writer;
+alter function private.can_guest_read_place(uuid, uuid, uuid) owner to nech_message_writer;
+alter function private.guests_who_read(uuid, uuid, uuid) owner to nech_knowledge_writer;
+alter function private.is_share_notice(uuid, uuid, text) owner to nech_knowledge_writer;
+alter function private.answer_audience(uuid) owner to nech_knowledge_writer;
 alter function private.is_reader_permitted(uuid, uuid, text, uuid, boolean) owner to nech_knowledge_writer;
 alter function private.unpermitted_answer_audience(uuid) owner to nech_knowledge_writer;
 alter function private.message_audience(uuid, uuid, uuid, uuid) owner to nech_knowledge_writer;
@@ -1297,9 +1408,13 @@ alter function private.permit_ais_for_new_guest() owner to nech_knowledge_writer
 alter function private.notify_pending_message() owner to nech_knowledge_writer;
 alter function private.let_ais_answer_guest_in_tx(uuid) owner to nech_connect_writer;
 alter function private.record_pending_answer_audit() owner to nech_audit_writer;
-revoke create on schema private from nech_knowledge_writer, nech_connect_writer, nech_audit_writer;
+revoke create on schema private from nech_knowledge_writer, nech_connect_writer, nech_audit_writer, nech_message_writer;
 
 revoke all on function
+  private.can_guest_read_place(uuid, uuid, uuid),
+  private.guests_who_read(uuid, uuid, uuid),
+  private.is_share_notice(uuid, uuid, text),
+  private.answer_audience(uuid),
   private.is_reader_permitted(uuid, uuid, text, uuid, boolean),
   private.unpermitted_answer_audience(uuid),
   private.message_audience(uuid, uuid, uuid, uuid),
@@ -1335,7 +1450,7 @@ create policy pending_answers_due_for_worker on private.pending_answers
 drop policy if exists invitations_select_knowledge_writer on public.invitations;
 create policy invitations_select_knowledge_writer on public.invitations
   for select to nech_knowledge_writer
-  using (workspace_id = private.current_workspace_id() and ais_answer_alone);
+  using (workspace_id = private.current_workspace_id());
 
 drop trigger if exists conversation_members_permit_ais on public.conversation_members;
 create trigger conversation_members_permit_ais
@@ -1349,7 +1464,8 @@ create trigger pending_answers_notify_message
   for each row
   execute function private.notify_pending_message();
 
-grant select (workspace_id, id, conversation_id, created_by_participant_id, ais_answer_alone) on table public.invitations to nech_knowledge_writer;
+grant execute on function private.can_guest_read_place(uuid, uuid, uuid) to nech_knowledge_writer;
+grant select (workspace_id, id, conversation_id, created_by_participant_id, ais_answer_alone, created_at) on table public.invitations to nech_knowledge_writer;
 grant update (ais_answer_alone) on table public.invitations to nech_connect_writer;
 grant execute on function private.end_due_pending_messages_for_worker(integer) to nech_worker_runtime;
 grant execute on function private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text) to nech_knowledge_writer;

@@ -1,6 +1,6 @@
 begin;
 
-select plan(1165);
+select plan(1168);
 
 select is(
   (
@@ -7989,6 +7989,9 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.describe_artefact_versions(uuid[])'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_knowledge_writer}'::text[]),
     ('private.record_pending_answer_audit()'::regprocedure, 'nech_audit_writer', true, '{nech_audit_writer}'::text[]),
     ('private.record_answer_permission_audit()'::regprocedure, 'nech_audit_writer', true, '{nech_audit_writer}'::text[]),
+    ('private.is_share_notice(uuid, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.can_guest_read_place(uuid, uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_knowledge_writer}'::text[]),
+    ('private.guests_who_read(uuid, uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
     ('private.is_reader_permitted(uuid, uuid, text, uuid, boolean)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
     ('private.message_audience(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
     ('private.unpermitted_message_audience(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),

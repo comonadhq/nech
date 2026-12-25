@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { GUEST_TOKEN_REFUSAL } from "./access-refusal";
+import { GUEST_TOKEN_REFUSAL, TOPIC_WAITS_REFUSAL } from "./access-refusal";
+import { mapAnswerWaitsError } from "./answer-waits";
 import { mapQuotaError, type DbFailure } from "./billing";
 import { mapPolicyBudgetError } from "./governance";
 import {
@@ -54,7 +55,7 @@ export type AgentConnectFailure =
   | DbFailure
   | {
       readonly _tag: "Forbidden";
-      readonly reason: typeof GUEST_TOKEN_REFUSAL;
+      readonly reason: typeof GUEST_TOKEN_REFUSAL | typeof TOPIC_WAITS_REFUSAL;
     }
   | {
       readonly _tag:
@@ -212,12 +213,12 @@ async function appendTextMessageInTx(
   conversationId: ConversationId,
   text: string,
   threadRootMessageId: MessageId | null,
+  idempotencyKey = `sl:${randomUUID()}`,
 ): Promise<ConnectResult<{ readonly messageId: MessageId }>> {
   const blocksJson = JSON.stringify([{ type: "text", text }]);
   const payloadHash = createHash("sha256")
     .update(blocksJson, "utf8")
     .digest("hex");
-  const idempotencyKey = `sl:${randomUUID()}`;
   const rows =
     await tx.execute(sql`select outcome, message_id from private.append_message_in_tx(
     ${conversationId}::uuid, ${idempotencyKey}, ${payloadHash}, ${blocksJson}::jsonb,
@@ -344,6 +345,7 @@ export async function createInvitationInTx(
           input.conversationId,
           notice,
           input.historyMode === "thread_only" ? pinnedRootId : null,
+          `share-notice:${id}`,
         );
         if (!postedNotice.ok) {
           throw new CreateInvitationSavepointRollback(postedNotice.error);
@@ -360,6 +362,11 @@ export async function createInvitationInTx(
     if (mapPolicyBudgetError(error) !== undefined) {
       return { ok: false, error: failure("throttled") };
     }
+    if (mapAnswerWaitsError(error) !== undefined)
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: TOPIC_WAITS_REFUSAL },
+      };
     const quota = mapQuotaError(error);
     if (quota) return { ok: false, error: quota };
     throw error;

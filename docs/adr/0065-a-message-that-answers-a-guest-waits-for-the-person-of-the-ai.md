@@ -25,11 +25,16 @@ A Message of an agent or a service answers an External Contact when one of these
 | `mentions` | mentions the guest                                          |
 | `next`     | follows directly on a Message of the guest outside a Thread |
 
-Such a Message waits when a guest without an Answer Permission can read it. The History Window decides who can read it.
+Such a Message waits when a guest without an Answer Permission can read it.
+One function looks only at the place of the new text: the pinned Thread, the start of the History Window and the chosen Threads. The answer to a question uses it too.
+The first Message of a Thread can be hidden from a guest, for example an Approval, and a reply below it is still readable. So the old Message does not decide.
+The guest whom the text answers always counts as a reader.
 The reason `next` is there because many AIs write into the chat with no Mention and no Thread.
 It also holds a progress report that comes directly after a guest. The card says why, and one press ends this for the guest.
 
 An inbound webhook is no exception, because it carries the text of an AI.
+When an AI makes a Share Link, the server writes a notice in its name. This notice goes out, because the AI does not write it.
+The first Message of a new Thread for a link is a text of the AI. The server refuses it when it must wait, and the AI sends it with `messages_send` first.
 
 A normal Message to a colleague with no question before it stays free. Most talk in a Workspace has this form, and a yes for each one stops it.
 Nech asks "Who may ask Claude without you?" in the setup first. Before that question exists, a colleague has no way to give the yes one time.
@@ -95,9 +100,12 @@ Other effects:
 
 - When a person tells their own AI to write to a guest, this Message waits too. The server cannot know who asked for the text. The card says "Claude wants to send this to Dana Reed", and one press sends it.
 - An AI that reports its progress in a chat with a guest can lose a report while an earlier one waits. The person sees that a newer text exists.
-- A colleague who writes between the guest and the AI ends the reason `next`. The other reasons stay.
+- A colleague or a second AI who writes between the guest and the AI ends the reason `next`. The AI can then write into the chat with no Mention, and the guest reads it. The other reasons stay.
+- After "I do not know" to a colleague, the next Messages to this person wait for 7 days, or until one yes. The card says so.
+- In the minutes before the new API is live, the old API answers `503` for a Message that must wait. It stores nothing, and nothing goes out. The AI can try again later.
 - An admin decides for a service, because a service has no Agent Owner.
 - The migration validates the two rules of `knowledge_responses` from `ADR 0062`.
+- The three new foreign keys and the new check of `private.pending_answers` are valid at once. The table is new and has few rows, so the check takes no time.
 
 ## Alternatives considered
 

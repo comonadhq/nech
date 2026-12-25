@@ -241,7 +241,7 @@ describe("answers that need a yes", () => {
       "It names Dana Reed (guest), so Claude asks you first.",
       "It comes directly after a message of Dana Reed (guest), so Claude asks you first.",
       "It stands below a question of Dana Reed (guest) that ended, so Claude asks you first.",
-      "The last question of Dana Reed (guest) got no answer, so Claude asks you first.",
+      "The last question of Dana Reed (guest) got no answer. For 7 days, Claude asks you before it writes to Dana Reed (guest). This ends with your first yes.",
     ]);
     const decided = {
       knowledgeRequestId: null,

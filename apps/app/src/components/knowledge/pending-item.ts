@@ -41,21 +41,22 @@ export interface PendingWords {
   readonly tryAgain: typeof tryAgainText;
 }
 
-function reasonOf({ reason, asker }: PendingMessage): string {
+function reasonOf({ reason, asker, agent }: PendingMessage): string {
   const name = nameOf(asker);
+  const before = `, so ${agentOf({ agent })} asks you first.`;
   switch (reason) {
     case "answers":
-      return `It answers a message of ${name}`;
+      return `It answers a message of ${name}${before}`;
     case "thread":
-      return `${name} wrote in this thread`;
+      return `${name} wrote in this thread${before}`;
     case "mentions":
-      return `It names ${name}`;
+      return `It names ${name}${before}`;
     case "next":
-      return `It comes directly after a message of ${name}`;
+      return `It comes directly after a message of ${name}${before}`;
     case "question":
-      return `It stands below a question of ${name} that ended`;
+      return `It stands below a question of ${name} that ended${before}`;
     case "no_answer":
-      return `The last question of ${name} got no answer`;
+      return `The last question of ${name} got no answer. For 7 days, ${agentOf({ agent })} asks you before it writes to ${name}. This ends with your first yes.`;
     default: {
       const unhandled: never = reason;
       return unhandled;
@@ -106,7 +107,7 @@ function messageWords(item: PendingMessage): PendingWords {
   return {
     place: `In ${chatOf(item.chat)}`,
     title: `${agent} wants to send this to ${to}`,
-    details: [`${reasonOf(item)}, so ${agent} asks you first.`],
+    details: [reasonOf(item)],
     askerText:
       item.askerText === null ? null : showHiddenCharacters(item.askerText),
     text: item.answer,

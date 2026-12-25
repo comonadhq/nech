@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   authenticateBearerToken,
   authenticateHumanJwt,
@@ -18,9 +18,11 @@ import {
 } from "@nech/auth";
 import {
   answerKnowledgeRequest,
+  appendMessage,
   appendOrHoldMessageInTx,
   askKnowledge,
   createDirectMessageInTx,
+  createInvitationInTx,
   createPgCredentialLookupStore,
   createRlsDb,
   decidePendingAnswerInTx,
@@ -29,10 +31,13 @@ import {
   listPendingAnswersInTx,
   listPendingMessagesInTx,
   parseRealtimeNotification,
+  requestApprovalInTx,
+  withApprovalTransaction,
   withRlsTransaction,
   type DecidePendingAnswerRecord,
   type PendingMessageRecord,
 } from "@nech/db";
+import { TOPIC_WAITS_REFUSAL } from "../src/access-refusal";
 import { fixture, must, type Fixture } from "./b17-schema-counts.test";
 import {
   createTestHumanJwtVerifier,
@@ -73,7 +78,7 @@ async function office(f: Fixture) {
     const token = generateParticipantToken();
     await f.admin`insert into public.participants (id, workspace_id, kind, role, display_name, owner_participant_id) values (${id}, ${f.ws}, 'agent', 'member', 'Claude', ${owner.id})`;
     await f.admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values (${connection}, ${f.ws}, ${id}, 'mcp', 'claude')`;
-    await f.admin`insert into private.credentials (workspace_id, participant_id, connection_id, principal_kind, token_prefix, token_hash, scopes) values (${f.ws}, ${id}, ${connection}, 'machine', 'nech_pat_', ${token.tokenHash}, ${["messages:read", "messages:send", "artefacts:read", "knowledge:read", "knowledge:write"]})`;
+    await f.admin`insert into private.credentials (workspace_id, participant_id, connection_id, principal_kind, token_prefix, token_hash, scopes) values (${f.ws}, ${id}, ${connection}, 'machine', 'nech_pat_', ${token.tokenHash}, ${["messages:read", "messages:send", "artefacts:read", "requests:read", "requests:write", "approvals:read", "approvals:write", "invitations:write", "knowledge:read", "knowledge:write"]})`;
     return {
       id,
       principal: must(
@@ -280,6 +285,126 @@ test("[control:pending-message-waits] each of the four forms of a reply to a gue
     expect(await fateOf(say(f, bob, room, { mentions: [dana.id] }))).toBe(
       "sent",
     );
+  }));
+
+test("[control:pending-message-hidden-root] a reply waits also when the guest can read it but not the first message of its thread", () =>
+  fixture(async (f) => {
+    const { alice, ai, chat, guest } = await office(f);
+    const claude = await ai(alice);
+    const codex = await ai(alice);
+    const room = await chat(alice, claude, codex);
+    const [request] = await f.tenant(
+      async (tx) =>
+        await tx<{ readonly request_id: string }[]>`
+        select request_id from private.create_request_in_tx(${room}, ${claude.id}, 'Review', 'Review this change', '{}', false, 3600, null, null, ${randomUUID()})`,
+      alice.principal,
+    );
+    if (request === undefined) throw new Error("expected a request");
+    const question = await ask(f, codex, claude, room);
+    const dana = await guest(room);
+    const { approvalId } = must(
+      await withApprovalTransaction(f.db, claude.principal, (tx) =>
+        requestApprovalInTx(tx, {
+          action: "publish",
+          parametersSha256: createHash("sha256").update("{}").digest("hex"),
+          parameters: {},
+          conversationId: room,
+          requiredApproverParticipantId: alice.id,
+          requestId: request.request_id,
+          reason: "Publish",
+          consequences: "Public release",
+          idempotencyKey: randomUUID(),
+          expiresInSeconds: null,
+        }),
+      ),
+    );
+    const [approval] = await f.admin<{ readonly id: MessageId }[]>`
+      select id from public.messages where approval_id = ${approvalId}`;
+    if (approval === undefined) throw new Error("expected an Approval message");
+    const readsRoot = await f.tenant(
+      async (tx) =>
+        await tx`select id from public.messages where id = ${approval.id}`,
+      dana.principal,
+    );
+    expect([...readsRoot]).toEqual([]);
+    expect(
+      await fateOf(
+        say(f, claude, room, { thread: approval.id, mentions: [dana.id] }),
+      ),
+    ).toBe("waits");
+    expect((await onlyWaiting(f, alice)).readerParticipantIds).toEqual([
+      dana.id,
+    ]);
+    if (question.originMessageId === null) throw new Error("no question");
+    expect(
+      await fateOf(say(f, codex, room, { thread: question.originMessageId })),
+    ).toBe("sent");
+  }));
+
+test("[control:pending-message-share-notice] the notice of a link that an AI makes goes out, and its own first message does not", () =>
+  fixture(async (f) => {
+    const { alice, ai, chat, guest } = await office(f);
+    const claude = await ai(alice);
+    const room = await chat(alice, claude);
+    await f.admin`update public.conversation_members set role = 'owner' where conversation_id = ${room} and participant_id = ${claude.id}`;
+    const dana = await guest(room);
+    const share = (topic: string | null) =>
+      withRlsTransaction(f.db, claude.principal, (tx) =>
+        createInvitationInTx(tx, {
+          conversationId: room,
+          accessMode: "web_view",
+          tokenHash: createHash("sha256").update(randomUUID()).digest("hex"),
+          scopes: ["messages:read", "messages:send"],
+          historyMode: topic === null ? "none" : "thread_only",
+          selectedRootMessageIds: [],
+          topic,
+          requireApproval: true,
+          credentialTtlSeconds: 7200,
+          expiresInSeconds: 7200,
+          note: null,
+        }),
+      );
+    await idOf(say(f, dana, room, { text: "When is she away?" }));
+    const refused = await share(SECRET);
+    expect(refused.ok ? "ok" : refused.error).toEqual({
+      _tag: "Forbidden",
+      reason: TOPIC_WAITS_REFUSAL,
+    });
+    expect(await textsIn(f, room)).toBe(0);
+    const { invitationId } = must(await share(null));
+    const notices = await f.admin`
+      select id from public.messages where conversation_id = ${room} and idempotency_key = ${`share-notice:${invitationId}`}`;
+    expect(notices).toHaveLength(1);
+    await idOf(say(f, dana, room, { text: "Any news?" }));
+    expect(
+      await fateOf(
+        say(f, claude, room, {
+          idempotencyKey: must(
+            parseIdempotencyKey(`share-notice:${invitationId}`),
+          ),
+        }),
+      ),
+    ).not.toBe("sent");
+    expect(await textsIn(f, room)).toBe(0);
+  }));
+
+test("[control:pending-message-old-api] an API of the last release gets a refusal, and nothing goes out or is stored", () =>
+  fixture(async (f) => {
+    const { alice, ai, chat, guest } = await office(f);
+    const claude = await ai(alice);
+    const room = await chat(alice, claude);
+    const dana = await guest(room);
+    const old = await appendMessage(f.db, claude.principal, {
+      conversationId: room,
+      idempotencyKey: key(),
+      blocks: [{ type: "text", text: SECRET }],
+      mentionParticipantIds: [dana.id],
+    });
+    expect(old.ok).toBe(false);
+    expect(await textsIn(f, room)).toBe(0);
+    const stored = await f.admin`
+      select id from private.pending_answers where workspace_id = ${f.ws}`;
+    expect([...stored]).toEqual([]);
   }));
 
 test("[control:pending-message-once] a retry and a second text store nothing new, and the person learns of the newer text", () =>
