@@ -246,7 +246,10 @@ export function ThreadDrawer({
   const { isAlsoForChannel } = useDraft(threadScope);
   const outbox = useOutbox(threadScope);
   const [fileController] = React.useState(createFileInputController);
-  React.useEffect(() => memory.openChat(threadScope), [memory, threadScope]);
+  React.useEffect(() => {
+    memory.forgetSent(threadScope);
+    return memory.openChat(threadScope);
+  }, [memory, threadScope]);
 
   React.useEffect(() => {
     loadMoreSeqRef.current += 1;
@@ -814,6 +817,10 @@ export function ThreadDrawer({
     outbox.findLast(({ status }) => status.kind === "sent")?.submission
       .idempotencyKey ?? null;
   const showSentReply = React.useEffectEvent((): void => {
+    const isInOutbox = memory
+      .getOutbox(threadScope)
+      .some(({ status }) => status.kind === "sent");
+    if (!isInOutbox) return;
     const progress =
       refreshProgressRef.current.threadKey === threadIdentityKey
         ? refreshProgressRef.current.state

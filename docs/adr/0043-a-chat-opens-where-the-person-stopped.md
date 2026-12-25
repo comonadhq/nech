@@ -41,6 +41,7 @@ Its button "Mark all as read" moves the position to the snapshot on the screen. 
 
 It loads 5 pages of 100 at most. Then it opens at the oldest loaded Message, and the bar says that more are above.
 A small script in the HTML of the page gives the feed its place before the first paint. It stands behind the composer, because the composer decides the height of the feed.
+The same script shortens a long text to the height that the app gives it later (`ADR 0032 D3`), and it keeps the place of "Show more". A person can scroll inside that text until the app is ready, so no text is out of reach. With no scripts, the full text shows.
 When the person scrolls before the app is ready, the feed keeps that place. A chat whose first unread Message is not in the newest page shows that it loads.
 
 ### D6. New Messages do not move the text

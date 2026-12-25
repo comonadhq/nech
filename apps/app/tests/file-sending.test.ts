@@ -174,6 +174,38 @@ describe("A reply of a Thread", () => {
   });
 });
 
+describe("A Thread that opens again", () => {
+  test("[control:reply-sent-while-away] a reply that was sent before stands no longer beside the replies, and a failed one stays", async () => {
+    const run = createHarness({
+      answers: [
+        { kind: "sent", messageId: "m1", sequence: "8" },
+        { kind: "failed", reason: "Offline", mayHaveArrived: false },
+      ],
+    });
+    const write = (key: string) =>
+      run.memory.write(
+        office,
+        createPendingSubmission({
+          idempotencyKey: key,
+          conversationId: "office",
+          channelSlug: "office",
+          channelName: "Office",
+          text: key,
+        }),
+        "7",
+      );
+    write("first");
+    write("second");
+    await settle();
+    run.memory.forgetSent(office);
+    expect(
+      run.memory
+        .getOutbox(office)
+        .map(({ submission, status }) => [submission.text, status.kind]),
+    ).toEqual([["second", "failed"]]);
+  });
+});
+
 describe("A message with files", () => {
   test("[control:chat-files-draft] a new text keeps the chosen files, and a new file keeps the text", () => {
     const { memory } = createHarness();

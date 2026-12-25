@@ -58,12 +58,18 @@ describe("The first place of a chat", () => {
     ).toEqual({ kind: "end" });
   });
 
-  test("[control:first-place-script] the script of the page carries only the letters of an ID, and no script waits for older messages", () => {
-    expect(firstPlaceScript({ kind: "older" })).toBeNull();
-    const script = firstPlaceScript({
-      kind: "message",
-      messageId: `m1"]</script><img src=x onerror=alert(1)>`,
-    });
+  test("[control:first-place-script] the script of the page carries only the letters of an ID, and it moves nothing while older messages load", () => {
+    const fold = { maxHeightPx: 320, buttonHeightPx: 32 };
+    const older = firstPlaceScript({ kind: "older" }, fold);
+    expect(older).toContain("maxHeight");
+    expect(older).not.toContain("scrollTop=");
+    const script = firstPlaceScript(
+      {
+        kind: "message",
+        messageId: `m1"]</script><img src=x onerror=alert(1)>`,
+      },
+      fold,
+    );
     expect(script).toContain(
       '[data-message-id="m1scriptimgsrcxonerroralert1"]',
     );

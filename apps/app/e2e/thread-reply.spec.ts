@@ -80,19 +80,17 @@ test("[control:reply-unsent-asks] a reply that failed keeps its text and its fil
   await expect(unsent).toContainText("invoice.csv");
 
   const question = page.waitForEvent("dialog");
-  const loading = page.reload({ waitUntil: "commit" }).catch(() => undefined);
+  await page.evaluate(() => {
+    setTimeout(() => window.location.reload(), 0);
+  });
   const dialog = await question;
   expect(dialog.type()).toBe("beforeunload");
   await dialog.dismiss();
-  await loading;
   await expect(unsent).toContainText("Here it is");
 
   await page.unroute("**/api/workspaces/*/artefacts");
   await unsent.getByRole("button", { name: "Retry" }).click();
-  const reply = drawerOf(page)
-    .getByTestId("message-item")
-    .filter({ hasText: "Here it is" });
-  await expect(reply.getByTestId("artefact-card")).toHaveCount(1, {
+  await expect(drawerOf(page).getByTestId("artefact-card")).toHaveCount(1, {
     timeout: 30_000,
   });
   await expect(unsent).toHaveCount(0);

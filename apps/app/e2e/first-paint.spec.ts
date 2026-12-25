@@ -17,7 +17,7 @@ async function seedMessages(
           where id = ${general} returning last_sequence
         )
         insert into public.messages
-          (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, created_at)
+          (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, posted_at)
         select ${message}, ${id}, ${general}, ${alice.id}, last_sequence, ${message}, ${"0".repeat(64)},
           ${tx.json([{ type: "text", text }])}, now() - make_interval(mins => ${20 * (texts.length - index)})
         from place`;
@@ -52,40 +52,67 @@ const places = (page: Page) =>
 
 const notes = (count: number) =>
   Array.from({ length: count }, (_, index) => `Note ${index + 1} of the day`);
+const LONG = Array.from(
+  { length: 40 },
+  (_, index) => `Line ${index + 1} of the offer`,
+).join("\n\n");
+
+const CASES = [
+  { opensAt: "the newest message", unreadCount: 0, last: [], timeZone: "UTC" },
+  {
+    opensAt: "the first unread one",
+    unreadCount: 15,
+    last: [],
+    timeZone: "UTC",
+  },
+  {
+    opensAt: "the newest message below a long one",
+    unreadCount: 0,
+    last: [LONG, "Is this offer right?"],
+    timeZone: "UTC",
+  },
+  {
+    opensAt: "the newest message in Tokyo",
+    unreadCount: 0,
+    last: [],
+    timeZone: "Asia/Tokyo",
+  },
+] as const;
 
 for (const width of [1440, 390]) {
-  for (const opensAt of ["the newest message", "the first unread one"]) {
+  for (const { opensAt, unreadCount, last, timeZone } of CASES) {
     test(`[control:first-paint-place] at ${width} px, a long chat paints at ${opensAt}, and no text moves after the load`, async ({
       board,
-      page,
+      browser,
     }) => {
-      const isUnread = opensAt === "the first unread one";
-      const old = await seedMessages(board, notes(30), false);
-      const fresh = isUnread
-        ? await seedMessages(board, notes(15), true)
-        : old.slice(-1);
+      const context = await browser.newContext({
+        viewport: { width, height: 844 },
+        timezoneId: timeZone,
+      });
+      const page = await context.newPage();
       await board.bob.login(page);
-      await page.setViewportSize({ width, height: 844 });
-      if (isUnread)
-        await board.sql`update public.conversation_members set last_read_sequence = 30
-          where conversation_id = ${board.general} and participant_id = ${board.bob.id}`;
+      const address = page.url();
+      await page.goto("about:blank");
+      const old = await seedMessages(board, [...notes(30), ...last], false);
+      const fresh = await seedMessages(board, notes(unreadCount), true);
       const scripts = Promise.withResolvers<void>();
       await page.route("**/_next/static/**/*.js*", async (route) => {
         await scripts.promise;
         await route.continue();
       });
-      await page.reload({ waitUntil: "commit" });
+      await page.goto(address, { waitUntil: "commit" });
       await expect(page.getByTestId("composer-area")).toBeVisible();
       await expect(page.getByTestId("message-feed")).toHaveAttribute(
         "data-place",
         "seeking",
       );
       const painted = await places(page);
-      expect(Object.keys(painted)).toContain(fresh[0]);
+      expect(Object.keys(painted)).toContain(fresh[0] ?? old.at(-1));
       scripts.resolve();
       await expect(page.getByTestId("realtime-status")).toHaveText("Live");
       await page.waitForTimeout(1_000);
       expect(await places(page)).toEqual(painted);
+      await context.close();
     });
   }
 }

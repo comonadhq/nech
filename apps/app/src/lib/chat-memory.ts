@@ -75,6 +75,7 @@ export interface ChatMemory {
   readonly remove: (scope: ChatScope, key: string) => void;
   readonly hasUnsentWork: () => boolean;
   readonly showSentUpTo: (scope: ChatScope, sequence: string) => void;
+  readonly forgetSent: (scope: ChatScope) => void;
   readonly openChat: (scope: ChatScope) => () => void;
   readonly clear: () => void;
 }
@@ -203,6 +204,13 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     }
   }
 
+  function showSentUpTo(scope: ChatScope, sequence: string): void {
+    const outbox = getOutbox(scope);
+    const left = reduceOutbox(outbox, { kind: "show", upTo: sequence });
+    if (left.length !== outbox.length)
+      apply(scope, { kind: "show", upTo: sequence });
+  }
+
   function entryOf(scope: ChatScope, key: string): OutboxEntry | undefined {
     return getOutbox(scope).find(
       ({ submission }) => submission.idempotencyKey === key,
@@ -264,11 +272,10 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       [...outboxes.values()].some((outbox) =>
         outbox.some(({ status }) => status.kind !== "sent"),
       ),
-    showSentUpTo: (scope, sequence) => {
-      const outbox = getOutbox(scope);
-      const left = reduceOutbox(outbox, { kind: "show", upTo: sequence });
-      if (left.length !== outbox.length)
-        apply(scope, { kind: "show", upTo: sequence });
+    showSentUpTo,
+    forgetSent: (scope) => {
+      for (const { status } of getOutbox(scope))
+        if (status.kind === "sent") showSentUpTo(scope, status.sequence);
     },
     openChat: (scope) => {
       openChats.add(keyOf(scope));

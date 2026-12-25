@@ -4,6 +4,10 @@ import { Button, cn, isElementVisibleInScrollAncestors } from "@nech/ui";
 import * as React from "react";
 
 export const COLLAPSE_MAX_HEIGHT_PX = 320;
+export const FOLDED_TEXT = {
+  maxHeightPx: COLLAPSE_MAX_HEIGHT_PX,
+  buttonHeightPx: 32,
+} as const;
 
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect;
@@ -107,6 +111,13 @@ export function CollapsibleMessageBody({
     measuredHeightPx,
     expanded,
   });
+
+  useIsomorphicLayoutEffect(() => {
+    const region = contentRef.current?.parentElement;
+    if (!canMeasure || region === null || region === undefined) return;
+    region.style.removeProperty("overflow-y");
+    region.parentElement?.style.removeProperty("padding-bottom");
+  }, [canMeasure]);
 
   if (!enabled) {
     return (
