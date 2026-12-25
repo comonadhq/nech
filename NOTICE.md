@@ -144,12 +144,12 @@ Monochrome `currentColor` agent and harness SVG vectors bundled in `packages/ui/
 
 | Source                                                                            | License            | Scope                                                                                                                                        |
 | --------------------------------------------------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`agentclientprotocol/registry`](https://github.com/agentclientprotocol/registry) | `Apache-2.0`       | 44 official ACP Registry agent icons                                                                                                         |
+| [`agentclientprotocol/registry`](https://github.com/agentclientprotocol/registry) | `Apache-2.0`       | 43 official ACP Registry agent icons                                                                                                         |
 | [`lobehub/lobe-icons`](https://github.com/lobehub/lobe-icons)                     | `MIT`              | 33 monochrome AI harness, model, and framework icons                                                                                         |
 | [`simple-icons/simple-icons`](https://github.com/simple-icons/simple-icons)       | `CC0-1.0`          | 30 monochrome developer tool and web site icons (`bolt`, `jetbrains`, `ollama`, `openrouter`, `warp`, `zed`, and 24 bundled link site marks) |
 | [`continuedev/continue`](https://github.com/continuedev/continue)                 | `Apache-2.0`       | `continue` icon                                                                                                                              |
 | [`Aider-AI/aider`](https://github.com/Aider-AI/aider)                             | `Apache-2.0`       | `aider` icon (`code-tags.svg`)                                                                                                               |
-| Comonad Limited (`comonadhq/cocode`, `comonadhq/nech`)                            | `MIT` / `AGPL-3.0` | `cocode`, `fx`, `acp`, and original geometric vectors for `vscode`, `t3-code`, and `custom`                                                  |
+| Comonad Limited (`comonadhq/cocode`, `comonadhq/nech`)                            | `MIT` / `AGPL-3.0` | `cocode`, `fx`, `acp`, and original geometric vectors for `codex`, `vscode`, `t3-code`, and `custom`                                         |
 
 ### `lobehub/lobe-icons` MIT License
 
