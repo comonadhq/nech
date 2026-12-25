@@ -203,7 +203,7 @@ export function describeTimeBand(
   const silences = [...readSilences(history)];
   const words: string[] = [];
   const tellSilencesUntil = (untilMs: number) => {
-    while (silences[0] !== undefined && silences[0].toMs <= untilMs) {
+    while (silences[0] !== undefined && silences[0].fromMs < untilMs) {
       const [{ fromMs, toMs }] = silences;
       words.push(`Then nothing for ${formatAge(toMs - fromMs)}`);
       silences.shift();

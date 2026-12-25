@@ -228,6 +228,24 @@ describe("The words of the band", () => {
     ).toBe("Plan 12 h ago. Then nothing for 9 h. Last message 1 h ago");
   });
 
+  test("[control:b22-band-person] the report of a person stands on the dashed line of a silence, and its words come after the silence", () => {
+    const task = history(
+      [step("CI", 11), step("QUESTION", 6), step("CI", 1)],
+      1,
+      { silences: [[11, 1]] },
+    );
+    const band = build(task, "moving");
+    expect(band.lines.map(({ form }) => form)).toEqual(["dashed"]);
+    expect(band.points.map(({ text }) => text)).toEqual([
+      "CI",
+      "Question",
+      "CI",
+    ]);
+    expect(describeTimeBand(task, "moving", NOW)).toBe(
+      "CI 11 h ago. Then nothing for 10 h. Question 6 h ago. CI 1 h ago",
+    );
+  });
+
   test("[control:b22-band-words] a silent task says how long, and a cut one says that older steps can be missing", () => {
     expect(
       describeTask(
