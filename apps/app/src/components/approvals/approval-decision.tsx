@@ -56,9 +56,7 @@ function describeReadiness(
   if (text.isRemoved) return "You can only decline this Approval.";
   if (!mayApprove(guard, card.approvalId, text))
     return "Show all of the text before you approve.";
-  return isEndSeen
-    ? "The buttons work now."
-    : "There is more text. Read it before you approve.";
+  return isEndSeen ? "The buttons work now." : "There is more text below.";
 }
 
 export interface ApprovalControls {
@@ -128,7 +126,7 @@ export function ApprovalDecision({
   }
 
   return (
-    <div ref={press.placeRef} className="space-y-4">
+    <div ref={press.placeRef} className="space-y-2">
       <div className="flex flex-wrap gap-2">
         {controls.approve ? (
           <Button
@@ -159,18 +157,6 @@ export function ApprovalDecision({
             Decline
           </Button>
         ) : null}
-        {controls.ask ? (
-          <Button
-            size="lg"
-            className={BUTTON_CLASS}
-            aria-describedby={readinessId}
-            disabled={!canPress}
-            variant="ghost"
-            onClick={(event) => choose(event, "request_clarification")}
-          >
-            Ask a question
-          </Button>
-        ) : null}
         {controls.cancel ? (
           <ConfirmAction
             label="Cancel Approval"
@@ -180,14 +166,14 @@ export function ApprovalDecision({
         ) : null}
       </div>
       {controls.decline ? (
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
           <p
             ref={press.readinessRef}
             id={readinessId}
             tabIndex={-1}
             aria-live={isQuiet ? "off" : "polite"}
             data-testid="approval-readiness"
-            className="min-w-0 text-xs text-ink-secondary [overflow-wrap:anywhere]"
+            className="min-w-0 flex-1 basis-24 text-xs text-ink-secondary [overflow-wrap:anywhere]"
           >
             {press.hint ??
               describeReadiness(card, text, guard, isEndSeen, draft)}
@@ -196,11 +182,22 @@ export function ApprovalDecision({
             <CompactButton
               variant="secondary"
               data-decision="show-rest"
-              className="-my-1.5"
               onClick={onShowRest}
             >
               Show the rest
             </CompactButton>
+          ) : null}
+          {controls.ask ? (
+            <Button
+              size="lg"
+              className={BUTTON_CLASS}
+              aria-describedby={readinessId}
+              disabled={!canPress}
+              variant="ghost"
+              onClick={(event) => choose(event, "request_clarification")}
+            >
+              Ask a question
+            </Button>
           ) : null}
         </div>
       ) : null}

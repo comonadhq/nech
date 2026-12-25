@@ -564,6 +564,7 @@ test("[control:b05-e2e-feed-moves] a new Message that moves the card in a chat d
 
 for (const { width, height } of [
   { width: 1440, height: 900 },
+  { width: 1280, height: 720 },
   { width: 390, height: 844 },
 ])
   test(`[control:b22-e2e-foot] at ${width} px a person decides about a usual Approval with no scroll`, async ({
@@ -582,9 +583,7 @@ for (const { width, height } of [
     await expect(page.getByTestId("approval-text").locator("dt")).toContainText(
       ["What happens, in the words of Alpha Bot"],
     );
-    await expect(page.getByText("Alpha Bot cannot change this")).toBeInViewport(
-      { ratio: 1 },
-    );
+    await expect(page.getByText(DEPLOY.reason)).toBeInViewport({ ratio: 1 });
     await expect(readiness(page)).toHaveText(WORKS_NOW);
     await approve(page).click();
     await expect(homeNotice(page)).toContainText("Approved deploy.production.");
@@ -604,16 +603,14 @@ test("[control:b22-e2e-rest] Approve works only after the end of the text was on
   await page.setViewportSize({ width: 390, height: 640 });
   await board.alice.login(page);
   await openFirst(page, board);
-  await expect(readiness(page)).toHaveText(
-    "There is more text. Read it before you approve.",
-  );
+  await expect(readiness(page)).toHaveText("There is more text below.");
   await expect(approve(page)).toBeDisabled();
   await expect(
     page.getByRole("button", { name: "Decline", exact: true }),
   ).toBeEnabled();
   const before = await approve(page).boundingBox();
   await page.getByRole("button", { name: "Show the rest" }).click();
-  await expect(page.getByText("Alpha Bot cannot change this")).toBeInViewport();
+  await expect(page.getByText(DEPLOY.reason)).toBeInViewport();
   await expect(readiness(page)).toHaveText(WORKS_NOW);
   expect(await approve(page).boundingBox()).toEqual(before);
   await press(approve(page));

@@ -109,13 +109,13 @@ export function ApprovalTextView({
         )}
         <Fact label="Reason">
           <PlainText text={text.reason} isOpen={isOpen} />
+          <span ref={endRef} aria-hidden="true" className="block h-px" />
         </Fact>
         <Fact label="Used once">
           {startSentence(requester)} cannot change this Approval or use it
           again.
         </Fact>
       </dl>
-      <span ref={endRef} aria-hidden="true" className="block h-px" />
       {isOpen || !text.isLong ? null : (
         <Button
           variant="secondary"
