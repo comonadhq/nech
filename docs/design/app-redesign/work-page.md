@@ -18,6 +18,12 @@ The three files of the page model are in `apps/app/src/lib/`:
 - `work-row.ts` makes the names, the hint, the button and the text for a screen reader from one row of the server.
 - `work-address.ts` reads and writes the address, makes the query of the server, and names the active filters.
 
+The branch `alex/b06-page` has only these files and their test. It has no route, no component, no parser of an answer, no key and no text of the open item. It still needs these parts of the model:
+
+- the words of the open item, such as `Accept result`, and the sentence for each refusal
+- the state "or more" beside a number, when `hasMoreOpenItems` is true
+- the word for a redacted item, and the reason when an item waits for nobody
+
 ## What is open, in this order
 
 1. Put the parsers and the routes for `/v1/work`, `/v1/work/{kind}/{itemId}` and `/v1/work/chats` into the web app. The pattern is the route `reports` of Home.
@@ -54,6 +60,7 @@ The page has all words in one table, and a part of `@nech/ui` never has a word.
 | `complete` and `return` in the open item | Accept result, Send back |
 | `accept` and `decline` in the open item  | Accept work, Decline     |
 | `release`                                | Give it back             |
+| `renew_lease`                            | Keep it                  |
 | `expired`                                | Nobody finished it       |
 
 - Channel, thread, message, request and approval have a small letter.
@@ -112,12 +119,14 @@ The switch has three parts: Requests, Board and Approvals. The list of approvals
 Its columns are who asked, who decides, the answer and the chat.
 Nobody can answer an approval from the list. A press opens the full card of B05, which shows all that the approval permits.
 
-## One open question: a claim that ends too early
+## The button "Keep it"
 
 A claim ends one hour after the last press, and the request is then free for everyone. The server can extend a claim at each time before its end, for one hour from that moment.
-The page of today has the button "Extend lease". The drawing has no place for it, because an earlier answer said that one hour is the limit.
-Without a button, a person with a longer task loses it after one hour. The recommended form is one button "Keep it" beside the time that is left.
-Ask the coordinating thread before you build the open item.
+The open item has one button "Keep it" beside the time that is left. `Take` has no choice of a time.
+
+- Only the person who took the task sees the button. The action is `renew_lease`, and it needs the token of the claim.
+- After a press, the time that is left changes at its place, and a screen reader hears the new time.
+- A longer claim sends no event and moves no row.
 
 ## The address
 
@@ -145,7 +154,8 @@ Ask the coordinating thread before you build the open item.
 - A group is a section with a heading and a list. A row has one link, and its button stands beside the link. Do not use a listbox or a grid.
 - `J` and `K` only move the focus. `Enter` opens the item and puts the focus on its title. `Esc` goes back to the row.
 - The order holds while an item is open or a row has the focus. "Show 3 changes" applies the new order.
-- When a row moves to a different group, it is a new element. Find it by `data-list-row` and give it the focus again.
+- **The case that loses the focus:** a person has the focus on a row or its button and presses "Show 3 changes", or their own action ends. The row then moves to a different group.
+  The row is a new element there, and the focus falls to the page. Find the row by `data-list-row` before the next paint, and give its link the focus again.
 - When the row of a closed item is gone, the focus goes to the row in its place. With no row there, it goes to the title of the page.
 - The button of a row opens the item at the correct field. It sends nothing.
 
@@ -164,7 +174,9 @@ Ask the coordinating thread before you build the open item.
 - The gate for colours reads `bg-`, `text-`, `border-` and `outline-`. A wrong name in `fill-`, `stroke-` or `ring-` gives no error and no colour.
 - A focus from a script scrolls the page by itself. A test of the scroll must press `Tab`.
 - `playwright test work` also matches the path of a worktree. Always write the complete name of the file.
-- Set each address of your own stack first. Without the addresses, 42 test files use the shared stack and give no warning.
+- A test needs the address of your own stack. After the change for issue 111, a run with no named stack stops. Before it, 42 test files take the shared stack with no warning.
+- Keep `data-slot="side-pane"` on the outer element of the open item. The press check of Home looks for it.
+- Use `CompactButton` and `CompactInput` for a bar, a row and a form. The public website loads `Button` and `Input`, and its home page has only some hundred bytes left.
 - A test that leaves an open request makes the worker sweep it. End each open request of a test.
 
 ## Where each function of today goes
@@ -188,7 +200,7 @@ Ask the coordinating thread before you build the open item.
 | Accept, Decline, Submit response, Ask input, Mark failed                                                       | The buttons at the foot of the open item, for the person who has the work                                                                    |
 | Provide input, Complete, Return for changes, Cancel                                                            | The same buttons for the person who asked. A return shows the deadline, and selects 3 days when less than 1 day is left                      |
 | Admin cancel                                                                                                   | Menu, also for an admin who is a side and cannot cancel                                                                                      |
-| Claim, lease length, Extend, Release, "Paused", end of the lease                                               | The same buttons: `Take` for one hour, the time that is left, "Give it back", and "Keep it" after the answer to the open question            |
+| Claim, lease length, Extend, Release, "Paused", end of the lease                                               | The same buttons: `Take` for one hour, the time that is left, "Keep it" and "Give it back"                                                   |
 | "This claim changed", Reload, "Missing capabilities", "Edit my profile"                                        | The same texts in the pane. The typed text stays                                                                                             |
 | Notices after a create, an action and an export                                                                | A line with the same verb. After "Export ZIP" the tab Exports opens                                                                          |
 | Create a Handoff: title, recipient, chat, objective, summary, expected result                                  | The pane `Pass work on`                                                                                                                      |
