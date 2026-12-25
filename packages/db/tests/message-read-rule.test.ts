@@ -331,6 +331,7 @@ describe("the rule that decides which Messages a caller reads", () => {
   let home: Workspace;
   let olga: Caller;
   let foreignMessage: string;
+  let foreignGuest: string;
 
   beforeAll(async () => {
     const [here, other] = await Promise.all([
@@ -339,6 +340,7 @@ describe("the rule that decides which Messages a caller reads", () => {
     ]);
     home = here;
     olga = other.bob.caller;
+    foreignGuest = other.windowGuest.id;
     foreignMessage = randomUUID();
     await admin`update public.conversation_members set revoked_at = now(), removal_reason = 'voluntary_leave'
       where workspace_id = ${other.ws} and participant_id = ${other.bob.id} and conversation_id <> ${other.general}`;
@@ -469,6 +471,33 @@ describe("the rule that decides which Messages a caller reads", () => {
           ids: sortedIds(asked),
         });
       }
+    });
+  });
+
+  test("[control:message-read-window] the check of the History Window holds the live membership of the External Contact", async () => {
+    const inWindow =
+      [...home.labels].find(([, label]) => label === WINDOW[0])?.[0] ?? null;
+    await admin.begin(async (tx) => {
+      await becomeCaller(tx, home.windowGuest.caller);
+      const passes = async (participantId: string) => {
+        const [row] = await tx<{ passes: boolean }[]>`
+          select private.is_message_in_member_window(${home.ws}, ${home.general}, ${participantId}, ${inWindow}) as passes`;
+        return row?.passes;
+      };
+      expect({
+        guest: await passes(home.windowGuest.id),
+        personOutsideTheChannel: await passes(home.carol.id),
+        guestOfADifferentWorkspace: await passes(foreignGuest),
+      }).toEqual({
+        guest: true,
+        personOutsideTheChannel: false,
+        guestOfADifferentWorkspace: false,
+      });
+      await tx`savepoint live_membership`;
+      await tx`update public.conversation_members set revoked_at = now(), removal_reason = 'admin_removed'
+        where conversation_id = ${home.general} and participant_id = ${home.windowGuest.id}`;
+      expect(await passes(home.windowGuest.id)).toBe(false);
+      await tx`rollback to savepoint live_membership`;
     });
   });
 

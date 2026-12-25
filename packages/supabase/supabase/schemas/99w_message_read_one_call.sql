@@ -29,10 +29,10 @@ create policy messages_select_member on public.messages for select to nech_tenan
     and ((approval_id is null
           and conversation_id in (select private.member_conversation_ids_without_window('messages:read') as conversation_id))
          or (private.has_scope('messages:read')
-             and private.is_conversation_member(workspace_id, conversation_id)
              and (approval_id is null or private.is_approval_visible_to_principal(workspace_id, approval_id))
-             and (private.current_principal_kind() is distinct from 'external-contact'
-                  or private.is_message_in_member_window(workspace_id, conversation_id, private.current_participant_id(), id))))
+             and case when private.current_principal_kind() = 'external-contact'
+                      then private.is_message_in_member_window(workspace_id, conversation_id, private.current_participant_id(), id)
+                      else private.is_conversation_member(workspace_id, conversation_id) end))
   );
 
 reset lock_timeout;

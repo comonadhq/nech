@@ -27,7 +27,9 @@ Only `nech_tenant` can call it. It has no parameter for a person, so a caller ca
 The policy `messages_select_member` shows a Message in two cases:
 
 - It has no Approval, and its Conversation is in the list of D1.
-- The complete check of this one Message passes. It has the scope, the membership, the Approval and the History Window.
+- The complete check of this one Message passes. It has the scope, the Approval, and the membership or the History Window.
+
+For an External Contact, the check of the History Window holds the membership. For each other caller, the check asks for the membership.
 
 The list of `ADR 0053 D1` and the scope stay in front of both cases. They only remove rows, and they keep the read fast.
 A statement has one caller, because the API sets the caller before the statement. Each caller reads the same Messages as before.

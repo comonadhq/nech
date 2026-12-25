@@ -12,6 +12,7 @@
       "controls": [
         "message-read-same",
         "message-read-members",
+        "message-read-window",
         "message-read-null",
         "message-read-no-setting"
       ]
