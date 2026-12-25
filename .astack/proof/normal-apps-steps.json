@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "normal-apps-steps",
-  "base": "ee21c5c7f501cb78e37f7ac81b98fb028af93197",
+  "base": "aa618f66d8c442350c5899ab4e3c3009522d6883",
   "scope": [
     {
-      "path": ".astack/archive/lost-answer.json",
+      "path": ".astack/archive/mcp-ninth-ai.json",
       "obligation": "APPS-ONE-01"
     },
     {
@@ -12,7 +12,7 @@
       "obligation": "APPS-ONE-01"
     },
     {
-      "path": ".astack/proof/lost-answer.json",
+      "path": ".astack/proof/mcp-ninth-ai.json",
       "obligation": "APPS-ONE-01"
     },
     {
