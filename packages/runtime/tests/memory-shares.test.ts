@@ -91,8 +91,9 @@ describe("[control:memory-shares] The memory for uploads and pictures together",
     let releases = 0;
     const shares = createMemoryShares({
       limitBytes: 100,
-      onRelease: () => {
+      afterCleaning: (giveBack) => {
         releases += 1;
+        giveBack();
       },
     });
     const first = await shares.take(60);
@@ -114,10 +115,32 @@ describe("[control:memory-shares] The memory for uploads and pictures together",
   });
 });
 
-test("the cleaning runs only above the limit, and at most one time in each pause", async () => {
+test("the next work starts after the cleaning, because the memory comes back only then", async () => {
+  const cleaned: (() => void)[] = [];
+  const shares = createMemoryShares({
+    limitBytes: 100,
+    afterCleaning: (giveBack) => {
+      cleaned.push(giveBack);
+    },
+  });
+  let hasStarted = false;
+  const first = await shares.take(80);
+  const next = shares.take(80).then((release) => {
+    hasStarted = true;
+    return release;
+  });
+  first?.();
+  await Bun.sleep(5);
+  expect(hasStarted).toBe(false);
+  cleaned.shift()?.();
+  expect(await next).not.toBeNull();
+});
+
+test("below the limit the memory comes back at once, and above it with the next cleaning", async () => {
   let usedBytes = 100;
   const cleanedAt: number[] = [];
-  const cleanSoon = createMemoryCleaning({
+  const back: number[] = [];
+  const afterCleaning = createMemoryCleaning({
     usedBytes: () => usedBytes,
     clean: () => {
       cleanedAt.push(performance.now());
@@ -125,16 +148,27 @@ test("the cleaning runs only above the limit, and at most one time in each pause
     limitBytes: 100,
     pauseMs: 60,
   });
-  cleanSoon();
-  await Bun.sleep(20);
+  const release = (number: number) =>
+    afterCleaning(() => {
+      back.push(number);
+    });
+  release(1);
+  expect(back).toEqual([1]);
   expect(cleanedAt).toHaveLength(0);
 
   usedBytes = 101;
-  for (let call = 0; call < 5; call += 1) cleanSoon();
+  release(2);
+  release(3);
+  expect(back).toEqual([1]);
   await Bun.sleep(20);
+  expect(back).toEqual([1, 2, 3]);
   expect(cleanedAt).toHaveLength(1);
-  for (let call = 0; call < 5; call += 1) cleanSoon();
-  await Bun.sleep(120);
+
+  release(4);
+  await Bun.sleep(20);
+  expect(back).toEqual([1, 2, 3]);
+  await Bun.sleep(100);
+  expect(back).toEqual([1, 2, 3, 4]);
   expect(cleanedAt).toHaveLength(2);
   const [first = 0, second = 0] = cleanedAt;
   expect(second - first).toBeGreaterThanOrEqual(59);

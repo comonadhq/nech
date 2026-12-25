@@ -30,6 +30,8 @@ export interface MemoryShares {
   ) => Promise<(() => void) | null>;
 }
 
+type MemoryCleaning = (giveBack: () => void) => void;
+
 interface Waiting {
   readonly bytes: number;
   readonly start: () => void;
@@ -40,12 +42,12 @@ export function createMemoryShares({
   limitBytes = MEMORY_FOR_FILES,
   longestWaitMs = 10_000,
   holdsOthersBackMs = 3_000,
-  onRelease = () => undefined,
+  afterCleaning = (giveBack) => giveBack(),
 }: {
   readonly limitBytes?: number;
   readonly longestWaitMs?: number;
   readonly holdsOthersBackMs?: number;
-  readonly onRelease?: () => void;
+  readonly afterCleaning?: MemoryCleaning;
 } = {}): MemoryShares {
   let usedBytes = 0;
   const queue = new Set<Waiting>();
@@ -63,9 +65,10 @@ export function createMemoryShares({
     return () => {
       if (!isHeld) return;
       isHeld = false;
-      usedBytes -= bytes;
-      onRelease();
-      serve();
+      afterCleaning(() => {
+        usedBytes -= bytes;
+        serve();
+      });
     };
   };
 
@@ -113,18 +116,21 @@ export function createMemoryCleaning({
   readonly clean?: () => void;
   readonly limitBytes?: number;
   readonly pauseMs?: number;
-} = {}): () => void {
-  let isPlanned = false;
+} = {}): MemoryCleaning {
+  const waiting: (() => void)[] = [];
   let lastCleaning = Number.NEGATIVE_INFINITY;
-  return () => {
-    if (isPlanned) return;
-    isPlanned = true;
+  return (giveBack) => {
+    if (waiting.length === 0 && usedBytes() <= limitBytes) {
+      giveBack();
+      return;
+    }
+    waiting.push(giveBack);
+    if (waiting.length > 1) return;
     setTimeout(
       () => {
-        isPlanned = false;
-        if (usedBytes() <= limitBytes) return;
         lastCleaning = performance.now();
         clean();
+        for (const ready of waiting.splice(0)) ready();
       },
       Math.max(0, lastCleaning + pauseMs - performance.now()),
     );
@@ -132,5 +138,5 @@ export function createMemoryCleaning({
 }
 
 export const memoryShares = createMemoryShares({
-  onRelease: createMemoryCleaning(),
+  afterCleaning: createMemoryCleaning(),
 });
