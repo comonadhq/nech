@@ -318,6 +318,10 @@
     {
       "path": "tests/gates.test.ts",
       "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "TOPICS-ASK-01"
     }
   ],
   "domain": {
