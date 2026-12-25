@@ -10,6 +10,7 @@ import {
   readWorkLinesInTx,
   withRlsTransaction,
   type RlsDb,
+  type WorkItemDetailRecord,
 } from "@nech/db";
 import {
   findWorkLines,
@@ -116,6 +117,29 @@ describe("one list of Requests and Handoffs", () => {
     const principal = world.principalOf(name);
     return withRlsTransaction(db, principal, (tx) =>
       readWorkItemInTx(tx, principal, { kind, itemId }),
+    );
+  };
+  const openEachAs = async (
+    name: string,
+    refs: readonly {
+      readonly kind: "request" | "handoff";
+      readonly itemId: string;
+    }[],
+  ) => {
+    const principal = world.principalOf(name);
+    return must(
+      await withRlsTransaction(db, principal, async (tx) => {
+        const details: WorkItemDetailRecord[] = [];
+        for (const { kind, itemId } of refs) {
+          const detail = await readWorkItemInTx(tx, principal, {
+            kind,
+            itemId,
+          });
+          if (!detail.ok) return detail;
+          details.push(detail.value);
+        }
+        return { ok: true, value: details };
+      }),
     );
   };
   const titlesOf = (page: WorkPage, group?: WorkGroup) =>
@@ -551,30 +575,36 @@ describe("one list of Requests and Handoffs", () => {
         ["gone", "alice"],
       ],
     } as const;
+    const made: Promise<string>[] = [];
     for (const chat of ["home", "archived", "direct"] as const)
       for (const [starter, holder] of sidesOf[chat]) {
         const sides = { chat, starter, holder };
         for (const [status, awaiting] of REQUEST_STATES) {
-          const title = `r ${status} ${awaiting}`;
-          await request({ ...sides, title, status, awaiting });
-          await request({ ...sides, title, status, awaiting, expiresAt: past });
+          const item = {
+            ...sides,
+            title: `r ${status} ${awaiting}`,
+            status,
+            awaiting,
+          };
+          made.push(request(item), request({ ...item, expiresAt: past }));
           if (
             status === "accepted" ||
             (status === "needs_input" && awaiting === "assignee")
           )
             for (const leaseExpiresAt of [soon, past])
-              await request({
-                ...sides,
-                title: `lease ${title}`,
-                status,
-                awaiting,
-                isPool: true,
-                leaseExpiresAt,
-              });
+              made.push(
+                request({
+                  ...item,
+                  title: `lease ${item.title}`,
+                  isPool: true,
+                  leaseExpiresAt,
+                }),
+              );
         }
         for (const [status] of HANDOFF_STATES)
-          await handoff({ ...sides, title: `h ${status}`, status });
+          made.push(handoff({ ...sides, title: `h ${status}`, status }));
       }
+    await Promise.all(made);
     for (const viewer of ["alice", "bob"]) {
       const { participantId } = world.principalOf(viewer);
       const { facts } = must(
@@ -713,43 +743,57 @@ describe("one list of Requests and Handoffs", () => {
       { status: "submitted" },
       { status: "accepted", isPool: true, leaseExpiresAt: LATE },
     ] as const;
-    for (const [starter, holder] of [
+    const pairs = [
       ["went", "alice"],
       ["alice", "went"],
       ["went", "bob"],
       ["bob", "alice"],
-    ] as const) {
-      const sides = { chat: "went", starter, holder };
-      for (const [n, kind] of kinds.entries())
-        await request({
-          ...sides,
-          ...kind,
-          title: `${starter} to ${holder} ${n}`,
-        });
-      for (const status of [
-        "open",
-        "accepted",
-        "needs_clarification",
-        "returned",
-      ])
-        await handoff({
-          ...sides,
-          status,
-          title: `${starter} to ${holder} ${status}`,
-        });
-    }
+    ] as const;
+    const made = await Promise.all(
+      pairs.flatMap(([starter, holder]) => {
+        const sides = { chat: "went", starter, holder };
+        return [
+          ...kinds.map((kind, n) =>
+            request({
+              ...sides,
+              ...kind,
+              title: `${starter} to ${holder} ${n}`,
+            }),
+          ),
+          ...["open", "accepted", "needs_clarification", "returned"].map(
+            (status) =>
+              handoff({
+                ...sides,
+                status,
+                title: `${starter} to ${holder} ${status}`,
+              }),
+          ),
+        ];
+      }),
+    );
+    expect(made).toHaveLength(40);
     await admin`update public.conversation_members set revoked_at = now(), removal_reason = 'voluntary_leave'
       where conversation_id = ${world.chat("went")} and participant_id = ${world.person("went")}`;
     const differences: string[] = [];
     let buttons = 0;
-    for (const name of ["alice", "bob"]) {
-      const page = await readAs(name, { conversationId: world.chat("went") });
+    const reads = await Promise.all(
+      ["alice", "bob"].map(async (name) => {
+        const page = await readAs(name, { conversationId: world.chat("went") });
+        const rows = page.groups.flatMap((group) => group.rows);
+        return { name, page, rows, details: await openEachAs(name, rows) };
+      }),
+    );
+    for (const { name, page, rows, details } of reads) {
       const { participantId } = world.principalOf(name);
-      for (const row of page.groups.flatMap(({ rows }) => rows)) {
-        const { item, actions } = openWorkItem(
-          must(await openAs(name, row.kind, row.itemId)),
-          { participantId, observedAt: page.observedAt },
-        );
+      expect(rows).toHaveLength(made.length);
+      expect(details).toHaveLength(made.length);
+      for (const [n, detail] of details.entries()) {
+        const row = rows[n];
+        if (row === undefined) throw new Error("no row for an open item");
+        const { item, actions } = openWorkItem(detail, {
+          participantId,
+          observedAt: page.observedAt,
+        });
         if (row.nextAction !== null) buttons += 1;
         const isOffered =
           row.nextAction === null ||

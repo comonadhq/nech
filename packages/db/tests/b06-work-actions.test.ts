@@ -135,6 +135,8 @@ async function askForHandoff(
   return result.ok ? null : result.error._tag;
 }
 
+const CONNECTIONS = 4;
+
 describe("the permitted actions of a Request and a Handoff", () => {
   const admin = postgres(ADMIN_URL, {
     max: 4,
@@ -170,7 +172,7 @@ describe("the permitted actions of a Request and a Handoff", () => {
   }
 
   beforeAll(async () => {
-    db = createRlsDb({ connectionString: RUNTIME_URL, max: 4 });
+    db = createRlsDb({ connectionString: RUNTIME_URL, max: CONNECTIONS });
     const everyone = ["asker", "doer", "member", "owner", "gone"];
     world = await buildWorkWorld(admin, db, {
       people: [
@@ -383,14 +385,21 @@ describe("the permitted actions of a Request and a Handoff", () => {
         if (isReadOnly)
           await admin`insert into public.billing_subscriptions ${admin({ workspace_id: world.ws, plan: "team", status: "canceled", canceled_at: new Date() })}
             on conflict (workspace_id) do update set plan = 'team', status = 'canceled', canceled_at = now()`;
-        const { differences, unknownRefusals, accepted } = await compareAs(
-          name,
-          items.filter(({ isUsual }) => isUsual || !isReadOnly),
+        const compared = items.filter(({ isUsual }) => isUsual || !isReadOnly);
+        const parts = await Promise.all(
+          Array.from({ length: CONNECTIONS }, (_, part) =>
+            compareAs(
+              name,
+              compared.filter((_item, n) => n % CONNECTIONS === part),
+            ),
+          ),
         );
-        expect(differences).toEqual([]);
-        expect(unknownRefusals).toEqual([]);
+        expect(parts.flatMap(({ differences }) => differences)).toEqual([]);
+        expect(parts.flatMap(({ unknownRefusals }) => unknownRefusals)).toEqual(
+          [],
+        );
         if (name !== "member" || !isReadOnly)
-          expect(accepted).toBeGreaterThan(0);
+          expect(parts.some(({ accepted }) => accepted > 0)).toBe(true);
       },
       120_000,
     );

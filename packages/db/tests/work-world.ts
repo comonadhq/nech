@@ -133,7 +133,7 @@ export async function buildWorkWorld(
       blocks: admin.json([{ type: "text", text: "About work" }]),
       thread_root_message_id: root,
     })}`;
-    await admin`update public.conversations set last_sequence = ${sequence} where id = ${chat(chatName)}`;
+    await admin`update public.conversations set last_sequence = greatest(last_sequence, ${sequence}) where id = ${chat(chatName)}`;
     return id;
   }
 
