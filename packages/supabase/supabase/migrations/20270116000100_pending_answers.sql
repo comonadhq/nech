@@ -1330,14 +1330,20 @@ begin
 end;
 $$;
 
-create or replace function private.describe_artefact_versions(p_version_ids uuid[])
-returns table (version_id uuid, conversation_id uuid, filename text)
+create or replace function private.describe_artefact_versions(
+  p_version_ids uuid[],
+  p_reader_participant_ids uuid[]
+)
+returns table (version_id uuid, filename text, is_hidden boolean)
 language sql
-stable
+volatile
 security definer
 set search_path = ''
 as $$
-  select av.id, a.conversation_id, av.filename
+  select av.id, av.filename, exists (
+      select 1 from pg_catalog.unnest(p_reader_participant_ids) as reader(id)
+       where not private.is_artefact_in_member_window(a.workspace_id, a.conversation_id, reader.id, a.id)
+    )
     from public.artefact_versions av
     join public.artefacts a
       on a.workspace_id = av.workspace_id
@@ -1359,8 +1365,9 @@ security definer
 set search_path = ''
 as $$
   with waiting as (
-    select pa.*, asker.id as asker_id,
-        private.participant_side(pa.agent_participant_id, asker.id) as asker_side
+    select pa.*, p_guest_participant_ids
+        || case when private.participant_side(pa.agent_participant_id, asker.id) = 'member'
+          then array[asker.id] else '{}'::uuid[] end as reader_ids
       from private.pending_answers pa
       join public.knowledge_requests kr
         on kr.workspace_id = pa.workspace_id
@@ -1370,9 +1377,22 @@ as $$
        and asker.id = kr.requester_participant_id
      where pa.workspace_id = private.current_workspace_id()
        and pa.id = p_pending_answer_id
+  ), files as materialized (
+    select av.version_id, av.filename, av.is_hidden
+      from waiting pa
+      cross join lateral private.describe_artefact_versions(array(
+        select (e.value ->> 'artefactVersionId')::uuid
+          from pg_catalog.jsonb_array_elements(pa.sources) as e
+         where e.value ->> 'kind' = 'artefact_version'
+      ), pa.reader_ids) av
   ), cited as (
-    select src.item, src.ord, m.id as message_id, m.sender_participant_id, m.posted_at, m.quote, av.filename,
-        coalesce(m.conversation_id, av.conversation_id) as conversation_id
+    select src.item, src.ord, m.sender_participant_id, m.posted_at, m.quote, av.filename,
+        case when m.id is null then coalesce(av.is_hidden, true)
+          else exists (
+            select 1 from pg_catalog.unnest(pa.reader_ids) as reader(id)
+             where not private.is_message_in_member_window(pa.workspace_id, m.conversation_id, reader.id, m.id)
+          )
+        end as is_hidden
       from waiting pa
       cross join lateral pg_catalog.jsonb_array_elements(pa.sources) with ordinality as src(item, ord)
       left join lateral (
@@ -1392,11 +1412,7 @@ as $$
            and msg.id = (src.item ->> 'messageId')::uuid
            and msg.deleted_at is null
       ) m on src.item ->> 'kind' = 'message'
-      left join private.describe_artefact_versions(array(
-        select (e.value ->> 'artefactVersionId')::uuid
-          from pg_catalog.jsonb_array_elements(pa.sources) as e
-         where e.value ->> 'kind' = 'artefact_version'
-      )) av on av.version_id = (src.item ->> 'artefactVersionId')::uuid
+      left join files av on av.version_id = (src.item ->> 'artefactVersionId')::uuid
   )
   select coalesce(pg_catalog.jsonb_agg(
       case c.item ->> 'kind'
@@ -1409,26 +1425,7 @@ as $$
           'kind', 'artefact_version', 'artefactVersionId', c.item ->> 'artefactVersionId',
           'filename', c.filename, 'isHiddenFromReaders', c.is_hidden)
       end order by c.ord), '[]'::jsonb)
-    from (
-      select cited.*,
-          cited.conversation_id is null
-          or (pa.asker_side = 'member' and not exists (
-            select 1 from public.conversation_members cm
-             where cm.workspace_id = pa.workspace_id
-               and cm.conversation_id = cited.conversation_id
-               and cm.participant_id = pa.asker_id
-               and cm.revoked_at is null
-          ))
-          or exists (
-            select 1 from pg_catalog.unnest(p_guest_participant_ids) as g
-             where case
-                 when cited.message_id is null then cited.conversation_id <> pa.conversation_id
-                 else not private.is_message_in_member_window(
-                   pa.workspace_id, cited.conversation_id, g, cited.message_id)
-               end
-          ) as is_hidden
-        from cited cross join waiting pa
-    ) c
+    from cited c
 $$;
 
 create or replace function private.list_pending_answers_in_tx(p_limit integer)
@@ -2083,7 +2080,7 @@ alter function private.end_pending_answer_with_question() owner to nech_knowledg
 alter function private.end_pending_answers_of_agent() owner to nech_knowledge_writer;
 alter function private.questions_ended_without_yes(uuid, uuid) owner to nech_knowledge_writer;
 alter function private.refuse_message_in_place_of_answer() owner to nech_knowledge_writer;
-alter function private.describe_artefact_versions(uuid[]) owner to nech_artefact_writer;
+alter function private.describe_artefact_versions(uuid[], uuid[]) owner to nech_artefact_writer;
 alter function private.record_pending_answer_audit() owner to nech_audit_writer;
 alter function private.record_answer_permission_audit() owner to nech_audit_writer;
 
@@ -2107,7 +2104,7 @@ revoke all on function
   private.notify_answer_waits(),
   private.questions_ended_without_yes(uuid, uuid),
   private.refuse_message_in_place_of_answer(),
-  private.describe_artefact_versions(uuid[]),
+  private.describe_artefact_versions(uuid[], uuid[]),
   private.record_pending_answer_audit(),
   private.record_answer_permission_audit()
   from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime;
@@ -2118,7 +2115,7 @@ grant execute on function private.decide_pending_answer_in_tx(uuid, text, text, 
 grant execute on function private.list_pending_answers_in_tx(integer) to nech_tenant;
 grant execute on function private.list_answer_permissions_in_tx(uuid) to nech_tenant;
 grant execute on function private.end_answer_permission_in_tx(uuid) to nech_tenant;
-grant execute on function private.describe_artefact_versions(uuid[]) to nech_knowledge_writer;
+grant execute on function private.describe_artefact_versions(uuid[], uuid[]) to nech_knowledge_writer;
 
 drop trigger if exists knowledge_requests_end_pending_answer on public.knowledge_requests;
 create trigger knowledge_requests_end_pending_answer

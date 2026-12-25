@@ -1371,7 +1371,7 @@ as $$
            and root.deleted_at is not null
       ) then 'thread_gone' end,
       case when pg_catalog.cardinality(pa.artefact_version_ids) <> (
-        select count(*) from private.describe_artefact_versions(pa.artefact_version_ids)
+        select count(*) from private.describe_artefact_versions(pa.artefact_version_ids, '{}'::uuid[])
       ) then 'file_gone' end)
     from private.pending_answers pa
    where pa.workspace_id = private.current_workspace_id()
@@ -1446,7 +1446,7 @@ begin
           v_pending.agent_participant_id, v_pending.reply_to_participant_id,
           private.participant_side(v_pending.agent_participant_id, v_pending.reply_to_participant_id),
           v_pending.reply_reason, said.text, said.posted_at, v_pending.answer,
-          array(select f.filename from private.describe_artefact_versions(v_pending.artefact_version_ids) f),
+          array(select f.filename from private.describe_artefact_versions(v_pending.artefact_version_ids, '{}'::uuid[]) f),
           v_pending.expires_at, v_pending.newer_text_at,
           v_guest_ids || array(
             select cm.participant_id

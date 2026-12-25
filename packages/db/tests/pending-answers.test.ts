@@ -4,9 +4,11 @@ import {
   authenticateBearerToken,
   authenticateHumanJwt,
   generateParticipantToken,
+  parseArtefactVersionId,
   parseConversationId,
   parseIdempotencyKey,
   parseParticipantId,
+  type ArtefactVersionId,
   type ConversationId,
   type KnowledgeRequestId,
   type MessageId,
@@ -85,7 +87,7 @@ async function circle(f: Fixture) {
     const connection = randomUUID();
     const token = generateParticipantToken();
     await f.admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values (${connection}, ${f.ws}, ${id}, 'mcp', 'claude')`;
-    await f.admin`insert into private.credentials (workspace_id, participant_id, connection_id, principal_kind, token_prefix, token_hash, scopes) values (${f.ws}, ${id}, ${connection}, 'machine', 'nech_pat_', ${token.tokenHash}, ${["messages:read", "messages:send", "knowledge:read", "knowledge:write"]})`;
+    await f.admin`insert into private.credentials (workspace_id, participant_id, connection_id, principal_kind, token_prefix, token_hash, scopes) values (${f.ws}, ${id}, ${connection}, 'machine', 'nech_pat_', ${token.tokenHash}, ${["messages:read", "messages:send", "artefacts:read", "knowledge:read", "knowledge:write"]})`;
     const principal = must(
       await authenticateBearerToken(lookup, token.rawToken, f.ws),
     );
@@ -106,8 +108,11 @@ async function circle(f: Fixture) {
     return id;
   }
 
-  async function guest(chatId: ConversationId) {
-    const joined = await f.joinContact({ conversationId: chatId });
+  async function guest(
+    chatId: ConversationId,
+    access: Parameters<Fixture["joinContact"]>[0] = {},
+  ) {
+    const joined = await f.joinContact({ conversationId: chatId, ...access });
     return {
       id: must(parseParticipantId(joined.participantId)),
       principal: joined.principal,
@@ -933,6 +938,92 @@ test("[control:pending-answer-guest-sources] a source that a guest cannot open i
       ]);
       must(await decide(f, alice, item, { decision: "refuse" }));
     }
+  }));
+
+async function attach(
+  f: Fixture,
+  by: Somebody,
+  conversationId: ConversationId,
+  options: { readonly only?: Somebody; readonly thread?: MessageId } = {},
+) {
+  const message = must(
+    await say(f, by, conversationId, {
+      text: "The plan",
+      ...(options.thread === undefined ? {} : { thread: options.thread }),
+    }),
+  );
+  const artefact = randomUUID();
+  const version = must(parseArtefactVersionId(randomUUID()));
+  await f.admin`insert into public.artefacts (id, workspace_id, conversation_id, created_by_participant_id, title, latest_version_number, source_message_id, restricted_to_participant_id)
+    values (${artefact}, ${f.ws}, ${conversationId}, ${by.id}, 'Plan', 1, ${message.id}, ${options.only?.id ?? null})`;
+  await f.admin`insert into public.artefact_versions (id, workspace_id, conversation_id, artefact_id, version_number, uploaded_by_participant_id, filename, declared_mime_type, detected_mime_type, size_bytes, sha256, storage_bucket, storage_object_key, scan_status, scanned_at, idempotency_key, payload_hash)
+    values (${version}, ${f.ws}, ${conversationId}, ${artefact}, 1, ${by.id}, 'plan.md', 'text/markdown', 'text/markdown', 128, ${"a".repeat(64)}, 'artefacts', ${[f.ws, artefact, version].join("/")}, 'clean', now(), ${randomUUID()}, ${"b".repeat(64)})`;
+  return { version };
+}
+
+const fileSource = (artefactVersionId: ArtefactVersionId) =>
+  ({ kind: "artefact_version", artefactVersionId }) as const;
+
+const hiddenSources = async (f: Fixture, by: Somebody) =>
+  (await onlyWaiting(f, by)).sources.map((source) =>
+    source.kind === "url" ? null : source.isHiddenFromReaders,
+  );
+
+test("[control:pending-answer-file-window] a file from before a guest joined is marked, and a file that all readers can open is not", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat, guest } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const room = await chat(alice, bob, claude);
+    const early = await attach(f, alice, room);
+    const dana = await guest(room);
+    const late = await attach(f, alice, room);
+    for (const asker of [bob, dana]) {
+      const question = await ask(f, asker, claude, room);
+      await answer(f, claude, question.id, {
+        sources: [fileSource(early.version), fileSource(late.version)],
+      });
+      expect(await hiddenSources(f, alice)).toEqual([true, false]);
+      must(
+        await decide(f, alice, await onlyWaiting(f, alice), {
+          decision: "refuse",
+        }),
+      );
+    }
+  }));
+
+test("[control:pending-answer-file-thread] for a guest with one thread, only a file of this thread has no mark", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat, guest } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const room = await chat(alice, bob, claude);
+    const outside = await attach(f, alice, room);
+    const question = await ask(f, bob, claude, room);
+    const inside = await attach(f, alice, room, { thread: question.origin });
+    await guest(room, {
+      historyMode: "thread_only",
+      pinnedThreadRootId: question.origin,
+    });
+    await answer(f, claude, question.id, {
+      sources: [fileSource(outside.version), fileSource(inside.version)],
+    });
+    expect(await hiddenSources(f, alice)).toEqual([true, false]);
+  }));
+
+test("[control:pending-answer-file-limited] a file that a colleague cannot open is marked for this asker", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await circle(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const room = await chat(alice, bob, claude);
+    const limited = await attach(f, alice, room, { only: claude });
+    const open = await attach(f, alice, room);
+    const question = await ask(f, bob, claude, room);
+    await answer(f, claude, question.id, {
+      sources: [fileSource(limited.version), fileSource(open.version)],
+    });
+    expect(await hiddenSources(f, alice)).toEqual([true, false]);
   }));
 
 test("[control:pending-answer-wider] a wider permission counts also when a smaller one exists", () =>
