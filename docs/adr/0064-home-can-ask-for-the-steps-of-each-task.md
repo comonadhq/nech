@@ -26,6 +26,7 @@ A silence is a time of 6 hours or more without a Message of the AI. `REPORT_GAP_
 
 The words of a person do not end it. A report with a tag from a different AI does.
 A tag that a person writes is a step of its own, because it also sets the stage. It never ends a silence of the AI, and it never makes the step of the AI longer.
+The last report of a task can be from a person, a long time after the last Message of the AI. The answer then ends the silence at that report.
 The times of the Messages of AIs never go back in the answer, also when two Messages arrive in the other order.
 
 A silence ends the step before it, so a step never hides one. The field `silences` has the start and the end of each silence.

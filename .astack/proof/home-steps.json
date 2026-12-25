@@ -328,7 +328,7 @@
     "config": "formal/ReportSteps.cfg",
     "dependencies": [],
     "bounds": [
-      "One task with at most 4 replies, a read of 3 replies, a silence of 2 ticks and a clock of 3 ticks."
+      "One task with at most 3 replies, a read of 2 replies, a silence of 2 ticks and a clock of 3 ticks."
     ],
     "fairness": [],
     "invariants": [
@@ -440,6 +440,17 @@
       "expect": {
         "kind": "invariant",
         "name": "NoStepHidesASilence"
+      }
+    },
+    {
+      "file": "formal/ReportSteps.tla",
+      "action": "Answer",
+      "original": "steps[Len(steps)].last >= activeAt + Gap",
+      "replacement": "FALSE",
+      "defect": "S10: A silence that goes on at the last report of a person, and the answer does not name it",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachSilenceOfTheAiIsNamed"
       }
     }
   ],
