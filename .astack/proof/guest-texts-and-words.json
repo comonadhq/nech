@@ -44,6 +44,10 @@
       "obligation": "SKILL-RULE-01"
     },
     {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "SKILL-RULE-01"
+    },
+    {
       "path": "apps/web/src/components/marketing/waitlist-confirm.tsx",
       "obligation": "SKILL-RULE-01"
     },

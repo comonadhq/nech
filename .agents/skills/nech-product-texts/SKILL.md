@@ -30,7 +30,7 @@ A person reads a text for one of three reasons: to decide, to act, or to know th
    git grep -n -F "<some words of the old text>" -- apps packages tests docs/product ':!*.generated.ts'
    ```
 
-   Search three or four words and not the full sentence, because a long text goes over two lines in the code. Change each place in the same commit, also in `docs/product`.
+   Search three or four words and not the full sentence, because a long text goes over two lines in the code. Change each place in the same commit, also in `docs/product`. Then search the name of the function or the state that holds the text, such as `logoutError`. A test can expect the message of the server there, and it does not have your old words.
 
 7. **Do the [last look](#last-look).**
 
