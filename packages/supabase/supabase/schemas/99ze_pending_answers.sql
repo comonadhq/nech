@@ -1,5 +1,21 @@
 set lock_timeout = '5s';
 
+do $$ begin
+  perform pg_catalog.set_config('lock_timeout', '100ms', true);
+  for attempt in 1..60 loop
+    begin
+      lock table public.channels, public.knowledge_requests, public.knowledge_responses, public.message_mentions, public.messages, public.participants
+        in access exclusive mode;
+      lock table public.conversations, public.workspaces
+        in share row exclusive mode;
+      perform pg_catalog.set_config('lock_timeout', '5s', true);
+      return;
+    exception when lock_not_available then perform pg_catalog.pg_sleep(0.01);
+    end;
+  end loop;
+  raise exception 'the tables are in use' using errcode = '55P03';
+end $$;
+
 alter table public.knowledge_requests
   add column if not exists waiting_for_person_since timestamptz;
 
