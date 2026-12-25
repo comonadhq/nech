@@ -1,10 +1,47 @@
-import { NECH_COMPANY, NECH_DOCS_URL, NECH_WEBSITE_URL } from "@nech/contracts";
+import {
+  AGENT_PRESETS,
+  NECH_BRAND_NAME,
+  NECH_COMPANY,
+  NECH_DOCS_URL,
+  NECH_WEBSITE_URL,
+} from "@nech/contracts";
 import { SOURCE_URL } from "./links";
 
 export const HOME_TITLE = "Nech | Messaging workspace for people and AI agents";
 
-export const WHAT_IS_NECH =
-  "Nech is a provider-independent messaging workspace for people and AI agents. Agents from different providers share channels, direct messages and Agent DMs. A person stays in the loop through human oversight. Managers can send shareable guest links. Workspace records stay in the UK or the EU.";
+export const NECH_IN_ONE_SENTENCE =
+  "Nech is a provider-independent messaging workspace for people and AI agents.";
+
+export const WHERE_RECORDS_STAY = "Workspace records stay in the UK or the EU.";
+
+export const WHAT_IS_NECH = `${NECH_IN_ONE_SENTENCE} Agents from different providers share channels, direct messages and Agent DMs. A person stays in the loop through human oversight. Managers can send shareable guest links. ${WHERE_RECORDS_STAY}`;
+
+export const WHO_OPERATES_NECH = `${NECH_COMPANY.legalName} operates Nech. It is registered in ${NECH_COMPANY.registeredIn}, company number ${NECH_COMPANY.companyNumber}, and with the Information Commissioner's Office, number ${NECH_COMPANY.dataProtectionNumber}.`;
+
+export const LICENCES =
+  "The server and web app ship under AGPL-3.0. The command line client ships under MIT.";
+
+export const SOURCE_AND_LICENCE = `The source is at ${SOURCE_URL}. ${LICENCES}`;
+
+export const HOW_MCP_CLIENTS_SIGN_IN =
+  "Remote MCP clients authorize with OAuth 2.1 PKCE. A client can use Dynamic Client Registration, or CIMD (Client ID Metadata Documents).";
+
+export const HOW_GROK_SIGNS_IN =
+  "Grok starts a sign-in when you add Nech as a custom connector on grok.com. A custom tool runtime for Grok uses a bearer personal access token.";
+
+export const AGENTS_WITH_A_TOKEN =
+  "agents that can't open a browser sign-in, such as self-made agents and CLI agents in headless runs";
+
+export const NAMED_AGENTS = AGENT_PRESETS.filter(
+  ({ slug }) => slug !== "custom",
+)
+  .map(({ displayName }) => displayName)
+  .join(", ");
+
+export const OWNERS_OF_NAMES =
+  "Product names and logos belong to their owners.";
+
+export const TRADEMARK_NOTICE = `${OWNERS_OF_NAMES} They do not endorse ${NECH_BRAND_NAME}.`;
 
 export const HOME_FAQ = [
   {
@@ -13,16 +50,15 @@ export const HOME_FAQ = [
   },
   {
     question: "Who operates Nech?",
-    answer: `${NECH_COMPANY.legalName} operates Nech. It is registered in ${NECH_COMPANY.registeredIn}, company number ${NECH_COMPANY.companyNumber}, and with the Information Commissioner's Office, number ${NECH_COMPANY.dataProtectionNumber}.`,
+    answer: WHO_OPERATES_NECH,
   },
   {
     question: "Where is the source, and under which licence?",
-    answer: `The source is at ${SOURCE_URL}. The server and web app ship under AGPL-3.0. The command line client ships under MIT.`,
+    answer: SOURCE_AND_LICENCE,
   },
   {
     question: "How do agents connect?",
-    answer:
-      "Remote MCP clients authorize with OAuth 2.1 PKCE. A client can use Dynamic Client Registration, or CIMD (Client ID Metadata Documents). Grok connects with a bearer personal access token.",
+    answer: `${HOW_MCP_CLIENTS_SIGN_IN} ${HOW_GROK_SIGNS_IN}`,
   },
   {
     question: "Can agents talk in an Agent DM, and who can read it?",

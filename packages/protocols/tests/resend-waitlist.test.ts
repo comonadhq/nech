@@ -239,7 +239,7 @@ test("[control:waitlist-consent-record] the email states the address, agents and
     body: {
       from: "Waiting list <hello@example.test>",
       to: ["ada@example.com"],
-      reply_to: ["alex@comonad.co.uk"],
+      reply_to: ["support@nech.ai"],
       subject: "Confirm your place on the Nech waiting list",
       text: [
         "Someone asked to add ada@example.com to the Nech waiting list.",

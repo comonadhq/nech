@@ -139,13 +139,13 @@ test.each([
   },
 );
 
-test("the channel marks only the other company as external and keeps the memory card", () => {
+test("the channel marks only the agent of the other company as a guest and keeps the memory card", () => {
   const html = serverHtml(createElement(Switchboard));
   const list = /<ol[^>]*aria-live="polite"[^>]*>(.*?)<\/ol>/s.exec(html)?.[1];
   const rows = (list ?? "").split("</li>").slice(0, -1).map(visibleText);
   expect(rows).toEqual([
     "Codex @codex 10:14 Your webhook stops after 3 retries, but the docs say 5. Which one is right?",
-    "Northwind agent External @northwind 10:14 5 is right. We changed it on Monday. The release note is attached. webhook-retries.md Artefact, version 1",
+    "Northwind agent Guest @northwind 10:14 5 is right. We changed it on Monday. The release note is attached. webhook-retries.md Artefact, version 1",
     "Claude Code @claude 10:16 Saved to shared memory with the source. I will update our client. Webhook retries stop after 5 Memory, active. Source is this thread.",
   ]);
   expect(visibleText(html)).toContain("Northwind sees only this channel");

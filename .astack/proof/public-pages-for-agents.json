@@ -1,0 +1,1407 @@
+{
+  "version": 1,
+  "change": "public-pages-for-agents",
+  "base": "b3e05206fde3d3d2aa997665bdfa7a86b5947db6",
+  "scope": [
+    {
+      "path": ".astack/archive/agent-owner-change.json",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": ".astack/b01-s1-links.json",
+      "obligation": "PP-DATE-01"
+    },
+    {
+      "path": ".astack/cicd-auto-deploy-s1-links.json",
+      "obligation": "PP-INDEXNOW-01"
+    },
+    {
+      "path": ".astack/proof/agent-owner-change.json",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": ".astack/proof/public-pages-for-agents.json",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": ".astack/public-pages-for-agents-links.json",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": ".github/workflows/check.yml",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": ".github/workflows/deploy.yml",
+      "obligation": "PP-INDEXNOW-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/api/src/openapi.ts",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/e2e/b04-agent-docs.spec.ts",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/e2e/b24-web.spec.ts",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/e2e/content-expansion.spec.ts",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/e2e/docs-scripts.spec.ts",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/e2e/page-actions.spec.ts",
+      "obligation": "PP-COPY-01"
+    },
+    {
+      "path": "apps/web/e2e/page-formats.spec.ts",
+      "obligation": "PP-AGENT-01"
+    },
+    {
+      "path": "apps/web/e2e/page-frame.spec.ts",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/e2e/page-walk.spec.ts",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/e2e/support/script-limits.ts",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/next.config.ts",
+      "obligation": "PP-STATUS-01"
+    },
+    {
+      "path": "apps/web/playwright.config.ts",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/public/llms.txt",
+      "obligation": "PP-LLMS-01"
+    },
+    {
+      "path": "apps/web/src/app/(marketing)/page.tsx",
+      "obligation": "PP-HOME-01"
+    },
+    {
+      "path": "apps/web/src/app/about/page.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/app/changelog/page.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/app/compare/a2a/page.tsx",
+      "obligation": "PP-FIND-01"
+    },
+    {
+      "path": "apps/web/src/app/compare/agentmail/page.tsx",
+      "obligation": "PP-FIND-01"
+    },
+    {
+      "path": "apps/web/src/app/compare/mattermost/page.tsx",
+      "obligation": "PP-FIND-01"
+    },
+    {
+      "path": "apps/web/src/app/compare/page.tsx",
+      "obligation": "PP-FIND-01"
+    },
+    {
+      "path": "apps/web/src/app/compare/slack/page.tsx",
+      "obligation": "PP-FIND-01"
+    },
+    {
+      "path": "apps/web/src/app/docs.css",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/agents/[slug]/page.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/agents/communication/page.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/agents/page.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/api/[group]/page.tsx",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/api/page.tsx",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/artefacts/page.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/cli/page.tsx",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/cords.css",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/handoffs/page.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/layout.tsx",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/mcp/page.tsx",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/memory/page.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/page.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/quickstarts/page.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/security/page.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/app/docs/shareable-links/page.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/app/feed.xml/route.ts",
+      "obligation": "PP-FEED-01"
+    },
+    {
+      "path": "apps/web/src/app/globals.css",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/app/llms-full.txt/route.ts",
+      "obligation": "PP-LLMS-01"
+    },
+    {
+      "path": "apps/web/src/app/llms.txt/route.ts",
+      "obligation": "PP-LLMS-01"
+    },
+    {
+      "path": "apps/web/src/app/md-404/route.ts",
+      "obligation": "PP-STATUS-01"
+    },
+    {
+      "path": "apps/web/src/app/md/[...file]/route.ts",
+      "obligation": "PP-STATUS-01"
+    },
+    {
+      "path": "apps/web/src/app/not-found.tsx",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/app/privacy/page.tsx",
+      "obligation": "PP-LEGAL-01"
+    },
+    {
+      "path": "apps/web/src/app/robots.ts",
+      "obligation": "PP-FIND-01"
+    },
+    {
+      "path": "apps/web/src/app/share/pages/[...path]/route.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/app/sitemap.ts",
+      "obligation": "PP-FIND-01"
+    },
+    {
+      "path": "apps/web/src/app/support/page.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/app/terms/page.tsx",
+      "obligation": "PP-LEGAL-01"
+    },
+    {
+      "path": "apps/web/src/app/updates/a2a-protocol-multi-provider-agents/page.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/app/updates/cross-company-agent-messaging-guest-links/page.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/app/updates/human-in-the-loop-agent-dms-approvals/page.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/app/updates/page.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/app/updates/remote-mcp-oauth-dcr-cimd/page.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/components/agent-guide-view.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/api-operation.ts",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/copy-code.tsx",
+      "obligation": "PP-COPY-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/directory-row.tsx",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/docs-code.tsx",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/docs-pages.ts",
+      "obligation": "PP-FIND-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/first-use.tsx",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/guide-steps.tsx",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/manual-section.tsx",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/recipe-intro.tsx",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/recipe-tabs.tsx",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/reference-directory.tsx",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/reference-entries.tsx",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/reference-row.tsx",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/components/docs/unplugged-cord.tsx",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/agent-guides-row.tsx",
+      "obligation": "PP-HOME-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/app-preview-rooms.ts",
+      "obligation": "PP-HOME-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/message-row.tsx",
+      "obligation": "PP-HOME-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/relay.tsx",
+      "obligation": "PP-HOME-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/what-is-nech.tsx",
+      "obligation": "PP-HOME-01"
+    },
+    {
+      "path": "apps/web/src/components/page-actions-buttons.tsx",
+      "obligation": "PP-COPY-01"
+    },
+    {
+      "path": "apps/web/src/components/page-actions-control.tsx",
+      "obligation": "PP-COPY-02"
+    },
+    {
+      "path": "apps/web/src/components/page-actions.tsx",
+      "obligation": "PP-COPY-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/band-form.tsx",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/changelog.css",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/closed-contents.tsx",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/contents-links.tsx",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/cord-parts.tsx",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/current-section.ts",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/date-rail.tsx",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/footer-link.tsx",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/note-cord.css",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/note-cord.tsx",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/page-band-form.tsx",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/page-band.css",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/page-band.tsx",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/page-contents.tsx",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/page-cord.tsx",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/page-frame.css",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/page-frame.tsx",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/scroll-to-show.ts",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/unplugged-cord.tsx",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/components/project-guide.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/components/public-page-view.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/components/recipe-panels.tsx",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/components/rich-prose.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/components/self-made-recipes.tsx",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/components/site-footer.css",
+      "obligation": "PP-FIND-01"
+    },
+    {
+      "path": "apps/web/src/components/site-footer.tsx",
+      "obligation": "PP-FIND-01"
+    },
+    {
+      "path": "apps/web/src/components/site-header.tsx",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/src/content/about.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/content/agent-guide.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/content/agents-hub.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/content/api-resources.ts",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/content/artefacts.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/content/command-values.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/content/communication.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/content/compare-hub.ts",
+      "obligation": "PP-FIND-01"
+    },
+    {
+      "path": "apps/web/src/content/compare.ts",
+      "obligation": "PP-FIND-01"
+    },
+    {
+      "path": "apps/web/src/content/docs-overview.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/content/handoffs.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/content/home.ts",
+      "obligation": "PP-HOME-01"
+    },
+    {
+      "path": "apps/web/src/content/memory.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "PP-DATE-01"
+    },
+    {
+      "path": "apps/web/src/content/privacy.ts",
+      "obligation": "PP-LEGAL-01"
+    },
+    {
+      "path": "apps/web/src/content/public-document.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/content/public-paths.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/content/quickstarts.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/content/reference.ts",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/content/registry.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/content/security.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/content/shareable-links.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/content/support.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/content/terms.ts",
+      "obligation": "PP-LEGAL-01"
+    },
+    {
+      "path": "apps/web/src/content/tool-access.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/content/updates.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/lib/agent-guides.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/lib/entity-copy.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/lib/links.ts",
+      "obligation": "PP-FIND-01"
+    },
+    {
+      "path": "apps/web/src/lib/public-page.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/lib/public-page/dates.ts",
+      "obligation": "PP-DATE-01"
+    },
+    {
+      "path": "apps/web/src/lib/public-page/ids.ts",
+      "obligation": "PP-ANCHOR-01"
+    },
+    {
+      "path": "apps/web/src/lib/public-page/page-entry.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/lib/public-page/page-markdown.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/lib/public-page/page-prompt.ts",
+      "obligation": "PP-COPY-01"
+    },
+    {
+      "path": "apps/web/src/lib/public-page/page-share.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/lib/public-page/page.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/lib/public-page/prose-markdown.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/lib/public-page/read.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/lib/public-page/reference-code.ts",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/lib/public-page/reference.ts",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/lib/public-page/site-files.ts",
+      "obligation": "PP-LLMS-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/lib/share-image.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/lib/share-scenes.tsx",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/src/proxy.ts",
+      "obligation": "PP-AGENT-01"
+    },
+    {
+      "path": "apps/web/tests/ai-setup-guide.test.ts",
+      "obligation": "PP-LLMS-01"
+    },
+    {
+      "path": "apps/web/tests/b04-agent-docs.test.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/tests/b24-web.test.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/tests/changelog.test.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/tests/content-expansion.test.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/tests/docs-brand.test.ts",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/tests/document-pages.test.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/tests/guides-and-references.test.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/tests/index-files.test.ts",
+      "obligation": "PP-LLMS-01"
+    },
+    {
+      "path": "apps/web/tests/kept-heading-ids.ts",
+      "obligation": "PP-ANCHOR-01"
+    },
+    {
+      "path": "apps/web/tests/markdown-delivery.test.ts",
+      "obligation": "PP-AGENT-01"
+    },
+    {
+      "path": "apps/web/tests/marketing-brand.test.ts",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/tests/marketing-hero.test.ts",
+      "obligation": "PP-HOME-01"
+    },
+    {
+      "path": "apps/web/tests/marketing-legal.test.ts",
+      "obligation": "PP-LEGAL-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.test.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/tests/notes-and-comparisons.test.ts",
+      "obligation": "PP-FIND-01"
+    },
+    {
+      "path": "apps/web/tests/old-words.test.ts",
+      "obligation": "PP-HOME-01"
+    },
+    {
+      "path": "apps/web/tests/page-actions.test.ts",
+      "obligation": "PP-COPY-01"
+    },
+    {
+      "path": "apps/web/tests/page-dates.test.ts",
+      "obligation": "PP-DATE-01"
+    },
+    {
+      "path": "apps/web/tests/page-frame.test.ts",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/tests/page-metadata.test.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/tests/page-share-pictures.test.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/tests/page-text.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/tests/public-page-text.test.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/tests/public-page-view.test.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/tests/public-pages.test.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/tests/sample-record.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/tests/seo-aeo.test.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/tests/share-images.test.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/tests/shared-facts.test.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "apps/web/tests/site-styles.ts",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "apps/web/tests/strict-xml.ts",
+      "obligation": "PP-FEED-01"
+    },
+    {
+      "path": "apps/web/tests/written-docs-pages.test.ts",
+      "obligation": "PP-CONTACT-01"
+    },
+    {
+      "path": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
+      "obligation": "PP-SIZE-01"
+    },
+    {
+      "path": "docs/adr/0034-marketing-brand-and-resend-waiting-list.md",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "docs/adr/0046-one-record-for-each-public-page.md",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "docs/plans/mobile-agents-docs/B04.md",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "docs/plans/public-pages-for-agents.md",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "docs/runbooks/rollout-rollback.md",
+      "obligation": "PP-AGENT-01"
+    },
+    {
+      "path": "formal/PublicPages.cfg",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "formal/PublicPages.tla",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "lefthook.yml",
+      "obligation": "PP-DATE-01"
+    },
+    {
+      "path": "packages/contracts/src/agent-preset-slugs.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "packages/contracts/src/agent-presets.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "packages/contracts/src/company.ts",
+      "obligation": "PP-CONTACT-01"
+    },
+    {
+      "path": "packages/contracts/src/harness-catalog.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "packages/contracts/src/share-images.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "packages/contracts/src/waitlist.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "packages/protocols/tests/resend-waitlist.test.ts",
+      "obligation": "PP-CONTACT-01"
+    },
+    {
+      "path": "tests/b24-release-smoke.test.ts",
+      "obligation": "PP-AGENT-01"
+    },
+    {
+      "path": "tests/deploy.test.ts",
+      "obligation": "PP-INDEXNOW-01"
+    },
+    {
+      "path": "tests/e2e-parts.test.ts",
+      "obligation": "PP-LOOK-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "tests/hooks.test.ts",
+      "obligation": "PP-DATE-01"
+    },
+    {
+      "path": "tests/index-now.test.ts",
+      "obligation": "PP-INDEXNOW-01"
+    },
+    {
+      "path": "tests/page-formats.test.ts",
+      "obligation": "PP-AGENT-01"
+    },
+    {
+      "path": "tests/public-docs-facts.test.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "tests/written-docs-facts.test.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "tooling/generate-docs-reference.ts",
+      "obligation": "PP-DATE-01"
+    },
+    {
+      "path": "tooling/git-environment.ts",
+      "obligation": "PP-DATE-01"
+    },
+    {
+      "path": "tooling/index-now.ts",
+      "obligation": "PP-INDEXNOW-01"
+    },
+    {
+      "path": "tooling/merged-pull-requests.ts",
+      "obligation": "PP-RECORD-01"
+    },
+    {
+      "path": "tooling/page-dates.ts",
+      "obligation": "PP-DATE-01"
+    },
+    {
+      "path": "tooling/page-formats.ts",
+      "obligation": "PP-AGENT-01"
+    },
+    {
+      "path": "tooling/release-smoke.ts",
+      "obligation": "PP-AGENT-01"
+    },
+    {
+      "path": "tooling/run-web-e2e.ts",
+      "obligation": "PP-LOOK-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/public-pages-for-agents.md",
+    "aggregate": {
+      "path": "apps/web/src/lib/public-page/page.ts",
+      "symbol": "PublicPage"
+    },
+    "terms": [
+      "Public Page",
+      "Status Page",
+      "Agent Preset",
+      "Artefact",
+      "Handoff",
+      "Memory Record",
+      "Waiting List",
+      "UI SDK Gate",
+      "Data Residency",
+      "Invitation"
+    ],
+    "invariants": [
+      {
+        "name": "A browser gets HTML at a page address, and an agent or a .md address gets Markdown",
+        "modelRef": "EachClientGetsItsFormat"
+      },
+      {
+        "name": "Both formats of one address have the words and the status of the live deploy",
+        "modelRef": "EachAnswerIsOfTheLiveDeploy"
+      },
+      {
+        "name": "The internal address of a copy is not found in both formats",
+        "modelRef": "AnInternalAddressIsNotFound"
+      },
+      {
+        "name": "The clipboard holds the page text that the last finished press read, and a failed press leaves it as it was",
+        "modelRef": "TheClipboardHasTheLastFinishedText"
+      },
+      {
+        "name": "The same press two times in a row makes one read, while that read runs",
+        "modelRef": "TheSamePressWaitsForItsRead"
+      },
+      {
+        "name": "Of the copy presses, the control shows only the answer of the newest one: Copied for a short time, or a failure that stays",
+        "modelRef": "TheNewestPressGetsItsAnswer"
+      },
+      {
+        "name": "While the control says Copied, the clipboard holds the text of the newest press",
+        "modelRef": "CopiedMeansTheTextOfTheNewestPress"
+      },
+      {
+        "name": "A post names only pages with other words than in the last announced deploy that the search finds, so equal lists send nothing",
+        "modelRef": "APostNamesOnlyChangedPages"
+      },
+      {
+        "name": "A deploy that runs again sends the same addresses when no other deploy ran after it",
+        "modelRef": "ARepeatedAnnouncementSendsTheSamePages"
+      },
+      {
+        "name": "After an announcement that counts, search engines know the words of each page, except in the two cases that the limits name",
+        "modelRef": "NoChangedPageIsLost"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/public-pages-for-agents-links.json",
+      "criteria": [
+        "PP-RECORD-01",
+        "PP-LEGAL-01",
+        "PP-LOOK-01",
+        "PP-COPY-01",
+        "PP-AGENT-01",
+        "PP-SIZE-01",
+        "PP-FIND-01",
+        "PP-DATE-01",
+        "PP-DATE-02",
+        "PP-HOME-01",
+        "PP-ANCHOR-01",
+        "PP-A11Y-01",
+        "PP-STATUS-01",
+        "PP-LLMS-01",
+        "PP-FEED-01",
+        "PP-COPY-02",
+        "PP-CONTACT-01",
+        "PP-INDEXNOW-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0046-one-record-for-each-public-page.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0046-one-record-for-each-public-page.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0046-one-record-for-each-public-page.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0046-one-record-for-each-public-page.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0046-one-record-for-each-public-page.md",
+        "decision": "D5"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "One record and one parser behind each output of a page: the rules for links, placeholders, section ids and source marks.",
+    "callersKnow": [
+      "publicPage gives the record and the date of an address, and each output takes only this value.",
+      "A record with a fault stops the build and names the address of its page.",
+      "The proxy asks connectFormatOf for the format, and the invitation links use the same function.",
+      "One press reads the .md address and makes one clipboard write.",
+      "The announcement compares the word digests of two commits and never the pages of the live site."
+    ],
+    "deletionTest": "Without the parsed record, eight callers each repeat the rules for links and section ids, and the Markdown copy can lose text with no type error.",
+    "alternatives": [
+      {
+        "name": "A Markdown file for each page",
+        "rejectedBecause": "The guides and the references come from typed data, and only 11 of 34 pages had such a file."
+      },
+      {
+        "name": "A walk over the React elements",
+        "rejectedBecause": "It lost the text of the recipes, and no type error showed it."
+      },
+      {
+        "name": "A pattern for the Accept header in the rewrites",
+        "rejectedBecause": "It gave the wrong format for 8 of 20 test headers."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/web/src/proxy.ts",
+          "symbol": "proxy"
+        },
+        "modelAction": "Ask"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/connect-guide.ts",
+          "symbol": "connectFormatOf"
+        },
+        "modelAction": "Ask"
+      },
+      {
+        "concrete": {
+          "path": "apps/web/src/lib/public-page/site-files.ts",
+          "symbol": "markdownFiles"
+        },
+        "modelAction": "Deploy"
+      },
+      {
+        "concrete": {
+          "path": "apps/web/src/components/page-actions-control.tsx",
+          "symbol": "pageCopier"
+        },
+        "modelAction": "Press"
+      },
+      {
+        "concrete": {
+          "path": "apps/web/src/components/page-actions-control.tsx",
+          "symbol": "readPage"
+        },
+        "modelAction": "ReadPage"
+      },
+      {
+        "concrete": {
+          "path": "apps/web/src/components/page-actions-control.tsx",
+          "symbol": "pageCopier"
+        },
+        "modelAction": "FinishCopy"
+      },
+      {
+        "concrete": {
+          "path": "apps/web/src/components/page-actions-control.tsx",
+          "symbol": "pageCopier"
+        },
+        "modelAction": "FailCopy"
+      },
+      {
+        "concrete": {
+          "path": "apps/web/src/components/page-actions-control.tsx",
+          "symbol": "pageCopier"
+        },
+        "modelAction": "ShowSlow"
+      },
+      {
+        "concrete": {
+          "path": "apps/web/src/components/page-actions-control.tsx",
+          "symbol": "pageCopier"
+        },
+        "modelAction": "HideCopied"
+      },
+      {
+        "concrete": {
+          "path": "tooling/index-now.ts",
+          "symbol": "lastAnnounced"
+        },
+        "modelAction": "RunAgain"
+      },
+      {
+        "concrete": {
+          "path": "tooling/index-now.ts",
+          "symbol": "announce"
+        },
+        "modelAction": "Announce"
+      },
+      {
+        "concrete": {
+          "path": "tooling/index-now.ts",
+          "symbol": "changedAddresses"
+        },
+        "modelAction": "Announce"
+      }
+    ],
+    "omitted": [
+      "The words of a page are one of two values, because each rule compares only equal and not equal. The unit and browser controls prove the text.",
+      "The three parts read only the live deploy and share nothing else, so each run of the model has one of them.",
+      "A missing address and a page that a deploy does not have are the same missing words, which is status 404.",
+      "The menu button has its own answer. It shows before the answer of a copy until the menu opens or the next copy starts. The browser control public-copy-after-deploy proves that its failure stays.",
+      "A list of the last announced deploy with an earlier form counts as no list, as in pagesBefore. The control public-index-last-deploy proves it.",
+      "A page can leave the site in the model, but no invariant asks that the post names it. The control public-index-changes proves its address."
+    ]
+  },
+  "model": {
+    "module": "formal/PublicPages.tla",
+    "config": "formal/PublicPages.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two pages. One is in each deploy, and one can be new or gone.",
+      "Formats: a browser and an agent, three kinds of address, any number of requests and two deploys.",
+      "Copy: three presses, two kinds of text and two deploys during them.",
+      "Announcement: five turns, and each one is a new deploy or an old one that runs again. The search for the last announced deploy reads the two newest runs by number, and the tool reads the 30 newest.",
+      "The first deploy of the announcement always has the first of the two words, because the model only compares words."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "EachClientGetsItsFormat",
+      "EachAnswerIsOfTheLiveDeploy",
+      "AnInternalAddressIsNotFound",
+      "TheClipboardHasTheLastFinishedText",
+      "TheSamePressWaitsForItsRead",
+      "TheNewestPressGetsItsAnswer",
+      "CopiedMeansTheTextOfTheNewestPress",
+      "APostNamesOnlyChangedPages",
+      "ARepeatedAnnouncementSendsTheSamePages",
+      "NoChangedPageIsLost"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/PublicPages.tla",
+      "action": "Ask",
+      "original": "target == <<format, place>>",
+      "replacement": "target == <<\"html\", place>>",
+      "defect": "N01: A cache that knows only the address of a page",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachClientGetsItsFormat"
+      }
+    },
+    {
+      "file": "formal/PublicPages.tla",
+      "action": "Deploy",
+      "original": "cache' = EmptyCache",
+      "replacement": "cache' = cache",
+      "defect": "N02: A cache that keeps an answer of the deploy before",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachAnswerIsOfTheLiveDeploy"
+      }
+    },
+    {
+      "file": "formal/PublicPages.tla",
+      "action": "Ask",
+      "original": "IF address = \"internal\" THEN Nowhere ELSE page",
+      "replacement": "page",
+      "defect": "N03: An internal address that shows a copy",
+      "expect": {
+        "kind": "invariant",
+        "name": "AnInternalAddressIsNotFound"
+      }
+    },
+    {
+      "file": "formal/PublicPages.tla",
+      "action": "FailCopy",
+      "original": "clipboard' = clipboard",
+      "replacement": "clipboard' = [kind |-> presses[press].kind, words |-> presses[press].words]",
+      "defect": "N04: A failed press that changes the clipboard",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheClipboardHasTheLastFinishedText"
+      }
+    },
+    {
+      "file": "formal/PublicPages.tla",
+      "action": "Press",
+      "original": "  /\\ reading # kind\n",
+      "replacement": "",
+      "defect": "N05: A second press that starts the same copy again",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheSamePressWaitsForItsRead"
+      }
+    },
+    {
+      "file": "formal/PublicPages.tla",
+      "action": "HideCopied",
+      "original": "IF press = Newest THEN \"quiet\" ELSE shown",
+      "replacement": "\"quiet\"",
+      "defect": "N06: A timer of an older press that hides the failure of the newest press",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheNewestPressGetsItsAnswer"
+      }
+    },
+    {
+      "file": "formal/PublicPages.tla",
+      "action": "FinishCopy",
+      "original": "IF press = Newest",
+      "replacement": "IF TRUE",
+      "defect": "N07: An older press that answers for the newest press",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheNewestPressGetsItsAnswer"
+      }
+    },
+    {
+      "file": "formal/PublicPages.tla",
+      "action": "Announce",
+      "original": "{page \\in Pages : before[page] # live[page]}",
+      "replacement": "Pages",
+      "defect": "N08: A post that names each page",
+      "expect": {
+        "kind": "invariant",
+        "name": "APostNamesOnlyChangedPages"
+      }
+    },
+    {
+      "file": "formal/PublicPages.tla",
+      "action": "Announce",
+      "original": "before == FoundList(earlier)",
+      "replacement": "before == IF attempt.run = 0 THEN FoundList(earlier) ELSE runs[attempt.run].words",
+      "defect": "N09: A deploy that runs again and compares with its own first attempt",
+      "expect": {
+        "kind": "invariant",
+        "name": "ARepeatedAnnouncementSendsTheSamePages"
+      }
+    },
+    {
+      "file": "formal/PublicPages.tla",
+      "action": "Announce",
+      "original": "sent = {} \\/ outcome = \"taken\"",
+      "replacement": "TRUE",
+      "defect": "N10: A refused post that counts as announced",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoChangedPageIsLost"
+      }
+    },
+    {
+      "file": "formal/PublicPages.tla",
+      "action": "Announce",
+      "original": "before == FoundList(earlier)",
+      "replacement": "before == IF earlier = <<>> THEN NoPages ELSE runs[earlier[Len(earlier)]].words",
+      "defect": "N11: A comparison with the deploy before and not with the last announced deploy",
+      "expect": {
+        "kind": "invariant",
+        "name": "APostNamesOnlyChangedPages"
+      }
+    },
+    {
+      "file": "formal/PublicPages.tla",
+      "action": "ReadPage",
+      "original": "  /\\ press = Newest\n",
+      "replacement": "",
+      "defect": "N12: A slow read of an older press that still goes to the clipboard",
+      "expect": {
+        "kind": "invariant",
+        "name": "CopiedMeansTheTextOfTheNewestPress"
+      }
+    },
+    {
+      "file": "formal/PublicPages.tla",
+      "action": "FinishCopy",
+      "original": "shown' = \"copied\"",
+      "replacement": "shown' = \"quiet\"",
+      "defect": "N13: A control that never says Copied",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheNewestPressGetsItsAnswer"
+      }
+    },
+    {
+      "file": "formal/PublicPages.tla",
+      "action": "FinishCopy",
+      "original": "presses[press].state = \"read\"",
+      "replacement": "presses[press].state \\in InFlight",
+      "defect": "N14: A clipboard write before the page is read",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheClipboardHasTheLastFinishedText"
+      }
+    },
+    {
+      "file": "formal/PublicPages.tla",
+      "action": "ReadPage",
+      "original": "words = live[Kept]",
+      "replacement": "words = Missing",
+      "defect": "N15: A read that gives no text",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheClipboardHasTheLastFinishedText"
+      }
+    },
+    {
+      "file": "formal/PublicPages.tla",
+      "action": "Announce",
+      "original": "before == FoundList(earlier)",
+      "replacement": "before == NoPages",
+      "defect": "N16: A search that never finds the last announced deploy",
+      "expect": {
+        "kind": "invariant",
+        "name": "APostNamesOnlyChangedPages"
+      }
+    },
+    {
+      "file": "formal/PublicPages.tla",
+      "action": "Announce",
+      "original": "before == FoundList(earlier)",
+      "replacement": "before == FoundList(SelectSeq(earlier, LAMBDA candidate : \\A other \\in 1..Len(runs) : runs[other].announced => other <= candidate))",
+      "defect": "N17: A search that takes the newest run and not the run that started last",
+      "expect": {
+        "kind": "invariant",
+        "name": "APostNamesOnlyChangedPages"
+      }
+    },
+    {
+      "file": "formal/PublicPages.tla",
+      "action": "Announce",
+      "original": " \\cup missed",
+      "replacement": "",
+      "defect": "N18: A claim with no exception for an old deploy that ran again and that the search does not see",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoChangedPageIsLost"
+      }
+    }
+  ],
+  "limits": [
+    "The cache of Vercel was measured on one preview of wave 3. For 79 pages in mixed order, 474 of 474 answers had the correct format. The proxy changed one time after that preview, and nobody measured it again. The release smoke test reads /terms in both formats after the deploy.",
+    "The model takes from Vercel that a deploy starts with an empty cache. A different shared cache in front of the site can mix the formats, because Vercel removes Accept from Vary on a static HTML page.",
+    "No real iPhone opened the pages. The proof for Safari and for a phone is the WebKit of Playwright and a window of 390 px.",
+    "IndexNow got no real post. The tests use a local server and a test address.",
+    "The model takes from the browser that it writes two texts in the order in which they arrive.",
+    "An announcement can miss a page in two cases. In the first case, search engines took a post, but no green run shows it. Its answer did not arrive, or its run ran again and failed. Then a later deploy gives the page the words of the last announced deploy back.",
+    "In the second case, an old deploy ran again and was announced, but 30 newer successful runs exist. GitHub sorts the runs by the time of their creation, so the search does not see it. The model has this case with its search of two runs, and the runbook forbids it.",
+    "When none of the last 30 successful deploys announced its pages, the post names each present page and no page that is gone.",
+    "The model runs an old deploy again as a whole. The runbook forbids to run only the announcement of an old deploy again.",
+    "An old deploy that runs again after a newer one compares its words with that newer deploy. So it can send other addresses than the first time, or nothing.",
+    "The model has no rollback of Vercel. After a rollback, search engines can know words that are not live, until a person does the steps of the runbook.",
+    "The model does not show that a press ends. The controls public-copy-text, public-copy-slow-read and public-copy-failed-read show it.",
+    "An address with an escaped letter, such as /%74erms, has two statuses on the local server: 404 for a browser and 200 for an agent. Vercel must give 200 for both, but nobody measured it after the last change of the proxy.",
+    "No test runs the public readability audit of PP-AGENT-01. Its result for the new pages is not in this proof, and it needs the live site after the deploy.",
+    "The scope rows for the archived proof, for the plan B04 and for tests/gates.test.ts are housekeeping. Their criterion PP-RECORD-01 does not prove them.",
+    "The model does not show that the code does what the actions say. The controls of the matrix, the review and the relation above give that evidence."
+  ]
+}

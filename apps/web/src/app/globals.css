@@ -3,6 +3,11 @@
 @import "./marketing-sections.css";
 @import "./docs.css";
 @import "./docs/cords.css";
+@import "../components/page-frame/page-frame.css";
+@import "../components/page-frame/note-cord.css";
+@import "../components/page-frame/changelog.css";
+@import "../components/page-frame/page-band.css";
+@import "../components/site-footer.css";
 @source "../../src";
 
 @layer base {
@@ -19,11 +24,11 @@
     }
     h2 {
       font-family: var(--mk-font-display);
-      font-size: clamp(1.5rem, 1.35rem + 0.6vw, 1.875rem);
+      font-size: clamp(1.5rem, 1.4rem + 0.4vw, 1.75rem);
       font-weight: 600;
       letter-spacing: -0.03em;
-      line-height: 1.1;
-      margin-block: 3.5rem 1rem;
+      line-height: 1.15;
+      margin-block: 3.5rem 0.75rem;
       overflow-wrap: break-word;
       text-wrap: balance;
     }
@@ -34,8 +39,8 @@
       overflow-wrap: anywhere;
     }
     p {
-      max-width: 42.5em;
-      line-height: 1.65;
+      max-width: var(--page-measure);
+      line-height: 1.6;
       margin-bottom: 1rem;
     }
     a {

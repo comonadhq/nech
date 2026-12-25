@@ -1,0 +1,278 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/public-pages-for-agents.md"],
+  "tests": [
+    "apps/web/tests/ai-setup-guide.test.ts",
+    "apps/web/tests/changelog.test.ts",
+    "apps/web/tests/guides-and-references.test.ts",
+    "apps/web/tests/index-files.test.ts",
+    "apps/web/tests/markdown-delivery.test.ts",
+    "apps/web/tests/marketing-legal.test.ts",
+    "apps/web/tests/merged-pull-requests.test.ts",
+    "apps/web/tests/notes-and-comparisons.test.ts",
+    "apps/web/tests/old-words.test.ts",
+    "apps/web/tests/page-actions.test.ts",
+    "apps/web/tests/page-dates.test.ts",
+    "apps/web/tests/page-frame.test.ts",
+    "apps/web/tests/page-metadata.test.ts",
+    "apps/web/tests/page-share-pictures.test.ts",
+    "apps/web/tests/public-page-text.test.ts",
+    "apps/web/tests/public-page-view.test.ts",
+    "apps/web/tests/public-pages.test.ts",
+    "apps/web/tests/written-docs-pages.test.ts",
+    "apps/web/e2e/docs-scripts.spec.ts",
+    "apps/web/e2e/page-actions.spec.ts",
+    "apps/web/e2e/page-formats.spec.ts",
+    "apps/web/e2e/page-frame.spec.ts",
+    "apps/web/e2e/page-walk.spec.ts",
+    "packages/protocols/tests/resend-waitlist.test.ts",
+    "tests/b24-release-smoke.test.ts",
+    "tests/deploy.test.ts",
+    "tests/index-now.test.ts",
+    "tests/page-formats.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "PP-RECORD-01",
+      "controls": [
+        "public-one-record",
+        "public-registry",
+        "public-one-text",
+        "public-two-readers",
+        "public-markdown-round-trip",
+        "public-line-round-trip",
+        "public-record-outputs",
+        "public-record-view",
+        "public-search-data",
+        "public-page-head",
+        "public-share-pictures",
+        "public-guide-names",
+        "public-guide-text",
+        "public-reference-text",
+        "public-md-address",
+        "public-built-formats"
+      ]
+    },
+    {
+      "criterion": "PP-LEGAL-01",
+      "controls": ["public-legal-words", "public-legal-markdown"]
+    },
+    {
+      "criterion": "PP-LOOK-01",
+      "controls": [
+        "public-page-walk",
+        "public-frame-place",
+        "public-frame-parts"
+      ]
+    },
+    {
+      "criterion": "PP-COPY-01",
+      "controls": [
+        "public-copy-text",
+        "public-prompt",
+        "public-copy-control",
+        "public-copy-press",
+        "public-copy-each-type",
+        "public-copy-keyboard-prompt",
+        "public-copy-keys",
+        "public-copy-no-script"
+      ]
+    },
+    {
+      "criterion": "PP-AGENT-01",
+      "controls": [
+        "public-accept",
+        "public-vary",
+        "public-format-check",
+        "public-cache-by-address",
+        "b24-release-smoke"
+      ]
+    },
+    {
+      "criterion": "PP-SIZE-01",
+      "controls": ["public-page-walk", "docs-scripts"]
+    },
+    {
+      "criterion": "PP-FIND-01",
+      "controls": [
+        "public-two-links",
+        "public-page-walk",
+        "public-links-resolve",
+        "public-links-in-page",
+        "public-links-to-sections",
+        "public-source-links",
+        "public-compare-hub",
+        "public-api-index"
+      ]
+    },
+    {
+      "criterion": "PP-DATE-01",
+      "controls": [
+        "public-page-dates",
+        "public-dates-fresh",
+        "public-legal-words"
+      ]
+    },
+    {
+      "criterion": "PP-DATE-02",
+      "controls": [
+        "public-date-undo",
+        "public-date-layout",
+        "public-date-conflict"
+      ]
+    },
+    {
+      "criterion": "PP-HOME-01",
+      "controls": ["public-home-text"]
+    },
+    {
+      "criterion": "PP-ANCHOR-01",
+      "controls": ["public-anchors"]
+    },
+    {
+      "criterion": "PP-A11Y-01",
+      "controls": [
+        "public-focus-in-view",
+        "public-forced-colours",
+        "public-print-text",
+        "public-print-legal",
+        "public-print-look"
+      ]
+    },
+    {
+      "criterion": "PP-STATUS-01",
+      "controls": [
+        "public-missing-address",
+        "public-internal-address",
+        "public-escaped-address",
+        "public-old-addresses",
+        "public-built-status"
+      ]
+    },
+    {
+      "criterion": "PP-LLMS-01",
+      "controls": ["public-llms-index", "public-llms-full", "b18-llms-start"]
+    },
+    {
+      "criterion": "PP-FEED-01",
+      "controls": ["public-feed", "public-head-links"]
+    },
+    {
+      "criterion": "PP-COPY-02",
+      "controls": [
+        "public-copy-text",
+        "public-copy-slow-read",
+        "public-copy-failed-read",
+        "public-copy-after-deploy",
+        "public-copy-early-press"
+      ]
+    },
+    {
+      "criterion": "PP-CONTACT-01",
+      "controls": [
+        "marketing-legal",
+        "public-contact-data",
+        "public-old-names",
+        "waitlist-consent-record"
+      ]
+    },
+    {
+      "criterion": "PP-INDEXNOW-01",
+      "controls": [
+        "public-index-now",
+        "public-index-changes",
+        "public-index-last-deploy",
+        "public-index-answer",
+        "public-index-tool",
+        "public-index-job"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "public-changelog",
+      "kind": "shared",
+      "reason": "Proves D5, the changelog for people who use Nech. No criterion of the plan names it."
+    },
+    {
+      "control": "public-merged-list",
+      "kind": "shared",
+      "reason": "Proves the list of merged pull requests that the changelog test reads."
+    },
+    {
+      "control": "public-true-words",
+      "kind": "shared",
+      "reason": "Proves D23, the true words of the home page and the notes. No criterion of the plan names it."
+    },
+    {
+      "control": "public-content-signal",
+      "kind": "shared",
+      "reason": "Proves D6, the search and training line of robots.txt. No criterion of the plan names it."
+    },
+    {
+      "control": "b18-start-route",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/web/tests/ai-setup-guide.test.ts."
+    },
+    {
+      "control": "b18-docs-host-start",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/web/tests/ai-setup-guide.test.ts."
+    },
+    {
+      "control": "b18-docs-one-prompt",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/web/tests/ai-setup-guide.test.ts."
+    },
+    {
+      "control": "b18-guides-no-form",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/web/tests/ai-setup-guide.test.ts."
+    },
+    {
+      "control": "b18-grok-sign-in",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/web/tests/ai-setup-guide.test.ts."
+    },
+    {
+      "control": "b18-vendor-menus",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/web/tests/ai-setup-guide.test.ts."
+    },
+    {
+      "control": "waitlist-consent-plan",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/protocols/tests/resend-waitlist.test.ts."
+    },
+    {
+      "control": "waitlist-event-key",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/protocols/tests/resend-waitlist.test.ts."
+    },
+    {
+      "control": "waitlist-contact-read",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/protocols/tests/resend-waitlist.test.ts."
+    },
+    {
+      "control": "cd-plan-logic",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/deploy.test.ts."
+    },
+    {
+      "control": "cd-workflow-security",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/deploy.test.ts."
+    },
+    {
+      "control": "cd-live-verify",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/deploy.test.ts."
+    },
+    {
+      "control": "cd-runbook",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/deploy.test.ts."
+    }
+  ]
+}

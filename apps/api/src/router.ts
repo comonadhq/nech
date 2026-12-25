@@ -2050,7 +2050,8 @@ export function createAppRouter() {
         .meta({
           access: "workspace-admin",
           rest: { method: "GET", path: "/v1/adapters", status: 200 },
-          description: "ListAdapters",
+          description:
+            "List the email and Telegram Adapters of the workspace, also the disabled ones",
           contract: {
             inputJsonSchema: listAdaptersContract.inputJsonSchema,
             outputJsonSchema: listAdaptersContract.outputJsonSchema,
@@ -2069,7 +2070,8 @@ export function createAppRouter() {
         .meta({
           access: "workspace-admin",
           rest: { method: "POST", path: "/v1/adapters", status: 200 },
-          description: "SetAdapter",
+          description:
+            "Create an email or Telegram Adapter, or change one at its expected version",
           contract: {
             inputJsonSchema: setAdapterContract.inputJsonSchema,
             outputJsonSchema: setAdapterContract.outputJsonSchema,
@@ -2092,7 +2094,8 @@ export function createAppRouter() {
             path: "/v1/adapters/{adapterId}/credentials",
             status: 200,
           },
-          description: "SetAdapterCredential",
+          description:
+            "Set or replace one sealed credential of an Adapter, such as its bot token or webhook secret",
           contract: {
             inputJsonSchema: setAdapterCredentialContract.inputJsonSchema,
             outputJsonSchema: setAdapterCredentialContract.outputJsonSchema,
@@ -2115,7 +2118,8 @@ export function createAppRouter() {
             path: "/v1/adapters/{adapterId}/bindings",
             status: 200,
           },
-          description: "ListAdapterBindings",
+          description:
+            "List the Adapter Bindings of an Adapter, with the email address or Telegram user of each person",
           contract: {
             inputJsonSchema: listAdapterBindingsContract.inputJsonSchema,
             outputJsonSchema: listAdapterBindingsContract.outputJsonSchema,
@@ -2138,7 +2142,7 @@ export function createAppRouter() {
             path: "/v1/adapter-bindings/{bindingId}/revoke",
             status: 200,
           },
-          description: "RevokeAdapterBinding",
+          description: "Revoke the Adapter Binding of a person",
           contract: {
             inputJsonSchema: revokeAdapterBindingContract.inputJsonSchema,
             outputJsonSchema: revokeAdapterBindingContract.outputJsonSchema,
@@ -2157,7 +2161,8 @@ export function createAppRouter() {
         .meta({
           access: "human",
           rest: { method: "GET", path: "/v1/me/adapters", status: 200 },
-          description: "ListAvailableAdapters",
+          description:
+            "List the active Adapters that you can bind to your account",
           contract: {
             inputJsonSchema: listAvailableAdaptersContract.inputJsonSchema,
             outputJsonSchema: listAvailableAdaptersContract.outputJsonSchema,
@@ -2176,7 +2181,7 @@ export function createAppRouter() {
         .meta({
           access: "human",
           rest: { method: "GET", path: "/v1/me/adapter-bindings", status: 200 },
-          description: "ListMyAdapterBindings",
+          description: "List your own Adapter Bindings, also the revoked ones",
           contract: {
             inputJsonSchema: listMyAdapterBindingsContract.inputJsonSchema,
             outputJsonSchema: listMyAdapterBindingsContract.outputJsonSchema,
@@ -2199,7 +2204,8 @@ export function createAppRouter() {
             path: "/v1/me/adapters/{adapterId}/email-binding",
             status: 200,
           },
-          description: "BindMyEmailAdapter",
+          description:
+            "Bind the confirmed email address of your account to an email Adapter",
           contract: {
             inputJsonSchema: bindMyEmailAdapterContract.inputJsonSchema,
             outputJsonSchema: bindMyEmailAdapterContract.outputJsonSchema,
@@ -2223,7 +2229,8 @@ export function createAppRouter() {
             status: 200,
           },
           secretResponse: true,
-          description: "CreateMyAdapterLinkCode",
+          description:
+            "Create a single-use Link Code that binds your Telegram user within 10 minutes",
           contract: {
             inputJsonSchema: createMyAdapterLinkCodeContract.inputJsonSchema,
             outputJsonSchema: createMyAdapterLinkCodeContract.outputJsonSchema,
@@ -2246,7 +2253,7 @@ export function createAppRouter() {
             path: "/v1/me/adapter-bindings/{bindingId}/revoke",
             status: 200,
           },
-          description: "RevokeMyAdapterBinding",
+          description: "Revoke one of your own Adapter Bindings",
           contract: {
             inputJsonSchema: revokeMyAdapterBindingContract.inputJsonSchema,
             outputJsonSchema: revokeMyAdapterBindingContract.outputJsonSchema,

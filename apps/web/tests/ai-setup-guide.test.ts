@@ -1,6 +1,4 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import {
   AI_SETUP_HARNESSES,
   AI_SETUP_QUESTION,
@@ -12,8 +10,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import config from "../next.config";
 import AgentsDocsHubPage from "../src/app/docs/agents/page";
+import { GET as llmsTxt } from "../src/app/llms.txt/route";
 import * as start from "../src/app/start/route";
-import { ProjectGuide } from "../src/components/project-guide";
+import { publicPage } from "../src/lib/public-page/page";
+import { documentMarkdown } from "../src/lib/public-page/page-markdown";
 import { AGENT_GUIDES_BY_SLUG } from "../src/lib/agent-guides";
 
 const MCP_URL = "https://api.nech.ai/mcp";
@@ -63,12 +63,9 @@ test("[control:b18-docs-host-start] docs.nech.ai/start reaches the guide before 
   });
 });
 
-test("[control:b18-llms-start] llms.txt lists the setup guide one time under Docs", () => {
-  const text = readFileSync(
-    resolve(import.meta.dir, "../public/llms.txt"),
-    "utf8",
-  );
-  const docs = text.split("## Docs")[1]?.split("## Optional")[0] ?? "";
+test("[control:b18-llms-start] llms.txt lists the setup guide one time under Docs", async () => {
+  const text = await llmsTxt().text();
+  const docs = text.split("## Docs")[1]?.split("\n## ")[0] ?? "";
   expect(docs.match(/\(https:\/\/nech\.ai\/start\)/g)).toHaveLength(1);
   expect(text.match(/https:\/\/nech\.ai\/start/g)).toHaveLength(1);
 });
@@ -81,7 +78,7 @@ test("[control:b18-docs-one-prompt] the guides hub shows the exact setup prompt 
   });
   const promptAt = html.indexOf(prompt);
   expect(promptAt).toBeGreaterThan(-1);
-  expect(promptAt).toBeLessThan(html.indexOf('data-testid="agent-guide-card-'));
+  expect(promptAt).toBeLessThan(html.indexOf('href="/docs/agents/claude"'));
   expect(html).toContain('href="/start"');
 });
 
@@ -89,7 +86,7 @@ test("[control:b18-guides-no-form] an OAuth guide needs no form before Allow, an
   for (const slug of AGENT_PRESET_SLUGS) {
     const guide = AGENT_GUIDES_BY_SLUG[slug];
     const steps = stepsText(slug);
-    const project = renderToStaticMarkup(createElement(ProjectGuide, { slug }));
+    const project = documentMarkdown(publicPage(`/docs/agents/${slug}`));
     if (guide.defaultAuthKind === "oauth") {
       expect(steps, slug).toContain("press Allow");
       expect(steps, slug).not.toContain("agent in Nech");

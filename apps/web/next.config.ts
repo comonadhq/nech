@@ -3,7 +3,38 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   agentRules: false,
   poweredByHeader: false,
+  skipProxyUrlNormalize: true,
   transpilePackages: ["@nech/contracts", "@nech/ui", "@nech/design-tokens"],
+  async headers() {
+    return [
+      {
+        source: "/:path*.md",
+        headers: [{ key: "X-Robots-Tag", value: "noindex" }],
+      },
+      {
+        source:
+          "/((?!_next/|api/|share/|waitlist/|start$|apple-icon$|.*\\.).*)",
+        headers: [
+          {
+            key: "Vary",
+            value:
+              "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept",
+          },
+        ],
+      },
+    ];
+  },
+  async rewrites() {
+    return {
+      beforeFiles: [],
+      afterFiles: [
+        { source: "/index.md", destination: "/md/home" },
+        { source: "/:path*/full.md", destination: "/md/full/:path*" },
+        { source: "/:path*.md", destination: "/md/page/:path*" },
+      ],
+      fallback: [{ source: "/md/:path*", destination: "/md-404" }],
+    };
+  },
   async redirects() {
     return [
       {
@@ -30,6 +61,12 @@ const config: NextConfig = {
         destination: "https://nech.ai/docs",
         statusCode: 301,
       },
+      ...["/index.md", "/docs.md"].map((source) => ({
+        source,
+        has: [{ type: "host" as const, value: "docs.nech.ai" }],
+        destination: "https://nech.ai/docs.md",
+        statusCode: 301 as const,
+      })),
       {
         source: "/docs/:path*",
         has: [{ type: "host", value: "docs.nech.ai" }],
@@ -50,7 +87,17 @@ const config: NextConfig = {
       },
       { source: "/updates/starting", destination: "/updates", statusCode: 301 },
       {
+        source: "/updates/starting.md",
+        destination: "/updates.md",
+        statusCode: 301,
+      },
+      {
         source: "/status",
+        destination: "https://status.nech.ai",
+        statusCode: 301,
+      },
+      {
+        source: "/status.md",
         destination: "https://status.nech.ai",
         statusCode: 301,
       },

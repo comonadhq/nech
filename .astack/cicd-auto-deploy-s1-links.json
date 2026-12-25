@@ -64,6 +64,11 @@
       "control": "migration-reapply-noop",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file packages/db/tests/b20-migration-resume.test.ts."
+    },
+    {
+      "control": "public-index-job",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/deploy.test.ts."
     }
   ]
 }

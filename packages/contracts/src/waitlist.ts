@@ -1,4 +1,4 @@
-import { isAgentPresetSlug, type AgentPresetSlug } from "./agent-presets";
+import { isAgentPresetSlug, type AgentPresetSlug } from "./agent-preset-slugs";
 
 export const WAITLIST_SIGNUP_PATH = "/v1/waitlist";
 export const WAITLIST_CONFIRM_PATH = "/v1/waitlist/confirm";

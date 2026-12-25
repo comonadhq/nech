@@ -11,7 +11,7 @@ function readAppStylesheet(file: string): string {
   return readFileSync(
     resolve(import.meta.dir, "..", "src", "app", file),
     "utf8",
-  ).replace(/@import "\.\/([^"]+)";/g, (_statement, imported: string) =>
+  ).replace(/@import "(\.{1,2}\/[^"]+)";/g, (_statement, imported: string) =>
     readAppStylesheet(imported),
   );
 }
@@ -102,3 +102,22 @@ export function contrastRatio(first: string, second: string): number {
 }
 
 export const siteRules = parseCssRules(readAppStylesheet("globals.css"));
+
+export function styleOf(
+  selector: string,
+  property: string,
+  from?: string,
+): string {
+  const value = siteRules
+    .findLast(
+      ({ context, selector: known, declarations }) =>
+        known === selector &&
+        declarations.has(property) &&
+        context.find((part) => part.startsWith("@media")) ===
+          (from === undefined ? undefined : `@media (min-width: ${from})`),
+    )
+    ?.declarations.get(property);
+  if (value === undefined)
+    throw new Error(`No rule gives ${selector} the property ${property}`);
+  return value;
+}

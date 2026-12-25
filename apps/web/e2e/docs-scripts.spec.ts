@@ -1,8 +1,11 @@
 import { gzipSync } from "node:zlib";
 import { expect, test, type Page, type Response } from "@playwright/test";
+import {
+  HOME_SCRIPT_LIMIT_BYTES,
+  SCRIPT_LIMIT_BYTES,
+} from "./support/script-limits";
 
-const SCRIPT_LIMIT_BYTES = 160_000;
-const HOME_SCRIPT_LIMIT_BYTES = 200 * 1024;
+const HTML_LIMIT_BYTES = 1_000_000;
 
 const PRESS_DELAYS_MS = [0, 5, 10, 15, 20, 40, 80] as const;
 
@@ -16,6 +19,7 @@ const PUBLIC_PAGES = [
   "/docs/shareable-links",
   "/docs/mcp",
   "/docs/api",
+  "/docs/api/memories",
   "/docs/cli",
   "/docs/security",
   "/privacy",
@@ -44,7 +48,25 @@ function rowHeights(page: Page, selector: string): Promise<readonly number[]> {
     );
 }
 
+const openRecipe = (page: Page) =>
+  page
+    .getByRole("tablist", { name: "Self-made agent transports" })
+    .getByRole("tab", { selected: true });
+
 test.describe("[control:docs-scripts]", () => {
+  test("a page of this suite reaches no address outside this machine", async ({
+    page,
+  }) => {
+    const [blocked] = await Promise.all([
+      page.waitForEvent("requestfailed"),
+      page.goto("/terms"),
+    ]);
+    expect([
+      new URL(blocked.url()).origin,
+      blocked.failure()?.errorText,
+    ]).toEqual(["https://plausible.io", "net::ERR_PROXY_CONNECTION_FAILED"]);
+  });
+
   test("each public page loads at most 160 KB of scripts before the reader uses a control", async ({
     page,
   }) => {
@@ -61,6 +83,50 @@ test.describe("[control:docs-scripts]", () => {
     const bytes = await scriptBytes(page, "/");
     expect(bytes).toBeGreaterThan(0);
     expect(bytes).toBeLessThanOrEqual(HOME_SCRIPT_LIMIT_BYTES);
+  });
+
+  for (const [path, textOfSchema] of [
+    ["/docs/mcp", "GetContactSelfInput"],
+    ["/docs/api/messages", "SendMessageResponse"],
+  ] as const)
+    test(`${path} sends a schema one time and stays below 1 MB`, async ({
+      request,
+    }) => {
+      const html = await (await request.get(path)).text();
+      expect(Buffer.byteLength(html)).toBeLessThan(HTML_LIMIT_BYTES);
+      expect(html.split(textOfSchema)).toHaveLength(2);
+    });
+
+  test("the copy of a part of a route is the schema that the part shows", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            Reflect.set(window, "__nechCopiedText", text);
+          },
+        },
+      });
+    });
+    await page.goto("/docs/api/messages#post-v1-messages");
+    const row = page.locator("#post-v1-messages");
+    await expect(row.getByRole("button", { name: /^POST/ })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    await expect(
+      page.locator('.docs-directory [aria-expanded="true"]'),
+    ).toHaveCount(1);
+    await expect(row.getByRole("button", { name: /^Copy / })).toHaveCount(0);
+    await row.getByRole("button", { name: /^Body / }).click();
+    await row.getByRole("button", { name: /^Copy / }).click();
+    const copied = await page.evaluate(() =>
+      String(Reflect.get(window, "__nechCopiedText")),
+    );
+    expect(JSON.parse(copied)).toMatchObject({ required: true });
+    expect(copied).toBe(await row.locator("pre").first().textContent());
   });
 
   test("the first press on a reference row opens it, with a mouse and with a keyboard", async ({
@@ -81,6 +147,64 @@ test.describe("[control:docs-scripts]", () => {
       page.getByRole("button", { name: "Copy audit.list" }),
     ).toBeVisible();
   });
+
+  test("an open route with its longest part open stays shorter than two windows", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 720 });
+    await page.goto("/docs/api/handoffs#post-v1-handoffs");
+    const row = page.locator("#post-v1-handoffs");
+    await row.getByRole("button", { name: /^Responses / }).click();
+    await expect(row.locator("pre").last()).toBeVisible();
+    const { height } = (await row.boundingBox()) ?? { height: Infinity };
+    expect(height).toBeLessThan(2 * 720);
+  });
+
+  for (const [address, tab] of [
+    ["#recipe-rest", "REST API"],
+    ["#recipe-webhook", "Standard Webhooks"],
+    ["#recipe-cli", "@nech/cli"],
+  ] as const)
+    test(`the address ${address} opens the recipe ${tab} at its heading`, async ({
+      page,
+    }) => {
+      await page.goto(`/docs/agents/custom${address}`);
+      const heading = page.locator(address);
+      await expect(heading).toHaveText(tab);
+      await expect(heading).toBeInViewport();
+      await expect(
+        page.getByRole("tab", { name: tab, exact: true }),
+      ).toHaveAttribute("aria-selected", "true");
+    });
+
+  test("a recipe that the reader chooses stays open after the address changed, and the address of another recipe opens that one", async ({
+    page,
+  }) => {
+    await page.goto("/docs/agents/custom#recipe-cli");
+    await expect(openRecipe(page)).toHaveText("@nech/cli");
+    await page.getByRole("link", { name: "Go to the steps" }).click();
+    const chosen = page.getByRole("tab", { name: "Streamable HTTP MCP" });
+    await chosen.click();
+    await expect(openRecipe(page)).toHaveText("Streamable HTTP MCP");
+    await expect(chosen).toBeFocused();
+    await page.evaluate(() => {
+      location.hash = "recipe-webhook";
+    });
+    await expect(openRecipe(page)).toHaveText("Standard Webhooks");
+    await expect(page.locator("#recipe-webhook")).toBeInViewport();
+  });
+
+  for (const address of ["#recipe-rest", "#recipe-cli"])
+    test(`a reload of ${address} leaves the reader at the same place`, async ({
+      page,
+    }) => {
+      await page.goto(`/docs/agents/custom${address}`);
+      await expect(page.locator(address)).toBeInViewport();
+      await page.evaluate(() => scrollTo(0, 2000));
+      await page.reload({ waitUntil: "networkidle" });
+      await expect(page.locator(address)).toBeVisible();
+      expect(await page.evaluate(() => scrollY)).toBe(2000);
+    });
 
   test("one press opens a row once, also when it comes while the page gets ready", async ({
     page,

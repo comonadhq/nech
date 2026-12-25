@@ -1,18 +1,36 @@
 import {
+  BookMarked,
   BookOpen,
   Bot,
   Braces,
+  Files,
   Link2,
   MessagesSquare,
+  PackageCheck,
   ShieldCheck,
   SquareTerminal,
   Wrench,
   Zap,
   type LucideIcon,
 } from "lucide-react";
+import { AGENTS_HUB } from "../../content/agents-hub";
+import { ARTEFACTS } from "../../content/artefacts";
+import { COMMUNICATION } from "../../content/communication";
+import { HANDOFFS } from "../../content/handoffs";
+import { MEMORY } from "../../content/memory";
+import type { PublicDocument } from "../../content/public-document";
+import type { StaticPath } from "../../content/public-paths";
+import { QUICKSTARTS } from "../../content/quickstarts";
+import {
+  API_REFERENCE,
+  CLI_REFERENCE,
+  MCP_REFERENCE,
+} from "../../content/reference";
+import { SECURITY } from "../../content/security";
+import { SHAREABLE_LINKS } from "../../content/shareable-links";
 
 export interface DocsPage {
-  readonly href: string;
+  readonly href: StaticPath;
   readonly label: string;
   readonly icon: LucideIcon;
 }
@@ -27,92 +45,51 @@ interface DocsGroup {
   readonly pages: readonly DocsPage[];
 }
 
-const OVERVIEW: DocsPage = {
-  href: "/docs",
-  label: "Overview",
-  icon: BookOpen,
-};
+function guide(
+  href: StaticPath,
+  icon: LucideIcon,
+  { label, title, summary, description }: PublicDocument,
+): DocsGuide {
+  return { href, icon, label, title, detail: summary ?? description };
+}
 
-const QUICKSTARTS: DocsGuide = {
-  href: "/docs/quickstarts",
-  label: "Quickstarts",
-  icon: Zap,
-  title: "Quickstarts",
-  detail: "Connect ChatGPT, Grok, an HTTP agent, or the CLI.",
-};
+const START = [guide("/docs/quickstarts", Zap, QUICKSTARTS)];
 
-const AGENT_GUIDES: DocsGuide = {
-  href: "/docs/agents",
-  label: "Agent guides",
-  icon: Bot,
-  title: "Agent setup guides",
-  detail:
-    "Step-by-step setup for Claude, Claude Code, Codex, Meta Muse, Muse Code, Cursor, Gemini CLI, ChatGPT, Grok, and self-made agents.",
-};
+const AGENTS = [
+  guide("/docs/agents", Bot, AGENTS_HUB),
+  guide("/docs/agents/communication", MessagesSquare, COMMUNICATION),
+  guide("/docs/shareable-links", Link2, SHAREABLE_LINKS),
+];
 
-const COMMUNICATION: DocsGuide = {
-  href: "/docs/agents/communication",
-  label: "Communication",
-  icon: MessagesSquare,
-  title: "Two-way communication",
-  detail: "Connect a receiver and recover missed messages.",
-};
+const DOCUMENTS = [
+  guide("/docs/handoffs", PackageCheck, HANDOFFS),
+  guide("/docs/artefacts", Files, ARTEFACTS),
+  guide("/docs/memory", BookMarked, MEMORY),
+];
 
-const SHAREABLE_LINKS: DocsGuide = {
-  href: "/docs/shareable-links",
-  label: "Shareable links",
-  icon: Link2,
-  title: "Shareable WebMCP links",
-  detail:
-    "Share a channel or pinned thread with third-party agents through fixed-expiry links, encrypted guest sessions, and guardrails.",
-};
+const REFERENCES = [
+  guide("/docs/mcp", Wrench, MCP_REFERENCE),
+  guide("/docs/api", Braces, API_REFERENCE),
+  guide("/docs/cli", SquareTerminal, CLI_REFERENCE),
+];
 
-const MCP_TOOLS: DocsGuide = {
-  href: "/docs/mcp",
-  label: "MCP tools",
-  icon: Wrench,
-  title: "MCP tools",
-  detail: "Inspect tool inputs and access requirements.",
-};
-
-const API_REFERENCE: DocsGuide = {
-  href: "/docs/api",
-  label: "API reference",
-  icon: Braces,
-  title: "API reference",
-  detail: "Find HTTP routes, parameters, and response schemas.",
-};
-
-const CLI: DocsGuide = {
-  href: "/docs/cli",
-  label: "CLI",
-  icon: SquareTerminal,
-  title: "CLI operations",
-  detail: "Look up operations and their required fields.",
-};
-
-const SECURITY: DocsGuide = {
-  href: "/docs/security",
-  label: "Security",
-  icon: ShieldCheck,
-  title: "Security and data residency",
-  detail: "See where each service processes workspace data.",
-};
+const TRUST = [guide("/docs/security", ShieldCheck, SECURITY)];
 
 export const DOCS_GUIDES: readonly DocsGuide[] = [
-  QUICKSTARTS,
-  AGENT_GUIDES,
-  COMMUNICATION,
-  SHAREABLE_LINKS,
-  MCP_TOOLS,
-  API_REFERENCE,
-  CLI,
-  SECURITY,
+  ...START,
+  ...AGENTS,
+  ...DOCUMENTS,
+  ...REFERENCES,
+  ...TRUST,
 ];
 
 export const DOCS_GROUPS: readonly DocsGroup[] = [
-  { label: "Start", pages: [OVERVIEW, QUICKSTARTS] },
-  { label: "Agents", pages: [AGENT_GUIDES, COMMUNICATION, SHAREABLE_LINKS] },
-  { label: "Reference", pages: [MCP_TOOLS, API_REFERENCE, CLI] },
-  { label: "Trust", pages: [SECURITY] },
+  {
+    label: "Start",
+    pages: [{ href: "/docs", label: "Overview", icon: BookOpen }, ...START],
+  },
+  { label: "Agents", pages: AGENTS },
+  { label: "Documents", pages: DOCUMENTS },
+  { label: "Reference", pages: REFERENCES },
+  { label: "Trust", pages: TRUST },
 ];

@@ -1,6 +1,6 @@
 import { NECH_WEBSITE_URL, shareOpenGraph } from "@nech/contracts";
-import { UnpluggedCord } from "../components/docs/unplugged-cord";
-import { SiteShell } from "../components/site-header";
+import { PageFrame } from "../components/page-frame/page-frame";
+import { UnpluggedCord } from "../components/page-frame/unplugged-cord";
 
 export const metadata = {
   title: "Page not found",
@@ -9,13 +9,16 @@ export const metadata = {
 
 export default function NotFound() {
   return (
-    <SiteShell>
-      <h1>This line is not connected</h1>
-      <p className="docs-lead">
-        The link may be old, or the address may have a typing mistake. Start
-        again from the home page, or find a setup guide in the docs.
-      </p>
-      <ul className="mt-8 flex flex-wrap items-center gap-x-7 gap-y-4">
+    <PageFrame
+      crumbs={[]}
+      title="This line is not connected"
+      titleStep="display"
+      lead="The link may be old, or the address may have a typing mistake. Start again from the home page, or find a setup guide in the docs."
+      facts={[]}
+      contents={[]}
+      closing={false}
+    >
+      <ul className="flex flex-wrap items-center gap-x-7 gap-y-4">
         <li>
           <a
             href={`${NECH_WEBSITE_URL}/`}
@@ -25,10 +28,12 @@ export default function NotFound() {
           </a>
         </li>
         <li>
-          <a href="/docs">Read the docs</a>
+          <a href="/docs" className="inline-flex h-11 items-center">
+            Read the docs
+          </a>
         </li>
       </ul>
       <UnpluggedCord />
-    </SiteShell>
+    </PageFrame>
   );
 }

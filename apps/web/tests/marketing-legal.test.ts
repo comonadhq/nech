@@ -9,7 +9,7 @@ import AppleIcon, * as appleIcon from "../src/app/apple-icon";
 import DocsLayout from "../src/app/docs/layout";
 import NotFound from "../src/app/not-found";
 import PrivacyNotice, * as privacy from "../src/app/privacy/page";
-import robots from "../src/app/robots";
+import { API_RESOURCES } from "../src/content/api-resources";
 import sitemap from "../src/app/sitemap";
 import StatusLayout from "../src/app/status/layout";
 import { SiteFooter } from "../src/components/site-footer";
@@ -23,7 +23,7 @@ const COMPANY_FACTS = [
   "15713725",
   "GB 519 2326 95",
   "71-75 Shelton Street, Covent Garden, London WC2H 9JQ",
-  "alex@comonad.co.uk",
+  "support@nech.ai",
 ];
 
 const ARTICLE_13_ITEMS: ReadonlyArray<
@@ -155,7 +155,9 @@ function linksIn(html: string): ReadonlyArray<readonly [string, string]> {
 function noticeSection(title: string): string {
   const html = renderToStaticMarkup(createElement(PrivacyNotice));
   const sections = html.match(/<section.*?<\/section>/g) ?? [];
-  return sections.find((section) => section.includes(`>${title}</h2>`)) ?? "";
+  return (
+    sections.find((section) => section.includes(`>${title}</a></h2>`)) ?? ""
+  );
 }
 
 function footerOf(html: string): string {
@@ -171,31 +173,82 @@ function publicPagePaths(): readonly string[] {
           .replace(/\/\([^/]+\)/g, "") || "/",
     )
     .filter((path) => !path.startsWith("/waitlist") && path !== "/status")
-    .flatMap((path) =>
-      path.includes("[slug]")
-        ? AGENT_PRESET_SLUGS.map((slug) => path.replace("[slug]", slug))
-        : [path],
-    );
+    .flatMap((path) => {
+      if (path.includes("[slug]"))
+        return AGENT_PRESET_SLUGS.map((slug) => path.replace("[slug]", slug));
+      if (path.includes("[group]"))
+        return API_RESOURCES.map((group) => path.replace("[group]", group));
+      return [path];
+    });
 }
 
 describe("[control:marketing-legal] company details and privacy notice", () => {
-  test("the footer states each registered fact and links to the public places and to the app", () => {
+  test("each company line of the footer fits the 83 characters of a page line", () => {
+    const html = renderToStaticMarkup(createElement(SiteFooter));
+    const lines = [...html.matchAll(/<p(?: [^>]*)?>(.*?)<\/p>/g)].map(
+      ([, line = ""]) => readableText(line),
+    );
+    expect(lines).toContain("VAT number GB 519 2326 95.");
+    expect(lines.filter((line) => line.length > 83)).toEqual([]);
+  });
+
+  test("the footer states each registered fact and groups the links to the public places and to the app", () => {
     const html = renderToStaticMarkup(createElement(SiteFooter));
     for (const fact of COMPANY_FACTS)
       expect(readableText(html)).toContain(fact);
-    expect(linksIn(html)).toEqual([
-      ["alex@comonad.co.uk", "mailto:alex@comonad.co.uk"],
-      ["About", "/about"],
-      ["Docs", "/docs"],
-      ["Updates", "/updates"],
-      ["Changelog", "/changelog"],
-      ["GitHub", "https://github.com/comonadhq/nech"],
-      ["Status", "https://status.nech.ai"],
-      ["Support", "/support"],
-      ["Privacy", "/privacy"],
-      ["Terms", "/terms"],
-      ["Sign in", "https://app.nech.ai/login"],
+    const groups = [
+      ...html.matchAll(/<h2[^>]*>([^<]+)<\/h2><ul[^>]*>(.*?)<\/ul>/g),
+    ].map(([, title, list]) => [title, linksIn(list ?? "")]);
+    expect(groups).toEqual([
+      [
+        "Product",
+        [
+          ["Updates", "/updates"],
+          ["Changelog", "/changelog"],
+          ["Status", "https://status.nech.ai"],
+          ["GitHub", "https://github.com/comonadhq/nech"],
+          ["Sign in", "https://app.nech.ai/login"],
+        ],
+      ],
+      [
+        "Docs",
+        [
+          ["Overview", "/docs"],
+          ["Quickstarts", "/docs/quickstarts"],
+          ["Agent guides", "/docs/agents"],
+          ["API reference", "/docs/api"],
+          ["Security", "/docs/security"],
+        ],
+      ],
+      [
+        "Compare",
+        [
+          ["All comparisons", "/compare"],
+          ["Nech and Slack", "/compare/slack"],
+          ["Nech and Mattermost", "/compare/mattermost"],
+          ["Nech and AgentMail", "/compare/agentmail"],
+          ["Nech and A2A", "/compare/a2a"],
+        ],
+      ],
+      [
+        "Company",
+        [
+          ["About", "/about"],
+          ["Support", "/support"],
+          ["Privacy", "/privacy"],
+          ["Terms", "/terms"],
+        ],
+      ],
     ]);
+    expect(linksIn(html)).toContainEqual([
+      "support@nech.ai",
+      "mailto:support@nech.ai",
+    ]);
+    expect(
+      readableText(html).match(
+        /Product names and logos belong to their owners\. They do not endorse Nech\./g,
+      ),
+    ).toHaveLength(1);
   });
 
   test.each([
@@ -254,6 +307,7 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
 
   test("the notice links the agreement behind each transfer", () => {
     expect(linksIn(noticeSection("Who receives it"))).toEqual([
+      ["Who receives it", "#who-receives-it"],
       ["Resend data processing agreement", "https://resend.com/legal/dpa"],
       ["Vercel data processing agreement", "https://vercel.com/legal/dpa"],
     ]);
@@ -294,13 +348,16 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
       "/docs",
     ]);
 
-    const cord = /<svg[^>]*aria-hidden="true".*?<\/svg>/.exec(main)?.[0] ?? "";
-    const strands = [...cord.matchAll(/<path d="(M[^"]+)"/g)].map(
-      ([, path]) => path,
-    );
-    expect(strands).toHaveLength(4);
-    expect(new Set(strands).size).toBe(1);
-    expect(strands[0]?.match(/Q/g)).toHaveLength(23);
+    const [socket = [], plug = []] = [
+      ...main.matchAll(/translate\(([\d.]+) ([\d.]+)\)/g),
+    ].map(([, x, y]) => [Number(x), Number(y)]);
+    const [socketX = 0, socketY = 0] = socket;
+    const [plugX = 0, plugY = 0] = plug;
+    const radius = Number(/<circle r="(\d+)"/.exec(main)?.[1]);
+    expect(socketX).toBe(radius);
+    expect(
+      Math.hypot(plugX - socketX, plugY - socketY) / radius,
+    ).toBeGreaterThan(2);
   });
 });
 
@@ -315,13 +372,6 @@ describe("site metadata routes", () => {
         .map((path) => new URL(path, "https://nech.ai").href)
         .sort(),
     );
-  });
-
-  test("robots points at the sitemap and keeps crawlers out of the API", () => {
-    expect(robots()).toEqual({
-      rules: { userAgent: "*", allow: "/", disallow: "/api/" },
-      sitemap: "https://nech.ai/sitemap.xml",
-    });
   });
 });
 

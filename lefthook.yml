@@ -11,7 +11,7 @@ pre-commit:
       stage_fixed: true
     - name: oxlint
       glob: "*.{ts,tsx,js,jsx,mts,cts,mjs,cjs}"
-      run: bunx --no-install oxlint --deny-warnings -- {staged_files}
+      run: bunx --no-install oxlint --deny-warnings --no-error-on-unmatched-pattern -- {staged_files}
     - name: ui-sdk
       glob:
         - "apps/app/src/**.{ts,tsx,js,jsx,mts,cts,mjs,cjs,css}"

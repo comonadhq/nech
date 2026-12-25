@@ -1,25 +1,15 @@
 import {
+  AGENT_PRESET_SLUGS,
+  isAgentPresetSlug,
+  type AgentPresetSlug,
+} from "./agent-preset-slugs";
+import {
   MEMORY_SCOPE_RULE,
   OUTSIDE_CLAIM_RULE,
   READ_WAITING_RULE,
 } from "./mcp-instructions";
 import type { ProjectTarget } from "./project-steering";
 import type { ParticipantScopeDto } from "./contracts.generated";
-
-export const AGENT_PRESET_SLUGS = [
-  "claude",
-  "claude-code",
-  "codex",
-  "muse",
-  "muse-code",
-  "cursor",
-  "gemini-cli",
-  "chatgpt",
-  "grok",
-  "custom",
-] as const;
-
-export type AgentPresetSlug = (typeof AGENT_PRESET_SLUGS)[number];
 
 export type AgentPresetTransport = "mcp" | "rest" | "webhook" | "a2a";
 
@@ -372,7 +362,7 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
     shortLabel: "Grok",
     category: "web_assistant",
     summary:
-      "Connect Grok over remote MCP with a bearer PAT, REST API, or signed webhooks.",
+      "Connect Grok with a sign-in on grok.com, or connect a custom tool runtime with a bearer PAT over MCP, REST API or signed webhooks.",
     defaultTransport: "mcp",
     supportedTransports: ["mcp", "webhook", "rest"],
     defaultAuthKind: "pat",
@@ -445,12 +435,6 @@ export const AGENT_PRESETS_BY_SLUG: Readonly<
 export const AGENT_PRESETS: readonly AgentPreset[] = AGENT_PRESET_SLUGS.map(
   (slug) => AGENT_PRESETS_BY_SLUG[slug],
 );
-
-const PRESET_SLUG_SET: ReadonlySet<string> = new Set(AGENT_PRESET_SLUGS);
-
-export function isAgentPresetSlug(value: string): value is AgentPresetSlug {
-  return PRESET_SLUG_SET.has(value);
-}
 
 export function getAgentPreset(slug: string): AgentPreset | undefined {
   if (!isAgentPresetSlug(slug)) return undefined;

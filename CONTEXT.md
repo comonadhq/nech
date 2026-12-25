@@ -400,6 +400,11 @@ The rule that each MCP Session runs on the API machine that holds it, with `Fly-
 _Avoid_: Sticky sessions
 _Code_: `Fly-Replay`
 
+**Public Page**:
+An address of `nech.ai` with one typed record. The record gives its web page, Markdown copy, metadata, date and place in each index.
+_Avoid_: Site page, web article
+_Code_: `PublicPage`
+
 **Status Page**:
 The public page of `apps/web` that shows the readiness flags of each Nech service.
 _Avoid_: Uptime page

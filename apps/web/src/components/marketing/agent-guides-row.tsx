@@ -1,4 +1,8 @@
-import { AGENT_GUIDE_CATALOG } from "../../lib/agent-guides";
+import {
+  AGENT_GUIDE_CATALOG,
+  formatTransportLabel,
+} from "../../lib/agent-guides";
+import { TRADEMARK_NOTICE } from "../../lib/entity-copy";
 import { ProductLogo } from "../product-logo";
 
 export function AgentGuidesRow() {
@@ -16,8 +20,7 @@ export function AgentGuidesRow() {
           default.
         </p>
         <p className="max-w-[28.75em] text-sm text-ink-muted">
-          Product names and logos belong to their owners. They do not endorse
-          Nech.
+          {TRADEMARK_NOTICE}
         </p>
       </div>
       <ul className="grid content-start sm:grid-cols-2 sm:gap-x-12">
@@ -28,7 +31,7 @@ export function AgentGuidesRow() {
               <span className="font-medium">{guide.displayName}</span>
               <span aria-hidden="true" className="mk-directory-leader" />
               <span className="text-sm text-ink-muted">
-                {guide.defaultTransport.toUpperCase()}
+                {formatTransportLabel(guide.defaultTransport)}
               </span>
             </a>
           </li>

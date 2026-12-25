@@ -22,6 +22,7 @@ import * as support from "../src/app/support/page";
 import * as changelog from "../src/app/changelog/page";
 import * as updates from "../src/app/updates/page";
 import * as status from "../src/app/status/page";
+import { GET as llmsTxt } from "../src/app/llms.txt/route";
 import sitemap from "../src/app/sitemap";
 import { HOME_FAQ, WHAT_IS_NECH } from "../src/lib/entity-copy";
 import { serverHtml } from "./server-html";
@@ -119,7 +120,7 @@ describe("[control:seo-aeo] host, copy, structured data and analytics", () => {
   });
 
   test("the about page answers what Nech is with the same entity facts", async () => {
-    expect(about.metadata.title).toBe("What is Nech?");
+    expect(about.metadata.title).toEqual({ absolute: "What is Nech? | Nech" });
     const html = await serverHtml(createElement(About));
     const text = readableText(html);
     expect(html).toMatch(/<h1[^>]*>What is Nech\?<\/h1>/);
@@ -242,8 +243,8 @@ describe("[control:seo-aeo] host, copy, structured data and analytics", () => {
     }
   });
 
-  test("llms.txt is published with the entity facts and the canonical docs", () => {
-    const text = readFileSync(resolve(WEB_ROOT, "public/llms.txt"), "utf8");
+  test("llms.txt is published with the entity facts and the canonical docs", async () => {
+    const text = await llmsTxt().text();
     expect(text).toContain("# Nech");
     expect(text).toContain("provider-independent");
     expect(text).toContain("https://nech.ai/docs");

@@ -128,6 +128,7 @@ export const REFERENCE = {
       "/connect/{token}": {
         "get": {
           "operationId": "connect.instructions",
+          "description": "Read an Invitation as a web page, a text guide or a JSON manifest, as the Accept header asks",
           "parameters": [
             {
               "name": "token",
@@ -592,6 +593,7 @@ export const REFERENCE = {
       "/v1/connect/{token}/manifest": {
         "get": {
           "operationId": "connect.manifest",
+          "description": "Read the JSON manifest of an Invitation, with its scopes, end date and endpoints",
           "parameters": [
             {
               "name": "token",
@@ -1041,6 +1043,7 @@ export const REFERENCE = {
       "/v1/connect/{token}/redeem": {
         "post": {
           "operationId": "connect.redeem",
+          "description": "Redeem an Invitation and get the access token of the new contact one time",
           "parameters": [
             {
               "name": "token",
@@ -25542,7 +25545,7 @@ export const REFERENCE = {
       "/v1/adapters": {
         "get": {
           "operationId": "adapters.list",
-          "description": "ListAdapters",
+          "description": "List the email and Telegram Adapters of the workspace, also the disabled ones",
           "security": [
             {
               "humanJwtAuth": []
@@ -25720,7 +25723,7 @@ export const REFERENCE = {
         },
         "post": {
           "operationId": "adapters.set",
-          "description": "SetAdapter",
+          "description": "Create an email or Telegram Adapter, or change one at its expected version",
           "security": [
             {
               "humanJwtAuth": []
@@ -25921,7 +25924,7 @@ export const REFERENCE = {
       "/v1/adapters/{adapterId}/credentials": {
         "post": {
           "operationId": "adapters.setCredential",
-          "description": "SetAdapterCredential",
+          "description": "Set or replace one sealed credential of an Adapter, such as its bot token or webhook secret",
           "security": [
             {
               "humanJwtAuth": []
@@ -26080,7 +26083,7 @@ export const REFERENCE = {
       "/v1/adapters/{adapterId}/bindings": {
         "get": {
           "operationId": "adapters.listBindings",
-          "description": "ListAdapterBindings",
+          "description": "List the Adapter Bindings of an Adapter, with the email address or Telegram user of each person",
           "security": [
             {
               "humanJwtAuth": []
@@ -26279,7 +26282,7 @@ export const REFERENCE = {
       "/v1/adapter-bindings/{bindingId}/revoke": {
         "post": {
           "operationId": "adapters.revokeBinding",
-          "description": "RevokeAdapterBinding",
+          "description": "Revoke the Adapter Binding of a person",
           "security": [
             {
               "humanJwtAuth": []
@@ -26421,7 +26424,7 @@ export const REFERENCE = {
       "/v1/me/adapters": {
         "get": {
           "operationId": "adapters.listAvailable",
-          "description": "ListAvailableAdapters",
+          "description": "List the active Adapters that you can bind to your account",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -26537,7 +26540,7 @@ export const REFERENCE = {
       "/v1/me/adapter-bindings": {
         "get": {
           "operationId": "adapters.listMine",
-          "description": "ListMyAdapterBindings",
+          "description": "List your own Adapter Bindings, also the revoked ones",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -26680,7 +26683,7 @@ export const REFERENCE = {
       "/v1/me/adapters/{adapterId}/email-binding": {
         "post": {
           "operationId": "adapters.bindEmail",
-          "description": "BindMyEmailAdapter",
+          "description": "Bind the confirmed email address of your account to an email Adapter",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -26785,7 +26788,7 @@ export const REFERENCE = {
       "/v1/me/adapters/{adapterId}/link-code": {
         "post": {
           "operationId": "adapters.createLinkCode",
-          "description": "CreateMyAdapterLinkCode",
+          "description": "Create a single-use Link Code that binds your Telegram user within 10 minutes",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -26885,7 +26888,7 @@ export const REFERENCE = {
       "/v1/me/adapter-bindings/{bindingId}/revoke": {
         "post": {
           "operationId": "adapters.revokeMine",
-          "description": "RevokeMyAdapterBinding",
+          "description": "Revoke one of your own Adapter Bindings",
           "security": [
             {
               "humanParticipantJwtAuth": []

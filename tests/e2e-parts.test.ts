@@ -36,7 +36,7 @@ function findFilesOutsideTheSuite(
 }
 
 describe("the parts of the browser suite", () => {
-  test("[control:e2e-parts-complete] the app parts are all shards of one division, and one part has the website", () => {
+  test("[control:e2e-parts-complete] the app parts are all shards of one division, and each website project is in one part", () => {
     const plans = E2E_PARTS.map((part) => planE2eRun([`--part=${part}`]));
     const appParts = plans.flatMap(({ appTestArgs }) =>
       appTestArgs === null ? [] : [appTestArgs],
@@ -46,8 +46,12 @@ describe("the parts of the browser suite", () => {
     );
     expect(appParts.length).toBeGreaterThan(1);
     expect(
-      plans.filter(({ runsWebsiteTests }) => runsWebsiteTests),
-    ).toHaveLength(1);
+      plans.flatMap(({ websiteTestArgs }) => websiteTestArgs ?? []).toSorted(),
+    ).toEqual(
+      (websiteConfig.projects ?? [])
+        .map(({ name }) => `--project=${name}`)
+        .toSorted(),
+    );
   });
 
   test("[control:e2e-files-in-suite] each spec file on the disk belongs to a project of its Playwright config", () => {
@@ -77,11 +81,34 @@ describe("the parts of the browser suite", () => {
     expect(job).not.toContain("continue-on-error");
   });
 
+  test("[control:e2e-webkit-in-ci] CI installs WebKit in each part that runs a WebKit project, and in no other part", () => {
+    const webkitProjects = (websiteConfig.projects ?? [])
+      .filter(({ use }) => use?.defaultBrowserType === "webkit")
+      .map(({ name }) => `--project=${name}`);
+    expect(webkitProjects).toEqual(["--project=webkit"]);
+    const partsWithWebkit = E2E_PARTS.filter((part) =>
+      planE2eRun([`--part=${part}`]).websiteTestArgs?.some((arg) =>
+        webkitProjects.includes(arg),
+      ),
+    );
+    const workflow = readFileSync(
+      join(REPO_ROOT, ".github", "workflows", "check.yml"),
+      "utf8",
+    );
+    expect(
+      [
+        ...workflow.matchAll(
+          /if: matrix\.part == '([^']+)'\n\s+run: bunx --no-install playwright install --with-deps webkit\n/g,
+        ),
+      ].map(([, part]) => part),
+    ).toEqual(partsWithWebkit);
+  });
+
   test("[control:e2e-no-part] a run with no part has all tests and passes its arguments to the app tests", () => {
     expect(planE2eRun(["chat-feed.spec"])).toEqual({
       builds: ["apps/app", "apps/web"],
       appTestArgs: ["chat-feed.spec"],
-      runsWebsiteTests: true,
+      websiteTestArgs: [],
     });
   });
 
@@ -89,15 +116,19 @@ describe("the parts of the browser suite", () => {
     expect(planE2eRun(["--part=app-2", "--headed"])).toEqual({
       builds: ["apps/app"],
       appTestArgs: ["--shard=2/2", "--headed"],
-      runsWebsiteTests: false,
+      websiteTestArgs: null,
     });
-    expect(planE2eRun(["--part=website"])).toEqual({
+    expect(planE2eRun(["--part=website-1", "--headed"])).toEqual({
       builds: ["apps/app", "apps/web"],
       appTestArgs: null,
-      runsWebsiteTests: true,
+      websiteTestArgs: [
+        "--project=chromium",
+        "--project=mobile-390",
+        "--headed",
+      ],
     });
     expect(() => planE2eRun(["--part=app-3"])).toThrow(
-      "unknown part app-3, use app-1, app-2 or website",
+      "unknown part app-3, use app-1, app-2, website-1 or website-2",
     );
   });
 

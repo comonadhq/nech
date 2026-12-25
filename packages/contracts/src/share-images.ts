@@ -1,9 +1,9 @@
 import {
   AGENT_PRESET_SLUGS,
-  AGENT_PRESETS_BY_SLUG,
   isAgentPresetSlug,
   type AgentPresetSlug,
-} from "./agent-presets";
+} from "./agent-preset-slugs";
+import { AGENT_PRESETS_BY_SLUG } from "./agent-presets";
 import { NECH_BRAND_NAME } from "./brand-mark";
 import { NECH_WEBSITE_URL } from "./mcp-identity";
 
@@ -68,8 +68,7 @@ function guideCopy(slug: AgentPresetSlug): ShareCopy {
       };
 }
 
-export interface ShareImage {
-  readonly lines: readonly string[];
+export interface ShareImage extends ShareCopy {
   readonly alt: string;
   readonly url: string;
 }
@@ -81,6 +80,7 @@ export function getShareImage(id: ShareImageId): ShareImage {
   const line = lines.join(" ");
   return {
     lines,
+    picture,
     alt: `${line}${line.endsWith(".") ? "" : "."} ${picture}`,
     url: `${NECH_WEBSITE_URL}/share/${id}`,
   };

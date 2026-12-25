@@ -2,6 +2,7 @@ import { describe, expect, mock, test } from "bun:test";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import DocsLayout from "../src/app/docs/layout";
+import Security from "../src/app/docs/security/page";
 import NotFound from "../src/app/not-found";
 import PrivacyNotice from "../src/app/privacy/page";
 import StatusLayout from "../src/app/status/layout";
@@ -242,6 +243,10 @@ describe("site shell", () => {
     ["docs", createElement(DocsLayout, null, "Page body")],
     ["status", createElement(StatusLayout, null, "Page body")],
     ["privacy", createElement(PrivacyNotice)],
+    [
+      "a docs page with a closing band",
+      createElement(DocsLayout, null, createElement(Security)),
+    ],
     ["a missing page", createElement(NotFound)],
   ] as const)(
     "%s has the landing header, and each home link names the website, because docs.nech.ai and status.nech.ai have another home page",

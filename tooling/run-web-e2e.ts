@@ -267,13 +267,13 @@ async function waitForHttpReady(
   );
 }
 
-export const E2E_PARTS = ["app-1", "app-2", "website"] as const;
+export const E2E_PARTS = ["app-1", "app-2", "website-1", "website-2"] as const;
 type E2ePart = (typeof E2E_PARTS)[number];
 
 export interface E2ePlan {
   readonly builds: readonly ("apps/app" | "apps/web")[];
   readonly appTestArgs: readonly string[] | null;
-  readonly runsWebsiteTests: boolean;
+  readonly websiteTestArgs: readonly string[] | null;
 }
 
 function isE2ePart(value: string): value is E2ePart {
@@ -287,11 +287,13 @@ export function planE2eRun(args: readonly string[]): E2ePlan {
     return {
       builds: ["apps/app", "apps/web"],
       appTestArgs: testArgs,
-      runsWebsiteTests: true,
+      websiteTestArgs: [],
     };
   const part = flag.slice("--part=".length);
   if (!isE2ePart(part))
-    throw new Error(`unknown part ${part}, use app-1, app-2 or website`);
+    throw new Error(
+      `unknown part ${part}, use app-1, app-2, website-1 or website-2`,
+    );
   switch (part) {
     case "app-1":
     case "app-2":
@@ -301,13 +303,19 @@ export function planE2eRun(args: readonly string[]): E2ePlan {
           part === "app-1" ? "--shard=1/2" : "--shard=2/2",
           ...testArgs,
         ],
-        runsWebsiteTests: false,
+        websiteTestArgs: null,
       };
-    case "website":
+    case "website-1":
+    case "website-2":
       return {
         builds: ["apps/app", "apps/web"],
         appTestArgs: null,
-        runsWebsiteTests: true,
+        websiteTestArgs: [
+          ...(part === "website-1"
+            ? ["--project=chromium", "--project=mobile-390"]
+            : ["--project=walk", "--project=webkit"]),
+          ...testArgs,
+        ],
       };
     default: {
       const unhandled: never = part;
@@ -564,7 +572,7 @@ async function main(): Promise<number> {
       webManaged,
     );
 
-    if (plan.runsWebsiteTests) {
+    if (plan.websiteTestArgs !== null) {
       docsManaged = spawnDrainedProcess(
         [
           NEXT_BIN,
@@ -629,10 +637,16 @@ async function main(): Promise<number> {
         return exitCode;
       }
     }
-    if (!plan.runsWebsiteTests) return 0;
+    if (plan.websiteTestArgs === null) return 0;
 
     pwProc = Bun.spawn(
-      [PLAYWRIGHT_BIN, "test", "--config", "apps/web/playwright.config.ts"],
+      [
+        PLAYWRIGHT_BIN,
+        "test",
+        "--config",
+        "apps/web/playwright.config.ts",
+        ...plan.websiteTestArgs,
+      ],
       {
         cwd: REPO_ROOT,
         stdout: "inherit",

@@ -159,7 +159,7 @@ export const PREVIEW_ROOMS: readonly PreviewRoom[] = [
 const ROOM_GROUPS = [
   { label: "Channels", kind: "Public channel" },
   { label: "Direct messages", kind: "Direct message" },
-  { label: "Agent DMs", kind: "Agent DM" },
+  { label: "AI to AI", kind: "Agent DM" },
 ] as const satisfies readonly {
   readonly label: string;
   readonly kind: RoomKind;

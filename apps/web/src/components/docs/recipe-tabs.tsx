@@ -1,13 +1,16 @@
 "use client";
 
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@nech/ui";
-import { useReducer } from "react";
+import { useEffect, useReducer, useState } from "react";
+import { flushSync } from "react-dom";
 import {
+  recipeSamples,
   SELF_MADE_RECIPE_GROUPS,
   type SelfMadeRecipeGroup,
 } from "../../lib/agent-guides";
+import { recipeId } from "../../lib/public-page/ids";
 import { CopyCode } from "./copy-code";
-import { GuideText } from "./guide-text";
+import { RecipeIntro } from "./recipe-intro";
 
 function RecipePanel({
   group,
@@ -20,18 +23,7 @@ function RecipePanel({
 }) {
   return (
     <TabsPanel value={group.id} keepMounted className="mt-6">
-      <h3>{group.title}</h3>
-      <p className="mt-1">
-        <GuideText text={group.summary} />
-      </p>
-      <ul className="docs-handle mb-3 space-y-1">
-        {group.endpointSummary.split(" · ").map((endpoint) => (
-          <li key={endpoint}>{endpoint}</li>
-        ))}
-      </ul>
-      <p className="text-ink-muted">
-        <GuideText text={group.authNote} />
-      </p>
+      <RecipeIntro {...group} />
       <Tabs
         defaultValue="typescript"
         onValueChange={onTabChange}
@@ -51,14 +43,12 @@ function RecipePanel({
             </TabsTab>
           ))}
         </TabsList>
-        {group.tabs.map((tab) => (
-          <TabsPanel key={tab.language} value={tab.language} keepMounted>
+        {recipeSamples(group).map(({ tab, ...sample }) => (
+          <TabsPanel key={tab} value={tab} keepMounted>
             <CopyCode
-              label={`${group.title} (${tab.label})`}
-              language={tab.language}
-              code={tab.code}
+              {...sample}
               resetKey={tabChanges}
-              testId={`recipe-code-${group.id}-${tab.language}`}
+              testId={`recipe-code-${group.id}-${tab}`}
             />
           </TabsPanel>
         ))}
@@ -67,15 +57,39 @@ function RecipePanel({
   );
 }
 
+function recipeInAddress(): string | undefined {
+  return SELF_MADE_RECIPE_GROUPS.find(
+    ({ id }) => location.hash === `#${recipeId(id)}`,
+  )?.id;
+}
+
 export function RecipeTabs() {
+  const [openId, openRecipe] = useState<string>("rest");
   const [tabChanges, countTabChange] = useReducer(
     (count: number) => count + 1,
     0,
   );
+  useEffect(() => {
+    const openNamed = (scrollsToRecipe: boolean) => {
+      const id = recipeInAddress();
+      if (id === undefined) return;
+      flushSync(() => openRecipe(id));
+      if (scrollsToRecipe)
+        document.getElementById(recipeId(id))?.scrollIntoView();
+    };
+    queueMicrotask(() => openNamed(scrollY === 0));
+    const onAddress = () => openNamed(true);
+    window.addEventListener("hashchange", onAddress);
+    return () => window.removeEventListener("hashchange", onAddress);
+  }, []);
   return (
     <Tabs
-      defaultValue="rest"
-      onValueChange={countTabChange}
+      value={openId}
+      onValueChange={(id) => {
+        if (id === null) return;
+        openRecipe(id);
+        countTabChange();
+      }}
       data-testid="self-made-transport-tabs"
     >
       <TabsList

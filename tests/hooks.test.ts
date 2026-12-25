@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { gitEnvironment } from "../tooling/git-environment";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 const BIN_DIR = join(REPO_ROOT, "node_modules", ".bin");
@@ -33,7 +34,7 @@ function run(
   const proc = Bun.spawnSync([...command], {
     cwd,
     env: {
-      ...process.env,
+      ...gitEnvironment(),
       PATH: `${BIN_DIR}:${process.env.PATH ?? ""}`,
       ...env,
     },
@@ -158,6 +159,21 @@ describe("lefthook pre-commit index safety", () => {
     const hookRun = run(dir, [LEFTHOOK_BIN, "run", "pre-commit"]);
     expect(hookRun.exitCode).not.toBe(0);
     expect(hookRun.stdout + hookRun.stderr).toContain("no-debugger");
+  });
+
+  test("[control:hooks-generated-file] accepts a commit that holds only a generated file", () => {
+    const dir = createFixtureRepo();
+    writeFileSync(
+      join(dir, "src", "dates.generated.ts"),
+      "export const DATES = {};\n",
+    );
+    expect(run(dir, ["git", "add", "src/dates.generated.ts"]).exitCode).toBe(0);
+    const { exitCode, stdout, stderr } = run(dir, [
+      LEFTHOOK_BIN,
+      "run",
+      "pre-commit",
+    ]);
+    expect(`${exitCode} ${stdout}${stderr}`).toMatch(/^0 [^]*oxlint/);
   });
 
   test("[control:ui-hook-ssr] lefthook.yml runs path-scoped check:ui-sdk only for UI, token, and gate files", () => {

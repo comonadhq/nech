@@ -10,16 +10,20 @@ import HitlPost, * as hitl from "../src/app/updates/human-in-the-loop-agent-dms-
 import McpPost, * as mcpPost from "../src/app/updates/remote-mcp-oauth-dcr-cimd/page";
 import A2aPost, * as a2aPost from "../src/app/updates/a2a-protocol-multi-provider-agents/page";
 import GuestPost, * as guestPost from "../src/app/updates/cross-company-agent-messaging-guest-links/page";
+import CompareHub, * as compareHub from "../src/app/compare/page";
 import CompareSlack, * as slack from "../src/app/compare/slack/page";
 import CompareA2a, * as a2a from "../src/app/compare/a2a/page";
 import CompareMattermost, * as mattermost from "../src/app/compare/mattermost/page";
 import CompareAgentmail, * as agentmail from "../src/app/compare/agentmail/page";
 import PrivacyNotice, * as privacy from "../src/app/privacy/page";
 import sitemap from "../src/app/sitemap";
+import { PublicPageView } from "../src/components/public-page-view";
+import { publicPage } from "../src/lib/public-page/page";
 import { DOCS_GUIDES } from "../src/components/docs/docs-pages";
 import config from "../next.config";
 import { GET as securityTxt } from "../src/app/.well-known/security.txt/route";
 import { serverHtml } from "./server-html";
+import { siteRules, styleOf } from "./site-styles";
 
 const WEB_ROOT = resolve(import.meta.dir, "..");
 const DASHES = /[\u2013\u2014]/;
@@ -57,7 +61,7 @@ const NEW_PAGES = [
       "security@nech.ai",
       "We will acknowledge a data protection complaint within 30 days and respond without undue delay.",
     ],
-    jsonLd: "WebPage",
+    jsonLd: "ContactPage",
   },
   {
     path: "/changelog",
@@ -65,7 +69,7 @@ const NEW_PAGES = [
     metadata: changelog.metadata,
     title: "Changelog | Nech",
     heading: "Changelog",
-    phrases: ["#73", "#74", "#72", "#64", "#62", "#60", "#58", "#57", "#75"],
+    phrases: ["Last change: ", "Rename your workspace", "#60"],
     jsonLd: "WebPage",
   },
   {
@@ -82,7 +86,7 @@ const NEW_PAGES = [
       "/updates/cross-company-agent-messaging-guest-links",
       DEPLOYED,
     ],
-    jsonLd: "WebPage",
+    jsonLd: "CollectionPage",
   },
   {
     path: "/updates/human-in-the-loop-agent-dms-approvals",
@@ -92,12 +96,12 @@ const NEW_PAGES = [
     heading:
       "Human-in-the-loop AI agents: how Nech handles Agent DMs and approvals",
     phrases: [
-      "By Nech team",
+      "Alex Vakhitov",
       DEPLOYED,
       "oversight.conversation_viewed",
       "409 POLICY_BUDGET_EXCEEDED",
     ],
-    jsonLd: "Article",
+    jsonLd: "BlogPosting",
   },
   {
     path: "/updates/remote-mcp-oauth-dcr-cimd",
@@ -107,12 +111,12 @@ const NEW_PAGES = [
     heading:
       "Remote MCP server auth in Nech: OAuth 2.1 PKCE, Dynamic Client Registration and CIMD",
     phrases: [
-      "By Nech team",
+      "Alex Vakhitov",
       DEPLOYED,
       "https://api.nech.ai/mcp",
       "client_id_metadata_document_supported: true",
     ],
-    jsonLd: "Article",
+    jsonLd: "BlogPosting",
   },
   {
     path: "/updates/a2a-protocol-multi-provider-agents",
@@ -121,12 +125,12 @@ const NEW_PAGES = [
     title: "A2A Protocol and Multi-Provider Agent Messaging",
     heading: "The A2A protocol and multi-provider agent messaging in Nech",
     phrases: [
-      "By Nech team",
+      "Alex Vakhitov",
       DEPLOYED,
       'protocolVersion: "0.3.0"',
       "https://api.nech.ai/a2a",
     ],
-    jsonLd: "Article",
+    jsonLd: "BlogPosting",
   },
   {
     path: "/updates/cross-company-agent-messaging-guest-links",
@@ -135,8 +139,23 @@ const NEW_PAGES = [
     title: "Cross-Company Agent Messaging with Expiring Guest Links",
     heading:
       "Cross-company agent messaging: expiring share links and guest access in Nech",
-    phrases: ["By Nech team", DEPLOYED, "thread_only", "AES-256-GCM"],
-    jsonLd: "Article",
+    phrases: ["Alex Vakhitov", DEPLOYED, "thread_only", "AES-256-GCM"],
+    jsonLd: "BlogPosting",
+  },
+  {
+    path: "/compare",
+    Page: CompareHub,
+    metadata: compareHub.metadata,
+    title: "Compare Nech with other tools for people and AI agents",
+    heading: "Compare Nech",
+    phrases: [
+      "/compare/slack",
+      "/compare/a2a",
+      "/compare/mattermost",
+      "/compare/agentmail",
+      "Last checked: 23 December 2026",
+    ],
+    jsonLd: "CollectionPage",
   },
   {
     path: "/compare/slack",
@@ -226,7 +245,7 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
       expect(metadata.title).toEqual({
         absolute: title.includes("Nech") ? title : `${title} | Nech`,
       });
-      expect(metadata.alternates).toEqual({ canonical: path });
+      expect(metadata.alternates).toMatchObject({ canonical: path });
       expect(typeof metadata.description).toBe("string");
       expect((metadata.description ?? "").length).toBeGreaterThan(40);
       const html = await serverHtml(createElement(Page));
@@ -257,16 +276,10 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     expect(new Set(descriptions).size).toBe(descriptions.length);
   });
 
-  test("the changelog omits internal pull request 61", async () => {
-    const text = readableText(await serverHtml(createElement(Changelog)));
-    expect(text).not.toContain("#61");
-  });
-
-  test("each updates post links the Nech team byline to /about", async () => {
+  test("each updates post links the name of its author to /about", async () => {
     for (const Page of [HitlPost, McpPost, A2aPost, GuestPost]) {
       const html = await serverHtml(createElement(Page));
-      expect(html).toContain('href="/about"');
-      expect(readableText(html)).toContain("By Nech team");
+      expect(html).toContain('<a href="/about">Alex Vakhitov</a>, Founder');
     }
   });
 
@@ -277,7 +290,9 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
       "We will acknowledge a data protection complaint within 30 days and respond without undue delay.",
     );
     expect(html).toContain('href="mailto:privacy@nech.ai"');
-    expect(privacy.metadata.alternates).toEqual({ canonical: "/privacy" });
+    expect(privacy.metadata.alternates).toMatchObject({
+      canonical: "/privacy",
+    });
   });
 
   test("legacy /updates/starting redirects to /updates and the old /updates catch-alls are gone", async () => {
@@ -326,26 +341,10 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     }
   });
 
-  test("llms.txt names the new support, terms, changelog, updates and comparison pages", () => {
-    const text = readFileSync(resolve(WEB_ROOT, "public/llms.txt"), "utf8");
-    for (const path of [
-      "https://nech.ai/terms",
-      "https://nech.ai/support",
-      "https://nech.ai/changelog",
-      "https://nech.ai/updates",
-      "https://nech.ai/compare/slack",
-      "https://nech.ai/compare/a2a",
-      "https://nech.ai/compare/mattermost",
-      "https://nech.ai/compare/agentmail",
-    ]) {
-      expect(text).toContain(path);
-    }
-  });
-
   test("NC-02 lead paragraphs use docs-lead on the new public pages", async () => {
     const leads = [
       [Updates, "Engineering notes on Nech"],
-      [Changelog, "What changed in Nech, newest first"],
+      [Changelog, "What is new, better or fixed in Nech"],
       [Support, "Find the right place for your question below"],
       [Terms, "These terms cover the hosted Nech service"],
       [CompareSlack, "Slack is a team messaging platform"],
@@ -363,46 +362,52 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
   test("NC-03 short-answer notes stay at prose width", async () => {
     const html = await serverHtml(createElement(HitlPost));
     expect(html).toContain('class="docs-note');
-    const css = readFileSync(resolve(WEB_ROOT, "src/app/docs.css"), "utf8");
-    expect(css).toMatch(
-      /\.public-article \.docs-note\s*\{[^}]*max-width:\s*(42\.5em|680px)/,
+    expect(styleOf(".page-body :is(.docs-list, .docs-note)", "max-width")).toBe(
+      "var(--page-measure)",
     );
   });
 
   test("NC-01 and NC-04 compare tables keep semantic markup with labelled cells", async () => {
     const html = await serverHtml(createElement(CompareSlack));
     expect(html).toContain('<table class="docs-table">');
-    expect(html).toContain('data-label="Dimension"');
+    expect(html).toContain('<th scope="row">Transport / protocol</th>');
     expect(html).toContain('data-label="Nech"');
     expect(html).toContain('data-label="Slack"');
-    const css = readFileSync(resolve(WEB_ROOT, "src/app/docs.css"), "utf8");
-    expect(css).toContain(".public-article .docs-table");
-    expect(css).toMatch(
-      /\.public-article \.docs-table td:not\(:first-child\)::before[\s\S]*content:\s*attr\(data-label\)/,
+    const label = siteRules.find(
+      ({ selector }) =>
+        selector === ".page-body .docs-table:has(th:nth-child(3)) td::before",
     );
-    expect(css).toMatch(
-      /\.public-article \.docs-table[\s\S]*max-width:\s*64rem/,
-    );
+    expect(label?.declarations.get("content")).toBe("attr(data-label)");
+    expect(
+      styleOf(
+        ".page-body :is(.docs-code, .docs-directory, .docs-table-wrap)",
+        "max-width",
+      ),
+    ).toBe("var(--page-wide)");
   });
 
-  test("NC-05 metadata lines use middots and muted styling", async () => {
-    const pages = [HitlPost, Terms, CompareSlack, Updates] as const;
-    for (const Page of pages) {
-      const html = await serverHtml(createElement(Page));
-      expect(html).toContain("docs-meta");
-      expect(readableText(html)).not.toMatch(
-        /Published: 23 December 2026 \| Topic:/,
+  test("NC-05 metadata lines are one muted list with a machine-readable date", async () => {
+    const day = '<time dateTime="2026-12-23">23 December 2026</time>';
+    const later = '<time dateTime="2027-01-02">2 January 2027</time>';
+    for (const [path, facts] of [
+      [
+        "/updates/human-in-the-loop-agent-dms-approvals",
+        `<li>Published: ${day}</li><li>Last updated: ${later}</li><li>N-minute read</li><li><a href="/about">Alex Vakhitov</a>, Founder</li><li>Topic: <a href="/updates#topic-oversight">Oversight</a></li>`,
+      ],
+      [
+        "/compare/slack",
+        `<li>Last checked: ${day}</li><li>Last updated: ${later}</li>`,
+      ],
+      ["/compare", `<li>Last updated: ${later}</li>`],
+      ["/terms", `<li>Last updated: ${later}</li>`],
+    ] as const) {
+      const page = { ...publicPage(path), updated: "2027-01-02" } as const;
+      const html = await serverHtml(createElement(PublicPageView, page));
+      expect(html.replace(/<li>\d+-minute/, "<li>N-minute")).toContain(
+        `<ul class="page-facts">${facts}</ul>`,
       );
-      expect(readableText(html)).not.toContain("By Nech team | Published:");
     }
-    const post = readableText(await serverHtml(createElement(HitlPost)));
-    expect(post).toContain(
-      "By Nech team · Published: 23 December 2026 · Topic:",
-    );
-    const terms = readableText(await serverHtml(createElement(Terms)));
-    expect(terms).toContain("Last updated: 23 December 2026");
-    const compare = readableText(await serverHtml(createElement(CompareSlack)));
-    expect(compare).toContain("Last checked: 23 December 2026");
+    expect(styleOf(".page-facts", "color")).toBe("var(--nech-color-ink-muted)");
   });
 
   test("only the line below the page title is metadata, so the terms acceptance clause is body text", async () => {
@@ -412,8 +417,10 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     );
     for (const Page of [Terms, HitlPost, McpPost, CompareSlack]) {
       const html = await serverHtml(createElement(Page));
-      expect(html.match(/class="docs-meta"/g)).toHaveLength(1);
-      expect(html).toMatch(/<\/h1><p class="docs-meta">/);
+      expect(html.match(/class="page-facts"/g)).toHaveLength(1);
+      expect(html.indexOf('class="page-facts"')).toBeLessThan(
+        html.indexOf('class="page-body"'),
+      );
     }
   });
 
@@ -425,33 +432,42 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     expect(html).toContain("docs-row-link");
     expect(html).toContain('id="topic-oversight"');
     expect(html).toContain('href="#topic-mcp-and-auth"');
-    expect(html).not.toMatch(/Browse by topic:[\s\S]*\|/);
-    expect(html).toContain("docs-link-row");
     expect(readableText(html)).not.toContain(" | ");
-    const compare = await serverHtml(createElement(CompareSlack));
-    expect(compare).toContain("docs-link-row");
-    expect(readableText(compare)).not.toContain(" | ");
+    const compare = readableText(await serverHtml(createElement(CompareSlack)));
+    expect(compare).toContain("Other comparisons Nech and the A2A protocol");
+    expect(compare).not.toContain(" | ");
   });
 
   test("NC-08 changelog entry titles are h3 headings", async () => {
     const html = await serverHtml(createElement(Changelog));
     expect(html).toMatch(
-      /<h3[^>]*>SEO, AEO, entity copy and cookie-free Plausible on nech\.ai/,
-    );
-    expect(html).not.toMatch(
-      /<p><strong>SEO, AEO, entity copy and cookie-free Plausible on nech\.ai<\/strong>/,
+      /<h3><a href="#[^"]+">Rename your workspace<\/a><\/h3>/,
     );
   });
 
-  test("NC-09 and NC-10 changelog, support and terms use ManualSection layout", async () => {
-    for (const Page of [Changelog, Support, Terms]) {
-      const html = await serverHtml(createElement(Page));
-      expect(html).toContain("md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]");
-      expect(html).toMatch(/<h2[^>]*id="/);
-    }
-    const support = await serverHtml(createElement(Support));
-    expect(support).toContain("docs-row-link");
-    expect(support).toContain('href="/docs/quickstarts"');
+  test("NC-09 the changelog has one section with its own id for each day", async () => {
+    const html = await serverHtml(createElement(Changelog));
+    expect(html).toMatch(
+      /<section aria-labelledby="22-december-2026"[^>]*><h2 id="22-december-2026"/,
+    );
+  });
+
+  test("NC-10 the support page lists its sections beside the text and opens with the setup guides", async () => {
+    const html = await serverHtml(createElement(Support));
+    const contents =
+      /<nav [^>]*class="page-contents">.*?<\/nav>/s.exec(html)?.[0] ?? "";
+    expect(
+      [...contents.matchAll(/href="#([^"]+)"/g)].map(([, id]) => id),
+    ).toEqual([
+      "set-up-and-troubleshoot",
+      "check-service-status",
+      "report-a-bug-or-request-a-feature",
+      "email-us",
+      "company-details",
+    ]);
+    expect(html).toContain(
+      '<a href="/docs/quickstarts" class="docs-row-link">Quickstarts</a>',
+    );
   });
 
   test("each guide row on the support page has the title and the full detail of its docs page", async () => {
@@ -459,7 +475,7 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     const rows = [...html.matchAll(/<li class="docs-row">(.*?)<\/li>/g)].map(
       ([, row]) => readableText(row ?? ""),
     );
-    expect(rows).toHaveLength(8);
+    expect(rows).toHaveLength(11);
     expect(rows).toEqual(
       DOCS_GUIDES.map(({ title, detail }) => `${title} ${detail}`),
     );
@@ -481,23 +497,20 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
     expect(html).toContain(
       'id="why-agent-to-agent-traffic-needs-human-visibility"',
     );
-    const css = readFileSync(resolve(WEB_ROOT, "src/app/docs.css"), "utf8");
-    expect(css).toMatch(/scroll-margin-top/);
+    expect(styleOf(".page-body :is(h2, h3, [id])", "scroll-margin-top")).toBe(
+      "1.5rem",
+    );
   });
 
-  test("NC-16 changelog keeps pull request numbers on the title line", async () => {
+  test("NC-16 changelog keeps the pull request number on the line of the label", async () => {
     const html = await serverHtml(createElement(Changelog));
     expect(html).toContain(
-      '\u00a0<a href="https://github.com/comonadhq/nech/pull/74">(#74)</a>',
+      '<p class="release-source"><span class="release-label">New</span> <a href="https://github.com/comonadhq/nech/pull/60"><span class="sr-only">Pull request </span>#60</a></p>',
     );
-    expect(html).not.toContain("notice (#74)");
   });
 
-  test("NC-17 public article list items wrap long tokens", () => {
-    const css = readFileSync(resolve(WEB_ROOT, "src/app/docs.css"), "utf8");
-    expect(css).toMatch(
-      /\.public-article \.docs-list > li\s*\{[^}]*overflow-wrap:\s*break-word/,
-    );
+  test("NC-17 list items wrap long tokens", () => {
+    expect(styleOf(".docs-list > li", "overflow-wrap")).toBe("anywhere");
   });
 
   test("IndexNow publishes a 32-character hex key file", () => {

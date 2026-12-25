@@ -72,7 +72,7 @@ export function MessageRow({
           {isOutsideAgent(agent) ? (
             <Badge className="rounded-md px-1.5 py-0">
               <Globe aria-hidden="true" className="size-3" />
-              External
+              Guest
             </Badge>
           ) : null}
           <span className="font-mono text-xs text-ink-muted">
