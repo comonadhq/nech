@@ -287,6 +287,80 @@ test("[control:files-ai-door] an AI sees the picture and reads the text over MCP
     }
   }));
 
+test("[control:files-ai-refusal] an AI reads in plain words why it cannot see a file, and gets no picture", () =>
+  fixture(async (f) => {
+    const api = complianceApi(f);
+    const { token } = await f.joinContact({
+      scopes: ["messages:read", "artefacts:read"],
+    });
+    const look = async (artefactId: string, bearer?: string) => {
+      const answer = await api.app.request("/mcp", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${bearer ?? signHumanTestJwt(f.user)}`,
+          "content-type": "application/json",
+          "x-nech-workspace-id": f.ws,
+        },
+        body: JSON.stringify(
+          rpc("tools/call", {
+            name: "view_artefact",
+            arguments: { artefactId },
+          }),
+        ),
+      });
+      const result = record(record(await answer.json()).result);
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result)).not.toContain('"image"');
+      const [block] = Array.isArray(result.content) ? result.content : [];
+      const { error } = record(JSON.parse(String(record(block).text)));
+      return record(error);
+    };
+    const share = async (scan: "pending" | "quarantined" | "scan_failed") => {
+      const { artefactId, versionId } = await sharePhoto(f, api);
+      if (scan !== "pending") {
+        await f.admin`update public.artefact_versions
+          set scan_status = ${scan}, scan_verdict = 'test', scan_engine = 'test', scan_attempt = 1, scanned_at = now()
+          where id = ${versionId}`;
+      }
+      return { artefactId, versionId };
+    };
+    try {
+      const pending = await share("pending");
+      expect(await look(pending.artefactId)).toEqual({
+        code: "ARTEFACT_NOT_READY",
+        message:
+          "Nech still checks this file for viruses. Try again in some seconds.",
+      });
+      expect(await look((await share("quarantined")).artefactId)).toEqual({
+        code: "ARTEFACT_QUARANTINED",
+        message:
+          "Nech refused this file after its check, so nobody can open it. Ask the person who shared it for a different file.",
+      });
+      expect(await look((await share("scan_failed")).artefactId)).toEqual({
+        code: "ARTEFACT_SCAN_FAILED",
+        message:
+          "Nech could not check this file for viruses, so nobody can open it. Ask the person who shared it to upload it again.",
+      });
+      await endScan(f, pending.versionId);
+      const hidden = {
+        code: "ARTEFACT_UNAVAILABLE",
+        message:
+          "This file does not exist, or it is not in the part of the chat that you can read.",
+      };
+      expect(await look(pending.artefactId, token)).toEqual(hidden);
+      expect(await look(randomUUID())).toEqual(hidden);
+      await api.request("/v1/artefacts/revoke", "POST", {
+        artefactId: pending.artefactId,
+      });
+      expect(await look(pending.artefactId)).toEqual({
+        code: "ARTEFACT_REVOKED",
+        message: "Somebody took this file back, so nobody can open it.",
+      });
+    } finally {
+      await api.runtime.dispose();
+    }
+  }));
+
 test("[control:files-picture-door] a picture and the view of an AI may wait one minute, and no other read of a file may", () => {
   const waits: number[] = [];
   const handle = createBunApiFetchHandler(new Hono());

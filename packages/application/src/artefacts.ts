@@ -64,6 +64,7 @@ import {
   type PictureSize,
   type PublishArtefactCommand,
   type PublishedArtefactSnapshot,
+  type RateLimited,
   type RevokeArtefactCommand,
   type RevokedArtefactSnapshot,
   type ScanArtefactVersionInput,
@@ -72,6 +73,7 @@ import {
   type ViewedArtefact,
 } from "@nech/domain";
 import { Context, Data, Effect, Layer } from "effect";
+import { createCallLimit } from "./call-limit";
 import { ParticipantInvocation } from "./messaging";
 import {
   createPictureViews,
@@ -325,7 +327,7 @@ export interface ArtefactServiceShape {
     query: ViewArtefactQuery,
   ) => Effect.Effect<
     ViewedArtefact,
-    Unauthenticated | ArtefactDownloadTxFailure,
+    Unauthenticated | ArtefactDownloadTxFailure | RateLimited,
     ParticipantInvocation
   >;
   readonly revoke: (
@@ -348,6 +350,47 @@ export class ArtefactService extends Context.Service<
   ArtefactService,
   ArtefactServiceShape
 >()("@nech/application/ArtefactService") {}
+
+const VIEWS_OF_ONE_CALLER = { limit: 60, windowMs: 60_000 };
+
+function inWordsForAnAi(
+  failure: ArtefactDownloadTxFailure,
+): ArtefactDownloadTxFailure {
+  switch (failure._tag) {
+    case "ArtefactNotReady":
+      return new ArtefactNotReady({
+        reason:
+          "Nech still checks this file for viruses. Try again in some seconds.",
+      });
+    case "ArtefactQuarantined":
+      return new ArtefactQuarantined({
+        reason:
+          "Nech refused this file after its check, so nobody can open it. Ask the person who shared it for a different file.",
+      });
+    case "ArtefactScanFailed":
+      return new ArtefactScanFailed({
+        reason:
+          "Nech could not check this file for viruses, so nobody can open it. Ask the person who shared it to upload it again.",
+      });
+    case "ArtefactRevoked":
+      return new ArtefactRevoked({
+        reason: "Somebody took this file back, so nobody can open it.",
+      });
+    case "ArtefactUnavailable":
+      return new ArtefactUnavailable({
+        reason:
+          "This file does not exist, or it is not in the part of the chat that you can read.",
+      });
+    case "InvalidInput":
+    case "Forbidden":
+    case "StorageUnavailable":
+      return failure;
+    default: {
+      const unhandled: never = failure;
+      return unhandled;
+    }
+  }
+}
 
 function mapDownloadFailureToPreviewReason(
   error: ArtefactDownloadTxFailure,
@@ -384,6 +427,7 @@ export const ArtefactServiceLive: Layer.Layer<
     const uow = yield* ArtefactUnitOfWork;
     const objectStore = yield* ArtefactObjectStore;
     const pictures = createPictureViews(objectStore, yield* PictureMaker);
+    const limitViews = createCallLimit(VIEWS_OF_ONE_CALLER);
     let bucketEnsured = false;
 
     const ensureBucketReady = (): Effect.Effect<void, StorageUnavailable> =>
@@ -753,13 +797,16 @@ export const ArtefactServiceLive: Layer.Layer<
               new Forbidden({ reason: "missing artefacts:read scope" }),
             );
           }
-          const resolved = yield* uow.transaction(principal, (repo) =>
-            repo.resolveDownload({
-              artefactId: query.artefactId,
-              versionNumber: query.versionNumber,
-              recordAudit: true,
-            }),
-          );
+          yield* limitViews(principal.participantId);
+          const resolved = yield* uow
+            .transaction(principal, (repo) =>
+              repo.resolveDownload({
+                artefactId: query.artefactId,
+                versionNumber: query.versionNumber,
+                recordAudit: true,
+              }),
+            )
+            .pipe(Effect.mapError(inWordsForAnAi));
           const readContent = (): Effect.Effect<
             ArtefactContent,
             StorageUnavailable

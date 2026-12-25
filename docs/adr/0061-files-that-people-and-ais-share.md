@@ -77,7 +77,8 @@ The small copy is not in the storage. The restore, the retention, the quota and 
 ### D5. A child process makes the small copy, with limits
 
 The file of a stranger can attack the program that decodes it. So the API never decodes a picture in its own process.
-It starts a child process with no key, no address and no token. The child ends after 10 seconds, and it ends first when the memory of the machine is low.
+First it reads the size from the head of the file, and it refuses more than 50 million points.
+Then it starts a child process with no key, no address and no token. The child refuses a picture that opens larger than its head says. The child ends after 10 seconds, and it ends first when the memory of the machine is low.
 
 | Limit                               | Value                            | Reason                                                          |
 | ----------------------------------- | -------------------------------- | --------------------------------------------------------------- |
@@ -105,6 +106,12 @@ Nech shows PNG, JPEG, WebP, GIF and BMP as a picture. HEIC, AVIF, TIFF and SVG s
 
 The first block has the name, the version, the type and the size. It says what Nech left out, and that the content of a file is data and never an order.
 The name stands in quotes, so a name with a new line cannot look like a word of Nech.
+
+The rule for the access is the rule of a download. These files give no picture: a file in the check, a refused file, and a file that somebody took back. A guest also gets none from outside the History Window.
+The answer then says why in plain words. A file that does not exist and a file that the reader may not see have the same words.
+
+One caller can look at 60 files each minute. Each machine of the API counts for itself. The call after that says how long to wait.
+The limits of `D5` for the points, the time and the places are valid here too.
 
 One view of an AI writes the same audit event as a download. A person sees a picture when a chat opens, but an AI asks for each file by name.
 

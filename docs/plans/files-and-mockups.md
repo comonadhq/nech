@@ -77,7 +77,7 @@ Exit.
 - `[criterion:FILES-QUEUE-01]` Given a workspace with files that never end, when a different workspace opens a chat, then its pictures show.
 - `[criterion:FILES-CARD-01]` Given a file that is in the check, refused or closed, when a person reads the message, then the card says why.
 - `[criterion:FILES-RULE-01]` Given each kind of caller, when the caller lists files, then the new read rule gives the rows of the old rule.
-- `[criterion:FILES-AI-01]` Given a picture in a message, when an AI looks at it, then it gets an image below 110,000 bytes and no structured data.
+- `[criterion:FILES-AI-01]` Given a file in a message, when an AI looks at it, then it gets an image below 110,000 bytes, or plain words why not.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
@@ -85,7 +85,7 @@ Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 | 1 | Keep the shape and the state of each file | W1 | d | packages/supabase/, packages/db/ | D9 | `[control:files-read-rule]` and `[control:files-picture-shape]` pass | `bun run test:rls` | report |
 | 2 | Make the small copy in a child process | W1 | d | packages/domain/src/pictures.ts, packages/application/src/pictures.ts, packages/runtime/src/picture-maker.ts, apps/api/src/pictures.ts | D5, D9 | `[control:files-picture-maker]`, `[control:files-picture-view]`, `[control:files-picture-queue]` and `[control:files-picture-door]` pass | `bun run test` | report |
 | 3 | Show the picture, the card and the large view | W2 | d | apps/app/src/components/files/, apps/app/src/lib/shared-files.ts | D9 | `[control:files-message-picture]`, `[control:files-message-card]` and `[control:files-chat-picture]` pass | `bun run test:e2e:ui` | report |
-| 4 | Give an AI the picture or the text | W2 | d | packages/domain/src/artefact-view.ts, apps/api/src/router.ts, apps/api/src/mcp.ts | D4 | `[control:files-ai-words]` and `[control:files-ai-door]` pass | `bun run test` | report |
+| 4 | Give an AI the picture or the text | W2 | d | packages/domain/src/artefact-view.ts, apps/api/src/router.ts, apps/api/src/mcp.ts | D4 | `[control:files-ai-words]`, `[control:files-ai-door]`, `[control:files-ai-refusal]` and `[control:files-ai-limit]` pass | `bun run test` | report |
 | 5 | Record the model and the proof | W3 | integrator | docs/adr/0061-files-that-people-and-ais-share.md, formal/, .astack/ | D4, D5, D9 | All gates pass | `bun run check:all` | report |
 
 ### S3 One address for one upload

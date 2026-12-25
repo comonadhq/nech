@@ -1814,6 +1814,7 @@ export {
   ViewArtefactInputSchema,
   ViewArtefactResponseSchema,
   type ArtefactContent,
+  type ViewArtefactFailure,
   type ViewArtefactInput,
   type ViewArtefactQuery,
   type ViewArtefactResponse,

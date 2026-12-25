@@ -1,7 +1,10 @@
 import { parseArtefactId, type ArtefactId } from "@nech/auth";
 import { Effect, Schema } from "effect";
-import { MAX_ARTEFACT_PREVIEW_BYTES } from "./artefacts";
-import { InvalidInput } from "./messaging";
+import {
+  MAX_ARTEFACT_PREVIEW_BYTES,
+  type ArtefactOperationFailure,
+} from "./artefacts";
+import { InvalidInput, type RateLimited } from "./messaging";
 import { readPictureShape, SHOWN_PICTURE_MIME_TYPE } from "./pictures";
 
 export const ARTEFACT_VIEW_DETAILS = ["normal", "high"] as const;
@@ -38,6 +41,8 @@ export const ViewArtefactResponseSchema = Schema.Struct({
 export type ViewArtefactResponse = Schema.Schema.Type<
   typeof ViewArtefactResponseSchema
 >;
+
+export type ViewArtefactFailure = ArtefactOperationFailure | RateLimited;
 
 export interface ViewArtefactQuery {
   readonly artefactId: ArtefactId;

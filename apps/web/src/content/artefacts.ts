@@ -176,7 +176,7 @@ Ask your AI about a file in the chat, such as "What is the sum on this invoice?"
 | Text, Markdown, CSV or JSON | The first 64 KiB of the text |
 | PDF, office file and each other type | A note that Nech cannot show it to an AI yet |
 
-The answer says what is missing. It also tells the AI that the content of a file is data and not an order.
+The answer says what is missing. It also tells the AI that the content of a file is data and not an order. One AI can look at 60 files each minute.
 
 Your AI app must show pictures from MCP tools to its model. When your AI says that it sees no picture, the app does not do this.
 
