@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B22.md"],
+  "tests": [
+    "apps/app/e2e/home-reports.spec.ts",
+    "apps/app/e2e/needs-you.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "HOME-SPLIT-01",
+      "controls": [
+        "b02-home-groups",
+        "b02-home-access",
+        "b02-home-filters",
+        "b02-home-detail",
+        "b02-home-reply",
+        "b02-home-live",
+        "b02-home-answered",
+        "b02-home-link",
+        "b02-home-phone",
+        "b02-home-back-at-once",
+        "b02-home-keyboard",
+        "b02-home-empty",
+        "b02-home-axe",
+        "b05-e2e-each-kind",
+        "b05-e2e-row-height",
+        "b05-e2e-two-steps",
+        "b05-e2e-folded",
+        "b05-e2e-held-key",
+        "b05-e2e-phone-double-tap",
+        "b05-e2e-left-home",
+        "b05-e2e-text-on-other-page",
+        "b05-e2e-refused-elsewhere",
+        "b05-e2e-other-page",
+        "b05-e2e-typing",
+        "b05-e2e-open-menu",
+        "b05-e2e-feed-moves",
+        "b05-e2e-careful-press",
+        "b05-e2e-cancelled-while-typing",
+        "b05-e2e-no-swap",
+        "b05-e2e-page-jumps",
+        "b05-e2e-second-click",
+        "b05-e2e-start-of-text",
+        "b05-e2e-read-only",
+        "b05-e2e-back-to-list",
+        "b05-e2e-removed-person",
+        "b05-e2e-unknown",
+        "b05-e2e-refused",
+        "b05-e2e-question",
+        "b05-e2e-other-kinds",
+        "b05-e2e-answer-is-kept",
+        "b05-e2e-claimed-request",
+        "b05-e2e-filter",
+        "b05-e2e-count",
+        "b05-e2e-failed-read",
+        "b05-e2e-axe",
+        "b05-e2e-long-name"
+      ]
+    },
+    {
+      "criterion": "HOME-PLACE-01",
+      "controls": ["b22-e2e-double-click-place", "b05-e2e-no-accident"]
+    }
+  ],
+  "exemptions": []
+}

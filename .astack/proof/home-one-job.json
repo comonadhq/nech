@@ -1,0 +1,288 @@
+{
+  "version": 1,
+  "change": "home-one-job",
+  "base": "819b3ac9fde0261820a527b7d5f84afbf8425cb7",
+  "scope": [
+    {
+      "path": ".astack/archive/app-redesign-b05.json",
+      "obligation": "HOME-SPLIT-01"
+    },
+    {
+      "path": ".astack/home-one-job-links.json",
+      "obligation": "HOME-SPLIT-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b05.json",
+      "obligation": "HOME-SPLIT-01"
+    },
+    {
+      "path": ".astack/proof/home-one-job.json",
+      "obligation": "HOME-SPLIT-01"
+    },
+    {
+      "path": "apps/app/e2e/needs-you.spec.ts",
+      "obligation": "HOME-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-client.tsx",
+      "obligation": "HOME-SPLIT-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-header.tsx",
+      "obligation": "HOME-SPLIT-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-list.tsx",
+      "obligation": "HOME-SPLIT-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-news.tsx",
+      "obligation": "HOME-SPLIT-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-pane.tsx",
+      "obligation": "HOME-SPLIT-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-home-address.ts",
+      "obligation": "HOME-SPLIT-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-home-focus.ts",
+      "obligation": "HOME-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-home-rows.ts",
+      "obligation": "HOME-SPLIT-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-state-for-key.ts",
+      "obligation": "HOME-SPLIT-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "HOME-SPLIT-01"
+    },
+    {
+      "path": "docs/adr/0054-needs-you-has-each-item-that-waits-for-the-person.md",
+      "obligation": "HOME-PLACE-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B22.md",
+      "obligation": "HOME-SPLIT-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/index.md",
+      "obligation": "HOME-SPLIT-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "HOME-SPLIT-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B22.md",
+    "aggregate": {
+      "path": "packages/domain/src/waiting-items.ts",
+      "symbol": "WaitingItem"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Message",
+      "Thread",
+      "Waiting Item",
+      "Request",
+      "Handoff",
+      "Knowledge Request",
+      "Approval"
+    ],
+    "invariants": [
+      {
+        "name": "An item is in Needs you of exactly the person who must act",
+        "modelRef": "OnlyTheActorHasTheRow"
+      },
+      {
+        "name": "An Approval is approved only after all of its text was on the screen",
+        "modelRef": "NoBlindApproval"
+      },
+      {
+        "name": "One item has one decision, also after a lost answer and a retry",
+        "modelRef": "OneDecisionForEachItem"
+      },
+      {
+        "name": "A retry finds the decision that the server stored",
+        "modelRef": "ARetryFindsItsDecision"
+      },
+      {
+        "name": "A row goes away only after the server confirmed the decision",
+        "modelRef": "ARowGoesOnlyAfterTheConfirmation"
+      },
+      {
+        "name": "The count is the number of rows",
+        "modelRef": "TheCountIsTheNumberOfRows"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/home-one-job-links.json",
+      "criteria": ["HOME-SPLIT-01", "HOME-PLACE-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0054-needs-you-has-each-item-that-waits-for-the-person.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0054-needs-you-has-each-item-that-waits-for-the-person.md",
+        "decision": "D7"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The address, the held order of the rows, the row in the pane and the place of the focus, each behind one hook of Home.",
+    "callersKnow": [
+      "useHomeAddress gives the filters and the open row, and it alone writes the history of the browser.",
+      "useHomeRows never changes the row in the pane without a press.",
+      "useHomeFocus puts the focus on the next title and keeps it there through late clicks."
+    ],
+    "deletionTest": "Without the three hooks, the page component holds the history, the order and the focus together, and each change of the layout touches all three.",
+    "alternatives": [
+      {
+        "name": "One hook for the page",
+        "rejectedBecause": "It only moves the 674 lines, and the new layout still touches all of them."
+      },
+      {
+        "name": "A longer limit in the test of the focus",
+        "rejectedBecause": "The test then passes, and a person still loses the place."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/home/use-home-rows.ts",
+          "symbol": "useHomeRows"
+        },
+        "modelAction": "ShowItem"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/home/use-home-focus.ts",
+          "symbol": "useHomeFocus"
+        },
+        "modelAction": "ShowItem"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/home/home-pane.tsx",
+          "symbol": "HomePane"
+        },
+        "modelAction": "PressApprove"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/agent-reports-model.ts",
+          "symbol": "dropDecidedItem"
+        },
+        "modelAction": "ConfirmDecision"
+      }
+    ],
+    "omitted": [
+      "The history of the browser. The browser controls of Home examine Back, Escape and a link to one row.",
+      "The focus. The control b22-e2e-double-click-place examines it with a clock that the test controls."
+    ]
+  },
+  "model": {
+    "module": "formal/NeedsYou.tla",
+    "config": "formal/NeedsYou.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two Approvals, one approver, one requester and two keys for each Approval."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "OnlyTheActorHasTheRow",
+      "NoBlindApproval",
+      "OneDecisionForEachItem",
+      "ARetryFindsItsDecision",
+      "ARowGoesOnlyAfterTheConfirmation",
+      "TheCountIsTheNumberOfRows"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/NeedsYou.tla",
+      "action": "ReadItems",
+      "original": "listed' = [i \\in Items |-> Actor(Stored[i])]",
+      "replacement": "listed' = [i \\in Items |-> IF state[i] = \"asked\" THEN \"approver\" ELSE Actor(Stored[i])]",
+      "defect": "N01: A question that stays with the approver who asked it",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyTheActorHasTheRow"
+      }
+    },
+    {
+      "file": "formal/NeedsYou.tla",
+      "action": "ShowItem",
+      "original": "ready' = FALSE /\\ textOpen' = FALSE",
+      "replacement": "ready' = ready /\\ textOpen' = textOpen",
+      "defect": "N02: A button that works at once when a different Approval comes",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoBlindApproval"
+      }
+    },
+    {
+      "file": "formal/NeedsYou.tla",
+      "action": "StoreDecision",
+      "original": "IF storedKey[sent] = key[sent] THEN @ ELSE @ + 1",
+      "replacement": "@ + 1",
+      "defect": "N03: A second send with the same key that stores a second decision",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneDecisionForEachItem"
+      }
+    },
+    {
+      "file": "formal/NeedsYou.tla",
+      "action": "PressApprove",
+      "original": "IF unresolved[shown] THEN @ ELSE @ + 1",
+      "replacement": "@ + 1",
+      "defect": "N04: A retry with a new key, which the server refuses although it stored the decision",
+      "expect": {
+        "kind": "invariant",
+        "name": "ARetryFindsItsDecision"
+      }
+    },
+    {
+      "file": "formal/NeedsYou.tla",
+      "action": "RefuseDecision",
+      "original": "gone' = gone",
+      "replacement": "gone' = [gone EXCEPT ![sent] = TRUE]",
+      "defect": "N05: A refused decision that removes the row",
+      "expect": {
+        "kind": "invariant",
+        "name": "ARowGoesOnlyAfterTheConfirmation"
+      }
+    },
+    {
+      "file": "formal/NeedsYou.tla",
+      "action": "ConfirmDecision",
+      "original": "count' = Cardinality(Rows(listed, gone'))",
+      "replacement": "count' = count",
+      "defect": "N06: A decided row that goes away while the count stays",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheCountIsTheNumberOfRows"
+      }
+    }
+  ],
+  "limits": [
+    "The model shows the decision and the row, and not the layout of the page.",
+    "The browser controls ran in Chromium only."
+  ]
+}
