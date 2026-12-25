@@ -4,12 +4,13 @@ import type { DecidePendingAnswerInputDto } from "@nech/contracts";
 import { Alert, Button } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
 import * as React from "react";
-import {
-  isAmbiguousSubmissionStatus,
-  resolveSubmissionKey,
-  type PendingSubmissionKey,
-} from "../../lib/m4-client-model";
+import { showHiddenCharacters } from "../../lib/approval-text";
+import { mayDecide } from "../../lib/decision-guard";
+import { isAmbiguousSubmissionStatus } from "../../lib/m4-client-model";
 import { formatUtcDateTime } from "../../lib/shared";
+import { DecisionNotice } from "../decision-notice";
+import { useDecisionGuard } from "../use-decision-guard";
+import { usePressCheck } from "../use-press-check";
 import { Check, TextField } from "../workspace-chrome";
 import {
   chatOf,
@@ -64,7 +65,7 @@ function AnswerFacts({
               <p>{sourceTitle(source)}</p>
               {source.kind === "message" && source.quote !== null ? (
                 <blockquote className="border-l-2 border-edge pl-3 text-sm">
-                  {source.quote}
+                  {showHiddenCharacters(source.quote)}
                 </blockquote>
               ) : null}
             </div>
@@ -79,11 +80,13 @@ function AnswerFacts({
 
 export function PendingAnswerCard({
   item,
+  isWaiting,
   workspace,
   onDecided,
   onStale,
 }: {
   readonly item: PendingAnswer;
+  readonly isWaiting: boolean;
   readonly workspace: { readonly slug: string; readonly name: string };
   readonly onDecided: () => void;
   readonly onStale: () => void;
@@ -92,11 +95,13 @@ export function PendingAnswerCard({
   const [always, setAlways] =
     React.useState<DecidePendingAnswerInputDto["always"]>();
   const [readKey, setReadKey] = React.useState(item.seenKey);
-  const [refusal, setRefusal] = React.useState("");
-  const [result, setResult] = React.useState("");
-  const keyRef = React.useRef<PendingSubmissionKey | null>(null);
+  const [unsent, setUnsent] =
+    React.useState<DecidePendingAnswerInputDto | null>(null);
+  const [refusal, setRefusal] = React.useState<string | null>(null);
+  const [result, setResult] = React.useState<string | null>(null);
   const resultRef = React.useRef<HTMLDivElement>(null);
   const titleId = React.useId();
+  const readinessId = React.useId();
   const agentName = item.agent.displayName;
   const text = textThatGoesOut(item);
   const why = whyItWaits(item);
@@ -104,58 +109,63 @@ export function PendingAnswerCard({
   const inChat = reachInChat(item, workspace.name);
   const hasNewReaders = readKey !== item.seenKey;
   const length = countCharacters(draft ?? "");
-  const tooLong = length > MAX_ANSWER_CHARACTERS;
+  const isTooLong = length > MAX_ANSWER_CHARACTERS;
+
+  const choiceId = `${item.id}:${readKey}:${item.seenKey}`;
+  const { guard, tellGuard } = useDecisionGuard(choiceId);
+  const isReady = mayDecide(guard, choiceId);
 
   React.useEffect(() => {
     if (hasNewReaders) setAlways(undefined);
   }, [hasNewReaders]);
   React.useEffect(() => {
-    if (result !== "") resultRef.current?.focus();
+    if (result !== null) resultRef.current?.focus();
   }, [result]);
 
-  const decision = useMutation({
-    mutationFn: async (choice: DecidePendingAnswerInputDto["decision"]) => {
-      const body = {
-        pendingAnswerId: item.id,
-        seenKey: item.seenKey,
-        decision: choice,
-        ...(choice === "send" && draft !== null
-          ? { answer: draft.trim() }
-          : {}),
-        ...(choice === "send" && always !== undefined ? { always } : {}),
-      };
-      const submission = resolveSubmissionKey(
-        keyRef.current,
-        JSON.stringify(body),
-        () => crypto.randomUUID(),
-      );
-      keyRef.current = submission;
-      const outcome = await submitAnswerDecision(workspace.slug, {
-        ...body,
-        idempotencyKey: submission.key,
-      });
-      if (outcome.ok || !isAmbiguousSubmissionStatus(outcome.status))
-        keyRef.current = null;
-      return outcome;
+  const finish = (words: string) => {
+    setResult(words);
+    onDecided();
+  };
+  const sending = useMutation({
+    mutationFn: (body: DecidePendingAnswerInputDto) =>
+      submitAnswerDecision(workspace.slug, body),
+    onMutate: () => {
+      setRefusal(null);
+      setUnsent(null);
     },
-    onMutate: () => setRefusal(""),
-    onSuccess: (outcome) => {
-      if (outcome.ok) {
-        setResult(resultText(outcome.data, item.asker));
-        onDecided();
-        return;
-      }
-      const reason = refusalText(outcome.code, outcome.message);
-      if (outcome.code === "INVALID_TRANSITION") {
-        setResult(reason);
-        onDecided();
-        return;
-      }
+    onSuccess: (outcome, body) => {
+      tellGuard("answered");
+      if (outcome.ok) return finish(resultText(outcome.data, item.asker));
+      if (isAmbiguousSubmissionStatus(outcome.status)) return setUnsent(body);
+      const reason = refusalText(outcome.code, outcome.status);
+      if (outcome.code === "INVALID_TRANSITION") return finish(reason);
       setRefusal(reason);
       if (outcome.code === "CONFLICT") onStale();
     },
   });
+  const isLocked = sending.isPending || unsent !== null;
+  const hasEnded = !isWaiting && !isLocked && result === null;
+  const isOpen = result === null && !hasEnded;
+  const press = usePressCheck(isOpen);
+  const canPress = isReady && !isLocked && !hasNewReaders;
   const nameButton = (label: string) => `${label}: ${item.question}`;
+
+  function decide(
+    event: { readonly detail: number },
+    decision: DecidePendingAnswerInputDto["decision"],
+  ) {
+    if (!press.isMeant(event)) return;
+    sending.mutate({
+      pendingAnswerId: item.id,
+      seenKey: item.seenKey,
+      decision,
+      ...(decision === "send" && draft !== null
+        ? { answer: draft.trim() }
+        : {}),
+      ...(decision === "send" && always !== undefined ? { always } : {}),
+      idempotencyKey: crypto.randomUUID(),
+    });
+  }
 
   return (
     <article
@@ -163,14 +173,14 @@ export function PendingAnswerCard({
       data-testid="pending-answer"
       className="space-y-4 rounded-xl border border-edge bg-surface p-5"
     >
-      <div className="space-y-1">
+      <div className="space-y-1 [overflow-wrap:anywhere]">
         <p className="text-sm text-ink-muted">
           {nameOf(item.asker)} asks {agentName} in {chatOf(item.chat)}
         </p>
         <h3 id={titleId} className="font-medium">
-          {item.question}
+          {showHiddenCharacters(item.question)}
         </h3>
-        <p className="text-sm">{item.purpose}</p>
+        <p className="text-sm">{showHiddenCharacters(item.purpose)}</p>
         {why === null ? null : <p className="text-sm">{why}</p>}
       </div>
       {draft === null ? (
@@ -183,43 +193,26 @@ export function PendingAnswerCard({
             label={`Your text in place of the text of ${agentName}`}
             multiline
             value={draft}
-            disabled={result !== ""}
+            isReadOnly={isLocked || !isOpen}
             onChange={setDraft}
           />
           <p className="text-sm text-ink-muted">
             Only this text goes out, with no source.
           </p>
-          {tooLong ? (
-            <Alert tone="danger">
-              This text has {length.toLocaleString("en-GB")} characters. Nech
-              takes {MAX_ANSWER_CHARACTERS.toLocaleString("en-GB")} at most.
-            </Alert>
-          ) : null}
         </div>
       )}
       {limits === null || draft !== null ? null : (
         <p className="text-sm">{limits}</p>
       )}
       <AnswerFacts item={item} isChanged={draft !== null} />
-      {result === "" ? (
+      {isOpen ? (
         <>
-          {hasNewReaders ? (
-            <Alert tone="warning">
-              Other people can read this chat now. Look at “Read by” again.{" "}
-              <Button
-                variant="secondary"
-                onClick={() => setReadKey(item.seenKey)}
-              >
-                These readers are right
-              </Button>
-            </Alert>
-          ) : null}
           <div className="space-y-2">
             {inChat === null ? null : (
               <Check
                 label={`Always answer ${inChat}`}
                 checked={always === "chat"}
-                disabled={decision.isPending || hasNewReaders}
+                disabled={isLocked || hasNewReaders}
                 onChange={(isOn) => setAlways(isOn ? "chat" : undefined)}
               />
             )}
@@ -227,58 +220,100 @@ export function PendingAnswerCard({
               <Check
                 label={`Always answer ${reachInWorkspace(workspace.name)}`}
                 checked={always === "workspace"}
-                disabled={decision.isPending || hasNewReaders}
+                disabled={isLocked || hasNewReaders}
                 onChange={(isOn) => setAlways(isOn ? "workspace" : undefined)}
               />
             ) : null}
+          </div>
+          <div ref={press.placeRef} className="space-y-3">
+            <div className="flex flex-wrap gap-2">
+              <Button
+                aria-label={nameButton("Send answer")}
+                aria-describedby={readinessId}
+                data-decision="send-answer"
+                disabled={!canPress || isTooLong || draft?.trim() === ""}
+                onClick={(event) => decide(event, "send")}
+              >
+                Send answer
+              </Button>
+              <Button
+                variant="secondary"
+                aria-label={nameButton(
+                  draft === null ? "Change it" : "Undo the change",
+                )}
+                disabled={isLocked}
+                onClick={() => setDraft(draft === null ? text : null)}
+              >
+                {draft === null ? "Change it" : "Undo the change"}
+              </Button>
+              <Button
+                variant="ghost"
+                aria-label={nameButton("Do not send")}
+                aria-describedby={readinessId}
+                data-decision="keep-answer"
+                disabled={!canPress}
+                onClick={(event) => decide(event, "refuse")}
+              >
+                Do not send
+              </Button>
+            </div>
+            <p className="text-sm text-ink-muted">
+              After “Do not send”, {nameOf(item.asker)} reads that you keep the
+              answer, and the question ends.
+            </p>
             {always === undefined ? null : (
               <p className="text-sm text-ink-muted">
                 {agentName} then answers these questions without you. You can
                 end this on the page of {agentName}.
               </p>
             )}
+            <p
+              ref={press.readinessRef}
+              id={readinessId}
+              tabIndex={-1}
+              aria-live="polite"
+              data-testid="answer-readiness"
+              className="text-sm text-ink-muted empty:hidden"
+            >
+              {sending.isPending
+                ? "Your decision is on its way."
+                : isTooLong
+                  ? `This text has ${length.toLocaleString("en-GB")} characters. Nech takes ${MAX_ANSWER_CHARACTERS.toLocaleString("en-GB")} at most.`
+                  : press.hint}
+            </p>
+            <DecisionNotice
+              isUnknown={unsent !== null}
+              refusal={refusal}
+              canSend={isReady && !sending.isPending}
+              onSendAgain={(event) => {
+                if (unsent !== null && press.isMeant(event))
+                  sending.mutate(unsent);
+              }}
+            >
+              {hasNewReaders && unsent === null ? (
+                <Alert tone="warning">
+                  <p>Other people can read this chat now. Look at “Read by”.</p>
+                  <Button
+                    variant="secondary"
+                    className="mt-2"
+                    disabled={!isReady}
+                    onClick={(event) => {
+                      if (press.isMeant(event)) setReadKey(item.seenKey);
+                    }}
+                  >
+                    These readers are right
+                  </Button>
+                </Alert>
+              ) : null}
+            </DecisionNotice>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              aria-label={nameButton("Send answer")}
-              disabled={
-                decision.isPending ||
-                hasNewReaders ||
-                tooLong ||
-                draft?.trim() === ""
-              }
-              onClick={() => decision.mutate("send")}
-            >
-              Send answer
-            </Button>
-            <Button
-              variant="secondary"
-              aria-label={nameButton(
-                draft === null ? "Change it" : "Undo the change",
-              )}
-              disabled={decision.isPending}
-              onClick={() => setDraft(draft === null ? text : null)}
-            >
-              {draft === null ? "Change it" : "Undo the change"}
-            </Button>
-            <Button
-              variant="ghost"
-              aria-label={nameButton("Do not send")}
-              disabled={decision.isPending || hasNewReaders}
-              onClick={() => decision.mutate("refuse")}
-            >
-              Do not send
-            </Button>
-          </div>
-          <p className="text-sm text-ink-muted">
-            After “Do not send”, {nameOf(item.asker)} reads that you keep the
-            answer, and the question ends.
-          </p>
-          {refusal ? <Alert tone="danger">{refusal}</Alert> : null}
         </>
       ) : (
         <div ref={resultRef} tabIndex={-1}>
-          <Alert tone="info">{result}</Alert>
+          <Alert tone="info">
+            {result ??
+              "This answer does not wait any more. The question ended, or you decided it in a different window."}
+          </Alert>
         </div>
       )}
     </article>

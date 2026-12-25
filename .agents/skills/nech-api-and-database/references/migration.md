@@ -34,13 +34,13 @@ grant execute on function private.<name>(<types>) to nech_tenant;
 reset lock_timeout;
 ```
 
-| Part                                                          | Reason                                                                                          |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `set lock_timeout = '5s'`                                     | A lock that is not free stops the migration, and not the live API. No test finds a missing line |
-| `set search_path = ''` and full names                         | A definer function must not find a table of a different schema                                  |
-| A writer role as the owner                                    | `postgres` as the owner skips each policy. `tooling/schema-drift.ts` has the list of roles      |
-| `revoke all ... from public`                                  | PostgreSQL lets each role run a new function. The static drift check cannot see this fault      |
-| `create or replace`, `if not exists`, `drop policy if exists` | A test applies each file two times and wants no difference                                      |
+| Part                                                          | Reason                                                                                                                                                               |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `set lock_timeout = '5s'`                                     | A lock that is not free stops the migration, and not the live API. `tests/migration-lock-timeout.test.ts` wants it in the first line, and the reset in the last line |
+| `set search_path = ''` and full names                         | A definer function must not find a table of a different schema                                                                                                       |
+| A writer role as the owner                                    | `postgres` as the owner skips each policy. `tooling/schema-drift.ts` has the list of roles                                                                           |
+| `revoke all ... from public`                                  | PostgreSQL lets each role run a new function. The static drift check cannot see this fault                                                                           |
+| `create or replace`, `if not exists`, `drop policy if exists` | A test applies each file two times and wants no difference                                                                                                           |
 
 A `create or replace` with the same parameters keeps its owner and grants.
 

@@ -4,6 +4,8 @@ import type {
   ListAnswerPermissionsResponseDto,
   ListPendingAnswersResponseDto,
 } from "@nech/contracts";
+import { showHiddenCharacters } from "../../lib/approval-text";
+import { describeRefusal } from "../../lib/item-actions";
 import { formatUtcDateTime } from "../../lib/shared";
 
 export type PendingAnswer = ListPendingAnswersResponseDto["items"][number];
@@ -103,7 +105,7 @@ export function permissionText(
 export function sourceTitle(source: Source): string {
   switch (source.kind) {
     case "url":
-      return source.url;
+      return showHiddenCharacters(source.url);
     case "message":
       return source.senderDisplayName === null || source.postedAt === null
         ? "A message that is no longer here"
@@ -139,8 +141,8 @@ export function textThatGoesOut({
   note,
   uncertainties,
 }: Pick<PendingAnswer, "answer" | "note" | "uncertainties">): string {
-  return [answer, ...(note === null ? [] : [note]), ...uncertainties].join(
-    "\n\n",
+  return showHiddenCharacters(
+    [answer, ...(note === null ? [] : [note]), ...uncertainties].join("\n\n"),
   );
 }
 
@@ -177,16 +179,19 @@ export function resultText(
   }
 }
 
-export function refusalText(code: string | null, message: string): string {
+export function refusalText(
+  code: string | null,
+  status: number | null,
+): string {
   switch (code) {
     case "CONFLICT":
       return "Something changed since you opened this. Read it again before you send.";
     case "INVALID_TRANSITION":
-      return "The question ended before your press. Nothing went out.";
+      return "This answer did not wait any more, so your press sent nothing.";
     case "POLICY_BUDGET_EXCEEDED":
       return "This talk between AIs reached its limit of automatic messages, so the answer cannot go out. You can write to the asker yourself, or not send it.";
     default:
-      return message;
+      return describeRefusal(status);
   }
 }
 

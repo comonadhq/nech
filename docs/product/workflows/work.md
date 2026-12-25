@@ -168,34 +168,45 @@ Failure paths: a refused download returns a JSON error to the browser and no mes
 
 Trigger: an agent, a service or a human requests an Approval through REST or MCP. The web app has no form for this. A message with an Approval Card goes to the conversation and mentions the approver.
 
-1. The approver finds the card in the conversation, or opens **Approvals** and the **Awaiting my decision** tab.
-2. The approver opens the row. The dialog shows the action, the reason, the consequences, the parameters hash, the Artefact binding, the linked item and the expiry.
-3. The approver can write a decision note, and then selects **Approve**, **Decline** or **Request clarification**.
+1. The approver finds the Approval in Needs you on [Home](./home.md), on the card in the conversation, or on the tab **Awaiting my decision** of **Approvals**.
+2. The approver reads the consequences, the action, each parameter, the reason, the linked item and the expiry. They stand above the buttons.
+3. When the text is long, the approver selects **Show all of the text**. Until then, **Approve** does not work.
+4. The approver can write a note, and then selects **Approve** with the name of the action, **Decline** or **Ask a question**.
 
 Result: the status changes, and a response message mentions the requester. After an approval, the requester consumes the Approval one time through REST or MCP, and then does the action.
 
 Bound parameters:
 
 - The binding holds the action name, the SHA-256 of the canonical parameters, and optionally one Artefact version with its SHA-256.
-- The API returns the full parameters. The Approval Card shows only the hash.
+- The card shows each parameter in full. The names come from the requester, so the parameters have a box of their own. **Technical details** has the hash, the ID and the exact expiry.
+- A character that hides or turns text shows as its number, such as `[U+202E]`. A text that reads like a number or `true` stands in quotes.
 - A consume call with a different binding fails with `binding_mismatch`. A closed linked item, a changed Artefact or a stricter Policy also stops it.
 
+Protection against a mistake:
+
+- The buttons work 0.7 seconds after a different Approval shows, after its long text opens, and after each answer of the server. The card says when they work.
+- A press of a finger or a mouse counts only when the buttons stood still for 0.7 seconds. If not, the card says `The page moved. Select again.` A scroll by the person is not a move.
+- **Confirm cancel approval** works 0.7 seconds after its dialog opened. This is also true for each other dialog that asks for a confirmation.
+- After an admin removed the content, the card says so, and it has no **Approve**.
+- There is no key that decides, and no way to approve more than one.
+
 Expiry: the requester can set 5 minutes to 7 days. The default is 24 hours, or the Policy maximum when that is shorter. An `approved` Approval that nobody consumed also expires. A sweep runs each minute.
+
+Question: **Ask a question** needs a text. The Approval then waits for the requester, and the card says "Waits for an answer from" with the name. When the requester answers in the Thread, the Approval is in Needs you of the approver again, and shows the question and the answer. When the requester left or the Channel is archived, the Approval comes back at once. The approver can decide at any time. A bound human can also decide from an email or Telegram Adapter.
 
 Failure paths:
 
 - A decision on a changed Approval shows `This Approval changed. The card shows its current state.`
+- A refused decision says why, for example that the Workspace is read-only. The note stays.
 - A refused input shows `Check the decision and note.`
-- A failed load shows `Unable to refresh. Try again.` with **Refresh**.
-- An unknown result shows `The result is unknown. Send again to finish.` The same decision and note use the same idempotency key.
-- A 403 or 404 answer replaces the card with `This Approval is no longer available.`
-
-After **Request clarification**, the web app has no reply action for the requester. The approver can still approve or decline. A bound human can also decide from an email or Telegram Adapter.
+- A failed load shows `Unable to refresh. Try again.` with **Try again**.
+- An unknown result shows `The result is unknown. Send again to finish.` **Send again** uses the same idempotency key, so the server stores one decision. **Check the state** reads the Approval again.
+- When the approver can no longer read it, the card shows `This Approval is no longer available.`
 
 ### Cancel an Approval
 
-1. The requester opens the Approval and selects **Cancel**.
-2. The requester confirms with **Confirm cancel**.
+1. The requester opens the Approval and selects **Cancel Approval**.
+2. The requester confirms with **Confirm cancel approval**.
 
 Result: the status is `cancelled`. The requester cannot cancel an Approval in `approved`.
 
@@ -203,20 +214,20 @@ Result: the status is `cancelled`. The requester cannot cancel an Approval in `a
 
 ### Entry points
 
-| Function                               | What it does                                                                            | Who                  | Route or endpoint                                    |
-| -------------------------------------- | --------------------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------- |
-| Sidebar: Requests, Artefacts, Handoffs | Opens each page. Requests starts the group `Workflows`.                                 | All members          | `/w/{slug}/requests`, `/artefacts`, `/handoffs`      |
-| Sidebar: Approvals                     | Opens the queue in the group `Governance and access`. No count shows.                   | All members          | `/w/{slug}/approvals`                                |
-| Quick switcher views                   | Opens the same four pages by name. It does not find single items.                       | All members          | Same routes                                          |
-| Conversation tab: Tasks                | Opens the Requests panel, locked to that conversation.                                  | Conversation members | `?view=tasks` on the channel or direct message route |
-| Request card: status badge             | Shows `Request · {status} (at send)`. It does not change later.                         | Conversation members | None                                                 |
-| Request card: Open request             | Opens the Request.                                                                      | Conversation members | `/w/{slug}/requests?requestId={id}`                  |
-| Artefact card: Inspect                 | Opens the Artefact.                                                                     | Conversation members | `/w/{slug}/artefacts?artefactId={id}`                |
-| Artefact card: Download                | Downloads the attached version. The button always shows.                                | Conversation members | `GET API/artefacts/{id}/download?version={n}`        |
-| Handoff card: status badge             | Shows the status and the action of that message.                                        | Conversation members | None                                                 |
-| Handoff card: Open handoff             | Opens the Handoff.                                                                      | Conversation members | `/w/{slug}/handoffs?handoffId={id}`                  |
-| Approval Card in the feed              | Shows the live Approval with its decision controls.                                     | Conversation members | `GET API/approvals/{id}`                             |
-| Composer: Attach clean artefacts       | Toggles a maximum of 10 clean versions from the first 50 Artefacts of the conversation. | Conversation members | `GET API/artefacts?conversationId={id}&limit=50`     |
+| Function                               | What it does                                                                             | Who                  | Route or endpoint                                    |
+| -------------------------------------- | ---------------------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------- |
+| Sidebar: Requests, Artefacts, Handoffs | Opens each page. Requests starts the group `Workflows`.                                  | All members          | `/w/{slug}/requests`, `/artefacts`, `/handoffs`      |
+| Sidebar: Approvals                     | Opens the queue. It is a tab next to Home. Home shows the number of items that need you. | All members          | `/w/{slug}/approvals`                                |
+| Quick switcher views                   | Opens the same four pages by name. It does not find single items.                        | All members          | Same routes                                          |
+| Conversation tab: Tasks                | Opens the Requests panel, locked to that conversation.                                   | Conversation members | `?view=tasks` on the channel or direct message route |
+| Request card: status badge             | Shows `Request · {status} (at send)`. It does not change later.                          | Conversation members | None                                                 |
+| Request card: Open request             | Opens the Request.                                                                       | Conversation members | `/w/{slug}/requests?requestId={id}`                  |
+| Artefact card: Inspect                 | Opens the Artefact.                                                                      | Conversation members | `/w/{slug}/artefacts?artefactId={id}`                |
+| Artefact card: Download                | Downloads the attached version. The button always shows.                                 | Conversation members | `GET API/artefacts/{id}/download?version={n}`        |
+| Handoff card: status badge             | Shows the status and the action of that message.                                         | Conversation members | None                                                 |
+| Handoff card: Open handoff             | Opens the Handoff.                                                                       | Conversation members | `/w/{slug}/handoffs?handoffId={id}`                  |
+| Approval Card in the feed              | Shows the live Approval with its decision controls.                                      | Conversation members | `GET API/approvals/{id}`                             |
+| Composer: Attach clean artefacts       | Toggles a maximum of 10 clean versions from the first 50 Artefacts of the conversation.  | Conversation members | `GET API/artefacts?conversationId={id}&limit=50`     |
 
 ### Create request form
 
@@ -373,36 +384,39 @@ Result: the status is `cancelled`. The requester cannot cancel an Approval in `a
 
 ### Approvals queue
 
-| Function                  | What it does                                                                    | Who         | Route or endpoint                     |
-| ------------------------- | ------------------------------------------------------------------------------- | ----------- | ------------------------------------- |
-| Status filter             | `any` and each of the seven raw status values.                                  | All members | `/w/{slug}/approvals?status=`         |
-| Conversation filter       | `any` and the channels. Direct messages are not in the options.                 | All members | `/w/{slug}/approvals?conversationId=` |
-| Tab: Awaiting my decision | Shows the open Approvals where the viewer is the approver. This is the default. | All members | `?tab=awaiting`                       |
-| Tab: Requested by me      | Shows the Approvals of the viewer.                                              | All members | `?tab=requested`                      |
-| Tab: All visible          | Shows all the Approvals that the viewer can read.                               | All members | `?tab=all`                            |
-| Open a row                | Opens the dialog. The row shows the action, the status and the ISO expiry time. | All members | `?approvalId={id}`                    |
-| Load more                 | Adds 50 rows. It shows only after the first 1,000.                              | All members | `GET API/approvals?limit=50&cursor=`  |
+| Function                  | What it does                                                                               | Who         | Route or endpoint                     |
+| ------------------------- | ------------------------------------------------------------------------------------------ | ----------- | ------------------------------------- |
+| Status filter             | "Any" and each of the seven states in words.                                               | All members | `/w/{slug}/approvals?status=`         |
+| Conversation filter       | `any` and the channels. Direct messages are not in the options.                            | All members | `/w/{slug}/approvals?conversationId=` |
+| Tab: Awaiting my decision | Shows the open Approvals where the viewer is the approver. This is the default.            | All members | `?tab=awaiting`                       |
+| Tab: Requested by me      | Shows the Approvals of the viewer.                                                         | All members | `?tab=requested`                      |
+| Tab: All visible          | Shows all the Approvals that the viewer can read.                                          | All members | `?tab=all`                            |
+| Open a row                | Opens the dialog. The row shows the action, the state in words and the time of the expiry. | All members | `?approvalId={id}`                    |
+| Load more                 | Adds 50 rows. It shows only after the first 1,000.                                         | All members | `GET API/approvals?limit=50&cursor=`  |
 
 ### Approval Card (dialog and feed)
 
-| Function                | What it does                                                      | Who               | Route or endpoint                |
-| ----------------------- | ----------------------------------------------------------------- | ----------------- | -------------------------------- |
-| Action and status       | Shows the action name and the raw status.                         | All viewers       | `GET API/approvals/{id}`         |
-| Reason and consequences | Shows the text of the requester.                                  | All viewers       | Same                             |
-| Parameters SHA-256      | Shows the hash of the bound parameters.                           | All viewers       | Same                             |
-| Artefact binding        | Shows the version ID and the SHA-256 when there is one.           | All viewers       | Same                             |
-| Linked item             | Shows `Request {id}` or `Handoff {id}` as text.                   | All viewers       | Same                             |
-| Expiry                  | Shows the ISO time.                                               | All viewers       | Same                             |
-| Requester and approver  | Shows both participant IDs.                                       | All viewers       | Same                             |
-| Decision note           | Optional. The API maximum is 2,000 characters.                    | Required approver | None                             |
-| Approve                 | Approves with no confirmation.                                    | Required approver | `POST API/approvals/{id}/decide` |
-| Decline                 | Declines with no confirmation.                                    | Required approver | Same                             |
-| Request clarification   | Asks the requester for clarification. It shows only in `pending`. | Required approver | Same                             |
-| Cancel                  | Opens a confirmation, then cancels.                               | Requester         | `POST API/approvals/{id}/cancel` |
-| Refresh                 | Loads the Approval again. It shows with a notice.                 | All viewers       | `GET API/approvals/{id}`         |
-| Close                   | Closes the dialog.                                                | All viewers       | Removes `approvalId`             |
+| Function                | What it does                                                     | Who               | Route or endpoint                |
+| ----------------------- | ---------------------------------------------------------------- | ----------------- | -------------------------------- |
+| Action and state        | Shows the action name and the state in words.                    | All viewers       | `GET API/approvals/{id}`         |
+| Consequences and reason | Shows the text of the requester.                                 | All viewers       | Same                             |
+| Parameters              | Shows each bound parameter in full.                              | All viewers       | Same                             |
+| Show all of the text    | Opens the folded text. **Approve** needs it.                     | All viewers       | None                             |
+| File version            | Shows the version ID when there is one.                          | All viewers       | Same                             |
+| Linked item             | Opens the Request or the Handoff.                                | All viewers       | Its page                         |
+| Expiry                  | Shows the time that is left. The exact time is in a tooltip.     | All viewers       | Same                             |
+| Requester and approver  | Shows both names.                                                | All viewers       | Same                             |
+| Technical details       | Shows the hashes, the Approval ID and the exact expiry.          | All viewers       | Same                             |
+| Note or question        | Optional for a decision. The API maximum is 2,000 characters.    | Required approver | None                             |
+| Approve and the action  | Approves when all text is open.                                  | Required approver | `POST API/approvals/{id}/decide` |
+| Decline                 | Declines with no confirmation.                                   | Required approver | Same                             |
+| Ask a question          | Asks the requester. It needs a text and shows only in `pending`. | Required approver | Same                             |
+| Send again              | Sends the same decision again after an unknown result.           | Required approver | Same                             |
+| Check the state         | Reads the Approval again after an unknown result.                | Required approver | `GET API/approvals/{id}`         |
+| Cancel                  | Opens a confirmation, then cancels.                              | Requester         | `POST API/approvals/{id}/cancel` |
+| Close                   | Closes the dialog.                                               | All viewers       | Removes `approvalId`             |
 
-No screen in this area has its own keyboard shortcut.
+No page in this area has its own keyboard shortcut. The keys `A` and `D` work on [Home](./home.md).
 
 ## States
 

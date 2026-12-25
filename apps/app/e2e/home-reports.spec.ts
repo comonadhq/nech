@@ -116,7 +116,7 @@ test("[control:b02-home-groups] Home is the first screen, with one row for each 
   await board.alice.login(page);
   await page.goto("/");
   await expect(page).toHaveURL(`${webOrigin}/w/${board.slug}`);
-  await expect(page.getByTestId("home-summary")).toHaveText("2 tasks need you");
+  await expect(page.getByTestId("home-summary")).toHaveText("2 need you");
   await expect(group(page, "needs_you").getByTestId("report-row")).toHaveCount(
     2,
   );
@@ -408,7 +408,7 @@ test("[control:b02-home-empty] a Workspace without reports says what makes a tas
   await board.alice.login(page);
   await openHome(page, board);
   await expect(page.getByTestId("reports-empty")).toContainText(
-    "No reports yet",
+    "Nothing needs you now",
   );
   await page.getByRole("button", { name: "Add your AI" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();

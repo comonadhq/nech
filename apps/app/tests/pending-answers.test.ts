@@ -20,6 +20,7 @@ import {
 } from "../src/components/knowledge/pending-answer-text";
 import { PendingAnswers } from "../src/components/knowledge/pending-answers";
 import { WorkspaceChromeProvider } from "../src/components/workspace-chrome";
+import { describeRefusal } from "../src/lib/item-actions";
 import {
   parseDecidePendingAnswerInput,
   parseListPendingAnswersResponse,
@@ -212,6 +213,14 @@ describe("answers that need a yes", () => {
     expect(countCharacters(" 😀😀 ")).toBe(2);
   });
 
+  test("[control:pending-answer-hidden] a character that nobody can see is visible in the text that goes out", () => {
+    const hidden = { ...ITEM, answer: "On 6\u200B February.", note: null };
+    expect(textThatGoesOut({ ...hidden, uncertainties: [] })).toBe(
+      "On 6[U+200B] February.",
+    );
+    expect(showAnswers([hidden])).toContain("On 6[U+200B] February.");
+  });
+
   test("[control:pending-answer-result] each press ends with the fact that it made", () => {
     const decided = {
       knowledgeRequestId: ITEM.knowledgeRequestId,
@@ -228,10 +237,13 @@ describe("answers that need a yes", () => {
     expect(
       resultText({ ...decided, status: "refused", messageId: null }, DANA),
     ).toContain("Nech could not tell Dana Reed (guest)");
-    expect(refusalText("INVALID_TRANSITION", "raw")).toBe(
-      "The question ended before your press. Nothing went out.",
+    expect(refusalText("INVALID_TRANSITION", 409)).toBe(
+      "This answer did not wait any more, so your press sent nothing.",
     );
-    expect(refusalText("POLICY_BUDGET_EXCEEDED", "raw")).not.toContain("raw");
+    expect(refusalText("POLICY_BUDGET_EXCEEDED", 409)).toContain(
+      "reached its limit of automatic messages",
+    );
+    expect(refusalText(null, 402)).toBe(describeRefusal(402));
   });
 
   test("[control:pending-answer-empty] nothing shows when no answer waits", () => {

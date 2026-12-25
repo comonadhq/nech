@@ -237,6 +237,7 @@ export {
   type ListMessageRevisionsInputDto,
   type ListMessageRevisionsResponseDto,
   type AgentReportDto,
+  type WaitingItemDto,
   type ListAgentReportsInputDto,
   type ListAgentReportsResponseDto,
   type ListMessagesInputDto,
@@ -507,3 +508,4 @@ export {
   type AgentReportPullRequest,
   type AgentReportSummary,
 } from "./agent-report";
+export * from "./waiting-items";

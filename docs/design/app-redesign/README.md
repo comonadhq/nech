@@ -149,16 +149,16 @@ Rules for reports:
 
 These stored items also wait for a person, and they show in Needs you:
 
-| Item              | State                             | Person who must act            |
-| ----------------- | --------------------------------- | ------------------------------ |
-| Approval          | `pending`                         | Required approver              |
-| Approval          | `clarification_requested`         | Requester                      |
-| Request           | `requested`, with an assignee     | Assignee                       |
-| Request           | `submitted`                       | Requester                      |
-| Request           | `needs_input`                     | The side that `awaiting` names |
-| Handoff           | `open`                            | Recipient                      |
-| Handoff           | `needs_clarification`, `returned` | Sender                         |
-| Knowledge Request | `open`                            | Recipient                      |
+| Item              | State                             | Person who must act                                   |
+| ----------------- | --------------------------------- | ----------------------------------------------------- |
+| Approval          | `pending`                         | Required approver                                     |
+| Approval          | `clarification_requested`         | Requester, and after the answer the required approver |
+| Request           | `requested`, with an assignee     | Assignee                                              |
+| Request           | `submitted`                       | Requester                                             |
+| Request           | `needs_input`                     | The side that `awaiting` names                        |
+| Handoff           | `open`                            | Recipient                                             |
+| Handoff           | `needs_clarification`, `returned` | Sender                                                |
+| Knowledge Request | `open`                            | Recipient                                             |
 
 Rules for a decision:
 

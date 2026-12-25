@@ -81,6 +81,8 @@ The refusal says what the AI does next. A trigger holds this rule, because each 
 The list gives one key over the text, the sources, the kind of the asker and the External Contacts who read.
 The decision examines this key after its last lock. A different key gives `409`, and the page shows the new state.
 Colleagues who join later are not in the key. The page says that everybody who joins the Channel can read the answer.
+The page shows the number of each character that nobody can see, so an AI cannot hide data in the text.
+The buttons have the protection of `ADR 0054` against a press that nobody meant.
 The person can change the text. Then only the words of the person go out, with no note and no source.
 `Do not send` gives the asker the outcome `restricted`.
 It works in each state, also in an archived chat or at the limit of automatic Messages. Then no Message goes out, and the question stays open.

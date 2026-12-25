@@ -65,6 +65,11 @@ A Thread that an AI started with a report tag such as `[START]`. Home shows it a
 _Avoid_: Status post, activity card
 _Code_: `AgentReport`
 
+**Waiting Item**:
+An Approval, Request, Handoff or Knowledge Request that waits for one person now. Home shows it in Needs you of that person.
+_Avoid_: Inbox item, to-do
+_Code_: `WaitingItem`
+
 **Mention**:
 A server-validated reference inside a message pointing to a specific participant in the same workspace.
 _Avoid_: At-tag, ping

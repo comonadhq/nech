@@ -478,6 +478,17 @@ test.describe("[control:b03-oversight-e2e]", () => {
 
       await bobPage.goto(`${board.url}communications/${dmId}`);
       await expect(bobPage.getByText(editedToken)).toBeVisible();
+      const refreshed = bobPage.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname.endsWith(
+            `/oversight/conversations/${dmId}`,
+          ) && response.status() === 200,
+      );
+      await bobPage
+        .getByRole("button", { name: "Refresh this conversation" })
+        .click();
+      await refreshed;
+      await expect(bobPage.getByText(editedToken)).toBeVisible();
       await expect(
         bobPage
           .getByTestId("oversight-message-item")
@@ -504,9 +515,6 @@ test.describe("[control:b03-oversight-e2e]", () => {
         dmId,
       );
 
-      await bobPage
-        .getByRole("button", { name: "Refresh this conversation" })
-        .click();
       await expect(bobPage.getByTestId("oversight-access-lost")).toBeVisible({
         timeout: 15_000,
       });

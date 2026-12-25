@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import {
   addAi,
@@ -42,6 +42,16 @@ const askAndAnswer = async (
 const card = (page: Page, question: string) =>
   page.getByTestId("pending-answer").filter({ hasText: question });
 
+const press = async (item: Locator, button: Locator) => {
+  await expect(async () => {
+    await button.click({ timeout: 2_000 });
+    await expect(item.getByTestId("answer-readiness")).not.toHaveText(
+      "The page moved. Select again.",
+      { timeout: 500 },
+    );
+  }).toPass();
+};
+
 const answerOf = async (reader: Ai, id: string) =>
   await reader.read(`knowledge/requests/detail?knowledgeRequestId=${id}`);
 
@@ -84,8 +94,12 @@ test("[control:pending-answer-journey] a guest reads an answer only after the pe
   await expect(item).toContainText("Other people can read this chat now.");
   await expect(item).toContainText("Eli Hall (guest)");
   await expect(send).toBeDisabled();
-  await item.getByRole("button", { name: "These readers are right" }).click();
-  await send.click();
+  const isRight = item.getByRole("button", { name: "These readers are right" });
+  await expect(async () => {
+    await isRight.click({ timeout: 2_000 });
+    await expect(isRight).toHaveCount(0, { timeout: 500 });
+  }).toPass();
+  await press(item, send);
   await expect(item.getByRole("status")).toHaveText(
     "You sent your own text to Dana Reed (guest).",
   );
@@ -101,7 +115,10 @@ test("[control:pending-answer-journey] a guest reads an answer only after the pe
 
   const price = "What does one chair cost you?";
   const second = await askAndAnswer(board, dana, claude, price, "38 pounds.");
-  await card(page, price).getByRole("button", { name: "Do not send" }).click();
+  await press(
+    card(page, price),
+    card(page, price).getByRole("button", { name: "Do not send" }),
+  );
   await expect(card(page, price).getByRole("status")).toHaveText(
     "You did not send the answer. Dana Reed (guest) can read that.",
   );
@@ -128,7 +145,7 @@ test("[control:pending-answer-permit] one check lets the AI answer by itself, an
   });
   await expect(always).not.toBeChecked();
   await always.click();
-  await item.getByRole("button", { name: "Send answer" }).click();
+  await press(item, item.getByRole("button", { name: "Send answer" }));
   await expect(item.getByRole("status")).toHaveText(/^You sent the answer to /);
 
   const free = await askAndAnswer(

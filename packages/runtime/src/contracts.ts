@@ -3273,6 +3273,11 @@ export function encodeListAgentReports(
     !isValidDate(page.observedAt) ||
     !page.reports.every(
       (report) => isValidDate(report.startedAt) && isValidDate(report.newestAt),
+    ) ||
+    !page.waiting.every(
+      (item) =>
+        isValidDate(item.newestAt) &&
+        (item.closesAt === null || isValidDate(item.closesAt)),
     )
   ) {
     return Effect.fail(
@@ -5628,6 +5633,13 @@ export function renderContractsGeneratedSource(): string {
       extractArrayItemSchema(
         listAgentReportsContract.outputJsonSchema,
         "reports",
+      ),
+    ),
+    renderNamedInterface(
+      "WaitingItemDto",
+      extractArrayItemSchema(
+        listAgentReportsContract.outputJsonSchema,
+        "waiting",
       ),
     ),
     renderNamedInterface(

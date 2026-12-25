@@ -256,8 +256,18 @@ export const MERGED_PULL_REQUESTS: readonly {
     "title": "docs(agents): any agent finds the rules for the app, the texts, the public pages and the backend"
   },
   {
+    "number": 130,
+    "merged": "2026-12-25",
+    "title": "feat: everything that waits for a person is in Needs you, and they decide it there (B05)"
+  },
+  {
     "number": 131,
     "merged": "2026-12-25",
     "title": "feat(api): each MCP tool says if it reads, adds, changes or opens"
+  },
+  {
+    "number": 133,
+    "merged": "2026-12-25",
+    "title": "fix(app): a guest reads in plain words why a chat is closed and what to do next"
   }
 ];

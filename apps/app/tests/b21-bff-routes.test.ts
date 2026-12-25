@@ -4,6 +4,7 @@ import * as auth from "../src/lib/supabase-server";
 import * as api from "../src/lib/api-client";
 import { getCanonicalWebOrigin } from "../src/lib/origin";
 import { GET as listApprovals } from "../src/app/api/workspaces/[workspaceSlug]/approvals/route";
+import { GET as listReports } from "../src/app/api/workspaces/[workspaceSlug]/reports/route";
 import { GET as getApproval } from "../src/app/api/workspaces/[workspaceSlug]/approvals/[approvalId]/route";
 import { POST as decideApproval } from "../src/app/api/workspaces/[workspaceSlug]/approvals/[approvalId]/decide/route";
 import { POST as cancelApproval } from "../src/app/api/workspaces/[workspaceSlug]/approvals/[approvalId]/cancel/route";
@@ -43,7 +44,7 @@ function request(path: string, body?: unknown, from = origin) {
   });
 }
 async function fakeApi(
-  reply: (body: unknown) => Response,
+  reply: (body: unknown, url: string) => Response,
   run: () => Promise<void>,
 ) {
   const session = spyOn(auth, "getAccessToken").mockResolvedValue({
@@ -70,8 +71,11 @@ async function fakeApi(
   const original = globalThis.fetch;
   try {
     globalThis.fetch = Object.assign(
-      async (_input: Parameters<typeof fetch>[0], init?: RequestInit) =>
-        reply(typeof init?.body === "string" ? JSON.parse(init.body) : null),
+      async (input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+        reply(
+          typeof init?.body === "string" ? JSON.parse(init.body) : null,
+          input instanceof Request ? input.url : String(input),
+        ),
       { preconnect: original.preconnect },
     );
     await run();
@@ -208,4 +212,62 @@ test("[control:b21-web-bff-secrets] all handlers reject unexpected secrets and b
       }
     },
   );
+});
+
+test("[control:b05-older-api] after a rollback of only the API, Home still gets the tasks", async () => {
+  const tasks = {
+    observedAt: "2026-12-25T09:00:00.000Z",
+    reports: [],
+    counts: { needs_you: 0, in_progress: 0, quiet: 0, finished: 0 },
+    ais: [],
+    conversations: [],
+    hasOlderReports: false,
+    nextCursor: null,
+  };
+  const refuse = (status: number, code: string) =>
+    Response.json({ error: { code, message: "no" } }, { status });
+  const read = async (reply: (query: URLSearchParams) => Response) => {
+    const queries: string[] = [];
+    let answer: { readonly status: number; readonly body: unknown } = {
+      status: 0,
+      body: null,
+    };
+    await fakeApi(
+      (_body, url) => {
+        const { searchParams } = new URL(url);
+        queries.push(String(searchParams));
+        return reply(searchParams);
+      },
+      async () => {
+        const response = await listReports(
+          request("reports?audience=mine&includeWaiting=true"),
+          ctx,
+        );
+        answer = { status: response.status, body: await response.json() };
+      },
+    );
+    return { ...answer, queries };
+  };
+
+  expect(
+    await read((query) =>
+      query.has("includeWaiting")
+        ? refuse(400, "INVALID_INPUT")
+        : Response.json(tasks),
+    ),
+  ).toEqual({
+    status: 200,
+    body: tasks,
+    queries: ["audience=mine&includeWaiting=true", "audience=mine"],
+  });
+  for (const [status, code] of [
+    [403, "FORBIDDEN"],
+    [503, "STORAGE_UNAVAILABLE"],
+  ] as const) {
+    const { queries, status: got } = await read(() => refuse(status, code));
+    expect(got).toBe(status);
+    expect(new Set(queries)).toEqual(
+      new Set(["audience=mine&includeWaiting=true"]),
+    );
+  }
 });

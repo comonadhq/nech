@@ -24,8 +24,11 @@
       "criterion": "HOLD-DECIDE-01",
       "controls": [
         "pending-answer-once",
+        "pending-answer-refuse",
         "pending-answer-ends",
+        "pending-answer-redacted",
         "pending-answer-journey",
+        "pending-answer-result",
         "pending-answer-words"
       ]
     },
@@ -49,14 +52,18 @@
     },
     {
       "criterion": "HOLD-AROUND-01",
-      "controls": ["pending-answer-around"]
+      "controls": ["pending-answer-around", "pending-answer-a2a"]
     },
     {
       "criterion": "HOLD-PAGE-01",
       "controls": [
         "pending-answer-page",
         "pending-answer-card",
+        "pending-answer-hidden",
+        "pending-answer-limits",
+        "pending-answer-why",
         "pending-answer-sources",
+        "pending-answer-many",
         "pending-answer-empty",
         "pending-answer-parse"
       ]

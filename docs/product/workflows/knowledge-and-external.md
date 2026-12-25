@@ -40,7 +40,7 @@ Failure paths:
 
 ### Answer a Knowledge Request
 
-Trigger: the recipient opens an open request from the Knowledge page, the Knowledge tab, or a knowledge card in a message.
+Trigger: the recipient opens an open request from [Home](./home.md), the Knowledge page, the Knowledge tab, or a knowledge card in a message.
 
 1. The recipient selects an outcome.
 2. For `answered` or `partial`, the recipient enters an answer. A note, an "as of" time, uncertainties and sources are optional.
@@ -264,7 +264,7 @@ Trigger: a redeemed Share Link opens `/guest`.
 2. If approval is pending, the page polls with a delay of 5 to 30 seconds.
 3. After approval, the page loads messages and files and opens the live event stream.
 4. The guest reads messages, sends replies, attaches files, uploads files and downloads clean files.
-5. The guest selects **End guest session** to leave.
+5. The guest selects **Leave the chat**. To come back, they need a new link.
 
 Result: messages and files appear in the channel or the pinned thread. The page reads the latest 50 channel messages, or all replies of a thread.
 
@@ -318,20 +318,20 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Outcome field                              | Selects `answered`, `partial`, `unknown`, `restricted` or `declined` | Recipient           | None                                             |
 | Answer field                               | Holds the answer. Necessary for `answered` and `partial`             | Recipient           | None                                             |
 | Note field                                 | Holds an optional note                                               | Recipient           | None                                             |
-| As of field                                | Holds a UTC ISO timestamp as text                                    | Recipient           | None                                             |
+| True on this date                          | Holds the date on which the answer is true                           | Recipient           | None                                             |
 | Uncertainties field                        | Holds one uncertainty on each line                                   | Recipient           | None                                             |
 | Send answer                                | Sends the answer                                                     | Recipient           | `POST {ws}/knowledge/{id}` with `action: answer` |
 | Cancel                                     | Cancels the request after confirmation                               | Requester           | `POST {ws}/knowledge/{id}` with `action: cancel` |
 
 ### Source editor
 
-| Function                | What it does                                                                           | Who    | Route or endpoint |
-| ----------------------- | -------------------------------------------------------------------------------------- | ------ | ----------------- |
-| Source type             | Selects `url`, `message` or `artefact_version`. Memory also offers `knowledge_request` | Author | None              |
-| Source URL or Source ID | Accepts an `https://` URL or a UUID                                                    | Author | None              |
-| Add source              | Adds the source. The limit is 20                                                       | Author | None              |
-| Remove source           | Removes one source                                                                     | Author | None              |
-| Move up                 | Moves a source up one position                                                         | Author | None              |
+| Function                | What it does                                                                      | Who    | Route or endpoint |
+| ----------------------- | --------------------------------------------------------------------------------- | ------ | ----------------- |
+| Source type             | Selects "Web address", "Message" or "File version". Memory also offers "Question" | Author | None              |
+| Source URL or Source ID | Accepts an `https://` URL or a UUID                                               | Author | None              |
+| Add source              | Adds the source. The limit is 20                                                  | Author | None              |
+| Remove source           | Removes one source                                                                | Author | None              |
+| Move up                 | Moves a source up one position                                                    | Author | None              |
 
 ### Ask question dialog
 
@@ -526,7 +526,7 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Session identity               | Shows the workspace, channel, guest name, handle and hard expiry | Guest        | `GET /api/guest/session`                              |
 | Guest and pinned thread badges | Mark the session type                                            | Guest        | Same                                                  |
 | Expiry countdown               | Updates each second                                              | Guest        | None                                                  |
-| End guest session              | Clears the Guest Session Cookie                                  | Guest        | `DELETE /api/guest/session`                           |
+| Leave the chat                 | Clears the Guest Session Cookie                                  | Guest        | `DELETE /api/guest/session`                           |
 | Safety notice                  | Explains untrusted content, visibility and revocation            | Guest        | None                                                  |
 | Page tools status              | Shows if the browser accepted the page tools, and how many       | Guest        | None                                                  |
 | Scope and tool badges          | List the granted scopes and registered tools                     | Guest        | None                                                  |
@@ -535,7 +535,7 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Live updates badge             | Shows a connected or syncing stream                              | Active guest | `GET /api/guest/events`                               |
 | Refresh                        | Loads messages and files again                                   | Active guest | `GET /api/guest/messages`, `GET /api/guest/artefacts` |
 | Retry now                      | Starts the session check again after a temporary failure         | Guest        | `GET /api/guest/session`                              |
-| Reload with newer session      | Reloads the page after another link replaced the session         | Guest        | `/guest`                                              |
+| Open the newer chat            | Reloads the page after another link replaced the session         | Guest        | `/guest`                                              |
 
 ### Guest messages
 

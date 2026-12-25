@@ -24,7 +24,10 @@ export function PendingAnswers({
   readonly onDecided: () => void;
 }): React.JSX.Element | null {
   const client = useQueryClient();
-  const [decided, setDecided] = React.useState<readonly PendingAnswer[]>([]);
+  const [decidedIds, setDecidedIds] = React.useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const [seen, setSeen] = React.useState<readonly PendingAnswer[]>([]);
   const queryKey = [
     "pending-answers",
     useOptionalWorkspaceId() ?? workspace.slug,
@@ -39,27 +42,23 @@ export function PendingAnswers({
   useWorkspaceEvent(["knowledge"], refresh);
 
   const waiting = query.data?.items ?? [];
-  const decidedIds = new Set(decided.map(({ id }) => id));
-  const open = waiting.filter(({ id }) => !decidedIds.has(id));
-  const shown = [...decided, ...open].sort(
+  const waitingIds = new Set(waiting.map(({ id }) => id));
+  const openCount = waiting.filter(({ id }) => !decidedIds.has(id)).length;
+  const shown = [
+    ...seen.filter(({ id }) => !waitingIds.has(id)),
+    ...waiting,
+  ].sort(
     (a, b) =>
       a.waitsSince.localeCompare(b.waitsSince) || a.id.localeCompare(b.id),
   );
+  if (waiting.some((item) => !seen.includes(item))) setSeen(shown);
   if (shown.length === 0 && !query.isError) return null;
   return (
     <section aria-label="Answers that need your yes" className="space-y-3">
-      {query.isError ? (
-        <Alert tone="danger">
-          Nech could not load the answers that need your yes.{" "}
-          <Button variant="secondary" onClick={() => void query.refetch()}>
-            Try again
-          </Button>
-        </Alert>
-      ) : null}
       {shown.length === 0 ? null : (
         <div className="space-y-1">
           <h2 className="text-lg font-semibold">
-            {countText(open.length, query.data?.hasMore ?? false)}
+            {countText(openCount, query.data?.hasMore ?? false)}
           </h2>
           <p className="text-sm text-ink-muted">
             Nech holds the answer of an AI to a question until you decide. It
@@ -71,15 +70,24 @@ export function PendingAnswers({
         <PendingAnswerCard
           key={item.id}
           item={item}
+          isWaiting={waitingIds.has(item.id)}
           workspace={workspace}
           onDecided={() => {
-            setDecided((earlier) => [...earlier, item]);
+            setDecidedIds((earlier) => new Set([...earlier, item.id]));
             refresh();
             onDecided();
           }}
           onStale={refresh}
         />
       ))}
+      {query.isError ? (
+        <Alert tone="danger">
+          Nech could not load the answers that need your yes.{" "}
+          <Button variant="secondary" onClick={() => void query.refetch()}>
+            Try again
+          </Button>
+        </Alert>
+      ) : null}
     </section>
   );
 }
