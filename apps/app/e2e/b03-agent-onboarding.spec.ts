@@ -251,6 +251,7 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     await page.goto(webOrigin + `/w/${board.slug}/agents`);
     await page.getByTestId("agents-connect-button").click();
     const dialog = page.getByRole("dialog", { name: "Add your AI" });
+    await dialog.getByRole("button", { name: "A coding tool" }).click();
     await expect(dialog.getByTestId("ai-setup-prompt")).toContainText(
       "connect yourself to my Nech",
     );

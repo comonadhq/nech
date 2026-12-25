@@ -200,7 +200,7 @@ function pageWriter(path: PublicPath, detail: ReferenceDetail | null) {
           .map(({ heading, body, codeSample }, index) =>
             [
               `### Step ${index + 1}. ${line(heading)}`,
-              line(body),
+              ...(body.length === 0 ? [] : [line(body)]),
               ...(codeSample === undefined
                 ? []
                 : [

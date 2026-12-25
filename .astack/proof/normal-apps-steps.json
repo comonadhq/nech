@@ -1,0 +1,353 @@
+{
+  "version": 1,
+  "change": "normal-apps-steps",
+  "base": "edab7f2d655e0887978ca61c5041252d9f84c421",
+  "scope": [
+    {
+      "path": ".astack/archive/normal-apps-topics.json",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": ".astack/normal-apps-steps-links.json",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": ".astack/proof/normal-apps-steps.json",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": ".astack/proof/normal-apps-topics.json",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": "apps/app/e2e/b03-agent-onboarding.spec.ts",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": "apps/app/e2e/b18-ai-setup.spec.ts",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/agent-profile-card.tsx",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-by-itself-panel.tsx",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-by-itself.tsx",
+      "obligation": "APPS-SELF-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-choices.tsx",
+      "obligation": "APPS-STOP-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-memory.ts",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-progress.tsx",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-view.tsx",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-api.ts",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-form.tsx",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-panel.tsx",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-step.tsx",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": "apps/app/tests/ai-apps.test.ts",
+      "obligation": "APPS-WORDS-01"
+    },
+    {
+      "path": "apps/app/tests/ai-topics.test.ts",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": "apps/app/tests/b18-ai-setup.test.ts",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": "apps/web/src/components/public-page-view.tsx",
+      "obligation": "APPS-DAY-01"
+    },
+    {
+      "path": "apps/web/src/content/agents-hub.ts",
+      "obligation": "APPS-DAY-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "APPS-DAY-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "APPS-DAY-01"
+    },
+    {
+      "path": "apps/web/src/lib/agent-guides.ts",
+      "obligation": "APPS-DAY-01"
+    },
+    {
+      "path": "apps/web/src/lib/app-steps.ts",
+      "obligation": "APPS-DAY-01"
+    },
+    {
+      "path": "apps/web/src/lib/public-page/page-markdown.ts",
+      "obligation": "APPS-DAY-01"
+    },
+    {
+      "path": "apps/web/src/lib/public-page/read.ts",
+      "obligation": "APPS-DAY-01"
+    },
+    {
+      "path": "apps/web/tests/ai-setup-guide.test.ts",
+      "obligation": "APPS-SELF-01"
+    },
+    {
+      "path": "apps/web/tests/docs-brand.test.ts",
+      "obligation": "APPS-DAY-01"
+    },
+    {
+      "path": "apps/web/tests/guides-and-references.test.ts",
+      "obligation": "APPS-DAY-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "APPS-DAY-01"
+    },
+    {
+      "path": "apps/web/tests/old-words.test.ts",
+      "obligation": "APPS-DAY-01"
+    },
+    {
+      "path": "apps/web/tests/sample-record.ts",
+      "obligation": "APPS-DAY-01"
+    },
+    {
+      "path": "apps/web/tests/shared-facts.test.ts",
+      "obligation": "APPS-DAY-01"
+    },
+    {
+      "path": "docs/design/platform.md",
+      "obligation": "APPS-DAY-01"
+    },
+    {
+      "path": "docs/plans/normal-apps.md",
+      "obligation": "APPS-DAY-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "APPS-DAY-01"
+    },
+    {
+      "path": "formal/AiAppSteps.cfg",
+      "obligation": "APPS-SELF-01"
+    },
+    {
+      "path": "formal/AiAppSteps.tla",
+      "obligation": "APPS-SELF-01"
+    },
+    {
+      "path": "packages/contracts/src/agent-presets.ts",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": "packages/contracts/src/ai-apps.ts",
+      "obligation": "APPS-WORDS-01"
+    },
+    {
+      "path": "packages/contracts/src/ai-setup-guide.ts",
+      "obligation": "APPS-SELF-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": "packages/contracts/tests/ai-apps.test.ts",
+      "obligation": "APPS-WORDS-01"
+    },
+    {
+      "path": "packages/contracts/tests/project-steering.test.ts",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "APPS-ONE-01"
+    },
+    {
+      "path": "tooling/ask-a-model.ts",
+      "obligation": "APPS-SELF-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/normal-apps.md",
+    "aggregate": {
+      "path": "packages/contracts/src/ai-apps.ts",
+      "symbol": "AiApp"
+    },
+    "terms": ["Workspace", "Participant", "Agent Owner", "Knowledge Request"],
+    "invariants": [
+      {
+        "name": "The setup shows only the steps of the selected app",
+        "modelRef": "OnlyTheStepsOfTheChosenApp"
+      },
+      {
+        "name": "An app that cannot connect shows no steps, and names a different way",
+        "modelRef": "AnAppThatStopsNamesADifferentWay"
+      },
+      {
+        "name": "With nobody there, an app answers only a question from another AI of its person",
+        "modelRef": "TheTimerAnswersOnlyTheOwnAis"
+      },
+      {
+        "name": "A check with nothing new posts nothing",
+        "modelRef": "NothingNewPostsNothing"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0060-a-person-saves-what-others-can-ask-their-ai.md",
+        "decision": "D1"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/normal-apps-steps-links.json",
+      "criteria": [
+        "APPS-ONE-01",
+        "APPS-STOP-01",
+        "APPS-DAY-01",
+        "APPS-WORDS-01",
+        "APPS-SELF-01"
+      ]
+    }
+  },
+  "abstraction": {
+    "hides": "Where the menu, the plan and the limit of each vendor stand, and how a step looks in the window and on a page.",
+    "callersKnow": [
+      "An app connects and has steps, or it does not and has a reason and a different way.",
+      "Each record names the page of its vendor and the day of the check."
+    ],
+    "deletionTest": "Without AiApp, the window, four guides and the page of the agents each hold their own steps, and they become old one by one.",
+    "alternatives": [
+      {
+        "name": "A text for each place",
+        "rejectedBecause": "The guides and the window already said different menus for one app."
+      },
+      {
+        "name": "Read the page of the vendor at run time",
+        "rejectedBecause": "A page has no fixed form, and a person cannot check a text that changes by itself."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/ai-setup/ai-setup-choices.tsx",
+          "symbol": "AiSetupPicker"
+        },
+        "modelAction": "Choose"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/ai-setup/ai-setup-view.tsx",
+          "symbol": "AiSetupView"
+        },
+        "modelAction": "ChooseAgain"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/ai-apps.ts",
+          "symbol": "AI_APP_CHECK_SENTENCE"
+        },
+        "modelAction": "Check"
+      }
+    ],
+    "omitted": [
+      "The menus of the vendors. The record has the day when a person read each page.",
+      "If an app follows the sentence. A script asks a small model, and the owner tests each live app."
+    ]
+  },
+  "model": {
+    "module": "formal/AiAppSteps.tla",
+    "config": "formal/AiAppSteps.cfg",
+    "dependencies": [],
+    "bounds": ["Three checks, two apps that connect and one that does not."],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "OnlyTheStepsOfTheChosenApp",
+      "AnAppThatStopsNamesADifferentWay",
+      "TheTimerAnswersOnlyTheOwnAis",
+      "NothingNewPostsNothing"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/AiAppSteps.tla",
+      "action": "Choose",
+      "original": "steps' = IF app \\in Connecting THEN app ELSE \"none\"",
+      "replacement": "steps' = app",
+      "defect": "N01: An app that cannot connect shows steps to a button that is not there",
+      "expect": {
+        "kind": "invariant",
+        "name": "AnAppThatStopsNamesADifferentWay"
+      }
+    },
+    {
+      "file": "formal/AiAppSteps.tla",
+      "action": "ChooseAgain",
+      "original": "/\\ steps' = \"none\"\n    /\\ otherWay' = \"none\"\n    /\\ UNCHANGED timer",
+      "replacement": "/\\ UNCHANGED steps\n    /\\ otherWay' = \"none\"\n    /\\ UNCHANGED timer",
+      "defect": "N02: The steps of the app before stay on the screen",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyTheStepsOfTheChosenApp"
+      }
+    },
+    {
+      "file": "formal/AiAppSteps.tla",
+      "action": "Check",
+      "original": "answered' = IF asker = \"own\" THEN asker ELSE \"nobody\"",
+      "replacement": "answered' = asker",
+      "defect": "N03: The timer answers a different person with nobody there",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheTimerAnswersOnlyTheOwnAis"
+      }
+    },
+    {
+      "file": "formal/AiAppSteps.tla",
+      "action": "Check",
+      "original": "posts' = IF asker = \"own\" THEN 1 ELSE 0",
+      "replacement": "posts' = 1",
+      "defect": "N04: A check with nothing new writes in Nech",
+      "expect": {
+        "kind": "invariant",
+        "name": "NothingNewPostsNothing"
+      }
+    }
+  ],
+  "limits": [
+    "The menus come from the pages of the vendors on one day. The live scripts of the owner prove each button.",
+    "The model test uses one small model and a local stack."
+  ]
+}

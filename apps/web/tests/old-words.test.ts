@@ -8,7 +8,7 @@ import {
 } from "../../app/src/components/contacts/share-model";
 import { resolveSenderBadgeSpec } from "../../app/src/lib/agent-onboarding-model";
 import { classifyConnectRequest } from "../../app/src/lib/connect-route";
-import { AI_SETUP_APPS } from "../../../packages/contracts/src/ai-setup-guide";
+import { buildAppSteps, connectableApp } from "../src/lib/app-steps";
 import { AgentPicksProvider } from "../src/components/marketing/agent-picks";
 import { AppWindow } from "../src/components/marketing/app-preview";
 import { PREVIEW_ROOMS } from "../src/components/marketing/app-preview-rooms";
@@ -133,9 +133,17 @@ describe("[control:public-true-words] the words of the app on the public pages",
   });
 
   test("the app has the steps of a Grok sign-in, and the home page and the note on sign-in say how it works", async () => {
-    const grok = AI_SETUP_APPS.find(({ name }) => name === "Grok");
-    expect(grok?.url).toBe("https://grok.com/connectors");
-    expect(grok?.steps.join(" ")).toMatch(/Custom\..* sign in\./);
+    expect(connectableApp("grok").open.url).toBe("https://grok.com/connectors");
+    expect(buildAppSteps("grok").map(({ title }) => title)).toEqual([
+      "Open Nech and press “Add your AI”",
+      "Open Grok",
+      "Press “New Connector”, and then “Custom”",
+      "Paste this address",
+      "Sign in to Nech and press Allow",
+      "Start a new chat and send this",
+      "Let Grok look into Nech by itself",
+      "Give it a name, select a time and press “Save”",
+    ]);
     const places = {
       "What is Nech?": pageText(await serverHtml(createElement(WhatIsNech))),
       Questions: pageText(await serverHtml(createElement(HomeFaq))),

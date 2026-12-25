@@ -23,17 +23,39 @@ const ANSWER_POLL_MS = 5_000;
 
 function describeQuestion(
   aiName: string,
-  status: Exclude<TopicsQuestion["status"], "answered">,
+  status: TopicsQuestion["status"],
 ): string {
   switch (status) {
     case "not_asked":
       return `Nobody here can see what to ask ${aiName}.`;
     case "no_answer":
       return `${aiName} did not answer. Ask it again, or write the text yourself.`;
+    case "no_text":
+      return `${aiName} did not say what others can ask it. Ask it again, or write the text yourself.`;
     case "waiting":
       return `Nech asked ${aiName}. The answer shows here when ${aiName} looks into Nech.`;
+    case "answered":
+      return `${aiName} said what others can ask it about. They see it after you read and save it.`;
     default: {
       const unreachable: never = status;
+      return unreachable;
+    }
+  }
+}
+
+function readableAnswer(known: TopicsQuestion | undefined): string | null {
+  switch (known?.status) {
+    case undefined:
+    case "not_asked":
+      return null;
+    case "answered":
+      return known.answer;
+    case "waiting":
+    case "no_answer":
+    case "no_text":
+      return known.earlierAnswer;
+    default: {
+      const unreachable: never = known;
       return unreachable;
     }
   }
@@ -43,10 +65,12 @@ function FindTopics({
   workspaceSlug,
   profile,
   onOpen,
+  onButtonGone,
 }: {
   readonly workspaceSlug: string;
   readonly profile: AiTopicsProfile;
   readonly onOpen: (answer: AiTopicsAnswer) => void;
+  readonly onButtonGone: () => void;
 }): React.JSX.Element | null {
   const client = useOptionalQueryClient();
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
@@ -73,68 +97,73 @@ function FindTopics({
         });
         if (!asked.ok) throw new Error(asked.message);
       },
-      onSuccess: () => client.invalidateQueries({ queryKey }),
+      onSuccess: async () => {
+        await client.invalidateQueries({ queryKey });
+        onButtonGone();
+      },
     },
     client,
   );
-  if (question.data === undefined) {
-    return question.isError ? (
-      <Alert tone="danger">{question.error.message}</Alert>
-    ) : null;
-  }
-  if (question.data.status === "answered") {
-    const { answer } = question.data;
-    return (
-      <div className="space-y-2">
-        <p className="text-sm text-ink-secondary">
-          {displayName} said what others can ask it about. They see it after you
-          read and save it.
-        </p>
-        <Button
-          type="button"
-          variant="primary"
-          onClick={() =>
-            onOpen(
-              answer === null
-                ? { kind: "none" }
-                : { kind: "text", text: answer },
-            )
-          }
-        >
-          Read the answer
-        </Button>
-      </div>
-    );
-  }
+  if (question.data === undefined && !question.isError) return null;
+  const known = question.data;
+  const readable = readableAnswer(known);
   return (
     <div className="space-y-2">
-      <p
-        aria-live="polite"
-        data-testid={`ai-topics-${question.data.status}`}
-        className="text-sm text-ink-secondary"
-      >
-        {describeQuestion(displayName, question.data.status)}
-      </p>
+      {known === undefined ? (
+        <Alert tone="danger">{question.error?.message}</Alert>
+      ) : (
+        <p
+          aria-live="polite"
+          data-testid={`ai-topics-${known.status}`}
+          className="text-sm text-ink-secondary wrap-anywhere"
+        >
+          {describeQuestion(displayName, known.status)}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
-        {question.data.status === "waiting" ? null : (
+        {known === undefined ? (
           <Button
             type="button"
             variant="secondary"
+            onClick={() => void question.refetch().then(onButtonGone)}
+          >
+            Try again
+          </Button>
+        ) : null}
+        {readable !== null ? (
+          <Button
+            type="button"
+            variant={known?.status === "answered" ? "primary" : "secondary"}
+            onClick={() => onOpen({ kind: "text", text: readable })}
+          >
+            {known?.status === "answered"
+              ? "Read the answer"
+              : "Read the earlier answer"}
+          </Button>
+        ) : null}
+        {known === undefined || known.status === "waiting" ? null : (
+          <Button
+            type="button"
+            variant={known.status === "answered" ? "ghost" : "secondary"}
             disabled={ask.isPending}
             onClick={() =>
               ask.mutate(`ai-topics:${participantId}:${crypto.randomUUID()}`)
             }
           >
-            Ask what it can help with
+            {known.status === "answered"
+              ? "Ask again"
+              : "Ask what it can help with"}
           </Button>
         )}
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => onOpen({ kind: "not_asked" })}
-        >
-          Write it myself
-        </Button>
+        {known?.status === "answered" ? null : (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => onOpen({ kind: "not_asked" })}
+          >
+            Write it myself
+          </Button>
+        )}
       </div>
       {ask.isError ? <Alert tone="danger">{ask.error.message}</Alert> : null}
     </div>
@@ -151,38 +180,62 @@ export function AiTopicsPanel({
   const { draft, forget } = useAiTopicsDraft(profile.participantId);
   const [opened, setOpened] = React.useState<AiTopicsDraft | null>(null);
   const start = draft ?? opened;
+  const isOpen = start !== null;
+  const groupRef = React.useRef<HTMLDivElement | null>(null);
+  const wasOpenRef = React.useRef(isOpen);
+  React.useEffect(() => {
+    if (wasOpenRef.current && !isOpen) groupRef.current?.focus();
+    wasOpenRef.current = isOpen;
+  }, [isOpen]);
   const open = (answer: AiTopicsAnswer): void =>
     setOpened(startAiTopicsDraft(profile, answer));
-  if (start !== null) {
-    return (
-      <div className="space-y-2">
-        <AiTopicsForm
-          workspaceSlug={workspaceSlug}
-          start={start}
-          onSaved={() => setOpened(null)}
-        />
+  return (
+    <div
+      ref={groupRef}
+      role="group"
+      aria-label={`What others can ask ${profile.displayName}`}
+      tabIndex={-1}
+      className="space-y-2 focus:outline-none"
+    >
+      {start !== null ? (
+        <>
+          <AiTopicsForm
+            workspaceSlug={workspaceSlug}
+            start={start}
+            takeFocus
+            onSaved={() => setOpened(null)}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              forget();
+              setOpened(null);
+            }}
+          >
+            Close without saving
+          </Button>
+        </>
+      ) : hasSavedText(profile) ? (
         <Button
           type="button"
-          variant="ghost"
-          onClick={() => {
-            forget();
-            setOpened(null);
-          }}
+          variant="secondary"
+          onClick={() => open({ kind: "not_asked" })}
         >
-          Close without saving
+          Change what others can ask
         </Button>
-      </div>
-    );
-  }
-  return hasSavedText(profile) ? (
-    <Button
-      type="button"
-      variant="secondary"
-      onClick={() => open({ kind: "not_asked" })}
-    >
-      Change what others can ask
-    </Button>
-  ) : (
-    <FindTopics workspaceSlug={workspaceSlug} profile={profile} onOpen={open} />
+      ) : (
+        <FindTopics
+          workspaceSlug={workspaceSlug}
+          profile={profile}
+          onOpen={open}
+          onButtonGone={() => {
+            if (document.activeElement === document.body) {
+              groupRef.current?.focus();
+            }
+          }}
+        />
+      )}
+    </div>
   );
 }

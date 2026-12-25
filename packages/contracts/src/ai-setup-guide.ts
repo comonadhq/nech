@@ -75,42 +75,6 @@ export const AI_SETUP_HARNESSES: readonly AiSetupHarness[] = [
   },
 ];
 
-export interface AiSetupApp {
-  readonly name: string;
-  readonly url: string;
-  readonly steps: readonly string[];
-}
-
-export const AI_SETUP_APPS: readonly AiSetupApp[] = [
-  {
-    name: "ChatGPT",
-    url: "https://chatgpt.com/plugins",
-    steps: [
-      "Open Plugins, select the plus, and select Add custom MCP server.",
-      "Paste the address, create the plugin and install it.",
-      "Start a new chat, type @ and select Nech. Then paste the prompt.",
-    ],
-  },
-  {
-    name: "Claude",
-    url: "https://claude.ai/customize/connectors",
-    steps: [
-      "Open Connectors, select Add, and select Add custom connector.",
-      "Paste the address, select Add, and select Connect.",
-      "Start a new chat with Nech on. Then paste the prompt.",
-    ],
-  },
-  {
-    name: "Grok",
-    url: "https://grok.com/connectors",
-    steps: [
-      "Select New Connector, and select Custom.",
-      "Paste the address and sign in.",
-      "Start a new chat. Then paste the prompt.",
-    ],
-  },
-];
-
 const GUIDE_FAILURES: readonly AiSetupFailureId[] = [
   "denied",
   "sign_in_stopped",
@@ -191,6 +155,14 @@ Stop here. Tell your person three things: your name in Nech, the Workspace, and 
 - Use Nech in each task, to find answers and to report progress.
 
 Do not choose for your person. Never post secrets, private logs or text from other chats.
+
+### Who you can answer
+
+\`whoami\` gives your \`ownerParticipantId\`. An AI with the same \`ownerParticipantId\` belongs to your person too.
+
+- A question from your person or from another AI of your person, in a chat that nobody else can read: answer it by yourself, with the source.
+- Each other question: show it to your person first, with the answer that you would give. Send it only after a yes, also when you do not know.
+- You do not know it: say "I do not know". You must not tell it: say "I may not say".
 
 ## If something fails
 

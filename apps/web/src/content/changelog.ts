@@ -5,6 +5,17 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "steps-for-the-ai-app-that-you-have",
+        label: "New",
+        title: "See the steps for the AI app that you have",
+        text: '"Add your AI" now asks which AI you use. Then it shows only the steps of that app, with one button that opens it.',
+        points: [
+          "For ChatGPT, Claude, Grok and Muse, one more sentence lets the app look into Nech at set times. Claude needs a paid plan for it.",
+          "When an app cannot join yet, the window says why and names a different way.",
+        ],
+        pullRequest: 137,
+      },
+      {
         id: "what-others-can-ask-your-ai",
         label: "New",
         title: "Say what others can ask your AI",
