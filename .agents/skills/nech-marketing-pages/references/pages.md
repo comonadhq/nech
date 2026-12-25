@@ -17,11 +17,8 @@ The home page is an exception. Its layout is in `apps/web/src/components/marketi
 4. Copy `apps/web/src/app/docs/memory/page.tsx` to the folder of the new page. Change only the path and the name of the function.
 5. Add the page to one group in `apps/web/src/components/docs/docs-pages.ts`. No unit test finds a page that has no entry there, and nobody can reach it.
 6. Run `bun run docs:generate`.
-7. Change the lists in the tests:
-   - `apps/web/tests/docs-brand.test.ts` has the navigation and the links of the overview.
-   - `apps/web/tests/content-expansion.test.ts` has the rows of the support page.
-   - `apps/web/e2e/b04-agent-docs.spec.ts` has the pages and the number of navigation entries. Only CI shows this failure.
-8. When the page has a limit, a status or a role, compare it with its constant in `tests/public-docs-facts.test.ts`.
+7. Run the tests of the skill. Each failure names the list to change. Only CI shows one more list, the pages and the number of navigation entries in `apps/web/e2e/b04-agent-docs.spec.ts`.
+8. Compare each limit, each status and each default on the page with its constant in `tests/public-docs-facts.test.ts`. A page with no such test goes stale, and nobody sees it.
 
 A page in the group "Documents" also needs a link from four records. They are `about.ts`, `agents-hub.ts`, `agent-guide.ts` and `reference.ts` in `apps/web/src/content/`. Use a different group when you do not want that.
 

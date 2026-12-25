@@ -27,16 +27,9 @@
 
 There is no part for a skeleton, an empty state, a page header or a table. Write them as static HTML, as Home does. Put a second use into `packages/ui`.
 
-## What the gate refuses
+## The gate
 
-`bun run check:ui-sdk` takes some seconds and names the file.
-
-- The tags `button`, `select`, `textarea`, `dialog`, `label`, `details`, `summary`, `progress` and `meter`, and each `input` without `type="hidden"`.
-- A `form` with no literal `method="post"`. A person can press before the scripts are ready, and then the browser puts the fields into the address.
-- `role="alert"` and `role="status"`. Use `Alert` or `toast`.
-- A role such as `tab` or `menu` by hand, and `asChild`.
-- A click or key handler on a `div`, a `span` or a different static tag.
-- A colour class that is not a token, such as `text-white` or `bg-gray-100`.
+`bun run check:ui-sdk` takes some seconds. It names the file, the fault and the part to use, so do not learn its list by heart. One rule needs its reason. Each `form` has a literal `method="post"`, because a person can press before the scripts are ready. The browser then puts the fields into the address.
 
 The gate does not see these faults, but they are faults:
 

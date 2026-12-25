@@ -58,7 +58,7 @@ A `create or replace` with the same parameters keeps its owner and grants.
 - **A helper needs its own grant.** A writer role that calls `private.is_workspace_admin` or a similar function needs `grant execute` on it.
 - **The words of a grant.** The drift check reads `grant select on table public.x to role;`. Other forms look like no grant.
 - **The order of locks** is credential, connection or contact, participants, conversation, channel, members, messages, dependent rows, and then the outbox (ADR 0005 D1). Prove a new write with two sessions.
-- **A change of the type of a present column, parameter or result** can break the live API, which remembers types. Add a new column or a new function name.
+- **The type of a present column, parameter or result does not change** (ADR 0057 D2). The live API remembers the types, and PostgreSQL can then store a wrong value with no error. Add a new column or a new function name. `packages/db/tests/stable-parameter-types.test.ts` refuses the rest.
 
 ## A new table
 

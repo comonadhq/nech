@@ -4,7 +4,7 @@
 
 In production, one trip from the API to the database takes approximately 7 milliseconds. A page with 40 trips waits 280 milliseconds, although each query is fast. So count two things:
 
-1. **Trips.** Count the statements of one call. Join reads that wait for each other, and start independent reads together.
+1. **Trips.** Count the statements of one call. Join two reads into one statement when the second one needs the first. Inside a transaction, send one statement after the other (ADR 0057 D4). Two calls of the web app can start together.
 2. **Time in the database.** Use `explain (analyze, buffers)` as the role of the caller, with its claims. As `postgres` no policy runs, so the slow part does not show.
 
 Measure with the amount of data of a large Workspace: hundreds of Threads, more than 10,000 Messages and 2,000 memberships. Measure one time with old statistics too. A plan that is fast with 100 rows says nothing.
@@ -26,13 +26,13 @@ No gate finds a slow read. A test that reaches its limit of 5 seconds in CI is o
 
 A name goes away in two releases: first nobody uses it, and then a later pull request removes it.
 
-| Change                      | Safe form                                                                      |
-| --------------------------- | ------------------------------------------------------------------------------ |
-| New field in an answer      | Add it to the contract. The web app takes it as optional until the API is live |
-| Field that nobody needs     | Keep it with a fixed value, and remove it in a later pull request              |
-| New query flag              | The answer without the flag stays the same                                     |
-| New parameter of a function | `default null`                                                                 |
-| Different type of a column  | A new column                                                                   |
+| Change                                              | Safe form                                                                      |
+| --------------------------------------------------- | ------------------------------------------------------------------------------ |
+| New field in an answer                              | Add it to the contract. The web app takes it as optional until the API is live |
+| Field that nobody needs                             | Keep it with a fixed value, and remove it in a later pull request              |
+| New query flag                                      | The answer without the flag stays the same                                     |
+| New parameter of a function                         | `default null`                                                                 |
+| Different type of a column, a parameter or a result | A new name (ADR 0057 D2)                                                       |
 
 Write in `Risk and rollback` what a person sees in the minutes between the steps.
 

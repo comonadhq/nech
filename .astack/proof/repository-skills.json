@@ -1,7 +1,7 @@
 {
   "version": 1,
   "change": "repository-skills",
-  "base": "bd4add5291f516a454536138abae0bd3e96a6e54",
+  "base": "8aa9f4ecf6712d99a1a2bbc819b7126a3cff22ee",
   "scope": [
     {
       "path": ".agents/skills/nech-api-and-database/SKILL.md",
@@ -72,11 +72,11 @@
       "obligation": "SKILL-NAMES-01"
     },
     {
-      "path": ".astack/archive/message-read-one-call.json",
+      "path": ".astack/archive/known-parameter-types.json",
       "obligation": "SKILL-NAMES-01"
     },
     {
-      "path": ".astack/proof/message-read-one-call.json",
+      "path": ".astack/proof/known-parameter-types.json",
       "obligation": "SKILL-NAMES-01"
     },
     {
@@ -94,6 +94,10 @@
     {
       "path": "AGENTS.md",
       "obligation": "SKILL-FIND-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "SKILL-NAMES-01"
     },
     {
       "path": "docs/agents/finish-a-change.md",

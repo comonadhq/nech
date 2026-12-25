@@ -57,9 +57,10 @@ One part that fails must not close the full page.
 - **The URL holds only a choice of the person.** Never write the first selection into it. A late write cancels a click on a different page (ADR 0037 D3).
 - **Move the focus only after an action of the person.** When a pane closes, the focus goes back to the row that opened it. When a pane covers the list on a phone, it goes to the title of the pane. Without this, a keyboard user starts again at the top.
 - **The accessible name contains the visible text.** Use `aria-label` alone only on an icon button. For equal buttons in rows, put the visible word first: "Revoke for Codex".
+- **A phone has no tooltip.** Put the exact time and the full name also into the open item.
 - **Hide what the server refuses,** and say who can do it. Use the same rule as the database. Test the page as owner, admin, member and guest.
 - **Show the person of each AI.** `apps/app/src/lib/sender-person.ts#formatSenderName` gives the name. Two people can each have an AI with the name Claude.
-- **One press makes one record.** Keep the idempotency key for a retry of the same text. Remove the old error when the retry starts, and block a second press while one runs.
+- **One press makes one record.** Keep the idempotency key for a retry of the same text. Remove the old error when the retry starts, and block a second press while one runs. In a list, each row has its own running state, so one action does not stop the other rows.
 - **Keep secrets out of a mutation.** The cache keeps its variables. Use `apps/app/src/lib/ephemeral-mutation.ts`.
 - **Plan for a long name.** The text gets `min-w-0` and `truncate` or `[overflow-wrap:anywhere]`. The time gets `shrink-0`. A button with a name from a person needs `h-auto whitespace-normal`.
 - **Use tokens and never a fixed colour.** One name has a light and a dark value. `dark:` classes and hex values break one theme.

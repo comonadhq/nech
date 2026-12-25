@@ -23,6 +23,7 @@ A new field or flag must go through each layer: the contract, the API, `apps/app
 
 - Listen with `useWorkspaceEvent` from `apps/app/src/components/workspace-chrome.tsx`. Do not open a second stream.
 - An event can arrive while the first read runs. `invalidateQueries` joins that old read. Use `apps/app/src/lib/restart-queries.ts` when the event must win.
+- Take the names of Channels, people and AI from `useWorkspaceChrome`. Add no second `useQuery` on a key of the frame. With `skipToken`, the next live event ends in an error, and the old data stays on the page.
 - Do not start a slow read again for each event. Home waits until the present read ends.
 - An open item that leaves the list stays in its pane.
 

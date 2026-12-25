@@ -43,6 +43,7 @@ Two things cost the most time here. Fixed counts stand in more than ten test fil
 | ADR 0005 D1              | The order of row locks, so that a revoke and a send cannot pass each other         |
 | ADR 0044, ADR 0048       | Only the Agent Owner gives access to an AI, and each access comes from that owner  |
 | ADR 0053 D1, ADR 0056 D1 | A read rule asks one time who the caller is and which Conversations they are in    |
+| ADR 0057 D2 and D4       | A migration changes no type, and a transaction sends one statement after the other |
 
 ## Rules, with the reason
 
