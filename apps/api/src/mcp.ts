@@ -35,7 +35,6 @@ import {
 import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import {
   DEFAULT_MAX_REQUEST_BODY_SIZE,
-  readRequestBody,
   requestBodyTooLargeMessage,
 } from "@modelcontextprotocol/sdk/server/requestBody.js";
 import type { ParticipantPrincipal } from "@nech/auth";
@@ -52,6 +51,14 @@ import {
   planResourceRead,
   type SubscribeDecision,
 } from "@nech/domain";
+import {
+  fileCallerOf,
+  filePlaces,
+  JSON_BYTES_WITHOUT_PLACE,
+  NO_FREE_FILE_PLACE,
+  readBodyInPlace,
+  type FilePlace,
+} from "./file-places";
 import {
   getMcpPromptForPrincipal,
   listMcpPromptsForPrincipal,
@@ -111,6 +118,7 @@ export interface AuthenticatedMcpRequest {
   readonly ctx: ApiContext;
   readonly principal: ParticipantPrincipal;
   readonly parsedBody: unknown;
+  readonly place: FilePlace | null;
 }
 
 export interface McpHandlerDeps {
@@ -221,29 +229,46 @@ export async function prepareMcpRequest(
 
   const principal = ctx.auth.principal;
   if (rawRequest.method !== "POST")
-    return { request: rawRequest, ctx, principal, parsedBody: undefined };
+    return {
+      request: rawRequest,
+      ctx,
+      principal,
+      parsedBody: undefined,
+      place: null,
+    };
   const request = normalizeMcpRequest(rawRequest);
-  const body = await readRequestBody(request);
-  if (body.tooLarge)
+  const body = await readBodyInPlace(request, {
+    maxBytes: DEFAULT_MAX_REQUEST_BODY_SIZE,
+    bytesWithoutPlace: JSON_BYTES_WITHOUT_PLACE,
+    takePlace: () => filePlaces.take(fileCallerOf(principal), request.signal),
+  });
+  if (body.kind === "too_large")
     return mcpHttpError(
       413,
       -32000,
       requestBodyTooLargeMessage(DEFAULT_MAX_REQUEST_BODY_SIZE),
     );
+  if (body.kind === "no_place")
+    return mcpHttpError(503, -32000, NO_FREE_FILE_PLACE.message);
+  if (body.kind === "broken")
+    return mcpHttpError(400, -32700, "unable to read request body");
+  const text = new TextDecoder().decode(body.bytes);
+  const { place } = body;
   try {
-    const parsedBody: unknown = JSON.parse(body.text);
-    return { request, ctx, principal, parsedBody };
+    const parsedBody: unknown = JSON.parse(text);
+    return { request, ctx, principal, parsedBody, place };
   } catch {
     return {
       request: new Request(request.url, {
         method: "POST",
         headers: request.headers,
-        body: body.text,
+        body: text,
         signal: request.signal,
       }),
       ctx,
       principal,
       parsedBody: undefined,
+      place,
     };
   }
 }
@@ -818,10 +843,15 @@ export async function handleStatelessMcpRequest(
   options?: McpRequestOptions,
 ): Promise<Response> {
   const input = await prepareMcpRequest(rawRequest, ctx, options);
-  const response =
-    input instanceof Response
-      ? input
-      : await runRequestTransport(input, { doors });
-  applyMcpCorsHeaders(response.headers);
-  return response;
+  if (input instanceof Response) {
+    applyMcpCorsHeaders(input.headers);
+    return input;
+  }
+  try {
+    const response = await runRequestTransport(input, { doors });
+    applyMcpCorsHeaders(response.headers);
+    return response;
+  } finally {
+    input.place?.release();
+  }
 }

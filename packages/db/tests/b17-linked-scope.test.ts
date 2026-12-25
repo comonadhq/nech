@@ -658,7 +658,7 @@ test("only the uploader can read a clean unanchored upload before attaching it",
           const file = await runtime.runDownloadArtefact(actor, { artefactId });
           if (visible) {
             expect(must(detail).artefact.id).toBe(artefactId);
-            expect(Buffer.from(must(file).bytes)).toEqual(bytes);
+            expect(must(file).body).toEqual(new Uint8Array(bytes));
           } else {
             for (const result of [detail, file])
               expect(result).toMatchObject({

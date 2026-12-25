@@ -33,6 +33,12 @@ import {
 
 const CONNECT_PAGE_PATH = "/connect/" + CONNECT_PLACEHOLDER;
 
+function decodeAsciiAsTheRouterDoes(pathname: string): string {
+  return pathname.replace(/%[0-7][0-9a-f]/giu, (code) =>
+    String.fromCharCode(Number.parseInt(code.slice(1), 16)),
+  );
+}
+
 function isGuestPath(pathname: string): boolean {
   return (
     pathname === "/guest" ||
@@ -240,8 +246,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   if (isGuestPath(pathname)) {
     return NextResponse.next({ headers: CONNECT_RESPONSE_HEADERS });
   }
-  const protectedPage = isProtectedPagePath(pathname);
-  const protectedApi = isProtectedApiPath(pathname);
+  const routedPathname = decodeAsciiAsTheRouterDoes(pathname);
+  const protectedPage = isProtectedPagePath(routedPathname);
+  const protectedApi = isProtectedApiPath(routedPathname);
   const pendingCookies: CookieToSet[] = [];
 
   const supabase = createSupabaseRouteClient(request, (cookiesToSet) => {

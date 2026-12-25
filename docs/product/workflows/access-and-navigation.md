@@ -22,7 +22,7 @@ The create Channel and new direct message buttons follow the `canCreateChannel` 
 
 Trigger: a signed-out person opens `/login`, `/`, or a protected page.
 
-1. The proxy sends a signed-out request for a protected page to `/login?next=<path>`. It sends `/` to `/login` with no `next`.
+1. The proxy sends a signed-out request for a protected page to `/login?next=<path>`. It sends `/` to `/login` with no `next`. An address with an encoded letter, such as `/%77/team`, also goes to `/login` with no `next`.
 2. The page shows the Sign in tab, which is the default.
 3. The person enters an email and a password and selects Sign in.
 4. The browser sends `POST /api/auth/login`. The route sets the session cookies.

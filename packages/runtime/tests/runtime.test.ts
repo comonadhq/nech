@@ -569,6 +569,8 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
     let mode: "hang" | "resolve" = "hang";
     const starts = noticeQueue<DeliveryEnqueueNotification>();
     const errors = noticeQueue<string>();
+    const refusals: string[] = [];
+    const bothRefused = Promise.withResolvers<void>();
 
     const boundedRuntime = createProcessRuntime(
       createProcessLayer(makeUnitOfWorkLayer(runtimeDb)),
@@ -591,6 +593,7 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
                   once: true,
                 });
               });
+              await bothRefused.promise;
             }
           } finally {
             inFlight -= 1;
@@ -598,6 +601,8 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
         },
         onDeliveryNotifyError: (reason) => {
           errors.push(reason);
+          if (/concurrency limit/i.test(reason)) refusals.push(reason);
+          if (refusals.length === 2) bothRefused.resolve();
         },
       },
     );
@@ -635,6 +640,7 @@ describe("packages/runtime Effect 4 UnitOfWork and invocation isolation", () => 
       await starts.next();
       expect(started).toBe(3);
     } finally {
+      bothRefused.resolve();
       await boundedRuntime.dispose();
     }
   });
