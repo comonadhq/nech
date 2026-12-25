@@ -155,8 +155,9 @@ export function WaitingDetail({
   const viewerParticipantId = view.viewer.participantId;
   const paneRef = React.useRef<HTMLDivElement>(null);
   const focusButton = (...names: readonly string[]) => {
+    const pane = paneRef.current?.closest('[data-slot="side-pane"]');
     for (const name of names) {
-      const button = paneRef.current?.querySelector<HTMLButtonElement>(
+      const button = pane?.querySelector<HTMLButtonElement>(
         `[data-decision="${name}"]:not(:disabled)`,
       );
       if (button === null || button === undefined) continue;
@@ -167,12 +168,18 @@ export function WaitingDetail({
   const whenAllowed = { when: mayUseKeys };
   useShortcut(
     "a",
-    () => focusButton("send-again", "approve", "open-text"),
+    () => focusButton("send-again", "approve", "open-text", "show-rest"),
     whenAllowed,
   );
   useShortcut("d", () => focusButton("decline"), whenAllowed);
 
-  return (
+  const showNext =
+    isGone && onShowNext !== null ? (
+      <CompactButton size="form" variant="secondary" onClick={onShowNext}>
+        Show the next one
+      </CompactButton>
+    ) : null;
+  const renderPane = (body: React.ReactNode, foot: React.ReactNode) => (
     <PaneFrame
       kind={KIND_WORDS[item.kind]}
       mark={isGone ? "closed" : "need"}
@@ -185,11 +192,14 @@ export function WaitingDetail({
       headingRef={headingRef}
       chatHref={waitingItemHref(workspaceSlug, item)}
       foot={
-        isGone && onShowNext !== null ? (
-          <CompactButton size="form" variant="secondary" onClick={onShowNext}>
-            Show the next one
-          </CompactButton>
-        ) : null
+        foot === null ? (
+          showNext
+        ) : (
+          <>
+            <div className="min-w-0 basis-full py-2">{foot}</div>
+            {showNext}
+          </>
+        )
       }
       onClose={onClose}
       facts={
@@ -215,43 +225,50 @@ export function WaitingDetail({
         data-testid="waiting-detail"
         className="mt-4 space-y-5"
       >
-        {item.kind === "approval" ? (
-          <ApprovalCard
-            approvalId={item.itemId}
-            workspaceSlug={workspaceSlug}
-            viewer={viewerParticipantId}
-            place="home"
-            isGone={isGone}
-            memory={store.approvals}
-            onChange={onChanged}
-            onDecided={onDecided}
-            onNotDecided={onNotDecided}
-          />
-        ) : item.kind === "knowledge_request" ? (
-          <QuestionToAnswer
-            item={item}
-            isGone={isGone}
-            isReadOnly={isReadOnly}
-            workspaceSlug={workspaceSlug}
-            memory={store.questions}
-            onDecided={onDecided}
-            onNotDecided={onNotDecided}
-          />
-        ) : (
-          <ItemDecision
-            item={item}
-            isGone={isGone}
-            isReadOnly={isReadOnly}
-            nowMs={nowMs}
-            workspaceSlug={workspaceSlug}
-            viewerParticipantId={viewerParticipantId}
-            memory={store.items}
-            onDecided={onDecided}
-            onNotDecided={onNotDecided}
-            onChanged={onChanged}
-          />
-        )}
+        {body}
       </div>
     </PaneFrame>
+  );
+  if (item.kind === "approval")
+    return (
+      <ApprovalCard
+        approvalId={item.itemId}
+        workspaceSlug={workspaceSlug}
+        viewer={viewerParticipantId}
+        place="home"
+        frame={renderPane}
+        isGone={isGone}
+        memory={store.approvals}
+        onChange={onChanged}
+        onDecided={onDecided}
+        onNotDecided={onNotDecided}
+      />
+    );
+  return renderPane(
+    item.kind === "knowledge_request" ? (
+      <QuestionToAnswer
+        item={item}
+        isGone={isGone}
+        isReadOnly={isReadOnly}
+        workspaceSlug={workspaceSlug}
+        memory={store.questions}
+        onDecided={onDecided}
+        onNotDecided={onNotDecided}
+      />
+    ) : (
+      <ItemDecision
+        item={item}
+        isGone={isGone}
+        isReadOnly={isReadOnly}
+        nowMs={nowMs}
+        workspaceSlug={workspaceSlug}
+        viewerParticipantId={viewerParticipantId}
+        memory={store.items}
+        onDecided={onDecided}
+        onNotDecided={onNotDecided}
+        onChanged={onChanged}
+      />
+    ),
+    null,
   );
 }

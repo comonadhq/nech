@@ -27,6 +27,10 @@ export function startSentence(name: string): string {
     : name;
 }
 
+export function nameWordsOf(name: string): string {
+  return name === VIEWER_NAME ? "your words" : `the words of ${name}`;
+}
+
 export function nameWhoLeft(name: string): string {
   return name === LEFT_NAME ? "The requester" : startSentence(name);
 }

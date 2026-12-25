@@ -15,65 +15,20 @@ import type { ApprovalTalk, RequesterPlace } from "../../lib/approval-talk";
 import type { ApprovalText } from "../../lib/approval-text";
 import {
   approvalViewControls,
-  type ApprovalCardState,
   type ApprovalCardView,
   type DecisionDraft,
   type DecisionPayload,
 } from "../../lib/approvals-model";
-import {
-  mayApprove,
-  mayDecide,
-  type DecisionGuard,
-} from "../../lib/decision-guard";
-import { findLimitProblem } from "../../lib/item-actions";
+import type { DecisionGuard } from "../../lib/decision-guard";
 import { APPROVAL_WORDS, formatExpiry } from "../../lib/item-words";
 import { nameWhoLeft, startSentence } from "../../lib/participant-name";
 import { formatUtcDateTime } from "../../lib/shared";
-import { DecisionNotice } from "../decision-notice";
 import { usePressCheck } from "../use-press-check";
-import { ConfirmAction } from "../workspace-chrome";
 import { KeysHint } from "../keys-hint";
+import { ApprovalDecision } from "./approval-decision";
 import { ApprovalTalkView } from "./approval-talk-view";
 import { ApprovalTextView } from "./approval-text-view";
-
-const MAX_NOTE = 2_000;
-const BUTTON_CLASS =
-  "h-auto min-h-10 whitespace-normal [overflow-wrap:anywhere]";
-
-function maySendAgain(
-  { approvalId }: ApprovalCardState,
-  text: ApprovalText,
-  guard: DecisionGuard,
-  { unresolved }: DecisionDraft,
-): boolean {
-  return unresolved?.decision === "approve"
-    ? mayApprove(guard, approvalId, text) && !text.isRemoved
-    : mayDecide(guard, approvalId);
-}
-
-function describeReadiness(
-  card: ApprovalCardState,
-  text: ApprovalText,
-  guard: DecisionGuard,
-  draft: DecisionDraft,
-): string {
-  if (draft.sending !== null || draft.isCancelling)
-    return "Your decision is on its way.";
-  if (draft.unresolved !== null)
-    return maySendAgain(card, text, guard, draft) ||
-      !mayDecide(guard, card.approvalId)
-      ? "Send again, or check the state first."
-      : text.isRemoved
-        ? "Check the state first."
-        : "Show all of the text first. Then send again.";
-  if (draft.notice?.kind === "refused") return "Not done. The reason is below.";
-  if (!mayDecide(guard, card.approvalId))
-    return "The buttons work in a moment.";
-  if (text.isRemoved) return "You can only decline this Approval.";
-  return mayApprove(guard, card.approvalId, text)
-    ? "The buttons work now."
-    : "Show all of the text before you approve.";
-}
+import { useSeenEnd } from "./use-seen-end";
 
 export interface ApprovalContentProps {
   readonly view: ApprovalCardView | undefined;
@@ -93,12 +48,19 @@ export interface ApprovalContentProps {
   readonly requesterPlace: RequesterPlace;
   readonly canAsk: boolean;
   readonly onOpenText: () => void;
+  readonly onMoveText: () => void;
   readonly setNote: (note: string) => void;
   readonly decide: (decision: DecisionPayload["decision"]) => void;
   readonly sendAgain: () => void;
   readonly cancel: () => void;
   readonly load: () => void;
+  readonly frame?: ApprovalFrame | undefined;
 }
+
+export type ApprovalFrame = (
+  body: React.ReactNode,
+  foot: React.ReactNode,
+) => React.JSX.Element;
 
 export function ApprovalContent({
   view,
@@ -118,11 +80,13 @@ export function ApprovalContent({
   requesterPlace,
   canAsk,
   onOpenText,
+  onMoveText,
   setNote,
   decide,
   sendAgain,
   cancel,
   load,
+  frame,
 }: ApprovalContentProps): React.JSX.Element {
   const noteRef = React.useRef<HTMLTextAreaElement>(null);
   const [hasFocus, setHasFocus] = React.useState(false);
@@ -144,13 +108,19 @@ export function ApprovalContent({
     cancel: open?.cancel === true,
   };
   const press = usePressCheck(controls.decline || unresolved !== null);
+  const { isSeen, endRef, showEnd } = useSeenEnd(
+    frame !== undefined && view?.kind === "loaded",
+    `${view?.kind === "loaded" ? view.card.approvalId : ""} ${guard.isTextOpen}`,
+  );
+  const inFrame = (body: React.JSX.Element) =>
+    frame === undefined ? body : frame(body, null);
 
   if (view?.kind === "unavailable") {
-    return <p>This Approval is no longer available.</p>;
+    return inFrame(<p>This Approval is no longer available.</p>);
   }
   const card = view?.card;
   if (card === undefined || text === undefined) {
-    return (
+    return inFrame(
       <Card className="p-4 text-ink">
         {hasReadFailed ? (
           <Alert tone="danger">
@@ -164,7 +134,7 @@ export function ApprovalContent({
         ) : (
           "Loading approval…"
         )}
-      </Card>
+      </Card>,
     );
   }
   const words = APPROVAL_WORDS[card.status];
@@ -172,28 +142,37 @@ export function ApprovalContent({
   const isOpenState =
     card.status === "pending" || card.status === "clarification_requested";
   const isOpen = isOpenState && !isClosed;
-  const isReady = mayDecide(guard, card.approvalId);
-  const canPress = isReady && !isBusy && unresolved === null;
   const Frame = place === "home" ? "div" : Card;
 
-  function choose(
-    event: { readonly detail: number },
-    decision: DecisionPayload["decision"],
-  ) {
-    if (!press.isMeant(event)) return;
-    const problem =
-      decision === "request_clarification" && note.trim() === ""
-        ? "Write your question first."
-        : findLimitProblem(note, MAX_NOTE);
-    if (problem !== null) {
-      press.setHint(problem);
-      noteRef.current?.focus();
-      return;
-    }
-    decide(decision);
-  }
-
-  return (
+  const decision = (
+    <ApprovalDecision
+      card={card}
+      text={text}
+      controls={controls}
+      guard={guard}
+      draft={draft}
+      isEndSeen={isSeen}
+      isQuiet={place === "chat" && !hasFocus}
+      hasReadFailed={hasReadFailed}
+      press={press}
+      noteRef={noteRef}
+      readinessId={readinessId}
+      decide={decide}
+      sendAgain={sendAgain}
+      cancel={cancel}
+      load={load}
+      onShowRest={() => {
+        showEnd();
+        onMoveText();
+      }}
+    />
+  );
+  const hasDecision =
+    Object.values(controls).includes(true) ||
+    unresolved !== null ||
+    notice !== null ||
+    hasReadFailed;
+  const body = (
     <Frame
       className={`space-y-4 text-ink [overflow-wrap:anywhere] ${place === "home" ? "" : "p-4"}`}
       onFocus={() => setHasFocus(true)}
@@ -264,6 +243,7 @@ export function ApprovalContent({
           onOpen={onOpenText}
           workspaceSlug={workspaceSlug}
           requester={requester}
+          endRef={endRef}
           headingLevel={place === "home" ? "h3" : "h4"}
           title={
             controls.approve
@@ -292,108 +272,13 @@ export function ApprovalContent({
           />
         </Field>
       ) : null}
-      <div ref={press.placeRef} className="space-y-4">
-        <div className="flex flex-wrap gap-2">
-          {controls.approve ? (
-            <Button
-              size="lg"
-              className={BUTTON_CLASS}
-              data-decision="approve"
-              aria-describedby={readinessId}
-              disabled={!canPress || !mayApprove(guard, card.approvalId, text)}
-              onClick={(event) => choose(event, "approve")}
-            >
-              Approve {card.action}
-            </Button>
-          ) : null}
-          {controls.decline ? (
-            <Button
-              size="lg"
-              className={BUTTON_CLASS}
-              data-decision="decline"
-              aria-describedby={readinessId}
-              disabled={!canPress}
-              variant="secondary"
-              onClick={(event) => choose(event, "decline")}
-            >
-              Decline
-            </Button>
-          ) : null}
-          {controls.ask ? (
-            <Button
-              size="lg"
-              className={BUTTON_CLASS}
-              aria-describedby={readinessId}
-              disabled={!canPress}
-              variant="ghost"
-              onClick={(event) => choose(event, "request_clarification")}
-            >
-              Ask a question
-            </Button>
-          ) : null}
-          {controls.cancel ? (
-            <ConfirmAction
-              label="Cancel Approval"
-              disabled={isBusy}
-              onConfirm={cancel}
-            />
-          ) : null}
-        </div>
-        {controls.decline ? (
-          <p
-            ref={press.readinessRef}
-            id={readinessId}
-            tabIndex={-1}
-            aria-live={place === "chat" && !hasFocus ? "off" : "polite"}
-            data-testid="approval-readiness"
-            className="text-xs text-ink-secondary [overflow-wrap:anywhere]"
-          >
-            {press.hint ?? describeReadiness(card, text, guard, draft)}
-          </p>
-        ) : null}
-        <DecisionNotice
-          isUnknown={unresolved !== null}
-          refusal={notice?.kind === "refused" ? notice.text : null}
-          otherNews={notice?.text ?? null}
-          canSend={maySendAgain(card, text, guard, draft) && !isBusy}
-          onSendAgain={(event) => {
-            if (press.isMeant(event)) sendAgain();
-          }}
-          before={
-            <Button
-              size="lg"
-              variant="secondary"
-              disabled={isBusy}
-              onClick={load}
-            >
-              Check the state
-            </Button>
-          }
-        >
-          {notice === null || notice.kind === "refused" ? null : (
-            <Alert tone={notice.kind === "done" ? "success" : "warning"}>
-              <AlertDescription>{notice.text}</AlertDescription>
-            </Alert>
-          )}
-          {hasReadFailed ? (
-            <Alert tone="warning">
-              <AlertDescription>
-                {unresolved === null
-                  ? "Unable to refresh. Try again."
-                  : "Unable to read the state of this Approval."}{" "}
-                {unresolved === null ? (
-                  <Button variant="secondary" size="sm" onClick={load}>
-                    Try again
-                  </Button>
-                ) : null}
-              </AlertDescription>
-            </Alert>
-          ) : null}
-        </DecisionNotice>
-      </div>
+      {frame === undefined ? decision : null}
       {place === "home" && controls.decline ? (
         <KeysHint first={controls.approve ? "Approve" : null} hasDecline />
       ) : null}
     </Frame>
   );
+  return frame === undefined
+    ? body
+    : frame(body, hasDecision ? decision : null);
 }

@@ -40,7 +40,11 @@ import { useDecisionGuard } from "../use-decision-guard";
 import { useItemDraft } from "../use-item-draft";
 import { useNow } from "../use-now";
 import { useWorkspaceChrome, useWorkspaceEvent } from "../workspace-chrome";
-import { ApprovalContent, type ApprovalContentProps } from "./approval-content";
+import {
+  ApprovalContent,
+  type ApprovalContentProps,
+  type ApprovalFrame,
+} from "./approval-content";
 import { fetchApprovalDetailRaw, submitApprovalAction } from "./approvals-api";
 import { nameParticipant } from "../../lib/participant-name";
 
@@ -58,6 +62,7 @@ export interface ApprovalCardProps {
   readonly onChange?: () => void;
   readonly onDecided?: (text: string) => void;
   readonly onNotDecided?: (text: string) => void;
+  readonly frame?: ApprovalFrame;
 }
 
 export function ApprovalCard({
@@ -70,6 +75,7 @@ export function ApprovalCard({
   onChange,
   onDecided,
   onNotDecided,
+  frame,
 }: ApprovalCardProps) {
   const queryClient = useOptionalQueryClient();
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
@@ -377,7 +383,9 @@ export function ApprovalCard({
       isReadOnly={isReadOnly}
       requesterPlace={requesterPlace}
       canAsk={known.item?.conversation.archived !== true}
+      frame={frame}
       onOpenText={() => tellGuard("text-opened")}
+      onMoveText={() => tellGuard("text-moved")}
       setNote={(next) => write({ ...read(), note: next })}
       decide={(decision) =>
         void decide({ approvalId, decision, note: note.trim() || null })

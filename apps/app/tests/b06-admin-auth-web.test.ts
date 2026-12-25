@@ -745,6 +745,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         requesterPlace: "here",
         canAsk: true,
         onOpenText: () => {},
+        onMoveText: () => {},
         setNote: () => {},
         decide: () => {},
         sendAgain: () => {},

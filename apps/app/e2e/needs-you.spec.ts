@@ -562,7 +562,66 @@ test("[control:b05-e2e-feed-moves] a new Message that moves the card in a chat d
   expect(await countDecisions(board, approval.id)).toBe(0);
 });
 
-test("[control:b05-e2e-careful-press] a person who scrolls to the button with the wheel can press it soon after", async ({
+for (const { width, height } of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+])
+  test(`[control:b22-e2e-foot] at ${width} px a person decides about a usual Approval with no scroll`, async ({
+    page,
+    board,
+  }) => {
+    const approval = await requestApproval(board, DEPLOY);
+    await page.setViewportSize({ width, height });
+    await board.alice.login(page);
+    await openFirst(page, board);
+    const foot = page.locator("[data-slot=side-pane-foot]");
+    const decline = foot.getByRole("button", { name: "Decline", exact: true });
+    await expect(approve(page)).toBeInViewport({ ratio: 1 });
+    await expect(decline).toBeInViewport({ ratio: 1 });
+    await expect(foot.getByRole("button", { name: /^Approve/ })).toHaveCount(1);
+    await expect(page.getByTestId("approval-text").locator("dt")).toContainText(
+      ["What happens, in the words of Alpha Bot"],
+    );
+    await expect(page.getByText("Alpha Bot cannot change this")).toBeInViewport(
+      { ratio: 1 },
+    );
+    await expect(readiness(page)).toHaveText(WORKS_NOW);
+    await approve(page).click();
+    await expect(homeNotice(page)).toContainText("Approved deploy.production.");
+    expect(await countDecisions(board, approval.id)).toBe(1);
+  });
+
+test("[control:b22-e2e-rest] Approve works only after the end of the text was on the screen, and one press goes there", async ({
+  page,
+  board,
+}) => {
+  const approval = await requestApproval(board, {
+    ...DEPLOY,
+    parameters: Object.fromEntries(
+      Array.from({ length: 11 }, (_, n) => [`target ${n}`, `machine ${n}`]),
+    ),
+  });
+  await page.setViewportSize({ width: 390, height: 640 });
+  await board.alice.login(page);
+  await openFirst(page, board);
+  await expect(readiness(page)).toHaveText(
+    "There is more text. Read it before you approve.",
+  );
+  await expect(approve(page)).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Decline", exact: true }),
+  ).toBeEnabled();
+  const before = await approve(page).boundingBox();
+  await page.getByRole("button", { name: "Show the rest" }).click();
+  await expect(page.getByText("Alpha Bot cannot change this")).toBeInViewport();
+  await expect(readiness(page)).toHaveText(WORKS_NOW);
+  expect(await approve(page).boundingBox()).toEqual(before);
+  await press(approve(page));
+  await expect(homeNotice(page)).toContainText("Approved deploy.production.");
+  expect(await countDecisions(board, approval.id)).toBe(1);
+});
+
+test("[control:b05-e2e-careful-press] a person who scrolls to the end of the text with the wheel can approve soon after", async ({
   page,
   board,
 }) => {
@@ -580,14 +639,15 @@ test("[control:b05-e2e-careful-press] a person who scrolls to the button with th
   await page.setViewportSize({ width: 1280, height: 640 });
   await board.alice.login(page);
   await openFirst(page, board);
-  await expect(approve(page)).toBeEnabled();
-  await expect(approve(page)).not.toBeInViewport();
+  await expect(approve(page)).toBeDisabled();
   const place = await pane(page).boundingBox();
   if (place === null) throw new Error("Expected the pane");
-  await page.mouse.move(place.x + place.width / 2, 500);
-  for (let turn = 0; turn < 60; turn += 1) {
-    const box = await approve(page).boundingBox();
-    if (box !== null && box.y + box.height < 600) break;
+  await page.mouse.move(place.x + place.width / 2, 300);
+  for (
+    let turn = 0;
+    turn < 60 && (await approve(page).isDisabled());
+    turn += 1
+  ) {
     await page.mouse.wheel(0, 60);
     await page.waitForTimeout(30);
   }

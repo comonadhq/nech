@@ -8,7 +8,7 @@ export interface DecisionGuard {
 }
 
 export interface DecisionGuardEvent {
-  readonly type: "shown" | "ready" | "text-opened" | "answered";
+  readonly type: "shown" | "ready" | "text-opened" | "text-moved" | "answered";
   readonly itemId: string;
 }
 
@@ -32,6 +32,7 @@ export function reduceDecisionGuard(
       return isSameItem ? { ...guard, isReady: true } : guard;
     case "text-opened":
       return isSameItem ? { ...waitAgain, isTextOpen: true } : guard;
+    case "text-moved":
     case "answered":
       return isSameItem ? waitAgain : guard;
     default: {

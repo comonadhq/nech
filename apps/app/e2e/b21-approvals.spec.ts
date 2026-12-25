@@ -27,7 +27,7 @@ test.describe("[control:b21-e2e-approvals] Approvals", () => {
     await expect(page.getByRole("heading", waiting)).toBeVisible();
     const terms = page.getByTestId("approval-text");
     await expect(terms.locator("> div > dt")).toHaveText([
-      "Consequences",
+      "What happens, in the words of Alpha Bot",
       "Action",
       "Parameters (1)",
       "Reason",
