@@ -9,6 +9,7 @@ import { Effect } from "effect";
 import type { ArtefactObjectStoreService } from "./artefacts";
 
 const WHOLE_FILE_BYTES = 1_048_576;
+const LONGEST_DOWNLOAD_MS = 900_000;
 
 export interface StoredFile {
   readonly storageBucket: string;
@@ -72,6 +73,7 @@ function readWhole(
 function openParts(
   store: ArtefactObjectStoreService,
   file: StoredFile,
+  end?: AbortSignal,
 ): Effect.Effect<ReadableStream<Uint8Array>, StorageUnavailable> {
   return store.openObjectStream === undefined
     ? Effect.fail(
@@ -83,6 +85,7 @@ function openParts(
         file.storageBucket,
         file.storageObjectKey,
         file.sizeBytes,
+        end,
       );
 }
 
@@ -139,7 +142,9 @@ export function openStoredFile(
   }
   return isUnchanged(store, file).pipe(
     Effect.flatMap((unchanged) =>
-      unchanged ? openParts(store, file) : Effect.fail(CHANGED),
+      unchanged
+        ? openParts(store, file, AbortSignal.timeout(LONGEST_DOWNLOAD_MS))
+        : Effect.fail(CHANGED),
     ),
   );
 }

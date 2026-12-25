@@ -22,9 +22,9 @@ function storeOf(bytes: Uint8Array, isEndless = false) {
         opened.push("whole");
         return { bytes, contentType: null };
       }),
-    openObjectStream: () =>
+    openObjectStream: (_bucket, _key, _size, end) =>
       Effect.sync(() => {
-        opened.push("parts");
+        opened.push(end === undefined ? "parts" : "parts with an end");
         let at = 0;
         return new ReadableStream<Uint8Array>(
           {
@@ -60,7 +60,7 @@ describe("[control:file-parts] A file on its way through the API", () => {
     const { store, file, opened, sent } = storeOf(large);
     const body = await Effect.runPromise(openStoredFile(store, file));
     if (body instanceof Uint8Array) throw new Error("expected parts");
-    expect(opened).toEqual(["parts", "parts"]);
+    expect(opened).toEqual(["parts", "parts with an end"]);
     const checked = sent();
     const hash = createHash("sha256");
     let parts = 0;
