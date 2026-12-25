@@ -20,6 +20,7 @@ import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import { ArtefactAttachmentPicker } from "./feed/artefact-attachment-picker";
 import { MessageCard } from "./feed/message-card";
 import { FeedDayDivider, FeedNewLine } from "./feed/message-card-header";
+import type { ChosenFile } from "../lib/chosen-files";
 import { UnsentMessage } from "./feed/unsent-message";
 import { useFeedHistory } from "./feed/use-feed-history";
 import { useMessageScroll } from "./feed/use-message-scroll";
@@ -55,6 +56,9 @@ export interface MessageFeedProps {
   readonly onMutated: () => Promise<void>;
   readonly onRetryUnsent?: ((key: string) => void) | undefined;
   readonly onDeleteUnsent?: ((key: string) => void) | undefined;
+  readonly onStopUnsent?: ((key: string) => void) | undefined;
+  readonly onSendWithout?:
+    ((key: string, files: readonly ChosenFile[]) => void) | undefined;
 }
 
 export function MessageFeed({
@@ -71,6 +75,8 @@ export function MessageFeed({
   onMutated,
   onRetryUnsent,
   onDeleteUnsent,
+  onStopUnsent,
+  onSendWithout,
 }: MessageFeedProps): React.JSX.Element {
   const [place, setPlace] = React.useState<FeedPlace>(() => ({
     kind: "seeking",
@@ -287,6 +293,11 @@ export function MessageFeed({
                     onDelete={() => {
                       onDeleteUnsent?.(key);
                       keepFocus(nextFailedKey(outbox, key));
+                    }}
+                    onStop={() => onStopUnsent?.(key)}
+                    onSendWithout={(files) => {
+                      onSendWithout?.(key, files);
+                      keepFocus(null);
                     }}
                   />
                 );

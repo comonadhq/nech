@@ -1,0 +1,129 @@
+"use client";
+
+import { cn, CompactButton } from "@nech/ui";
+import { X } from "lucide-react";
+import * as React from "react";
+import type { ChosenFile } from "../../lib/chosen-files";
+import type { FileProgress } from "../../lib/file-sending";
+import { fileKindOf } from "../../lib/file-kinds";
+import { fileSizeWords } from "../../lib/file-words";
+import { ICON_OF_SIGN } from "./file-card";
+
+export type FileTileState =
+  | { readonly kind: "chosen" }
+  | { readonly kind: "refused"; readonly reason: string }
+  | FileProgress;
+
+const SHOWN_IN_BROWSER = /^image\/(png|jpeg|webp|gif|avif)$/;
+
+function wordsOf(state: FileTileState, size: string): string {
+  switch (state.kind) {
+    case "chosen":
+      return size;
+    case "refused":
+    case "failed":
+      return state.reason;
+    case "waiting":
+      return `${size}, waits`;
+    case "uploading":
+      return `${size}, goes to Nech`;
+    case "checking":
+      return "Nech checks it for viruses";
+    case "ready":
+      return `${size}, ready`;
+    default: {
+      const unhandled: never = state;
+      return unhandled;
+    }
+  }
+}
+
+function SmallPicture({ file }: { readonly file: File }): React.JSX.Element {
+  const imageRef = React.useRef<HTMLImageElement>(null);
+  React.useEffect(() => {
+    const image = imageRef.current;
+    if (image === null) return;
+    const address = URL.createObjectURL(file);
+    image.src = address;
+    return () => URL.revokeObjectURL(address);
+  }, [file]);
+  return (
+    <img
+      ref={imageRef}
+      alt=""
+      className="size-10 shrink-0 rounded-md bg-surface-hover object-cover"
+    />
+  );
+}
+
+export function FileTile({
+  file: { file, name },
+  state,
+  onRemove,
+}: {
+  readonly file: ChosenFile;
+  readonly state: FileTileState;
+  readonly onRemove?: (() => void) | undefined;
+}): React.JSX.Element {
+  const isBad = state.kind === "refused" || state.kind === "failed";
+  const isMoving = state.kind === "uploading" || state.kind === "checking";
+  const Sign =
+    ICON_OF_SIGN[
+      fileKindOf({ filename: name, detectedMimeType: file.type }).sign
+    ];
+  return (
+    <li
+      data-testid="file-tile"
+      data-state={state.kind}
+      className={cn(
+        "relative flex min-h-13 min-w-0 items-center gap-2 overflow-hidden rounded-lg p-1.5",
+        isBad ? "bg-danger-subtle" : "bg-surface-subtle",
+      )}
+    >
+      {SHOWN_IN_BROWSER.test(file.type) && state.kind !== "refused" ? (
+        <SmallPicture file={file} />
+      ) : (
+        <span
+          className={cn(
+            "grid size-10 shrink-0 place-items-center",
+            isBad ? "text-danger" : "text-ink-muted",
+          )}
+        >
+          <Sign className="size-5" aria-hidden="true" />
+        </span>
+      )}
+      <span className="grid min-w-0 flex-1">
+        <span className="truncate text-[13px]/[18px] font-medium text-ink touch:text-[15px]/5">
+          {name}
+        </span>
+        <span
+          className={cn(
+            "text-xs/4 [overflow-wrap:anywhere] touch:text-[13px]/[18px]",
+            isBad ? "text-danger" : "text-ink-muted",
+          )}
+        >
+          {wordsOf(state, fileSizeWords(file.size))}
+        </span>
+      </span>
+      {onRemove === undefined ? null : (
+        <CompactButton
+          type="button"
+          size="bar-icon"
+          variant="ghost"
+          aria-label={`Remove ${name}`}
+          onClick={onRemove}
+        >
+          <X className="size-4" aria-hidden="true" />
+        </CompactButton>
+      )}
+      {isMoving ? (
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-0.75 overflow-hidden motion-reduce:hidden"
+        >
+          <span className="block h-full w-2/5 animate-[file-check_1.8s_ease-in-out_infinite] rounded-full bg-state-moving" />
+        </span>
+      ) : null}
+    </li>
+  );
+}

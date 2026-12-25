@@ -3,21 +3,28 @@
 import { Alert, Button } from "@nech/ui";
 import { RotateCcw, Trash2 } from "lucide-react";
 import type * as React from "react";
+import type { ChosenFile } from "../../lib/chosen-files";
 import type { OutboxEntry } from "../../lib/outbox";
+import { SendWithoutFiles, StopFiles, UnsentFiles } from "./unsent-files";
 
 export function UnsentMessage({
   entry,
   retriedCount,
   onRetry,
   onDelete,
+  onStop,
+  onSendWithout,
 }: {
   readonly entry: OutboxEntry;
   readonly retriedCount: number;
   readonly onRetry: () => void;
   readonly onDelete: () => void;
+  readonly onStop: () => void;
+  readonly onSendWithout: (files: readonly ChosenFile[]) => void;
 }): React.JSX.Element {
   const { status, submission } = entry;
   const isFailed = status.kind === "failed";
+  const files = submission.files ?? [];
   const fileCount = submission.artefactVersionIds?.length ?? 0;
   return (
     <li
@@ -41,6 +48,7 @@ export function UnsentMessage({
               : `${fileCount} files attached`}
           </p>
         ) : null}
+        {files.length > 0 ? <UnsentFiles files={files} /> : null}
         {isFailed ? (
           <Alert
             tone="danger"
@@ -71,6 +79,13 @@ export function UnsentMessage({
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Delete</span>
             </Button>
+            {files.length > 0 ? (
+              <SendWithoutFiles files={files} onSendWithout={onSendWithout} />
+            ) : null}
+          </div>
+        ) : status.kind !== "sent" && files.length > 0 ? (
+          <div className="mt-2">
+            <StopFiles files={files} onStop={onStop} />
           </div>
         ) : null}
       </div>

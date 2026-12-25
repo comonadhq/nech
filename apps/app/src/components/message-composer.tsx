@@ -39,6 +39,7 @@ interface ComposerProps {
   readonly id: string;
   readonly disabled: boolean;
   readonly placeholder?: string;
+  readonly isFramed?: boolean;
 }
 function formatComposerLinkLabel(href: string): string {
   try {
@@ -146,6 +147,7 @@ export function MessageComposer({
   id,
   disabled,
   placeholder,
+  isFramed = false,
 }: ComposerProps) {
   const [query, setQuery] = React.useState("");
   const [isMenuOpen, setIsMenuOpen] = React.useState(false);
@@ -205,6 +207,7 @@ export function MessageComposer({
           id={id}
           rows={1}
           autoResize
+          isFramed={isFramed}
           className="block max-h-[min(12rem,30dvh)] min-h-10 resize-none"
           placeholder={placeholder}
           disabled={disabled}

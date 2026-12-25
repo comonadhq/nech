@@ -1,0 +1,213 @@
+import { EXPECTED_WORKSPACE_ID_HEADER } from "./active-workspace";
+import type { ChatScope, SendOutcome } from "./chat-memory";
+import type { ChosenFile } from "./chosen-files";
+import type {
+  FileSending,
+  FileSendingEffects,
+  ScansOutcome,
+  StoredFile,
+  UploadOutcome,
+} from "./file-sending";
+import type { FileScan } from "./file-words";
+import {
+  parseListArtefactsResponse,
+  parsePublishArtefactResponse,
+} from "./m4-client-model";
+import type { PendingSubmission } from "./pending-send";
+import { readApiErrorDto, readJsonSafe } from "./shared";
+import { fetchWorkspaceApi } from "./workspace-fetch";
+
+const UPLOAD_TIMEOUT_MS = 120_000;
+const READ_TIMEOUT_MS = 15_000;
+const TITLE_MAX_CHARACTERS = 200;
+
+function refusalWords(payload: unknown): string {
+  switch (readApiErrorDto(payload)?.code) {
+    case "QUOTA_EXCEEDED":
+      return "This workspace has no space left for files";
+    case "FORBIDDEN":
+      return "You cannot add a file to this chat";
+    default:
+      return "Nech did not take this file";
+  }
+}
+
+function pathOf({ workspaceSlug }: ChatScope): string {
+  return `/api/workspaces/${encodeURIComponent(workspaceSlug)}/artefacts`;
+}
+
+function headersOf({ workspaceId }: ChatScope): Record<string, string> {
+  return {
+    accept: "application/json",
+    [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId,
+  };
+}
+
+async function fetchInTime(
+  path: string,
+  init: RequestInit,
+  signal: AbortSignal,
+  timeoutMs: number,
+): Promise<Response> {
+  const control = new AbortController();
+  const stop = () => control.abort();
+  const timer = setTimeout(stop, timeoutMs);
+  signal.addEventListener("abort", stop, { once: true });
+  if (signal.aborted) stop();
+  try {
+    return await fetchWorkspaceApi(path, { ...init, signal: control.signal });
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", stop);
+  }
+}
+
+async function upload(
+  scope: ChatScope,
+  { file, name }: ChosenFile,
+  idempotencyKey: string,
+  signal: AbortSignal,
+): Promise<UploadOutcome> {
+  const form = new FormData();
+  form.append("file", file, name);
+  form.append("title", [...name].slice(0, TITLE_MAX_CHARACTERS).join(""));
+  form.append("conversationId", scope.conversationId);
+  form.append("idempotencyKey", idempotencyKey);
+  try {
+    const response = await fetchInTime(
+      pathOf(scope),
+      { method: "POST", headers: headersOf(scope), body: form },
+      signal,
+      UPLOAD_TIMEOUT_MS,
+    );
+    if (response.status === 401) return { kind: "signed-out" };
+    if (response.status === 503 || response.status === 429)
+      return { kind: "busy" };
+    if (response.status >= 500) return { kind: "no-answer" };
+    const payload = await readJsonSafe(response);
+    if (!response.ok) return { kind: "refused", reason: refusalWords(payload) };
+    const stored = parsePublishArtefactResponse(payload);
+    return stored === undefined
+      ? { kind: "no-answer" }
+      : {
+          kind: "stored",
+          stored: {
+            artefactId: stored.artefact.id,
+            versionId: stored.version.id,
+          },
+        };
+  } catch {
+    return { kind: "no-answer" };
+  }
+}
+
+async function readScans(
+  scope: ChatScope,
+  signal: AbortSignal,
+): Promise<ScansOutcome> {
+  const query = new URLSearchParams({
+    conversationId: scope.conversationId,
+    limit: "50",
+  });
+  try {
+    const response = await fetchInTime(
+      `${pathOf(scope)}?${query.toString()}`,
+      { method: "GET", cache: "no-store", headers: headersOf(scope) },
+      signal,
+      READ_TIMEOUT_MS,
+    );
+    if (response.status === 401) return { kind: "signed-out" };
+    const list = parseListArtefactsResponse(await readJsonSafe(response));
+    if (!response.ok || list === undefined) return { kind: "no-answer" };
+    const scans = new Map<string, FileScan>();
+    for (const { latestVersion: version, revokedAt } of list.artefacts) {
+      if (version === null) continue;
+      scans.set(version.id, {
+        scanStatus: version.scanStatus,
+        scanVerdict: version.scanVerdict,
+        revoked: revokedAt !== null || version.revokedAt !== null,
+      });
+    }
+    return { kind: "read", scans };
+  } catch {
+    return { kind: "no-answer" };
+  }
+}
+
+async function takeBack(
+  scope: ChatScope,
+  { artefactId }: StoredFile,
+): Promise<boolean> {
+  try {
+    const response = await fetchWorkspaceApi(
+      `${pathOf(scope)}/${encodeURIComponent(artefactId)}`,
+      {
+        method: "POST",
+        headers: { ...headersOf(scope), "content-type": "application/json" },
+        body: JSON.stringify({ action: "revoke" }),
+      },
+    );
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+function wait(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const end = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", end);
+      resolve();
+    };
+    const timer = setTimeout(end, ms);
+    signal.addEventListener("abort", end, { once: true });
+  });
+}
+
+export const browserFileEffects = {
+  upload,
+  readScans,
+  takeBack,
+  wait,
+} as const satisfies Partial<FileSendingEffects>;
+
+export function sendWithFiles(
+  files: FileSending,
+  sendMessage: (
+    scope: ChatScope,
+    submission: PendingSubmission,
+  ) => Promise<SendOutcome>,
+) {
+  return async (
+    scope: ChatScope,
+    submission: PendingSubmission,
+    signal: AbortSignal,
+  ): Promise<SendOutcome> => {
+    const chosen = submission.files ?? [];
+    if (chosen.length === 0) return sendMessage(scope, submission);
+    const prepared = await files.prepare(scope, chosen, signal);
+    switch (prepared.kind) {
+      case "signed-out":
+        return prepared;
+      case "failed":
+        return { ...prepared, mayHaveArrived: false };
+      case "ready":
+        return sendMessage(scope, {
+          ...submission,
+          artefactVersionIds: [
+            ...(submission.artefactVersionIds ?? []),
+            ...prepared.versionIds,
+          ],
+        });
+      default: {
+        const unhandled: never = prepared;
+        return unhandled;
+      }
+    }
+  };
+}

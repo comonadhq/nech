@@ -83,13 +83,13 @@ export interface FileStateWords {
   readonly reason: string | null;
 }
 
-interface FileScan {
+export interface FileScan {
   readonly scanStatus: ArtefactScanStatus;
   readonly scanVerdict: string | null;
   readonly revoked: boolean;
 }
 
-function stateOfScan(scan: FileScan): SharedFileState {
+export function stateOfScan(scan: FileScan): SharedFileState {
   if (scan.revoked) return "revoked";
   switch (scan.scanStatus) {
     case "pending":

@@ -45,7 +45,12 @@ import {
 } from "../src/components/workspace-dialogs";
 import { ConversationHeader } from "../src/components/shell/conversation-header";
 import { ConversationComposerFooter } from "../src/components/shell/conversation-composer-footer";
-import { Resizable, ResizableHandle, ResizablePanel } from "@nech/ui";
+import {
+  createFileInputController,
+  Resizable,
+  ResizableHandle,
+  ResizablePanel,
+} from "@nech/ui";
 import { OversightEntitiesPanel } from "../src/components/oversight/oversight-entities-panel";
 import { OversightMessageCard } from "../src/components/oversight/oversight-message-blocks";
 import { purgeOversightConversationCache } from "../src/components/oversight/oversight-conversation-client";
@@ -1988,8 +1993,13 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
               view: shellView,
               activeLabel: "#general",
               activeIsArchived: false,
-              conversationReady: true,
-              activeMemberOptions: [memberDto],
+              isDisabled: false,
+              readers: {
+                members: [memberDto],
+                viewerParticipantId: "viewer",
+                channelLabel: "#general",
+              },
+              fileController: createFileInputController(),
               attachableArtefacts: [],
             }),
           ),

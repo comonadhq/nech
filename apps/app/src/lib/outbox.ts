@@ -39,6 +39,11 @@ export type OutboxEvent =
       readonly mayHaveArrived: boolean;
     }
   | { readonly kind: "retry"; readonly key: string }
+  | {
+      readonly kind: "leave-out";
+      readonly key: string;
+      readonly fileIds: readonly string[];
+    }
   | { readonly kind: "delete"; readonly key: string }
   | { readonly kind: "show"; readonly upTo: string };
 
@@ -126,6 +131,20 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
           : entry,
       );
     }
+    case "leave-out":
+      return outbox.map((entry) =>
+        keyOf(entry) === event.key && entry.status.kind === "failed"
+          ? {
+              ...entry,
+              submission: {
+                ...entry.submission,
+                files: entry.submission.files?.filter(
+                  ({ id }) => !event.fileIds.includes(id),
+                ),
+              },
+            }
+          : entry,
+      );
     case "delete":
       return outbox.filter(
         (entry) => keyOf(entry) !== event.key || entry.status.kind !== "failed",

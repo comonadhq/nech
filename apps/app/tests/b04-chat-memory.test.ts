@@ -62,6 +62,8 @@ function createHarness(outcomes: readonly SendOutcome[]) {
         }
       );
     },
+    dropFiles: () => undefined,
+    forgetFiles: () => undefined,
     refreshFeed: () => undefined,
     tellFailedElsewhere: ({ href }) => {
       told.push(href);
@@ -94,9 +96,11 @@ describe("Chat memory", () => {
     memory.setDraft(general, draft);
     expect(memory.getDraft(other)).toBe(EMPTY_DRAFT);
     expect(memory.getDraft(elsewhere)).toBe(EMPTY_DRAFT);
-    expect(memory.getDraft({ ...general, workspaceSlug: "renamed" })).toBe(
-      draft,
-    );
+    expect(memory.getDraft({ ...general, workspaceSlug: "renamed" })).toEqual({
+      ...draft,
+      files: [],
+      leftOutCount: 0,
+    });
     memory.clear();
     expect(memory.getDraft(general)).toBe(EMPTY_DRAFT);
   });

@@ -38,11 +38,18 @@ export interface TabPerson {
   readonly enter: (personId: string) => "stays" | "loaded-again" | "leaves";
   readonly confirm: () => void;
   readonly leave: () => void;
+  readonly isLeaving: () => boolean;
 }
 
 export function createTabPerson(page: TabPage): TabPerson {
   let id: string | null = null;
   let isUnconfirmedReload = false;
+  let isLeaving = false;
+
+  function loadAgain(): void {
+    isLeaving = true;
+    page.load();
+  }
 
   return {
     getId: () => id,
@@ -50,7 +57,7 @@ export function createTabPerson(page: TabPage): TabPerson {
       id ??= personId;
       if (id !== personId) {
         page.markReload();
-        page.load();
+        loadAgain();
         return "leaves";
       }
       if (!page.takeReloadMark()) return "stays";
@@ -61,8 +68,9 @@ export function createTabPerson(page: TabPage): TabPerson {
       isUnconfirmedReload = false;
     },
     leave: () => {
-      if (!isUnconfirmedReload && page.markReload()) page.load();
+      if (!isUnconfirmedReload && page.markReload()) loadAgain();
     },
+    isLeaving: () => isLeaving,
   };
 }
 

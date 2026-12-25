@@ -330,11 +330,11 @@ test("[control:b04-e2e-send-key] Enter sends, Shift+Enter adds a line, a composi
     .click();
   await page.keyboard.press("Escape");
   await page.reload();
+  await composer.click();
+  await page.keyboard.type("Second key");
   await expect(page.getByTestId("composer-area")).toContainText(
     "+Enter sends. Enter adds a line.",
   );
-  await composer.click();
-  await page.keyboard.type("Second key");
   await page.keyboard.press("Enter");
   await expect(composer).toHaveValue("Second key\n");
   await page.keyboard.press("Control+Enter");
@@ -1120,6 +1120,7 @@ test("[control:b04-e2e-many-files] with 50 files on a small phone, the list scro
   await board.bob.login(page);
   await page.setViewportSize({ width: 390, height: 430 });
   await page.getByRole("button", { name: "Attach files" }).click();
+  await page.getByRole("menuitem", { name: "From this chat" }).click();
   await expect(page.getByTestId("attach-artefact-chip")).toHaveCount(50);
   await expect(composerOf(page)).toBeInViewport({ ratio: 1 });
   await expect(

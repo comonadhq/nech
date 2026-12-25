@@ -10,10 +10,23 @@ import {
   type ChatScope,
   type Draft,
 } from "../lib/chat-memory";
+import type { ChosenFile } from "../lib/chosen-files";
+import {
+  createFileSending,
+  type FileProgress,
+  type FileSending,
+} from "../lib/file-sending";
+import { browserFileEffects, sendWithFiles } from "../lib/file-upload";
 import type { Outbox } from "../lib/outbox";
 import { sendChatMessage } from "../lib/send-message";
+import { tabPerson } from "../lib/tab-person";
 
-const ChatMemoryContext = React.createContext<ChatMemory | null>(null);
+interface ChatStores {
+  readonly memory: ChatMemory;
+  readonly files: FileSending;
+}
+
+const ChatMemoryContext = React.createContext<ChatStores | null>(null);
 
 export function ChatMemoryProvider({
   children,
@@ -24,9 +37,21 @@ export function ChatMemoryProvider({
   const router = useRouter();
   const routerRef = React.useRef(router);
   routerRef.current = router;
-  const [memory] = React.useState(() =>
-    createChatMemory({
-      send: sendChatMessage,
+  const [stores] = React.useState((): ChatStores => {
+    const files = createFileSending({
+      ...browserFileEffects,
+      tellNotTakenBack: ({ label }, name) => {
+        toast.error(`${name} is still in ${label}`, {
+          description:
+            "Nech could not take it back. Open the Library and revoke it there.",
+          duration: Infinity,
+        });
+      },
+    });
+    const memory = createChatMemory({
+      send: sendWithFiles(files, sendChatMessage),
+      dropFiles: files.takeBack,
+      forgetFiles: files.clear,
       refreshFeed: ({ workspaceId }) => {
         void queryClient.invalidateQueries({
           queryKey: ["workspace-shell", workspaceId],
@@ -50,19 +75,50 @@ export function ChatMemoryProvider({
         queryClient.clear();
         window.location.assign("/login");
       },
-    }),
-  );
+    });
+    return { memory, files };
+  });
+  React.useEffect(() => {
+    const askBeforeLoss = (event: BeforeUnloadEvent): void => {
+      if (stores.memory.hasUnsentWork() && !tabPerson.isLeaving())
+        event.preventDefault();
+    };
+    window.addEventListener("beforeunload", askBeforeLoss);
+    return () => window.removeEventListener("beforeunload", askBeforeLoss);
+  }, [stores]);
   return (
-    <ChatMemoryContext.Provider value={memory}>
+    <ChatMemoryContext.Provider value={stores}>
       {children}
     </ChatMemoryContext.Provider>
   );
 }
 
+function useChatStores(): ChatStores {
+  const stores = React.useContext(ChatMemoryContext);
+  if (stores === null) throw new Error("ChatMemoryProvider is missing");
+  return stores;
+}
+
 export function useChatMemory(): ChatMemory {
-  const memory = React.useContext(ChatMemoryContext);
-  if (memory === null) throw new Error("ChatMemoryProvider is missing");
-  return memory;
+  return useChatStores().memory;
+}
+
+const NO_PROGRESS: readonly FileProgress[] = [];
+
+export function useFilesProgress(
+  files: readonly ChosenFile[],
+): readonly FileProgress[] {
+  const { files: sending } = useChatStores();
+  const last = React.useRef(NO_PROGRESS);
+  const read = () => {
+    const next = files.map(({ id }) => sending.getProgress(id));
+    const isSame =
+      next.length === last.current.length &&
+      next.every((item, index) => item === last.current[index]);
+    if (!isSame) last.current = next;
+    return last.current;
+  };
+  return React.useSyncExternalStore(sending.subscribe, read, read);
 }
 
 export function useDraft(scope: ChatScope): Draft {

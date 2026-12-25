@@ -6,6 +6,7 @@ import {
   AlertDescription,
   AlertTitle,
   Button,
+  createFileInputController,
   Label,
   Resizable,
   ResizableHandle,
@@ -24,6 +25,8 @@ import { useRouter } from "next/navigation";
 import { parseAsString, useQueryStates } from "nuqs";
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
+import { isEmptyDraft } from "../lib/chat-memory";
+import type { Readers } from "../lib/readers";
 import { fetchWorkspaceApi } from "../lib/workspace-fetch";
 import {
   filterAttachableCleanArtefacts,
@@ -54,6 +57,7 @@ import { MessageRevisionsDialog } from "./message-revisions-dialog";
 import { useChatMemory, useOutbox } from "./chat-memory-provider";
 import { UnreadNoticeBar } from "./feed/unread-notice-bar";
 import { useReading } from "./feed/use-reading";
+import { ChatFileDrop } from "./shell/chat-file-drop";
 import { ConversationComposerFooter } from "./shell/conversation-composer-footer";
 import { ConversationHeader } from "./shell/conversation-header";
 import { ThreadDrawer } from "./thread-drawer";
@@ -303,6 +307,7 @@ export function WorkspaceShellClient({
     ],
   );
   const outbox = useOutbox(scope);
+  const [fileController] = React.useState(createFileInputController);
   const isFeedShown = activeTab === "threads";
   React.useEffect(
     () => (isFeedShown ? memory.openChat(scope) : undefined),
@@ -354,7 +359,7 @@ export function WorkspaceShellClient({
       return;
     }
     const expectedPath = `/w/${encodeURIComponent(workspaceSlug)}/channels/${encodeURIComponent(activeChannelSlug)}`;
-    if (memory.getDraft(scope).text === "") {
+    if (isEmptyDraft(memory.getDraft(scope))) {
       router.replace(expectedPath);
     } else if (
       typeof window !== "undefined" &&
@@ -489,8 +494,20 @@ export function WorkspaceShellClient({
 
   const showThreadPanel = activeThreadRootId !== null && activeConvId !== null;
 
+  const isFieldDisabled =
+    !view.viewer.canSend || activeIsArchived || !conversationReady;
+  const readers: Readers = {
+    members: activeMemberOptions,
+    viewerParticipantId: view.viewer.participantId,
+    channelLabel: activeChannel === null ? null : activeLabel,
+  };
   const feedAndComposer = (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <ChatFileDrop
+      scope={scope}
+      controller={fileController}
+      readers={readers}
+      disabled={isFieldDisabled}
+    >
       <ScrollArea className="flex-1 px-4 py-4 sm:px-6 sm:py-5">
         {activeIsArchived ? (
           <div className="mb-4">
@@ -516,6 +533,8 @@ export function WorkspaceShellClient({
           outbox={outbox}
           onRetryUnsent={(key) => memory.retry(scope, key)}
           onDeleteUnsent={(key) => memory.remove(scope, key)}
+          onStopUnsent={memory.stop}
+          onSendWithout={(key, files) => memory.sendWithout(scope, key, files)}
           onOpenThread={openThread}
           onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
           onMutated={refreshShell}
@@ -533,11 +552,12 @@ export function WorkspaceShellClient({
         view={view}
         activeLabel={activeLabel}
         activeIsArchived={activeIsArchived}
-        conversationReady={conversationReady}
-        activeMemberOptions={activeMemberOptions}
+        isDisabled={isFieldDisabled}
+        readers={readers}
+        fileController={fileController}
         attachableArtefacts={attachableArtefacts}
       />
-    </div>
+    </ChatFileDrop>
   );
 
   const threadDrawerNode =
