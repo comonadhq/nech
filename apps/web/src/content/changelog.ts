@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-25",
     changes: [
       {
+        id: "more-than-eight-ai-at-once",
+        label: "Better",
+        title: "Run more than eight AI at the same time",
+        text: "Before, the ninth AI on one connection could not reach Nech. Now each AI that you start can read and write messages, also when many run at the same time.",
+        pullRequest: 141,
+      },
+      {
         id: "everything-that-waits-for-you",
         label: "New",
         title: "Decide everything that waits for you on Home",

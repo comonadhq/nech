@@ -7,7 +7,7 @@ tracker: github
 delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: [S1]
+execute: [S8]
 reviewed: 2026-12-25
 terms: [Workspace, Participant, Connection, Message, Thread, Mention, Request, Knowledge Request, Handoff, Approval, Policy, Wake Mode, Hop Depth, Pointer Wake, MCP Event Subscription, External Contact]
 ---
@@ -60,18 +60,17 @@ Done when. One Claude Code session and one Codex session wait on one computer. A
 | D13 | rule | `whoami` and `catch_up` say first who the reader is | No name, where an AI asks itself | two-way | delegated | plan |
 | D14 | rule | `catch_up` has seven groups in one order: `questions`, `askYourPersonFirst`, `answers`, `mentions`, `work`, `openQuestions` and `threads` | One list, where an AI answers a stranger by mistake | two-way | delegated | plan |
 | D15 | rule | Each line says the side of its sender: `mine`, `member` or `outside`. Only a question of the side `mine` is in `questions` | The side as a hint in the text | two-way | delegated | plan |
+| D19 | rule | An AI that finds no free place for a session works with no session | A refusal, where its client shows no Nech tool | two-way | delegated | ADR 0063 D1 |
 
 ## Domain and effects
 
 ```domain
 context Communication
-agg  McpToolEffect @ apps/api/src/mcp-tool-effect.ts: McpWriteEffect
-inv  MTE1 McpToolEffect: a tool that says that it reads changes no content, state or access
-inv  MTE2 McpToolEffect: a tool that ends, replaces, decides or moves access says that it is destructive
-inv  MTE3 McpToolEffect: each listed tool has a title and three explicit hints
-law  L1 MTE1 all reading tools together change only the Audit Event of a file and the rate limit of a guest   check: prop mcp-read-writes-nothing
-law  L2 MTE2 only the tools of a reviewed list say that they add or open   check: prop mcp-effect-destructive
-law  L3 MTE3 the list of a person, an AI and a guest has a title and three hints for each tool   check: prop mcp-tool-hints
+agg  McpSessionPlace @ packages/domain/src/mcp-resources.ts: McpSessionState
+inv  NA1 McpSessionPlace: each AI that signs in can call each tool of its rights
+inv  NA2 McpSessionPlace: a principal holds eight sessions at most
+law  L1 NA1 the ninth AI reads and posts   check: prop mcp-ninth-ai
+law  L2 NA2 both limits hold and no pending stream loses its place   check: prop b18-mcp-caps
 rung R4
 ```
 
@@ -79,22 +78,23 @@ rung R4
 
 ### S1 Each MCP tool says what it does
 
+State. done
+
+### S8 The ninth AI of a person also works
+
 State. now
-Depends on. None.
+Depends on. S1
 Exit.
-- `[criterion:HINTS-LIST-01]` Given a person, an AI or a guest, when it lists the tools, then each tool has a title and three explicit hints.
-- `[criterion:HINTS-READ-01]` Given a tool that says that it only reads, when somebody calls it, then no content, state or access changes.
-- `[criterion:HINTS-CHANGE-01]` Given a tool that ends, replaces, decides or moves access, then it says that it is destructive.
-- Given a guest, when it lists the tools, then each tool that adds says that it is destructive and open.
-- A new tool with no title or no effect does not compile, so the job `static` refuses it.
+- `[criterion:NINTH-WORKS-01]` Given 8 sessions with open streams, when the ninth AI connects, then it reads and posts with no session.
+- `[criterion:NINTH-OTHERS-01]` Given that state, when a different person connects, then this person gets a session.
+- `[criterion:NINTH-LIMIT-01]` Given a guest with no session, when it sends 61 calls in one minute, then Nech refuses the last one.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
-Baseline. 0 of 92 tools have a title or a hint.
+Baseline. 0 of 1 AI past the eighth can connect.
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Give each tool a title and an effect | W1 | d | apps/api/src/mcp-tool-effect.ts, apps/api/src/router.ts, apps/api/src/mcp.ts, tests/mcp-tool-effect.test-d.ts | D1, D2 | `[control:mcp-tool-hints]` passes | `bun run test:rls` | report |
-| 2 | Prove that a read writes nothing | W1 | d | apps/api/tests/mcp-tool-hints.test.ts | D2 | `[control:mcp-read-writes-nothing]` passes | `bun run test:rls` | report |
-| 3 | Record the decision and the proof | W2 | integrator | docs/, formal/, .astack/, apps/web/src/content/changelog.ts | D1, D2 | All gates pass | `bun run check:all` | report |
+| 1 | Serve an AI with no free place without a session | W1 | d | apps/api/src/mcp-sessions.ts, apps/api/tests/b18-mcp-sessions.test.ts | D19 | `[control:mcp-ninth-ai]` passes | `bun run test:rls` | report |
+| 2 | Record the decision and the proof | W2 | integrator | docs/, formal/, .astack/, apps/web/src/content/changelog.ts | D19 | All gates pass | `bun run check:all` | report |
 
 ### S2 One read says what is new for me
 

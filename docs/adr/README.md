@@ -59,3 +59,4 @@
 | [0056](./0056-one-call-answers-who-the-caller-is.md)                                   | One call answers which Conversations a caller is in, the scope and the kind of the caller                     | Accepted |
 | [0057](./0057-the-api-remembers-the-parameter-types-that-postgresql-gave.md)           | The API remembers the parameter types that PostgreSQL gave                                                    | Accepted |
 | [0059](./0059-each-mcp-tool-says-what-it-does.md)                                      | Each MCP tool says if it reads, adds, changes or opens                                                        | Accepted |
+| [0063](./0063-a-person-can-run-more-than-eight-ai-on-one-connection.md)                | A person can run more than eight AI on one Connection                                                         | Accepted |

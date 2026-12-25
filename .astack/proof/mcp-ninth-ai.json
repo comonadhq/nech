@@ -1,0 +1,214 @@
+{
+  "version": 1,
+  "change": "mcp-ninth-ai",
+  "base": "819b3ac9fde0261820a527b7d5f84afbf8425cb7",
+  "scope": [
+    {
+      "path": ".astack/archive/app-redesign-b05.json",
+      "obligation": "NINTH-WORKS-01"
+    },
+    {
+      "path": ".astack/mcp-ninth-ai-links.json",
+      "obligation": "NINTH-WORKS-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b05.json",
+      "obligation": "NINTH-WORKS-01"
+    },
+    {
+      "path": ".astack/proof/mcp-ninth-ai.json",
+      "obligation": "NINTH-WORKS-01"
+    },
+    {
+      "path": "apps/api/src/mcp-sessions.ts",
+      "obligation": "NINTH-WORKS-01"
+    },
+    {
+      "path": "apps/api/tests/b18-mcp-sessions.test.ts",
+      "obligation": "NINTH-WORKS-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "NINTH-WORKS-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "NINTH-WORKS-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "NINTH-WORKS-01"
+    },
+    {
+      "path": "docs/adr/0018-stateful-mcp-subscriptions-connect-ui-and-cli.md",
+      "obligation": "NINTH-WORKS-01"
+    },
+    {
+      "path": "docs/adr/0063-a-person-can-run-more-than-eight-ai-on-one-connection.md",
+      "obligation": "NINTH-WORKS-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "NINTH-WORKS-01"
+    },
+    {
+      "path": "docs/plans/ai-listens.md",
+      "obligation": "NINTH-WORKS-01"
+    },
+    {
+      "path": "formal/McpNinthAi.cfg",
+      "obligation": "NINTH-OTHERS-01"
+    },
+    {
+      "path": "formal/McpNinthAi.tla",
+      "obligation": "NINTH-OTHERS-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "NINTH-WORKS-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/ai-listens.md",
+    "aggregate": {
+      "path": "packages/domain/src/mcp-resources.ts",
+      "symbol": "McpSessionState"
+    },
+    "terms": [
+      "MCP Session",
+      "Resource Subscription",
+      "Connection",
+      "Participant",
+      "Sender Harness"
+    ],
+    "invariants": [
+      {
+        "name": "No AI that signs in gets a refusal because of the number of sessions",
+        "modelRef": "NobodyIsRefused"
+      },
+      {
+        "name": "A principal holds only its own places",
+        "modelRef": "APrincipalHoldsItsPlacesOnly"
+      },
+      {
+        "name": "Only an AI with a session has a live stream",
+        "modelRef": "OnlyASessionHasAStream"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/mcp-ninth-ai-links.json",
+      "criteria": ["NINTH-WORKS-01", "NINTH-OTHERS-01", "NINTH-LIMIT-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0063-a-person-can-run-more-than-eight-ai-on-one-connection.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0063-a-person-can-run-more-than-eight-ai-on-one-connection.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0063-a-person-can-run-more-than-eight-ai-on-one-connection.md",
+        "decision": "D3"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How many sessions a principal and the server hold.",
+    "callersKnow": [
+      "A client that gets no Mcp-Session-Id sends each call with no session.",
+      "Live updates need a session."
+    ],
+    "deletionTest": "Without the two returns in openSession, the ninth AI gets 429 and its client shows no tool.",
+    "alternatives": [
+      {
+        "name": "A higher limit",
+        "rejectedBecause": "The next number is also too small one day."
+      },
+      {
+        "name": "End the oldest session with an open stream",
+        "rejectedBecause": "Two AI then take the place from each other without end."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/api/src/mcp-sessions.ts",
+          "symbol": "openSession"
+        },
+        "modelAction": "ConnectWithNoPlace"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/mcp-sessions.ts",
+          "symbol": "closeSession"
+        },
+        "modelAction": "Leave"
+      }
+    ],
+    "omitted": [
+      "The 1,000 places of one API machine. A test shows that they follow the same path.",
+      "The limit of calls each minute. A test counts it for a guest with no session."
+    ]
+  },
+  "model": {
+    "module": "formal/McpNinthAi.tla",
+    "config": "formal/McpNinthAi.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Three AI of one person and one AI of a different person, with two places for each principal."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "NobodyIsRefused",
+      "APrincipalHoldsItsPlacesOnly",
+      "OnlyASessionHasAStream"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/McpNinthAi.tla",
+      "action": "ConnectWithNoPlace",
+      "original": "![ai] = \"no session\"",
+      "replacement": "![ai] = \"refused\"",
+      "defect": "N01: The refusal of today",
+      "expect": {
+        "kind": "invariant",
+        "name": "NobodyIsRefused"
+      }
+    },
+    {
+      "file": "formal/McpNinthAi.tla",
+      "action": "ConnectWithNoPlace",
+      "original": "![ai] = \"no session\"",
+      "replacement": "![ai] = \"session\"",
+      "defect": "N02: A ninth session past the limit",
+      "expect": {
+        "kind": "invariant",
+        "name": "APrincipalHoldsItsPlacesOnly"
+      }
+    },
+    {
+      "file": "formal/McpNinthAi.tla",
+      "action": "ConnectInPlaceOf",
+      "original": "~stream[old]",
+      "replacement": "TRUE",
+      "defect": "N03: An AI with a live stream loses its place",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyASessionHasAStream"
+      }
+    }
+  ],
+  "limits": [
+    "The model shows who holds a place, and not the work of a call.",
+    "The live test had Claude Code 2.1.358 and Codex 0.180.0 on one machine. ChatGPT and Cursor had no test.",
+    "Codex had no sign-in, so its test called the tools with no model.",
+    "An AI with no session gets no live update, and Nech does not know its program."
+  ]
+}
