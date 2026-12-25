@@ -7,6 +7,7 @@ import {
   OUTSIDE_SHARE_RULE,
   POST_READERS_RULE,
   READ_WAITING_RULE,
+  STEP_NAME_RULE,
   WAITING_PERSON_RULE,
   type AgentPresetSlug,
 } from "@nech/contracts";
@@ -609,6 +610,7 @@ const MCP_PROMPT_TEXTS: Readonly<Record<McpPromptName, McpPromptText>> = {
       "If people gave directions that conflict, do not start. Ask them which one applies.",
       "If the task has a thread, continue there. If not, open one with messages_send: [START], the task, its scope and the issue link. Build its idempotencyKey from the channel and the task, so that a retry does not open a second thread. Save the message ID, because it is the thread root.",
       "Send later posts as replies, with threadRootMessageId set to the root and broadcastToChannel: false. Post only a result, a question, a blocker or a decision. With nothing new, post nothing.",
+      `Put a tag first in each one, such as [QUESTION], [BLOCKED] or [DONE]. ${STEP_NAME_RULE}`,
       WAITING_PERSON_RULE,
       RETRY_KEY_RULE,
       POST_READERS_RULE,

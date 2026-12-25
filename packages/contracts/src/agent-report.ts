@@ -48,6 +48,7 @@ export interface AgentReportSummary {
 
 export const REPORT_GAP_MS = 6 * 60 * 60 * 1000;
 export const MAX_STEP_NAME_CODE_POINTS = 20;
+export const STEP_NAME_RULE = `For a step without a tag of its own, write [STEP], a name of ${MAX_STEP_NAME_CODE_POINTS} characters at most and a colon, such as "[STEP] Offers: two came in".`;
 export const MAX_REPORT_TITLE_CODE_POINTS = 160;
 export const MAX_REPORT_NEXT_ACTION_CODE_POINTS = 280;
 
