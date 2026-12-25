@@ -32,6 +32,7 @@ import {
   type HandoffSummarySnapshot,
   type HandoffTransitionSnapshot,
 } from "@nech/domain";
+import { COMMIT_OUTCOME_UNKNOWN } from "@nech/contracts";
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import {
   ArtefactObjectStore,
@@ -1249,5 +1250,39 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
     );
     expect(exhaustedRes.outcome).toBe("requeued");
     expect(observedDeleteTimeouts).toEqual([]);
+
+    for (const [reason, deletes] of [
+      ["the database refused the row", 1],
+      [COMMIT_OUTCOME_UNKNOWN, 0],
+    ] as const) {
+      observedDeleteTimeouts.length = 0;
+      const lostCommitLayer = Layer.mergeAll(
+        Layer.succeed(HandoffExportUnitOfWork, {
+          ...uowService,
+          completeHandoffExport: () =>
+            Effect.fail(new StorageUnavailable({ reason })),
+        }),
+        Layer.succeed(ArtefactObjectStore, {
+          ...uploadTimeoutStore,
+          putObject: () => Effect.void,
+        }),
+        Layer.succeed(HandoffExportEnvironment, {
+          ...DEFAULT_HANDOFF_EXPORT_ENVIRONMENT,
+          nowMs: () => 5_000_000,
+          defaultBudgetMs: 45_000,
+        }),
+      );
+      const exit = await Effect.runPromiseExit(
+        handoffExportPipeline({
+          workspaceId: wsId,
+          handoffExportId: exportId,
+        }).pipe(Effect.provide(lostCommitLayer)),
+      );
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect({ reason, deletes: observedDeleteTimeouts.length }).toEqual({
+        reason,
+        deletes,
+      });
+    }
   });
 });

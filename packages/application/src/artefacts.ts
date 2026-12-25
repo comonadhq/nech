@@ -71,6 +71,7 @@ import {
 } from "@nech/domain";
 import { Context, Data, Effect, Layer } from "effect";
 import { createCallLimit } from "./call-limit";
+import { provesThatNothingWasSaved } from "./commit-proof";
 import { ParticipantInvocation } from "./messaging";
 import {
   createPictureViews,
@@ -552,7 +553,13 @@ export const ArtefactServiceLive: Layer.Layer<
                     idempotencyKey: command.idempotencyKey,
                   }),
                 )
-                .pipe(Effect.onError(() => cleanupOrphanBestEffort(objectKey)));
+                .pipe(
+                  Effect.onError((cause) =>
+                    provesThatNothingWasSaved(cause)
+                      ? cleanupOrphanBestEffort(objectKey)
+                      : Effect.void,
+                  ),
+                );
 
               if (published.replayed && published.version.id !== versionId) {
                 yield* cleanupOrphanBestEffort(objectKey);

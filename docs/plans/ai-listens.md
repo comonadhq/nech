@@ -7,7 +7,7 @@ tracker: github
 delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: [S1]
+execute: [S7]
 reviewed: 2026-12-25
 terms: [Workspace, Participant, Connection, Message, Thread, Mention, Request, Knowledge Request, Handoff, Approval, Policy, Wake Mode, Hop Depth, Pointer Wake, MCP Event Subscription, External Contact]
 ---
@@ -60,18 +60,18 @@ Done when. One Claude Code session and one Codex session wait on one computer. A
 | D13 | rule | `whoami` and `catch_up` say first who the reader is | No name, where an AI asks itself | two-way | delegated | plan |
 | D14 | rule | `catch_up` has seven groups in one order: `questions`, `askYourPersonFirst`, `answers`, `mentions`, `work`, `openQuestions` and `threads` | One list, where an AI answers a stranger by mistake | two-way | delegated | plan |
 | D15 | rule | Each line says the side of its sender: `mine`, `member` or `outside`. Only a question of the side `mine` is in `questions` | The side as a hint in the text | two-way | delegated | plan |
+| D16 | rule | Only a commit with a lost answer says that the state is unknown, and the transaction decides that. An AI also reads the next step of its tool | One text for a read and a write, where an AI sends a Message two times | two-way | delegated | plan |
+| D20 | rule | The answer formats in the list of tools permit unknown fields. The API still checks its own answer strictly | Closed formats, where an app with an old list refuses an answer although Nech did the work | two-way | delegated | ADR 0059 D5 |
 
 ## Domain and effects
 
 ```domain
 context Communication
-agg  McpToolEffect @ apps/api/src/mcp-tool-effect.ts: McpWriteEffect
-inv  MTE1 McpToolEffect: a tool that says that it reads changes no content, state or access
-inv  MTE2 McpToolEffect: a tool that ends, replaces, decides or moves access says that it is destructive
-inv  MTE3 McpToolEffect: each listed tool has a title and three explicit hints
-law  L1 MTE1 all reading tools together change only the Audit Event of a file and the rate limit of a guest   check: prop mcp-read-writes-nothing
-law  L2 MTE2 only the tools of a reviewed list say that they add or open   check: prop mcp-effect-destructive
-law  L3 MTE3 the list of a person, an AI and a guest has a title and three hints for each tool   check: prop mcp-tool-hints
+agg  LostAnswer @ apps/api/src/lost-answer.ts: NextStep
+inv  LA1 LostAnswer: no answer says that a call did not start when the database saved it
+inv  LA2 LostAnswer: the same key saves a change one time
+law  L1 LA1 a commit with a lost answer gives the text for an unknown state   check: prop lost-commit-person
+law  L2 LA2 a repeat with the same key gives the first result   check: prop lost-commit-key
 rung R4
 ```
 
@@ -79,22 +79,28 @@ rung R4
 
 ### S1 Each MCP tool says what it does
 
+State. done
+
+### S7 An AI knows what to do when an answer is lost
+
 State. now
-Depends on. None.
+Depends on. S1
 Exit.
-- `[criterion:HINTS-LIST-01]` Given a person, an AI or a guest, when it lists the tools, then each tool has a title and three explicit hints.
-- `[criterion:HINTS-READ-01]` Given a tool that says that it only reads, when somebody calls it, then no content, state or access changes.
-- `[criterion:HINTS-CHANGE-01]` Given a tool that ends, replaces, decides or moves access, then it says that it is destructive.
-- Given a guest, when it lists the tools, then each tool that adds says that it is destructive and open.
-- A new tool with no title or no effect does not compile, so the job `static` refuses it.
+- `[criterion:LOST-WRITE-01]` Given a saved change, when its answer is lost, then the caller reads that Nech does not know if the change is there.
+- `[criterion:LOST-RETRY-01]` Given that answer, when the AI sends the same call with the same key, then the change is there one time.
+- `[criterion:LOST-RELEASE-01]` Given a release, when the API refuses a call, then the answer says that the call did not start.
+- `[criterion:LOST-SECRET-01]` Given the answer with a Workspace Invite link, then it has the mark of a secret.
+- `[criterion:LOST-TITLES-01]` Given a tool, then its title uses the words that a person reads in the app.
+- `[criterion:LOST-FIELD-01]` Given an app with an old list of tools, when an answer has a new field, then the app accepts the answer.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
-Baseline. 0 of 92 tools have a title or a hint.
+Baseline. 0 of 2 answers say if the change is there.
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Give each tool a title and an effect | W1 | d | apps/api/src/mcp-tool-effect.ts, apps/api/src/router.ts, apps/api/src/mcp.ts, tests/mcp-tool-effect.test-d.ts | D1, D2 | `[control:mcp-tool-hints]` passes | `bun run test:rls` | report |
-| 2 | Prove that a read writes nothing | W1 | d | apps/api/tests/mcp-tool-hints.test.ts | D2 | `[control:mcp-read-writes-nothing]` passes | `bun run test:rls` | report |
-| 3 | Record the decision and the proof | W2 | integrator | docs/, formal/, .astack/, apps/web/src/content/changelog.ts | D1, D2 | All gates pass | `bun run check:all` | report |
+| 1 | Say what a lost answer means | W1 | d | apps/api/src/lost-answer.ts, apps/api/src/errors.ts, apps/api/src/router.ts, apps/api/src/connect.ts, apps/api/src/main.ts, apps/api/tests/lost-answer.test.ts, packages/db/src/rls.ts, packages/application/src/commit-proof.ts | D16 | `[control:lost-commit-key]` passes | `bun run test:rls` | report |
+| 2 | Mark the invite and write the titles | W2 | d | apps/api/src/router.ts | D1 | `[control:b21-openapi-secret]` passes | `bun run test:rls` | report |
+| 3 | Open the answer formats of the list | W2 | d | apps/api/src/mcp-answer-format.ts, apps/api/src/mcp.ts, apps/api/tests/mcp-answer-format.test.ts | D20 | `[control:mcp-new-field]` passes | `bun run test:rls` | report |
+| 4 | Record the proof | W3 | integrator | docs/, formal/, .astack/, apps/web/src/content/changelog.ts | D16 | All gates pass | `bun run check:all` | report |
 
 ### S2 One read says what is new for me
 
@@ -107,7 +113,7 @@ Exit.
 - Given a second session of my AI that posted, then its Thread is one line.
 - Given a guest, then the answer has only what its History Window shows.
 - Given a question that I answered with a normal reply, then it does not come back.
-- Given a release that runs, when I call, then the answer says that nothing was saved and when to try again.
+- Given a title that is cut, then its line says so. Given a name that a guest chose, then it has no hidden character.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 
 ### S3 One computer listens one time for all sessions

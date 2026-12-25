@@ -32,6 +32,7 @@ import {
   type WorkerRequestLookupRow,
   type WorkspaceId,
 } from "@nech/auth";
+import { COMMIT_OUTCOME_UNKNOWN } from "@nech/contracts";
 import { sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres, { type Sql } from "postgres";
@@ -180,6 +181,28 @@ export function getInternalRlsClient(rlsDb: RlsDb): Sql | undefined {
   return rlsHandles.get(rlsDb)?.client;
 }
 
+const CODES_WITH_NOTHING_SAVED: ReadonlySet<unknown> = new Set([
+  "TRANSACTION_ROLLED_BACK",
+  "CONNECT_TIMEOUT",
+  "ECONNREFUSED",
+  "ENOTFOUND",
+]);
+
+function provesThatNothingWasSaved(error: unknown): boolean {
+  if (!isRecord(error)) return false;
+  return (
+    error.severity === "ERROR" ||
+    CODES_WITH_NOTHING_SAVED.has(error.code) ||
+    provesThatNothingWasSaved(error.cause)
+  );
+}
+
+export function describeWriteFailure(error: unknown): string {
+  return provesThatNothingWasSaved(error)
+    ? errorMessage(error)
+    : COMMIT_OUTCOME_UNKNOWN;
+}
+
 function parseBackendPid(value: unknown): number {
   if (typeof value === "number") return value;
   if (typeof value === "string") return Number.parseInt(value, 10);
@@ -293,6 +316,7 @@ export async function withRlsTransaction<T, E>(
   }
   const binding = toRlsBinding(principal);
   let rolledBack: { readonly error: E } | undefined;
+  let isCommitSent = false;
 
   try {
     const txConfig =
@@ -347,6 +371,7 @@ export async function withRlsTransaction<T, E>(
         rolledBack = { error: result.error };
         throw new RollbackSentinel();
       }
+      isCommitSent = options?.accessMode !== "read only";
       return result.value;
     }, txConfig);
     return { ok: true, value };
@@ -360,7 +385,9 @@ export async function withRlsTransaction<T, E>(
       ok: false,
       error: {
         _tag: "StorageUnavailable",
-        reason: errorMessage(error),
+        reason: isCommitSent
+          ? describeWriteFailure(error)
+          : errorMessage(error),
       },
     };
   }
