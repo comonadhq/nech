@@ -4145,7 +4145,7 @@ export function createAppRouter() {
             status: 200,
           },
           description:
-            "Send or refuse an answer of your AI. With answer, exactly your text goes out. With always, the AI answers the same readers by itself from now on. The server refuses a seenKey of an earlier text or of other readers",
+            "Send or refuse an answer of your AI. With answer, exactly your text goes out. With always chat, the AI answers all members and the guests of this list by itself in this Conversation. With always workspace, it answers all members by itself in each Conversation that no guest reads. The server refuses a seenKey of an earlier text or of other readers",
           contract: {
             inputJsonSchema: decidePendingAnswerContract.inputJsonSchema,
             outputJsonSchema: decidePendingAnswerContract.outputJsonSchema,
