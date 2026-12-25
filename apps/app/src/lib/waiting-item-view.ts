@@ -74,13 +74,12 @@ export function describeItem(
   nowMs: number | null,
 ): ItemDescription {
   const next = describeNext(item).replace(/\.$/u, "");
-  const expiry =
-    item.closesAt === null ? null : formatExpiry(item.closesAt, nowMs);
   return {
     kindWord: KIND_WORDS[item.kind],
-    next: [next, ...(expiry === null ? [] : [expiry])].join(
-      next.endsWith("…") ? " " : ". ",
-    ),
+    next:
+      item.closesAt === null
+        ? next
+        : `${formatExpiry(item.closesAt, nowMs)}. ${next}`,
   };
 }
 

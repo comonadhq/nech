@@ -137,7 +137,7 @@ test("[control:b05-e2e-each-kind] each person finds exactly the items that wait 
     await expect(row(page, title)).toHaveCount(1);
   await expect(row(page, "Order new chairs")).toHaveCount(0);
   await expect(row(page, DEPLOY.action)).toContainText(
-    "A write lock holds 4 minutes. Expires in",
+    "Expires in 23 hours. Customers get the new version.",
   );
   const context = await browser.newContext();
   try {
@@ -152,6 +152,28 @@ test("[control:b05-e2e-each-kind] each person finds exactly the items that wait 
   } finally {
     await closeContext(context);
   }
+});
+
+test("[control:b05-e2e-row-height] a row of an item is not taller than a row of a task, and a phone marks no row while no row is open", async ({
+  page,
+  board,
+}) => {
+  await board.sql`insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
+    values (gen_random_uuid(), ${board.id}, ${board.general}, ${board.bot}, 900, 'task', repeat('0', 64), ${board.sql.json([{ type: "text", text: "[START] Make the report fast\nNext action: measure it" }])})`;
+  await requestApproval(board, DEPLOY);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await board.alice.login(page);
+  await page.goto(`${board.url.slice(0, -1)}?whose=all`);
+  const heightOf = async (title: string) =>
+    (await row(page, title).boundingBox())?.height;
+  await expect(row(page, "Make the report fast")).toBeVisible();
+  expect(await heightOf(DEPLOY.action)).toBe(
+    await heightOf("Make the report fast"),
+  );
+  await expect(row(page, DEPLOY.action)).toHaveAttribute("aria-current");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(pane(page)).toHaveCount(0);
+  await expect(row(page, DEPLOY.action)).not.toHaveAttribute("aria-current");
 });
 
 test("[control:b05-e2e-two-steps] a person opens Nech and approves in 2 steps, after the full text", async ({

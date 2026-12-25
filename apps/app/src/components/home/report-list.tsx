@@ -148,7 +148,7 @@ function ReportRow({
           ) : next === null ? null : (
             <span
               data-testid="report-next"
-              className="line-clamp-2 block text-xs text-ink-secondary [overflow-wrap:anywhere]"
+              className={`line-clamp-2 block text-xs text-ink-secondary [overflow-wrap:anywhere] ${row.kind === "item" ? "lg:line-clamp-1" : ""}`}
             >
               {next}
             </span>

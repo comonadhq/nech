@@ -542,7 +542,7 @@ export function HomeClient({
                 nowMs={nowMs ?? observedAtMs}
                 unknownResults={unknownResults}
                 mayUseKeys={mayUseKeys}
-                activeId={activeId}
+                activeId={paneId}
                 onOpen={open}
               />
             )}
