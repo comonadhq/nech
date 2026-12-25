@@ -104,7 +104,7 @@ function network(
   const reads: string[] = [];
   const posts: unknown[] = [];
   const send = async (request: Request): Promise<Response> => {
-    const { origin, pathname, search } = new URL(request.url);
+    const { origin, pathname, search, searchParams } = new URL(request.url);
     if (request.url === ENDPOINT) {
       posts.push({
         method: request.method,
@@ -120,13 +120,15 @@ function network(
     const job = /\/actions\/runs\/(\d+)\/jobs$/.exec(pathname);
     if (job === null)
       return Response.json({
-        workflow_runs: runs.map(({ commit, startedAt }, id) => ({
-          id,
-          display_title: `deploy ${commit}`,
-          run_started_at:
-            startedAt ??
-            `2026-12-24T${String(20 - id).padStart(2, "0")}:00:00Z`,
-        })),
+        workflow_runs: runs
+          .map(({ commit, startedAt }, id) => ({
+            id,
+            display_title: `deploy ${commit}`,
+            run_started_at:
+              startedAt ??
+              `2026-12-24T12:${String(59 - id).padStart(2, "0")}:00Z`,
+          }))
+          .slice(0, Number(searchParams.get("per_page"))),
       });
     const announced = runs[Number(job[1])]?.announced ?? null;
     return Response.json({
@@ -309,6 +311,22 @@ describe("[control:public-index-last-deploy] the last announced deploy", () => {
       },
     ]);
     expect(await deploy(root, site)).toMatchObject({ addresses: CHANGED });
+  });
+
+  test("all addresses go out when none of the 30 newest deploys was announced", async () => {
+    const { root, commits } = history(FIRST, SECOND);
+    const [first = "", second = ""] = commits;
+    const refused = Array.from({ length: 30 }, () => ({
+      commit: second,
+      announced: "failure",
+    }));
+    const announced = { commit: first, announced: "success" };
+    expect(
+      await deploy(root, network([...refused.slice(1), announced])),
+    ).toMatchObject({ addresses: CHANGED });
+    expect(await deploy(root, network([...refused, announced]))).toMatchObject({
+      addresses: [`${SITE}/`, `${SITE}/terms`, `${SITE}/new`],
+    });
   });
 
   test("all addresses go out when no deploy was announced or the last one has no list", async () => {
