@@ -41,14 +41,14 @@ No gate finds a slow read. A test that reaches its limit of 5 seconds in CI is o
 
 A name goes away in two releases: first nobody uses it, and then a later pull request removes it.
 
-| Change                                                         | Safe form                                                                                                                               |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| New field in an answer                                         | First release a web app that takes the field as optional. Send the field in a later release, or only for a new query flag               |
-| New word of a known list, or a new kind of block, in an answer | An AI app accepts it, because its tool list names the known words only as examples. The web app refuses it, so release its parser first |
-| Field that nobody needs                                        | Keep it with a fixed value, and remove it in a later pull request                                                                       |
-| New query flag                                                 | The answer without the flag stays the same                                                                                              |
-| New parameter of a function                                    | `default null`                                                                                                                          |
-| Different type of a column, a parameter or a result            | A new name (ADR 0057 D2)                                                                                                                |
+| Change                                                         | Safe form                                                                                                                                                                                                                             |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| New field in an answer                                         | First release a web app that takes the field as optional. Send the field in a later release, or only for a new query flag                                                                                                             |
+| New word of a known list, or a new kind of block, in an answer | An AI app accepts it, because its tool list names the known words only as examples (`ADR 0059 D5`). A different type, such as `null` in a text, still breaks an old copy. The web app refuses a new word, so release its parser first |
+| Field that nobody needs                                        | Keep it with a fixed value, and remove it in a later pull request                                                                                                                                                                     |
+| New query flag                                                 | The answer without the flag stays the same                                                                                                                                                                                            |
+| New parameter of a function                                    | `default null`                                                                                                                                                                                                                        |
+| Different type of a column, a parameter or a result            | A new name (ADR 0057 D2)                                                                                                                                                                                                              |
 
 Write in `Risk and rollback` what a person sees in the minutes between the steps.
 
