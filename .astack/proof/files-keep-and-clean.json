@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "files-keep-and-clean",
-  "base": "edab7f2d655e0887978ca61c5041252d9f84c421",
+  "base": "79a5a8dd400c93f9a3d5631857e7306025a45100",
   "scope": [
     {
-      "path": ".astack/archive/normal-apps-topics.json",
+      "path": ".astack/archive/browser-test-report.json",
       "obligation": "FILES-KEEP-01"
     },
     {
@@ -12,11 +12,11 @@
       "obligation": "FILES-KEEP-01"
     },
     {
-      "path": ".astack/proof/files-keep-and-clean.json",
+      "path": ".astack/proof/browser-test-report.json",
       "obligation": "FILES-KEEP-01"
     },
     {
-      "path": ".astack/proof/normal-apps-topics.json",
+      "path": ".astack/proof/files-keep-and-clean.json",
       "obligation": "FILES-KEEP-01"
     },
     {
