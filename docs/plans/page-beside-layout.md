@@ -27,7 +27,8 @@ Done when. The first load of a Channel page waits one time for the API after the
 ## Scope
 
 - In. The loader that the Channel page, the direct message page and the Workspace page share.
-- Out. The layout, the pages, the navigation, the API and the database.
+- In. The title of the browser tab, which was away for a moment. One line in the layout repairs it.
+- Out. The pages, the navigation, the API and the database.
 - Out. The number of trips to the database for each frame. Issue `#119` has it.
 
 ## Decisions
@@ -37,6 +38,7 @@ Done when. The first load of a Channel page waits one time for the API after the
 | D1 | tech | The page asks for its own frame beside the layout | One frame for both, which changes the layout and each page | two-way | delegated | ADR 0016 D4 |
 | D2 | tech | A refusal of the layout wins and comes at once, as before | The answer of the page alone, which can show a chat below a layout that failed | two-way | delegated | ADR 0016 D4 |
 | D3 | tech | The page and the layout share one list of Workspaces | One list for each, which adds a call to the API | two-way | delegated | ADR 0016 D4 |
+| D4 | tech | The layout holds the title too, because the router of Next.js can drop its own title for some seconds | A longer wait in the test, which hides a gap that a person can see | two-way | delegated | ADR 0016 D4 |
 
 ## Domain and effects
 
@@ -60,6 +62,7 @@ Depends on. None.
 Exit.
 - `[criterion:PAGE-TOGETHER-01]` Given a person with a session, when they open a chat, then the chat and the layout ask for their frames together.
 - `[criterion:PAGE-ANSWER-01]` Given each role, when they open a chat, then the page shows what it showed before.
+- `[criterion:PAGE-TITLE-01]` Given an open page, when a refresh and a move to a different page meet, then the tab keeps its title.
 - `[criterion:PAGE-REFUSAL-01]` Given a person with no access, when they open a chat, then the refusal or the redirect is as before.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 Baseline. The Channel page opens in 1,080 ms with 7 ms for each trip to the database, and in 695 ms after the change.
@@ -68,7 +71,8 @@ Baseline. The Channel page opens in 1,080 ms with 7 ms for each trip to the data
 |---|---|---|---|---|---|---|---|---|
 | 1 | Fix the order and each answer in a test | W1 | d | apps/app/tests/page-beside-layout.test.ts | D1, D2 | `[control:page-beside-layout]` fails before the change, and the answers pass | `bun run test` | report |
 | 2 | Ask for both frames together | W1 | d | apps/app/src/lib/workspace-shell.ts | D1, D2, D3 | Each control passes | `bun run test` | report |
-| 3 | Record the model and the proof | W2 | integrator | docs/plans/page-beside-layout.md, formal/, .astack/ | D1, D2, D3 | All gates pass | `bun run check:all` | report |
+| 3 | Keep the title of the tab | W1 | d | apps/app/src/app/, apps/app/e2e/page-title.spec.ts | D4 | `[control:page-title-stays]` fails before the change | `bun run test:e2e:ui` | report |
+| 4 | Record the model and the proof | W2 | integrator | docs/plans/page-beside-layout.md, formal/, .astack/ | D1, D2, D3 | All gates pass | `bun run check:all` | report |
 
 ## How each step runs
 
@@ -90,6 +94,7 @@ It also compares the calls to the API. Browser tests use the ports 3720 to 3722.
 - For a Message that arrives between the two reads, the list can count it while the chat does not show it yet. The chat reads again when it opens in the browser, and then shows it.
 - A person can get a private Channel between the two reads. The page can then say `Not found` beside a list that has the Channel. A new load repairs it. Before, this needed an access that came a little later.
 - A person can lose a Channel between the two reads. They then see the chat of that moment, and the next read refuses it. The API checks the access at each read.
+- The HTML of a page now has the same title two times. The browser uses the first one.
 - A page that the layout refuses now costs one more read of a frame. The refusal does not wait for it.
 
 ## Gates

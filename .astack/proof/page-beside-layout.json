@@ -20,6 +20,14 @@
       "obligation": "PAGE-TOGETHER-01"
     },
     {
+      "path": "apps/app/e2e/page-title.spec.ts",
+      "obligation": "PAGE-TITLE-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/layout.tsx",
+      "obligation": "PAGE-TITLE-01"
+    },
+    {
       "path": "apps/app/src/lib/workspace-shell.ts",
       "obligation": "PAGE-TOGETHER-01"
     },
@@ -93,7 +101,12 @@
     ],
     "controls": {
       "matrix": ".astack/page-beside-layout-links.json",
-      "criteria": ["PAGE-TOGETHER-01", "PAGE-ANSWER-01", "PAGE-REFUSAL-01"]
+      "criteria": [
+        "PAGE-TOGETHER-01",
+        "PAGE-ANSWER-01",
+        "PAGE-REFUSAL-01",
+        "PAGE-TITLE-01"
+      ]
     },
     "adrs": [
       {
@@ -152,7 +165,8 @@
     "omitted": [
       "An unknown Channel address reads the frame one more time when the address permits it, as before. A test counts it.",
       "The redirect of an Agent Owner to AI to AI. The pages decide it after the refusal, and they do not change.",
-      "The content of the frames. A script compares the pages of both builds."
+      "The content of the frames. A script compares the pages of both builds.",
+      "The title of the tab. A browser test holds it, and the model has no router."
     ]
   },
   "model": {

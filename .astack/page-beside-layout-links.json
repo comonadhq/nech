@@ -1,7 +1,10 @@
 {
   "version": 1,
   "specs": ["docs/plans/page-beside-layout.md"],
-  "tests": ["apps/app/tests/page-beside-layout.test.ts"],
+  "tests": [
+    "apps/app/tests/page-beside-layout.test.ts",
+    "apps/app/e2e/page-title.spec.ts"
+  ],
   "links": [
     {
       "criterion": "PAGE-TOGETHER-01",
@@ -14,6 +17,10 @@
     {
       "criterion": "PAGE-REFUSAL-01",
       "controls": ["page-refusals", "page-refusal-at-once", "page-no-session"]
+    },
+    {
+      "criterion": "PAGE-TITLE-01",
+      "controls": ["page-title-stays"]
     }
   ],
   "exemptions": []

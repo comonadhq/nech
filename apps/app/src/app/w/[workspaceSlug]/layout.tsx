@@ -1,3 +1,4 @@
+import { PORTAL_PREVIEWS } from "@nech/contracts";
 import { SignedInPerson } from "../../../components/signed-in-person";
 import { WorkspaceChrome } from "../../../components/workspace-chrome";
 import { loadWorkspaceChrome } from "../../../lib/workspace-shell";
@@ -12,6 +13,7 @@ export default async function WorkspaceLayout({
   const result = await loadWorkspaceChrome(workspaceSlug);
   return (
     <>
+      <title>{PORTAL_PREVIEWS.portal.title}</title>
       <SignedInPerson />
       <WorkspaceChrome
         key={result.kind === "ok" ? result.view.workspace.id : workspaceSlug}
