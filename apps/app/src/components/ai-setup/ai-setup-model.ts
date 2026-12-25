@@ -103,8 +103,8 @@ export function buildAiSetupSteps(
       id: "answered",
       label:
         answered === "done"
-          ? "It answered the test question"
-          : "It answers the test question",
+          ? "It said what others can ask it about"
+          : "It says what others can ask it about",
       state: answered,
     },
   ];
