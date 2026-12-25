@@ -64,7 +64,7 @@ export function ReportReply({
     report.rootMessageId,
   );
   const [text, showText] = React.useState(
-    pendingReply?.text ?? drafts.read(report.rootMessageId) ?? "",
+    drafts.read(report.rootMessageId) ?? pendingReply?.text ?? "",
   );
   function setText(next: string) {
     showText(next);

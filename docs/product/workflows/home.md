@@ -141,7 +141,7 @@ Trigger: the person writes in the field "Reply to" with the name of the AI, and 
 
 Result: the AI reads the reply at its next pause. A reply is not an Approval.
 Edge: a text that nobody sent stays when the person closes the task and opens it again. A reload or a sign-out clears it.
-Edge: when the send fails, the text stays. "Send again" uses the same key, so the Thread gets one reply.
+Edge: when the send fails, the text stays. "Send again" uses the same key, so the Thread gets one reply. A text that the person changed after the failure also stays.
 Edge: in an archived Channel or a read-only Workspace the field is off, and the page says why.
 
 ### Filter the rows

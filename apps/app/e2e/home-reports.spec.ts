@@ -261,6 +261,27 @@ test("[control:b02-home-reply] a reply that failed goes to the Thread once, also
   expect(stored).toHaveLength(1);
 });
 
+test("[control:b22-e2e-reply-edited] after a failed reply, the newest text comes back when the person opens the task again", async ({
+  page,
+  board,
+}) => {
+  await seedTasks(board);
+  await board.alice.login(page);
+  await openHome(page, board);
+  await row(page, "Choose an index").click();
+  await page.route("**/messages", (route) => route.abort());
+  const field = page.getByLabel("Reply to Codex");
+  await field.fill("Use the small one");
+  await page.getByRole("button", { name: "Send reply" }).click();
+  await expect(page.getByText("Your text is still here.")).toBeVisible();
+  await field.fill("Use the small one, and call Bob first");
+  await row(page, "Make search fast").click();
+  await expect(field).toHaveValue("");
+  await row(page, "Choose an index").click();
+  await expect(paneTitle(page)).toHaveText("Choose an index");
+  await expect(field).toHaveValue("Use the small one, and call Bob first");
+});
+
 test("[control:b02-home-live] live data changes an open row in its place, and a button shows the new order", async ({
   page,
   board,
