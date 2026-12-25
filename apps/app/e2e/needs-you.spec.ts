@@ -237,11 +237,12 @@ test("[control:b05-e2e-two-steps] a person on Home approves in 2 steps, after th
   for (const part of [
     DEPLOY.consequences,
     DEPLOY.reason,
-    "deploy.production",
     "3298afd0",
     "production",
   ])
     await expect(text).toContainText(part);
+  await expect(paneTitle(page)).toHaveText(DEPLOY.action);
+  await expect(text).not.toContainText(DEPLOY.action);
   await expect(page.locator("[data-slot=side-pane] header")).toContainText(
     /Expires in 23 hours/,
   );
