@@ -77,6 +77,7 @@ const DOCS_ORIGIN = `http://127.0.0.1:${DOCS_PORT}`;
 const API_ORIGIN = `http://127.0.0.1:${API_PORT}`;
 const WEB_ORIGIN = `http://localhost:${WEB_PORT}`;
 const MAX_TAIL_BYTES = 16_384;
+const IDLE_CONNECTION_MS = 1_800_000;
 
 interface ManagedChild {
   readonly proc: ReturnType<typeof Bun.spawn>;
@@ -277,6 +278,19 @@ export interface E2ePlan {
   readonly builds: readonly ("apps/app" | "apps/web")[];
   readonly appTestArgs: readonly string[] | null;
   readonly websiteTestArgs: readonly string[] | null;
+}
+
+export function nextStartCommand(port: number): string[] {
+  return [
+    NEXT_BIN,
+    "start",
+    "--hostname",
+    "127.0.0.1",
+    "--port",
+    String(port),
+    "--keepAliveTimeout",
+    String(IDLE_CONNECTION_MS),
+  ];
 }
 
 function isE2ePart(value: string): value is E2ePart {
@@ -548,30 +562,20 @@ async function main(): Promise<number> {
     };
 
     ports.release(WEB_PORT);
-    webManaged = spawnDrainedProcess(
-      [
-        NEXT_BIN,
-        "start",
-        "--hostname",
-        "127.0.0.1",
-        "--port",
-        String(WEB_PORT),
-      ],
-      {
-        cwd: join(REPO_ROOT, "apps", "app"),
-        env: {
-          ...process.env,
-          NEXT_PUBLIC_SUPABASE_URL: supa.apiUrl,
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: supa.anonKey,
-          NECH_API_URL: API_ORIGIN,
-          NECH_PUBLIC_API_URL: API_ORIGIN,
-          NECH_WEB_ORIGIN: WEB_ORIGIN,
-          NECH_OAUTH_COOKIE_SECRET:
-            process.env.NECH_OAUTH_COOKIE_SECRET ??
-            randomBytes(32).toString("base64url"),
-        },
+    webManaged = spawnDrainedProcess(nextStartCommand(WEB_PORT), {
+      cwd: join(REPO_ROOT, "apps", "app"),
+      env: {
+        ...process.env,
+        NEXT_PUBLIC_SUPABASE_URL: supa.apiUrl,
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: supa.anonKey,
+        NECH_API_URL: API_ORIGIN,
+        NECH_PUBLIC_API_URL: API_ORIGIN,
+        NECH_WEB_ORIGIN: WEB_ORIGIN,
+        NECH_OAUTH_COOKIE_SECRET:
+          process.env.NECH_OAUTH_COOKIE_SECRET ??
+          randomBytes(32).toString("base64url"),
       },
-    );
+    });
     await waitForHttpReady(
       `${WEB_ORIGIN}/login`,
       [200],
@@ -582,25 +586,15 @@ async function main(): Promise<number> {
 
     if (plan.websiteTestArgs !== null) {
       ports.release(DOCS_PORT);
-      docsManaged = spawnDrainedProcess(
-        [
-          NEXT_BIN,
-          "start",
-          "--hostname",
-          "127.0.0.1",
-          "--port",
-          String(DOCS_PORT),
-        ],
-        {
-          cwd: join(REPO_ROOT, "apps", "web"),
-          env: {
-            ...process.env,
-            NECH_STATUS_ORIGINS: JSON.stringify([
-              { name: "API", url: API_ORIGIN },
-            ]),
-          },
+      docsManaged = spawnDrainedProcess(nextStartCommand(DOCS_PORT), {
+        cwd: join(REPO_ROOT, "apps", "web"),
+        env: {
+          ...process.env,
+          NECH_STATUS_ORIGINS: JSON.stringify([
+            { name: "API", url: API_ORIGIN },
+          ]),
         },
-      );
+      });
       await waitForHttpReady(
         DOCS_ORIGIN + "/api/ready",
         [200],
