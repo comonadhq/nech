@@ -3,8 +3,7 @@ import {
   MAX_ARTEFACT_UPLOAD_BYTES,
   type UploadArtefactMetadataInput,
 } from "@nech/domain";
-import type { ParticipantPrincipal } from "@nech/auth";
-import type { Context, Hono } from "hono";
+import type { Hono } from "hono";
 import { authenticateHttpRequest, type RequestAuthDeps } from "./auth";
 import { mapAuthFailureToApiError, mapDomainFailureToApiError } from "./errors";
 import {
@@ -12,7 +11,6 @@ import {
   filePlaces,
   NO_FREE_FILE_PLACE,
   readBodyInPlace,
-  sendFile,
   type FilePlace,
 } from "./file-places";
 import type { ApiAppDeps } from "./main";
@@ -139,6 +137,12 @@ export function toResponseBody(bytes: Uint8Array): Buffer<ArrayBuffer> {
 type Download = Awaited<
   ReturnType<ApiAppDeps["runtime"]["runDownloadArtefact"]>
 >;
+
+function sentBody(
+  body: Extract<Download, { ok: true }>["value"]["body"],
+): Buffer<ArrayBuffer> | ReadableStream<Uint8Array> {
+  return body instanceof Uint8Array ? toResponseBody(body) : body;
+}
 
 function endOfFile(request: Request, place: FilePlace | null): AbortSignal {
   return place === null
@@ -458,13 +462,13 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
 
   const buildDownloadResponse = (
     downloaded: Extract<Download, { ok: true }>["value"],
-    place: FilePlace,
   ): Response =>
-    new Response(sendFile(downloaded.bytes, place), {
+    new Response(sentBody(downloaded.body), {
       status: 200,
       headers: new Headers({
         "Content-Type": downloaded.detectedMimeType,
         "Content-Length": String(downloaded.sizeBytes),
+        "X-Nech-Size": String(downloaded.sizeBytes),
         "Content-Disposition": buildContentDispositionAttachment(
           downloaded.filename,
         ),
@@ -478,27 +482,6 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
         "X-Nech-Artefact-Version": String(downloaded.versionNumber),
       }),
     });
-
-  const downloadInPlace = async (
-    c: Context,
-    principal: ParticipantPrincipal,
-    read: (signal: AbortSignal) => Promise<Download>,
-  ): Promise<Response> => {
-    const place = await filePlaces.take(
-      fileCallerOf(principal),
-      c.req.raw.signal,
-    );
-    if (place === null) return jsonApiError(c, NO_FREE_FILE_PLACE);
-    try {
-      const downloaded = await read(endOfFile(c.req.raw, place));
-      if (downloaded.ok) return buildDownloadResponse(downloaded.value, place);
-      place.release();
-      return jsonApiError(c, mapDomainFailureToApiError(downloaded.error));
-    } catch (error) {
-      place.release();
-      throw error;
-    }
-  };
 
   app.on(
     ["HEAD", "POST", "PUT", "PATCH", "DELETE"],
@@ -563,18 +546,20 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
       );
     }
 
-    return downloadInPlace(c, auth.value, (signal) =>
-      deps.runtime.runDownloadArtefact(
-        auth.value,
-        {
-          artefactId: c.req.param("artefactId"),
-          ...(parsedVersion.versionNumber !== undefined
-            ? { versionNumber: parsedVersion.versionNumber }
-            : {}),
-        },
-        { signal },
-      ),
+    const downloaded = await deps.runtime.runDownloadArtefact(
+      auth.value,
+      {
+        artefactId: c.req.param("artefactId"),
+        ...(parsedVersion.versionNumber !== undefined
+          ? { versionNumber: parsedVersion.versionNumber }
+          : {}),
+      },
+      { signal: c.req.raw.signal },
     );
+    if (!downloaded.ok) {
+      return jsonApiError(c, mapDomainFailureToApiError(downloaded.error));
+    }
+    return buildDownloadResponse(downloaded.value);
   });
 
   app.on(
@@ -640,17 +625,19 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
       );
     }
 
-    return downloadInPlace(c, auth.value, (signal) =>
-      deps.runtime.runOversightDownloadArtefact(
-        auth.value,
-        {
-          artefactId: c.req.param("artefactId"),
-          ...(parsedVersion.versionNumber !== undefined
-            ? { versionNumber: parsedVersion.versionNumber }
-            : {}),
-        },
-        { signal },
-      ),
+    const downloaded = await deps.runtime.runOversightDownloadArtefact(
+      auth.value,
+      {
+        artefactId: c.req.param("artefactId"),
+        ...(parsedVersion.versionNumber !== undefined
+          ? { versionNumber: parsedVersion.versionNumber }
+          : {}),
+      },
+      { signal: c.req.raw.signal },
     );
+    if (!downloaded.ok) {
+      return jsonApiError(c, mapDomainFailureToApiError(downloaded.error));
+    }
+    return buildDownloadResponse(downloaded.value);
   });
 }

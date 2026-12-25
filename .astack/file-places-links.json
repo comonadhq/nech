@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/file-places.md"],
+  "tests": [
+    "apps/api/tests/file-places.test.ts",
+    "packages/application/tests/stored-file.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "FILE-PLACES-01",
+      "controls": ["file-places"]
+    },
+    {
+      "criterion": "FILE-PLACES-02",
+      "controls": ["file-places-body", "file-places-doors"]
+    },
+    {
+      "criterion": "FILE-PARTS-01",
+      "controls": ["file-parts", "file-parts-text"]
+    },
+    {
+      "criterion": "FILE-PLACES-03",
+      "controls": ["file-places-words"]
+    }
+  ],
+  "exemptions": []
+}

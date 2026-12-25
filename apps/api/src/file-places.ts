@@ -1,6 +1,3 @@
-import type { ParticipantPrincipal } from "@nech/auth";
-import type { ApiErrorSpec } from "./errors";
-
 export const MAX_JSON_BODY_BYTES = 4_194_304;
 export const JSON_BYTES_WITHOUT_PLACE = 262_144;
 export const MAX_SMALL_JSON_BYTES = 65_536;
@@ -31,23 +28,25 @@ export interface FilePlaceLimits {
   readonly longestHoldMs: number;
 }
 
+export const LONGEST_FILE_REQUEST_SECONDS = 180;
+
 export const FILE_PLACE_LIMITS: FilePlaceLimits = {
   places: 5,
   placesOfOneWorkspace: 2,
   placesOfOneCaller: 1,
   waitingOfOneCaller: 20,
-  longestWaitMs: 10_000,
-  longestHoldMs: 60_000,
+  longestWaitMs: 30_000,
+  longestHoldMs: 120_000,
 };
 
-export const NO_FREE_FILE_PLACE: ApiErrorSpec = {
+export const NO_FREE_FILE_PLACE = {
   code: "STORAGE_UNAVAILABLE",
   message:
     "The API works on a fixed number of files at the same time. Try again in some seconds.",
   httpStatus: 503,
   trpcCode: "INTERNAL_SERVER_ERROR",
   retryAfterSeconds: 5,
-};
+} as const;
 
 interface Waiting {
   readonly caller: FileCaller;
@@ -123,55 +122,14 @@ export function createFilePlaces(
 
 export const filePlaces = createFilePlaces();
 
-export function fileCallerOf(principal: ParticipantPrincipal): FileCaller {
+export function fileCallerOf(principal: {
+  readonly workspaceId: string;
+  readonly participantId: string;
+}): FileCaller {
   return {
     workspaceId: principal.workspaceId,
     callerId: principal.participantId,
   };
-}
-
-const SENT_AT_ONCE_BYTES = 1_048_576;
-const PART_BYTES = 262_144;
-
-export function sendFile(
-  bytes: Uint8Array,
-  place: FilePlace,
-): Buffer<ArrayBuffer> | ReadableStream<Uint8Array> {
-  if (bytes.length <= SENT_AT_ONCE_BYTES) {
-    place.release();
-    return Buffer.from(bytes);
-  }
-  let rest: Uint8Array | null = bytes;
-  let at = 0;
-  const finish = (): void => {
-    rest = null;
-    place.release();
-  };
-  return new ReadableStream<Uint8Array>(
-    {
-      start(controller) {
-        place.ended.addEventListener(
-          "abort",
-          () => {
-            if (rest === null) return;
-            rest = null;
-            controller.error(new Error("the file took too long to send"));
-          },
-          { once: true },
-        );
-      },
-      pull(controller) {
-        if (rest === null) return;
-        controller.enqueue(rest.slice(at, at + PART_BYTES));
-        at += PART_BYTES;
-        if (at < rest.length) return;
-        finish();
-        controller.close();
-      },
-      cancel: finish,
-    },
-    { highWaterMark: 0 },
-  );
 }
 
 export type FileBody =
@@ -228,8 +186,15 @@ export async function readBodyInPlace(
   return { kind: "read", bytes: Buffer.concat(parts, length), place };
 }
 
+interface BodyReader {
+  readonly read: () => Promise<{
+    readonly done: boolean;
+    readonly value?: Uint8Array | undefined;
+  }>;
+}
+
 async function readPart(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
+  reader: BodyReader,
   ended: AbortSignal | undefined,
 ): Promise<Uint8Array | "end" | "broken"> {
   if (ended?.aborted === true) return "broken";

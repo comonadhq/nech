@@ -1,0 +1,224 @@
+{
+  "version": 1,
+  "change": "file-places",
+  "base": "fe24d3ad8665826e9b786c41c970cbfde8f87ade",
+  "scope": [
+    {
+      "path": ".astack/archive/files-keep-and-clean.json",
+      "obligation": "FILE-PLACES-03"
+    },
+    {
+      "path": ".astack/file-places-links.json",
+      "obligation": "FILE-PLACES-03"
+    },
+    {
+      "path": ".astack/proof/file-places.json",
+      "obligation": "FILE-PLACES-03"
+    },
+    {
+      "path": ".astack/proof/files-keep-and-clean.json",
+      "obligation": "FILE-PLACES-03"
+    },
+    {
+      "path": "apps/api/src/artefacts.ts",
+      "obligation": "FILE-PLACES-02"
+    },
+    {
+      "path": "apps/api/src/file-places.ts",
+      "obligation": "FILE-PLACES-01"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "obligation": "FILE-PLACES-02"
+    },
+    {
+      "path": "apps/api/src/mcp.ts",
+      "obligation": "FILE-PLACES-02"
+    },
+    {
+      "path": "apps/api/tests/file-places.test.ts",
+      "obligation": "FILE-PLACES-03"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "FILE-PARTS-01"
+    },
+    {
+      "path": "docs/plans/file-places.md",
+      "obligation": "FILE-PLACES-01"
+    },
+    {
+      "path": "formal/FilePlaces.cfg",
+      "obligation": "FILE-PLACES-02"
+    },
+    {
+      "path": "formal/FilePlaces.tla",
+      "obligation": "FILE-PLACES-02"
+    },
+    {
+      "path": "packages/application/src/artefacts.ts",
+      "obligation": "FILE-PARTS-01"
+    },
+    {
+      "path": "packages/application/src/oversight.ts",
+      "obligation": "FILE-PARTS-01"
+    },
+    {
+      "path": "packages/application/src/stored-file.ts",
+      "obligation": "FILE-PARTS-01"
+    },
+    {
+      "path": "packages/application/tests/stored-file.test.ts",
+      "obligation": "FILE-PARTS-01"
+    },
+    {
+      "path": "packages/db/tests/b17-linked-scope.test.ts",
+      "obligation": "FILE-PARTS-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "FILE-PLACES-03"
+    }
+  ],
+  "domain": {
+    "context": "Platform",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/file-places.md",
+    "aggregate": {
+      "path": "apps/api/src/file-places.ts",
+      "symbol": "FilePlaces"
+    },
+    "terms": ["Workspace", "Participant", "Artefact"],
+    "invariants": [
+      {
+        "name": "The API holds no more files than it has places",
+        "modelRef": "NoMoreFilesThanPlaces"
+      },
+      {
+        "name": "One Workspace leaves a place for the others",
+        "modelRef": "OneWorkspaceLeavesAPlace"
+      },
+      {
+        "name": "Each place comes back",
+        "modelRef": "EachPlaceComesBack"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/file-places-links.json",
+      "criteria": [
+        "FILE-PLACES-01",
+        "FILE-PLACES-02",
+        "FILE-PLACES-03",
+        "FILE-PARTS-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0012-private-artefacts-quarantine-and-revocation.md",
+        "decision": "D5"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The queue, the limits for a Workspace and a caller, and the two timers.",
+    "callersKnow": [
+      "A call gets a place or no place.",
+      "A place can end before the call is done, and the call must give it back."
+    ],
+    "deletionTest": "Without createFilePlaces, five doors each count the files of all others.",
+    "alternatives": [
+      {
+        "name": "A limit for each minute",
+        "rejectedBecause": "It does not see calls of the same moment."
+      },
+      {
+        "name": "A place for each request",
+        "rejectedBecause": "It slows down each small message."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/api/src/file-places.ts",
+          "symbol": "createFilePlaces"
+        },
+        "modelAction": "Take"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/file-places.ts",
+          "symbol": "readBodyInPlace"
+        },
+        "modelAction": "GiveUp"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/artefacts.ts",
+          "symbol": "mountArtefactRoutes"
+        },
+        "modelAction": "End"
+      }
+    ],
+    "omitted": [
+      "The limit of one place for one caller. A test with sixty calls holds it.",
+      "The times of 30 and 120 seconds. Tests with short times hold the two ends.",
+      "The files that go out in parts. They need no place, and unit tests hold them."
+    ]
+  },
+  "model": {
+    "module": "formal/FilePlaces.tla",
+    "config": "formal/FilePlaces.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Three calls of four callers in three Workspaces, two places, and one place for each Workspace."
+    ],
+    "fairness": [
+      "Each call that can take a place, wait, give up or end does so at some time."
+    ],
+    "invariants": [
+      "TypeOK",
+      "NoMoreFilesThanPlaces",
+      "OneWorkspaceLeavesAPlace"
+    ],
+    "properties": ["EachPlaceComesBack"]
+  },
+  "negative": [
+    {
+      "file": "formal/FilePlaces.tla",
+      "action": "Take",
+      "original": "/\\ Cardinality(Holding) < Places",
+      "replacement": "/\\ Cardinality(Holding) <= Places",
+      "defect": "N01: One file more than the API has places",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoMoreFilesThanPlaces"
+      }
+    },
+    {
+      "file": "formal/FilePlaces.tla",
+      "action": "Take",
+      "original": "HeldInWorkspace(WorkspaceOf[owner[call]]) < PlacesOfOneWorkspace",
+      "replacement": "HeldInWorkspace(WorkspaceOf[owner[call]]) < Places",
+      "defect": "N02: One Workspace that takes each place",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneWorkspaceLeavesAPlace"
+      }
+    },
+    {
+      "file": "formal/FilePlaces.tla",
+      "action": "End",
+      "original": "step' = [step EXCEPT ![call] = how]",
+      "replacement": "step' = [step EXCEPT ![call] = \"holds\"]",
+      "defect": "N03: A call that ends and keeps its place",
+      "expect": {
+        "kind": "temporal",
+        "name": "EachPlaceComesBack"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the count of the places, and not the memory of the machine.",
+    "Each machine of the API counts for itself."
+  ]
+}

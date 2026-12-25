@@ -57,6 +57,7 @@ import {
   JSON_BYTES_WITHOUT_PLACE,
   NO_FREE_FILE_PLACE,
   readBodyInPlace,
+  type FilePlace,
 } from "./file-places";
 import {
   getMcpPromptForPrincipal,
@@ -116,6 +117,7 @@ export interface AuthenticatedMcpRequest {
   readonly ctx: ApiContext;
   readonly principal: ParticipantPrincipal;
   readonly parsedBody: unknown;
+  readonly place: FilePlace | null;
 }
 
 export interface McpHandlerDeps {
@@ -226,7 +228,13 @@ export async function prepareMcpRequest(
 
   const principal = ctx.auth.principal;
   if (rawRequest.method !== "POST")
-    return { request: rawRequest, ctx, principal, parsedBody: undefined };
+    return {
+      request: rawRequest,
+      ctx,
+      principal,
+      parsedBody: undefined,
+      place: null,
+    };
   const request = normalizeMcpRequest(rawRequest);
   const body = await readBodyInPlace(request, {
     maxBytes: DEFAULT_MAX_REQUEST_BODY_SIZE,
@@ -244,10 +252,10 @@ export async function prepareMcpRequest(
   if (body.kind === "broken")
     return mcpHttpError(400, -32700, "unable to read request body");
   const text = new TextDecoder().decode(body.bytes);
-  body.place?.release();
+  const { place } = body;
   try {
     const parsedBody: unknown = JSON.parse(text);
-    return { request, ctx, principal, parsedBody };
+    return { request, ctx, principal, parsedBody, place };
   } catch {
     return {
       request: new Request(request.url, {
@@ -259,6 +267,7 @@ export async function prepareMcpRequest(
       ctx,
       principal,
       parsedBody: undefined,
+      place,
     };
   }
 }

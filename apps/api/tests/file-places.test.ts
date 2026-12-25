@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { connect } from "node:net";
 import { describe, expect, test } from "bun:test";
 import { createPgCredentialLookupStore } from "@nech/db";
 import {
@@ -20,7 +19,6 @@ import {
   FILE_PLACE_LIMITS,
   filePlaces,
   readBodyInPlace,
-  sendFile,
   type FileCaller,
   type FilePlace,
   type FilePlaces,
@@ -31,7 +29,6 @@ const caller = (workspaceId: string, callerId: string): FileCaller => ({
   workspaceId,
   callerId,
 });
-const LARGE_FILE = new Uint8Array(3_000_000).map((_, at) => at % 251);
 
 async function take(places: FilePlaces, who: FileCaller): Promise<FilePlace> {
   const place = await places.take(who);
@@ -107,50 +104,6 @@ describe("[control:file-places] The places for files in memory", () => {
     expect(first.ended.aborted).toBe(false);
     (await next).release();
     expect(first.ended.aborted).toBe(true);
-  });
-});
-
-describe("[control:file-places-answer] The answer with a file", () => {
-  const alice = caller("w", "alice");
-
-  test("a reader gets each byte, and the place is free after the last one", async () => {
-    for (const bytes of [LARGE_FILE, LARGE_FILE.slice(0, 1_000)]) {
-      const places = createFilePlaces();
-      const body = sendFile(bytes, await take(places, alice));
-      expect(await new Response(body).bytes()).toEqual(bytes);
-      expect(await isFree(places, alice)).toBe(true);
-    }
-  });
-
-  test("a reader who breaks off gives the place back", async () => {
-    const places = createFilePlaces();
-    const body = sendFile(LARGE_FILE, await take(places, alice));
-    const reader = new Response(body).body?.getReader();
-    await reader?.read();
-    expect(await isFree(places, alice)).toBe(false);
-    await reader?.cancel();
-    expect(await isFree(places, alice)).toBe(true);
-  });
-
-  test("a reader who reads nothing loses the connection and the place", async () => {
-    const places = createFilePlaces({
-      ...FILE_PLACE_LIMITS,
-      longestHoldMs: 400,
-    });
-    const file = new Uint8Array(25_000_000);
-    using server = Bun.serve({
-      port: 0,
-      fetch: async () =>
-        new Response(sendFile(file, await take(places, alice))),
-    });
-    const socket = connect(server.port ?? 0, "127.0.0.1");
-    socket.pause();
-    socket.write("GET / HTTP/1.1\r\nHost: nech\r\n\r\n");
-    await Bun.sleep(150);
-    expect(await isFree(places, alice)).toBe(false);
-    await Bun.sleep(400);
-    expect(await isFree(places, alice)).toBe(true);
-    socket.destroy();
   });
 });
 
@@ -247,13 +200,18 @@ function apiWithStore(f: Fixture) {
     breakStore: () => {
       isBroken = true;
     },
-    get: (path: string, signal?: AbortSignal) =>
-      app.request(path, { headers, ...(signal ? { signal } : {}) }),
-    post: (path: string, body: BodyInit, more: Record<string, string> = {}) =>
+    get: (path: string) => app.request(path, { headers }),
+    post: (
+      path: string,
+      body: BodyInit,
+      more: Record<string, string> = {},
+      signal?: AbortSignal,
+    ) =>
       app.request(path, {
         method: "POST",
         headers: { ...headers, ...more },
         body,
+        ...(signal ? { signal } : {}),
       }),
   };
 }
@@ -299,7 +257,10 @@ test("[control:file-places-doors] each door for a file gives its place back, als
 
       const breakOff = new AbortController();
       breakOff.abort();
-      await answers(await api.get(download, breakOff.signal), 503);
+      await answers(
+        await api.post("/v1/artefacts/upload", form, {}, breakOff.signal),
+        503,
+      );
 
       const json = (content: string) =>
         JSON.stringify({
@@ -341,7 +302,14 @@ test(
         ["one", "two"].map((name) => take(filePlaces, caller(f.ws, name))),
       );
       try {
-        const refused = await api.get(`/v1/artefacts/${randomUUID()}/download`);
+        const breakOff = new AbortController();
+        const waiting = Array.from(
+          { length: FILE_PLACE_LIMITS.waitingOfOneCaller },
+          () => filePlaces.take(caller(f.ws, f.owner), breakOff.signal),
+        );
+        const refused = await api.post("/v1/artefacts/upload", new FormData());
+        breakOff.abort();
+        expect(new Set(await Promise.all(waiting))).toEqual(new Set([null]));
         expect(refused.status).toBe(503);
         expect(refused.headers.get("retry-after")).toBe("5");
         expect(await refused.json()).toEqual({
