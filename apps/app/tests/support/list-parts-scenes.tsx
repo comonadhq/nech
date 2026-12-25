@@ -3,6 +3,7 @@ import {
   ColumnHeads,
   FilterChip,
   FilterLine,
+  Input,
   ListCells,
   ListGroup,
   ListLine,
@@ -178,6 +179,12 @@ const FOOT_BUTTONS = {
   ],
 } as const;
 
+const PANE_STATES = {
+  none: "Needs input",
+  two: "Needs input",
+  many: "Waits for the answer of Maximiliane Oberhauser since yesterday morning",
+} as const satisfies Record<keyof typeof FOOT_BUTTONS, string>;
+
 function OpenItem({
   foot,
   onClose,
@@ -190,7 +197,7 @@ function OpenItem({
       kind="Request"
       title="Insurance for the workshop"
       mark={<StateMark state="need" />}
-      state="Needs input"
+      state={PANE_STATES[foot]}
       back={
         <Button variant="ghost" size="bar" onClick={onClose}>
           <ChevronLeft aria-hidden="true" className="h-4 w-4" />
@@ -341,6 +348,9 @@ export function WorkScene({
               <SegmentedControlItem value="list">List</SegmentedControlItem>
               <SegmentedControlItem value="board">Board</SegmentedControlItem>
             </SegmentedControl>
+          }
+          search={
+            <Input density="bar" type="search" aria-label="Find a task" />
           }
           filter={
             <Button variant="ghost" size="bar">

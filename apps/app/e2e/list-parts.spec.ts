@@ -248,6 +248,8 @@ test.describe("list parts of @nech/ui", () => {
         await page
           .getByRole("button", { name, exact: true })
           .click({ trial: true });
+      const search = await boxOf(page.getByRole("searchbox"));
+      expect(search.width).toBeGreaterThan(120);
     }
   });
 
@@ -331,7 +333,7 @@ test.describe("list parts of @nech/ui", () => {
       await page.setViewportSize(size);
       await page.setContent(partsPage(form, isPaneOpen));
       const wider = await page
-        .locator(`${SCROLLER}, [data-slot="side-pane-body"]`)
+        .locator(`${SCROLLER}, ${LIST_ROW}, [data-slot="side-pane-body"]`)
         .evaluateAll((boxes) =>
           boxes
             .filter((box) => box.scrollWidth > box.clientWidth)
@@ -445,7 +447,7 @@ test.describe("list parts of @nech/ui", () => {
     expect(text.y + text.height).toBeLessThanOrEqual(notice.y);
   });
 
-  test("[control:list-parts-whole-answer] a list cuts the question first and never the answer or a name", async ({
+  test("[control:list-parts-whole-answer] a list cuts the question and the quiet line first, and never the answer or a name", async ({
     page,
   }) => {
     for (const [size, form, isPaneOpen] of [
@@ -472,6 +474,16 @@ test.describe("list parts of @nech/ui", () => {
         );
       expect(cut).toEqual([]);
     }
+    await page.setViewportSize(DESKTOP);
+    await page.setContent(partsPage("desktop", false));
+    const titles = await page
+      .locator(`${LIST_ROW}:has([data-slot="row-quiet-text"]) a`)
+      .evaluateAll((links) =>
+        links.map((link) => link.scrollWidth > link.clientWidth),
+      );
+    expect(titles).toEqual(titles.map(() => false));
+    expect(titles.length).toBeGreaterThan(1);
+    await page.setViewportSize(PHONE);
     const question = page.locator('[data-list-row="tax"]');
     await page.setContent(partsPage("phone", false));
     expect(
@@ -527,10 +539,23 @@ test.describe("list parts of @nech/ui", () => {
       .getByRole("button", { name: "Remove the filter #office" })
       .click();
     await expect(page.getByRole("button", { name: /Remove/ })).toHaveCount(2);
-    await page.setViewportSize(LAPTOP);
+    await page.setViewportSize({ width: 800, height: 900 });
     const last = page.getByRole("button", { name: /Remove .* Dana Reed/ });
-    await last.focus();
-    const strip = await boxOf(page.locator('[data-slot="filter-controls"]'));
+    await page.getByRole("button", { name: /Remove .* Maya Ortiz/ }).focus();
+    const controls = page.locator('[data-slot="filter-controls"]');
+    const hiddenPx = await last.evaluate((chip) => {
+      const strip = chip.closest('[data-slot="filter-controls"]');
+      if (strip === null) return null;
+      const end = () =>
+        chip.getBoundingClientRect().right -
+        strip.getBoundingClientRect().right;
+      strip.scrollLeft += end() - 40;
+      return Math.round(end());
+    });
+    expect(hiddenPx).toBe(40);
+    await page.keyboard.press("Tab");
+    await expect(last).toBeFocused();
+    const strip = await boxOf(controls);
     const chip = await boxOf(last);
     expect(chip.x + chip.width).toBeLessThanOrEqual(strip.x + strip.width);
     await page.setViewportSize(DESKTOP);
