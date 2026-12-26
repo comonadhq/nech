@@ -121,6 +121,17 @@ function renderGuestBlock(
   }
 }
 
+export function keepPresentFiles(
+  selectedVersionIds: readonly string[],
+  artefacts: readonly {
+    readonly latestVersion: { readonly id: string } | null;
+  }[],
+): readonly string[] {
+  return selectedVersionIds.filter((id) =>
+    artefacts.some(({ latestVersion }) => latestVersion?.id === id),
+  );
+}
+
 export function GuestMessagesPanel({
   session,
   messages,
@@ -136,9 +147,13 @@ export function GuestMessagesPanel({
   const { origins: workspaceOrigins, hasResolvedOrigin } =
     useWorkspaceOrigins();
   const [draft, setDraft] = React.useState("");
-  const [selectedVersionIds, setSelectedVersionIds] = React.useState<
+  const [tickedVersionIds, setTickedVersionIds] = React.useState<
     readonly string[]
   >([]);
+  const selectedVersionIds = keepPresentFiles(
+    tickedVersionIds,
+    attachableArtefacts,
+  );
   const surface: FileSurface = {
     kind: "guest",
     contactId: session.contactId,
@@ -174,7 +189,7 @@ export function GuestMessagesPanel({
     });
     if (ok) {
       setDraft("");
-      setSelectedVersionIds([]);
+      setTickedVersionIds([]);
     }
   }
 
@@ -417,7 +432,7 @@ export function GuestMessagesPanel({
                             checked={selectedVersionIds.includes(versionId)}
                             disabled={sending}
                             onCheckedChange={(checked) => {
-                              setSelectedVersionIds((current) =>
+                              setTickedVersionIds((current) =>
                                 checked === true
                                   ? current.includes(versionId)
                                     ? current

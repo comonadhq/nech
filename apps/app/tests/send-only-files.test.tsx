@@ -14,6 +14,7 @@ import {
 } from "../src/components/chat-memory-provider";
 import { shareThreadRootsOf } from "../src/components/contacts/share-model";
 import { UnsentMessage } from "../src/components/feed/unsent-message";
+import { keepPresentFiles } from "../src/components/guest/guest-messages-panel";
 import { ReportDetail } from "../src/components/home/report-detail";
 import { describeThreadMessage } from "../src/components/memory/memory-model";
 import { HandoffPackage } from "../src/components/work/handoff-package";
@@ -491,6 +492,18 @@ describe("a message in a chat that the person lost", () => {
     } finally {
       note.mockRestore();
     }
+  });
+});
+
+describe("the page of a guest", () => {
+  test("[control:message-files-guest-selection] a selected file that left the list does not go out", () => {
+    const list = [
+      { latestVersion: { id: "offer" } },
+      { latestVersion: { id: "plan" } },
+      { latestVersion: null },
+    ];
+    expect(keepPresentFiles(["offer", "gone"], list)).toEqual(["offer"]);
+    expect(keepPresentFiles(["offer"], [])).toEqual([]);
   });
 });
 

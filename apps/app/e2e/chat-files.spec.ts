@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
+import { parseCreatedInvitation } from "../src/lib/contacts-model";
+import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 import {
   closeContext,
   assertZeroAxeViolations,
@@ -329,6 +331,82 @@ test("[control:message-files-e2e-gone] a message with a closed file of the chat 
     { filename: "offer.csv", isBack: false },
     { filename: "prices.csv", isBack: true },
   ]);
+});
+
+test("[control:message-files-e2e-guest] a guest can still send a text after a selected file went away", async ({
+  board,
+  browser,
+  page,
+}) => {
+  await board.alice.login(page);
+  const headers = {
+    origin: webOrigin,
+    [EXPECTED_PERSON_ID_HEADER]: board.alice.user,
+  };
+  const invited = await page.request.post(
+    `${webOrigin}${board.base}invitations`,
+    {
+      headers,
+      data: {
+        conversationId: board.general,
+        requireApproval: false,
+        accessMode: "web_view",
+        historyMode: "authorised",
+        scopes: [
+          "messages:read",
+          "messages:send",
+          "artefacts:read",
+          "artefacts:write",
+        ],
+        expiresInSeconds: 3600,
+        credentialTtlSeconds: 3600,
+      },
+    },
+  );
+  const invitation = parseCreatedInvitation(await invited.json());
+  if (invitation === undefined) throw new Error("Expected a link");
+  const context = await browser.newContext({
+    extraHTTPHeaders: { "x-real-ip": randomUUID() },
+  });
+  const guest = await context.newPage();
+  await guest.goto(invitation.url);
+  await guest.getByLabel("Your name").fill("Printer Guest");
+  await guest.getByRole("button", { name: "Join the chat" }).click();
+  await guest.waitForURL((url) => url.pathname === "/guest");
+  await guest
+    .locator('#guest-artefact-file-input input[type="file"]')
+    .setInputFiles({
+      name: "proof.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("The first page"),
+    });
+  await guest.getByTestId("guest-upload-artefact-button").click();
+  const box = guest.getByRole("checkbox", { name: "proof.txt" });
+  await box.click();
+  const send = guest.getByTestId("guest-send-message-button");
+  await expect(send).toBeEnabled();
+  const readProof = async () => {
+    const [proof] = await board.sql<{ id: string; status: string }[]>`
+      select artefact_id as id, scan_status as status
+      from public.artefact_versions where workspace_id = ${board.id}`;
+    return proof;
+  };
+  await expect
+    .poll(async () => (await readProof())?.status, { timeout: 40_000 })
+    .toBe("clean");
+  const revoked = await page.request.post(
+    `${webOrigin}${board.base}artefacts/${(await readProof())?.id}`,
+    { headers, data: { action: "revoke" } },
+  );
+  expect(revoked.status()).toBe(200);
+  await expect(box).toHaveCount(0);
+  await expect(send).toBeDisabled();
+  await guest.locator("#guest-message-input").fill("My answer is yes");
+  await send.click();
+  await expect(guest.getByTestId("guest-message-list")).toContainText(
+    "My answer is yes",
+  );
+  await closeContext(context);
 });
 
 test("[control:chat-files-e2e-phone] the empty field has one line, and a phone opens the camera with one press", async ({
