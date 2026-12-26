@@ -208,6 +208,10 @@
       "obligation": "REPLY-COUNTS-01"
     },
     {
+      "path": "apps/app/tests/moved-text-readers.test.tsx",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
       "path": "apps/app/tests/pending-answers.test.ts",
       "obligation": "REPLY-COUNTS-01"
     },
