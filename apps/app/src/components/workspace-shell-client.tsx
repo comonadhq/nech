@@ -392,13 +392,11 @@ export function WorkspaceShellClient({
       return;
     }
     const expectedPath = `/w/${encodeURIComponent(workspaceSlug)}/channels/${encodeURIComponent(activeChannelSlug)}`;
+    const expected = expectedPath + window.location.search;
     if (isEmptyDraft(memory.getDraft(scope))) {
-      router.replace(expectedPath);
-    } else if (
-      typeof window !== "undefined" &&
-      window.location.pathname !== expectedPath
-    ) {
-      window.history.replaceState(window.history.state, "", expectedPath);
+      router.replace(expected);
+    } else if (window.location.pathname !== expectedPath) {
+      window.history.replaceState(window.history.state, "", expected);
     }
   }, [
     routeKind,

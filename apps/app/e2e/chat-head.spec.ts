@@ -342,6 +342,36 @@ for (const browser of ["today", "without a list of its steps"] as const)
     await expect(page).toHaveURL(/\/requests$/);
   });
 
+for (const text of ["", "A text that is not sent"])
+  test(`[control:chat-head-e2e-rename] a new name of the chat keeps the open thread, ${text === "" ? "with an empty field" : "with a text in the field"}`, async ({
+    board,
+    page,
+  }) => {
+    await board.sql`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role)
+      values (${board.id}, ${board.vault}, ${board.bob.id}, 'member')`;
+    const offer = await board.alice.message(
+      "The offer for the fair",
+      board.vault,
+    );
+    await board.alice.login(page, "channels/vault");
+    await page.getByRole("textbox", { name: "Message #vault" }).fill(text);
+    await page.getByRole("button", { name: "Reply in thread" }).click();
+    const thread = page.getByTestId("thread-drawer");
+    await expect(thread).toContainText("The offer for the fair");
+
+    await board.sql`update public.channels set slug = 'plans' where conversation_id = ${board.vault}`;
+    await board.bob.message("The chat has a new name", board.vault);
+    await expect(page).toHaveURL(
+      `${webOrigin}/w/${board.slug}/channels/plans?thread=${offer}`,
+    );
+    await expect(thread).toContainText("The offer for the fair");
+    await page.goBack();
+    await expect(thread).toBeHidden();
+    await expect(
+      page.getByRole("textbox", { name: "Message #plans" }),
+    ).toHaveValue(text);
+  });
+
 test("[control:chat-head-e2e-live] a live change keeps the text in Channel settings, and high contrast shows the selected menu item", async ({
   board,
   page,
