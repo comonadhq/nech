@@ -84,9 +84,13 @@ export function useWorkFrame<Row extends HeldRow, Group extends GroupOf<Row>>({
   }
   function showAfter(itemId: string, text: string) {
     news.showDone(text);
+    if (!news.isOpenNow(itemId)) return;
     const isWaitingForViewer =
       filters.show === "waiting" && filters.who === viewerId;
-    if (!isWaitingForViewer || !news.isOpenNow(itemId)) return;
+    if (!isWaitingForViewer) {
+      focus.readOpenRowAgain();
+      return;
+    }
     const waiting = held.groups.flatMap<Row>(({ rows }) => rows);
     const place = waiting.findIndex((row) => row.itemId === itemId);
     const next = waiting[place + 1] ?? waiting[place - 1];

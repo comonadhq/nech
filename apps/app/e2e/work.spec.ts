@@ -213,6 +213,9 @@ test("[control:b06-e2e-accept] a person reads a task, accepts it and sends the r
   await expect(paneButton(page, "Decline")).toBeEnabled();
   await press(paneButton(page, "Accept work"));
   await expect(notice(page)).toHaveText("Accepted. Van for Tuesday");
+  await expect(
+    pane(page).getByRole("heading", { name: "Van for Tuesday" }),
+  ).toBeFocused();
   await expect(rows(page, "Needs you")).toHaveCount(0);
   await expect(rows(page, "In progress")).toHaveCount(3);
   const result = page.getByLabel("Your result");

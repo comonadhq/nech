@@ -11,6 +11,7 @@ export interface ListFocus {
   readonly summaryRef: React.RefObject<HTMLHeadingElement | null>;
   readonly keepOnNextMove: () => void;
   readonly readNextRow: () => void;
+  readonly readOpenRowAgain: () => void;
   readonly openWithOnePress: () => void;
 }
 
@@ -112,6 +113,15 @@ function useLastPress(): React.RefObject<PressPlace | null> {
     return () => window.removeEventListener("pointerdown", remember, true);
   }, []);
   return lastPress;
+}
+
+function isFocusLost(): boolean {
+  const focused = document.activeElement;
+  return (
+    focused === null ||
+    focused === document.body ||
+    (focused instanceof HTMLButtonElement && focused.disabled)
+  );
 }
 
 function listRowLinks(list: HTMLElement | null): readonly HTMLElement[] {
@@ -239,6 +249,9 @@ export function useListFocus({
     },
     readNextRow: () => {
       shouldReadNext.current = true;
+    },
+    readOpenRowAgain: () => {
+      if (isFocusLost()) headingRef.current?.focus({ preventScroll: true });
     },
     openWithOnePress: () => {
       const pressedAt = lastPress.current;
