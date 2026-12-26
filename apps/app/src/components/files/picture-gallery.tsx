@@ -15,6 +15,8 @@ import { PictureDialog } from "./picture-dialog";
 
 type OpenPicture = (pictureKey: string, pressed: HTMLElement) => void;
 
+const subscribeNever = (): (() => void) => () => undefined;
+
 const GalleryContext = React.createContext<OpenPicture | null>(null);
 
 export function useOpenPicture(): OpenPicture {
@@ -65,6 +67,11 @@ export function PictureGallery({
     isOpen: openKey !== null,
     write: (patch) => void setOpenKey(patch[addressName] ?? null),
   });
+  const isInBrowser = React.useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  );
   const [pressed, setPressed] = React.useState<PressedPlace | null>(null);
   const [shown, setShown] = React.useState<SentPicture | null>(null);
   const openPicture = React.useCallback<OpenPicture>(
@@ -92,7 +99,7 @@ export function PictureGallery({
   return (
     <GalleryContext.Provider value={openPicture}>
       {children}
-      {shown === null ? null : (
+      {shown === null || !isInBrowser ? null : (
         <PictureDialog
           isOpen={openKey !== null && !isUnknown && !isLeaving}
           picture={present ?? shown}

@@ -400,7 +400,7 @@ test.describe("Pictures inside a message", () => {
     await inChat.getByTestId("artefact-card").tap();
     await expect(large).toBeVisible();
     const picture = new URL(page.url()).searchParams.get("picture") ?? "";
-    await page.reload();
+    expect((await page.reload())?.status()).toBe(200);
     await expect(large).toContainText("table-fair.png");
     await large.getByRole("button", { name: "Close" }).tap();
     await expect(large).toBeHidden();
