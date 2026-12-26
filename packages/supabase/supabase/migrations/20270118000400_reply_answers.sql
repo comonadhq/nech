@@ -2907,6 +2907,77 @@ begin
 end;
 $$;
 
+create or replace function private.text_of_kept_answer(p_knowledge_request_id uuid, p_answer_message_id uuid)
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+  select case
+      when pg_catalog.char_length(whole.text) <= 16000 then whole.text
+      else pg_catalog.left(r.answer, 16000 - pg_catalog.char_length(rest.text)) || rest.text
+    end
+    from public.knowledge_responses r
+   cross join lateral (
+     select nullif(pg_catalog.array_to_string(r.note || r.uncertainties, E'\n\n'), '') as text
+   ) caveats
+   cross join lateral (select pg_catalog.concat_ws(E'\n\n', r.answer, caveats.text) as text) whole
+   cross join lateral (
+     select pg_catalog.concat_ws(E'\n\n',
+       U&'\2026', '[Nech cut the answer here. Its message ' || p_answer_message_id::text || ' has the rest.]', caveats.text) as text
+   ) rest
+   where r.workspace_id = private.current_workspace_id()
+     and r.knowledge_request_id = p_knowledge_request_id
+$$;
+
+create or replace function private.keep_answer_in_tx(
+  p_knowledge_request_id uuid,
+  p_answer_message_id uuid,
+  p_answer text,
+  p_sources jsonb,
+  p_as_of_at timestamptz
+)
+returns uuid
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_question record;
+  v_source record;
+begin
+  select kr.question, kr.domains, kr.conversation_id, p.id as author_id, p.kind as author_kind into v_question
+    from public.knowledge_requests kr
+    join public.conversations c
+      on c.workspace_id = kr.workspace_id
+     and c.id = kr.conversation_id
+     and c.kind in ('public_channel', 'private_channel')
+    join public.participants p
+      on p.workspace_id = kr.workspace_id
+     and p.id = kr.recipient_participant_id
+     and p.kind in ('human', 'agent', 'service')
+   where kr.workspace_id = private.current_workspace_id()
+     and kr.id = p_knowledge_request_id
+     and kr.persistence_preference <> 'none';
+  if not found or coalesce(pg_catalog.jsonb_array_length(p_sources), 0) = 0 then
+    return null;
+  end if;
+
+  select * into v_source from private.sources_that_count(p_sources, p_answer_message_id);
+  if v_source.total = 0 then
+    return null;
+  end if;
+
+  return private.save_kept_answer_in_tx(
+    v_question.conversation_id, v_question.author_id, v_question.author_kind, p_knowledge_request_id,
+    p_answer_message_id, v_question.question,
+    coalesce(private.text_of_kept_answer(p_knowledge_request_id, p_answer_message_id), p_answer), v_question.domains, p_sources,
+    v_source.message_ids, v_source.is_outside,
+    p_as_of_at + interval '30 days');
+end;
+$$;
+
 drop trigger if exists message_mentions_refuse_in_place_of_answer on public.message_mentions;
 create trigger message_mentions_refuse_in_place_of_answer
   after insert on public.message_mentions
@@ -2940,6 +3011,7 @@ alter function private.was_replaced(uuid, uuid, text) owner to nech_knowledge_wr
 alter function private.has_open_no(uuid, uuid, text, uuid, text) owner to nech_knowledge_writer;
 alter function private.did_words_go_out(private.pending_answers, text) owner to nech_knowledge_writer;
 alter function private.other_hashes_of(text, text, text[]) owner to nech_knowledge_writer;
+alter function private.text_of_kept_answer(uuid, uuid) owner to nech_knowledge_writer;
 alter function private.side_in_chat(uuid, uuid) owner to nech_knowledge_writer;
 alter function private.find_held_file(uuid, uuid, uuid[]) owner to nech_knowledge_writer;
 alter function private.is_decision_of(private.pending_answers, uuid[]) owner to nech_knowledge_writer;
@@ -2976,6 +3048,7 @@ revoke all on function
   private.consequences_of_card(uuid),
   private.other_words_of(text, text, text[]),
   private.did_replace_reply(uuid),
+  private.text_of_kept_answer(uuid, uuid),
   private.side_in_chat(uuid, uuid),
   private.find_held_file(uuid, uuid, uuid[]),
   private.is_decision_of(private.pending_answers, uuid[]),

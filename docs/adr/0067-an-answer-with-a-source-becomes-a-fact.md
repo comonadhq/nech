@@ -31,6 +31,7 @@ An answer with no source, for example of a person, counts as a source like each 
 A question as a source counts as the Message of its answer. With no answer, or with an answer that knows nothing, it does not count.
 
 The title is the question. The text has the answer with its note and its doubts.
+A text above 16,000 characters loses the end of the answer, and never the note or a doubt. It names the Message of the answer for the rest.
 When an External Contact wrote each source that counts, the fact is `proposed`, and a search does not give it before a person confirms it.
 
 ### D2. A fact shows nothing new to anybody

@@ -1,6 +1,6 @@
 begin;
 
-select plan(1242);
+select plan(1243);
 
 select is(
   (
@@ -8042,6 +8042,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.does_wait(private.pending_answers)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
     ('private.was_replaced(uuid, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
     ('private.side_in_chat(uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.text_of_kept_answer(uuid, uuid)'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
     ('private.is_decision_of(private.pending_answers, uuid[])'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
     ('private.hashes_of(text[])'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
     ('private.was_refused(uuid, uuid, text, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
