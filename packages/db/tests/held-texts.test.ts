@@ -88,6 +88,25 @@ test("[control:held-text-list] a person sees each held text of their AI in the l
     expect((await homeOf(f, alice, false)).held.texts).toEqual([]);
   }));
 
+test("[control:held-text-origin] a held message names the first message of the thread that a person can open", () =>
+  fixture(async (f) => {
+    const { alice, ai, chat, guest } = await office(f);
+    const claude = await ai(alice);
+    const room = await chat(alice, claude);
+    const dana = await guest(room);
+    const root = await idOf(say(f, dana, room, { text: "Any news?" }));
+    const below = await idOf(
+      say(f, dana, room, { text: "Hello?", thread: root }),
+    );
+    for (const place of [{ thread: root }, { cause: below }]) {
+      await forget(f);
+      expect(await fateOf(say(f, claude, room, place))).toBe("waits");
+      expect(await heldBy(f, alice)).toMatchObject([
+        { title: "Hello?", originMessageId: root },
+      ]);
+    }
+  }));
+
 test("[control:held-text-away] the person sees a held text also when they are not in the chat", () =>
   fixture(async (f) => {
     const { alice, person, ai, chat, guest } = await office(f);

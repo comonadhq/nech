@@ -293,7 +293,7 @@ as $$
       c.id, c.kind, ch.slug, ch.name, c.archived_at is not null,
       pa.agent_participant_id, coalesce(kr.requester_participant_id, pa.reply_to_participant_id),
       pg_catalog.left(coalesce(kr.question, private.text_of_message(said.blocks)), 121),
-      coalesce(kr.origin_message_id, pa.reply_to_message_id),
+      coalesce(kr.origin_message_id, pa.thread_root_message_id, said.thread_root_message_id, said.id),
       pa.created_at, coalesce(kr.expires_at, pa.expires_at)
     from public.participants viewer
     join public.participants ai
