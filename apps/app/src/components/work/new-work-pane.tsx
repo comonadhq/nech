@@ -64,6 +64,7 @@ export function NewWorkPane<Field extends string>({
   if (problems.length < shown.length) setShown(problems);
   const [problem] = problems;
   React.useEffect(() => {
+    if (formRef.current?.contains(document.activeElement)) return;
     const fields = [
       ...(formRef.current?.querySelectorAll<HTMLInputElement>(FIELDS) ?? []),
     ];

@@ -135,3 +135,25 @@ test("[control:invite-early-text] an early display name stays on the page of an 
   await expect(name).toHaveValue("Bob of the shop 2");
   await closeContext(context);
 });
+
+test("[control:new-work-early-text] an early text of a new request or a new handoff stays, and the person goes on in the same field", async ({
+  board,
+  page,
+}) => {
+  await board.alice.login(page);
+  for (const [kind, label] of [
+    ["request", "Task"],
+    ["handoff", "What is done, and what is still open"],
+  ] as const) {
+    const release = await holdScripts(page);
+    await page.goto(`${board.url}work?new=${kind}`, { waitUntil: "commit" });
+    const text = page.getByLabel(label, { exact: true });
+    await text.pressSequentially("The fair");
+    release();
+    await waitUntilReady(text);
+    await expect(page.getByTestId("realtime-status")).toHaveText("Live");
+    await page.keyboard.type(" in May");
+    await expect(text).toHaveValue("The fair in May");
+    await page.unrouteAll({ behavior: "wait" });
+  }
+});

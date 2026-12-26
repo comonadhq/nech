@@ -24,6 +24,7 @@ import * as React from "react";
 import { useIsTouchScreen } from "./feed/use-touch-screen";
 import { isLinePress, isSendPress, type SendKeyPress } from "../lib/send-key";
 import { useWorkspaceOrigins } from "./rich-message/use-workspace-origins";
+import { useWrittenBefore } from "./use-written-before";
 
 export const COMPOSER_INPUT_ID = "channel-message-input";
 const MAX_PREVIEWED_MEMBERS = 8;
@@ -158,13 +159,7 @@ export function MessageComposer({
   const [sendKey] = useSendKey();
   const isTouch = useIsTouchScreen();
   const inputRef = React.useRef<HTMLTextAreaElement>(null);
-  const mounted = React.useRef({ value, onChange });
-  React.useLayoutEffect(() => {
-    const writtenBeforeHydration = inputRef.current?.value ?? "";
-    if (mounted.current.value === "" && writtenBeforeHydration !== "") {
-      mounted.current.onChange(writtenBeforeHydration);
-    }
-  }, []);
+  useWrittenBefore(inputRef, value, onChange);
   const matches = members.filter((member) =>
     [member.handle, member.displayName].some((label) =>
       label.toLowerCase().includes(query.toLowerCase()),
