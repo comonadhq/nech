@@ -120,6 +120,18 @@ The limits of `D5` for the points, the time and the places are valid here too.
 
 One view of an AI writes the same audit event as a download. A person sees a picture when a chat opens, but an AI asks for each file by name.
 
+### D7. A file goes up after the person presses Send
+
+Each member of a Conversation can list a file from the moment of its upload. An upload at the choice would show a wrong photo to people and AIs of a different company.
+So the browser holds the chosen files. After Send, it uploads one after the other, waits for each check and then sends the Message.
+When Nech refuses one file, no part goes out. The person then retries, deletes, or sends the Message without that file.
+Delete also revokes each stored file of the Message, unless the server gave no answer to the Message itself. That Message can be in the Conversation already. The app then names the file. It also names a file whose upload got no answer, because Nech can have it. The list "From this chat" leaves out the files of the own unsent messages. So Delete never takes a file out of a sent message of the same person.
+Safari can give the original HEIC photo when a field asks for each file or for `image/*`. The browser therefore draws a photo that Nech cannot show and sends the JPEG. A photo above the limit of D3 goes the same way, because many phones make photos of 4 to 7 MB. An encoder on the server needs a new package, and the browser of an iPhone opens the photo already.
+The upload key is the ID of the choice, so a lost answer stores the file one time. After a refused check, the next try has a new key.
+The app asks for the check of each file by the number of this file. The list of the chat has only its newest files, so a clean file can be missing there.
+A sign-out takes back the files of a message that did not go out. When the message is on its way, the app waits for its answer. It keeps the files when the message arrived or no answer came. A message with closed files is worse than a file with no message.
+The sign-out also waits for each upload that runs, and then takes its file back. It waits 5 seconds at most for all of this. After that, a file can stay in the Conversation, and the person does not read it, because the app is closed for them. The same is true for a file whose upload got no answer. A member can revoke such a file in the Library.
+
 ## Domain and effects
 
 Terms. Artefact, Conversation, Live Scanner

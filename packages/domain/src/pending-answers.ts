@@ -82,7 +82,38 @@ export const PendingAnswerSchema = Schema.Struct({
   waitsSince: IsoUtcTimestampSchema,
 });
 
+export const HOLD_REASONS = [
+  "answers",
+  "thread",
+  "mentions",
+  "next",
+  "question",
+  "no_answer",
+] as const;
+
+export const PendingMessageSchema = Schema.Struct({
+  id: UuidStringSchema,
+  chat: AnswerChatSchema,
+  agent: AnswerPartySchema,
+  asker: AnswerReaderSchema,
+  reason: Schema.Literals(HOLD_REASONS),
+  askerText: Schema.NullOr(Schema.String),
+  askerTextAt: Schema.NullOr(IsoUtcTimestampSchema),
+  answer: Schema.String,
+  filenames: Schema.Array(Schema.String),
+  expiresAt: IsoUtcTimestampSchema,
+  newerTextAt: Schema.NullOr(IsoUtcTimestampSchema),
+  readers: Schema.Array(AnswerReaderSchema),
+  mayPermitWorkspace: Schema.Boolean,
+  blockedBy: Schema.NullOr(
+    Schema.Literals([...ANSWER_BLOCKERS, "file_gone", "thread_gone"]),
+  ),
+  seenKey: Schema.String,
+  waitsSince: IsoUtcTimestampSchema,
+});
+
 export const ListPendingAnswersInputSchema = Schema.Struct({
+  includeMessages: Schema.optionalKey(Schema.Boolean),
   limit: Schema.optionalKey(
     Schema.Int.check(
       Schema.isGreaterThanOrEqualTo(1),
@@ -93,6 +124,7 @@ export const ListPendingAnswersInputSchema = Schema.Struct({
 
 export const ListPendingAnswersResponseSchema = Schema.Struct({
   items: Schema.Array(PendingAnswerSchema),
+  messages: Schema.optionalKey(Schema.Array(PendingMessageSchema)),
   hasMore: Schema.Boolean,
 });
 
@@ -117,7 +149,7 @@ export const DecidePendingAnswerInputSchema = Schema.Struct({
 );
 
 export const DecidePendingAnswerResponseSchema = Schema.Struct({
-  knowledgeRequestId: UuidStringSchema,
+  knowledgeRequestId: Schema.NullOr(UuidStringSchema),
   status: Schema.Literals(PERSON_DECISIONS),
   messageId: Schema.NullOr(UuidStringSchema),
   decidedAt: IsoUtcTimestampSchema,
@@ -153,6 +185,8 @@ export const EndAnswerPermissionResponseSchema = Schema.Struct({
 });
 
 export type PendingAnswer = typeof PendingAnswerSchema.Type;
+export type PendingMessage = typeof PendingMessageSchema.Type;
+export type HoldReason = (typeof HOLD_REASONS)[number];
 export type ListPendingAnswersInput = typeof ListPendingAnswersInputSchema.Type;
 export type ListPendingAnswersResponse =
   typeof ListPendingAnswersResponseSchema.Type;

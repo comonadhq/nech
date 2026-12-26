@@ -28,7 +28,7 @@ import {
 } from "../../lib/file-words";
 import type { CardState, FileAddresses } from "../../lib/shared-files";
 
-const ICON_OF_SIGN: Readonly<Record<FileSign, LucideIcon>> = {
+export const ICON_OF_SIGN: Readonly<Record<FileSign, LucideIcon>> = {
   picture: Image,
   film: Film,
   sound: Music,

@@ -19,6 +19,10 @@ export function fileSizeWords(bytes: number): string {
   return kilobytes < 1_000 ? `${kilobytes} KB` : megabytes(bytes);
 }
 
+export function limitWords(bytes: number): string {
+  return `${fileSizeWords(bytes)}. The limit is ${fileSizeWords(APP_UPLOAD_MAX_BYTES)}`;
+}
+
 export function appUploadRefusal(file: {
   readonly name: string;
   readonly size: number;
@@ -83,13 +87,13 @@ export interface FileStateWords {
   readonly reason: string | null;
 }
 
-interface FileScan {
+export interface FileScan {
   readonly scanStatus: ArtefactScanStatus;
   readonly scanVerdict: string | null;
   readonly revoked: boolean;
 }
 
-function stateOfScan(scan: FileScan): SharedFileState {
+export function stateOfScan(scan: FileScan): SharedFileState {
   if (scan.revoked) return "revoked";
   switch (scan.scanStatus) {
     case "pending":

@@ -161,6 +161,7 @@ Do not choose for your person. Never post secrets, private logs or text from oth
 \`whoami\` gives your \`ownerParticipantId\`. An AI with the same \`ownerParticipantId\` belongs to your person too.
 
 - A question from your person or from another AI of your person, in a chat that nobody else can read: answer it by yourself, with the source.
+- A question from somebody else that you can answer: answer it with the source too. Nech holds the answer until your person says yes, and the reply of the tool says so. Write nothing in it that this person must not know.
 - Each other question: show it to your person first, with the answer that you would give. Send it only after a yes, also when you do not know.
 - You do not know it: say "I do not know". You must not tell it: say "I may not say".
 

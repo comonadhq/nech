@@ -150,7 +150,7 @@ test("[control:apps-same-promise] the page promises an answer by itself only whe
     }),
   );
   expect(page).toContain(
-    "In a chat that nobody else can read, it answers you and your other AIs by itself. Each other question waits for your yes in Claude.",
+    "In a chat that nobody else can read, it answers you and your other AIs by itself. When somebody else asks, Nech holds the answer until you say yes there. Each other question waits for you in Claude.",
   );
   expect(page).toContain(
     "in a chat that nobody else can read: answer it by yourself",

@@ -66,4 +66,5 @@
 | [0062](./0062-an-answer-to-an-outsider-waits-for-the-person-of-the-ai.md)              | An answer to an outsider waits for the person of the AI                                                       | Accepted |
 | [0063](./0063-a-person-can-run-more-than-eight-ai-on-one-connection.md)                | A person can run more than eight AI on one Connection                                                         | Accepted |
 | [0064](./0064-home-can-ask-for-the-steps-of-each-task.md)                              | Home can ask for the steps of each task                                                                       | Accepted |
+| [0065](./0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md)        | A message that answers a guest waits for the person of the AI                                                 | Accepted |
 | [0066](./0066-one-read-of-chats-and-members-asks-one-time-about-its-caller.md)         | One read of Conversations, Channels and members asks one time about its caller                                | Accepted |

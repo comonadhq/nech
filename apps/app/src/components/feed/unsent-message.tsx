@@ -1,23 +1,34 @@
 "use client";
 
-import { Alert, Button } from "@nech/ui";
+import { Alert, CompactButton } from "@nech/ui";
 import { RotateCcw, Trash2 } from "lucide-react";
 import type * as React from "react";
+import type { ChosenFile } from "../../lib/chosen-files";
 import type { OutboxEntry } from "../../lib/outbox";
+import { SendWithoutFiles, StopSend, UnsentFiles } from "./unsent-files";
 
 export function UnsentMessage({
   entry,
   retriedCount,
+  isBehindFiles,
   onRetry,
   onDelete,
+  onStop,
+  onStopLeaves,
+  onSendWithout,
 }: {
   readonly entry: OutboxEntry;
   readonly retriedCount: number;
+  readonly isBehindFiles: boolean;
   readonly onRetry: () => void;
   readonly onDelete: () => void;
+  readonly onStop: () => void;
+  readonly onStopLeaves: () => void;
+  readonly onSendWithout: (files: readonly ChosenFile[]) => void;
 }): React.JSX.Element {
   const { status, submission } = entry;
   const isFailed = status.kind === "failed";
+  const files = submission.files ?? [];
   const fileCount = submission.artefactVersionIds?.length ?? 0;
   return (
     <li
@@ -41,6 +52,7 @@ export function UnsentMessage({
               : `${fileCount} files attached`}
           </p>
         ) : null}
+        {files.length > 0 ? <UnsentFiles files={files} /> : null}
         {isFailed ? (
           <Alert
             tone="danger"
@@ -51,29 +63,64 @@ export function UnsentMessage({
           </Alert>
         ) : (
           <p aria-live="polite" className="mt-1 text-xs text-ink-muted">
-            {status.kind === "sent" ? "Sent" : "Sending..."}
+            {status.kind === "sent"
+              ? "Sent"
+              : isBehindFiles
+                ? "Waits for the message before it"
+                : "Sending..."}
           </p>
         )}
         {isFailed ? (
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" onClick={onRetry}>
+            <CompactButton type="button" onClick={onRetry}>
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
                 {retriedCount > 1 ? `Retry ${retriedCount} in order` : "Retry"}
               </span>
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={onDelete}
-            >
+            </CompactButton>
+            <CompactButton type="button" variant="secondary" onClick={onDelete}>
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Delete</span>
-            </Button>
+            </CompactButton>
+            {files.length > 0 ? (
+              <SendWithoutFiles files={files} onSendWithout={onSendWithout} />
+            ) : null}
+          </div>
+        ) : isBehindFiles || (status.kind === "sending" && files.length > 0) ? (
+          <div className="mt-2 empty:hidden">
+            <StopSend
+              files={files}
+              isWaiting={isBehindFiles}
+              onStop={onStop}
+              onLeave={onStopLeaves}
+            />
           </div>
         ) : null}
       </div>
     </li>
   );
+}
+
+export function focusAfterUnsent({
+  key,
+  inputId,
+  isTouch,
+  focusView,
+}: {
+  readonly key: string | null;
+  readonly inputId: string;
+  readonly isTouch: boolean;
+  readonly focusView: () => void;
+}): void {
+  requestAnimationFrame(() => {
+    const nextButton =
+      key === null
+        ? null
+        : document.querySelector<HTMLElement>(
+            `[data-unsent-key="${CSS.escape(key)}"] button`,
+          );
+    if (nextButton !== null) nextButton.focus();
+    else if (isTouch) focusView();
+    else document.getElementById(inputId)?.focus();
+  });
 }

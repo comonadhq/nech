@@ -539,11 +539,6 @@ for (const theme of ["light", "dark"] as const) {
       await row(page, "Choose an index").click();
       await expect(page.getByTestId("report-trace")).toBeVisible();
       await page.mouse.move(0, 0);
-      await page.evaluate(() =>
-        Promise.allSettled(
-          document.getAnimations().map((animation) => animation.finished),
-        ),
-      );
       await assertZeroAxeViolations(page, `Home task, ${theme}, ${width}`);
       expect(
         await page.evaluate(

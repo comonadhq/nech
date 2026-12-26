@@ -337,7 +337,7 @@ describe("WorkspaceMenu, QuickSwitcher Workspaces, forms, and rename BFF route",
       "utf8",
     );
     expect(memorySource).toContain(
-      "return `${scope.workspaceId}:${scope.participantId}:${scope.conversationId}`;",
+      'return `${scope.workspaceId}:${scope.participantId}:${scope.conversationId}:${scope.threadRootMessageId ?? ""}`;',
     );
   });
 

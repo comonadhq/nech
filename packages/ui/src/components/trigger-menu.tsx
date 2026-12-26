@@ -26,17 +26,25 @@ export interface TriggerMenuInputProps extends Omit<
 > {
   readonly className?: string | undefined;
   readonly autoResize?: boolean | undefined;
+  readonly isFramed?: boolean | undefined;
 }
+
+const OWN_FRAME =
+  "min-h-[84px] rounded-md border border-edge bg-surface px-3 py-2.5 hover:border-edge-strong focus-visible:border-accent disabled:bg-surface-subtle";
+const FRAME_OF_FIELD =
+  "min-h-10 border-0 bg-transparent px-1 py-2.5 leading-5 outline-none touch:text-base touch:leading-5";
 
 export function TriggerMenuInput({
   className,
   autoResize = false,
+  isFramed = false,
   ...props
 }: TriggerMenuInputProps): React.JSX.Element | null {
   return (
     <UiTriggerMenuInput
       className={cn(
-        "flex min-h-[84px] w-full rounded-md border border-edge bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted transition-colors hover:border-edge-strong focus-visible:border-accent disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-60",
+        "flex w-full text-sm text-ink placeholder:text-ink-muted transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+        isFramed ? FRAME_OF_FIELD : OWN_FRAME,
         className,
       )}
       {...(autoResize ? { render: <UiTextarea autoResize /> } : {})}

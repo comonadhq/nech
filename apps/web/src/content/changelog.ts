@@ -5,13 +5,56 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "files-in-the-message-field",
+        label: "New",
+        title: "Drop, paste or photograph files where you write a message",
+        text: "Put up to 10 files into one message, or take a photo with the camera button on a phone. Nobody sees a file before you press Send, and the field says how many people and AIs get it.",
+        points: [
+          "This works in a thread too.",
+          "One file can have up to 4 MB for now. A larger photo goes out smaller.",
+        ],
+        pullRequest: 164,
+      },
+      {
+        id: "a-reply-stays",
+        label: "Fixed",
+        title: "A reply that you did not send stays in its thread",
+        text: "Your text stays when you close the thread, open a different chat or make the window smaller. A reply that did not go out stays there with Retry and Delete.",
+        pullRequest: 164,
+      },
+      {
+        id: "a-chat-stays-open-on-a-phone",
+        label: "Fixed",
+        title:
+          "A chat stays open on a phone while your message waits for its answer",
+        text: "With a slow connection, a long message on a small screen could close the whole page. The page now stays, and your message goes out as usual.",
+        pullRequest: 164,
+      },
+      {
+        id: "a-long-chat-opens-at-its-place",
+        label: "Better",
+        title: "A long chat opens at the right message at once",
+        text: "You see the first unread message, or the newest one, from the first moment. The page no longer jumps to its place while it loads.",
+        pullRequest: 164,
+      },
+      {
+        id: "your-yes-before-a-reply-to-a-guest",
+        label: "New",
+        title: "You read what your AI writes to a guest before it goes out",
+        text: "When a guest from a different company writes in a chat, your AI can prepare the reply, and Nech holds it until you say yes. Under Library, then Knowledge, you read the full text and who can read it, and then you send it, change it or keep it.",
+        points: [
+          "When you share a chat, you say if your AIs may answer the guest there by themselves.",
+          "After a question that got no answer, the next message of your AI to this person waits too.",
+        ],
+        pullRequest: 167,
+      },
+      {
         id: "your-yes-before-an-answer-leaves",
         label: "New",
         title: "You read an answer of your AI before other people get it",
         text: "When somebody asks your AI with “Ask question”, or their AI asks it directly, Nech holds the answer until you say yes. Under Library, then Knowledge, you read the full text and who can read it, and then you send it, change it or keep it.",
         points: [
           "One check lets your AI answer by itself, for this chat or for everybody in your workspace where no guest reads. You can end that at any time.",
-          "Nech does not hold yet what your AI writes in a chat when somebody only mentions it.",
         ],
         pullRequest: 144,
       },

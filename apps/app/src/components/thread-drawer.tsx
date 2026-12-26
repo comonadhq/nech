@@ -5,6 +5,7 @@ import {
   AlertDescription,
   Button,
   Checkbox,
+  createFileInputController,
   Drawer,
   DrawerBackdrop,
   DrawerClose,
@@ -14,17 +15,8 @@ import {
   ScrollArea,
 } from "@nech/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Send, X } from "lucide-react";
+import { X } from "lucide-react";
 import * as React from "react";
-import {
-  beginEphemeralMutation,
-  cancelEphemeralMutation,
-  consumeEphemeralMutation,
-  EPHEMERAL_MUTATION_OPTIONS,
-  initialEphemeralMutationState,
-  settleEphemeralMutation,
-  type EphemeralMutationState,
-} from "../lib/ephemeral-mutation";
 import {
   commitThreadRefreshProgress,
   initialThreadRefreshProgress,
@@ -33,34 +25,44 @@ import {
   type ThreadRefreshProgressState,
 } from "../lib/list-sync";
 import {
-  createPendingSubmission,
-  toRetrySendInput,
-  type PendingSubmission,
-} from "../lib/pending-send";
-import {
   buildMessageFeedRows,
   placeNewLine,
+  placeUnsent,
   useClientTimeContext,
 } from "../lib/message-feed-model";
-import { readApiError, readJsonSafe } from "../lib/shared";
-import {
-  parseSendMessageResponse,
-  type WebListThreadMessagesResponse,
-  type WorkspaceShellView,
+import type {
+  WebListThreadMessagesResponse,
+  WorkspaceShellView,
 } from "../lib/workspace-shell-model";
 import { ShareDialog } from "./contacts/share-dialog";
 import { shareThreadFactsOf, shareThreadRootsOf } from "./contacts/share-model";
 import { ThreadMemoryActions } from "./memory-client";
-import { MessageComposer, type ActiveMemberOption } from "./message-composer";
+import type { ActiveMemberOption } from "./message-composer";
 import { FeedDayDivider, FeedNewLine } from "./feed/message-card-header";
 import { PictureGallery } from "./files/picture-gallery";
 import { useMessageScroll } from "./feed/use-message-scroll";
 import type { Reading } from "./feed/use-reading";
 import { MessageCard } from "./message-feed";
 import { fetchThreadPage } from "./thread-page";
-import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
-import { fetchWorkspaceApi } from "../lib/workspace-fetch";
-import { useOptionalWorkspaceId, usePendingThreadReply } from "./providers";
+import {
+  EMPTY_DRAFT,
+  isEmptyDraft,
+  threadScopeOf,
+  type ChatScope,
+} from "../lib/chat-memory";
+import type { AttachableArtefactOption } from "../lib/m4-client-model";
+import {
+  countRetried,
+  isBehindFiles,
+  nextFailedKey,
+  type OutboxEntry,
+} from "../lib/outbox";
+import type { Readers } from "../lib/readers";
+import { useChatMemory, useDraft, useOutbox } from "./chat-memory-provider";
+import { focusAfterUnsent, UnsentMessage } from "./feed/unsent-message";
+import { useIsTouchScreen } from "./feed/use-touch-screen";
+import { ChatField } from "./shell/chat-field";
+import { ChatFileDrop } from "./shell/chat-file-drop";
 
 function preferNewerThreadRoot(
   prev: WebListThreadMessagesResponse["root"],
@@ -139,7 +141,12 @@ function shouldClearLoadMoreError(
   }
 }
 
+const THREAD_REPLY_INPUT_ID = "thread-reply-input";
+
 interface ThreadDrawerProps {
+  readonly chatScope: ChatScope;
+  readonly isPrivate?: boolean;
+  readonly attachableArtefacts?: readonly AttachableArtefactOption[] | null;
   readonly workspaceSlug: string;
   readonly view: WorkspaceShellView;
   readonly conversationId: string;
@@ -161,6 +168,9 @@ interface ThreadDrawerProps {
 }
 
 export function ThreadDrawer({
+  chatScope,
+  isPrivate = true,
+  attachableArtefacts = null,
   workspaceSlug,
   view,
   conversationId,
@@ -213,7 +223,6 @@ export function ThreadDrawer({
   >([]);
   const threadRef = React.useRef<WebListThreadMessagesResponse | null>(null);
   const retainedThreadRef = React.useRef<RetainedThreadSnapshot | null>(null);
-  const resetSendReplyRef = React.useRef<() => void>(() => undefined);
 
   const resolveRefreshWaiters = React.useCallback(
     (completedTick?: number): void => {
@@ -242,42 +251,21 @@ export function ThreadDrawer({
 
   React.useEffect(() => () => resolveRefreshWaiters(), [resolveRefreshWaiters]);
 
-  const expectedWorkspaceId = useOptionalWorkspaceId();
-  const { pendingReply, setPendingReply, clearAllPending } =
-    usePendingThreadReply(
-      expectedWorkspaceId ?? workspaceSlug,
-      conversationId,
-      threadRootMessageId,
-    );
-  const pendingReplyRef = React.useRef<PendingSubmission | null>(pendingReply);
-  pendingReplyRef.current = pendingReply;
-
-  const [replyText, setReplyText] = React.useState(
-    () => pendingReply?.text ?? "",
+  const memory = useChatMemory();
+  const threadScope = React.useMemo(
+    () => threadScopeOf(chatScope, threadRootMessageId),
+    [chatScope, threadRootMessageId],
   );
-  const [broadcast, setBroadcast] = React.useState(
-    () => pendingReply?.broadcastToChannel === true,
-  );
-  const [sendError, setSendError] = React.useState<string | null>(
-    () => pendingReply?.errorMessage ?? null,
-  );
-  const replyAbortRef = React.useRef<AbortController | null>(null);
-  const replySeqRef = React.useRef(0);
-  const replySlotRef = React.useRef<
-    EphemeralMutationState<{
-      readonly submission: PendingSubmission;
-      readonly submitThreadKey: string;
-    }>
-  >(initialEphemeralMutationState());
+  const draft = useDraft(threadScope);
+  const { isAlsoForChannel } = draft;
+  const outbox = useOutbox(threadScope);
+  const [fileController] = React.useState(createFileInputController);
+  React.useEffect(() => {
+    memory.forgetSent(threadScope);
+    return memory.openChat(threadScope);
+  }, [memory, threadScope]);
 
   React.useEffect(() => {
-    replySeqRef.current += 1;
-    replyAbortRef.current?.abort();
-    const cancelled = cancelEphemeralMutation(replySlotRef.current);
-    replySlotRef.current = cancelled.state;
-    if (cancelled.shouldResetMutation) {
-      resetSendReplyRef.current();
-    }
     loadMoreSeqRef.current += 1;
     loadMoreAbortRef.current?.abort();
     if (
@@ -292,21 +280,10 @@ export function ThreadDrawer({
       state: initialThreadRefreshProgress(),
     };
     lastTargetAttemptRef.current = null;
-    const restored = pendingReplyRef.current;
     setLoadingMore(false);
     setLoadMoreError(null);
     loadMoreErrorOriginRef.current = { kind: "none" };
-    setReplyText(restored?.text ?? "");
-    setBroadcast(restored?.broadcastToChannel === true);
-    setSendError(restored?.errorMessage ?? null);
     return () => {
-      replySeqRef.current += 1;
-      replyAbortRef.current?.abort();
-      const cancelledOnCleanup = cancelEphemeralMutation(replySlotRef.current);
-      replySlotRef.current = cancelledOnCleanup.state;
-      if (cancelledOnCleanup.shouldResetMutation) {
-        resetSendReplyRef.current();
-      }
       loadMoreSeqRef.current += 1;
       loadMoreAbortRef.current?.abort();
       loadingMoreRef.current = { threadKey: "", active: false };
@@ -827,7 +804,7 @@ export function ThreadDrawer({
       !thread.hasMore ||
       loadMoreError !== null ||
       thread.replies.some((reply) => reply.id === targetMessageId));
-  const { contentRef, showMessage, showEnd } = useMessageScroll({
+  const { contentRef, showMessage, showEnd, focusView } = useMessageScroll({
     isReady: thread !== null && shownPlace === wantedPlace,
     isUnseen: reading.isUnseen,
     onSeen: reading.reportSeen,
@@ -850,141 +827,77 @@ export function ThreadDrawer({
     await Promise.all([shellDone, threadReloaded]);
   }
 
-  const sendReplyMutation = useMutation<void, Error, number>({
-    ...EPHEMERAL_MUTATION_OPTIONS,
-    mutationFn: async (runId) => {
-      const consumed = consumeEphemeralMutation(replySlotRef.current, runId);
-      replySlotRef.current = consumed.state;
-      if (consumed.payload === null) return;
-      const { submission, submitThreadKey } = consumed.payload;
-
-      replyAbortRef.current?.abort();
-      const controller = new AbortController();
-      replyAbortRef.current = controller;
-      const reqSeq = ++replySeqRef.current;
-
-      try {
-        const response = await fetchWorkspaceApi(
-          `/api/workspaces/${encodeURIComponent(workspaceSlug)}/messages`,
-          {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              accept: "application/json",
-              ...(expectedWorkspaceId !== undefined
-                ? { [EXPECTED_WORKSPACE_ID_HEADER]: expectedWorkspaceId }
-                : {}),
-            },
-            signal: controller.signal,
-            body: JSON.stringify(toRetrySendInput(submission)),
-          },
-        );
-        if (replySeqRef.current !== reqSeq) return;
-        if (response.status === 401) {
-          clearAllPending();
-          window.location.assign("/login");
-          return;
-        }
-        const payload = await readJsonSafe(response);
-        if (replySeqRef.current !== reqSeq) return;
-        if (!response.ok) {
-          const message = readApiError(payload, "Unable to post thread reply.");
-          setPendingReply({ ...submission, errorMessage: message });
-          setSendError(message);
-          return;
-        }
-        if (parseSendMessageResponse(payload) === undefined) {
-          const message = "Received an invalid thread reply confirmation.";
-          setPendingReply({ ...submission, errorMessage: message });
-          setSendError(message);
-          return;
-        }
-        setPendingReply(null);
-        setReplyText("");
-        setBroadcast(false);
-        const baseProgress =
-          refreshProgressRef.current.threadKey === submitThreadKey
-            ? refreshProgressRef.current.state
-            : initialThreadRefreshProgress();
-        refreshProgressRef.current = {
-          threadKey: submitThreadKey,
-          state: requestThreadDrain(baseProgress),
-        };
-        await refreshBoth();
-        if (replySeqRef.current === reqSeq) requestAnimationFrame(showEnd);
-      } catch (err: unknown) {
-        if (err instanceof DOMException && err.name === "AbortError") {
-          setPendingReply({
-            ...submission,
-            errorMessage: "The send was interrupted.",
-          });
-          return;
-        }
-        if (replySeqRef.current === reqSeq) {
-          const message = "Network error while posting thread reply.";
-          setPendingReply({ ...submission, errorMessage: message });
-          setSendError(message);
-        }
-      }
-    },
+  const lastSentKey =
+    outbox.findLast(({ status }) => status.kind === "sent")?.submission
+      .idempotencyKey ?? null;
+  const showSentReply = React.useEffectEvent((): void => {
+    const isInOutbox = memory
+      .getOutbox(threadScope)
+      .some(({ status }) => status.kind === "sent");
+    if (!isInOutbox) return;
+    const progress =
+      refreshProgressRef.current.threadKey === threadIdentityKey
+        ? refreshProgressRef.current.state
+        : initialThreadRefreshProgress();
+    refreshProgressRef.current = {
+      threadKey: threadIdentityKey,
+      state: requestThreadDrain(progress),
+    };
+    void refreshBoth().then(
+      () => requestAnimationFrame(showEnd),
+      () => undefined,
+    );
   });
+  React.useEffect(() => {
+    if (lastSentKey !== null) showSentReply();
+  }, [lastSentKey]);
 
-  resetSendReplyRef.current = sendReplyMutation.reset;
-  const sending = sendReplyMutation.isPending;
+  const lastReplySequence =
+    thread?.replies.at(-1)?.sequence ?? thread?.root.sequence ?? "0";
+  React.useEffect(() => {
+    memory.showSentUpTo(threadScope, lastReplySequence);
+  }, [memory, threadScope, outbox, lastReplySequence]);
 
-  function handleReplySubmit(event: React.FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    if (sending || isArchived || !view.viewer.canSend) return;
-    const trimmed = replyText.trim();
-    if (trimmed === "") {
-      setSendError("Enter a reply before sending.");
-      return;
-    }
+  const writtenCount = React.useRef(outbox.length);
+  React.useLayoutEffect(() => {
+    if (outbox.length > writtenCount.current) showEnd();
+    writtenCount.current = outbox.length;
+  }, [outbox.length, showEnd]);
 
-    const effectiveBroadcast = isChannel && broadcast;
-    const matchesPending =
-      pendingReply !== null &&
-      pendingReply.text === trimmed &&
-      (pendingReply.broadcastToChannel === true) === effectiveBroadcast;
-    const idempotencyKey = matchesPending
-      ? pendingReply.idempotencyKey
-      : crypto.randomUUID();
-    const submission = createPendingSubmission({
-      idempotencyKey,
-      conversationId,
-      channelSlug: view.activeChannel?.slug ?? "thread",
-      channelName: view.activeChannel?.name ?? "Thread",
-      text: trimmed,
-      threadRootMessageId,
-      ...(effectiveBroadcast ? { broadcastToChannel: true } : {}),
-    });
-    const started = beginEphemeralMutation(replySlotRef.current, {
-      submission,
-      submitThreadKey: threadIdentityKey,
-    });
-    if (!started.accepted) return;
-    replySlotRef.current = started.state;
-    setPendingReply(submission);
-    setSendError(null);
-    void (async () => {
-      try {
-        await sendReplyMutation.mutateAsync(started.runId);
-      } finally {
-        const settled = settleEphemeralMutation(
-          replySlotRef.current,
-          started.runId,
-        );
-        replySlotRef.current = settled.state;
-        if (settled.shouldResetMutation) {
-          sendReplyMutation.reset();
-        }
-        requestAnimationFrame(() => {
-          if (document.activeElement === document.body)
-            document.getElementById("thread-reply-input")?.focus();
-        });
-      }
-    })();
+  function renderUnsent(entry: OutboxEntry): React.JSX.Element {
+    const key = entry.submission.idempotencyKey;
+    return (
+      <UnsentMessage
+        key={key}
+        entry={entry}
+        retriedCount={countRetried(outbox, key)}
+        isBehindFiles={isBehindFiles(outbox, entry)}
+        onRetry={() => {
+          memory.retry(threadScope, key);
+          keepFocus(null);
+        }}
+        onDelete={() => {
+          memory.remove(threadScope, key);
+          keepFocus(nextFailedKey(outbox, key));
+        }}
+        onStop={() => memory.stop(threadScope, key)}
+        onStopLeaves={() => keepFocus(key)}
+        onSendWithout={(files) => {
+          memory.sendWithout(threadScope, key, files);
+          keepFocus(null);
+        }}
+      />
+    );
   }
+
+  const isTouch = useIsTouchScreen();
+  const keepFocus = (key: string | null): void =>
+    focusAfterUnsent({
+      key,
+      inputId: THREAD_REPLY_INPUT_ID,
+      isTouch,
+      focusView,
+    });
 
   const latestReplyMessage = thread?.replies[thread.replies.length - 1];
   const timeRefreshKey =
@@ -993,17 +906,25 @@ export function ThreadDrawer({
       : (thread?.root.id ?? "empty");
   const timeContext = useClientTimeContext(timeRefreshKey);
   const rootDeleted = thread?.root.status === "deleted";
-  const canReply = view.viewer.canSend && !isArchived && !rootDeleted;
+  const hasFailedToLoad = thread === null && error !== null;
+  const canReply =
+    view.viewer.canSend && !isArchived && !rootDeleted && !hasFailedToLoad;
+  const readers: Readers = {
+    members,
+    viewerParticipantId: view.viewer.participantId,
+    channelLabel: isChannel ? chatScope.label : null,
+    isPrivate,
+  };
   const newLineSequence =
     thread?.replies.find((reply) => reply.id === newFromMessageId)?.sequence ??
     null;
-  const replyRows =
-    thread !== null
-      ? placeNewLine(
-          buildMessageFeedRows(thread.replies, timeContext),
-          newLineSequence,
-        )
-      : [];
+  const replyRows = placeUnsent(
+    placeNewLine(
+      buildMessageFeedRows(thread?.replies ?? [], timeContext),
+      newLineSequence,
+    ),
+    outbox,
+  );
 
   const panelBody = (
     <aside
@@ -1069,177 +990,201 @@ export function ThreadDrawer({
         </div>
       </div>
 
-      <ScrollArea key={threadIdentityKey} className="flex-1 px-4 py-4">
-        {loading && thread === null ? (
-          <p className="text-sm text-ink-muted">Loading thread...</p>
-        ) : thread === null && error !== null ? (
-          <Alert tone="danger">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        ) : thread !== null ? (
-          <PictureGallery
-            messages={[thread.root, ...thread.replies]}
-            hasMoreMessages={thread.hasMore}
-            surface={{ kind: "workspace", workspaceSlug }}
-            timeContext={timeContext}
-          >
-            <div ref={contentRef} className="space-y-4">
-              {error !== null ? (
+      <ChatFileDrop
+        scope={threadScope}
+        inputId={THREAD_REPLY_INPUT_ID}
+        controller={fileController}
+        readers={readers}
+        disabled={!canReply}
+      >
+        <ScrollArea key={threadIdentityKey} className="flex-1 px-4 py-4">
+          {thread === null ? (
+            <div className="space-y-3">
+              {error === null ? (
+                <p className="text-sm text-ink-muted">Loading thread...</p>
+              ) : (
                 <Alert tone="danger">
                   <AlertDescription>{error}</AlertDescription>
                 </Alert>
-              ) : null}
-              <ol aria-label="Thread root message" className="space-y-1">
-                <MessageCard
-                  workspaceSlug={workspaceSlug}
-                  view={view}
-                  message={thread.root}
-                  members={members}
-                  inThreadView
-                  timeContext={timeContext}
-                  onOpenRevisions={onOpenRevisions}
-                  onMutated={refreshBoth}
-                />
-              </ol>
-
-              <div className="border-t border-edge pt-3">
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                  Replies
-                </h3>
-                {thread.replies.length === 0 ? (
-                  <p className="text-xs text-ink-muted">
-                    No replies yet. Start the thread below.
-                  </p>
-                ) : (
-                  <ol aria-label="Thread replies" className="space-y-0.5">
-                    {replyRows.map((row) => {
-                      switch (row.kind) {
-                        case "day_divider":
-                          return (
-                            <FeedDayDivider
-                              key={`day-${row.dayKey}`}
-                              dayKey={row.dayKey}
-                              label={row.label}
-                            />
-                          );
-                        case "new_line":
-                          return <FeedNewLine key="new-line" />;
-                        case "message":
-                          return (
-                            <MessageCard
-                              key={row.message.id}
-                              workspaceSlug={workspaceSlug}
-                              view={view}
-                              message={row.message}
-                              members={members}
-                              inThreadView
-                              grouped={row.grouped}
-                              timeContext={timeContext}
-                              onOpenRevisions={onOpenRevisions}
-                              onMutated={refreshBoth}
-                            />
-                          );
-                        default: {
-                          const unhandled: never = row;
-                          return unhandled;
-                        }
-                      }
-                    })}
-                  </ol>
-                )}
-                {loadMoreError !== null ? (
-                  <Alert
-                    tone="danger"
-                    data-testid="thread-load-more-error"
-                    className="mt-3"
-                  >
-                    <AlertDescription>{loadMoreError}</AlertDescription>
+              )}
+              {outbox.length === 0 ? null : (
+                <ol aria-label="Replies that did not go out">
+                  {outbox.map(renderUnsent)}
+                </ol>
+              )}
+            </div>
+          ) : (
+            <PictureGallery
+              messages={[thread.root, ...thread.replies]}
+              hasMoreMessages={thread.hasMore}
+              surface={{ kind: "workspace", workspaceSlug }}
+              timeContext={timeContext}
+            >
+              <div ref={contentRef} className="space-y-4">
+                {error !== null ? (
+                  <Alert tone="danger">
+                    <AlertDescription>{error}</AlertDescription>
                   </Alert>
                 ) : null}
-                {thread.hasMore && thread.nextAfterSequence !== null ? (
-                  <div className="mt-3 flex justify-center">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      data-testid="load-more-thread-replies"
-                      disabled={loading || loadingMore}
-                      onClick={handleLoadMoreReplies}
-                    >
-                      {loadingMore ? "Loading..." : "Load more replies"}
-                    </Button>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          </PictureGallery>
-        ) : null}
-      </ScrollArea>
+                <ol aria-label="Thread root message" className="space-y-1">
+                  <MessageCard
+                    workspaceSlug={workspaceSlug}
+                    view={view}
+                    message={thread.root}
+                    members={members}
+                    inThreadView
+                    timeContext={timeContext}
+                    onOpenRevisions={onOpenRevisions}
+                    onMutated={refreshBoth}
+                  />
+                </ol>
 
-      <div className="border-t border-edge bg-surface p-4">
-        {rootDeleted ? (
-          <Alert tone="warning">
-            <AlertDescription>
-              The root message was deleted. Existing replies stay readable, but
-              new replies are closed.
-            </AlertDescription>
-          </Alert>
-        ) : (
-          <form
-            method="post"
-            onSubmit={handleReplySubmit}
-            className="space-y-2.5"
-          >
-            {sendError !== null ? (
-              <Alert tone="danger">
-                <AlertDescription>{sendError}</AlertDescription>
-              </Alert>
-            ) : null}
-            <Label htmlFor="thread-reply-input">Reply in thread</Label>
-            <MessageComposer
-              members={members}
-              id="thread-reply-input"
-              value={replyText}
-              onChange={(text) => {
-                setReplyText(text);
-                setPendingReply(null);
-              }}
-              placeholder="Write a thread reply..."
-              disabled={!canReply || sending}
-            />
-            {isChannel ? (
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="thread-broadcast-checkbox"
-                  checked={broadcast}
-                  disabled={!canReply || sending}
-                  onCheckedChange={(checked) => {
-                    setBroadcast(checked === true);
-                    setPendingReply(null);
-                  }}
-                />
-                <Label
-                  htmlFor="thread-broadcast-checkbox"
-                  className="text-xs font-normal text-ink-secondary cursor-pointer"
-                >
-                  Also send to channel
-                </Label>
+                <div className="border-t border-edge pt-3">
+                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                    Replies
+                  </h3>
+                  {replyRows.length === 0 ? (
+                    <p className="text-xs text-ink-muted">
+                      No replies yet. Start the thread below.
+                    </p>
+                  ) : (
+                    <ol aria-label="Thread replies" className="space-y-0.5">
+                      {replyRows.map((row) => {
+                        switch (row.kind) {
+                          case "day_divider":
+                            return (
+                              <FeedDayDivider
+                                key={`day-${row.dayKey}`}
+                                dayKey={row.dayKey}
+                                label={row.label}
+                              />
+                            );
+                          case "new_line":
+                            return <FeedNewLine key="new-line" />;
+                          case "message":
+                            return (
+                              <MessageCard
+                                key={row.message.id}
+                                workspaceSlug={workspaceSlug}
+                                view={view}
+                                message={row.message}
+                                members={members}
+                                inThreadView
+                                grouped={row.grouped}
+                                timeContext={timeContext}
+                                onOpenRevisions={onOpenRevisions}
+                                onMutated={refreshBoth}
+                              />
+                            );
+                          case "unsent":
+                            return renderUnsent(row.entry);
+                          default: {
+                            const unhandled: never = row;
+                            return unhandled;
+                          }
+                        }
+                      })}
+                    </ol>
+                  )}
+                  {loadMoreError !== null ? (
+                    <Alert
+                      tone="danger"
+                      data-testid="thread-load-more-error"
+                      className="mt-3"
+                    >
+                      <AlertDescription>{loadMoreError}</AlertDescription>
+                    </Alert>
+                  ) : null}
+                  {thread.hasMore && thread.nextAfterSequence !== null ? (
+                    <div className="mt-3 flex justify-center">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        data-testid="load-more-thread-replies"
+                        disabled={loading || loadingMore}
+                        onClick={handleLoadMoreReplies}
+                      >
+                        {loadingMore ? "Loading..." : "Load more replies"}
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
               </div>
-            ) : null}
-            <div className="flex justify-end">
-              <Button
-                type="submit"
-                size="sm"
-                variant="primary"
-                disabled={!canReply || sending || replyText.trim() === ""}
-              >
-                <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{sending ? "Sending..." : "Send reply"}</span>
-              </Button>
-            </div>
-          </form>
-        )}
-      </div>
+            </PictureGallery>
+          )}
+        </ScrollArea>
+
+        <div className="flex min-h-0 shrink flex-col border-t border-edge bg-surface px-4 py-2">
+          {rootDeleted ? (
+            <Alert tone="warning">
+              <AlertDescription>
+                The root message was deleted. Existing replies stay readable,
+                but new replies are closed.
+              </AlertDescription>
+              {isEmptyDraft(draft) ? null : (
+                <div className="mt-2 space-y-2">
+                  {draft.text === "" ? null : (
+                    <p className="max-h-40 overflow-y-auto whitespace-pre-wrap text-sm text-ink select-all">
+                      {draft.text}
+                    </p>
+                  )}
+                  {draft.files.length === 0 ? null : (
+                    <p className="text-sm text-ink [overflow-wrap:anywhere]">
+                      {draft.files.map(({ name }) => name).join(", ")}
+                    </p>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => memory.setDraft(threadScope, EMPTY_DRAFT)}
+                  >
+                    Delete your reply
+                  </Button>
+                </div>
+              )}
+            </Alert>
+          ) : (
+            <ChatField
+              key={threadIdentityKey}
+              scope={threadScope}
+              view={view}
+              inputId={THREAD_REPLY_INPUT_ID}
+              label="Reply in thread"
+              sendLabel="Send reply"
+              placeholder="Reply in this thread"
+              isDisabled={!canReply}
+              afterSequence={lastReplySequence}
+              readers={readers}
+              fileController={fileController}
+              attachableArtefacts={attachableArtefacts}
+              choice={
+                isChannel ? (
+                  <span className="flex items-center gap-2">
+                    <Checkbox
+                      id="thread-broadcast-checkbox"
+                      checked={isAlsoForChannel}
+                      disabled={!canReply}
+                      onCheckedChange={(checked) =>
+                        memory.setDraft(threadScope, {
+                          isAlsoForChannel: checked === true,
+                        })
+                      }
+                    />
+                    <Label
+                      htmlFor="thread-broadcast-checkbox"
+                      className="cursor-pointer text-xs font-normal text-ink-secondary touch:py-3"
+                    >
+                      Also send to channel
+                    </Label>
+                  </span>
+                ) : undefined
+              }
+            />
+          )}
+        </div>
+      </ChatFileDrop>
     </aside>
   );
 

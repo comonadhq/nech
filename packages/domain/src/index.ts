@@ -233,6 +233,7 @@ export {
   type RedrivenDeliverySnapshot,
 } from "./delivery";
 export {
+  HELD_TEXT_PLACE,
   applyMessagePosted,
   ArtefactRefBlockSchema,
   SHARED_FILE_STATE_VALUES,
@@ -381,6 +382,7 @@ export {
   type MessageRevision,
   type MessageRevisionSnapshot,
   type MessageRevisionsListSnapshot,
+  type HeldMessage,
   type PostedMessage,
   type ReadCursorSnapshot,
   type RequestRefBlock,
@@ -1313,7 +1315,6 @@ export {
   type UpdateParticipantProfileResponse,
 } from "./participant-profiles";
 export {
-  HELD_TEXT_PLACE,
   AnswerKnowledgeInputSchema,
   AnswerKnowledgeResponseSchema,
   AskKnowledgeInputSchema,

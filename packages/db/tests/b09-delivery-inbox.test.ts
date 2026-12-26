@@ -1921,6 +1921,12 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       );
       await tempAdmin.unsafe(
         readFileSync(
+          join(migrationsDir, "20270117000100_pending_messages.sql"),
+          "utf8",
+        ),
+      );
+      await tempAdmin.unsafe(
+        readFileSync(
           join(
             migrationsDir,
             "20270115000500_conversation_member_read_rule.sql",

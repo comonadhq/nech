@@ -175,7 +175,7 @@ export type RealtimeNotification =
       readonly s: "w";
     }
   | {
-      readonly t: "auth.participant";
+      readonly t: "auth.participant" | "pending_message.updated";
       readonly w: WorkspaceId;
       readonly p: ParticipantId;
     }
@@ -780,27 +780,28 @@ export function parseRealtimeNotification(
       }
       return { ok: false, error: "invalid scope on memory.updated event" };
     }
-    case "auth.participant": {
+    case "auth.participant":
+    case "pending_message.updated": {
       if (!hasOnlyKeys(parsed, new Set(["t", "w", "p"]))) {
         return {
           ok: false,
-          error: "unexpected fields on auth.participant event",
+          error: `unexpected fields on ${kind} event`,
         };
       }
       const w = readStringField(parsed, "w");
       const p = readStringField(parsed, "p");
       if (w === undefined || p === undefined) {
-        return { ok: false, error: "invalid fields on auth.participant event" };
+        return { ok: false, error: `invalid fields on ${kind} event` };
       }
       const parsedW = parseWorkspaceId(w);
       const parsedP = parseParticipantId(p);
       if (!parsedW.ok || !parsedP.ok) {
-        return { ok: false, error: "invalid UUIDs on auth.participant event" };
+        return { ok: false, error: `invalid UUIDs on ${kind} event` };
       }
       return {
         ok: true,
         value: {
-          t: "auth.participant",
+          t: kind,
           w: parsedW.value,
           p: parsedP.value,
         },

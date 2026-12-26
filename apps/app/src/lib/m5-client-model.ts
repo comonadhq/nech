@@ -849,6 +849,9 @@ export const parseCancelKnowledgeRequestResponse = parser(
 );
 
 type PendingAnswer = Dto.ListPendingAnswersResponseDto["items"][number];
+type PendingMessage = NonNullable<
+  Dto.ListPendingAnswersResponseDto["messages"]
+>[number];
 type AnswerSource = PendingAnswer["sources"][number];
 type AnswerPermission = Dto.ListAnswerPermissionsResponseDto["items"][number];
 
@@ -920,6 +923,43 @@ export const parseListPendingAnswersResponse = parser(
         waitsSince: timestamp,
       }),
     ),
+    messages: optional(
+      array(
+        exact<PendingMessage>({
+          id,
+          chat: answerChat,
+          agent: exact<PendingMessage["agent"]>(answerParty),
+          asker: answerReader,
+          reason: oneOf(
+            "answers",
+            "thread",
+            "mentions",
+            "next",
+            "question",
+            "no_answer",
+          ),
+          askerText: nullable(string),
+          askerTextAt: nullable(timestamp),
+          answer: string,
+          filenames: array(string),
+          expiresAt: timestamp,
+          newerTextAt: nullable(timestamp),
+          readers: array(answerReader),
+          mayPermitWorkspace: bool,
+          blockedBy: nullable(
+            oneOf(
+              "chat_archived",
+              "agent_left",
+              "asker_left",
+              "file_gone",
+              "thread_gone",
+            ),
+          ),
+          seenKey: string,
+          waitsSince: timestamp,
+        }),
+      ),
+    ),
     hasMore: bool,
   }),
 );
@@ -935,7 +975,7 @@ export const parseDecidePendingAnswerInput = parser(
 );
 export const parseDecidePendingAnswerResponse = parser(
   exact<Dto.DecidePendingAnswerResponseDto>({
-    knowledgeRequestId: id,
+    knowledgeRequestId: nullable(id),
     status: oneOf("sent", "changed", "refused"),
     messageId: nullable(id),
     decidedAt: timestamp,

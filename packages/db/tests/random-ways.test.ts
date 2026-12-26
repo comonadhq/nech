@@ -1,0 +1,70 @@
+import { randomUUID } from "node:crypto";
+import { expect, test } from "bun:test";
+import { fixture } from "./b17-schema-counts.test";
+import { office } from "./pending-messages-fixture";
+import type { Place } from "./random-ways/scene";
+import { walk, type Breach } from "./random-ways/walk";
+
+const LANES = 8;
+const WALKS = Number(process.env.NECH_RANDOM_WALKS ?? 400);
+const STEPS = 12;
+const LIMIT_MS = 60_000 + WALKS * 400;
+const FIRST_SEED = Number(process.env.NECH_RANDOM_SEED ?? 1);
+
+class Undo extends Error {}
+
+test(
+  "[control:pending-message-law] in random sequences, no text of an AI reaches an outsider with no permission and no yes",
+  async () => {
+    const breaches: Breach[] = [];
+    let written = 0;
+    await Promise.all(
+      Array.from({ length: LANES }, (_, lane) =>
+        fixture(async (f) => {
+          const { alice, person, ai, chat, guest } = await office(f);
+          const bob = await person();
+          const claude = await ai(alice);
+          const room = await chat(alice, bob, claude);
+          const dana = await guest(room);
+          const eli = await guest(await chat(alice));
+          const directChat = randomUUID();
+          await f.admin`insert into public.conversations (id, workspace_id, kind, dm_pair_key)
+            values (${directChat}, ${f.ws}, 'dm', ${[bob.id, claude.id].sort().join(":")})`;
+          for (const { id } of [bob, claude])
+            await f.admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+              values (${f.ws}, ${directChat}, ${id}, 'member')`;
+          const place: Place = {
+            workspaceId: f.ws,
+            room,
+            directChat,
+            alice,
+            bob,
+            claude,
+            dana,
+            eli,
+          };
+          for (
+            let seed = FIRST_SEED + lane;
+            seed < FIRST_SEED + WALKS;
+            seed += LANES
+          )
+            await f.admin
+              .begin(async (tx) => {
+                const result = await walk(tx, place, seed, STEPS);
+                written += result.written;
+                if (result.breach !== null) breaches.push(result.breach);
+                throw new Undo();
+              })
+              .catch((error: unknown) => {
+                if (!(error instanceof Undo)) throw error;
+              });
+        }),
+      ),
+    );
+    expect(written).toBeGreaterThan(WALKS);
+    expect(
+      breaches.sort((a, b) => a.steps.length - b.steps.length).slice(0, 3),
+    ).toEqual([]);
+  },
+  LIMIT_MS,
+);

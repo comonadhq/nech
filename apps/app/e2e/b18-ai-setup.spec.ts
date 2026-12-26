@@ -174,24 +174,11 @@ async function countAgents({ sql, id }: Board): Promise<number> {
   return rows.length;
 }
 
-async function finishTransitions(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    await new Promise(requestAnimationFrame);
-    await Promise.allSettled(
-      document
-        .getAnimations()
-        .filter((animation) => animation instanceof CSSTransition)
-        .map((animation) => animation.finished),
-    );
-  });
-}
-
 async function assertAccessible(page: Page, label: string): Promise<void> {
   for (const colorScheme of ["light", "dark"] as const) {
     for (const width of [1440, 390]) {
       await page.emulateMedia({ colorScheme });
       await page.setViewportSize({ width, height: 900 });
-      await finishTransitions(page);
       await assertZeroAxeViolations(page, `${label} ${colorScheme} ${width}`);
       const sideways = await page.evaluate(() =>
         [

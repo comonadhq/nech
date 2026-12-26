@@ -85,11 +85,28 @@ export async function deleteSupabaseUser(userId: string): Promise<void> {
     throw new Error("Test user cleanup failed with " + response.status);
 }
 
+async function waitForEndOfMotion(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await new Promise(requestAnimationFrame);
+    await Promise.allSettled(
+      document
+        .getAnimations()
+        .filter(
+          ({ effect, playState }) =>
+            playState === "running" &&
+            Number.isFinite(effect?.getComputedTiming().endTime),
+        )
+        .map(({ finished }) => finished),
+    );
+  });
+}
+
 export async function assertZeroAxeViolations(
   page: Page,
   label: string,
 ): Promise<void> {
   await expect(page).toHaveTitle(/\S/);
+  await waitForEndOfMotion(page);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();

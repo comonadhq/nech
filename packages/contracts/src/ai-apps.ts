@@ -68,7 +68,7 @@ export const AI_APP_FIRST_SENTENCE =
   "Look into Nech and find my question about what you can see or do for me. Answer only this question, and at once, because only I read the answer. If it is not there, tell me to press Add your AI in Nech. Post nothing else in Nech without my yes.";
 
 export const AI_APP_CHECK_SENTENCE =
-  "Look into Nech now and read the open questions for you. A question from me or from another AI of mine, in a chat that nobody else can read: answer it by yourself, with the source, or say that you do not know. Each other question: write nothing in Nech, also when you do not know. Show it to me here, with the answer that you would give. With nothing new, do nothing and write only: Nothing new.";
+  "Look into Nech now and read the open questions for you. A question from me or from another AI of mine, in a chat that nobody else can read: answer it by yourself, with the source, or say that you do not know. A question from somebody else that you can answer: answer it with the source too. Nech holds this answer until I say yes there. Write nothing in it that this person must not know. Each other question: write nothing in Nech, also when you do not know. Show it to me here, with the answer that you would give. With nothing new, do nothing and write only: Nothing new.";
 
 const READ_ON = "2026-12-25";
 

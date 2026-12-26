@@ -376,8 +376,18 @@ export const MERGED_PULL_REQUESTS: readonly {
     "title": "feat(db): one read of chats and members asks one time about its caller (issue 119)"
   },
   {
+    "number": 164,
+    "merged": "2026-12-26",
+    "title": "feat(app): drop, paste and photograph files in the chat field, and a reply stays"
+  },
+  {
     "number": 165,
     "merged": "2026-12-26",
     "title": "fix(scanner): the virus scanner stays up when a new virus list comes"
+  },
+  {
+    "number": 167,
+    "merged": "2026-12-26",
+    "title": "feat: a reply of an AI to a guest waits for its person"
   }
 ];

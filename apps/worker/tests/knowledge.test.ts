@@ -167,6 +167,12 @@ describe("apps/worker B14 secret-free sweep-expired-knowledge-requests and pool 
       await lockReleased;
     });
 
+    const aiId = randomUUID();
+    await admin`insert into public.participants (id, workspace_id, kind, role, display_name, owner_participant_id)
+      values (${aiId}::uuid, ${wsId}::uuid, 'agent', 'member', 'Claude', ${askerPartId}::uuid)`;
+    await admin`insert into private.pending_answers (workspace_id, conversation_id, agent_participant_id, outcome, answer, as_of_at, idempotency_key, payload_hash, answer_hash, reply_to_participant_id, reply_reason, expires_at)
+      values (${wsId}::uuid, ${convId}::uuid, ${aiId}::uuid, 'answered', 'On 6 February.', now(), 'late', repeat('a', 64), repeat('b', 64), ${recipientPartId}::uuid, 'no_answer', now())`;
+
     try {
       await lockAcquired;
 
@@ -178,6 +184,10 @@ describe("apps/worker B14 secret-free sweep-expired-knowledge-requests and pool 
       expect(sweep1.value.stoppedBy).toBe("drained");
       expect(sweep1.value.busy).toBeGreaterThanOrEqual(1);
       expect(sweep1.value.expired).toBeGreaterThanOrEqual(3);
+      expect(sweep1.value.messagesEnded).toBeGreaterThanOrEqual(1);
+      const ended = await admin`
+        select status, answer from private.pending_answers where workspace_id = ${wsId}::uuid`;
+      expect([...ended]).toEqual([{ status: "ended", answer: null }]);
 
       const duringRows = await admin<
         { readonly id: string; readonly status: string }[]

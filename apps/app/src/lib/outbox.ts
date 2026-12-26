@@ -3,7 +3,11 @@ import type { PendingSubmission } from "./pending-send";
 export type OutboxStatus =
   | { readonly kind: "waiting" }
   | { readonly kind: "sending" }
-  | { readonly kind: "failed"; readonly reason: string }
+  | {
+      readonly kind: "failed";
+      readonly reason: string;
+      readonly isStopped?: true;
+    }
   | {
       readonly kind: "sent";
       readonly messageId: string;
@@ -38,14 +42,36 @@ export type OutboxEvent =
       readonly reason: string;
       readonly mayHaveArrived: boolean;
     }
+  | { readonly kind: "stop"; readonly key: string }
   | { readonly kind: "retry"; readonly key: string }
+  | {
+      readonly kind: "send-without";
+      readonly key: string;
+      readonly fileIds: readonly string[];
+    }
   | { readonly kind: "delete"; readonly key: string }
   | { readonly kind: "show"; readonly upTo: string };
 
 export const EMPTY_OUTBOX: Outbox = [];
 
+export const STOPPED_REASON = "You stopped it.";
 export const STOPPED_BEHIND_REASON =
   "It waits, because the Message before it was not sent.";
+
+export function wasStopped({ status }: OutboxEntry): boolean {
+  return status.kind === "failed" && status.isStopped === true;
+}
+
+function isRetriedWith(
+  entry: OutboxEntry,
+  index: number,
+  selected: number,
+): boolean {
+  return (
+    entry.status.kind === "failed" &&
+    (index === selected || (index < selected && !wasStopped(entry)))
+  );
+}
 
 function keyOf(entry: OutboxEntry): string {
   return entry.submission.idempotencyKey;
@@ -118,14 +144,40 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
           : entry;
       });
     }
+    case "stop":
+      return withStatus(
+        reduceOutbox(outbox, {
+          kind: "fail",
+          key: event.key,
+          reason: STOPPED_REASON,
+          mayHaveArrived: false,
+        }),
+        event.key,
+        { kind: "failed", reason: STOPPED_REASON, isStopped: true },
+      );
     case "retry": {
       const selected = outbox.findIndex((entry) => keyOf(entry) === event.key);
       return outbox.map((entry, index) =>
-        index <= selected && entry.status.kind === "failed"
+        isRetriedWith(entry, index, selected)
           ? { ...entry, status: { kind: "waiting" } }
           : entry,
       );
     }
+    case "send-without":
+      return outbox.map((entry) =>
+        keyOf(entry) === event.key && entry.status.kind === "failed"
+          ? {
+              ...entry,
+              status: { kind: "waiting" },
+              submission: {
+                ...entry.submission,
+                files: entry.submission.files?.filter(
+                  ({ id }) => !event.fileIds.includes(id),
+                ),
+              },
+            }
+          : entry,
+      );
     case "delete":
       return outbox.filter(
         (entry) => keyOf(entry) !== event.key || entry.status.kind !== "failed",
@@ -143,11 +195,20 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
   }
 }
 
+export function isBehindFiles(outbox: Outbox, entry: OutboxEntry): boolean {
+  return (
+    entry.status.kind === "waiting" &&
+    outbox.some(
+      ({ status, submission }) =>
+        status.kind === "sending" && (submission.files?.length ?? 0) > 0,
+    )
+  );
+}
+
 export function countRetried(outbox: Outbox, key: string): number {
   const selected = outbox.findIndex((entry) => keyOf(entry) === key);
-  return outbox.filter(
-    (entry, index) => index <= selected && entry.status.kind === "failed",
-  ).length;
+  return outbox.filter((entry, index) => isRetriedWith(entry, index, selected))
+    .length;
 }
 
 export function nextFailedKey(outbox: Outbox, key: string): string | null {
