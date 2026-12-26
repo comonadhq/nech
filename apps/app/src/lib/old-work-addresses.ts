@@ -43,3 +43,24 @@ export function findWorkHrefOfApprovals(
     ...(viewerId !== null && tab === "requested" ? { from: viewerId } : {}),
   });
 }
+
+export function findWorkHrefOfTasks(
+  workspaceSlug: string,
+  kind: "request" | "handoff",
+  search: PageSearch,
+): string {
+  const itemId = readText(
+    search,
+    kind === "request" ? "requestId" : "handoffId",
+  );
+  const href = buildWorkHref(workspaceSlug, {
+    requestId: kind === "request" ? itemId : null,
+    handoffId: kind === "handoff" ? itemId : null,
+  });
+  return href.includes("?") ? href : buildWorkHref(workspaceSlug, { kind });
+}
+
+export const findWorkHrefOfChat = (
+  workspaceSlug: string,
+  conversationId: string,
+): string => buildWorkHref(workspaceSlug, { in: conversationId });

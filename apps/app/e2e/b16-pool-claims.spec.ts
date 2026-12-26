@@ -1,13 +1,14 @@
 import {
   assertZeroAxeViolations,
-  choose,
   createSupabaseUser,
   deleteSupabaseUser,
   field,
   isRecord,
   signInPasswordToken,
   test,
+  press,
 } from "./support/harness";
+import { group, pane, paneButton, paneState, row, rows } from "./support/work";
 import { randomBytes, randomUUID } from "node:crypto";
 
 import { hashBearerToken, PARTICIPANT_SCOPES } from "@nech/auth";
@@ -250,85 +251,68 @@ test.describe("B16 open-pool claims, knowledge_ref feed fallback, and 14-scope C
     await page.getByRole("button", { name: "Sign in" }).click();
     await page.waitForURL(new RegExp(`/w/${wsSlug}`), { timeout: 20_000 });
 
-    await page.goto(`${WEB_ORIGIN}/w/${wsSlug}/requests`);
+    await page.goto(`${WEB_ORIGIN}/w/${wsSlug}/work`);
     await expect(page.getByTestId("realtime-status")).toHaveText("Live", {
       timeout: 15_000,
     });
-    await assertZeroAxeViolations(page, "B14 /requests view");
+    await assertZeroAxeViolations(page, "B14 Work");
 
-    const button = (name: string) =>
-      page.getByRole("button", { name, exact: true });
-    const item = (title: string) =>
-      page.getByTestId("request-list-item").filter({ hasText: title });
-    await page.getByRole("checkbox", { name: "Open pool (claimable)" }).click();
-    await page.getByLabel("Title", { exact: true }).fill("New open task");
-    await page
-      .getByLabel("Request details", { exact: true })
-      .fill("Please review the result");
-    const required = page.getByRole("combobox", {
-      name: "Required capabilities",
-    });
-    await required.fill("sql");
-    await required.press("Enter");
-    await page.keyboard.press("Escape");
-    await button("Create request").click();
-    await expect(item("New open task")).toContainText("Open pool");
-    await choose(page, "Role", "Claimable pool");
-    await expect(item("Expert task")).toBeVisible();
-    await page.getByRole("checkbox", { name: "Match my capabilities" }).click();
-    await expect(item("Expert task")).toHaveCount(0);
-    await expect(item("Unclaimed Pool Job")).toBeVisible();
-    await choose(page, "Role", "Any role");
-    await item("Expert task").click();
-    await button("Claim").click();
-    await expect(page.getByText(/Missing capabilities · rust/)).toBeVisible();
+    const button = (name: string) => paneButton(page, name);
+    const openTask = async (title: string) => {
+      await row(page, title).getByTestId("work-row").click();
+      await expect(pane(page).getByRole("heading", { level: 2 })).toHaveText(
+        title,
+      );
+    };
+    const chooseInMenu = async (name: string) => {
+      await button("More actions").click();
+      await page.getByRole("menuitem", { name, exact: true }).click();
+    };
+    await expect(rows(page, "Not started")).toHaveCount(4);
+    await page.getByRole("button", { name: /free to take$/u }).click();
+    await expect(row(page, "Unclaimed Pool Job")).toContainText("fits you");
+    await expect(row(page, "Expert task")).not.toContainText("fits you");
+    await openTask("Expert task");
+    await expect(pane(page)).toContainText("Only somebody who knows rust");
+    await expect(button("Take")).toHaveCount(0);
     await expect(
-      page.getByRole("link", { name: "Edit my profile" }),
+      page.getByRole("link", { name: "Open your profile" }),
     ).toHaveAttribute(
       "href",
       "/w/" + wsSlug + "/agents?participantId=" + bobPartId,
     );
-    await item("Lease pause").click();
-    await button("Claim").click();
-    await page.getByLabel(/Note, question/).fill("What is the deadline?");
-    await button("Ask for input").click();
-    await expect(page.getByText(/Lease token .*Paused/)).toBeVisible();
-    await expect(button("Extend lease")).toBeDisabled();
-    await item("Expiry task").click();
-    await button("Claim").click();
-    await expect(button("Extend lease")).toBeEnabled();
+    await page.goto(`${WEB_ORIGIN}/w/${wsSlug}/work`);
+    await openTask("Lease pause");
+    await press(button("Take"));
+    await expect(pane(page)).toContainText(
+      /You have it for (1 h|59 min) more/u,
+    );
+    await press(button("Ask a question"));
+    await page.getByLabel("Your question").fill("What is the deadline?");
+    await press(button("Ask a question"));
+    await expect(paneState(page)).toContainText("Waits for other people");
+    await expect(pane(page)).not.toContainText("You have it for");
+    await openTask("Expiry task");
+    await press(button("Take"));
+    await expect(button("Send result")).toBeEnabled();
     const expired = extraPools.get("Expiry task");
     if (!expired) throw new Error("Missing expiry task");
     await admin`update public.requests set claim_lease_expires_at=created_at+interval '1 microsecond',expires_at=created_at+interval '2 microseconds' where id=${expired}::uuid`;
-    await button("Extend lease").click();
-    await expect(page.getByText("This request expired.").first()).toBeVisible();
-    const openItem = page
-      .getByTestId("request-list-item")
-      .filter({ hasText: "Unclaimed Pool Job" })
-      .first();
-    await expect(openItem).toContainText("Open pool");
-    await openItem.click();
-    await page.getByRole("button", { name: "Claim", exact: true }).click();
-    await page.getByRole("button", { name: "Extend lease" }).click();
-    await expect(page.getByText(/renew_lease.*recorded/)).toBeVisible();
-    await page.getByRole("button", { name: "Release claim" }).click();
-    await page.getByRole("button", { name: "Confirm release claim" }).click();
-    await expect(
-      page.getByRole("button", { name: "Claim", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Accept", exact: true }),
-    ).toHaveCount(0);
+    await press(button("Keep it"));
+    await expect(pane(page)).toContainText(
+      "The time is over, so nobody can go on with this.",
+    );
+    await openTask("Unclaimed Pool Job");
+    await press(button("Take"));
+    await expect(button("Send result")).toBeEnabled();
+    await chooseInMenu("Give it back");
+    await press(button("Give it back"));
+    await expect(button("Take")).toBeVisible();
+    await expect(button("Accept work")).toHaveCount(0);
 
-    const claimedItem = page
-      .getByTestId("request-list-item")
-      .filter({ hasText: "Human-Claimed Pool Job" })
-      .first();
-    await expect(claimedItem).toContainText("Claimed pool (Bob Member)");
-    await claimedItem.click();
-    await expect(
-      page.getByRole("button", { name: "Respond", exact: true }),
-    ).toBeVisible();
+    await openTask("Human-Claimed Pool Job");
+    await expect(pane(page)).toContainText("You have it");
+    await expect(button("Send result")).toBeVisible();
     const post = async (data: object) =>
       page.request.post(
         WEB_ORIGIN + "/api/workspaces/" + wsSlug + "/requests/" + claimedPoolId,
@@ -346,9 +330,8 @@ test.describe("B16 open-pool claims, knowledge_ref feed fallback, and 14-scope C
       idempotencyKey: randomUUID(),
     });
     expect(missing.status()).toBe(400);
-    await page.getByLabel("Response text").fill("Complete the review");
-    const tokenText = await page.getByText(/Lease token/).innerText();
-    const token = Number(tokenText.match(/Lease token (\d+)/)?.[1]);
+    await page.getByLabel("Your result").fill("Complete the review");
+    const token = 1;
     expect(
       (
         await post({
@@ -385,35 +368,25 @@ test.describe("B16 open-pool claims, knowledge_ref feed fallback, and 14-scope C
       error: { code: "CLAIM_LEASE_STALE" },
     });
     await expect(
-      page.getByRole("button", { name: "Respond", exact: true }),
-    ).toBeDisabled();
-    await page.getByRole("button", { name: "Reload", exact: true }).click();
-    await expect(page.getByLabel("Response text")).toHaveValue(
+      page.getByTestId("work-steps").getByRole("listitem"),
+    ).toHaveText([
+      /asked for this$/u,
+      /You took it$/u,
+      /You gave it back$/u,
+      /You took it$/u,
+    ]);
+    await expect(page.getByLabel("Your result")).toHaveValue(
       "Complete the review",
     );
-    await page.getByRole("button", { name: "Respond", exact: true }).click();
-    await expect(page.getByTestId("request-detail-status")).toHaveText(
-      /completed|submitted/i,
+    await press(button("Send result"));
+    await expect(paneState(page)).toContainText(
+      /Waits for other people|Finished/u,
     );
-    const cancelledItem = page
-      .getByTestId("request-list-item")
-      .filter({ hasText: "Cancelled Unassigned Pool" })
-      .first();
-    await expect(cancelledItem).toContainText("Unassigned pool (cancelled)");
-    await cancelledItem.click();
-    await expect(page.getByTestId("request-detail-status")).toHaveText(
-      /cancelled/i,
-    );
-
-    const directedItem = page
-      .getByTestId("request-list-item")
-      .filter({ hasText: "Directed Actionable Task" })
-      .first();
-    await directedItem.click();
-    await expect(page.getByTestId("pool-request-readonly")).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Accept", exact: true }),
-    ).toBeVisible();
+    await group(page, "Closed").getByRole("button", { name: /Show/u }).click();
+    await openTask("Cancelled Unassigned Pool");
+    await expect(paneState(page)).toContainText("Closed");
+    await openTask("Directed Actionable Task");
+    await expect(button("Accept work")).toBeVisible();
 
     await page.goto(`${WEB_ORIGIN}/w/${wsSlug}/channels/general`);
     await expect(
@@ -457,18 +430,12 @@ test.describe("B16 open-pool claims, knowledge_ref feed fallback, and 14-scope C
     );
     await expect(targetCard.getByTestId("mention-link")).toHaveCount(0);
 
-    await page.goto(`${WEB_ORIGIN}/w/${wsSlug}/handoffs`);
-    const krHandoffItem = page
-      .getByTestId("handoff-list-item")
-      .filter({ hasText: "Handoff citing Knowledge Request" })
-      .first();
-    await expect(krHandoffItem).toBeVisible({ timeout: 15_000 });
-    await krHandoffItem.click();
-    await expect(
-      page.getByText(
-        "Knowledge request: Does the feed render knowledge_ref safely?",
-      ),
-    ).toBeVisible({ timeout: 15_000 });
-    await assertZeroAxeViolations(page, "B14 /handoffs citing knowledge_ref");
+    await page.goto(`${WEB_ORIGIN}/w/${wsSlug}/work?kind=handoff`);
+    await openTask("Handoff citing Knowledge Request");
+    await expect(page.getByTestId("evidence-message-item")).toContainText(
+      "Knowledge request: Does the feed render knowledge_ref safely?",
+      { timeout: 15_000 },
+    );
+    await assertZeroAxeViolations(page, "B14 passed work with a question");
   });
 });

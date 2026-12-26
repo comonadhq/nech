@@ -1,11 +1,12 @@
 import { expect, type Page } from "@playwright/test";
 import {
-  openWorkspacePage,
   test,
   assertZeroAxeViolations,
   field,
   choose,
+  press,
 } from "./support/harness";
+import { choosePerson, DONE_AND_OPEN, PERSON_OF_HANDOFF } from "./support/work";
 
 async function race(
   page: Page,
@@ -333,16 +334,16 @@ test.describe("[control:b16-memory-ui]", () => {
       });
       pins.push({ title, memoryId: field(data.record) });
     }
-    await openWorkspacePage(page, "Work", "Handoffs");
-    for (const label of ["Title", "Objective", "Summary", "Expected result"])
-      await page
-        .getByLabel(label, { exact: true })
-        .fill(label + " of the release");
+    await page.goto(board.url + "work?new=handoff");
+    await page.getByLabel("Name of the work").fill("Title of the release");
+    await choosePerson(page, PERSON_OF_HANDOFF, "Bob Member");
+    await choose(page, "Chat", "#general");
+    await page.getByLabel(DONE_AND_OPEN).fill("Summary of the release");
+    await button("Add more").click();
     for (const { title } of pins) {
-      const box = page.getByRole("combobox", { name: "Pin active memories" });
+      const box = page.getByRole("combobox", { name: "Add a fact or a file" });
       await box.fill(title);
       await page.getByRole("option", { name: new RegExp(title) }).click();
-      await page.keyboard.press("Escape");
     }
     await race(
       page,
@@ -355,25 +356,31 @@ test.describe("[control:b16-memory-ui]", () => {
             summary: "Updated",
           });
       },
-      "Create handoff",
+      "Pass it on",
     );
-    await expect(page.getByText(/Stale · version 1 to 2/)).toHaveCount(2);
-    await expect(button("Create handoff")).toBeDisabled();
-    await expect(page.getByLabel("Title", { exact: true })).toHaveValue(
+    await expect(
+      page.getByText(/^This fact changed\. It says now:/),
+    ).toHaveCount(2);
+    await press(button("Pass it on"));
+    await expect(page.getByTestId("work-readiness")).toHaveText(
+      "A fact changed. Look at it first.",
+    );
+    await expect(page.getByLabel("Name of the work")).toHaveValue(
       "Title of the release",
     );
     await assertZeroAxeViolations(page, "Handoff memory review");
-    await button("Review and save again").click();
+    await button("Use the new text").first().click();
+    await button("Use the new text").click();
     const posted = page.waitForRequest(
       (req) => req.method() === "POST" && req.url().endsWith("/handoffs"),
     );
-    await button("Create handoff").click();
+    await press(button("Pass it on"));
     expect((await posted).postDataJSON()).toMatchObject({
       memories: pins.map((pin) => ({
         memoryId: pin.memoryId,
         expectedVersion: 2,
       })),
     });
-    await expect(page.getByTestId("handoff-detail-status")).toHaveText("open");
+    await page.waitForURL(/handoffId=/u);
   });
 });

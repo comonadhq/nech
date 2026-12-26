@@ -47,7 +47,6 @@ import {
 } from "./conversation-panels";
 import { shareThreadRootsOf } from "./contacts/share-model";
 import { KnowledgePanel } from "./knowledge-client";
-import { RequestsPanel } from "./m4-requests-client";
 import { MemoryPanel } from "./memory-client";
 import { MessageFeed } from "./message-feed";
 import { MessageRevisionsDialog } from "./message-revisions-dialog";
@@ -253,6 +252,7 @@ export function WorkspaceShellClient({
     const matched = conversationViews.find(
       (item) =>
         item === requested &&
+        item !== "tasks" &&
         (item !== "audit" || auditConversationId !== undefined) &&
         (item !== "instructions" || activeChannel !== null),
     );
@@ -649,7 +649,6 @@ export function WorkspaceShellClient({
           onValueChange={(nextVal) => {
             if (
               nextVal === "threads" ||
-              nextVal === "tasks" ||
               nextVal === "knowledge" ||
               nextVal === "memory" ||
               nextVal === "members" ||
@@ -671,7 +670,6 @@ export function WorkspaceShellClient({
               <TabsTab value="threads" className="flex-none whitespace-nowrap">
                 Threads
               </TabsTab>
-              <TabsTab value="tasks">Tasks</TabsTab>
               <TabsTab value="knowledge">Knowledge</TabsTab>
               <TabsTab value="memory">Memory</TabsTab>
               <TabsTab value="members" className="flex-none whitespace-nowrap">
@@ -726,31 +724,6 @@ export function WorkspaceShellClient({
 
           {activeConvId ? (
             <>
-              <TabsPanel value="tasks" className="mt-0 overflow-auto">
-                {activeTab === "tasks" ? (
-                  <RequestsPanel
-                    key={activeConvId}
-                    workspaceSlug={workspaceSlug}
-                    viewerParticipantId={view.viewer.participantId}
-                    canManageWorkspace={view.viewer.canManageWorkspace}
-                    participants={view.participants}
-                    conversations={[
-                      {
-                        id: activeConvId,
-                        label: activeLabel,
-                        kind:
-                          activeConversation.kind === "channel"
-                            ? activeConversation.channel.kind
-                            : activeConversation.directMessage.kind,
-                        archived: activeIsArchived,
-                      },
-                    ]}
-                    lockedId={activeConvId}
-                    initialRequests={[]}
-                    initialSelectedRequestId={null}
-                  />
-                ) : null}
-              </TabsPanel>
               <TabsPanel value="knowledge" className="mt-0 overflow-auto">
                 {activeTab === "knowledge" ? (
                   <KnowledgePanel view={view} conversationId={activeConvId} />

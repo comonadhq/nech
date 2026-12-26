@@ -154,7 +154,7 @@ export function readRequestContent(
 }
 
 export function readHandoffContent(
-  { handoff, items, transitions }: GetHandoffResponseDto,
+  { handoff, transitions }: GetHandoffResponseDto,
   nameOf: NameOf,
 ): WorkContent {
   const steps = transitions.toSorted(
@@ -162,7 +162,6 @@ export function readHandoffContent(
   );
   const lastNote = (...actions: readonly string[]) =>
     steps.findLast(({ action }) => actions.includes(action))?.note;
-  const evidence = items.length + handoff.citations.length;
   return {
     version: `${handoff.status}.${handoff.updatedAt}`,
     leaseToken: null,
@@ -174,14 +173,6 @@ export function readHandoffContent(
       ...writeList("Limits", handoff.constraints),
       ...writeList("Decisions", handoff.decisions),
       ...writeList("Open questions", handoff.openQuestions),
-      ...writeText(
-        "Goes with it",
-        evidence === 0
-          ? null
-          : evidence === 1
-            ? "One file or fact"
-            : `${evidence} files and facts`,
-      ),
     ],
     earlier: [],
     newest: [

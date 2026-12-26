@@ -1,5 +1,4 @@
 import type { WaitingItemDto } from "@nech/contracts";
-import { listItemActions } from "./item-actions";
 import { REMOVED_TEXT, showHiddenCharacters } from "./approval-text";
 import { formatShortExpiry } from "./item-words";
 
@@ -12,8 +11,8 @@ export const KIND_WORDS = {
 
 const KIND_PAGES = {
   approval: ["work", "approvalId"],
-  request: ["requests", "requestId"],
-  handoff: ["handoffs", "handoffId"],
+  request: ["work", "requestId"],
+  handoff: ["work", "handoffId"],
   knowledge_request: ["knowledge", "knowledgeRequestId"],
 } as const satisfies Readonly<
   Record<WaitingItemDto["kind"], readonly [string, string]>
@@ -34,12 +33,31 @@ function readConsequences({ kind, about }: WaitingItemDto): string | null {
     : about;
 }
 
-function joinChoices(labels: readonly string[]): string {
-  const [first = "", ...others] = labels;
-  return [
-    first,
-    ...others.map((label) => label.charAt(0).toLowerCase() + label.slice(1)),
-  ].join(" or ");
+function describeChoicesAlone({
+  kind,
+  status,
+  side,
+}: Pick<WaitingItemDto, "kind" | "status" | "side">): string {
+  switch (status) {
+    case "requested":
+      return "Decline";
+    case "submitted":
+    case "returned":
+      return "Accept the result";
+    case "needs_input":
+      return side === "asker" ? "Cancel it" : "Say that it failed";
+    case "needs_clarification":
+      return side === "asker" ? "Cancel it" : "Decline";
+    case "open":
+      return kind === "handoff" ? "Accept or decline" : "Answer the question";
+    case "pending":
+    case "clarification_requested":
+      return "Decide";
+    default: {
+      const unhandled: never = status;
+      return unhandled;
+    }
+  }
 }
 
 function describeNext(item: WaitingItemDto): string {
@@ -54,7 +72,7 @@ function describeNext(item: WaitingItemDto): string {
       : "Answer the question about your Approval";
   }
   if (isPeerGone && (kind === "request" || kind === "handoff"))
-    return `${from.displayName} left. ${joinChoices(listItemActions(item).map(({ label }) => label))}`;
+    return `${from.displayName} left. ${describeChoicesAlone(item)}`;
   switch (status) {
     case "pending":
       return "Approve or decline";

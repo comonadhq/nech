@@ -42,15 +42,15 @@ const LONG_SCRIPT = Array.from({ length: 40 }, (_, n) => `step ${n}`).join(
 
 const needsYou = (page: Page) => homeGroup(page, "needs_you");
 const pane = (page: Page) =>
-  page
-    .locator("[data-slot=side-pane]")
-    .filter({ has: page.getByTestId("waiting-detail") });
+  page.locator("[data-slot=side-pane]").filter({
+    has: page.getByTestId("waiting-detail").or(page.getByTestId("work-item")),
+  });
 const navCount = (page: Page) => page.getByTestId("needs-you-count");
 const approve = (page: Page, action = DEPLOY.action) =>
   page.getByRole("button", { name: `Approve ${action}`, exact: true });
 
 const readiness = (page: Page) =>
-  page.getByTestId("approval-readiness").or(page.getByTestId("item-readiness"));
+  page.getByTestId("approval-readiness").or(page.getByTestId("work-readiness"));
 const WORKS_NOW = "The buttons work now.";
 
 async function openHome(page: Page, board: Board, query = ""): Promise<void> {
@@ -1241,7 +1241,7 @@ test("[control:b05-e2e-start-of-text] a different row opens at its start, and ea
     await expect(pane(page)).toContainText("Line 89");
   }
   await page
-    .getByRole("button", { name: "Accept the Request" })
+    .getByRole("button", { name: "Accept work" })
     .scrollIntoViewIfNeeded();
   await expect(title).not.toBeInViewport();
   await row(page, "Second long Request").click();
@@ -1514,6 +1514,8 @@ test("[control:b05-e2e-other-kinds] a person decides a Request, a Handoff and a 
   await openFirst(page, board);
   await expect(pane(page)).toContainText("Is the total right?");
   await press(page.getByRole("button", { name: "Decline", exact: true }));
+  await page.getByLabel("Reason, if you want to give one").fill("No time");
+  await press(page.getByRole("button", { name: "Decline", exact: true }));
   await expect(homeNotice(page)).toHaveText("Declined. Check the invoice text");
   const [declined] =
     await board.sql`select status from public.requests where id = ${field(request.request)}`;
@@ -1529,8 +1531,8 @@ test("[control:b05-e2e-other-kinds] a person decides a Request, a Handoff and a 
   await openFirst(page, board);
   await expect(pane(page)).toContainText("A live page");
   await press(page.getByRole("button", { name: "Ask a question" }));
-  await expect(page.getByLabel("Note or question")).toBeFocused();
-  await page.getByLabel("Note or question").fill("Which address?");
+  await expect(page.getByLabel("Your question")).toBeFocused();
+  await page.getByLabel("Your question").fill("Which address?");
   await press(page.getByRole("button", { name: "Ask a question" }));
   await expect(homeNotice(page)).toHaveText(
     "Question sent. Finish the launch page",
@@ -1627,11 +1629,11 @@ test("[control:b05-e2e-claimed-request] a person answers, sends back and accepts
   await expect(pane(page)).toContainText("Which month?");
   await expect(pane(page).getByTestId("parameters")).toHaveText("year2026");
   await page.getByLabel("Your answer").fill("December");
-  await choose("Send the answer");
+  await choose("Send answer");
   await expect(decided).toHaveText(`Answer sent. ${title}`);
   for (const [text, action, field, done] of [
     ["Seven", "Send back", "Add the total", "Sent back"],
-    ["Seven, 900 pounds", "Accept the result", "", "Result accepted"],
+    ["Seven, 900 pounds", "Accept result", "", "Result accepted"],
   ] as const) {
     await board.bob.write("requests/respond", {
       requestId,
@@ -1642,8 +1644,11 @@ test("[control:b05-e2e-claimed-request] a person answers, sends back and accepts
     await openFirst(page, board);
     await expect(pane(page)).toContainText(text);
     await expect(pane(page)).toContainText("Data of the result");
-    await page.getByLabel("Note, or what must change").fill(field);
     await choose(action);
+    if (field !== "") {
+      await page.getByLabel("Say what must change").fill(field);
+      await choose(action);
+    }
     await expect(decided).toHaveText(`${done}. ${title}`);
   }
   const [stored] =

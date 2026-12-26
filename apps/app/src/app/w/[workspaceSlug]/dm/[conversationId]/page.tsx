@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { findWorkHrefOfChat } from "../../../../../lib/old-work-addresses";
 import { WorkspaceShellClient } from "../../../../../components/workspace-shell-client";
 import { WorkspaceUnavailable } from "../../../../../components/workspace-unavailable";
 import { getOversightConversation } from "../../../../../lib/api-client";
@@ -45,6 +46,8 @@ export default async function WorkspaceDirectMessagePage({
       ) {
         notFound();
       }
+      if ((await searchParams).view === "tasks")
+        redirect(findWorkHrefOfChat(workspaceSlug, normalizedId));
       return (
         <WorkspaceShellClient
           key={normalizedId}

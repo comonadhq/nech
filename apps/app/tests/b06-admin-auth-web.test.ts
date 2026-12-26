@@ -20,6 +20,7 @@ import {
   type ListInvitationsResponseDto,
   type MemoryWriteResponseDto,
   type WaitingItemDto,
+  type OpenWorkItemResponseDto,
 } from "@nech/contracts";
 import type {
   GetBillingResponseDto,
@@ -80,10 +81,6 @@ import {
   evaluateGovernanceEditGuard,
   isGovernanceScope,
 } from "../src/components/governance/governance-view-model";
-import {
-  ItemDecision,
-  type ItemDraft,
-} from "../src/components/home/item-decision";
 import { HomeRows } from "../src/components/home/home-rows";
 import { WaitingDetail } from "../src/components/home/waiting-detail";
 import {
@@ -350,6 +347,84 @@ function makeWaitingRequest(requestId: string): {
     isAnswerCut: false,
   };
   return { request, item };
+}
+
+function answerTask(
+  { request, item }: ReturnType<typeof makeWaitingRequest>,
+  input: unknown,
+  {
+    responses = [],
+    isWritable = true,
+  }: {
+    readonly responses?: GetRequestStatusResponseDto["responses"];
+    readonly isWritable?: boolean;
+  } = {},
+): Response {
+  if (!String(input).includes("/work/request/"))
+    return Response.json({
+      request,
+      transitions: [],
+      responses,
+      historyTruncated: false,
+    });
+  const isOver = request.status === "expired";
+  const refusal = isOver ? "closed" : isWritable ? null : "read_only";
+  const { conversation, from, itemId, title } = item;
+  const opened: OpenWorkItemResponseDto = {
+    observedAt: request.updatedAt,
+    item: {
+      itemId,
+      kind: "request",
+      title,
+      status: request.status,
+      group: isOver ? "closed" : "needs_you",
+      conversation,
+      starter: { ...from, participantId: PART_ID, displayName: "Alex" },
+      holder: from,
+      waitsForParticipantId: isOver ? null : PART_ID,
+      goneSide: null,
+      changedAt: request.updatedAt,
+      request: {
+        awaiting: request.awaiting,
+        isClaimable: false,
+        requiredCapabilities: [],
+        expiresAt: request.expiresAt,
+        leaseExpiresAt: null,
+      },
+    },
+    requiresReview: true,
+    origin: null,
+    isWorkspaceWritable: isWritable,
+    actions: [
+      { action: "complete", refusal },
+      { action: "return", refusal },
+    ],
+    missingCapabilities: [],
+  };
+  return Response.json(opened);
+}
+
+function renderTask(
+  item: WaitingItemDto,
+  store: ReturnType<typeof createDecisionStore>,
+  over: Partial<React.ComponentProps<typeof WaitingDetail>> = {},
+): React.ReactElement {
+  return React.createElement(WaitingDetail, {
+    item,
+    isGone: false,
+    isReadOnly: false,
+    mayUseKeys: () => false,
+    view: SAMPLE_SHELL_VIEW,
+    nowMs: Date.now(),
+    store,
+    headingRef: null,
+    onShowNext: null,
+    onClose: () => {},
+    onDecided: () => {},
+    onNotDecided: () => {},
+    onChanged: () => {},
+    ...over,
+  });
 }
 
 function makeQuestion(
@@ -1289,19 +1364,14 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       const bodies: string[] = [];
       const reported: string[] = [];
       const notDecided: NotDecided[] = [];
-      const memory = createItemMemory<ItemDraft>();
-      const { request, item } = makeWaitingRequest(requestId);
+      const store = createDecisionStore();
+      const waiting = makeWaitingRequest(requestId);
+      const { item } = waiting;
       let answer: () => Promise<Response> = async () => {
         throw new Error("no network");
       };
-      dom.setFetch(async (_input, init) => {
-        if (init?.method !== "POST")
-          return Response.json({
-            request,
-            transitions: [],
-            responses: [],
-            historyTruncated: false,
-          });
+      dom.setFetch(async (input, init) => {
+        if (init?.method !== "POST") return answerTask(waiting, input);
         bodies.push(String(init.body));
         return answer();
       });
@@ -1313,17 +1383,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       const mount = () =>
         dom.mount(
           wrapProviders(
-            React.createElement(ItemDecision, {
-              item,
-              isGone: false,
-              isReadOnly: false,
-              nowMs: Date.now(),
-              workspaceSlug: "team",
-              viewerParticipantId: PART_ID,
-              memory,
+            renderTask(item, store, {
               onDecided: (text) => reported.push(text),
               onNotDecided: (news) => notDecided.push(news),
-              onChanged: () => {},
             }),
             { chrome: SAMPLE_CHROME },
           ),
@@ -1333,7 +1395,11 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       const field = () =>
         walkNodes(page.container).find((node) => node.tagName === "TEXTAREA");
       const waitUntilReady = async () => {
-        for (let turn = 0; turn < 40 && field() === undefined; turn += 1)
+        for (
+          let turn = 0;
+          turn < 40 && button("Accept result") === undefined;
+          turn += 1
+        )
           await flushDom();
         await React.act(
           () =>
@@ -1348,11 +1414,19 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await flushDom();
       };
 
-      for (let turn = 0; turn < 40 && field() === undefined; turn += 1)
+      for (
+        let turn = 0;
+        turn < 40 && button("Send back") === undefined;
+        turn += 1
+      )
         await flushDom();
       expect(page.container.textContent).toContain("3298afd0");
       await clickNode(button("Send back"));
       expect(bodies).toEqual([]);
+      expect(field()).toBeUndefined();
+      await press("Send back");
+      expect(bodies).toEqual([]);
+      expect(field()).toBeDefined();
       await press("Send back");
       expect(bodies).toEqual([]);
       expect(page.container.textContent).toContain("Write your text first");
@@ -1370,17 +1444,17 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       await page.unmount();
       page = await mount();
       await waitUntilReady();
-      expect(field()?.value).toBe("Add a test");
-      expect(button("Accept the result")?.hasAttribute("disabled")).toBe(true);
+      expect(button("Accept result")?.hasAttribute("disabled")).toBe(true);
       answer = refuse(402);
       await press("Send again");
       expect(bodies).toHaveLength(2);
       expect(bodies[1]).toBe(bodies[0]);
       expect(page.container.textContent).toContain("read-only now");
       expect(page.container.textContent).not.toContain("raw text");
-      expect(field()?.value).toBe("Add a test");
 
       answer = refuse(409);
+      await press("Send back");
+      expect(field()?.value).toBe("Add a test");
       await press("Send back");
       expect(bodies).toHaveLength(3);
       expect(bodies[2]).not.toBe(bodies[0]);
@@ -1400,74 +1474,65 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         },
       ]);
 
-      answer = async () => Response.json({ request });
+      answer = async () => Response.json({ request: waiting.request });
       await press("Send back");
       expect(bodies).toHaveLength(4);
       expect(reported).toEqual(["Sent back. Check the release"]);
-      expect(memory.read(requestId)?.text).toBe("");
+      expect(store.replies.entries()).toEqual([]);
       await page.unmount();
     });
   }, 20_000);
 
   test("[control:b05-pane-keeps-text] a failed refresh keeps the text and the field, a new state waits again, and a lost access removes the content", async () => {
     await withMountedDom(async (dom) => {
-      const requestId = "00000000-0000-4000-8000-0000000000ad";
-      const { request, item } = makeWaitingRequest(requestId);
+      const waiting = makeWaitingRequest(
+        "00000000-0000-4000-8000-0000000000ad",
+      );
       const client = createAppQueryClient();
-      const memory = createItemMemory<ItemDraft>();
-      let read = () => Response.json({});
-      const show = (transitionCount: number) => () =>
-        Response.json({
-          request: { ...request, transitionCount },
-          transitions: [],
-          responses: [],
-          historyTruncated: false,
+      const store = createDecisionStore();
+      const refuse = (status: number) => () =>
+        Response.json({ error: { code: "X" } }, { status });
+      const show =
+        (transitionCount: number, isWritable = true) =>
+        (input: unknown) =>
+          answerTask(
+            { ...waiting, request: { ...waiting.request, transitionCount } },
+            input,
+            { isWritable },
+          );
+      let read: (input: unknown) => Response = show(2);
+      dom.setFetch(async (input) => read(input));
+      const decision = (isGone: boolean) =>
+        wrapProviders(renderTask(waiting.item, store, { isGone }), {
+          chrome: SAMPLE_CHROME,
+          queryClient: client,
         });
-      read = show(2);
-      dom.setFetch(async () => read());
-      const decision = (over: {
-        readonly isGone?: boolean;
-        readonly isReadOnly?: boolean;
-      }) =>
-        wrapProviders(
-          React.createElement(ItemDecision, {
-            item,
-            isGone: false,
-            isReadOnly: false,
-            nowMs: Date.now(),
-            workspaceSlug: "team",
-            viewerParticipantId: PART_ID,
-            memory,
-            onDecided: () => {},
-            onNotDecided: () => {},
-            onChanged: () => {},
-            ...over,
-          }),
-          { chrome: SAMPLE_CHROME, queryClient: client },
-        );
-      const page = await dom.mount(decision({}));
+      const page = await dom.mount(decision(false));
+      const button = (text: string) => findButtonByText(page.container, text);
       const field = () =>
         walkNodes(page.container).find((node) => node.tagName === "TEXTAREA");
-      const isOff = () =>
-        findButtonByText(page.container, "Accept the result")?.hasAttribute(
-          "disabled",
-        );
+      const isOff = () => button("Send back")?.hasAttribute("disabled");
       const wait = (ms: number) =>
         React.act(() => new Promise<void>((done) => setTimeout(done, ms)));
       const readAgain = async () => {
         await React.act(() =>
-          client.invalidateQueries({ queryKey: ["waiting-item"] }),
+          client.invalidateQueries({ queryKey: ["work-item"] }),
         );
         await flushDom();
       };
-      for (let turn = 0; turn < 40 && field() === undefined; turn += 1)
+      for (
+        let turn = 0;
+        turn < 40 && button("Send back") === undefined;
+        turn += 1
+      )
         await flushDom();
       await wait(READY_AFTER_MS + 50);
       expect(isOff()).toBe(false);
+      await clickNode(button("Send back"));
       await setInputValue(field(), "Do not start");
       const sameField = field();
 
-      read = () => Response.json({ error: { code: "X" } }, { status: 503 });
+      read = refuse(503);
       await readAgain();
       expect(field()).toBe(sameField);
       expect(field()?.value).toBe("Do not start");
@@ -1477,28 +1542,28 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
 
       read = show(4);
       await readAgain();
-      expect(field()).toBe(sameField);
       expect(isOff()).toBe(true);
       expect(page.container.textContent).toContain(
         "This changed after you opened it. Read it again.",
       );
       await wait(READY_AFTER_MS + 50);
       expect(isOff()).toBe(false);
+      await clickNode(button("Send back"));
+      expect(field()?.value).toBe("Do not start");
 
-      await page.rerender(decision({ isReadOnly: true }));
-      expect(findButtonByText(page.container, "Accept")).toBeUndefined();
+      read = show(4, false);
+      await readAgain();
+      expect(button("Accept result")).toBeUndefined();
       expect(page.container.textContent).toContain("read-only now");
-
-      await page.rerender(decision({ isGone: true }));
-      expect(field()).toBe(sameField);
+      expect(field()?.defaultValue).toBe("Do not start");
       expect(field()?.hasAttribute("readOnly")).toBe(true);
-      expect(findButtonByText(page.container, "Accept")).toBeUndefined();
+
+      await page.rerender(decision(true));
       expect(page.container.textContent).toContain(
         "This no longer waits for you.",
       );
 
-      read = () => Response.json({ error: { code: "X" } }, { status: 404 });
-      await page.rerender(decision({}));
+      read = refuse(404);
       await readAgain();
       expect(page.container.textContent).not.toContain("Look at the build");
       expect(field()).toBeUndefined();
@@ -1508,45 +1573,32 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
 
   test("[control:b05-newest-result] a pane that opens again shows no old result, and its buttons wait for the newest one", async () => {
     await withMountedDom(async (dom) => {
-      const { request, item } = makeWaitingRequest(
+      const waiting = makeWaitingRequest(
         "00000000-0000-4000-8000-0000000000ae",
       );
       const client = createAppQueryClient();
-      const answerWith = (attempt: string) =>
-        Response.json({
-          request: { ...request, transitionCount: attempt.length },
-          transitions: [],
+      const answerWith = (text: string) => (input: unknown) =>
+        answerTask(waiting, input, {
           responses: [
             {
               id: CONN_ID,
               attempt: 1,
               responderParticipantId: CONN_ID,
-              text: attempt,
+              text,
               data: {},
               createdAt: "2026-12-20T00:00:00.000Z",
             },
           ],
-          historyTruncated: false,
         });
-      let read = async () => answerWith("First result");
-      dom.setFetch(async () => read());
+      let read: (input: unknown) => Promise<Response> = async (input) =>
+        answerWith("First result")(input);
+      dom.setFetch(async (input) => read(input));
       const open = () =>
         dom.mount(
-          wrapProviders(
-            React.createElement(ItemDecision, {
-              item,
-              isGone: false,
-              isReadOnly: false,
-              nowMs: Date.now(),
-              workspaceSlug: "team",
-              viewerParticipantId: PART_ID,
-              memory: createItemMemory<ItemDraft>(),
-              onDecided: () => {},
-              onNotDecided: () => {},
-              onChanged: () => {},
-            }),
-            { chrome: SAMPLE_CHROME, queryClient: client },
-          ),
+          wrapProviders(renderTask(waiting.item, createDecisionStore()), {
+            chrome: SAMPLE_CHROME,
+            queryClient: client,
+          }),
         );
       const first = await open();
       for (
@@ -1563,15 +1615,15 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       const hasArrived = new Promise<void>((done) => {
         arrive = done;
       });
-      read = async () => {
+      read = async (input) => {
         await hasArrived;
-        return answerWith("The second result");
+        return answerWith("The second result")(input);
       };
       const second = await open();
       await flushDom();
       expect(second.container.textContent).not.toContain("First result");
       expect(
-        findButtonByText(second.container, "Accept the result"),
+        findButtonByText(second.container, "Accept result"),
       ).toBeUndefined();
       arrive();
       for (
@@ -1587,59 +1639,48 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
 
   test("[control:b05-text-after-change] when the other side ends an item after a lost answer, the text of the person stays", async () => {
     await withMountedDom(async (dom) => {
-      const requestId = "00000000-0000-4000-8000-0000000000af";
-      const { request, item } = makeWaitingRequest(requestId);
+      const waiting = makeWaitingRequest(
+        "00000000-0000-4000-8000-0000000000af",
+      );
       const client = createAppQueryClient();
-      const memory = createItemMemory<ItemDraft>();
-      let shown = { ...request };
-      dom.setFetch(async (_input, init) => {
+      let request = waiting.request;
+      dom.setFetch(async (input, init) => {
         if (init?.method === "POST") throw new Error("no network");
-        return Response.json({
-          request: shown,
-          transitions: [],
-          responses: [],
-          historyTruncated: false,
-        });
+        return answerTask({ ...waiting, request }, input);
       });
       const page = await dom.mount(
-        wrapProviders(
-          React.createElement(ItemDecision, {
-            item,
-            isGone: false,
-            isReadOnly: false,
-            nowMs: Date.now(),
-            workspaceSlug: "team",
-            viewerParticipantId: PART_ID,
-            memory,
-            onDecided: () => {},
-            onNotDecided: () => {},
-            onChanged: () => {},
-          }),
-          { chrome: SAMPLE_CHROME, queryClient: client },
-        ),
+        wrapProviders(renderTask(waiting.item, createDecisionStore()), {
+          chrome: SAMPLE_CHROME,
+          queryClient: client,
+        }),
       );
+      const button = () => findButtonByText(page.container, "Send back");
       const field = () =>
         walkNodes(page.container).find((node) => node.tagName === "TEXTAREA");
-      for (let turn = 0; turn < 40 && field() === undefined; turn += 1)
+      const wait = () =>
+        React.act(
+          () =>
+            new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+        );
+      for (let turn = 0; turn < 40 && button() === undefined; turn += 1)
         await flushDom();
-      await React.act(
-        () =>
-          new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
-      );
+      await wait();
+      await clickNode(button());
       await setInputValue(field(), "A test is missing");
-      await clickNode(findButtonByText(page.container, "Send back"));
+      await wait();
+      await clickNode(button());
       await flushDom();
       expect(page.container.textContent).toContain("The result is unknown.");
 
-      shown = { ...request, status: "expired", transitionCount: 3 };
+      request = { ...request, status: "expired", transitionCount: 3 };
       await React.act(() =>
-        client.invalidateQueries({ queryKey: ["waiting-item"] }),
+        client.invalidateQueries({ queryKey: ["work-item"] }),
       );
       await flushDom();
       expect(page.container.textContent).not.toContain(
         "The result is unknown.",
       );
-      expect(field()?.value).toBe("A test is missing");
+      expect(field()?.defaultValue).toBe("A test is missing");
       expect(field()?.hasAttribute("readOnly")).toBe(true);
       await page.unmount();
     });
@@ -8085,6 +8126,7 @@ class FakeDomNode {
   ownerDocument: FakeDomDocument | null;
   parentNode: FakeDomNode | null = null;
   readonly childNodes: FakeDomNode[] = [];
+  defaultValue = "";
   readonly attrs = new Map<string, string>();
   readonly listeners = new Map<
     string,

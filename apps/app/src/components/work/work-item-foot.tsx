@@ -9,12 +9,12 @@ import {
 } from "../../lib/decision-guard";
 import type { NotDecided } from "../../lib/decision-news";
 import { describeRefusal, findTextProblem } from "../../lib/item-actions";
+import type { ItemDraft, UnsentAction } from "../../lib/item-draft";
 import type { ItemMemory } from "../../lib/item-memory";
 import { isAmbiguousSubmissionStatus } from "../../lib/m4-client-model";
 import { buildWorkActionBody, type WorkAction } from "../../lib/work-actions";
 import type { WorkActionId, WorkRowDto } from "../../lib/work-words";
 import { DecisionNotice } from "../decision-notice";
-import type { ItemDraft, UnsentAction } from "../home/item-decision";
 import type { DecisionStore } from "../home/decision-store";
 import { submitHandoffTransition } from "../handoffs/handoffs-api";
 import { submitRequestTransition } from "../requests/requests-api";
@@ -25,7 +25,6 @@ import { usePressCheck } from "../use-press-check";
 const BUTTON_CLASS =
   "h-auto min-h-10 whitespace-normal [overflow-wrap:anywhere]";
 const EMPTY_DRAFT: ItemDraft = {
-  text: "",
   sending: null,
   unresolved: null,
   refusal: null,
@@ -34,6 +33,35 @@ const EMPTY_DRAFT: ItemDraft = {
 function useText(memory: ItemMemory<string>, key: string) {
   const { draft, write, forget } = useItemDraft(memory, key, "");
   return { text: draft, write, forget };
+}
+
+const textKeyOf = (itemId: string, action: string): string =>
+  `work ${itemId} ${action}`;
+
+function useTextLeft(
+  memory: ItemMemory<string>,
+  itemId: string,
+  hasActions: boolean,
+): string {
+  const readLeft = () =>
+    hasActions
+      ? ""
+      : memory
+          .entries()
+          .filter(([key]) => key.startsWith(textKeyOf(itemId, "")))
+          .map(([, text]) => text.trim())
+          .filter((text) => text !== "")
+          .join("\n\n");
+  return React.useSyncExternalStore(memory.subscribe, readLeft, readLeft);
+}
+
+function useHasChanged(version: string) {
+  const [seen, setSeen] = React.useState<string | null>(version);
+  if (seen === null) setSeen(version);
+  return {
+    hasChanged: seen !== null && seen !== version,
+    expectOwnChange: () => setSeen(null),
+  };
 }
 
 function sendAction(
@@ -108,8 +136,13 @@ export function WorkItemFoot({
   }, [isBusy, tellGuard]);
 
   const active = actions.find(({ action }) => action === chosen) ?? null;
-  const textKey = `work ${item.itemId} ${active?.action ?? ""}`;
-  const { text, write: writeText, forget } = useText(store.replies, textKey);
+  const {
+    text,
+    write: writeText,
+    forget,
+  } = useText(store.replies, textKeyOf(item.itemId, active?.action ?? ""));
+  const textLeft = useTextLeft(store.replies, item.itemId, actions.length > 0);
+  const { hasChanged, expectOwnChange } = useHasChanged(version);
   const press = usePressCheck(actions.length > 0 || unresolved !== null);
   const textRef = React.useRef<HTMLTextAreaElement>(null);
   const textId = React.useId();
@@ -126,7 +159,12 @@ export function WorkItemFoot({
               )
             : []),
         ];
-  if (buttons.length === 0 && unresolved === null && refusal === null)
+  if (
+    buttons.length === 0 &&
+    unresolved === null &&
+    refusal === null &&
+    textLeft === ""
+  )
     return null;
 
   async function send(unsent: UnsentAction) {
@@ -135,6 +173,7 @@ export function WorkItemFoot({
     const result = await sendAction(workspaceSlug, item, unsent);
     tellGuard("answered");
     if (result.ok) {
+      expectOwnChange();
       write(EMPTY_DRAFT);
       forget();
       onChoose(null);
@@ -189,6 +228,18 @@ export function WorkItemFoot({
   return (
     <div className="min-w-0 basis-full py-2">
       <div className="relative flex flex-col gap-2">
+        {textLeft === "" ? null : (
+          <div className="space-y-1">
+            <Label htmlFor={textId}>Your text, to copy</Label>
+            <Textarea
+              id={textId}
+              rows={2}
+              value={textLeft}
+              readOnly
+              className="field-sizing-content max-h-60 min-h-16"
+            />
+          </div>
+        )}
         {active === null || active.fieldLabel === null ? null : (
           <div className="space-y-1">
             <Label htmlFor={textId}>{active.fieldLabel}</Label>
@@ -266,6 +317,13 @@ export function WorkItemFoot({
                 void send(unresolved);
             }}
           >
+            {hasChanged && actions.length > 0 ? (
+              <Alert tone="info">
+                <AlertDescription>
+                  This changed after you opened it. Read it again.
+                </AlertDescription>
+              </Alert>
+            ) : null}
             {isFresh ? null : (
               <Alert tone="warning">
                 <AlertDescription>

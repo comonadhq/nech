@@ -18,12 +18,7 @@ type ActionWords = Pick<
   Partial<
     Pick<
       WorkAction,
-      | "needsText"
-      | "maxText"
-      | "menuLabel"
-      | "needsLease"
-      | "renewsDeadline"
-      | "worksReadOnly"
+      "needsText" | "maxText" | "menuLabel" | "needsLease" | "renewsDeadline"
     >
   >;
 
@@ -36,7 +31,6 @@ const END = {
   place: "menu",
   fieldLabel: REASON,
   textField: "reason",
-  worksReadOnly: true,
 } as const;
 const ANSWER = {
   label: "Send answer",
@@ -82,7 +76,11 @@ const ACTIONS = {
     maxText: MAX_RESULT,
     needsLease: true,
   },
-  return_result: { ...RESULT, textField: "resultSummary" },
+  return_result: {
+    ...RESULT,
+    textField: "resultSummary",
+    maxText: MAX_RESULT,
+  },
   provide_input: { ...ANSWER, textField: "answer" },
   provide_clarification: { ...ANSWER, textField: "note" },
   complete: {
@@ -107,7 +105,6 @@ const ACTIONS = {
     place: "second",
     fieldLabel: REASON,
     textField: "reason",
-    worksReadOnly: true,
   },
   ask_input: { ...QUESTION, textField: "question", needsLease: true },
   ask_clarification: { ...QUESTION, textField: "note" },
@@ -124,7 +121,6 @@ const ACTIONS = {
     label: "Give it back",
     done: "Given back",
     needsLease: true,
-    worksReadOnly: false,
   },
   fail: {
     ...END,
@@ -166,11 +162,9 @@ export function toWorkAction(
     menuLabel: words.menuLabel ?? words.label,
     needsLease: false,
     renewsDeadline: false,
-    worksReadOnly: false,
-    peer: "any",
     ...words,
     action,
-    maxText: isHandoff ? MAX_HANDOFF_TEXT : (words.maxText ?? MAX_NOTE),
+    maxText: words.maxText ?? (isHandoff ? MAX_HANDOFF_TEXT : MAX_NOTE),
     textField:
       isHandoff && (action === "decline" || action === "cancel")
         ? "note"
@@ -238,6 +232,18 @@ export function describeWhyFits({
   );
   return canTake && needs.length > 0
     ? `This fits you. You wrote that you know ${joinWords(needs)}.`
+    : null;
+}
+
+export function describeDirectEnd({
+  actions,
+  requiresReview,
+}: Pick<OpenWorkItemResponseDto, "actions" | "requiresReview">): string | null {
+  const canRespond = actions.some(
+    ({ action, refusal }) => action === "respond" && refusal === null,
+  );
+  return canRespond && !requiresReview
+    ? "Your result closes the request, because nobody checks it first."
     : null;
 }
 

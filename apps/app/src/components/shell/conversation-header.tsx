@@ -5,9 +5,10 @@ import type {
   WorkspaceShellDirectMessageDto,
 } from "@nech/contracts";
 import { Badge, Button, ShellHeader } from "@nech/ui";
-import { RotateCcw } from "lucide-react";
+import { ClipboardCheck, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import type * as React from "react";
+import { findWorkHrefOfChat } from "../../lib/old-work-addresses";
 import type { WebSearchMessageHit } from "../../lib/workspace-shell-model";
 import { ShareDialog } from "../contacts/share-dialog";
 import type { ShareThreadRoot } from "../contacts/share-model";
@@ -85,6 +86,18 @@ export function ConversationHeader({
       </div>
 
       <div className="flex max-w-full flex-wrap items-center gap-2">
+        {activeConvId === null ? null : (
+          <Button
+            variant="secondary"
+            size="sm"
+            render={
+              <Link href={findWorkHrefOfChat(workspaceSlug, activeConvId)} />
+            }
+          >
+            <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            Work
+          </Button>
+        )}
         {activeChannel !== null ? (
           <Button
             variant="secondary"

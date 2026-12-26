@@ -64,10 +64,9 @@ const EVERY_MEMBER = [
   "billing",
   "connections",
   "governance",
-  "handoffs",
   "knowledge",
   "memory",
-  "requests",
+  "work",
 ];
 
 describe("workspace navigation", () => {
@@ -108,7 +107,7 @@ describe("workspace navigation", () => {
     });
     expect(groups.map(({ name, href }) => [name, href])).toEqual([
       ["Home", "/w/team"],
-      ["Work", "/w/team/requests"],
+      ["Work", "/w/team/work"],
       ["People and AI", "/w/team/agents"],
       ["Library", "/w/team/memory"],
       ["Settings", "/w/team/governance"],
@@ -124,7 +123,7 @@ describe("workspace navigation", () => {
         .filter((group) => isActiveGroup(group, pathname))
         .map(({ name }) => name);
     expect(activeAt("/w/team")).toEqual(["Home"]);
-    expect(activeAt("/w/team/handoffs")).toEqual(["Work"]);
+    expect(activeAt("/w/team/work")).toEqual(["Work"]);
     expect(activeAt("/w/team/communications/" + id)).toEqual(["People and AI"]);
     expect(activeAt("/w/team/channels/general")).toEqual([]);
   });

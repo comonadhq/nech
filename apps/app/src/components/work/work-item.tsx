@@ -9,15 +9,15 @@ import {
   MenuContent,
   MenuItem,
   MenuTrigger,
-  PaneSection,
 } from "@nech/ui";
 import { ChevronDown, MoreHorizontal } from "lucide-react";
+import Link from "next/link";
 import * as React from "react";
 import { showHiddenCharacters } from "../../lib/approval-text";
 import type { NotDecided } from "../../lib/decision-news";
-import { isDeadlineOver, type ItemSection } from "../../lib/item-content";
-import { formatUtcDateTime } from "../../lib/shared";
+import { isDeadlineOver } from "../../lib/item-content";
 import {
+  describeDirectEnd,
   describePassOn,
   describeWhyFits,
   describeWhyNot,
@@ -25,7 +25,7 @@ import {
   listWorkActions,
 } from "../../lib/work-actions";
 import type { OpenTask, WorkNames } from "../../lib/work-address";
-import type { NameOf, WorkStep } from "../../lib/work-content";
+import type { NameOf } from "../../lib/work-content";
 import { formatWorkParty } from "../../lib/work-row";
 import {
   formatShortTime,
@@ -37,90 +37,17 @@ import {
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import type { DecisionStore } from "../home/decision-store";
 import { formatConversationName } from "../list-page/conversation-name";
+import { KeysHint } from "../keys-hint";
 import { DetailFailure } from "../list-page/detail-states";
 import { PaneFrame } from "../list-page/pane-frame";
 import { PaneParty } from "../list-page/pane-party";
 import { useDecisionKeys } from "../list-page/use-decision-keys";
 import { useStateForKey } from "../list-page/use-state-for-key";
-import { PlainParameters } from "../plain-parameters";
+import { HandoffPackage } from "./handoff-package";
 import { useWorkItem } from "./use-work-item";
+import { History, Sections } from "./work-item-content";
 import { WorkItemFoot } from "./work-item-foot";
 import { WORK_MARKS } from "./work-row-parts";
-
-const DAY_MS = 86_400_000;
-
-function formatMoment(at: string, nowMs: number): string {
-  const date = new Date(at);
-  const clock = new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
-  const isToday = date.toDateString() === new Date(nowMs).toDateString();
-  if (isToday) return clock;
-  const day = new Intl.DateTimeFormat(
-    "en-GB",
-    nowMs - date.getTime() < 6 * DAY_MS
-      ? { weekday: "short" }
-      : { day: "numeric", month: "short" },
-  ).format(date);
-  return `${day} ${clock}`;
-}
-
-function Sections({
-  sections,
-}: {
-  readonly sections: readonly ItemSection[];
-}): React.JSX.Element {
-  return (
-    <>
-      {sections.map((section) => (
-        <PaneSection key={section.label} title={section.label}>
-          {section.kind === "text" ? (
-            <p className="whitespace-pre-wrap [overflow-wrap:anywhere] [unicode-bidi:plaintext]">
-              {showHiddenCharacters(section.text)}
-            </p>
-          ) : (
-            <PlainParameters parameters={section.data} isOpen />
-          )}
-        </PaneSection>
-      ))}
-    </>
-  );
-}
-
-function History({
-  steps,
-  isCut,
-  nowMs,
-}: {
-  readonly steps: readonly WorkStep[];
-  readonly isCut: boolean;
-  readonly nowMs: number;
-}): React.JSX.Element {
-  return (
-    <PaneSection title="How it got here">
-      {isCut ? (
-        <p className="mb-1.5 text-ink-muted">
-          These are the newest steps. The chat has the earlier ones.
-        </p>
-      ) : null}
-      <ol className="space-y-1.5" data-testid="work-steps">
-        {steps.map(({ id, at, text }) => (
-          <li key={id} className="flex gap-3">
-            <time
-              dateTime={at}
-              title={`${formatUtcDateTime(at)} UTC`}
-              className="w-20 shrink-0 text-ink-muted tabular-nums"
-            >
-              {formatMoment(at, nowMs)}
-            </time>
-            <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
-          </li>
-        ))}
-      </ol>
-    </PaneSection>
-  );
-}
 
 export function WorkItemPane({
   open,
@@ -131,6 +58,8 @@ export function WorkItemPane({
   store,
   headingRef,
   mayUseKeys,
+  note = null,
+  footEnd = null,
   onClose,
   onPassOn,
   onDone,
@@ -140,11 +69,13 @@ export function WorkItemPane({
   readonly open: OpenTask;
   readonly row: WorkRowDto | undefined;
   readonly view: WorkspaceShellView;
-  readonly names: WorkNames;
+  readonly names: Pick<WorkNames, "person">;
   readonly nowMs: number;
   readonly store: DecisionStore;
   readonly headingRef: React.Ref<HTMLHeadingElement>;
   readonly mayUseKeys: () => boolean;
+  readonly note?: React.ReactNode;
+  readonly footEnd?: React.ReactNode;
   readonly onClose: () => void;
   readonly onPassOn: () => void;
   readonly onDone: (text: string) => void;
@@ -157,7 +88,7 @@ export function WorkItemPane({
     (id) => (id === null ? null : names.person(id)) ?? "Somebody",
     [names],
   );
-  const { opened, content, error, hasAccess, refresh } = useWorkItem(
+  const { opened, content, passedOn, error, hasAccess, refresh } = useWorkItem(
     workspaceSlug,
     open,
     nameOf,
@@ -174,6 +105,7 @@ export function WorkItemPane({
     findFirstField(actions),
   );
   const menu = actions.filter(({ place }) => place === "menu");
+  const isRequest = open.kind === "request";
   const passOnLabel =
     opened === undefined ? null : describePassOn(opened, viewerId);
 
@@ -221,6 +153,12 @@ export function WorkItemPane({
             ? `You have it for ${formatShortTime(leaseLeftMs)} more. Then it is free for everyone.`
             : null,
           describeWhyFits(opened),
+          describeDirectEnd(opened),
+          content !== undefined &&
+          isDeadlineOver(content, nowMs) &&
+          actions.some(({ renewsDeadline }) => renewsDeadline)
+            ? "The deadline is over. When you send it back, it gets 3 more days."
+            : null,
           item.status === "returned" && passOnLabel !== null
             ? `This work cannot go back. To ask for a change, select "${passOnLabel}" in the menu.`
             : null,
@@ -246,7 +184,7 @@ export function WorkItemPane({
           : `${chatPath}?thread=${origin.threadRootMessageId}`
       }
       more={
-        menu.length === 0 && passOnLabel === null ? null : (
+        menu.length === 0 && passOnLabel === null && !isRequest ? null : (
           <Menu>
             <MenuTrigger
               render={
@@ -263,6 +201,17 @@ export function WorkItemPane({
               {passOnLabel === null ? null : (
                 <MenuItem onSelect={onPassOn}>{passOnLabel}</MenuItem>
               )}
+              {isRequest ? (
+                <MenuItem
+                  render={
+                    <Link
+                      href={`/w/${workspaceSlug}/governance?scope=request&requestId=${open.itemId}`}
+                    />
+                  }
+                >
+                  Rules for this request
+                </MenuItem>
+              ) : null}
               {menu.map(({ action, menuLabel }) => (
                 <MenuItem key={action} onSelect={() => choose(() => action)}>
                   {menuLabel}
@@ -291,34 +240,48 @@ export function WorkItemPane({
         </>
       }
       foot={
-        opened === undefined || content === undefined ? null : (
-          <WorkItemFoot
-            key={open.itemId}
-            item={item}
-            actions={actions}
-            chosen={chosen}
-            version={content.version}
-            leaseToken={content.leaseToken}
-            isDeadlineOver={isDeadlineOver(content, nowMs)}
-            isFresh={error === null}
-            workspaceSlug={workspaceSlug}
-            store={store}
-            onChoose={(action) => choose(() => action)}
-            onDone={onDone}
-            onNotDecided={onNotDecided}
-            onChanged={async () => {
-              await Promise.all([refresh(), onChanged()]);
-            }}
-          />
+        opened === undefined || content === undefined ? (
+          footEnd
+        ) : (
+          <>
+            <WorkItemFoot
+              key={open.itemId}
+              item={item}
+              actions={actions}
+              chosen={chosen}
+              version={content.version}
+              leaseToken={content.leaseToken}
+              isDeadlineOver={isDeadlineOver(content, nowMs)}
+              isFresh={error === null}
+              workspaceSlug={workspaceSlug}
+              store={store}
+              onChoose={(action) => choose(() => action)}
+              onDone={onDone}
+              onNotDecided={onNotDecided}
+              onChanged={async () => {
+                await Promise.all([refresh(), onChanged()]);
+              }}
+            />
+            {footEnd}
+          </>
         )
       }
     >
       <div ref={insideRef} data-testid="work-item" className="text-sm text-ink">
+        {note}
         {lines.map((line) => (
           <p key={line} className="mt-3 text-ink-secondary">
             {line}
           </p>
         ))}
+        {opened !== undefined && opened.missingCapabilities.length > 0 ? (
+          <Link
+            href={`/w/${workspaceSlug}/agents?participantId=${viewerId}`}
+            className="mt-1 inline-block text-accent underline"
+          >
+            Open your profile
+          </Link>
+        ) : null}
         {content === undefined ? (
           error === null ? (
             <p className="mt-4 text-ink-secondary">Loading the details</p>
@@ -351,11 +314,29 @@ export function WorkItemPane({
               </Collapsible>
             )}
             <Sections sections={content.newest} />
+            {passedOn === null ? null : (
+              <HandoffPackage
+                workspaceSlug={workspaceSlug}
+                detail={passedOn}
+                onChanged={refresh}
+              />
+            )}
             <History
               steps={content.steps}
               isCut={content.isHistoryCut}
               nowMs={nowMs}
             />
+            <div className="mt-6">
+              <KeysHint
+                first={
+                  actions.find(({ place }) => place === "main")?.label ?? null
+                }
+                hasDecline={actions.some(
+                  ({ action, place }) =>
+                    action === "decline" && place !== "menu",
+                )}
+              />
+            </div>
           </>
         )}
       </div>

@@ -6,6 +6,7 @@ import {
   parseGetHandoffResponse,
   parseGetRequestStatusResponse,
 } from "../../lib/m4-client-model";
+import { describeExport } from "../../lib/handoff-package";
 import type { OpenTask } from "../../lib/work-address";
 import {
   readHandoffContent,
@@ -20,6 +21,8 @@ import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 
 const FAILURE = "Unable to read this now.";
+const LOOK_AT_FILE_EACH_MS = 3_000;
+const MOST_LOOKS_AT_FILE = 60;
 
 export async function readWorkItem(
   workspaceSlug: string,
@@ -60,6 +63,14 @@ export function useWorkItem(
     gcTime: 0,
     queryFn: ({ signal }) =>
       readWorkItem(workspaceSlug, { kind, itemId }, signal),
+    refetchInterval: ({ state }) =>
+      state.dataUpdateCount < MOST_LOOKS_AT_FILE &&
+      state.data?.detail.kind === "handoff" &&
+      state.data.detail.handoff.exports.some(
+        (one) => describeExport(one).isMoving,
+      )
+        ? LOOK_AT_FILE_EACH_MS
+        : false,
   });
   const refresh = React.useCallback(async () => {
     await refetch();
@@ -84,5 +95,7 @@ export function useWorkItem(
       ? readRequestContent(data.detail.request, nameOf)
       : readHandoffContent(data.detail.handoff, nameOf);
   }, [data, hasAccess, nameOf]);
-  return { opened, content, error, hasAccess, refresh };
+  const passedOn =
+    hasAccess && data?.detail.kind === "handoff" ? data.detail.handoff : null;
+  return { opened, content, passedOn, error, hasAccess, refresh };
 }

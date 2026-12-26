@@ -139,7 +139,7 @@ test("[control:b02-home-groups] Home is the first screen, with one row for each 
   await page.getByRole("button", { name: "More" }).click();
   await expect(
     page.getByRole("menuitem", { name: "All approvals" }),
-  ).toHaveAttribute("href", `/w/${board.slug}/approvals`);
+  ).toHaveAttribute("href", `/w/${board.slug}/work?view=approvals`);
 });
 
 test("[control:b02-home-access] a member never sees a task of a Channel that the member is not in", async ({

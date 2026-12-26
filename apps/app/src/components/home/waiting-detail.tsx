@@ -4,6 +4,7 @@ import type { WaitingItemDto } from "@nech/contracts";
 import { CompactButton } from "@nech/ui";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import * as React from "react";
 import { waitingItemHref } from "../../lib/agent-reports-model";
 import { showHiddenCharacters } from "../../lib/approval-text";
@@ -13,6 +14,7 @@ import { formatExpiry } from "../../lib/item-words";
 import { parseGetKnowledgeRequestResponse } from "../../lib/m5-client-model";
 import { formatUtcDateTime } from "../../lib/shared";
 import { itemPageHref, KIND_WORDS } from "../../lib/waiting-item-view";
+import { formatWorkParty } from "../../lib/work-row";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { ApprovalCard } from "../approvals/approval-card";
 import {
@@ -20,6 +22,8 @@ import {
   type KnowledgeDraft,
 } from "../knowledge/knowledge-answer-form";
 import { useOptionalWorkspaceId } from "../providers";
+import { useWorkNames } from "../work/use-work-names";
+import { WorkItemPane } from "../work/work-item";
 import { useWorkspaceEvent } from "../workspace-chrome";
 import type { DecisionStore } from "./decision-store";
 import {
@@ -27,7 +31,6 @@ import {
   NoLongerWaits,
   RefreshFailure,
 } from "../list-page/detail-states";
-import { ItemDecision } from "./item-decision";
 import { PaneFrame } from "../list-page/pane-frame";
 import { PaneParty } from "../list-page/pane-party";
 import { AccessLostError, readWorkspace } from "../list-page/read-workspace";
@@ -130,21 +133,7 @@ function QuestionToAnswer({
   );
 }
 
-export function WaitingDetail({
-  item,
-  isGone,
-  isReadOnly,
-  mayUseKeys,
-  view,
-  nowMs,
-  store,
-  headingRef,
-  onShowNext,
-  onClose,
-  onDecided,
-  onNotDecided,
-  onChanged,
-}: {
+interface WaitingDetailProps {
   readonly item: WaitingItemDto;
   readonly isGone: boolean;
   readonly isReadOnly: boolean;
@@ -158,7 +147,84 @@ export function WaitingDetail({
   readonly onDecided: (text: string) => void;
   readonly onNotDecided: (news: NotDecided) => void;
   readonly onChanged: () => void;
+}
+
+function WaitingTask({
+  item,
+  kind,
+  isGone,
+  mayUseKeys,
+  view,
+  nowMs,
+  store,
+  headingRef,
+  onShowNext,
+  onClose,
+  onDecided,
+  onNotDecided,
+  onChanged,
+}: Omit<WaitingDetailProps, "isReadOnly"> & {
+  readonly kind: "request" | "handoff";
 }): React.JSX.Element {
+  const router = useRouter();
+  const names = useWorkNames(view, undefined);
+  const workspaceSlug = view.workspace.slug;
+  const viewerParticipantId = view.viewer.participantId;
+  const showNext =
+    isGone && onShowNext !== null ? (
+      <CompactButton size="form" variant="secondary" onClick={onShowNext}>
+        Show the next one
+      </CompactButton>
+    ) : null;
+  return (
+    <WorkItemPane
+      open={{ kind, itemId: item.itemId }}
+      row={undefined}
+      view={view}
+      names={{
+        person: (id) =>
+          id === item.from.participantId
+            ? formatWorkParty(item.from, viewerParticipantId)
+            : names.person(id),
+      }}
+      nowMs={nowMs ?? Date.now()}
+      store={store}
+      headingRef={headingRef}
+      mayUseKeys={mayUseKeys}
+      note={
+        isGone ? (
+          <div className="mt-3">
+            <NoLongerWaits />
+          </div>
+        ) : null
+      }
+      footEnd={showNext}
+      onClose={onClose}
+      onPassOn={() =>
+        router.push(`${itemPageHref(workspaceSlug, item)}&new=handoff`)
+      }
+      onDone={onDecided}
+      onNotDecided={onNotDecided}
+      onChanged={async () => onChanged()}
+    />
+  );
+}
+
+function WaitingDecision({
+  item,
+  isGone,
+  isReadOnly,
+  mayUseKeys,
+  view,
+  nowMs,
+  store,
+  headingRef,
+  onShowNext,
+  onClose,
+  onDecided,
+  onNotDecided,
+  onChanged,
+}: WaitingDetailProps): React.JSX.Element {
   const workspaceSlug = view.workspace.slug;
   const viewerParticipantId = view.viewer.participantId;
   const paneRef = React.useRef<HTMLDivElement>(null);
@@ -241,30 +307,24 @@ export function WaitingDetail({
       />
     );
   return renderPane(
-    item.kind === "knowledge_request" ? (
-      <QuestionToAnswer
-        item={item}
-        isGone={isGone}
-        isReadOnly={isReadOnly}
-        workspaceSlug={workspaceSlug}
-        memory={store.questions}
-        onDecided={onDecided}
-        onNotDecided={onNotDecided}
-      />
-    ) : (
-      <ItemDecision
-        item={item}
-        isGone={isGone}
-        isReadOnly={isReadOnly}
-        nowMs={nowMs}
-        workspaceSlug={workspaceSlug}
-        viewerParticipantId={viewerParticipantId}
-        memory={store.items}
-        onDecided={onDecided}
-        onNotDecided={onNotDecided}
-        onChanged={onChanged}
-      />
-    ),
+    <QuestionToAnswer
+      item={item}
+      isGone={isGone}
+      isReadOnly={isReadOnly}
+      workspaceSlug={workspaceSlug}
+      memory={store.questions}
+      onDecided={onDecided}
+      onNotDecided={onNotDecided}
+    />,
     null,
+  );
+}
+
+export function WaitingDetail(props: WaitingDetailProps): React.JSX.Element {
+  const { kind } = props.item;
+  return kind === "request" || kind === "handoff" ? (
+    <WaitingTask {...props} kind={kind} />
+  ) : (
+    <WaitingDecision {...props} />
   );
 }

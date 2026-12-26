@@ -28,3 +28,18 @@ export async function openWork(
   ).toBeVisible();
   await expect(page.getByTestId("work-loading")).toHaveCount(0);
 }
+
+export const paneState = (page: Page) => pane(page).locator("header p").first();
+
+export async function choosePerson(
+  page: Page,
+  label: string,
+  name: string,
+): Promise<void> {
+  await page.getByRole("combobox", { name: label, exact: true }).fill(name);
+  await page.getByRole("option", { name: new RegExp(`^${name}`, "u") }).click();
+}
+
+export const PERSON_OF_REQUEST = "Name of the person or AI";
+export const PERSON_OF_HANDOFF = "Who continues";
+export const DONE_AND_OPEN = "What is done, and what is still open";

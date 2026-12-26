@@ -7,21 +7,24 @@ import {
   test,
   type Board,
 } from "./support/harness";
-import { notice, openWork, pane, paneButton, row, rows } from "./support/work";
+import {
+  choosePerson,
+  DONE_AND_OPEN as DONE,
+  notice,
+  openWork,
+  pane,
+  paneButton,
+  row,
+  rows,
+  PERSON_OF_REQUEST as WHO,
+} from "./support/work";
 
 const TASK = "Compare the electricity bills";
-const DONE = "What is done, and what is still open";
-const WHO = "Name of the person or AI";
 const readers = (page: Page) => page.getByTestId("new-work-readers");
 const more = (page: Page) =>
   pane(page).getByRole("button", { name: "Add more", exact: true });
 const newRequest = (page: Page) =>
   page.getByRole("button", { name: "New request", exact: true });
-
-async function choosePerson(page: Page, name: string) {
-  await page.getByRole("combobox", { name: WHO }).fill(name);
-  await page.getByRole("option", { name: new RegExp(`^${name}`, "u") }).click();
-}
 
 const readRequests = (board: Board) =>
   board.sql<
@@ -51,7 +54,7 @@ test("[control:b06-e2e-new] a new person asks a colleague for something, and see
   await expect(page.getByLabel("Task")).toBeFocused();
   await page.keyboard.type(TASK);
   await page.getByLabel("Details").fill("Put the 12 bills in one table.");
-  await choosePerson(page, "Bob Member");
+  await choosePerson(page, WHO, "Bob Member");
   await expect(
     page.getByRole("combobox", { name: "Chat", exact: true }),
   ).toHaveText(/New chat with Bob Member/);
@@ -91,7 +94,7 @@ test("[control:b06-e2e-new-direct] a request to somebody with no common chat mak
   await openWork(page, board, "?new=request");
   for (const task of [TASK, "Order paper"]) {
     await page.getByLabel("Task").fill(task);
-    await choosePerson(page, "Bob Member");
+    await choosePerson(page, WHO, "Bob Member");
     await press(paneButton(page, "Send request"));
     await expect(notice(page)).toHaveText(`Request sent. ${task}`);
     await expect(row(page, task)).toHaveCount(1);
@@ -176,7 +179,7 @@ test("[control:b06-e2e-new-lost] after a lost answer the text stays, and a secon
   await board.alice.login(page);
   await openWork(page, board, "?new=request");
   await page.getByLabel("Task").fill(TASK);
-  await choosePerson(page, "Bob Member");
+  await choosePerson(page, WHO, "Bob Member");
   await choose(page, "Chat", "#general");
   let isLost = true;
   await page.route("**/requests", async (route) => {
@@ -210,7 +213,7 @@ test("[control:b06-e2e-new-refused] a missing part and a refusal say what to do,
   await page.keyboard.press("Control+Enter");
   await expect(pane(page)).toContainText("Choose who does it.");
   await expect(page.getByRole("combobox", { name: WHO })).toBeFocused();
-  await choosePerson(page, "Bob Member");
+  await choosePerson(page, WHO, "Bob Member");
   await choose(page, "Chat", "#general");
   await expect(readers(page)).toContainText("#general");
   await board.sql`delete from public.conversation_members where conversation_id = ${board.general} and participant_id = ${board.bob.id}`;
@@ -465,7 +468,7 @@ for (const theme of ["light", "dark"] as const)
         await board.alice.login(page);
         await openWork(page, board, `?new=request&in=${board.general}`);
         await page.getByLabel("Task").fill(TASK);
-        await choosePerson(page, "Bob Member");
+        await choosePerson(page, WHO, "Bob Member");
         await expect(readers(page)).toContainText("#general");
         await assertZeroAxeViolations(page, `new request ${theme} ${width}`);
         if (isPhone)

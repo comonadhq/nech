@@ -492,10 +492,10 @@ describe("the row of an item that waits", () => {
       "Answer the question about your Approval",
       "Codex left. Cancel the Approval",
       "Answer the question",
-      "Codex left. Cancel the Request",
+      "Codex left. Cancel it",
       "Codex left. Say that it failed",
       "Codex left. Decline",
-      "Codex left. Accept the Handoff or decline",
+      "Codex left. Accept or decline",
       "Codex left. Decline",
     ]);
   });

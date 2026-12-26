@@ -96,8 +96,8 @@ export function ApprovalTextView({
               className="text-accent underline"
               href={
                 card.anchor.kind === "request"
-                  ? `/w/${workspaceSlug}/requests?requestId=${card.anchor.requestId}`
-                  : `/w/${workspaceSlug}/handoffs?handoffId=${card.anchor.handoffId}`
+                  ? `/w/${workspaceSlug}/work?requestId=${card.anchor.requestId}`
+                  : `/w/${workspaceSlug}/work?handoffId=${card.anchor.handoffId}`
               }
             >
               {card.anchor.kind === "request" ? "The Request" : "The Handoff"}

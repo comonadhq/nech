@@ -22,7 +22,10 @@ import * as React from "react";
 import { formatSenderName } from "../lib/sender-person";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
 import { fetchWorkspaceApi } from "../lib/workspace-fetch";
-import { workspaceNavigation } from "../lib/navigation-model";
+import {
+  listWorkShortcuts,
+  workspaceNavigation,
+} from "../lib/navigation-model";
 import {
   parseFindAgentsResponse,
   parseMemorySearchResponse,
@@ -253,13 +256,16 @@ export function QuickSwitcher({
       : []),
     {
       name: "Views",
-      items: workspaceNavigation({ view, hasOwnedAgents })
-        .flatMap(({ views }) => views)
-        .map((item) => ({
-          value: "view:" + item.name,
-          label: item.name,
-          href: item.href,
-        })),
+      items: [
+        ...workspaceNavigation({ view, hasOwnedAgents }).flatMap(
+          ({ views }) => views,
+        ),
+        ...listWorkShortcuts(view.workspace.slug),
+      ].map((item) => ({
+        value: "view:" + item.name,
+        label: item.name,
+        href: item.href,
+      })),
     },
     ...(view.memberships.length > 0
       ? [

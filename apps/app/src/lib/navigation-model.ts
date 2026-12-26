@@ -54,7 +54,7 @@ export function workspaceNavigation({
       href: homeHref,
       views: [{ name: "Home", href: homeHref }],
     },
-    group("work", "Work", "Requests", "Handoffs"),
+    group("work", "Work", "Work"),
     group(
       "people",
       "People and AI",
@@ -72,6 +72,21 @@ export function workspaceNavigation({
       "Billing",
       ...(view.viewer.canManageWorkspace ? ["Activity"] : []),
     ),
+  ];
+}
+
+export function listWorkShortcuts(
+  workspaceSlug: string,
+): readonly NavigationView[] {
+  const work = `/w/${workspaceSlug}/work`;
+  return [
+    { name: "New request", href: `${work}?new=request` },
+    { name: "Requests", href: `${work}?kind=request` },
+    {
+      name: "Handoffs, work that somebody passed on",
+      href: `${work}?kind=handoff`,
+    },
+    { name: "Approvals", href: `${work}?view=approvals` },
   ];
 }
 

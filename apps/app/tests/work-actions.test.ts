@@ -6,6 +6,7 @@ import type {
 import { findTextProblem } from "../src/lib/item-actions";
 import {
   buildWorkActionBody,
+  describeDirectEnd,
   describePassOn,
   describeWhyFits,
   describeWhyNot,
@@ -165,9 +166,9 @@ describe("the actions of an open task", () => {
     expect(
       findTextProblem(
         toWorkAction("return_result", "handoff"),
-        "x".repeat(4_001),
+        "x".repeat(12_001),
       ),
-    ).toBe("Your text has 4,001 characters. The limit is 4,000.");
+    ).toBe("Your text has 12,001 characters. The limit is 12,000.");
   });
 
   test("[control:b06-item-why] a free task says why it fits, and an action that is off says what a person can change", () => {
@@ -310,3 +311,14 @@ test.each([
     ).toBeNull();
   },
 );
+
+test("[control:b06-direct-end] a person knows before the send that nobody checks the result", () => {
+  const mine = opened([{ action: "respond", refusal: null }]);
+  expect(describeDirectEnd({ ...mine, requiresReview: false })).toBe(
+    "Your result closes the request, because nobody checks it first.",
+  );
+  expect(describeDirectEnd(mine)).toBeNull();
+  expect(
+    describeDirectEnd({ ...opened([]), requiresReview: false }),
+  ).toBeNull();
+});

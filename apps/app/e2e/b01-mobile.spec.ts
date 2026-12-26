@@ -65,8 +65,6 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     await assertZeroAxeViolations(page, "#general open drawer (390x844)");
 
     const viewsToCheck = [
-      ["Work", "Requests", `/w/${board.slug}/requests`],
-      ["Work", "Handoffs", `/w/${board.slug}/handoffs`],
       ["Library", "Artefacts", `/w/${board.slug}/artefacts`],
       ["People and AI", "Agents", `/w/${board.slug}/agents`],
       ["Library", "Knowledge", `/w/${board.slug}/knowledge`],
@@ -112,7 +110,9 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     await checkView("Home", `/w/${board.slug}`);
     await page.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("menuitem", { name: "All approvals" }).click();
-    await checkView("Approvals", `/w/${board.slug}/approvals`);
+    await checkView("Work", `/w/${board.slug}/work`);
+    await openDestination("Work");
+    await checkView("Work", `/w/${board.slug}/work`);
 
     await page.goto(webOrigin + "/onboarding");
     await expect(
