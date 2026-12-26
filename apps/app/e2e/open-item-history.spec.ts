@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import {
+  holdPageData,
   requestApproval,
   test,
   webOrigin,
@@ -175,4 +176,59 @@ test("[control:people-e2e-quick-switch] a person whom Quick switch opened above 
   await expect(pane(page)).toHaveCount(0);
   await peopleRowLink(page, "Ada").click();
   await expect(paneTitle(page)).toHaveText("Ada");
+});
+
+test("[control:chat-link-back] a step back while a different chat still loads stays in the chat of the address, and a text goes there", async ({
+  page,
+  board,
+}) => {
+  await board.alice.message("The first line of the offer");
+  await board.alice.login(page);
+  await page.goto(`${webOrigin}/w/${board.slug}/channels/general`);
+  await page.getByRole("button", { name: "Reply in thread" }).click();
+  await expect(page.getByTestId("thread-drawer")).toBeVisible();
+  const vault = await holdPageData(page, `/w/${board.slug}/channels/vault`);
+  await page.getByRole("link", { name: "vault" }).first().click();
+  await vault.asked;
+  await page.goBack();
+  await vault.letGo();
+  await expect(page).toHaveURL(/\/channels\/general$/);
+  await expect(page.getByTestId("thread-drawer")).toHaveCount(0);
+  const field = page.getByRole("textbox", { name: /^(Message|Write in) #/ });
+  await field.fill("This is for everybody in general");
+  await field.press("Enter");
+  await expect(
+    page
+      .getByTestId("message-item")
+      .filter({ hasText: "This is for everybody in general" }),
+  ).toBeVisible();
+  const sent = await board.sql<{ chat: string }[]>`
+    select conversation_id as chat from public.messages
+     where workspace_id = ${board.id} and blocks::text like '%everybody in general%'`;
+  expect([...sent]).toEqual([{ chat: board.general }]);
+});
+
+test("[control:chat-own-step-back] two steps back at once lead to the older chat, also when a thread opened while that chat loaded again", async ({
+  page,
+  board,
+}) => {
+  await board.alice.message("The first line of the offer");
+  await board.alice.login(page);
+  const chats = `${webOrigin}/w/${board.slug}/channels`;
+  const link = (name: string) => page.getByRole("link", { name }).first();
+  const field = page.getByRole("textbox", { name: /^(Message|Write in) #/ });
+  await page.goto(`${chats}/vault`);
+  await expect(field).toHaveAccessibleName(/#vault$/);
+  await link("general").click();
+  await expect(field).toHaveAccessibleName(/#general$/);
+  const vault = await holdPageData(page, `/w/${board.slug}/channels/vault`);
+  await link("vault").click();
+  await vault.asked;
+  await page.getByRole("button", { name: "Reply in thread" }).click();
+  await expect(page).toHaveURL(/\/channels\/general\?thread=/);
+  await page.evaluate(() => window.history.go(-2));
+  await expect(page).toHaveURL(`${chats}/vault`);
+  await vault.letGo();
+  await expect(field).toHaveAccessibleName(/#vault$/);
+  await expect(page.getByTestId("thread-drawer")).toHaveCount(0);
 });
