@@ -1059,11 +1059,24 @@ const endOfCredential = (f: Fixture, ai: string, seconds: number) =>
 test("[control:file-receiver-late] the bytes stop with the sign-in of the AI, go on after its renewal, and stop three minutes after the link", async () => {
   const inner = createFileReceiver();
   const questions: (() => Promise<number | null>)[] = [];
+  const ends: number[] = [];
+  const answers: (number | null)[] = [];
+  let beforeTheQuestion: () => Promise<unknown> = () => Promise.resolve();
   const fileReceiver: FileReceiver = {
     ...inner,
     receive: (request, options) => {
       questions.push(options.askForMoreTime);
-      return inner.receive(request, options);
+      ends.push(options.endsAt);
+      return inner.receive(request, {
+        ...options,
+        endsAt: Date.now(),
+        askForMoreTime: async () => {
+          await beforeTheQuestion();
+          const moment = await options.askForMoreTime();
+          answers.push(moment);
+          return moment;
+        },
+      });
     },
   };
   await withApi(
@@ -1074,7 +1087,7 @@ test("[control:file-receiver-late] the bytes stop with the sign-in of the AI, go
         await api.secret(ai.token),
         await api.secret(),
       ];
-      await endOfCredential(f, ai.participant, 3);
+      beforeTheQuestion = () => endOfCredential(f, ai.participant, 0);
       const refused = heldLine();
       expect(await answer(await api.put(late, refused.body))).toEqual({
         status: 404,
@@ -1087,15 +1100,21 @@ test("[control:file-receiver-late] the bytes stop with the sign-in of the AI, go
         },
       });
 
-      await endOfCredential(f, ai.participant, 3);
+      expect(answers).toEqual([null]);
+
+      const [signIn] = await f.admin<{ ends: number }[]>`
+        update private.credentials set expires_at = date_trunc('second', now()) + interval '5 minutes'
+         where workspace_id = ${f.ws} and participant_id = ${ai.participant}
+        returning extract(epoch from expires_at)::float8 * 1000 as ends`;
+      beforeTheQuestion = () => endOfCredential(f, ai.participant, 3_600);
       const { body, line } = heldLine();
       const stored = Promise.resolve(api.put(renewed, body));
-      await untilTrue(() => inner.senders() === 1);
-      await endOfCredential(f, ai.participant, 3_600);
-      const before = api.lookups();
-      await untilTrue(() => api.lookups() > before);
+      await untilTrue(() => answers.length === 2);
+      expect(ends.at(-1)).toBe(signIn?.ends);
+      expect(answers[1]).toBeGreaterThan(signIn?.ends ?? Infinity);
       (await line).close();
       expect((await stored).status).toBe(201);
+      beforeTheQuestion = () => Promise.resolve();
 
       expect((await api.put(ended, "")).status).toBe(400);
       const ask = questions.at(-1);
