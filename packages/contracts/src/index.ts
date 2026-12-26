@@ -190,6 +190,8 @@ export {
   type EndAnswerPermissionResponseDto,
   type ListAnswerPermissionsInputDto,
   type ListAnswerPermissionsResponseDto,
+  type ListHeldFilesInputDto,
+  type ListHeldFilesResponseDto,
   type ListPendingAnswersInputDto,
   type ListPendingAnswersResponseDto,
   type SetPolicyInputDto,

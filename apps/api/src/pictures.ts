@@ -3,6 +3,8 @@ import type { Context, Hono } from "hono";
 import {
   buildAuthDeps,
   hasQueryAuthParam,
+  HELD_TEXT_QUERY_NAME,
+  parseHeldTextQuery,
   parseVersionQueryValue,
   toResponseBody,
 } from "./artefacts";
@@ -13,7 +15,11 @@ import { jsonApiError } from "./router";
 
 const PICTURE_PATH = "/v1/artefacts/:artefactId/picture";
 const PICTURE_ADDRESS = /^\/v1\/artefacts\/(?:view|[^/]+\/picture)$/;
-const PICTURE_QUERY_NAMES: ReadonlySet<string> = new Set(["version", "size"]);
+const PICTURE_QUERY_NAMES: ReadonlySet<string> = new Set([
+  "version",
+  "size",
+  HELD_TEXT_QUERY_NAME,
+]);
 
 export function canWaitForAPicture(pathname: string): boolean {
   return PICTURE_ADDRESS.test(pathname);
@@ -96,12 +102,17 @@ export function mountPictureRoutes(app: Hono, deps: ApiAppDeps): void {
     if (!version.ok) {
       return refuse(c, 400, "INVALID_INPUT", version.message);
     }
+    const heldText = parseHeldTextQuery(searchParams);
+    if (!heldText.ok) {
+      return refuse(c, 400, "INVALID_INPUT", heldText.message);
+    }
 
     const shown = await deps.runtime.runShowPicture(
       auth.value,
       {
         artefactId: c.req.param("artefactId"),
         versionNumber: version.versionNumber ?? null,
+        pendingAnswerId: heldText.pendingAnswerId,
         size,
         knownTag:
           c.req.header("if-none-match")?.replace(/^(?:W\/)?"(.*)"$/u, "$1") ??

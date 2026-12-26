@@ -645,6 +645,17 @@ export function buildOpenApiDocument(
               maximum: 2_147_483_647,
             },
           },
+          {
+            name: "pendingAnswerId",
+            in: "query",
+            required: false,
+            description:
+              "Optional ID of a text of your own agent that waits for your decision. It opens a file of this text while the text waits, also when you are not in its chat. Without version, it gives the version that the text names and not the latest one. An owner or admin can use the text of a service",
+            schema: {
+              type: "string",
+              format: "uuid",
+            },
+          },
         ],
         responses: {
           "200": {

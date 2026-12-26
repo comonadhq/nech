@@ -295,6 +295,8 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
         }
         return Effect.succeed(makeSnapshot(input.artefactId, input.versionId));
       },
+      resolveHeldFile: () =>
+        Effect.fail(new StorageUnavailable({ reason: "unused" })),
       resolveDownload: () =>
         Effect.succeed({
           artefactId: storedMeta.artefact.id,
@@ -483,7 +485,11 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
       Buffer.from("corrupted artefact bytes!", "utf8"),
     );
     const dlCorrupt = await callService(writePrincipal, (svc) =>
-      svc.download({ artefactId: existingArtId, versionNumber: 1 }),
+      svc.download({
+        artefactId: existingArtId,
+        versionNumber: 1,
+        pendingAnswerId: null,
+      }),
     );
     expect(Exit.isFailure(dlCorrupt)).toBe(true);
     if (Exit.isFailure(dlCorrupt)) {
@@ -546,6 +552,8 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
               });
             }),
           resolveDownload: () =>
+            Effect.fail(new StorageUnavailable({ reason: "unused" })),
+          resolveHeldFile: () =>
             Effect.fail(new StorageUnavailable({ reason: "unused" })),
           listArtefacts: () =>
             Effect.succeed({ artefacts: [], hasMore: false, nextCursor: null }),
@@ -645,6 +653,8 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
               });
             }),
           resolveDownload: () =>
+            Effect.fail(new StorageUnavailable({ reason: "unused" })),
+          resolveHeldFile: () =>
             Effect.fail(new StorageUnavailable({ reason: "unused" })),
           listArtefacts: () =>
             Effect.succeed({ artefacts: [], hasMore: false, nextCursor: null }),

@@ -439,19 +439,19 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
     }
   }, 30_000);
 
-  test("[control:b16-doors-parity] 172 projected doors, 93 MCP tools, unique tool names across access kinds, self OpenAPI responses, and MCP auth challenges", async () => {
+  test("[control:b16-doors-parity] 173 projected doors, 93 MCP tools, unique tool names across access kinds, self OpenAPI responses, and MCP auth challenges", async () => {
     const doors = listProjectedDoors(createAppRouter());
     const byAccess = new Map<string, number>();
     for (const door of doors) {
       byAccess.set(door.meta.access, (byAccess.get(door.meta.access) ?? 0) + 1);
     }
-    expect(doors).toHaveLength(172);
+    expect(doors).toHaveLength(173);
     expect(Object.fromEntries(byAccess)).toEqual({
       participant: 88,
       self: 1,
       "workspace-admin": 27,
       contact: 4,
-      human: 52,
+      human: 53,
     });
     expect(doors.filter((door) => "mcp" in door.meta)).toHaveLength(93);
     const me = doors.find((door) => door.procedurePath === "participants.me");

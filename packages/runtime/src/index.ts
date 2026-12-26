@@ -12,6 +12,7 @@ export {
   decidePendingAnswerContract,
   endAnswerPermissionContract,
   listAnswerPermissionsContract,
+  listHeldFilesContract,
   listPendingAnswersContract,
   setPolicyContract,
   listAuditEventsContract,

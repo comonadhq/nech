@@ -6,7 +6,11 @@ import {
   renderJoinedGuide,
   type ConnectFormat,
 } from "@nech/contracts";
-import { QuotaExceeded, StorageUnavailable } from "@nech/domain";
+import {
+  QuotaExceeded,
+  refusalForOutsider,
+  StorageUnavailable,
+} from "@nech/domain";
 import { mapDomainFailureToApiError } from "./errors";
 import { randomBytes } from "node:crypto";
 import {
@@ -307,7 +311,7 @@ export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
             new QuotaExceeded({
               refusal:
                 "refusal" in result.error
-                  ? result.error.refusal
+                  ? refusalForOutsider(result.error.refusal)
                   : {
                       kind: "dimension",
                       dimension: "contacts",
