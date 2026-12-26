@@ -1915,6 +1915,12 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       );
       await tempAdmin.unsafe(
         readFileSync(
+          join(migrationsDir, "20270116000100_pending_answers.sql"),
+          "utf8",
+        ),
+      );
+      await tempAdmin.unsafe(
+        readFileSync(
           join(
             migrationsDir,
             "20270115000500_conversation_member_read_rule.sql",
@@ -1976,7 +1982,7 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       const drift = await checkSchemaDrift({ liveConnectionString: tempUrl });
       expect(drift).toEqual({
         ok: true,
-        value: { sqlTables: 71, drizzleTables: 44, liveChecked: true },
+        value: { sqlTables: 73, drizzleTables: 44, liveChecked: true },
       });
     } finally {
       await tempAdmin.end({ timeout: 5 });

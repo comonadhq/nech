@@ -102,6 +102,39 @@ test("[control:mcp-new-field] an app with an old list accepts an answer with new
     );
   }));
 
+test("[control:mcp-new-value] an app with an old list accepts a new word of a known list and a new kind of block", () =>
+  withMcp(async (f) => {
+    await f.message();
+    const block = { type: "block_of_a_later_version", options: ["A", "B"] };
+    await withOldList(
+      f,
+      (answer) => {
+        const { messages } = answer;
+        if (!Array.isArray(messages)) throw new Error("expected messages");
+        return {
+          ...answer,
+          messages: messages.map((message) => ({
+            ...record(message),
+            kind: "kind_of_a_later_version",
+            blocks: [block],
+          })),
+        };
+      },
+      async (client) => {
+        const { structuredContent } = await client.callTool({
+          name: "messages_list",
+          arguments: { conversationId: f.channel },
+        });
+        expect(record(structuredContent).messages).toEqual([
+          expect.objectContaining({
+            kind: "kind_of_a_later_version",
+            blocks: [block],
+          }),
+        ]);
+      },
+    );
+  }));
+
 test("[control:mcp-known-field] the same app still refuses a known field with a wrong type", () =>
   withMcp((f) =>
     withOldList(
@@ -151,6 +184,9 @@ test("[control:mcp-open-answers] each answer format of the list is open at each 
       }
       expect(JSON.stringify(outputSchema)).not.toContain(CLOSED);
       expect(JSON.stringify(outputSchema)).not.toContain('"oneOf"');
+      expect(JSON.stringify(outputSchema)).not.toMatch(
+        /"type":"string","enum"|"enum":\["/u,
+      );
       expect(JSON.stringify(contract.outputJsonSchema)).toContain(CLOSED);
     }
   }));

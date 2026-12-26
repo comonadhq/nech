@@ -10,6 +10,7 @@ import * as React from "react";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { AiByItselfPanel } from "../ai-setup/ai-by-itself-panel";
 import { AiTopicsPanel } from "../ai-topics/ai-topics-panel";
+import { AnswerPermissions } from "./answer-permissions";
 import { RenameAgent } from "./rename-agent";
 import { AskQuestion } from "../knowledge/ask-question-dialog";
 import { Choice, MultiChoice, TextField } from "../workspace-chrome";
@@ -240,6 +241,14 @@ export function AgentProfileCard({
                     view.participants,
                   )}
                 </p>
+              ) : null}
+              {profile.kind === "agent" || profile.kind === "service" ? (
+                <AnswerPermissions
+                  key={`answers:${profile.participantId}`}
+                  workspace={view.workspace}
+                  agentParticipantId={profile.participantId}
+                  agentName={profile.displayName}
+                />
               ) : null}
               <div className="flex flex-wrap gap-2">
                 {admin ? (

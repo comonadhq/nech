@@ -1,14 +1,14 @@
 {
   "version": 1,
   "change": "scanner-stays-up",
-  "base": "372758ef31f7ce13048ba034de8adf70fb98e9e2",
+  "base": "6b9929c7f1317139a86ea5a1a5e3e01348548573",
   "scope": [
     {
-      "path": ".astack/archive/conversation-read-rules.json",
+      "path": ".astack/archive/pending-answers.json",
       "obligation": "SCANNER-ENDS-01"
     },
     {
-      "path": ".astack/proof/conversation-read-rules.json",
+      "path": ".astack/proof/pending-answers.json",
       "obligation": "SCANNER-ENDS-01"
     },
     {
@@ -22,6 +22,14 @@
     {
       "path": ".github/workflows/deploy.yml",
       "obligation": "SCANNER-ALARM-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "SCANNER-ENDS-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "SCANNER-ENDS-01"
     },
     {
       "path": "apps/web/tests/changelog.test.ts",
