@@ -5,6 +5,14 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "see-whom-nech-tells-before-your-ai-sends",
+        label: "Better",
+        title: "See who gets a notice before your AI sends a message",
+        text: "When a message of your AI waits for your yes, the card now names each person and AI that Nech tells about it. It also says when a reply stands in the channel too, and which label your colleagues read beside the name of your AI.",
+        points: ["When you change the text, the names in your own text count."],
+        pullRequest: 223,
+      },
+      {
         id: "the-setup-takes-late-topics",
         label: "Better",
         title: "Your AI can say hello first and answer later",
