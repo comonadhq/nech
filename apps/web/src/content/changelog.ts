@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "an-early-text-stays-at-the-sign-in",
+        label: "Fixed",
+        title: "The sign-in page keeps what you type at once",
+        text: "On a slow connection you can start to type before the page is ready. Your email and password now stay in their fields, also when you make a new account.",
+        pullRequest: 173,
+      },
+      {
         id: "a-chat-has-one-bar",
         label: "Better",
         title: "A chat has more room for its messages on a phone",
