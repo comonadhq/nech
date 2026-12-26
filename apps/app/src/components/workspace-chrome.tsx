@@ -38,9 +38,9 @@ import {
 import { WorkspaceChromeShell } from "./chrome/mobile-shell-bar";
 import { fetchOversightSidebarData } from "./chrome/workspace-data-hooks";
 import { NeedsYouProvider } from "./home/needs-you";
-import { submitSignOut } from "./auth/auth-api";
 import { useSignOutQuestion } from "./chrome/sign-out-question";
-import { useClearUnsent, WorkspaceIdentityProvider } from "./providers";
+import { useSession } from "./chrome/use-session";
+import { WorkspaceIdentityProvider } from "./providers";
 
 export {
   Check,
@@ -173,17 +173,11 @@ function LiveWorkspace({
   const queryClient = useQueryClient();
   const workspaceId = initial.sidebar.workspace.id;
   const [listeners] = React.useState(() => new Set<RefreshConsumer>());
-  const [session, setSession] = React.useState<"open" | "ending" | "ended">(
-    "open",
-  );
-  const signingOut = session !== "open";
-  const [streamTurn, setStreamTurn] = React.useState(0);
   const [realtimeStatus, setStatus] =
     React.useState<RealtimeConnectionStatus>("connecting");
   const loop = React.useRef<RealtimeStreamLoopHandle | null>(null);
-  const clearUnsent = useClearUnsent();
-  const clearPending = React.useRef(clearUnsent);
-  clearPending.current = clearUnsent;
+  const { session, streamTurn, end, signOut: endSession } = useSession(loop);
+  const signingOut = session !== "open";
 
   React.useEffect(() => {
     writeBrowserActiveWorkspaceCookie({ workspaceId });
@@ -319,10 +313,7 @@ function LiveWorkspace({
       onUnauthorized: () => {
         if (live) {
           stop();
-          setSession("ended");
-          clearPending.current();
-          queryClient.clear();
-          window.location.assign("/login");
+          end();
         }
       },
     });
@@ -340,26 +331,10 @@ function LiveWorkspace({
     refreshSidebar,
     listeners,
     streamTurn,
+    end,
   ]);
 
-  async function handleSignOut(): Promise<boolean> {
-    loop.current?.stop();
-    setSession("ending");
-    await queryClient.cancelQueries();
-    if (!(await submitSignOut())) {
-      setSession("open");
-      setStreamTurn((turn) => turn + 1);
-      void queryClient.invalidateQueries();
-      return false;
-    }
-    setSession("ended");
-    clearUnsent();
-    queryClient.removeQueries();
-    window.location.assign("/login");
-    return true;
-  }
-
-  const signOut = useSignOutQuestion(handleSignOut);
+  const signOut = useSignOutQuestion(endSession);
 
   if (session === "ended") return <main>Signing out…</main>;
   return (
