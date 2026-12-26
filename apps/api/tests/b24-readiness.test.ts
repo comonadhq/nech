@@ -283,6 +283,7 @@ test("[control:ready-first-picture] a machine is ready only after its first pict
   const pictures = firstPictureProbe(
     async () => {
       draws += 1;
+      if (draws === 2) throw new Error("EAGAIN");
       return isDrawn
         ? { ok: true, value: null }
         : { ok: false, error: "The kernel refused the limits." };
@@ -307,13 +308,21 @@ test("[control:ready-first-picture] a machine is ready only after its first pict
   expect([draws, lines]).toEqual([1, ["The kernel refused the limits."]]);
   now = 10_000;
   expect(await ready()).toEqual([503, false]);
-  expect([draws, lines.length]).toEqual([2, 1]);
+  expect([draws, lines]).toEqual([
+    2,
+    ["The kernel refused the limits.", "The picture process could not start."],
+  ]);
+  now = 15_000;
+  expect(await ready()).toEqual([503, false]);
   now = 20_000;
+  expect(await ready()).toEqual([503, false]);
+  expect([draws, lines.length]).toEqual([3, 2]);
+  now = 30_000;
   isDrawn = true;
   expect(await ready()).toEqual([200, true]);
   now = 1_000_000;
   expect(await ready()).toEqual([200, true]);
-  expect(draws).toBe(3);
+  expect(draws).toBe(4);
 });
 
 test("the server probe reads its runtime pool and follows the live listener", async () => {

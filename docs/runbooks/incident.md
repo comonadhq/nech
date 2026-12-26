@@ -8,7 +8,7 @@ Use this procedure when a Fly machine fails a check or users report failed reque
 
 1. Record the start time, affected region, release, and user operation.
 2. Examine `/health` on the API. HTTP 200 with `{"ok":true}` shows that the process can answer.
-3. Examine `/ready` on the API. HTTP 503 means the machine cannot accept traffic. When `pictures` is false, the log has one line with the reason.
+3. Examine `/ready` on the API. HTTP 503 means the machine cannot accept traffic. When `pictures` is false, the log has one line for each reason.
 4. Read `db`, `realtime`, `storage`, and `draining` in the response. When `draining` is true, the machine needs time to finish active requests.
 5. Examine each machine with `fly checks list -a <app>`.
 6. Find the failed request in the structured JSON logs with its `requestId` from `X-Request-Id`.

@@ -63,12 +63,15 @@ export function firstPictureProbe(
   now = Date.now,
 ): ReadinessProbes["pictures"] {
   let isDrawn = false;
-  let told: string | undefined;
+  const told = new Set<string>();
   const drawAgain = cachedStorageProbe(async () => {
-    const drawn = await draw();
+    const drawn = await draw().catch(() => ({
+      ok: false as const,
+      error: "The picture process could not start.",
+    }));
     isDrawn = drawn.ok;
-    if (!drawn.ok && drawn.error !== told) {
-      told = drawn.error;
+    if (!drawn.ok && !told.has(drawn.error)) {
+      told.add(drawn.error);
       tellWhyNot(drawn.error);
     }
     return drawn.ok;
