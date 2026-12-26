@@ -234,7 +234,7 @@ test("[control:upload-address-list] the list of files names a file that no messa
   expect(item()).not.toHaveProperty("isInMessage");
 });
 
-test("[control:upload-address-words] the list and the page of a file show the two words only when they are true", () => {
+test("[control:upload-address-list-words] the list and the page of a file show the two words only when they are true", () => {
   const file = (more: object) => {
     const parsed = parseArtefactListItem({
       id: "10000000-0000-4000-8000-000000000001",

@@ -79,7 +79,7 @@ test.describe("The page behind an upload link", () => {
   const send = (page: Page) =>
     page.getByRole("button", { name: "Send the file", exact: true });
 
-  test("a person with no session sends one file from a phone, and the secret leaves the address of the page", async ({
+  test("[control:upload-address-e2e-phone] a person with no session sends one file from a phone, and the secret leaves the address of the page", async ({
     browser,
   }) => {
     const link = await makeLink();
@@ -144,7 +144,7 @@ test.describe("The page behind an upload link", () => {
     }
   });
 
-  test("a broken line keeps the link open, a second link starts again, and an ended link says what to do", async ({
+  test("[control:upload-address-e2e-broken] a broken line keeps the link open, a second link starts again, and an ended link says what to do", async ({
     page,
   }) => {
     await page.goto(await makeLink());
