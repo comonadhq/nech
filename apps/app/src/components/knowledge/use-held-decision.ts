@@ -5,7 +5,14 @@ import { useMutation } from "@tanstack/react-query";
 import * as React from "react";
 import { mayDecide } from "../../lib/decision-guard";
 import type { NotDecided } from "../../lib/decision-news";
-import { EMPTY_HELD_DRAFT, type HeldDraft } from "../../lib/held-draft";
+import {
+  acceptHeldReaders,
+  changeHeldText,
+  EMPTY_HELD_DRAFT,
+  findLastingYes,
+  type HeldDraft,
+  type LastingYes,
+} from "../../lib/held-draft";
 import type { ItemMemory } from "../../lib/item-memory";
 import { isAmbiguousSubmissionStatus } from "../../lib/m4-client-model";
 import { useDecisionGuard } from "../use-decision-guard";
@@ -15,7 +22,6 @@ import { submitAnswerDecision } from "./pending-answers-api";
 import type { PendingItem, PendingWords } from "./pending-item";
 
 type Decision = DecidePendingAnswerInputDto["decision"];
-export type LastingYes = DecidePendingAnswerInputDto["always"];
 
 export function useHeldDecision({
   pending: { item },
@@ -36,17 +42,13 @@ export function useHeldDecision({
   readonly onNotDecided?: ((news: NotDecided) => void) | undefined;
   readonly onStale: () => void;
 }) {
-  const { draft, read, write, forget } = useItemDraft(
+  const { draft, read, write } = useItemDraft(
     memory,
     item.id,
     EMPTY_HELD_DRAFT,
   );
   const [firstKey, setFirstKey] = React.useState(item.seenKey);
   const [always, setAlways] = React.useState<LastingYes>();
-  const [result, setResult] = React.useState<{
-    readonly words: string;
-    readonly text: string | null;
-  } | null>(null);
   const readKey = draft.readKey ?? firstKey;
   const hasNewReaders = readKey !== item.seenKey;
   React.useEffect(() => {
@@ -57,13 +59,15 @@ export function useHeldDecision({
   const { guard, tellGuard } = useDecisionGuard(choiceId);
   const isSending = draft.sending !== null;
   const isLocked = isSending || draft.unresolved !== null;
+  const { result } = draft;
   const isOpen = result === null && (isWaiting || isLocked);
   const press = usePressCheck(isOpen);
 
-  const end = (endWords: string) => {
-    setResult({ words: endWords, text: read().text });
-    forget();
-  };
+  const end = (endWords: string) =>
+    write({
+      ...EMPTY_HELD_DRAFT,
+      result: { words: endWords, text: read().text },
+    });
   const tellNotDecided = (refusal: string | null) =>
     onNotDecided?.({ itemName: words.title, refusal });
   const { mutate } = useMutation({
@@ -102,7 +106,7 @@ export function useHeldDecision({
     draft,
     text: result === null ? draft.text : result.text,
     result: result?.words ?? null,
-    always,
+    always: findLastingYes(draft, always),
     setAlways,
     press,
     isOpen,
@@ -111,14 +115,10 @@ export function useHeldDecision({
     hasNewReaders,
     isReady: mayDecide(guard, choiceId),
     changeText: (text: string | null) =>
-      write({
-        ...read(),
-        text,
-        readKey: text === null ? null : readKey,
-      }),
+      write(changeHeldText(read(), text, { readKey, seenKey: item.seenKey })),
     acceptReaders: () => {
       setFirstKey(item.seenKey);
-      if (read().readKey !== null) write({ ...read(), readKey: item.seenKey });
+      write(acceptHeldReaders(read(), item.seenKey));
     },
     decide: (decision: Decision, permission: LastingYes = always) => {
       const { text } = read();

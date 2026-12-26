@@ -79,7 +79,7 @@ test("[control:held-home-journey] a held answer comes to Needs you by itself, an
   const needsYou = homeGroup(page, "needs_you");
   await expect(needsYou).toContainText(CHAIRS, { timeout: 20_000 });
   await expect(needsYou).toContainText(
-    "Dana Reed (Guest) gets the answer after your yes",
+    "The answer to Dana Reed (Guest) waits for your yes",
   );
   await expect(navCount(page)).toContainText("1");
 
@@ -88,6 +88,7 @@ test("[control:held-home-journey] a held answer comes to Needs you by itself, an
   await expect(pane(page)).toContainText("Dana Reed (guest) asks Claude");
   await expect(pane(page)).toContainText("On 6 February.");
   await button(page, "Change it").click();
+  await expect(ownText(page)).toBeFocused();
   await ownText(page).fill("In the first week of February.");
   await page.keyboard.press("Tab");
   await button(page, "Close").click();
@@ -95,7 +96,7 @@ test("[control:held-home-journey] a held answer comes to Needs you by itself, an
   await homeRowLink(page, CHAIRS).click();
   await expect(ownText(page)).toHaveValue("In the first week of February.");
   await button(page, "Close").click();
-  await guestAi(board, "Eli Hall");
+  await guestAi(board, "Eli Hall", { historyMode: "authorised" });
   await homeRowLink(page, CHAIRS).click();
   await expect(pane(page)).toContainText("Eli Hall (guest)");
   await expect(button(page, "Send answer")).toBeDisabled();
@@ -164,7 +165,7 @@ test("[control:held-home-lost] a lost decision stays in its row, goes again with
   await expect(paneTitle(page)).toHaveText(TABLES);
   await expect(paneTitle(page)).toBeFocused();
   await expect(pane(page)).toContainText(
-    "Claude wants to send this to Dana Reed (guest)",
+    "Dana Reed (guest) wrote this. Claude wants to send the text below.",
   );
   await press(button(page, "Send, and do not ask me again here"));
   await expect(homeNotice(page)).toHaveText(
@@ -180,6 +181,73 @@ test("[control:held-home-lost] a lost decision stays in its row, goes again with
   await expect(paneTitle(page)).toHaveText(PRICE);
   await expect(pane(page)).toContainText("38 pounds.");
   await expect(openInChat(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("combobox", { name: "Channel" }).click();
+  await expect(page.getByRole("option")).toHaveText(["Every chat"]);
+});
+
+test("[control:held-home-late] a result that comes on a different page reaches the open card there, with the own text", async ({
+  page,
+  board,
+}) => {
+  const claude = await claudeOfAlice(board);
+  await board.alice.login(page);
+  const dana = await guestAi(board, "Dana Reed");
+  await holdAnswer(board, [dana, claude], CHAIRS, "On 6 February.");
+  await openHome(page, board);
+  await homeRowLink(page, CHAIRS).click();
+  await button(page, "Change it").click();
+  await ownText(page).fill("On 7 February.");
+  const isReleased = Promise.withResolvers<void>();
+  await page.route(DECIDE, async (route) => {
+    if (route.request().method() === "POST") await isReleased.promise;
+    await route.fallback();
+  });
+  await press(button(page, "Send answer"));
+  await expect(pane(page)).toContainText("Your decision is on its way.");
+  await openWorkspacePage(page, "Library", "Knowledge");
+  const card = page.getByTestId("pending-answer");
+  await expect(card).toContainText("Your decision is on its way.");
+  isReleased.resolve();
+  await expect(card.getByRole("status")).toHaveText(
+    "You sent your own text to Dana Reed (guest).",
+  );
+  await expect(ownText(page)).toHaveValue("On 7 February.");
+  await expect(card.getByRole("button", { name: "Send answer" })).toHaveCount(
+    0,
+  );
+});
+
+test("[control:held-home-lost-elsewhere] a decision that got lost goes again from the Knowledge page, and its notice goes away", async ({
+  page,
+  board,
+}) => {
+  const claude = await claudeOfAlice(board);
+  await board.alice.login(page);
+  const dana = await guestAi(board, "Dana Reed");
+  await holdAnswer(board, [dana, claude], CHAIRS, "On 6 February.");
+  await openHome(page, board);
+  await homeRowLink(page, CHAIRS).click();
+  const isReleased = Promise.withResolvers<void>();
+  await page.route(DECIDE, async (route) => {
+    if (route.request().method() !== "POST") return await route.fallback();
+    await isReleased.promise;
+    await route.fulfill({ status: 503, json: {} });
+  });
+  await press(button(page, "Send answer"));
+  await openWorkspacePage(page, "Library", "Knowledge");
+  isReleased.resolve();
+  const notice = page.getByText(
+    `The result is unknown. Open it, and try again. (${CHAIRS})`,
+  );
+  await expect(notice).toBeVisible();
+  await page.unroute(DECIDE);
+  const card = page.getByTestId("pending-answer");
+  await press(card.getByRole("button", { name: "Send answer, try again" }));
+  await expect(card.getByRole("status")).toHaveText(
+    "You sent the answer to Dana Reed (guest).",
+  );
+  await expect(notice).toHaveCount(0);
 });
 
 test("[control:held-home-rest] Send works only after the end of a long text was on the screen", async ({
@@ -204,9 +272,19 @@ test("[control:held-home-rest] Send works only after the end of a long text was 
   await expect(pane(page)).toContainText("There is more text below.");
   await expect(button(page, "Do not send")).toBeEnabled();
   await expect(button(page, "Send answer")).toBeDisabled();
+  await button(page, "Change it").click();
+  await expect(ownText(page)).toBeVisible();
+  await expect(pane(page)).toContainText("There is more text below.");
+  await expect(button(page, "Send answer")).toBeDisabled();
+  await button(page, "Undo the change").click();
+  await expect(pane(page)).toContainText("There is more text below.");
+  await expect(button(page, "Send answer")).toBeDisabled();
   await button(page, "Show the rest").click();
   await expect(
     pane(page).getByText("The code of the door is 4711."),
+  ).toBeInViewport();
+  await expect(
+    pane(page).getByText("Everybody who joins #General"),
   ).toBeInViewport();
   await expect(button(page, "Send answer")).toBeEnabled();
 });
@@ -230,7 +308,7 @@ test("[control:held-home-elsewhere] a text that the person decides on the Knowle
   await expect(card.getByRole("status")).toHaveText(
     "You sent your own text to Dana Reed (guest).",
   );
-  await expect(navCount(page)).toHaveCount(0, { timeout: 20_000 });
+  await expect(navCount(page)).toHaveCount(0, { timeout: 2_000 });
 });
 
 test("[control:held-home-axe] the row and the pane of a held text have no accessibility finding and no sideways scroll", async ({

@@ -6,6 +6,7 @@ import * as React from "react";
 import { UUID_PATTERN } from "../lib/return-url";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import { useDecisionStores } from "./home/decision-store";
+import { forgetDecidedItem } from "./home/use-agent-reports";
 import { AskQuestion } from "./knowledge/ask-question-dialog";
 import { ensureDirectMessage } from "./knowledge/knowledge-api";
 import { KnowledgeDetailCard } from "./knowledge/knowledge-detail-card";
@@ -18,6 +19,7 @@ import {
 import { PendingAnswers } from "./knowledge/pending-answers";
 import { SourceEditor, SourceList } from "./knowledge/source-controls";
 import { useKnowledgeData } from "./knowledge/use-knowledge-data";
+import { useOptionalQueryClient, useOptionalWorkspaceId } from "./providers";
 import { Choice, conversationOptions } from "./workspace-chrome";
 
 export { AskQuestion, ensureDirectMessage, SourceEditor, SourceList };
@@ -40,7 +42,10 @@ function KnowledgePanelBody({
   onSelect,
 }: KnowledgePanelBodyProps): React.JSX.Element {
   const [asking, setAsking] = React.useState(false);
-  const { heldTexts } = useDecisionStores().find(
+  const stores = useDecisionStores();
+  const queryClient = useOptionalQueryClient();
+  const workspaceScope = useOptionalWorkspaceId() ?? view.workspace.slug;
+  const { heldTexts } = stores.find(
     view.workspace.id,
     view.viewer.participantId,
   );
@@ -72,7 +77,12 @@ function KnowledgePanelBody({
         <PendingAnswers
           workspace={view.workspace}
           memory={heldTexts}
-          onDecided={data.refreshAll}
+          onDecided={(itemId) => {
+            stores.forgetNotDecided(itemId);
+            void forgetDecidedItem(queryClient, workspaceScope, itemId);
+            data.refreshAll();
+          }}
+          onChanged={data.refreshAll}
         />
       ) : null}
       <div className="grid gap-4 sm:grid-cols-3">

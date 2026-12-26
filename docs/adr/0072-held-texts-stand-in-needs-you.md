@@ -57,7 +57,8 @@ None. `docs/plans/ask-and-know/B08.md` holds the executable domain block for `B0
 ## Consequences
 
 - The block on the Knowledge page stays, and both places use one component.
-- The pane of Home has its buttons at its foot. So the send button waits until the person saw the end of the text, as for an Approval (`ADR 0054`).
+- The pane of Home has its buttons at its foot. So the send button waits until the person saw the end of the text and its readers, as for an Approval (`ADR 0054`).
+- Each person who can decide a held answer gets a live event about it, also outside its chat. Before, only a held Message had this event.
 - In the minutes before the new API is live, the app asks again without `includeHeld`, and Home looks as before.
 - An AI that wrote after a question of a different AI waits more often now, when a guest wrote before.
 - A normal Message of a second AI still ends the reason `next`. That Message itself waited for a yes, or the AI had a permission.

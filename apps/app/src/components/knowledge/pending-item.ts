@@ -113,7 +113,10 @@ function messageWords(item: PendingMessage): PendingWords {
   const nobody = "After “Do not send”, nobody gets a message.";
   const title = `${agent} wants to send this to ${to}`;
   return {
-    lead: title,
+    lead:
+      item.askerText === null
+        ? title
+        : `${to} wrote this. ${agent} wants to send the text below.`,
     place: `In ${chatOf(item.chat)}`,
     title,
     details: [reasonOf(item)],

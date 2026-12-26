@@ -425,7 +425,7 @@ test("[control:b06-e2e-lost-answer] after a lost answer the text stays, and a se
   await press(paneButton(page, "Send result"));
   await expect(pane(page)).toContainText("The result is unknown.");
   await expect(row(page, "Text for our stand")).toContainText(
-    "The result is unknown. Open it, and send again.",
+    "The result is unknown. Open it, and try again.",
   );
   await expect(page.getByLabel("Your result")).toHaveValue(
     "60 words for the wall",

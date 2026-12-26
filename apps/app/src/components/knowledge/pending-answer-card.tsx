@@ -1,13 +1,13 @@
 "use client";
 
-import { Alert } from "@nech/ui";
+import { Alert, Label, Textarea } from "@nech/ui";
 import * as React from "react";
 import { showHiddenCharacters } from "../../lib/approval-text";
 import type { NotDecided } from "../../lib/decision-news";
 import type { HeldDraft } from "../../lib/held-draft";
 import type { ItemMemory } from "../../lib/item-memory";
 import { useSeenEnd } from "../approvals/use-seen-end";
-import { Check, TextField } from "../workspace-chrome";
+import { Check } from "../workspace-chrome";
 import { PendingAnswerFacts } from "./pending-answer-facts";
 import { PendingAnswerFoot } from "./pending-answer-foot";
 import {
@@ -62,9 +62,14 @@ export function PendingAnswerCard({
     onStale,
   });
   const { text, result, always, isOpen, isLocked, hasNewReaders } = decision;
-  const seenEnd = useSeenEnd(isInPane, item.id);
+  const seenEnd = useSeenEnd(
+    isInPane,
+    `${item.id} ${text === null ? "of the AI" : "own"}`,
+  );
   const resultRef = React.useRef<HTMLDivElement>(null);
   const titleId = React.useId();
+  const textId = React.useId();
+  const textRef = React.useRef<HTMLTextAreaElement>(null);
   React.useEffect(() => {
     if (result !== null) resultRef.current?.focus();
   }, [result]);
@@ -130,12 +135,16 @@ export function PendingAnswerCard({
           </p>
         ) : (
           <div className="space-y-1">
-            <TextField
-              label={`Your text in place of the text of ${agentName}`}
-              multiline
+            <Label htmlFor={textId}>
+              Your text in place of the text of {agentName}
+            </Label>
+            <Textarea
+              ref={textRef}
+              id={textId}
               value={text}
-              isReadOnly={isLocked || !isOpen}
-              onChange={decision.changeText}
+              readOnly={isLocked || !isOpen}
+              className="field-sizing-content"
+              onChange={(event) => decision.changeText(event.target.value)}
             />
             <p className="text-sm text-ink-muted">{words.afterTheChange}</p>
             {textWithMarks === text ? null : (
@@ -154,7 +163,6 @@ export function PendingAnswerCard({
         {limits === null || text !== null ? null : (
           <p className="text-sm">{limits}</p>
         )}
-        <span ref={seenEnd.endRef} aria-hidden="true" className="block h-0" />
       </div>
       <PendingAnswerFacts
         pending={pending}
@@ -198,6 +206,7 @@ export function PendingAnswerCard({
           </div>
         </>
       ) : null}
+      <span ref={seenEnd.endRef} aria-hidden="true" className="block h-0" />
     </div>
   );
   const foot = isOpen ? (
@@ -209,6 +218,10 @@ export function PendingAnswerCard({
       isReadOnly={isReadOnly}
       seenEnd={seenEnd}
       mayAskNoMore={mayAskNoMore}
+      onChangeText={() => {
+        decision.changeText(words.text);
+        requestAnimationFrame(() => textRef.current?.focus());
+      }}
     />
   ) : (
     <div ref={resultRef} tabIndex={-1}>

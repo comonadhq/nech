@@ -208,7 +208,7 @@ function HomeListRow({
   const age = formatAge(nowMs - Date.parse(row.newestAt));
   const isUnknown = hasUnknownResult && isWaiting;
   const news = isUnknown
-    ? "The result is unknown. Open it, and send again."
+    ? "The result is unknown. Open it, and try again."
     : wasDone
       ? needWords.over
       : next;

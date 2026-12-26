@@ -14,14 +14,23 @@ const FOOT_BUTTON =
 
 function describeReadiness(
   { isSending, text, press, isReady, hasNewReaders }: HeldDecision,
-  isInFoot: boolean,
-  hasMoreBelow: boolean,
+  {
+    isInFoot,
+    hasMoreBelow,
+    canSendAtAll,
+    canRefuse,
+  }: Readonly<
+    Record<"isInFoot" | "hasMoreBelow" | "canSendAtAll" | "canRefuse", boolean>
+  >,
 ): string {
   if (isSending) return "Your decision is on its way.";
+  if (!canRefuse) return "Nobody can decide this now.";
+  if (!canSendAtAll) return press.hint ?? "You can only select “Do not send”.";
   const length = countCharacters(text ?? "");
   if (length > MAX_ANSWER_CHARACTERS)
     return `This text has ${length.toLocaleString("en-GB")} characters. Nech takes ${MAX_ANSWER_CHARACTERS.toLocaleString("en-GB")} at most.`;
   if (press.hint !== null) return press.hint;
+  if (text?.trim() === "") return "Write your text first.";
   if (hasMoreBelow) return "There is more text below.";
   return isInFoot && !hasNewReaders ? describeButtons(isReady) : "";
 }
@@ -34,6 +43,7 @@ export function PendingAnswerFoot({
   canRefuse,
   seenEnd,
   mayAskNoMore,
+  onChangeText,
 }: {
   readonly decision: HeldDecision;
   readonly words: PendingWords;
@@ -42,20 +52,26 @@ export function PendingAnswerFoot({
   readonly canRefuse: boolean;
   readonly seenEnd: SeenEnd;
   readonly mayAskNoMore: boolean;
+  readonly onChangeText: () => void;
 }): React.JSX.Element {
   const { draft, text, press, isLocked, isReady, hasNewReaders, isSending } =
     decision;
   const readinessId = React.useId();
-  const hasMoreBelow = seenEnd.place === "below" && text === null && !isLocked;
-  const readiness = describeReadiness(decision, isInFoot, hasMoreBelow);
+  const hasMoreBelow = seenEnd.place === "below" && !isLocked;
+  const canSendAtAll = !isReadOnly && words.blocker === null;
+  const readiness = describeReadiness(decision, {
+    isInFoot,
+    hasMoreBelow,
+    canSendAtAll,
+    canRefuse,
+  });
   const canPress = isReady && !isLocked && !hasNewReaders;
   const canSend =
     canPress &&
-    !isReadOnly &&
-    words.blocker === null &&
-    (text === null
-      ? seenEnd.place === "seen"
-      : text.trim() !== "" && countCharacters(text) <= MAX_ANSWER_CHARACTERS);
+    canSendAtAll &&
+    seenEnd.place === "seen" &&
+    (text === null ||
+      (text.trim() !== "" && countCharacters(text) <= MAX_ANSWER_CHARACTERS));
   const look = isInFoot
     ? ({ size: "lg", className: FOOT_BUTTON } as const)
     : {};
@@ -120,9 +136,10 @@ export function PendingAnswerFoot({
             {...nameOf(change)}
             variant="secondary"
             disabled={isLocked}
-            onClick={() =>
-              decision.changeText(text === null ? words.text : null)
-            }
+            onClick={() => {
+              if (text === null) onChangeText();
+              else decision.changeText(null);
+            }}
           >
             {change}
           </Button>

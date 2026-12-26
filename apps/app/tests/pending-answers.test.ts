@@ -156,6 +156,7 @@ const showMessages = (messages: readonly PendingMessage[]) =>
     createElement(PendingAnswers, {
       workspace: WORKSPACE,
       onDecided: () => {},
+      onChanged: () => {},
     }),
     ["pending-answers", WORKSPACE.slug],
     { items: [], messages, hasMore: false },
@@ -166,6 +167,7 @@ const showAnswers = (items: readonly Item[]) =>
     createElement(PendingAnswers, {
       workspace: WORKSPACE,
       onDecided: () => {},
+      onChanged: () => {},
     }),
     ["pending-answers", WORKSPACE.slug],
     { items, hasMore: false },
@@ -253,8 +255,15 @@ describe("answers that need a yes", () => {
       return places;
     };
     const [body, foot] = parts({ kind: "message", item: MESSAGE });
-    expect(body).toContain("Claude wants to send this to Dana Reed (guest)");
+    expect(body).toContain(
+      "Dana Reed (guest) wrote this. Claude wants to send the text below.",
+    );
     expect(body).toContain("On 6 February.");
+    const [unasked] = parts({
+      kind: "message",
+      item: { ...MESSAGE, askerText: null },
+    });
+    expect(unasked).toContain("Claude wants to send this to Dana Reed (guest)");
     expect(body).not.toContain("When do the 40 chairs arrive?");
     expect(body).not.toContain("<button");
     for (const label of [
@@ -272,6 +281,18 @@ describe("answers that need a yes", () => {
       item: { ...ITEM, question: "When do the 40 chairs arrive?" },
     });
     expect(short).not.toContain("When do the 40 chairs arrive?");
+    const only = "You can only select “Do not send”.</p>";
+    expect(foot).not.toContain(only);
+    expect(
+      parts({
+        kind: "message",
+        item: { ...MESSAGE, blockedBy: "chat_archived" },
+      })[1],
+    ).toContain(only);
+    expect(parts({ kind: "message", item: MESSAGE }, true)[1]).toContain(only);
+    expect(parts({ kind: "answer", item: ITEM }, true)[1]).toContain(
+      "Nobody can decide this now.</p>",
+    );
     const [frozen] = parts({ kind: "message", item: MESSAGE }, true);
     expect(frozen).toContain("You can only select “Do not send”.");
     expect(frozen).not.toContain("without you");

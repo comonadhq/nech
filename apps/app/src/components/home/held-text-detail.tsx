@@ -14,7 +14,10 @@ import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { PendingAnswerCard } from "../knowledge/pending-answer-card";
 import type { PendingItem } from "../knowledge/pending-item";
 import { usePendingAnswers } from "../knowledge/use-pending-answers";
-import { formatConversationName } from "../list-page/conversation-name";
+import {
+  formatConversationName,
+  isChatOfPerson,
+} from "../list-page/conversation-name";
 import {
   DetailFailure,
   NoLongerWaits,
@@ -23,15 +26,6 @@ import {
 import { PaneFrame } from "../list-page/pane-frame";
 import { PaneParty } from "../list-page/pane-party";
 import { useDecisionKeys } from "../list-page/use-decision-keys";
-
-function isChatOfPerson(
-  { conversationId }: HeldTextDto["conversation"],
-  { channels, directMessages }: WorkspaceShellView,
-): boolean {
-  return [...channels, ...directMessages].some(
-    (chat) => chat.conversationId === conversationId,
-  );
-}
 
 export function HeldTextDetail({
   held,
@@ -137,7 +131,7 @@ export function HeldTextDetail({
           refresh();
           onDecided(text);
         }}
-        onNotDecided={onNotDecided}
+        onNotDecided={(news) => onNotDecided({ ...news, itemName: title })}
         onStale={() => {
           refresh();
           onChanged();
@@ -158,7 +152,7 @@ export function HeldTextDetail({
       null,
     );
   return render(
-    query.data.hasMore ? (
+    query.data.hasMore && !isGone ? (
       <p>
         More texts wait than Nech can open here. Decide the oldest ones first.
       </p>

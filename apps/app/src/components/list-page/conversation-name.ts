@@ -2,6 +2,18 @@ import type { AgentReportDto } from "@nech/contracts";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { formatDirectMessageLabel } from "../chrome/mobile-shell-model";
 
+export function isChatOfPerson(
+  { conversationId }: Pick<AgentReportDto["conversation"], "conversationId">,
+  {
+    channels,
+    directMessages,
+  }: Pick<WorkspaceShellView, "channels" | "directMessages">,
+): boolean {
+  return [...channels, ...directMessages].some(
+    (chat) => chat.conversationId === conversationId,
+  );
+}
+
 export function formatConversationName(
   conversation: AgentReportDto["conversation"],
   view: Pick<WorkspaceShellView, "directMessages" | "viewer">,

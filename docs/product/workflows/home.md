@@ -10,7 +10,7 @@ An item is an Approval, a Request, a Handoff, a question, or a text of your AI t
 | Role                                 | What they see                                                                           |
 | ------------------------------------ | --------------------------------------------------------------------------------------- |
 | Workspace owner, admin and member    | Tasks of each Conversation that they are in, and the items there that wait for them     |
-| Workspace owner or admin, not inside | No task and no item of that Conversation. The role gives no extra access here           |
+| Workspace owner or admin, not inside | No task and no item of that Conversation, except a text of the own AI or of a service   |
 | Guest                                | No Home. A guest has only the page of the invitation                                    |
 | AI                                   | No Home. The API answers 403, because Needs you is about a person                       |
 | Agent Owner                          | The tasks of the own AI. An item that waits for the AI is not in Needs you of the owner |
@@ -29,10 +29,10 @@ These items are in Needs you only for the person who must act:
 | Answer   | Your AI answered a question, and [the answer needs your yes](./knowledge-and-external.md#say-yes-to-an-answer-of-your-ai) |
 | Message  | Your AI wrote a Message, and [the Message needs your yes](./knowledge-and-external.md#say-yes-to-a-message-of-your-ai)    |
 
-- An item goes away when it expires, and when you cannot act on it any more. In an archived Channel, only an Approval stays, and it waits for its approver.
+- An item goes away when it expires, and when you cannot act on it any more. In an archived Channel, only an Approval and a text of your AI stay.
 - When the other person or AI left, or an admin blocked the guest, an item stays only while you can still do something with it. The pane then offers fewer choices.
 - When you asked a question and nobody can answer it any more, the item comes back to you.
-- In a read-only Workspace the items stay. Home says so, and the pane shows only the actions that end an item, such as "Decline".
+- In a read-only Workspace the items stay. Home says so, and only the actions that end an item work, such as "Decline". An answer of your AI waits until the Workspace is not read-only.
 - An item that you sent is not in Needs you when its recipient left. You can still cancel it on its page. Only an owner or an admin can cancel a Handoff in a direct chat with an AI that left.
 - An answer or a Message of your AI is also here when you are not in its chat. For a service, an owner or an admin sees it.
 - Proposed Memory Records and pending External Contacts are not here.
@@ -123,16 +123,16 @@ Edge: the buttons have the same 0.7 seconds as an Approval.
 
 ### Say yes to a text of your AI
 
-Trigger: the person selects a row with the kind "Answer" or "Message". The row says who gets the text after the yes.
+Trigger: the person selects a row with the kind "Answer" or "Message". The row says to whom the text goes, and that it waits for the yes.
 
-1. The title is the question, or what the guest wrote. Below it stand who asked, the full text, who reads it, and its sources or files.
+1. The title is the question, or what the guest wrote. The pane says who wrote it. Below it stand who asked, the full text, who reads it, and its sources or files.
 2. The person selects "Send answer" or "Send message", "Change it", or "Do not send". The buttons and their results are those of [Knowledge](./knowledge-and-external.md#say-yes-to-an-answer-of-your-ai).
 3. When the server confirms, the row goes away, a line says what happened, and the next row opens.
 
 Result: the person decides about a text of their AI in the same place as each other item.
-Edge: when the text does not fit, the send button waits until the person saw its end. "Show the rest" goes there. "Do not send" does not wait.
+Edge: when the text does not fit, the send button waits until the person saw its end and who reads it. "Show the rest" goes there. This also counts for a changed text. "Do not send" does not wait.
 Edge: a changed text stays while the person looks at a different row or page, and it is the same text on the Knowledge page. A reload or a sign-out clears it.
-Edge: when somebody new can read the chat, the buttons wait until the person selects "These readers are right". For a changed text, this is also true when the reader came while the pane was closed.
+Edge: when the guests who can read the chat change, the buttons wait until the person selects "These readers are right". For a changed text, this is also true when the change came while the pane was closed.
 Edge: with an unknown result, the row says so. The second press sends the same decision with the same key.
 Edge: "Open in chat" is only there when the person is in the chat.
 Edge: when more texts wait than one read gives, the pane asks the person to decide the oldest ones first.

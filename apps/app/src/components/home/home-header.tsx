@@ -32,7 +32,10 @@ import {
 import { namePartyFor } from "../../lib/sender-person";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { Choice } from "../workspace-chrome";
-import { formatConversationName } from "../list-page/conversation-name";
+import {
+  formatConversationName,
+  isChatOfPerson,
+} from "../list-page/conversation-name";
 
 const EVERY = "every";
 const NO_FILTER = { ai: null, conversation: null, stage: null } as const;
@@ -102,10 +105,16 @@ function FilterPopover({
           value={filters.conversation ?? EVERY}
           options={[
             { id: EVERY, label: "Every chat" },
-            ...(choices?.conversations ?? []).map((conversation) => ({
-              id: conversation.conversationId,
-              label: formatConversationName(conversation, view),
-            })),
+            ...(choices?.conversations ?? [])
+              .filter(
+                (conversation) =>
+                  conversation.channelSlug !== null ||
+                  isChatOfPerson(conversation, view),
+              )
+              .map((conversation) => ({
+                id: conversation.conversationId,
+                label: formatConversationName(conversation, view),
+              })),
           ]}
           onChange={(id) =>
             onChange({ conversation: id === EVERY ? null : id })

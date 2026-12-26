@@ -197,7 +197,7 @@ export function describeHeldText(
   return {
     title: nameHeldText(held),
     kindWord: HELD_WORDS[form],
-    next: `${name} gets the ${form} after your yes. ${formatShortExpiry(closesAt, nowMs)}`,
+    next: `The ${form} to ${name} waits for your yes. ${formatShortExpiry(closesAt, nowMs)}`,
   };
 }
 

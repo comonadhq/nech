@@ -19,10 +19,12 @@ export function PendingAnswers({
   workspace,
   memory,
   onDecided,
+  onChanged,
 }: {
   readonly workspace: { readonly slug: string; readonly name: string };
   readonly memory?: ItemMemory<HeldDraft>;
-  readonly onDecided: () => void;
+  readonly onDecided: (itemId: string) => void;
+  readonly onChanged: () => void;
 }): React.JSX.Element | null {
   const { query, waiting, refresh } = usePendingAnswers(workspace.slug);
   const [decidedIds, setDecidedIds] = React.useState<ReadonlySet<string>>(
@@ -66,9 +68,12 @@ export function PendingAnswers({
           onDecided={() => {
             setDecidedIds((earlier) => new Set([...earlier, pending.item.id]));
             refresh();
-            onDecided();
+            onDecided(pending.item.id);
           }}
-          onStale={refresh}
+          onStale={() => {
+            refresh();
+            onChanged();
+          }}
         />
       ))}
       {query.isError ? (

@@ -22,6 +22,13 @@ import {
   type HomePage,
 } from "../src/lib/agent-reports-model";
 import { describeHeldText, nameHeldText } from "../src/lib/waiting-item-view";
+import {
+  acceptHeldReaders,
+  changeHeldText,
+  EMPTY_HELD_DRAFT,
+  findLastingYes,
+  type HeldDraft,
+} from "../src/lib/held-draft";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
 import { renderPage } from "./render-page";
 
@@ -192,19 +199,19 @@ describe("held texts on Home", () => {
     ).toBe(Date.parse("2026-12-27T12:00:00.000Z"));
   });
 
-  test("[control:held-row-words] a row says who gets the text after the yes, and its title is what this person asked", () => {
+  test("[control:held-row-words] a row says whose text waits for the yes, and its title is what this person asked", () => {
     const nowMs = Date.parse(NOW);
     const words = (over: Partial<HeldTextDto>) =>
       describeHeldText(heldText(1, over), nowMs, ALICE);
     expect(words({})).toEqual({
       title: "When do the 40 chairs arrive?",
       kindWord: "Answer",
-      next: "Dana Reed (Guest) gets the answer after your yes. Ends in 47 h",
+      next: "The answer to Dana Reed (Guest) waits for your yes. Ends in 47 h",
     });
     expect(words({ form: "message", title: "And the\u200B tables?" })).toEqual({
       title: "And the[U+200B] tables?",
       kindWord: "Message",
-      next: "Dana Reed (Guest) gets the message after your yes. Ends in 47 h",
+      next: "The message to Dana Reed (Guest) waits for your yes. Ends in 47 h",
     });
     expect(nameHeldText(heldText(1, { form: "message", title: null }))).toBe(
       "Message to Dana Reed",
@@ -217,8 +224,52 @@ describe("held texts on Home", () => {
     });
   });
 
+  test("[control:held-draft-readers] an undo of the change does not hide that somebody new can read the chat", () => {
+    const old = { readKey: "old", seenKey: "old" };
+    const changed = changeHeldText(EMPTY_HELD_DRAFT, "On Friday.", old);
+    expect(changed).toMatchObject({ text: "On Friday.", readKey: "old" });
+    expect(changeHeldText(changed, null, old)).toEqual(EMPTY_HELD_DRAFT);
+    expect(
+      changeHeldText(changed, null, { readKey: "old", seenKey: "new" }),
+    ).toMatchObject({ text: null, readKey: "old" });
+    const refused = { code: "CONFLICT", text: "Read it again." };
+    expect(acceptHeldReaders({ ...changed, refused }, "new")).toEqual({
+      ...changed,
+      readKey: "new",
+      refused: null,
+    });
+    expect(acceptHeldReaders(EMPTY_HELD_DRAFT, "new")).toEqual(
+      EMPTY_HELD_DRAFT,
+    );
+  });
+
+  test("[control:held-draft-always] a decision with no answer shows the lasting yes that goes out again", () => {
+    const body = {
+      pendingAnswerId: id(1),
+      seenKey: "a".repeat(64),
+      decision: "send",
+      always: "chat",
+      idempotencyKey: id(2),
+    } as const;
+    const lost: HeldDraft = { ...EMPTY_HELD_DRAFT, unresolved: body };
+    expect(findLastingYes(lost, undefined)).toBe("chat");
+    expect(
+      findLastingYes({ ...lost, unresolved: null, sending: body }, undefined),
+    ).toBe("chat");
+    expect(findLastingYes(EMPTY_HELD_DRAFT, "workspace")).toBe("workspace");
+    expect(
+      findLastingYes(
+        { ...lost, unresolved: { ...body, always: undefined } },
+        "chat",
+      ),
+    ).toBeUndefined();
+  });
+
   test("[control:held-pane-absent] a text that the list does not have is on its way, over, or behind older ones, and the pane says which", () => {
-    const show = (data: ListPendingAnswersResponseDto | undefined) => {
+    const show = (
+      data: ListPendingAnswersResponseDto | undefined,
+      isGone = false,
+    ) => {
       const client = new QueryClient({
         defaultOptions: { queries: { staleTime: Infinity } },
       });
@@ -236,7 +287,7 @@ describe("held texts on Home", () => {
           },
           createElement(HeldTextDetail, {
             held: heldText(1),
-            isGone: false,
+            isGone,
             isReadOnly: false,
             mayUseKeys: () => true,
             view: VIEW,
@@ -262,5 +313,6 @@ describe("held texts on Home", () => {
     const behind = show({ items: [], hasMore: true });
     expect(behind).toContain(older);
     expect(behind).not.toContain(over);
+    expect(show({ items: [], hasMore: true }, true)).toContain(over);
   });
 });
