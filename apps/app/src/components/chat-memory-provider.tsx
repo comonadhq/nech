@@ -81,7 +81,7 @@ export function ChatMemoryProvider({
     const memory = createChatMemory({
       send: sendWithFiles(files, sendChatMessage),
       dropFiles: files.takeBack,
-      startFilesAgain: files.startAgain,
+      keepFilesAfterAll: files.keepAfterAll,
       nameFiles: files.name,
       forgetFiles: files.clear,
       refreshFeed: ({ workspaceId }) => {

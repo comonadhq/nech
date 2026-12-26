@@ -133,7 +133,7 @@ function createHarness({
       return queue.shift() ?? { kind: "sent", messageId: "m1", sequence: "8" };
     }),
     dropFiles: files.takeBack,
-    startFilesAgain: files.startAgain,
+    keepFilesAfterAll: files.keepAfterAll,
     nameFiles: files.name,
     forgetFiles: files.clear,
     refreshFeed: () => undefined,
@@ -505,7 +505,7 @@ describe("A message with files", () => {
         return { kind: "sent", messageId: submission.text, sequence: "8" };
       }),
       dropFiles: files.takeBack,
-      startFilesAgain: files.startAgain,
+      keepFilesAfterAll: files.keepAfterAll,
       nameFiles: files.name,
       tellRefused: () => undefined,
       forgetFiles: files.clear,
@@ -1056,6 +1056,50 @@ describe("A message with files", () => {
       await settle();
       expect(run.calls).toEqual(["upload a:0"]);
       expect(run.memory.getOutbox(office)).toEqual([]);
+    });
+
+    test("an upload that runs and a sign-out with no answer: the file stays, and Retry sends both messages in order", async () => {
+      const { upload, answer } = slowUpload();
+      const run = createHarness({ upload });
+      run.writeAs("first", "First", "a");
+      run.writeAs("second", "Second");
+      await settle();
+      void run.memory.takeAllFilesBack();
+      await settle();
+      run.memory.stayAfterAll();
+      answer();
+      await settle();
+      expect(run.calls).toEqual(["upload a:0"]);
+      expect(run.status()).toEqual({
+        kind: "failed",
+        reason: "It waited, because you selected Sign out.",
+      });
+      run.memory.retry(office, "second");
+      await settle();
+      expect(run.calls).toEqual(["upload a:0", "message", "message"]);
+      expect(run.messages.map(({ text }) => text)).toEqual(["First", "Second"]);
+    });
+
+    test("a message that is out and a sign-out with no answer: Retry sends it with the same file", async () => {
+      const gate = Promise.withResolvers<SendOutcome>();
+      const run = createHarness({ answers: [gate.promise] });
+      run.write("a");
+      await settle();
+      void run.memory.takeAllFilesBack();
+      await settle();
+      run.memory.stayAfterAll();
+      gate.resolve({
+        kind: "failed",
+        reason: "No answer",
+        mayHaveArrived: true,
+      });
+      await settle();
+      run.memory.retry(office, "key");
+      await settle();
+      expect(run.calls).toEqual(["upload a:0", "message", "message"]);
+      expect(run.messages[1]?.artefactVersionIds).toEqual(
+        run.messages[0]?.artefactVersionIds,
+      );
     });
 
     test("a busy server and a wait for the next try: there is no next try", async () => {

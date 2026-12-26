@@ -345,7 +345,7 @@ describe("a file of the chat that is gone", () => {
     const memory = createChatMemory({
       send: sendWithFiles(files, sendChatMessage),
       dropFiles: files.takeBack,
-      startFilesAgain: () => undefined,
+      keepFilesAfterAll: () => undefined,
       nameFiles: files.name,
       forgetFiles: files.clear,
       refreshFeed: () => undefined,

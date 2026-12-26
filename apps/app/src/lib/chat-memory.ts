@@ -50,7 +50,7 @@ export interface ChatMemoryEffects {
     signal: AbortSignal,
     tellMessageGoesOut: () => void,
   ) => Promise<SendOutcome>;
-  readonly startFilesAgain: (files: readonly ChosenFile[]) => void;
+  readonly keepFilesAfterAll: (files: readonly ChosenFile[]) => void;
   readonly dropFiles: (
     scope: ChatScope,
     files: readonly ChosenFile[],
@@ -216,6 +216,15 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     announce();
   }
 
+  function stopForSignOut(scope: ChatScope, key: string): void {
+    apply(scope, {
+      kind: "fail",
+      key,
+      reason: "It waited, because you selected Sign out.",
+      mayHaveArrived: false,
+    });
+  }
+
   function moveRefusedIntoToast(scope: ChatScope): void {
     if (openChats.has(keyOf(scope))) return;
     for (const entry of getOutbox(scope)) {
@@ -262,7 +271,8 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
           effects.refreshFeed(scope);
           break;
         case "stopped":
-          apply(scope, { kind: "stop", key });
+          if (isSigningOut) stopForSignOut(scope, key);
+          else apply(scope, { kind: "stop", key });
           break;
         case "failed":
           if (outcome.isRefused === true) refused.add(key);
@@ -366,6 +376,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             const running = sending.get(key);
             if (running?.isMessageOut === false) running.control.abort();
             await running?.ended;
+            if (!isSigningOut) return;
             const entry = entryOf(scope, key);
             if (entry === undefined || entry.status.kind === "sent") return;
             await letFilesGo(scope, entry);
@@ -376,13 +387,16 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     },
     stayAfterAll: () => {
       isSigningOut = false;
-      for (const scope of scopes.values())
-        for (const { submission, status, mayHaveArrived } of getOutbox(scope)) {
-          if (status.kind === "sent") continue;
-          if (!mayHaveArrived) effects.startFilesAgain(submission.files ?? []);
-          if (status.kind === "waiting")
-            apply(scope, { kind: "stop", key: submission.idempotencyKey });
-        }
+      for (const scope of scopes.values()) {
+        for (const { submission, status } of getOutbox(scope))
+          if (status.kind !== "sent")
+            effects.keepFilesAfterAll(submission.files ?? []);
+        const next = getOutbox(scope).find(
+          ({ status }) => status.kind === "waiting",
+        );
+        if (next !== undefined)
+          stopForSignOut(scope, next.submission.idempotencyKey);
+      }
     },
     showSentUpTo,
     forgetSent: (scope) => {
