@@ -234,6 +234,7 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
         "Company",
         [
           ["About", "/about"],
+          ["Glossary", "/glossary"],
           ["Support", "/support"],
           ["Privacy", "/privacy"],
           ["Terms", "/terms"],

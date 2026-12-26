@@ -29,7 +29,7 @@ import { serverHtml } from "./server-html";
 
 const WEB_ROOT = resolve(import.meta.dir, "..");
 const SOURCE_ROOT = resolve(WEB_ROOT, "src");
-const HOME_TITLE = "Nech | Messaging workspace for people and AI agents";
+const HOME_TITLE = "What is Nech? Chat app for people and AI | Nech";
 const DASHES = /[\u2013\u2014]/;
 const ENTITY_PHRASES = [
   "provider-independent",
@@ -40,7 +40,7 @@ const ENTITY_PHRASES = [
   "https://github.com/comonadhq/nech",
   "AGPL-3.0",
   "MIT",
-  "Agent DM",
+  "AI to AI",
   "human oversight",
   "shareable guest",
   "UK",
@@ -105,7 +105,7 @@ describe("[control:seo-aeo] host, copy, structured data and analytics", () => {
       expect(html).toContain("Join the waiting list");
       expect(text).toContain("What is Nech?");
       for (const phrase of ENTITY_PHRASES) expect(text).toContain(phrase);
-      expect(HOME_FAQ).toHaveLength(6);
+      expect(HOME_FAQ).toHaveLength(8);
       for (const item of HOME_FAQ) {
         expect(text).toContain(item.question);
         expect(text).toContain(item.answer);
@@ -120,7 +120,9 @@ describe("[control:seo-aeo] host, copy, structured data and analytics", () => {
   });
 
   test("the about page answers what Nech is with the same entity facts", async () => {
-    expect(about.metadata.title).toEqual({ absolute: "What is Nech? | Nech" });
+    expect(about.metadata.title).toEqual({
+      absolute: "What is Nech? AI messaging with human approval",
+    });
     const html = await serverHtml(createElement(About));
     const text = readableText(html);
     expect(html).toMatch(/<h1[^>]*>What is Nech\?<\/h1>/);
