@@ -50,12 +50,13 @@ export function ChannelInstructionsPanel({
 }): React.JSX.Element {
   const {
     draft,
+    read: readDraft,
     write: writeDraft,
     forget: forgetDraft,
   } = useItemDraft<InstructionsDraft | null>(memory, conversationId, null);
   const published = instructions.latest?.body ?? "";
   const version = instructions.latest?.version ?? 0;
-  const isPublished = draft?.body === published;
+  const isPublished = draft?.save.kind !== "runs" && draft?.body === published;
   React.useEffect(() => {
     if (isPublished) forgetDraft();
   }, [isPublished, forgetDraft]);
@@ -66,10 +67,15 @@ export function ChannelInstructionsPanel({
   }, [conversationId, instructions.latest?.version, instructions.latest?.body]);
 
   const publishMutation = useMutation({
+    networkMode: "always",
     mutationFn: async (body: string) => {
-      const sent = { body, version: draft?.version ?? version };
+      const sent: InstructionsDraft = {
+        body,
+        version: draft?.version ?? version,
+        save: { kind: "runs" },
+      };
       setErrorMessage(null);
-      writeDraft({ ...sent, save: { kind: "runs" } });
+      writeDraft(sent);
       const result = await submitPublishChannelInstructions({
         workspaceSlug,
         conversationId,
@@ -77,13 +83,14 @@ export function ChannelInstructionsPanel({
       });
       if (!result.ok) {
         setErrorMessage(result.message);
-        writeDraft({
-          ...sent,
-          save: { kind: "failed", message: result.message },
-        });
+        if (readDraft() === sent)
+          writeDraft({
+            ...sent,
+            save: { kind: "failed", message: result.message },
+          });
         return;
       }
-      forgetDraft();
+      if (readDraft() === sent) forgetDraft();
       try {
         await onPublished();
       } catch {

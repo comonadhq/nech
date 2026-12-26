@@ -85,6 +85,7 @@ export function MessageCard({
 
   const {
     draft: keptEdit,
+    read: readEdit,
     write: writeEdit,
     forget: forgetEdit,
   } = useItemDraft<MessageEditDraft | null>(
@@ -188,16 +189,17 @@ export function MessageCard({
         explicitMentionIds: edit.mentions,
       });
       if (!result.ok) {
-        writeEdit({
-          ...sent,
-          save: result.unauthorized
-            ? NOT_SENT
-            : { kind: "failed", message: result.message },
-        });
+        if (readEdit() === sent)
+          writeEdit({
+            ...sent,
+            save: result.unauthorized
+              ? NOT_SENT
+              : { kind: "failed", message: result.message },
+          });
         if (result.unauthorized) window.location.assign("/login");
         return;
       }
-      forgetEdit();
+      if (readEdit() === sent) forgetEdit();
       await onMutated();
     } finally {
       setSentEdit(null);

@@ -166,6 +166,44 @@ test("[control:publish-return] instructions that a person published before they 
   );
 });
 
+test("[control:publish-late-answer] while the answer of a publish is on its way, the field stays closed, also when the new version shows already", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page, "channels/general");
+  const openInstructions = () =>
+    page.getByRole("tab", { name: "Instructions" }).click();
+  const body = page.getByLabel("Instruction body");
+  await openInstructions();
+  await body.fill("Ask Bob before you order.");
+  const isStored = Promise.withResolvers<void>();
+  const isAwaited = Promise.withResolvers<void>();
+  await page.route(
+    "**/api/workspaces/*/channels/instructions",
+    async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      await route.fetch();
+      isStored.resolve();
+      await isAwaited.promise;
+      await route.abort();
+    },
+  );
+  await page.getByRole("button", { name: "Publish v1" }).click();
+  await isStored.promise;
+  await leaveAndComeBack(page, board);
+  await openInstructions();
+  await expect(page.getByTestId("instruction-version-1")).toBeVisible();
+  await expect(body).toBeDisabled();
+  await page.waitForTimeout(PLACE_IS_STEADY_MS);
+  await expect(body).toBeDisabled();
+  isAwaited.resolve();
+  await expect(body).toBeEnabled();
+  await body.fill("Ask Bob before you order. Never on Sunday.");
+  await page.waitForTimeout(PLACE_IS_STEADY_MS);
+  await expect(body).toHaveValue("Ask Bob before you order. Never on Sunday.");
+  await expect(page.getByRole("button", { name: "Publish v2" })).toBeEnabled();
+});
+
 for (const link of ["the chat", "a thread", "nothing"] as const)
   test(`[control:chats-back-old-link] in a browser with no list of its steps, Back shows Chats also after a thread and a link to ${link} inside the chat`, async ({
     page,
