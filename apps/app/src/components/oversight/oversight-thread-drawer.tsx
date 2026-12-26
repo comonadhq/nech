@@ -128,6 +128,7 @@ export function OversightThreadDrawer({
           stored: live.questions.get(questionRef.knowledgeRequestId) ?? null,
           storedRead: live.read,
           thread: readQuestionThread(questionRef.knowledgeRequestId, {
+            question: root,
             replies,
             hasMore: threadQuery.hasNextPage,
             hasFailed: threadQuery.isError,

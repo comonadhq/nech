@@ -91,7 +91,7 @@ export function matchEarlierApproval(
 }
 
 export type AiSetupQuestion =
-  | { readonly status: "open" | "cancelled" | "expired" }
+  | { readonly status: "open" | "no_topics" | "cancelled" | "expired" }
   | { readonly status: "responded"; readonly answer: string | null };
 
 export interface AiSetupFacts {
@@ -112,6 +112,7 @@ export type AiSetupProgress =
       readonly signedInAt: string;
       readonly quiet: boolean;
     }
+  | { readonly kind: "no_topics"; readonly approval: ClientApproval }
   | { readonly kind: "question_closed"; readonly approval: ClientApproval }
   | {
       readonly kind: "answered";
@@ -140,6 +141,7 @@ export function resolveAiSetupProgress(facts: AiSetupFacts): AiSetupProgress {
   ) {
     return { kind: "cannot_answer", approval };
   }
+  if (question?.status === "no_topics") return { kind: "no_topics", approval };
   if (question?.status === "cancelled" || question?.status === "expired") {
     return { kind: "question_closed", approval };
   }
@@ -153,8 +155,12 @@ export function resolveAiSetupProgress(facts: AiSetupFacts): AiSetupProgress {
 
 export function buildAiSetupQuestionKey(
   approval: Pick<ClientApproval, "connectionId" | "approvedAt">,
+  earlierQuestionId?: string,
 ): string {
-  return `ai-setup-topics:${approval.connectionId}:${approval.approvedAt}`;
+  const key = `ai-setup-topics:${approval.connectionId}:${approval.approvedAt}`;
+  return earlierQuestionId === undefined
+    ? key
+    : `${key}:after:${earlierQuestionId}`;
 }
 
 export interface AiSetupFailure {
@@ -197,6 +203,11 @@ export const AI_SETUP_FAILURES = {
     title: "You have no Workspace yet",
     nextStep:
       "Create a Workspace or accept an invitation first. Then start the sign-in again from your AI.",
+  },
+  topics_missing: {
+    title: "The AI replied, but it wrote no topics yet",
+    nextStep:
+      'Select "Send again". Nech then asks the AI the same question one more time.',
   },
   question_closed: {
     title: "The test question closed with no answer",

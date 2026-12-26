@@ -6,6 +6,7 @@ import {
 } from "@nech/contracts";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { askForTopics } from "../ai-topics/ai-topics-api";
+import { isEarlyTopicsReply } from "../../lib/early-topics-reply";
 import { fetchKnowledgeDetail } from "../knowledge/knowledge-api";
 import { fetchConnectionApprovals } from "./ai-setup-api";
 import { forgetSetupStart, rememberSetupStart } from "./ai-setup-memory";
@@ -25,10 +26,13 @@ export interface AiSetupSession {
   readonly readOpenedAtMs: () => number;
 }
 
-function toSetupQuestion({
-  request,
-  response,
-}: GetKnowledgeRequestResponseDto): AiSetupQuestion {
+function toSetupQuestion(
+  detail: GetKnowledgeRequestResponseDto,
+  observedAt: string,
+): AiSetupQuestion {
+  const { request, response } = detail;
+  if (isEarlyTopicsReply(detail, Date.parse(observedAt)))
+    return { status: "no_topics" };
   return request.status === "responded"
     ? { status: "responded", answer: response?.answer ?? null }
     : { status: request.status };
@@ -50,19 +54,42 @@ function carryQuestion(
   return previous.question;
 }
 
+function findEarlierQuestion(
+  question: AiSetupQuestionState,
+): string | undefined {
+  switch (question.kind) {
+    case "unsent":
+      return undefined;
+    case "failed":
+      return question.earlierQuestionId;
+    case "sent":
+      return question.knowledgeRequestId;
+    default: {
+      const unreachable: never = question;
+      return unreachable;
+    }
+  }
+}
+
 async function sendTestQuestion(
   workspaceSlug: string,
   approval: ClientApproval,
+  earlierQuestionId: string | undefined,
   signal: AbortSignal,
 ): Promise<AiSetupQuestionState> {
   const asked = await askForTopics({
     workspaceSlug,
     participantId: approval.participantId,
-    idempotencyKey: buildAiSetupQuestionKey(approval),
+    idempotencyKey: buildAiSetupQuestionKey(approval, earlierQuestionId),
     signal,
   });
   if (!asked.ok) {
-    return { kind: "failed", message: asked.message, sendAgain: false };
+    return {
+      kind: "failed",
+      message: asked.message,
+      sendAgain: false,
+      ...(earlierQuestionId === undefined ? {} : { earlierQuestionId }),
+    };
   }
   const { conversationId, request } = asked;
   return {
@@ -89,7 +116,10 @@ async function readAnswer(
   });
   const read: AiSetupSnapshot = {
     ...snapshot,
-    question: { ...sent, question: toSetupQuestion(detail) },
+    question: {
+      ...sent,
+      question: toSetupQuestion(detail, snapshot.observedAt),
+    },
   };
   if (isAnswered(read)) forgetSetupStart(workspaceSlug);
   return read;
@@ -122,22 +152,28 @@ export async function advanceAiSetup({
     approval,
     question,
   };
-  if (question.kind === "sent") {
+  if (question.kind === "sent" && question.sendAgain !== true) {
     return readAnswer(workspaceSlug, snapshot, question, signal);
   }
   if (question.kind === "failed" && !question.sendAgain) return snapshot;
   const progress = resolveSnapshotProgress(snapshot);
-  if (progress.kind !== "signed_in") return snapshot;
-  const sent = await sendTestQuestion(workspaceSlug, progress.approval, signal);
+  if (progress.kind !== "signed_in" && progress.kind !== "no_topics")
+    return snapshot;
+  const sent = await sendTestQuestion(
+    workspaceSlug,
+    progress.approval,
+    findEarlierQuestion(question),
+    signal,
+  );
   if (sent.kind !== "sent" || sent.question.status !== "responded") {
     return { ...snapshot, question: sent };
   }
+  const read = await readAnswer(workspaceSlug, snapshot, sent, signal);
   const answeredBeforeOpen =
     Date.parse(progress.approval.approvedAt) <= Date.parse(openedAt);
-  if (previous !== undefined || !answeredBeforeOpen) {
-    return readAnswer(workspaceSlug, snapshot, sent, signal);
+  if (previous !== undefined || !answeredBeforeOpen || !isAnswered(read)) {
+    return read;
   }
-  forgetSetupStart(workspaceSlug);
   return {
     ...snapshot,
     startedAt: rememberSetupStart(workspaceSlug, openedAt),
@@ -185,10 +221,15 @@ export async function sendTestQuestionAgain(
   setup: AiSetupSession,
 ): Promise<void> {
   const { queryKey } = aiSetupQueryOptions(setup);
-  client.setQueryData(queryKey, (current) =>
-    current !== undefined && current.question.kind === "failed"
-      ? { ...current, question: { ...current.question, sendAgain: true } }
-      : current,
-  );
+  client.setQueryData(queryKey, (current) => {
+    if (current === undefined) return current;
+    const { question } = current;
+    const mayAskAgain =
+      question.kind === "failed" ||
+      (question.kind === "sent" && question.question.status === "no_topics");
+    return mayAskAgain
+      ? { ...current, question: { ...question, sendAgain: true } }
+      : current;
+  });
   await client.refetchQueries({ queryKey, exact: true });
 }

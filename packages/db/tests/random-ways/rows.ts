@@ -15,6 +15,7 @@ export interface MessageRow {
   readonly text: string;
   readonly files: string | null;
   readonly mentions: readonly string[];
+  readonly postedAgo: number;
 }
 
 export interface QuestionRow {
@@ -30,17 +31,23 @@ export interface QuestionRow {
     readonly message: string;
     readonly outcome: string;
     readonly text: string | null;
+    readonly ago: number;
   } | null;
 }
 
 export interface DecisionRow {
   readonly id: string;
+  readonly ai: string;
   readonly chat: string;
+  readonly text: string | null;
+  readonly replacedBy: string | null;
+  readonly replyTo: string | null;
   readonly question: string | null;
-  readonly to: string | null;
   readonly message: string | null;
   readonly status: string;
   readonly files: string | null;
+  readonly key: string;
+  readonly createdAgo: number;
   readonly decidedAgo: number | null;
 }
 
@@ -78,6 +85,7 @@ export interface Rows {
   readonly permissions: readonly PermissionRow[];
   readonly members: readonly MemberRow[];
   readonly files: readonly FileRow[];
+  readonly removed: readonly string[];
 }
 
 export async function readRows(tx: TransactionSql, workspaceId: string) {
@@ -91,6 +99,7 @@ export async function readRows(tx: TransactionSql, workspaceId: string) {
             'isBroadcast', m.broadcast_to_channel, 'isDeleted', m.deleted_at is not null,
             'isRemoved', m.redacted_at is not null,
             'question', m.knowledge_request_id,
+            'postedAgo', extract(epoch from now.at - m.posted_at),
             'text', coalesce(said.text, ''),
             'files', said.files,
             'mentions', array(select mm.mentioned_participant_id from public.message_mentions mm
@@ -109,7 +118,8 @@ export async function readRows(tx: TransactionSql, workspaceId: string) {
             'endedAgo', case when least(q.terminal_at, q.expires_at) <= now.at
               then extract(epoch from now.at - least(q.terminal_at, q.expires_at)) end,
             'answer', (select json_build_object('message', r.message_id, 'outcome', r.outcome,
-                'text', nullif(concat_ws(' ', r.answer, r.note), ''))
+                'text', nullif(concat_ws(' ', r.answer, r.note), ''),
+                'ago', extract(epoch from now.at - r.created_at))
               from public.knowledge_responses r where r.knowledge_request_id = q.id))
             order by q.created_at), '[]')
           from public.knowledge_requests q
@@ -117,8 +127,11 @@ export async function readRows(tx: TransactionSql, workspaceId: string) {
          where q.workspace_id = ${workspaceId}),
       'decisions', (
         select coalesce(json_agg(json_build_object(
-            'id', d.id, 'chat', d.conversation_id, 'question', d.knowledge_request_id,
-            'to', d.reply_to_participant_id, 'message', d.message_id, 'status', d.status,
+            'id', d.id, 'ai', d.agent_participant_id, 'chat', d.conversation_id, 'text', d.answer,
+            'question', d.knowledge_request_id,
+            'key', d.idempotency_key,
+            'createdAgo', extract(epoch from now.at - d.created_at), 'replacedBy', d.replaced_by_message_id, 'replyTo', d.reply_to_participant_id,
+            'message', d.message_id, 'status', d.status,
             'files', (select string_agg('only ' || file_id, ' ') from unnest(d.artefact_version_ids) file_id),
             'decidedAgo', extract(epoch from now.at - d.decided_at)) order by d.created_at), '[]')
           from private.pending_answers d where d.workspace_id = ${workspaceId}),
@@ -136,6 +149,8 @@ export async function readRows(tx: TransactionSql, workspaceId: string) {
           from public.conversation_members cm
           join public.participants p on p.workspace_id = cm.workspace_id and p.id = cm.participant_id
          where cm.workspace_id = ${workspaceId} and cm.revoked_at is null and p.revoked_at is null),
+      'removed', array(select p.id from public.participants p
+        where p.workspace_id = ${workspaceId} and p.revoked_at is not null),
       'files', (
         select coalesce(json_agg(json_build_object(
             'id', v.id, 'artefact', a.id, 'number', v.version_number, 'by', v.uploaded_by_participant_id,

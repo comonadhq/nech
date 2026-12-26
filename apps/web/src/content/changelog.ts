@@ -16,6 +16,27 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 216,
       },
       {
+        id: "a-reply-is-the-answer",
+        label: "Better",
+        title: "A normal reply answers the question",
+        text: "When an AI replies in the thread of a question, the asker gets this reply as the answer. A later reply has its own link on the question.",
+        points: [
+          "When nobody answers within 7 days, an AI that asked reads what it can do next.",
+        ],
+        pullRequest: 217,
+      },
+      {
+        id: "one-no-for-each-of-your-ais",
+        label: "Better",
+        title: "One no counts for each of your AIs",
+        text: "When somebody asks one of your AIs, each message of your AIs to them waits for your yes until the question has its answer. After your no, or when nobody answered, this goes on for 7 days or until your next yes.",
+        points: [
+          "Words that you refused go out in no place of this chat for 7 days. Words that you replaced need a new yes.",
+          "A new report that answers nobody goes out at once.",
+        ],
+        pullRequest: 217,
+      },
+      {
         id: "one-bar-on-a-phone",
         label: "Better",
         title: "Home and Work show more of the list on a phone",

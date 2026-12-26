@@ -20,14 +20,19 @@ export async function addPerson(f: ConnectFixture, name: string) {
   return { id, token: signHumanTestJwt(user) };
 }
 
-export async function addAi(f: ConnectFixture, name: string, owner: string) {
+export async function addAi(
+  f: ConnectFixture,
+  name: string,
+  owner: string,
+  scopes: readonly string[] = SCOPES,
+) {
   const id = randomUUID();
   const connection = randomUUID();
   const token = `nech_pat_${randomUUID().replaceAll("-", "")}`;
   await f.admin`insert into public.participants (id, workspace_id, kind, role, display_name, owner_participant_id) values (${id}, ${f.ws}, 'agent', 'member', ${name}, ${owner})`;
   await f.admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values (${connection}, ${f.ws}, ${id}, 'mcp', 'chatgpt')`;
   await f.admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values (${f.ws}, ${f.channel}, ${id}, 'member')`;
-  await f.admin`insert into private.credentials (workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values (${f.ws}, ${id}, ${connection}, 'machine', ${hashBearerToken(token)}, ${SCOPES})`;
+  await f.admin`insert into private.credentials (workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes) values (${f.ws}, ${id}, ${connection}, 'machine', ${hashBearerToken(token)}, ${[...scopes]})`;
   return { id, token };
 }
 

@@ -284,7 +284,6 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/chat-field.json",
       ".astack/archive/chat-head.json",
       ".astack/archive/work-page.json",
-      ".astack/archive/one-bar.json",
       ".astack/archive/held-files.json",
       ".astack/archive/back-shows-its-chat.json",
       ".astack/archive/guest-keeps-messages.json",
@@ -298,6 +297,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/held-texts-on-home.json",
       ".astack/archive/early-text.json",
       ".astack/archive/guest-own-limit.json",
+      ".astack/archive/one-bar.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }

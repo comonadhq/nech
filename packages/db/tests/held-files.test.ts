@@ -18,6 +18,7 @@ import {
 import {
   ask,
   decide,
+  fateOf,
   key,
   office,
   onlyWaiting,
@@ -180,6 +181,38 @@ test("[control:held-files-end-answer] the right to the sources of an answer ends
     });
     expect(await filesFor(f, alice, id)).toEqual([]);
     expect(await opens(f, alice, id, plan)).toBe("ArtefactUnavailable");
+  }));
+
+test("[control:held-files-after-reply] when an answer with a file takes the place of a waiting reply, its file opens only with the new card", () =>
+  fixture(async (f) => {
+    const { alice, bob, claude, room } = await farOffice(f);
+    const plan = await storeFile(f, claude, room, "plan.png");
+    const asked = await ask(f, bob, claude, room);
+    if (asked.originMessageId === null) throw new Error("no message to reply");
+    expect(
+      await fateOf(
+        say(f, claude, room, {
+          text: "I look into it.",
+          thread: asked.originMessageId,
+        }),
+      ),
+    ).toBe("waits");
+    const reply = await onlyWaitingAnswer(f, alice);
+    expect(await filesFor(f, alice, reply.id)).toEqual([]);
+
+    await answerWith(f, claude, asked, [plan]);
+    const newer = await onlyWaitingAnswer(f, alice);
+    expect(newer.id).not.toBe(reply.id);
+    expect(await filesFor(f, alice, newer.id)).toMatchObject([
+      { kind: "file", versionId: plan.version, filename: "plan.png" },
+    ]);
+    expect(await opens(f, alice, newer.id, plan)).toBe("plan.png");
+    expect(await filesFor(f, alice, reply.id)).toEqual([]);
+    expect(await opens(f, alice, reply.id, plan)).toBe("ArtefactUnavailable");
+
+    expect(await decide(f, alice, reply)).toBe("Conflict");
+    expect(await decide(f, alice, newer)).toBe("sent");
+    expect(await opens(f, alice, newer.id, plan)).toBe("ArtefactUnavailable");
   }));
 
 test("[control:held-files-sources] a source of a waiting answer opens only from the same chat, and only when it is for everybody there", () =>

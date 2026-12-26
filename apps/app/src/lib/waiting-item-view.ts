@@ -179,12 +179,17 @@ export function describeItem(
   };
 }
 
-export function nameHeldText({
-  form,
-  title,
-  asker,
-}: Pick<HeldTextDto, "form" | "title" | "asker">): string {
-  return showStoredText(title ?? `${HELD_WORDS[form]} to ${asker.displayName}`);
+const THE_CHAT = "the chat";
+
+const isForTheChat = ({ ai, asker }: Pick<HeldTextDto, "ai" | "asker">) =>
+  asker.participantId === ai.participantId;
+
+export function nameHeldText(
+  held: Pick<HeldTextDto, "form" | "title" | "asker" | "ai">,
+): string {
+  const { form, title, asker } = held;
+  const to = isForTheChat(held) ? THE_CHAT : asker.displayName;
+  return showStoredText(title ?? `${HELD_WORDS[form]} to ${to}`);
 }
 
 export function describeHeldText(
@@ -193,7 +198,9 @@ export function describeHeldText(
   viewerParticipantId: string,
 ): ItemDescription {
   const { form, asker, closesAt } = held;
-  const name = showHiddenCharacters(namePartyFor(viewerParticipantId, asker));
+  const name = isForTheChat(held)
+    ? THE_CHAT
+    : showHiddenCharacters(namePartyFor(viewerParticipantId, asker));
   return {
     title: nameHeldText(held),
     kindWord: HELD_WORDS[form],

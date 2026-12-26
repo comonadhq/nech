@@ -69,7 +69,11 @@ export function whyItWaits({
   agent,
 }: Pick<PendingAnswer, "asker" | "readers" | "agent">): string | null {
   const guests = guestsWho(readers);
-  if (asker.side === "outside" || guests.length === 0) return null;
+  if (asker.side === "outside") return null;
+  if (guests.length === 0)
+    return asker.side === "mine"
+      ? `The same words wait or got your no in this chat, or a guest could read this before. So ${agentOf({ agent })} asks you first.`
+      : null;
   const verb = guests.length === 1 ? "reads" : "read";
   return `${listOf(guests)} ${verb} this chat, so ${agentOf({ agent })} asks you first.`;
 }
