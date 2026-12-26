@@ -137,10 +137,14 @@ export function useMessageScroll({
       clientHeight: viewport.clientHeight,
       isAtEnd,
     };
+    const firstBelowTheTop =
+      messages.find(
+        (message) => message.getBoundingClientRect().bottom > frame.top,
+      ) ?? messages.at(-1);
     if (current.current.isReady)
       current.current.onViewChange?.({
         isAtEnd,
-        firstVisibleSequence: visible[0]?.dataset.sequence ?? null,
+        firstVisibleSequence: firstBelowTheTop?.dataset.sequence ?? null,
       });
   }, []);
 
