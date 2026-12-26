@@ -740,7 +740,7 @@ test.describe("Rich message presentation E2E", () => {
       (url) => url.pathname === `/w/${slug}/channels/vault`,
     );
     await expect(
-      page.getByRole("heading", { name: "#vault", exact: true }),
+      page.getByRole("heading", { name: "Private channel vault" }),
     ).toBeVisible();
 
     const cookies = await page.context().cookies();
@@ -1341,7 +1341,12 @@ test.describe("Rich message presentation E2E", () => {
       expect(searchLineMetrics.dialogOverflow).toBeLessThanOrEqual(1);
       await mobileSearchDialog.getByRole("button", { name: "Close" }).click();
 
-      await mobilePage.getByTestId("mobile-quick-switch-trigger").click();
+      await mobilePage.getByRole("button", { name: "Open navigation" }).click();
+      await mobilePage
+        .getByTestId("mobile-nav-drawer")
+        .getByRole("button", { name: /Quick switch/ })
+        .click();
+      await expect(mobilePage.getByTestId("mobile-nav-drawer")).toHaveCount(0);
       const quickDialog = mobilePage.getByRole("dialog");
       await quickDialog.getByLabel("Quick switcher").fill("previewwrapcheck");
       const quickMsgItem = quickDialog
@@ -1363,7 +1368,9 @@ test.describe("Rich message presentation E2E", () => {
         Math.ceil(quickMetrics.lineHeight * 1.5),
       );
       expect(quickMetrics.dialogOverflow).toBeLessThanOrEqual(1);
-      await quickDialog.getByRole("button", { name: "Close" }).click();
+      await quickDialog
+        .getByRole("button", { name: "Close", exact: true })
+        .click();
 
       await mobilePage.goto(`${webOrigin}/w/${board.slug}/communications`);
       await mobilePage.getByLabel("Also conversations that I am in").click();

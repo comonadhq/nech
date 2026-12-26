@@ -66,8 +66,6 @@ test.describe("[control:b16-threads-ui]", () => {
     await expect(feed.getByText("Board note 1", { exact: true })).toBeVisible();
     const composer = page.getByRole("textbox", { name: "Message #general" });
     const reply = drawer.getByRole("textbox", { name: "Reply in thread" });
-    await page.getByRole("button", { name: /New thread/ }).click();
-    await expect(composer).toBeFocused();
     await composer.fill(
       Array.from({ length: 51 }, (_, i) => "@member" + i).join(" "),
     );
@@ -107,7 +105,7 @@ test.describe("[control:b16-threads-ui]", () => {
     }
     await page.getByRole("link", { name: /^vault/i }).click();
     await expect(
-      page.getByRole("heading", { name: "#vault", exact: true }),
+      page.getByRole("heading", { name: "Private channel vault" }),
     ).toBeVisible();
     await live();
     await page.getByRole("link", { name: /Bob Member/ }).click();

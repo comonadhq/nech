@@ -15,6 +15,7 @@ import {
 import { describeApprovalText } from "../src/lib/approval-text";
 import { NOTHING_SHOWN } from "../src/lib/decision-guard";
 import * as model from "../src/lib/approvals-model";
+import { renderPage } from "./render-page";
 const approvalId = crypto.randomUUID();
 const dto = {
   approvalId,
@@ -306,7 +307,7 @@ test("approval_response renders decision note blocks alongside the Approval Card
     refreshSidebar: async () => {},
     listeners: new Set(),
   };
-  const html = renderToStaticMarkup(
+  const html = renderPage(
     createElement(
       WorkspaceChromeProvider,
       { value: chrome },

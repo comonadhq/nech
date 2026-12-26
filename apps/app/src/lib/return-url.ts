@@ -7,6 +7,9 @@ export const CHANNEL_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
 export const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const PICTURE_KEY_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:\d{1,2}$/i;
+
 const WORKSPACE_PATH_PATTERN = /^\/w\/([a-z0-9][a-z0-9-]{1,62})$/;
 const WORKSPACE_CONTACTS_PATH_PATTERN =
   /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/contacts$/;
@@ -134,6 +137,12 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
     if (values.length === 1 && id && UUID_PATTERN.test(id))
       kept.set(key, id.toLowerCase());
   };
+  const keepPicture = (key: string) => {
+    const values = parsed.searchParams.getAll(key);
+    const picture = values[0];
+    if (values.length === 1 && picture && PICTURE_KEY_PATTERN.test(picture))
+      kept.set(key, picture.toLowerCase());
+  };
   const keepEnum = (key: string, options: readonly string[]) => {
     const values = parsed.searchParams.getAll(key);
     const value = values[0];
@@ -206,8 +215,12 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
       "view",
       dm ? conversationViews.filter((v) => v !== "audit") : conversationViews,
     );
+    keepPicture("picture");
     keepId("thread");
-    if (kept.has("thread")) keepId("message");
+    if (kept.has("thread")) {
+      keepId("message");
+      keepPicture("threadPicture");
+    }
     return target(
       dm?.[2] ? "/w/" + dm[1] + "/dm/" + dm[2].toLowerCase() : parsed.pathname,
     );

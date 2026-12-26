@@ -32,7 +32,7 @@ export interface TriggerMenuInputProps extends Omit<
 const OWN_FRAME =
   "min-h-[84px] rounded-md border border-edge bg-surface px-3 py-2.5 hover:border-edge-strong focus-visible:border-accent disabled:bg-surface-subtle";
 const FRAME_OF_FIELD =
-  "min-h-10 border-0 bg-transparent px-1 py-2.5 leading-5 outline-none touch:text-base touch:leading-5";
+  "min-h-10 border-0 bg-transparent px-1 py-2.5 leading-5 outline-none placeholder:truncate placeholder-shown:truncate touch:text-base touch:leading-5";
 
 export function TriggerMenuInput({
   className,

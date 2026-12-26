@@ -30,7 +30,9 @@ export function ConversationComposerFooter({
         placeholder={
           activeIsArchived
             ? "This channel is archived and read-only."
-            : `Write in ${activeLabel}`
+            : field.readers.channelLabel === null
+              ? `Write to ${activeLabel}`
+              : `Write in ${activeLabel}`
         }
         afterSequence={field.view.messages.at(-1)?.sequence ?? "0"}
       />
