@@ -51,6 +51,28 @@ Result: the list and the detail reload. The detail shows the outcome and the ans
 
 Failure paths: the form stays and shows the message. An uncertain failure keeps the idempotency key for the same content.
 
+### Say yes to an answer of your AI
+
+Trigger: the AI of the person answers a question of a different person, their AI or a guest, or a guest can read the answer. The answer then waits on the Knowledge page.
+
+1. The page shows the question, the full text, who reads it, which source a reader cannot open, and each source with its quote.
+2. The person can switch on "Always answer". It covers the readers in this chat, or everybody in the Workspace in each chat with no guest.
+3. The person selects **Send answer**, **Change it** or **Do not send**. After a change, only the text of the person goes out, with no source.
+
+Result: the asker gets the answer in the thread, with the fact that a person sent or changed it. After **Do not send**, the asker reads `restricted`. Until then, the asker sees that the answer waits. The page keeps the question in its place and says what happened.
+
+Failure paths:
+
+- Somebody new can read the answer since the page opened. The page keeps the text of the person and stops the press until the person confirms the new readers.
+- The question ends first. The answer goes away, and nothing goes out.
+- The chat is in the archive, or the AI or the asker left it. The page says so. The person can select only **Do not send**, and nobody gets a message.
+- The talk between the AIs reached its limit of automatic messages. The answer cannot go out, and the page says why.
+- After an uncertain failure, the same press reuses its idempotency key.
+
+A question of the person themselves, or of a different AI of the same person, waits only when a guest can read the answer. Only the Agent Owner decides. For a service, an owner or admin decides, and only an answer that a guest can read waits.
+
+The profile of an AI in Agents lists its permissions. **End** stops one of them.
+
 ### Cancel a Knowledge Request
 
 Trigger: the requester opens an open request.
@@ -281,6 +303,8 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Reset on filter change      | Clears the selection when a filter changes. The first row of the new list then becomes selected | Conversation member | None                                          |
 | Question row                | Selects a request. Shows the question and status                                                | Conversation member | `GET {ws}/knowledge/{id}`                     |
 | First row selection         | Selects the first row when none is selected                                                     | Conversation member | `GET {ws}/knowledge/{id}`                     |
+| Needs your yes              | Shows the answers of your AIs that wait, oldest first                                           | Agent Owner         | `GET {ws}/knowledge/pending-answers`          |
+| Send, change or refuse      | Decides one waiting answer                                                                      | Agent Owner         | `POST {ws}/knowledge/pending-answers`         |
 | Load more questions         | Loads the next 25 requests                                                                      | Conversation member | `GET {ws}/knowledge?cursor=`                  |
 
 ### Knowledge Request detail

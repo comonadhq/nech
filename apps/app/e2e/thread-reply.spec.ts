@@ -196,7 +196,11 @@ async function deleteFirstMessage(
   const message = pageOfAlice.getByTestId("message-item");
   await message.hover();
   await message.getByRole("button", { name: "Delete" }).click();
+  const deletion = pageOfAlice.waitForResponse(
+    (response) => response.request().method() === "DELETE",
+  );
   await message.getByRole("button", { name: "Confirm delete" }).click();
+  expect((await deletion).ok()).toBe(true);
   await closeContext(context);
 }
 

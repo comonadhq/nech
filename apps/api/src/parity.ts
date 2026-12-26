@@ -6307,6 +6307,7 @@ export async function* runDoorParitySections(
         trpcAnswer.body.replayed === false &&
         restAnswer.body.replayed === true &&
         mcpAnswer.body.replayed === true &&
+        typeof trpcAnswer.body.responseId === "string" &&
         trpcAnswer.body.responseId === restAnswer.body.responseId &&
         trpcAnswer.body.responseId === mcpAnswer.body.responseId &&
         trpcAnswer.body.outcome === "answered";

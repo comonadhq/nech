@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "chat-field",
-  "base": "aec3b2011de8aa5adbf375c66085c5ab2ee51dd4",
+  "base": "c9ba0ec73e9da2b5009abd90ef4c059c135df4c8",
   "scope": [
     {
-      "path": ".astack/archive/new-home.json",
+      "path": ".astack/archive/scanner-stays-up.json",
       "obligation": "FIELD-FAIL-01"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "FIELD-FAIL-01"
     },
     {
-      "path": ".astack/proof/new-home.json",
+      "path": ".astack/proof/scanner-stays-up.json",
       "obligation": "FIELD-FAIL-01"
     },
     {

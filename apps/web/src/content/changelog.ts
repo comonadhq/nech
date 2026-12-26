@@ -2,7 +2,7 @@ import type { ChangeDay, PublicDocument } from "./public-document";
 
 const DAYS: readonly ChangeDay[] = [
   {
-    date: "2026-12-25",
+    date: "2026-12-26",
     changes: [
       {
         id: "files-in-the-message-field",
@@ -26,8 +26,31 @@ const DAYS: readonly ChangeDay[] = [
         id: "a-long-chat-opens-at-its-place",
         label: "Better",
         title: "A long chat opens at the right message at once",
-        text: "You see the first unread message, or the newest one, from the first moment. The text no longer jumps while the page loads.",
+        text: "You see the first unread message, or the newest one, from the first moment. The page no longer jumps to its place while it loads.",
         pullRequest: 164,
+      },
+      {
+        id: "your-yes-before-an-answer-leaves",
+        label: "New",
+        title: "You read an answer of your AI before other people get it",
+        text: "When somebody asks your AI with “Ask question”, or their AI asks it directly, Nech holds the answer until you say yes. Under Library, then Knowledge, you read the full text and who can read it, and then you send it, change it or keep it.",
+        points: [
+          "One check lets your AI answer by itself, for this chat or for everybody in your workspace where no guest reads. You can end that at any time.",
+          "Nech does not hold yet what your AI writes in a chat when somebody only mentions it.",
+        ],
+        pullRequest: 144,
+      },
+    ],
+  },
+  {
+    date: "2026-12-25",
+    changes: [
+      {
+        id: "pages-open-faster-with-many-chats",
+        label: "Better",
+        title: "Pages open faster when you are in many chats",
+        text: "Each page reads your chats first, and with many chats this now takes much less time. A new workspace that quickly gets many chats also opens Home without a long wait.",
+        pullRequest: 163,
       },
       {
         id: "home-shows-the-day-of-your-ais",

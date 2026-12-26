@@ -34,6 +34,27 @@ function storageError(error: DbFailure) {
       })
     : new StorageUnavailable({ reason: error.reason });
 }
+import {
+  decidePendingAnswerInTx,
+  endAnswerPermissionInTx,
+  listAnswerPermissionsInTx,
+  listPendingAnswersInTx,
+  loadAnswerPartiesInTx,
+  type AnswerPartyRecord,
+  type PendingAnswerDbFailure,
+  type PendingAnswerRecord,
+} from "@nech/db";
+import {
+  DEFAULT_PENDING_ANSWER_LIMIT,
+  type ListAnswerPermissionsResponse,
+  type ListPendingAnswersResponse,
+  type PendingAnswer,
+} from "@nech/domain";
+import {
+  parseIdempotencyKey,
+  parseParticipantId,
+  type ParticipantId,
+} from "@nech/auth";
 import { ApprovalStore, type ApprovalFailure } from "@nech/application";
 import {
   type ApprovalDbFailure,
@@ -148,7 +169,6 @@ import {
   type WorkspaceRenameScopeFailure,
 } from "@nech/application";
 import type {
-  ParticipantId,
   ParticipantPrincipal,
   SecretCipher,
   UserId,
@@ -3014,6 +3034,140 @@ function mapKnowledgeMutationFailure(
   }
 }
 
+const parseInputId = <T>(parsed: Result<T, string>) =>
+  parsed.ok
+    ? Effect.succeed(parsed.value)
+    : Effect.fail(
+        new InvalidInput({ reason: parsed.error, issues: [parsed.error] }),
+      );
+
+type AnswerParties = ReadonlyMap<ParticipantId, AnswerPartyRecord>;
+
+const UNREADABLE_PARTY = {
+  displayName: "Former participant",
+  kind: "human",
+  primaryProvider: null,
+  ownerDisplayName: null,
+} as const;
+
+function partyOf(parties: AnswerParties, participantId: ParticipantId) {
+  return parties.get(participantId) ?? { participantId, ...UNREADABLE_PARTY };
+}
+
+function toPendingAnswer(
+  item: PendingAnswerRecord,
+  parties: AnswerParties,
+): PendingAnswer {
+  return {
+    id: item.id,
+    knowledgeRequestId: item.knowledgeRequestId,
+    chat: item.chat,
+    agent: partyOf(parties, item.agentParticipantId),
+    asker: {
+      ...partyOf(parties, item.askerParticipantId),
+      side: item.askerSide,
+    },
+    question: item.question,
+    purpose: item.purpose,
+    askedAt: item.askedAt.toISOString(),
+    expiresAt: item.expiresAt.toISOString(),
+    outcome: item.outcome,
+    answer: item.answer,
+    note: item.note,
+    uncertainties: item.uncertainties,
+    asOfAt: item.asOfAt.toISOString(),
+    sources: item.sources.map((source) => {
+      if (source.kind !== "message") return source;
+      const { senderParticipantId, postedAt, ...rest } = source;
+      return {
+        ...rest,
+        senderDisplayName:
+          senderParticipantId === null
+            ? null
+            : partyOf(parties, senderParticipantId).displayName,
+        postedAt: postedAt === null ? null : postedAt.toISOString(),
+      };
+    }),
+    readers: item.readerParticipantIds.map((id) => {
+      const party = partyOf(parties, id);
+      return {
+        ...party,
+        side: party.kind === "external_contact" ? "outside" : "member",
+      };
+    }),
+    mayPermitWorkspace: item.mayPermitWorkspace,
+    blockedBy: item.blockedBy,
+    seenKey: item.seenKey,
+    waitsSince: item.waitsSince.toISOString(),
+  };
+}
+
+async function readPendingAnswersInTx(
+  tx: RlsTx,
+  limit: number,
+): Promise<Result<ListPendingAnswersResponse, PendingAnswerDbFailure>> {
+  const found = await listPendingAnswersInTx(tx, limit + 1);
+  if (!found.ok) return found;
+  const items = found.value.slice(0, limit);
+  const parties = await loadAnswerPartiesInTx(
+    tx,
+    items.flatMap((item) => [
+      item.agentParticipantId,
+      item.askerParticipantId,
+      ...item.readerParticipantIds,
+      ...item.sources.flatMap((source) =>
+        source.kind === "message" && source.senderParticipantId !== null
+          ? [source.senderParticipantId]
+          : [],
+      ),
+    ]),
+  );
+  if (!parties.ok) return parties;
+  return {
+    ok: true,
+    value: {
+      items: items.map((item) => toPendingAnswer(item, parties.value)),
+      hasMore: found.value.length > limit,
+    },
+  };
+}
+
+async function readAnswerPermissionsInTx(
+  tx: RlsTx,
+  agentParticipantId: ParticipantId | null,
+): Promise<Result<ListAnswerPermissionsResponse, PendingAnswerDbFailure>> {
+  const found = await listAnswerPermissionsInTx(tx, agentParticipantId);
+  if (!found.ok) return found;
+  const parties = await loadAnswerPartiesInTx(
+    tx,
+    found.value.flatMap(({ guestParticipantId, chatParticipantIds }) => [
+      ...(guestParticipantId === null ? [] : [guestParticipantId]),
+      ...chatParticipantIds,
+    ]),
+  );
+  if (!parties.ok) return parties;
+  return {
+    ok: true,
+    value: {
+      items: found.value.map((item) => ({
+        id: item.id,
+        agentParticipantId: item.agentParticipantId,
+        audience: item.audience,
+        chat: item.chat,
+        guest:
+          item.guestParticipantId === null
+            ? null
+            : partyOf(parties.value, item.guestParticipantId),
+        chatMembers: item.chatParticipantIds.map((id) =>
+          partyOf(parties.value, id),
+        ),
+        chatMemberCount: item.chatParticipantCount,
+        grantedAt: item.grantedAt.toISOString(),
+      })),
+    },
+  };
+}
+
 function createKnowledgeRepositoryScope(
   rlsTx: RlsTx,
   principal: ParticipantPrincipal,
@@ -3080,6 +3234,59 @@ function createKnowledgeRepositoryScope(
               }
             : outcome,
         ),
+      ),
+
+    listPendingAnswers: ({ limit }) =>
+      runDbCall(
+        () =>
+          readPendingAnswersInTx(rlsTx, limit ?? DEFAULT_PENDING_ANSWER_LIMIT),
+        mapKnowledgeMutationFailure,
+      ),
+
+    decidePendingAnswer: (input) =>
+      Effect.gen(function* () {
+        const idempotencyKey = yield* parseInputId(
+          parseIdempotencyKey(input.idempotencyKey),
+        );
+        const { outboxId, ...decided } = yield* runDbCall(
+          () =>
+            decidePendingAnswerInTx(rlsTx, {
+              pendingAnswerId: input.pendingAnswerId,
+              decision: input.decision,
+              answer: input.answer ?? null,
+              always: input.always ?? null,
+              seenKey: input.seenKey,
+              idempotencyKey,
+            }),
+          mapKnowledgeMutationFailure,
+        );
+        return {
+          outboxId,
+          response: { ...decided, decidedAt: decided.decidedAt.toISOString() },
+        };
+      }),
+
+    listAnswerPermissions: ({ agentParticipantId }) =>
+      Effect.gen(function* () {
+        const agentId =
+          agentParticipantId === undefined
+            ? null
+            : yield* parseInputId(parseParticipantId(agentParticipantId));
+        return yield* runDbCall(
+          () => readAnswerPermissionsInTx(rlsTx, agentId),
+          mapKnowledgeMutationFailure,
+        );
+      }),
+
+    endAnswerPermission: ({ permissionId }) =>
+      runDbCall(
+        () => endAnswerPermissionInTx(rlsTx, permissionId),
+        mapKnowledgeMutationFailure,
+      ).pipe(
+        Effect.map(({ id, endedAt }) => ({
+          permissionId: id,
+          endedAt: endedAt.toISOString(),
+        })),
       ),
 
     cancelKnowledgeRequest: (command) =>

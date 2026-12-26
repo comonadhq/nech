@@ -102,6 +102,7 @@ describe("Milestone M5 B14 end-to-end API acceptance: profiles, inline @mentions
       (${memberPartId}::uuid, ${wsId}::uuid, 'human', 'member', ${memberUserId}::uuid, 'Bob Member'),
       (${alphaPartId}::uuid, ${wsId}::uuid, 'agent', 'member', null, 'Alpha Bot'),
       (${betaPartId}::uuid, ${wsId}::uuid, 'agent', 'member', null, 'Beta Bot')`;
+    await admin`update public.participants set owner_participant_id = ${ownerPartId}::uuid where id in (${alphaPartId}::uuid, ${betaPartId}::uuid)`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${alphaConnId}::uuid, ${wsId}::uuid, ${alphaPartId}::uuid, 'mcp', 'chatgpt'),
       (${betaConnId}::uuid, ${wsId}::uuid, ${betaPartId}::uuid, 'mcp', 'chatgpt')`;

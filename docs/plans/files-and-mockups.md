@@ -93,7 +93,7 @@ Exit.
 - `[criterion:FIELD-PLACE-01]` Given a message with files, when the person opens a different chat, then it arrives where they wrote it.
 - `[criterion:FIELD-KEEP-01]` Given a reply that nobody sent, when the window crosses 768 px or the Thread closes, then its text stays.
 - `[criterion:FIELD-SIZE-01]` Given an empty field at 390 px, when a person looks at it, then it has one line and a camera button.
-- `[criterion:FIELD-PAINT-01]` Given a long chat, when the browser paints it first, then it stands at its right place and no text moves later.
+- `[criterion:FIELD-PAINT-01]` Given a long chat, when the browser paints it first, then it stands at its right place, and the message at this place does not move later.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |

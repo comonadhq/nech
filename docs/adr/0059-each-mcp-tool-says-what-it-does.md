@@ -56,10 +56,20 @@ A client can ignore the hints.
 
 ### D5. The answer format in the list is open, and our own check is strict
 
-An app can keep its list until somebody refreshes it, and the official MCP client refuses an answer with a field outside that list. So the answer formats in the list permit unknown fields at each depth.
+An app can keep its list until somebody refreshes it, and the official MCP client refuses an answer with a field outside that list. So the answer formats in the list permit three things at each depth:
+
+- an unknown field
+- a new word of a known list, such as a new status, because the list names the known words only as examples
+- a new kind of block, or a new shape where the format has a choice of shapes
+
 The API still checks each answer against its closed contract before it sends it, because an unknown field there is a fault of ours. The input formats, REST and the API reference stay closed.
 
-This does not help a copy from before this decision. Such an app needs one refresh. A new value of a known field still fails in an old copy. Examples are a new status, and `null` in a field that was always a text.
+This does not help a copy from before this decision. Such an app needs one refresh.
+
+Two cases stay closed:
+
+- A different type in a known field still fails in an old copy. An example is `null` in a field that was always a text.
+- A new ability on the input side needs a refresh before an AI can use it. Nothing breaks without the refresh.
 
 ## Domain and effects
 

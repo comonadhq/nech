@@ -1158,9 +1158,18 @@ export function parseWorkspaceShellView(
   };
 }
 
+export type SentMessage = Omit<
+  SendMessageResponseDto,
+  "id" | "sequence" | "postedAt"
+> & {
+  readonly id: string;
+  readonly sequence: string;
+  readonly postedAt: string;
+};
+
 export function parseSendMessageResponse(
   raw: unknown,
-): SendMessageResponseDto | undefined {
+): SentMessage | undefined {
   if (
     !isRecord(raw) ||
     typeof raw.id !== "string" ||

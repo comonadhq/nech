@@ -7,6 +7,7 @@ async function seedMessages(
   texts: readonly string[],
   isUnread: boolean,
   minutesApart: number,
+  lastHour = 12,
 ): Promise<readonly string[]> {
   const ids = texts.map(() => randomUUID());
   await sql.begin(async (tx) => {
@@ -20,7 +21,8 @@ async function seedMessages(
         insert into public.messages
           (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks, posted_at)
         select ${message}, ${id}, ${general}, ${alice.id}, last_sequence, ${message}, ${"0".repeat(64)},
-          ${tx.json([{ type: "text", text }])}, now() - make_interval(mins => ${minutesApart * (texts.length - index)})
+          ${tx.json([{ type: "text", text }])}, date_trunc('day', now() - make_interval(hours => ${lastHour}), 'UTC')
+            + make_interval(hours => ${lastHour}) - make_interval(mins => ${minutesApart * (texts.length - index)})
         from place`;
       if (isUnread)
         await tx`insert into public.inbox_items (workspace_id, conversation_id, message_id, recipient_participant_id)
@@ -70,6 +72,8 @@ const CASES: readonly {
   readonly timeZone: string;
   readonly hasThread?: boolean;
   readonly minutesApart?: number;
+  readonly lastHour?: number;
+  readonly isNewDayInView?: boolean;
 }[] = [
   {
     opensAt: "the newest of a quick series",
@@ -111,6 +115,14 @@ const CASES: readonly {
     last: [],
     timeZone: "Asia/Tokyo",
   },
+  {
+    opensAt: "the newest message in Tokyo when a day ends in the view",
+    unreadCount: 0,
+    last: [],
+    timeZone: "Asia/Tokyo",
+    lastHour: 1,
+    isNewDayInView: true,
+  },
 ];
 
 for (const width of [1440, 390]) {
@@ -121,6 +133,8 @@ for (const width of [1440, 390]) {
     timeZone,
     hasThread,
     minutesApart = 20,
+    lastHour = 12,
+    isNewDayInView = false,
   } of CASES) {
     test(`[control:first-paint-place] at ${width} px, a long chat paints at ${opensAt}, and no text moves after the load`, async ({
       board,
@@ -139,12 +153,14 @@ for (const width of [1440, 390]) {
         [...notes(30), ...last],
         false,
         minutesApart,
+        lastHour,
       );
       const fresh = await seedMessages(
         board,
         notes(unreadCount),
         true,
         minutesApart,
+        lastHour,
       );
       const scripts = Promise.withResolvers<void>();
       await page.route("**/_next/static/**/*.js*", async (route) => {
@@ -163,7 +179,10 @@ for (const width of [1440, 390]) {
       scripts.resolve();
       await expect(page.getByTestId("realtime-status")).toHaveText("Live");
       await page.waitForTimeout(1_000);
-      expect(await places(page)).toEqual(painted);
+      const newest = fresh.at(-1) ?? old.at(-1) ?? "";
+      const loaded = await places(page);
+      if (isNewDayInView) expect(loaded[newest]).toBe(painted[newest]);
+      else expect(loaded).toEqual(painted);
       await closeContext(context);
     });
   }
