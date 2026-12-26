@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ListPendingAnswersResponseDto } from "@nech/contracts";
 import { AlsoWrote } from "../src/components/knowledge/also-wrote";
+import { PendingAnswerCard } from "../src/components/knowledge/pending-answer-card";
 import { parseListPendingAnswersResponse } from "../src/lib/m5-client-model";
 import { readWithNewFields } from "../src/lib/read-with-fact";
 import { renderPage } from "./render-page";
@@ -111,6 +112,43 @@ describe("the line about a later text of an AI", () => {
       "Co[U+00AD]dex also",
     );
     expect([show(null).text, show(undefined).text]).toEqual(["", ""]);
+  });
+
+  test("[control:also-wrote-deleted-words] when the guest deletes the message, the card still names whose message it was", () => {
+    const html = renderPage(
+      <PendingAnswerCard
+        pending={{
+          kind: "message",
+          item: {
+            id: id(20),
+            chat: ORDERS,
+            agent: later().agent,
+            asker: DANA,
+            reason: "thread",
+            askerText: null,
+            askerTextAt: null,
+            answer: "On Monday.",
+            filenames: [],
+            expiresAt: "2027-01-01T08:36:00.000Z",
+            newerTextAt: null,
+            readers: [DANA],
+            mayPermitWorkspace: false,
+            blockedBy: null,
+            seenKey: "a".repeat(64),
+            waitsSince: "2026-12-26T08:37:00.000Z",
+            alsoWrote: later(),
+          },
+        }}
+        isWaiting
+        workspace={{ slug: "northwind", name: "Northwind Studio" }}
+        isChatOfPerson={() => true}
+        onDecided={() => {}}
+        onStale={() => {}}
+      />,
+    );
+    expect(html.replace(/<[^>]+>/g, "")).toContain(
+      "Claude also wrote in #Sales UK after the message of Dana Reed (guest).",
+    );
   });
 
   test("[control:also-wrote-link] the link opens the message, also when only the AI is in the chat", () => {
