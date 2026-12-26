@@ -31,7 +31,18 @@ A new field or flag must go through each layer: the contract, the API, `apps/app
 
 - Use `useQueryStates` from `nuqs` with `history: "replace"`. Set `shallow: false` only when the server must read again.
 - Add each new parameter and page to `apps/app/src/lib/return-url.ts`. It removes what it does not know, so a person loses the place after a sign-in.
-- When an action must make its own step for the Back button, use `apps/app/src/components/list-page/use-open-item-history.ts`. `nuqs` writes late, and a person can go back before that.
+- When an action must make its own step for the Back button, use a helper, because `nuqs` writes late and a person can go back before that. The open item of a list page uses `apps/app/src/components/list-page/use-open-item-history.ts`. A chat and a picture use `apps/app/src/components/use-address-entry.ts`.
+
+### A page with layers
+
+A layer is an open item, a thread or a picture that has its own step for the Back button (`ADR 0043` D10). Try each step of the history in a browser, and ask these questions:
+
+1. What does Back do after a reload? Go two steps back, and then open a layer again.
+2. What does Close do when a link opened a layer above an open layer?
+3. What does Close do after a second load, when the person put the link into the address bar? A text that nobody sent must stay.
+4. What does the same page do when `window.navigation` is not there?
+
+Questions about one press at a time did not find the two worst faults of the chat. The first and the third question found them.
 
 ## A new page touches these places
 
@@ -44,8 +55,10 @@ A new field or flag must go through each layer: the contract, the API, `apps/app
 
 ## Text that a person writes
 
-- React removes the text that a person writes before the scripts are ready. An important field takes the value of the page into the state, as `apps/app/src/components/message-composer.tsx` does.
+- React removes the text that a person writes before the scripts are ready. Use `useEarlyText` from `apps/app/src/components/use-early-text.ts` in place of `useState("")` for a field that the server draws. It also keeps the text when a password manager puts its button into the form.
 - Keep the text when a pane closes or a send fails.
+- Turn a field to `readOnly` while the page sends, and not to `disabled`. A browser takes the focus away from a disabled field.
+- A password never goes into a `data-` attribute, a log, an error report or a recording of the page. React writes the text of each field with a state into its `value` attribute. So a tool that records pages must leave the password fields out.
 - For Enter, use `isSendPress` from `apps/app/src/lib/send-key.ts`. It knows a phone, an input method and the setting of the person.
 
 ## The first render

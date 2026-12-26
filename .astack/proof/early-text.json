@@ -1,0 +1,185 @@
+{
+  "version": 1,
+  "change": "early-text",
+  "base": "b005df28ea682a1df4d25c3e4955753a0b556d17",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-app-ui/references/data-and-address.md",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": ".astack/archive/work-page.json",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": ".astack/early-text-links.json",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": ".astack/proof/early-text.json",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": ".astack/proof/work-page.json",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "apps/app/e2e/early-text.spec.ts",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "apps/app/e2e/sign-in-focus.spec.ts",
+      "obligation": "SIGN-IN-FOCUS-01"
+    },
+    {
+      "path": "apps/app/src/components/auth/create-workspace-form.tsx",
+      "obligation": "EARLY-TEXT-02"
+    },
+    {
+      "path": "apps/app/src/components/auth/invite-accept-view.tsx",
+      "obligation": "EARLY-TEXT-02"
+    },
+    {
+      "path": "apps/app/src/components/auth/login-form.tsx",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/components/use-early-text.ts",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "docs/plans/chat-head.md",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "docs/plans/early-text.md",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "formal/EarlyText.cfg",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "formal/EarlyText.tla",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "EARLY-TEXT-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/early-text.md",
+    "aggregate": {
+      "path": "apps/app/src/components/use-early-text.ts",
+      "symbol": "EarlyText"
+    },
+    "terms": ["Workspace"],
+    "invariants": [
+      {
+        "name": "The field always has the last text of the person",
+        "modelRef": "TheFieldHasTheText"
+      },
+      {
+        "name": "The page sends the text that the person sees",
+        "modelRef": "ThePageKnowsTheText"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/early-text-links.json",
+      "criteria": ["EARLY-TEXT-01", "EARLY-TEXT-02", "SIGN-IN-FOCUS-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0027-ui-sdk-hard-gate-and-beta-26-primitives.md",
+        "decision": "D2"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "That a person can type before React has taken the page over.",
+    "callersKnow": [
+      "useEarlyText takes the ID of a field that the server draws, and gives its text and a function to change it."
+    ],
+    "deletionTest": "Without the hook, three forms start with an empty state, and the next drawing empties their fields.",
+    "alternatives": [
+      {
+        "name": "Fields that nobody types into until the scripts run",
+        "rejectedBecause": "The person waits on a slow phone, and a screen reader meets a field that does nothing."
+      },
+      {
+        "name": "Fields with no state in React",
+        "rejectedBecause": "The two tabs then lose the email that they share today."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/use-early-text.ts",
+          "symbol": "useEarlyText"
+        },
+        "modelAction": "GetReady"
+      }
+    ],
+    "omitted": [
+      "A press on Sign in before the scripts run. The browser opens the same page again, and the product page says it.",
+      "The focus. When a password manager changes the form, the person must press into the field again."
+    ]
+  },
+  "model": {
+    "module": "formal/EarlyText.tla",
+    "config": "formal/EarlyText.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One field, three texts, and each order of typing, getting ready, drawing and sending."
+    ],
+    "fairness": [],
+    "invariants": ["TypeOK", "TheFieldHasTheText", "ThePageKnowsTheText"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/EarlyText.tla",
+      "action": "GetReady",
+      "original": "kept' = field",
+      "replacement": "kept' = kept",
+      "defect": "N01: A page that does not look at its fields when it gets ready",
+      "expect": {
+        "kind": "invariant",
+        "name": "ThePageKnowsTheText"
+      }
+    },
+    {
+      "file": "formal/EarlyText.tla",
+      "action": "DrawAgain",
+      "original": "field' = kept",
+      "replacement": "field' = \"\"",
+      "defect": "N02: A drawing that empties the field",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheFieldHasTheText"
+      }
+    }
+  ],
+  "limits": [
+    "The model has no real React. The browser test holds the scripts back in Chromium and in WebKit."
+  ]
+}
