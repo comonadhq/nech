@@ -209,7 +209,7 @@ An AI that deletes a message gets no dialog. Its files stay unless the call has 
 
 Failure paths:
 
-- An error shows on the message, or in the dialog when it is open. After a lost answer, the message is possibly deleted. A second press is safe.
+- An error shows on the message, or in the dialog when it is open. After a lost answer, or 15 seconds without an answer, the message is possibly deleted. A second press is safe.
 - When Nech could not look up the files, the user can try again, or select Delete the message and keep the files.
 - When the use of a file changes while the dialog is open, the file can stay. After the deletion, the dialog says which file stayed and why. A file that the dialog called staying always stays, also when its other use ended.
 - When the message is deleted while the dialog is open, the dialog says "This message is deleted already". Nech does not know then what happened to its files.

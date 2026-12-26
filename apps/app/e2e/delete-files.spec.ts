@@ -443,3 +443,30 @@ test("[control:message-files-e2e-delete-first-moment] in the first moment, no pr
   await expect(messageWith(page, "The roof")).toHaveCount(1);
   expect(deletions).toEqual([]);
 });
+
+test("[control:message-files-e2e-delete-no-answer] a lost answer gives the buttons back, and the question does not wait for the refresh", async ({
+  board,
+  page,
+}) => {
+  const photo = await share(board, board.bob, "roof.png");
+  await sendWith(board, board.bob, "The roof", [photo]);
+  await page.addInitScript(() => {
+    const limit = AbortSignal.timeout.bind(AbortSignal);
+    AbortSignal.timeout = (ms) => limit(Math.min(ms, 1_000));
+  });
+  await board.bob.login(page);
+  const deletionCall = "**/api/workspaces/*/messages?*";
+  await page.route(deletionCall, async (route) => {
+    if (route.request().method() !== "DELETE") await route.fallback();
+  });
+  await askToDelete(page, "The roof");
+  await press(buttonOf(page, "Delete the file too"));
+  await expect(dialogOf(page)).toContainText(
+    "No answer from the server. Check your connection and try again. A second press is safe.",
+  );
+  await page.unroute(deletionCall);
+  await page.route("**/api/workspaces/*/shell?*", () => {});
+  await press(buttonOf(page, "Delete the file too"));
+  await expect(dialogOf(page)).toHaveCount(0);
+  expect(await openFile(board, page, photo)).toBe(409);
+});

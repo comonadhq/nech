@@ -127,6 +127,7 @@ export async function submitMessageEdit(params: {
   }
 }
 
+const DELETE_TIMEOUT_MS = 15_000;
 const NOT_DELETED_WORDS = "Nech could not delete the message. Try again.";
 const NO_ANSWER = {
   ok: false,
@@ -166,6 +167,7 @@ export async function submitMessageDelete(params: {
           ? { [EXPECTED_WORKSPACE_ID_HEADER]: params.expectedWorkspaceId }
           : {}),
       },
+      signal: AbortSignal.timeout(DELETE_TIMEOUT_MS),
     });
     if (response.status === 401) {
       return { ok: false, unauthorized: true };

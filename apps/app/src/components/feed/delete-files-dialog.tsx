@@ -225,7 +225,6 @@ export function DeleteFilesDialog({
   const [running, setRunning] = React.useState<DeletionPress | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [end, setEnd] = React.useState<DeletionEnd | null>(null);
-  const [hasDeleted, setHasDeleted] = React.useState(false);
   const lookup = useQuery({
     queryKey: [
       "message-deletion",
@@ -279,18 +278,13 @@ export function DeleteFilesDialog({
       filesToDelete: goes.map(({ artefactId }) => artefactId),
     });
     if (result.ok) {
-      setHasDeleted(true);
       const ending = endOfDeletion(result.answer, goes);
+      void onMutated();
       if (ending === null) {
-        try {
-          await onMutated();
-        } finally {
-          onClose();
-        }
+        onClose();
         return;
       }
       setEnd(ending);
-      void onMutated();
     } else if (result.unauthorized) {
       window.location.assign("/login");
     } else {
@@ -313,7 +307,9 @@ export function DeleteFilesDialog({
         className="max-w-lg"
         initialFocus={() => firstButton.current}
         finalFocus={
-          hasDeleted || message.status === "deleted" ? "none" : "trigger"
+          running !== null || end !== null || message.status === "deleted"
+            ? "none"
+            : "trigger"
         }
         onKeyDown={(event) => {
           if (event.repeat && event.key === "Enter") event.preventDefault();

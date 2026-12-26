@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { submitMessageDelete } from "../src/components/feed/message-card-api";
 
 const CHAT = "50000000-0000-4000-8000-000000000001";
@@ -38,14 +38,14 @@ afterEach(() => {
 });
 
 async function deleteWith(
-  answer: () => Response,
+  answer: (signal: AbortSignal | null | undefined) => Response,
   filesToDelete?: readonly string[],
 ) {
   const calls: string[] = [];
   globalThis.fetch = Object.assign(
-    async (input: Parameters<typeof fetch>[0]) => {
+    async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
       calls.push(new URL(String(input)).search.slice(1));
-      return answer();
+      return answer(init?.signal);
     },
     { preconnect: fetchBefore.preconnect },
   );
@@ -71,6 +71,26 @@ test("[control:message-deletion-named-files] the page names each file that the p
     [PLACE],
     [PLACE],
   ]);
+});
+
+test("[control:message-deletion-time-limit] a deletion with no answer ends after 15 seconds", async () => {
+  const limits: number[] = [];
+  const timeout = spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    limits.push(ms);
+    return AbortSignal.abort();
+  });
+  try {
+    const { result } = await deleteWith((signal) => {
+      signal?.throwIfAborted();
+      return Response.json(DELETED);
+    });
+    expect({ limits, isDeleted: result.ok }).toEqual({
+      limits: [15_000],
+      isDeleted: false,
+    });
+  } finally {
+    timeout.mockRestore();
+  }
 });
 
 test("[control:message-deletion-failure-words] a deletion that failed says what to do next, and a refusal keeps its reason", async () => {
