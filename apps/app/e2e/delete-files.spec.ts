@@ -1,0 +1,279 @@
+import { randomUUID } from "node:crypto";
+import { expect, type Page } from "@playwright/test";
+import {
+  assertZeroAxeViolations,
+  closeContext,
+  field,
+  isRecord,
+  signInPasswordToken,
+  test,
+  webOrigin,
+  type Board,
+} from "./support/harness";
+
+const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
+const PIXEL =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+interface SharedFile {
+  readonly artefactId: string;
+  readonly versionId: string;
+}
+
+async function share(
+  board: Board,
+  { email, password }: Board["alice"],
+  name: string,
+): Promise<SharedFile> {
+  const form = new FormData();
+  form.append(
+    "file",
+    new Blob([Buffer.from(PIXEL, "base64")], { type: "image/png" }),
+    name,
+  );
+  form.append("conversationId", board.general);
+  form.append("title", name);
+  form.append("idempotencyKey", randomUUID());
+  const uploaded = await fetch(`${API_ORIGIN}/v1/artefacts/upload`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${await signInPasswordToken(email, password)}`,
+      "x-nech-workspace-id": board.id,
+    },
+    body: form,
+  });
+  expect(uploaded.status).toBe(201);
+  const body: unknown = await uploaded.json();
+  if (!isRecord(body)) throw new Error("expected an uploaded file");
+  const versionId = field(body.version);
+  await expect
+    .poll(async () => {
+      const [row] = await board.sql<{ status: string }[]>`
+        select scan_status as status from public.artefact_versions where id = ${versionId}`;
+      return row?.status;
+    })
+    .toBe("clean");
+  return { artefactId: field(body.artefact), versionId };
+}
+
+const sendWith = (
+  board: Board,
+  person: Board["alice"],
+  text: string,
+  files: readonly SharedFile[],
+) =>
+  person.write("messages", {
+    conversationId: board.general,
+    blocks: [{ type: "text", text }],
+    artefactVersionIds: files.map(({ versionId }) => versionId),
+  });
+
+const messageWith = (page: Page, text: string) =>
+  page.getByTestId("message-item").filter({ hasText: text });
+const dialogOf = (page: Page) => page.getByTestId("delete-files-dialog");
+const linesOf = (page: Page) => dialogOf(page).getByRole("listitem");
+const buttonOf = (page: Page, name: string) =>
+  dialogOf(page).getByRole("button", { name, exact: true });
+
+async function askToDelete(page: Page, text: string): Promise<void> {
+  const message = messageWith(page, text);
+  await message.hover();
+  await message.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(dialogOf(page)).toBeVisible();
+}
+
+const openFile = (board: Board, page: Page, { artefactId }: SharedFile) =>
+  page.request
+    .get(`${webOrigin}${board.base}artefacts/${artefactId}/download`)
+    .then((response) => response.status());
+
+function listenForDeletions(page: Page): readonly string[] {
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "DELETE") return;
+    calls.push(
+      new URL(request.url()).searchParams.get("deleteFiles") ?? "no word",
+    );
+  });
+  return calls;
+}
+
+test("[control:message-files-e2e-delete] the own photo goes for everybody, and the file of a different message stays with its reason", async ({
+  board,
+  browser,
+  page,
+}) => {
+  const photo = await share(board, board.bob, "roof.png");
+  const offer = await share(board, board.bob, "offer.png");
+  await sendWith(board, board.bob, "The offer for the garden", [offer]);
+  await sendWith(board, board.bob, "The roof and the offer", [photo, offer]);
+  const context = await browser.newContext();
+  try {
+    const pageOfAlice = await context.newPage();
+    await board.alice.login(pageOfAlice);
+    expect(await openFile(board, pageOfAlice, photo)).toBe(200);
+
+    await board.bob.login(page);
+    const deletions = listenForDeletions(page);
+    await askToDelete(page, "The roof and the offer");
+    await expect(linesOf(page)).toHaveText([
+      "roof.png goes away too, for everybody.",
+      "offer.png stays, because a different message has it too.",
+    ]);
+    await expect(buttonOf(page, "Delete the file too")).toBeFocused();
+    await assertZeroAxeViolations(page, "the question about the files");
+    await buttonOf(page, "Delete the file too").dblclick();
+    await expect(dialogOf(page)).toHaveCount(0);
+    await expect(page.getByTestId("deleted-tombstone")).toHaveCount(1);
+    expect(deletions).toEqual(["true"]);
+
+    await expect(pageOfAlice.getByTestId("deleted-tombstone")).toHaveCount(1);
+    expect(await openFile(board, pageOfAlice, photo)).toBe(409);
+    expect(await openFile(board, pageOfAlice, offer)).toBe(200);
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("[control:message-files-e2e-delete-keep] on a phone, Keep the file deletes only the message", async ({
+  board,
+  browser,
+}) => {
+  const photo = await share(board, board.bob, "roof.png");
+  await sendWith(board, board.bob, "The roof", [photo]);
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    colorScheme: "dark",
+  });
+  try {
+    const page = await context.newPage();
+    await board.bob.login(page);
+    const deletions = listenForDeletions(page);
+    const message = messageWith(page, "The roof");
+    const start = message.getByRole("button", { name: "Delete", exact: true });
+    await start.tap();
+    await expect(linesOf(page)).toHaveText([
+      "roof.png goes away too, for everybody.",
+    ]);
+    await assertZeroAxeViolations(page, "the question on a phone");
+    await buttonOf(page, "Cancel").tap();
+    await expect(dialogOf(page)).toHaveCount(0);
+    await expect(start).toBeFocused();
+
+    await start.tap();
+    await buttonOf(page, "Keep the file").tap();
+    await expect(page.getByTestId("deleted-tombstone")).toHaveCount(1);
+    await expect(dialogOf(page)).toHaveCount(0);
+    expect(deletions).toEqual(["no word"]);
+    expect(await openFile(board, page, photo)).toBe(200);
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("[control:message-files-e2e-delete-moderator] who deletes the message of somebody else reads who can take back its file", async ({
+  board,
+  browser,
+  page,
+}) => {
+  const photo = await share(board, board.alice, "roof.png");
+  await sendWith(board, board.alice, "The roof of Alice", [photo]);
+  await board.sql`update public.conversation_members set role = 'owner'
+    where conversation_id = ${board.general} and participant_id = ${board.bob.id}`;
+  await board.bob.login(page);
+  await askToDelete(page, "The roof of Alice");
+  await expect(linesOf(page)).toHaveText([
+    "roof.png stays, because Alice Owner uploaded it.",
+  ]);
+  await expect(dialogOf(page)).toContainText(
+    "The uploader of a file, a workspace owner or an admin can take it back in the Library.",
+  );
+  await expect(dialogOf(page).getByRole("link")).toHaveCount(0);
+  await buttonOf(page, "Delete the message").click();
+  await expect(page.getByTestId("deleted-tombstone")).toHaveCount(1);
+  expect(await openFile(board, page, photo)).toBe(200);
+
+  const invoice = await share(board, board.bob, "invoice.png");
+  await sendWith(board, board.bob, "The invoice of Bob", [invoice]);
+  const context = await browser.newContext();
+  try {
+    const pageOfAlice = await context.newPage();
+    await board.alice.login(pageOfAlice);
+    await askToDelete(pageOfAlice, "The invoice of Bob");
+    await dialogOf(pageOfAlice)
+      .getByRole("link", { name: "Take it back in the Library invoice.png" })
+      .click();
+    await pageOfAlice.waitForURL(
+      `${board.url}artefacts?artefactId=${invoice.artefactId}`,
+    );
+    const details = pageOfAlice.getByRole("region", {
+      name: "Selected artefact details",
+    });
+    await expect(details).toContainText("invoice.png");
+    await expect(
+      details.getByRole("button", { name: "Admin revoke artefact" }),
+    ).toBeVisible();
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("[control:message-files-e2e-delete-meanwhile] the question stays while the chat moves, and it says when the message is deleted already", async ({
+  board,
+  page,
+}) => {
+  const photo = await share(board, board.bob, "roof.png");
+  const roof = await sendWith(board, board.bob, "The roof", [photo]);
+  await board.bob.login(page);
+  const deletions = listenForDeletions(page);
+  await page.route(
+    "**/messages/deletion?*",
+    (route) =>
+      route.fulfill({
+        status: 404,
+        json: { error: { code: "NOT_FOUND", message: "machine words" } },
+      }),
+    { times: 1 },
+  );
+  await askToDelete(page, "The roof");
+  await expect(dialogOf(page)).toContainText(
+    "Nech could not look up the files.",
+  );
+  await expect(
+    buttonOf(page, "Delete the message and keep the file"),
+  ).toBeEnabled();
+  await buttonOf(page, "Try again").click();
+  await expect(linesOf(page)).toHaveText([
+    "roof.png goes away too, for everybody.",
+  ]);
+  await expect(buttonOf(page, "Delete the file too")).toBeFocused();
+
+  const before = await dialogOf(page).boundingBox();
+  await board.alice.message("The garden is ready");
+  await expect(messageWith(page, "The garden is ready")).toHaveCount(1);
+  expect(await dialogOf(page).boundingBox()).toEqual(before);
+  await expect(buttonOf(page, "Delete the file too")).toBeFocused();
+
+  const token = await signInPasswordToken(
+    board.alice.email,
+    board.alice.password,
+  );
+  const deletion = await fetch(
+    `${API_ORIGIN}/v1/messages?conversationId=${board.general}&messageId=${field(roof)}`,
+    {
+      method: "DELETE",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "x-nech-workspace-id": board.id,
+      },
+    },
+  );
+  expect(deletion.status).toBe(200);
+  await expect(dialogOf(page)).toContainText("This message is deleted already");
+  await buttonOf(page, "Close").click();
+  await expect(dialogOf(page)).toHaveCount(0);
+  await expect(page.getByTestId("deleted-tombstone")).toHaveCount(1);
+  expect(deletions).toEqual([]);
+});

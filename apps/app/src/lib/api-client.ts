@@ -86,7 +86,6 @@ import {
   type RenameWorkspaceResponseDto,
   type DeclineHandoffInputDto,
   type DeclineRequestInputDto,
-  type DeleteMessageResponseDto,
   type EditMessageInputDto,
   type EditMessageResponseDto,
   type ExportHandoffInputDto,
@@ -192,6 +191,11 @@ import {
   parseTransitionHandoffResponse,
   parseTransitionRequestResponse,
 } from "./m4-client-model";
+import {
+  parseMessageDeletionPreview,
+  type DeletedMessage,
+  type MessageDeletionPreview,
+} from "./message-deletion";
 import {
   isRecord,
   readApiErrorDto,
@@ -743,16 +747,42 @@ export async function deleteMessage(
   workspaceId: string,
   conversationId: string,
   messageId: string,
-  options?: { readonly signal?: AbortSignal | undefined },
-): Promise<ApiCallResult<DeleteMessageResponseDto>> {
+  options?: {
+    readonly deleteFiles?: true | undefined;
+    readonly signal?: AbortSignal | undefined;
+  },
+): Promise<ApiCallResult<DeletedMessage>> {
   return callApi({
     method: "DELETE",
     path: "/v1/messages",
     accessToken,
     workspaceId,
-    query: { conversationId, messageId },
+    query: {
+      conversationId,
+      messageId,
+      deleteFiles: options?.deleteFiles === true ? "true" : undefined,
+    },
     parse: parseDeleteMessageResponse,
     malformedMessage: "malformed delete message response",
+    signal: options?.signal,
+  });
+}
+
+export async function previewMessageDeletion(
+  accessToken: string,
+  workspaceId: string,
+  conversationId: string,
+  messageId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<MessageDeletionPreview>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/messages/deletion",
+    accessToken,
+    workspaceId,
+    query: { conversationId, messageId },
+    parse: parseMessageDeletionPreview,
+    malformedMessage: "malformed message deletion preview",
     signal: options?.signal,
   });
 }

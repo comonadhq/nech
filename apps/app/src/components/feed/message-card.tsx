@@ -27,13 +27,10 @@ import {
   MessageCardActions,
   MessageRedactControls,
 } from "./message-card-actions";
-import {
-  submitMessageDelete,
-  submitMessageEdit,
-  submitMessageRedaction,
-} from "./message-card-api";
+import { submitMessageEdit, submitMessageRedaction } from "./message-card-api";
 import { MessageCardGutter, MessageCardHeader } from "./message-card-header";
 import { MessageEditForm } from "./message-edit-form";
+import { useMessageDeletion } from "./use-message-deletion";
 
 export interface MessageCardProps {
   readonly workspaceSlug: string;
@@ -89,15 +86,22 @@ export function MessageCard({
   const [editExpectedRevision, setEditExpectedRevision] = React.useState<
     number | null
   >(null);
-  const [confirmingDelete, setConfirmingDelete] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [actionError, setActionError] = React.useState<string | null>(null);
+  const deletion = useMessageDeletion({
+    workspaceSlug,
+    view,
+    message,
+    busy,
+    setBusy,
+    setActionError,
+    onMutated,
+  });
 
   React.useEffect(() => {
     setIsEditing(false);
     setEditOriginalBlocks(null);
     setEditExpectedRevision(null);
-    setConfirmingDelete(false);
     setChoosingReason(false);
     setRedacted(false);
     setActionError(null);
@@ -141,7 +145,7 @@ export function MessageCard({
     );
     setEditExpectedRevision(message.revisionCount);
     setActionError(null);
-    setConfirmingDelete(false);
+    deletion.cancel();
     setIsEditing(true);
   }
 
@@ -191,35 +195,6 @@ export function MessageCard({
         setIsEditing(false);
         setEditOriginalBlocks(null);
         setEditExpectedRevision(null);
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleConfirmDelete(): Promise<void> {
-    if (busy) return;
-    setBusy(true);
-    setActionError(null);
-    try {
-      const result = await submitMessageDelete({
-        workspaceSlug,
-        expectedWorkspaceId: view.workspace.id,
-        conversationId: message.conversationId,
-        messageId: message.id,
-      });
-      if (!result.ok) {
-        if (result.unauthorized) {
-          window.location.assign("/login");
-        } else {
-          setActionError(result.message);
-        }
-        return;
-      }
-      try {
-        await onMutated();
-      } finally {
-        setConfirmingDelete(false);
       }
     } finally {
       setBusy(false);
@@ -375,19 +350,17 @@ export function MessageCard({
           threadTargetId={threadTargetId}
           canEdit={canEdit}
           canDelete={canDelete}
-          confirmingDelete={confirmingDelete}
+          confirmingDelete={deletion.isConfirming}
           stackBelowBody={stackActionsBelow}
           onOpenThread={onOpenThread}
           onOpenRevisions={onOpenRevisions}
           onStartEdit={startEdit}
-          onStartDelete={() => {
-            setActionError(null);
-            setConfirmingDelete(true);
-          }}
-          onConfirmDelete={() => void handleConfirmDelete()}
-          onCancelDelete={() => setConfirmingDelete(false)}
+          onStartDelete={deletion.start}
+          onConfirmDelete={() => void deletion.confirm()}
+          onCancelDelete={deletion.cancel}
         />
       </div>
+      {deletion.dialog}
     </li>
   );
 }

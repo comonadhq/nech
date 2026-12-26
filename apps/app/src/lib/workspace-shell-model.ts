@@ -2,7 +2,6 @@ import type {
   ArtefactRefBlockDto,
   ChannelInstructionVersionDto,
   ConversationMessageDto,
-  DeleteMessageResponseDto,
   EditMessageResponseDto,
   GetChannelInstructionsResponseDto,
   HandoffRefBlockDto,
@@ -28,6 +27,8 @@ import type {
   WorkspaceShellParticipantDto,
   WorkspaceShellResponseDto,
 } from "@nech/contracts";
+import { parseDeletedFiles, type DeletedMessage } from "./message-deletion";
+import { toTextBlocks } from "./pending-send";
 import { type UnreadMessage, type UnreadMessages } from "./read-position";
 import { isRecord } from "./shared";
 
@@ -1247,7 +1248,7 @@ export function parseEditMessageResponse(
 
 export function parseDeleteMessageResponse(
   raw: unknown,
-): DeleteMessageResponseDto | undefined {
+): DeletedMessage | undefined {
   if (
     !isRecord(raw) ||
     typeof raw.id !== "string" ||
@@ -1259,6 +1260,9 @@ export function parseDeleteMessageResponse(
   ) {
     return undefined;
   }
+  const files =
+    raw.files === undefined ? undefined : parseDeletedFiles(raw.files);
+  if (raw.files !== undefined && files === undefined) return undefined;
   return {
     id: raw.id,
     conversationId: raw.conversationId,
@@ -1266,6 +1270,7 @@ export function parseDeleteMessageResponse(
     deletedAt: raw.deletedAt,
     deletedByParticipantId: raw.deletedByParticipantId,
     alreadyDeleted: raw.alreadyDeleted,
+    ...(files !== undefined ? { files } : {}),
   };
 }
 
@@ -1676,6 +1681,7 @@ export interface ComposeMessageOptions {
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly string[] | undefined;
   readonly artefactVersionIds?: readonly string[] | undefined;
+  readonly hasNewFiles?: boolean | undefined;
 }
 
 export function composeShellMessage(
@@ -1700,7 +1706,10 @@ export function composeShellMessage(
   }
   const text = rawText.trim();
   const codePointLen = Array.from(text).length;
-  if (codePointLen === 0) {
+  const hasFiles =
+    options?.hasNewFiles === true ||
+    (options?.artefactVersionIds?.length ?? 0) > 0;
+  if (codePointLen === 0 && !hasFiles) {
     return { ok: false, reason: "Enter a message before sending." };
   }
   if (codePointLen > 16000) {
@@ -1748,7 +1757,7 @@ export function composeShellMessage(
     input: {
       conversationId: targetConversationId,
       idempotencyKey: key,
-      blocks: [{ type: "text", text }],
+      blocks: toTextBlocks(text),
       ...(options?.threadRootMessageId !== undefined
         ? { threadRootMessageId: options.threadRootMessageId }
         : {}),

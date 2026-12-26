@@ -1,4 +1,4 @@
-import type { SendMessageInputDto } from "@nech/contracts";
+import type { SendMessageInputDto, TextBlockDto } from "@nech/contracts";
 import type { ChosenFile } from "./chosen-files";
 
 export interface PendingSubmission {
@@ -52,13 +52,17 @@ export function createPendingSubmission(params: {
   };
 }
 
+export function toTextBlocks(text: string): readonly TextBlockDto[] {
+  return text === "" ? [] : [{ type: "text", text }];
+}
+
 export function toRetrySendInput(
   pending: PendingSubmission,
 ): SendMessageInputDto {
   return {
     conversationId: pending.conversationId,
     idempotencyKey: pending.idempotencyKey,
-    blocks: [{ type: "text", text: pending.text }],
+    blocks: toTextBlocks(pending.text),
     ...(pending.threadRootMessageId !== undefined
       ? { threadRootMessageId: pending.threadRootMessageId }
       : {}),
