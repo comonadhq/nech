@@ -239,6 +239,35 @@ test("[control:held-extras-door] the list gives the label, the mentions and the 
     expect(await read("includeMessages=true")).toEqual(rest);
   }));
 
+test("[control:also-wrote-door] the list names a later text of the AI only to a page that asks for it", () =>
+  withConnect(async (f) => {
+    const claude = await addAi(f, "Claude", f.owner);
+    const bob = await addPerson(f, "Bob");
+    await answerWith(f, claude.token, await ask(f, bob.token, claude.id));
+    const read = async (query = "") => {
+      const [item] = await listItems(f, `${PENDING}${query}`);
+      return record(item);
+    };
+    const before = await read("?includeAlsoWrote=true");
+    expect(before.alsoWrote).toBeNull();
+    const report = await useTool(f, claude.token, "messages_send", {
+      conversationId: f.channel,
+      blocks: [{ type: "text", text: "Build 2 is green." }],
+      idempotencyKey: randomUUID(),
+    });
+    const { alsoWrote, ...rest } = await read("?includeAlsoWrote=true");
+    expect(alsoWrote).toEqual({
+      agent: expect.objectContaining({
+        participantId: claude.id,
+        displayName: "Claude",
+      }),
+      messageId: field(report.data, "id"),
+      threadRootMessageId: null,
+      chat: rest.chat,
+    });
+    expect(await read()).toEqual(rest);
+  }));
+
 test("[control:pending-message-share-door] only a person lets the AIs answer a new guest alone", () =>
   withConnect(async (f) => {
     const claude = await addAi(f, "Claude", f.owner);

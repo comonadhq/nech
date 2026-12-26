@@ -949,6 +949,16 @@ const answerChat = exact<PendingAnswer["chat"]>({
   channelSlug: nullable(string),
   channelName: nullable(string),
 });
+const alsoWrote = optional(
+  nullable(
+    exact<NonNullable<PendingAnswer["alsoWrote"]>>({
+      agent: exact<PendingAnswer["agent"]>(answerParty),
+      messageId: id,
+      threadRootMessageId: nullable(id),
+      chat: answerChat,
+    }),
+  ),
+);
 const answerUrlSource = exact<Extract<AnswerSource, { kind: "url" }>>({
   kind: oneOf("url"),
   url: string,
@@ -995,6 +1005,7 @@ export const parseListPendingAnswersResponse = parser(
         ),
         readers: array(answerReader),
         moreReaderCount: optional(nonNegative),
+        alsoWrote,
         mayPermitWorkspace: bool,
         blockedBy: nullable(oneOf("chat_archived", "agent_left", "asker_left")),
         seenKey: string,
@@ -1024,6 +1035,7 @@ export const parseListPendingAnswersResponse = parser(
           newerTextAt: nullable(timestamp),
           readers: array(answerReader),
           moreReaderCount: optional(nonNegative),
+          alsoWrote,
           goesOut: optional(
             exact<GoesOut>({
               senderHarness: nullable(string),

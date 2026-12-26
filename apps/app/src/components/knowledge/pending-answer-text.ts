@@ -51,7 +51,7 @@ export function chatOf(chat: PendingAnswer["chat"]): string {
   return chat.kind === "dm" ? "a direct chat" : "a group chat";
 }
 
-const thisChat = (chat: PendingAnswer["chat"]): string => {
+export const thisChat = (chat: PendingAnswer["chat"]): string => {
   if (chat.channelName !== null) return channelOf(chat.channelName);
   return chat.kind === "dm" ? "this direct chat" : "this group chat";
 };

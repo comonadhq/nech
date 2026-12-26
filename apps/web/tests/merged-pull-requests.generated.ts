@@ -519,5 +519,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 237,
     "merged": "2026-12-26",
     "title": "feat(api): a file arrives over a slow line and holds no place while it arrives"
+  },
+  {
+    "number": 240,
+    "merged": "2026-12-26",
+    "title": "feat(app): a text field shows only what this person typed in this load of the page"
   }
 ];
