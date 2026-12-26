@@ -274,16 +274,17 @@ export function PendingAnswerCard({
       ) : isOpen ? (
         <>
           {lastingYes.length === 0 ? null : (
-            <div className="space-y-2">
+            <div ref={decision.tickPress.placeRef} className="space-y-2">
               {lastingYes.map((choice) => (
                 <Check
                   key={choice.always}
                   label={`Always answer ${choice.whom}`}
                   checked={always === choice.always}
                   disabled={isLocked || hasNewReaders}
-                  onChange={(isOn) =>
-                    decision.setAlways(isOn ? choice.always : undefined)
-                  }
+                  onChange={(isOn, tick) => {
+                    if (decision.tickPress.isMeant(tick))
+                      decision.setAlways(isOn ? choice.always : undefined);
+                  }}
                 />
               ))}
             </div>

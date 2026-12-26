@@ -88,7 +88,7 @@ test("[control:held-home-journey] a held answer comes to Needs you by itself, an
   await expect(paneTitle(page)).toHaveText(CHAIRS);
   await expect(pane(page)).toContainText("Dana Reed (guest) asks Claude");
   await expect(pane(page)).toContainText("On 6 February.");
-  await button(page, "Change it").click();
+  await press(button(page, "Change it"));
   await expect(ownText(page)).toBeFocused();
   await ownText(page).fill("In the first week of February.");
   await page.keyboard.press("Tab");
@@ -197,7 +197,7 @@ test("[control:held-home-late] a result that comes on a different page reaches t
   await holdAnswer(board, [dana, claude], CHAIRS, "On 6 February.");
   await openHome(page, board);
   await homeRowLink(page, CHAIRS).click();
-  await button(page, "Change it").click();
+  await press(button(page, "Change it"));
   await ownText(page).fill("On 7 February.");
   const isReleased = Promise.withResolvers<void>();
   await page.route(DECIDE, async (route) => {
@@ -261,7 +261,7 @@ test("[control:held-home-left-text] when the question ends before the press arri
   const id = await holdAnswer(board, [dana, claude], CHAIRS, "On 6 February.");
   await openHome(page, board);
   await homeRowLink(page, CHAIRS).click();
-  await button(page, "Change it").click();
+  await press(button(page, "Change it"));
   await ownText(page).fill("On 7 February.");
   const isReleased = Promise.withResolvers<void>();
   await page.route(DECIDE, async (route) => {
@@ -302,11 +302,11 @@ test("[control:held-home-rest] Send works only after the end of a long text was 
   await expect(pane(page)).toContainText("There is more below.");
   await expect(button(page, "Do not send")).toBeEnabled();
   await expect(button(page, "Send answer")).toBeDisabled();
-  await button(page, "Change it").click();
+  await press(button(page, "Change it"));
   await expect(ownText(page)).toBeVisible();
   await expect(pane(page)).toContainText("There is more below.");
   await expect(button(page, "Send answer")).toBeDisabled();
-  await button(page, "Undo the change").click();
+  await press(button(page, "Undo the change"));
   await expect(pane(page)).toContainText("There is more below.");
   await expect(button(page, "Send answer")).toBeDisabled();
   await button(page, "Show the rest").click();
@@ -329,7 +329,7 @@ test("[control:held-home-elsewhere] a text that the person decides on the Knowle
   await holdAnswer(board, [dana, claude], CHAIRS, "On 6 February.");
   await openHome(page, board);
   await homeRowLink(page, CHAIRS).click();
-  await button(page, "Change it").click();
+  await press(button(page, "Change it"));
   await ownText(page).fill("On 7 February.");
   await openWorkspacePage(page, "Library", "Knowledge");
   const card = page.getByTestId("pending-answer");

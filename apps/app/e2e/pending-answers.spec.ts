@@ -83,7 +83,7 @@ test("[control:pending-answer-journey] a guest reads an answer only after the pe
   const readiness = item.getByTestId("answer-readiness");
   await readiness.focus();
   await expect(readiness).toBeFocused();
-  await item.getByRole("button", { name: "Change it" }).click();
+  await pressOnCard(item, item.getByRole("button", { name: "Change it" }));
   const field = item.getByLabel("Your text in place of the text of Claude");
   await expect(field).toHaveValue("On 6\u200B February.");
   await expect(item).toContainText("On 6[U+200B] February.");
@@ -159,7 +159,8 @@ test("[control:pending-answer-permit] one check lets the AI answer by itself, an
     exact: true,
   });
   await expect(always).not.toBeChecked();
-  await always.click();
+  await pressOnCard(item, always);
+  await expect(always).toBeChecked();
   await pressOnCard(item, item.getByRole("button", { name: "Send answer" }));
   await expect(item.getByRole("status")).toHaveText(/^You sent the answer to /);
 
@@ -229,7 +230,10 @@ test("[control:pending-message-journey] a guest reads the reply of an AI only af
   await expect(waiting).toContainText("Claude wrote again here");
   expect(await readsText("February")).toBe(false);
 
-  await waiting.getByRole("button", { name: "Change it" }).click();
+  await pressOnCard(
+    waiting,
+    waiting.getByRole("button", { name: "Change it" }),
+  );
   await waiting
     .getByLabel("Your text in place of the text of Claude")
     .fill("On 7 February.");
@@ -278,7 +282,10 @@ test("[control:goes-out-journey] the card shows the notice, the place and the la
   ])
     await expect(waiting).toContainText(words);
   await assertZeroAxeViolations(page, "a card with all that goes out");
-  await waiting.getByRole("button", { name: "Change it" }).click();
+  await pressOnCard(
+    waiting,
+    waiting.getByRole("button", { name: "Change it" }),
+  );
   await waiting
     .getByLabel("Your text in place of the text of Claude")
     .fill("On 7 February. @alice opens the door.");

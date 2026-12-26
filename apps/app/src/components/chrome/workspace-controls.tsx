@@ -82,7 +82,10 @@ export function Check({
 }: {
   readonly label: string;
   readonly checked: boolean;
-  readonly onChange: (value: boolean) => void;
+  readonly onChange: (
+    value: boolean,
+    press: { readonly detail: number },
+  ) => void;
   readonly disabled?: boolean;
 }) {
   const id = React.useId();
@@ -92,7 +95,11 @@ export function Check({
         id={id}
         checked={checked}
         disabled={disabled}
-        onCheckedChange={(next) => onChange(next === true)}
+        onCheckedChange={(next, { event }) =>
+          onChange(next === true, {
+            detail: event !== undefined && "detail" in event ? event.detail : 0,
+          })
+        }
       />
       <Label htmlFor={id}>{label}</Label>
     </div>

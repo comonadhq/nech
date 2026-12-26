@@ -73,6 +73,7 @@ export function useHeldDecision({
   const { result } = draft;
   const isOpen = result === null && (isWaiting || isLocked);
   const press = usePressCheck(isOpen);
+  const tickPress = usePressCheck(isOpen);
 
   const end = (endWords: string) =>
     write({
@@ -127,6 +128,8 @@ export function useHeldDecision({
     always: findLastingYes(draft, always),
     setAlways,
     press,
+    tickPress,
+    hint: press.hint ?? tickPress.hint,
     isOpen,
     isSending,
     isLocked,
