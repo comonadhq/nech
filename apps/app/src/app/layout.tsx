@@ -5,6 +5,7 @@ import {
   PORTAL_PREVIEWS,
   SHARE_CARD,
 } from "@nech/contracts";
+import { TYPED_TEXT_SCRIPT } from "@nech/ui";
 import type { Metadata } from "next";
 import type * as React from "react";
 import { Providers } from "../components/providers";
@@ -29,6 +30,9 @@ export default function RootLayout({
 }): React.JSX.Element {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: TYPED_TEXT_SCRIPT }} />
+      </head>
       <body className="min-h-screen bg-canvas text-ink antialiased">
         <Providers>{children}</Providers>
       </body>
