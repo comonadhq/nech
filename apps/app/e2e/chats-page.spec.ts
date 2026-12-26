@@ -278,7 +278,7 @@ test("[control:chats-archived] on the smallest phone, an archived channel shows 
       blocks: [{ type: "text", text: "The hall is open." }],
       mentionParticipantIds: mentions,
     });
-  await sql`update public.conversations set archived_at = now() where id = ${fair}`;
+  await sql`update public.conversations set archived_at = now() where id = ${fair} or id = ${board.vault}`;
   await alice.login(page);
   await openChats(page, board);
   const row = page
@@ -296,6 +296,12 @@ test("[control:chats-archived] on the smallest phone, an archived channel shows 
       ).toBeGreaterThanOrEqual(16);
   }
   await expect(row.getByText("Archived", { exact: true })).toBeVisible();
+  await expect(
+    chatRows(page)
+      .filter({ hasText: "vault" })
+      .locator("xpath=ancestor::li")
+      .locator("svg.lucide-lock"),
+  ).toBeVisible();
   await expect(row.getByRole("link")).toHaveAccessibleName(
     "the-long-list-of-the-fair-in-may , archived, 1 mention and 1 new message",
   );

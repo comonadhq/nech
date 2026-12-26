@@ -39,7 +39,10 @@ function ChatBadges({
   return (
     <span aria-hidden="true" className="contents">
       {isArchived ? (
-        <Badge className="@max-[24rem]/list:hidden">Archived</Badge>
+        <>
+          <Badge className="@max-[24rem]/list:hidden">Archived</Badge>
+          <Archive className="hidden h-3.5 w-3.5 text-ink-muted @max-[24rem]/list:block" />
+        </>
       ) : null}
       {forYou === 0 ? null : (
         <Badge tone="strong" data-testid="chat-for-you" className="px-2">
@@ -70,7 +73,7 @@ export function ChatGroup({
   return (
     <ListGroup title={title} fact={fact ?? undefined} after={after}>
       {rows.map((row) => {
-        const Sign = row.isArchived ? Archive : SIGNS[row.sign];
+        const Sign = SIGNS[row.sign];
         const news = describeNews(row);
         const state = [row.isArchived ? "archived" : "", news]
           .filter((part) => part !== "")
