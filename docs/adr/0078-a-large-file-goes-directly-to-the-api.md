@@ -52,7 +52,18 @@ The metrics have these times:
 
 They also count broken lines, slow lines and calls with no slot. They name no Workspace and no file.
 
-The second step of this decision needs these numbers. When the work takes more than 7.5 seconds, the last of ten people on one machine gets no place in its 30 seconds.
+A container with 1 GB of memory and 16 MiB each second for the disk gave these times for 25 MiB:
+
+| Part                                      | 2 processors   | A quarter of one |
+| ----------------------------------------- | -------------- | ---------------- |
+| Read the file, when the disk must give it | 1.5 seconds    | 1.5 seconds      |
+| Read the file, when it is still in memory | 0.02 seconds   | 0.03 seconds     |
+| Type, private data and hash               | 0.02 to 0.13 s | 0.02 to 0.5 s    |
+
+The container had no network, so the storage and the transaction are not in these numbers. They can take 5 seconds together. Above that, the last of ten people on one machine gets no place in its 30 seconds.
+The second step of this decision needs their real time from the live API.
+
+The API reads and writes the file without a stop of its other work. One read of 1.5 seconds in one piece stops each message and each picture of this machine for that time.
 
 ### D4. The app server asks for the address, and the browser sends the bytes
 

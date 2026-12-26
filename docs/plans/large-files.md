@@ -66,6 +66,7 @@ State. now
 Depends on. None.
 Exit.
 - `[criterion:LARGE-SLOW-01]` Given ten slow senders with links, when somebody uploads a small file, then it gets its place at once.
+- `[criterion:LARGE-FLOW-01]` Given a slow disk, when the API reads or writes a file there, then other calls get their answer meanwhile.
 - `[criterion:LARGE-END-01]` Given a sender, when the line breaks, stops or is too slow, then the slot is free and the disk has no byte.
 - `[criterion:LARGE-LATE-01]` Given an address near its end, when its late time is over, then the receiving stops and the answer says why.
 - `[criterion:LARGE-SAME-01]` Given a file through a link, when it arrives, then its type, bytes, rights and tries are as before.
@@ -101,7 +102,7 @@ Exit.
 
 - The temporary folder of a machine is a real disk of 8 GB at most, with 16 MiB each second. Falsified if somebody mounts a different one there.
 - Bun slows a sender down when the program reads slowly. Falsified by step 1 when the memory grows with a slow disk.
-- The work after the last byte needs less than 7.5 seconds. Falsified by the times of S1.
+- The storage and the transaction need less than 5 seconds for 25 MiB. Falsified by the times of S1. A container gave 1.6 seconds for the rest.
 
 ## Risks
 
