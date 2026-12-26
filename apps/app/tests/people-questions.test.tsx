@@ -1278,6 +1278,39 @@ describe("a sign-out", () => {
     );
   });
 
+  test("[control:sign-out-true-words] the open question says at each moment what a sign-out deletes", async () => {
+    const written: Parameters<Write>[] = [];
+    const { app } = await lossOf((...stores) => {
+      written.push(stores);
+      const [store, topics, chats] = stores;
+      chats.setDraft(OFFICE_CHAT, { text: TEXT });
+      store.replies.write(id(30), TEXT);
+      topics.write(CLAUDE, { ...TOPICS_OPEN, sentence: TEXT });
+    });
+    const ends: readonly (readonly [string, Write])[] = [
+      [
+        "a message, a reply and the topics of an AI",
+        (_, __, chats) => chats.setDraft(OFFICE_CHAT, { text: "" }),
+      ],
+      [
+        "a reply and the topics of an AI",
+        (store) => store.replies.forget(id(30)),
+      ],
+      ["the topics of an AI", (_, topics) => topics.forget(CLAUDE)],
+    ];
+    for (const [lost, end] of ends) {
+      expect(app.textOf("sign-out-question")).toContain(
+        `Sign out and lose unsent work?You did not send or save ${lost}. When`,
+      );
+      await act(async () => {
+        for (const stores of written) end(...stores);
+      });
+    }
+    expect(app.textOf("sign-out-question")).toContain(
+      "Sign out?Nothing waits to go out any more. You can sign out now.",
+    );
+  });
+
   test("[control:sign-out-without-text] asks nothing when nobody wrote a text", async () => {
     const { app, isOut } = await lossOf((store, topics, chats) => {
       chats.setDraft(OFFICE_CHAT, { text: " \n", isAlsoForChannel: true });

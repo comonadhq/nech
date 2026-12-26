@@ -51,13 +51,11 @@ export function useAiTopicsDraft(participantId: string) {
   );
 }
 
-export function useHasTypedAiTopics(): () => boolean {
-  const drafts = React.useContext(AiTopicsDraftsContext);
-  return () => drafts !== undefined && hasTypedAiTopics(drafts);
-}
+export const useAiTopicsDrafts = (): AiTopicsDrafts | undefined =>
+  React.useContext(AiTopicsDraftsContext);
 
 export function useForgetAiTopicsDrafts(): () => void {
-  const drafts = React.useContext(AiTopicsDraftsContext);
+  const drafts = useAiTopicsDrafts();
   return React.useCallback(() => {
     for (const [participantId] of drafts?.entries() ?? []) {
       drafts?.forget(participantId);

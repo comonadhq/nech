@@ -276,6 +276,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
         current.control.signal,
         () => {
           current.isMessageOut = true;
+          announce();
         },
       );
       if (person !== sender) return;

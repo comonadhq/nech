@@ -11,7 +11,10 @@ import {
   Button,
 } from "@nech/ui";
 import * as React from "react";
-import { useHasTypedAiTopics } from "../ai-topics/ai-topics-draft";
+import {
+  hasTypedAiTopics,
+  useAiTopicsDrafts,
+} from "../ai-topics/ai-topics-draft";
 import { NOT_SIGNED_OUT, type SignOutOutcome } from "../auth/auth-api";
 import type { UnsentCount } from "../../lib/chat-memory";
 import { useChatMemory } from "../chat-memory-provider";
@@ -23,6 +26,7 @@ const MESSAGE: LostText = "a message";
 const TOPICS: LostText = "the topics of an AI";
 const CHOSEN_FILES =
   "Files that you chose for a message did not go out yet. Nech forgets them when you sign out.";
+const NOTHING_LEFT = "Nothing waits to go out any more. You can sign out now.";
 
 function endOfWait(): Promise<void> {
   return new Promise((resolve) => {
@@ -56,9 +60,11 @@ export function lossWords({
 
 type Step = "closed" | "asks" | "leaves" | Exclude<SignOutOutcome, "out">;
 
-const readTitle = (step: Exclude<Step, "closed">): string =>
+const readTitle = (step: Exclude<Step, "closed">, lost: string): string =>
   step === "asks"
-    ? "Sign out and lose unsent work?"
+    ? lost === ""
+      ? "Sign out?"
+      : "Sign out and lose unsent work?"
     : step === "leaves"
       ? "Signing out"
       : NOT_SIGNED_OUT[step].title;
@@ -70,7 +76,7 @@ function SignOutQuestion({
   onSignOut,
 }: {
   readonly step: Step;
-  readonly lost: readonly string[];
+  readonly lost: string;
   readonly onStay: () => void;
   readonly onSignOut: () => void;
 }): React.JSX.Element {
@@ -91,10 +97,10 @@ function SignOutQuestion({
         <AlertDialogContent
           data-testid={step === "asks" ? "sign-out-question" : "sign-out-state"}
         >
-          <AlertDialogTitle>{readTitle(step)}</AlertDialogTitle>
+          <AlertDialogTitle>{readTitle(step, lost)}</AlertDialogTitle>
           <AlertDialogDescription>
             {step === "asks"
-              ? lost.join(" ")
+              ? lost || NOTHING_LEFT
               : step === "leaves"
                 ? "This can take some seconds."
                 : "Your texts stay here until you are signed out."}
@@ -129,18 +135,30 @@ export function useSignOutQuestion(signOut: () => Promise<SignOutOutcome>): {
 } {
   const memory = useChatMemory();
   const stores = useDecisionStores();
-  const hasTypedAiTopics = useHasTypedAiTopics();
-  const listLost = (): readonly string[] => {
+  const topics = useAiTopicsDrafts();
+  const subscribe = React.useCallback(
+    (listener: () => void) => {
+      const ends = [memory, stores, topics].map((one) =>
+        one?.subscribe(listener),
+      );
+      return () => {
+        for (const end of ends) end?.();
+      };
+    },
+    [memory, stores, topics],
+  );
+  const readLost = (): string => {
     const texts = [
       ...(memory.hasUnsentDraft() ? [MESSAGE] : []),
       ...stores.listTextsToLose(),
-      ...(hasTypedAiTopics() ? [TOPICS] : []),
+      ...(topics !== undefined && hasTypedAiTopics(topics) ? [TOPICS] : []),
     ];
     return [
       ...lossWords(memory.countUnsent()),
       ...(texts.length > 0 ? [describeLostTexts(texts)] : []),
-    ];
+    ].join(" ");
   };
+  const lost = React.useSyncExternalStore(subscribe, readLost, readLost);
   const [step, setStep] = React.useState<Step>("closed");
 
   async function leave(): Promise<void> {
@@ -157,13 +175,13 @@ export function useSignOutQuestion(signOut: () => Promise<SignOutOutcome>): {
 
   return {
     ask: async () => {
-      if (listLost().length > 0) setStep("asks");
+      if (readLost() !== "") setStep("asks");
       else await leave();
     },
     question: (
       <SignOutQuestion
         step={step}
-        lost={listLost()}
+        lost={lost}
         onStay={() => setStep("closed")}
         onSignOut={() => void leave()}
       />

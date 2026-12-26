@@ -1280,6 +1280,10 @@ describe("A message with files", () => {
     for (const { answer, callsAfter } of cases) {
       const gate = Promise.withResolvers<SendOutcome>();
       const run = createHarness({ answers: [gate.promise] });
+      const heard = new Set<number>();
+      run.memory.subscribe(() =>
+        heard.add(run.memory.countUnsent().unconfirmed),
+      );
       run.write("a");
       await settle();
       expect(run.memory.countUnsent()).toEqual({
@@ -1287,6 +1291,7 @@ describe("A message with files", () => {
         unconfirmed: 1,
         hasChosenFiles: false,
       });
+      expect([...heard]).toEqual([0, 1]);
       const end = run.memory.takeAllFilesBack();
       await settle();
       expect(run.calls).toEqual(["upload a:0", "message"]);
