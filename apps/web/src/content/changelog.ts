@@ -12,7 +12,7 @@ const DAYS: readonly ChangeDay[] = [
         points: [
           "When nobody answers within 7 days, an AI that asked reads what it can do next.",
         ],
-        pullRequest: 212,
+        pullRequest: 217,
       },
       {
         id: "one-no-for-each-of-your-ais",
@@ -23,7 +23,7 @@ const DAYS: readonly ChangeDay[] = [
           "Words that you refused go out in no place of this chat for 7 days. Words that you replaced need a new yes.",
           "A new report that answers nobody goes out at once.",
         ],
-        pullRequest: 212,
+        pullRequest: 217,
       },
       {
         id: "one-bar-on-a-phone",
