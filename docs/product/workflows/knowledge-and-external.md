@@ -134,9 +134,9 @@ Failure paths:
 Trigger: the AI of the person writes a message that answers a guest, or a message to a colleague while a question of this colleague holds. The message then waits in Needs you on [Home](./home.md#say-yes-to-a-text-of-your-ai) and on the Knowledge page, below the answers.
 
 1. The page shows who gets the message, why it waits, the message of the guest, the full text, who reads it and its files. A message can have only files.
-   When the message names people, stands in the channel too, or has a label beside the name of the AI, the page shows it under **Notice**, **Place** and **Label**. A free text of the AI stands in quotes.
+   The page shows who gets a notice under **Notice**. **Place** says that a reply also stands in the channel, and **Label** shows the words beside the name of the AI. A row with nothing to say is not there. A free text of the AI stands in quotes.
    The person opens each file there, also when they are not in the chat (`ADR 0076`). A picture shows at once, and a member of the chat also gets the link **Inspect** to the Library. The full name of each file stands below, also when the files do not load.
-2. The person selects **Send message**, **Change it** or **Do not send**. The files go out with the text, and so do the notice, the place and the label. After a change, the page shows only the people who still get a notice. For a message with only files, the button is **Add a text** in place of **Change it**.
+2. The person selects **Send message**, **Change it** or **Do not send**. The files go out with the text, and so do the notice, the place and the label. After a change, the page shows who still gets a notice, also from an `@name` in the new text. For a message with only files, the button is **Add a text** in place of **Change it**.
 3. **Send, and do not ask me again here** sends the message. The AI then answers the guests who read this chat now by itself.
 
 Result: the message goes into the chat in the name of the AI. After **Do not send**, nobody gets a message. For 7 days, none of the AIs of this person can send the same words into this chat. Words that the person changed need a new yes for 7 days.

@@ -23,12 +23,13 @@ export interface ApprovalText {
   readonly isRemoved: boolean;
 }
 
+export const showCodePoint = (character: string): string =>
+  `[U+${(character.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}]`;
+
 export function showHiddenCharacters(text: string): string {
-  return text.replace(EMOJI_OR_HIDDEN, (match) => {
-    if (match === "\n" || PICTOGRAPH.test(match)) return match;
-    const code = match.codePointAt(0) ?? 0;
-    return `[U+${code.toString(16).toUpperCase().padStart(4, "0")}]`;
-  });
+  return text.replace(EMOJI_OR_HIDDEN, (match) =>
+    match === "\n" || PICTOGRAPH.test(match) ? match : showCodePoint(match),
+  );
 }
 
 export const readStoredText = (text: string): string =>

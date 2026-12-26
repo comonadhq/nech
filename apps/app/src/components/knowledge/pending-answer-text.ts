@@ -33,6 +33,11 @@ export function nameOf(party: Party): string {
     : `${name}, ${showHiddenCharacters(party.ownerDisplayName)}`;
 }
 
+export const nameInSentence = (party: Party): string =>
+  party.kind === "external_contact" || party.ownerDisplayName === null
+    ? nameOf(party)
+    : `${showHiddenCharacters(party.displayName)} (AI of ${showHiddenCharacters(party.ownerDisplayName)})`;
+
 const listOf = (names: readonly string[]): string =>
   new Intl.ListFormat("en-GB", { type: "conjunction" }).format(names);
 

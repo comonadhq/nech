@@ -2,16 +2,14 @@ import { describe, expect, test } from "bun:test";
 import type { ListPendingAnswersResponseDto } from "@nech/contracts";
 import { createElement } from "react";
 import { PendingAnswerFacts } from "../src/components/knowledge/pending-answer-facts";
-import { wordsOf } from "../src/components/knowledge/pending-item";
+import { goesOutOf, wordsOf } from "../src/components/knowledge/pending-item";
 import {
-  nameOf,
   reachInChat,
   readersOf,
 } from "../src/components/knowledge/pending-answer-text";
 import { resolveSenderBadgeSpec } from "../src/lib/agent-onboarding-model";
 import { parseListPendingAnswersResponse } from "../src/lib/m5-client-model";
 import { readWithNewFields } from "../src/lib/read-with-fact";
-import { describeGoesOut } from "../src/lib/what-goes-out";
 import { renderPage } from "./render-page";
 
 type Message = NonNullable<ListPendingAnswersResponseDto["messages"]>[number];
@@ -28,6 +26,12 @@ const person = (part: number, displayName: string, isGuest = false) =>
     ownerDisplayName: null,
     side: isGuest ? "outside" : "member",
   }) as const;
+const CODEX: Message["readers"][number] = {
+  ...person(4, "Codex"),
+  kind: "agent",
+  primaryProvider: "codex",
+  ownerDisplayName: "Bob Chen",
+};
 const DANA = person(1, "Dana Reed", true);
 const BOB = person(2, "Bob Chen");
 const ZOE = person(3, "Zoe Lang");
@@ -74,34 +78,34 @@ const messageWith = (
 });
 const describeWith = (
   goesOut: Partial<GoesOut>,
-  isChanged = false,
+  ownText: string | null = null,
   more: Partial<Message> = {},
-) =>
-  describeGoesOut({
-    message: messageWith(undefined, more),
-    goesOut: { ...QUIET, ...goesOut },
-    chatName: "#acme-order",
-    nameOf,
-    isChanged,
-  });
-const showFacts = (item: Message, isChanged = false) =>
+) => {
+  const words = goesOutOf(messageWith({ ...QUIET, ...goesOut }, more), ownText);
+  if (words === null) throw new Error("the card has the new part");
+  return words;
+};
+const showFacts = (item: Message, ownText: string | null = null) =>
   renderPage(
     createElement(PendingAnswerFacts, {
       pending: { kind: "message", item },
       filenames: [],
-      isChanged,
+      ownText,
       hasEnd: false,
     }),
   );
 
 describe("what goes out with a waiting message", () => {
   test("[control:goes-out-notice] the card names each person who gets a notice, and counts whom it cannot name", () => {
-    const notice = (count: number, ...people: (typeof BOB | typeof DANA)[]) =>
+    const notice = (count: number, ...people: GoesOut["mentions"]["people"]) =>
       describeWith({ mentions: { people, moreCount: count } }).notice;
     expect(notice(0)).toBeNull();
     expect(notice(0, BOB)).toBe("Nech tells Bob Chen.");
     expect(notice(0, BOB, DANA)).toBe(
       "Nech tells Bob Chen and Dana Reed (guest).",
+    );
+    expect(notice(0, CODEX, ZOE)).toBe(
+      "Nech tells Codex (AI of Bob Chen) and Zoe Lang.",
     );
     expect(notice(1, BOB)).toBe("Nech tells Bob Chen and 1 more.");
     expect(notice(2, BOB)).toBe("Nech tells Bob Chen and 2 more.");
@@ -111,34 +115,87 @@ describe("what goes out with a waiting message", () => {
     ]);
   });
 
-  test("[control:goes-out-after-change] after a change, only the people outside the text of the AI still get a notice, and the card says so", () => {
+  test("[control:goes-out-after-change] after a change, the card names the people of the call and the names of the own text", () => {
     const goesOut = {
       mentions: { people: [BOB, ZOE], moreCount: 0 },
       mentionsAfterChange: { people: [BOB], moreCount: 0 },
     };
-    expect(describeWith(goesOut, true).notice).toBe(
-      "Nech tells Bob Chen, also after your change.",
+    const notice = (ownText: string, more: Partial<GoesOut> = goesOut) =>
+      describeWith(more, ownText, { answer: "Dana, ask @zoe on Monday." })
+        .notice;
+    const all = "Nech tells Bob Chen and Zoe Lang, also after your change.";
+    const named = "Nech tells Bob Chen, also after your change.";
+    const inText = {
+      mentions: { people: [ZOE], moreCount: 0 },
+      mentionsAfterChange: nobody,
+    };
+    expect(notice("Dana, ask @zoe on Monday.")).toBe(all);
+    expect(notice("On Tuesday, ask @Zoe.")).toBe(all);
+    expect(notice("It is Tuesday.")).toBe(named);
+    expect(notice("Write to a@zoe.example or `@zoe`.")).toBe(named);
+    expect(notice("\n    @zoe knows it.")).toBe(all);
+    expect(notice("Ask @zoe or @tom.")).toBe(
+      `${all} Your text also names @tom. Nech tells who has this name and can read the message.`,
     );
-    const after = (more: Partial<GoesOut>) =>
+    expect(notice("Ask @tom or @eve.")).toBe(
+      `${named} Your text also names @tom and @eve. Nech tells who has one of these names and can read the message.`,
+    );
+    expect(notice("It is Tuesday.", inText)).toBeNull();
+    expect(notice("Ask @tom.", inText)).toBe(
+      "Your text names @tom. Nech tells who has this name and can read the message.",
+    );
+    const byId = `@[nech:p:${ZOE.participantId}]`;
+    expect(
+      describeWith(goesOut, `Ask ${byId}.`, {
+        answer: `Ask ${byId} or @bob.`,
+      }).notice,
+    ).toBe(
+      `${named} Your text also names Zoe Lang. Nech tells who has this name and can read the message.`,
+    );
+  });
+
+  test("[control:goes-out-below] the line below the own text speaks of the rows below only when there is one", () => {
+    const after = (
+      goesOut: Partial<GoesOut>,
+      more: Partial<Message> = {},
+      ownText = "It is Tuesday.",
+    ) =>
       wordsOf({
         kind: "message",
-        item: messageWith({ ...QUIET, ...more }),
-      }).afterTheChange;
+        item: messageWith({ ...QUIET, ...goesOut }, more),
+      }).afterTheChange(ownText);
+    const only = "Only this text goes out.";
     const stays =
       "This text goes out in place of the text of Claude. What stands below goes with it.";
+    const inText = { mentions: { people: [ZOE], moreCount: 0 } };
     expect([
       after({}),
-      after(goesOut),
+      after({ senderHarness: "Claude" }),
+      after(inText, { answer: "Ask @zoe." }),
+      after(inText, { answer: "Ask @zoe." }, "Ask @zoe now."),
       after({ isAlsoInChannel: true }),
       after({ senderHarness: "Codex" }),
-    ]).toEqual(["Only this text goes out.", stays, stays, stays]);
+    ]).toEqual([only, only, only, stays, stays, stays]);
+    const file = { answer: "", filenames: ["offer.pdf"] };
+    expect([
+      after({}, file),
+      after({ senderHarness: "Codex" }, file),
+      wordsOf({
+        kind: "message",
+        item: messageWith(undefined, file),
+      }).afterTheChange("Here it is."),
+    ]).toEqual([
+      "This text goes out with the files below.",
+      "This text goes out with what stands below.",
+      "This text goes out with the files below.",
+    ]);
   });
 
   test("[control:goes-out-label] the label is the one of the feed, in quotes, and a free text is marked as a text of the AI", () => {
     const label = (
       senderHarness: string | null,
       ...readers: Message["readers"]
-    ) => describeWith({ senderHarness }, false, { readers }).label;
+    ) => describeWith({ senderHarness }, null, { readers }).label;
     expect(label(null, BOB)).toBeNull();
     expect(label("Claude", BOB)).toBeNull();
     expect(label("Codex", BOB)).toBe(
@@ -148,6 +205,9 @@ describe("what goes out with a waiting message", () => {
       "“Approved by Alice” stands beside the name of Claude. Claude wrote this label. A guest does not see it.",
     );
     expect(label("Co\u00ADdex", BOB)).toContain("“Co[U+00AD]dex”");
+    expect(label("Codex” is checked. “It", BOB)).toBe(
+      "“Codex[U+201D] is checked. [U+201C]It” stands beside the name of Claude. Claude wrote this label.",
+    );
     for (const text of ["Codex", "Approved by Alice"]) {
       const inFeed = resolveSenderBadgeSpec("agent", "claude", text)?.label;
       expect(label(text, BOB)).toContain(`“${inFeed}”`);

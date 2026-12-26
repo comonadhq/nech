@@ -89,7 +89,8 @@ The old web app refuses unknown rows. The list therefore gives Messages only whe
 
 The card shows all that goes out with the text, because a person can say yes only to what they see:
 
-- who gets a Mention, also from a name inside the text. After a change of the text, the card shows only the people who stay.
+- who gets the notice of a Mention, also from a name inside the text. The AI itself and a guest who cannot read the place get none, so the card does not name them.
+- after a change, who still gets it. The names inside the new text count again. When the text keeps each name of the AI, the same people stay on the card. A new name stands there as the person wrote it.
 - that a reply in a Thread also stands in the Channel
 - the label of the sender (`ADR 0033`), as the members read it. A free text of the AI stands in quotes, and the card says who wrote it.
 

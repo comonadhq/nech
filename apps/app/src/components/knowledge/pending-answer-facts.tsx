@@ -1,17 +1,18 @@
 import type * as React from "react";
 import { showHiddenCharacters } from "../../lib/approval-text";
 import { formatUtcDateTime } from "../../lib/shared";
-import { describeGoesOut } from "../../lib/what-goes-out";
 import {
   agentOf,
-  chatOf,
   hiddenSourcesOf,
-  nameOf,
   readersOf,
   sourceTitle,
   type PendingAnswer,
 } from "./pending-answer-text";
-import type { PendingItem, PendingMessage } from "./pending-item";
+import {
+  goesOutOf,
+  type PendingItem,
+  type PendingMessage,
+} from "./pending-item";
 
 function Fact({
   label,
@@ -63,19 +64,13 @@ function SourceFacts({
 
 function GoesOutFacts({
   item,
-  isChanged,
+  ownText,
 }: {
   readonly item: PendingMessage;
-  readonly isChanged: boolean;
+  readonly ownText: string | null;
 }): React.JSX.Element | null {
-  if (item.goesOut === undefined) return null;
-  const words = describeGoesOut({
-    message: item,
-    goesOut: item.goesOut,
-    chatName: chatOf(item.chat),
-    nameOf,
-    isChanged,
-  });
+  const words = goesOutOf(item, ownText);
+  if (words === null) return null;
   return (
     <>
       {words.notice === null ? null : (
@@ -90,12 +85,12 @@ function GoesOutFacts({
 export function PendingAnswerFacts({
   pending,
   filenames,
-  isChanged,
+  ownText,
   hasEnd,
 }: {
   readonly pending: PendingItem;
   readonly filenames: readonly string[];
-  readonly isChanged: boolean;
+  readonly ownText: string | null;
   readonly hasEnd: boolean;
 }): React.JSX.Element {
   return (
@@ -108,10 +103,10 @@ export function PendingAnswerFacts({
         </ul>
       </Fact>
       {pending.kind === "message" ? (
-        <GoesOutFacts item={pending.item} isChanged={isChanged} />
+        <GoesOutFacts item={pending.item} ownText={ownText} />
       ) : null}
       {pending.kind === "answer" ? (
-        <SourceFacts item={pending.item} isChanged={isChanged} />
+        <SourceFacts item={pending.item} isChanged={ownText !== null} />
       ) : filenames.length === 0 ? null : (
         <Fact label={filenames.length === 1 ? "File" : "Files"}>
           <ul data-testid="held-file-names">

@@ -231,7 +231,9 @@ export function PendingAnswerCard({
               className="field-sizing-content"
               onChange={(event) => decision.changeText(event.target.value)}
             />
-            <p className="text-sm text-ink-muted">{words.afterTheChange}</p>
+            <p className="text-sm text-ink-muted">
+              {words.afterTheChange(text)}
+            </p>
             {textWithMarks === text ? null : (
               <div className="space-y-1">
                 <p className="text-sm">
@@ -253,7 +255,7 @@ export function PendingAnswerCard({
       <PendingAnswerFacts
         pending={pending}
         filenames={namesInOrder(files.state, fileNames)}
-        isChanged={text !== null}
+        ownText={text}
         hasEnd={!isInPane}
       />
       {pending.kind === "answer" ? heldFiles : null}

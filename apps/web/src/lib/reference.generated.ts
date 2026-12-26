@@ -51574,7 +51574,7 @@ export const REFERENCE = {
       "/v1/knowledge/pending-answers": {
         "get": {
           "operationId": "knowledge.listPendingAnswers",
-          "description": "List the answers of your AIs that wait for your yes, oldest first. Each item has the full text, its readers and its sources. With includeWhatGoesOut, each message also has its label, its mentions and its place. An owner or admin also sees the answers of a service to a guest",
+          "description": "List the answers of your AIs that wait for your yes, oldest first. Each item has the full text, its readers and its sources. With includeWhatGoesOut, each message also has its label, the people who get a notice and its place. An owner or admin also sees the answers of a service to a guest",
           "security": [
             {
               "humanParticipantJwtAuth": []

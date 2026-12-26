@@ -281,9 +281,9 @@ test("[control:goes-out-journey] the card shows the notice, the place and the la
   await waiting.getByRole("button", { name: "Change it" }).click();
   await waiting
     .getByLabel("Your text in place of the text of Claude")
-    .fill("On 7 February.");
+    .fill("On 7 February. @alice opens the door.");
   await expect(waiting).toContainText(
-    "Nech tells Bob Member, also after your change.",
+    "Nech tells Bob Member, also after your change. Your text also names @alice. Nech tells who has this name and can read the message.",
   );
   await pressOnCard(
     waiting,
@@ -303,8 +303,11 @@ test("[control:goes-out-journey] the card shows the notice, the place and the la
   const told = await board.sql<{ id: string }[]>`
     select mm.mentioned_participant_id as id from public.message_mentions mm
      join public.messages m on m.id = mm.message_id and m.workspace_id = mm.workspace_id
+     join public.inbox_items i on i.message_id = mm.message_id and i.recipient_participant_id = mm.mentioned_participant_id
     where m.workspace_id = ${board.id} and m.sender_participant_id = ${claude.id}`;
-  expect(told.map(({ id }) => id)).toEqual([board.bob.id]);
+  expect(told.map(({ id }) => id).sort()).toEqual(
+    [board.alice.id, board.bob.id].sort(),
+  );
 });
 
 test("[control:message-files-e2e-held] a message of an AI with only a file waits with the name of the file, and the person sends it", async ({
