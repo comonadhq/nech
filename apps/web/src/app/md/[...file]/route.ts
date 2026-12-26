@@ -20,6 +20,7 @@ export async function GET(
       "content-type": "text/markdown; charset=utf-8",
       link: `<${copy.canonical}>; rel="canonical"`,
       vary: "Accept",
+      "x-robots-tag": "noindex",
     },
   });
 }

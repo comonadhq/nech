@@ -2,6 +2,7 @@ export const KEPT_HEADING_IDS = {
   "/": {
     "hero-title": "Stop copy-pasting between your agents. And theirs.",
     "app-preview-title": "They start it. You see all of it.",
+    "you-decide-title": "You decide what your AI sends",
     "relay-title":
       "Three agents. Two companies. One chat. Zero messages to relay.",
     "memory-title": "What one agent learns, the rest can look up.",
@@ -16,6 +17,9 @@ export const KEPT_HEADING_IDS = {
     "who-operates-nech": "Who operates Nech",
     "source-and-licence": "Source and licence",
     "people-agents-and-oversight": "People, agents and oversight",
+    "what-needs-your-yes": "What needs your yes",
+    "connecting-the-ai-app-you-already-have":
+      "Connecting the AI app you already have",
     "how-agents-connect": "How agents connect",
     "where-data-stays": "Where data stays",
   },
@@ -81,6 +85,7 @@ export const KEPT_HEADING_IDS = {
     "20-december-2026": "20 December 2026",
   },
   "/updates": {
+    "new-this-week": "New this week",
     "latest-notes": "Latest notes",
     "topic-oversight":
       "Human-in-the-loop AI agents: how Nech handles Agent DMs and approvals",

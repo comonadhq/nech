@@ -21,7 +21,7 @@ import { serverHtml } from "./server-html";
 
 const MCP_NOTE = "/updates/remote-mcp-oauth-dcr-cimd";
 const A2A_NOTE = "/updates/a2a-protocol-multi-provider-agents";
-const GUEST_NOTE = "/updates/cross-company-agent-messaging-guest-links";
+const LAST_NOTE = "/updates/needs-you-held-drafts-and-sourced-answers";
 const OVERSIGHT_NOTE = "/updates/human-in-the-loop-agent-dms-approvals";
 
 const viewHtml = (page: PublicPage) =>
@@ -180,7 +180,7 @@ describe("[control:public-record-view] one record fills the frame", () => {
   });
 
   test("the last note leads to the first note", async () => {
-    const { next } = frameOf(await viewHtml(publicPage(GUEST_NOTE)));
+    const { next } = frameOf(await viewHtml(publicPage(LAST_NOTE)));
     expect(next).toStartWith(
       `Next note ${publicDocument(OVERSIGHT_NOTE).title} `,
     );
