@@ -312,6 +312,25 @@ test("[control:b06-e2e-readers-failed] a form that cannot read who is in the cha
   isBroken = false;
   await paneButton(page, "Try again").click();
   await expect(readers(page)).toContainText("in #general can read it.");
+
+  const asked = await board.bob.write("requests", {
+    conversationId: board.general,
+    assigneeParticipantId: board.alice.id,
+    title: "Trip to the fair",
+    body: "Five rooms near the fair.",
+  });
+  const requestId = field(asked.request);
+  await board.alice.write("requests/accept", { requestId });
+  isBroken = true;
+  await openWork(page, board, `?requestId=${requestId}&new=handoff`);
+  await choosePerson(page, "Who continues", "Bob Member");
+  await expect(pane(page)).toContainText("Unable to read the chats.");
+  await expect(pane(page)).not.toContainText("You are in no channel");
+  isBroken = false;
+  await paneButton(page, "Try again").click();
+  await expect(
+    page.getByRole("combobox", { name: "Chat", exact: true }),
+  ).toHaveText(/#general/);
 });
 
 test.describe("on a phone", () => {

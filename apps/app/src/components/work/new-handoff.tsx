@@ -112,10 +112,7 @@ function HandoffForm({
       : isInLinkedChat === undefined
         ? null
         : link.chat;
-  const readersOfChat = useReaders(view, chat, person, directory.people);
-  const readers = inLinkedChat.hasFailed
-    ? { ...inLinkedChat, list: undefined }
-    : readersOfChat;
+  const readers = useReaders(view, chat, person, directory.people);
   const hasLostLink = linked !== null && link === null;
   const kept = hasLostLink ? withoutLink(work.draft) : work.draft;
   const draft: NewHandoffDraft = {
@@ -172,12 +169,20 @@ function HandoffForm({
           />
           <div>
             <ChatField
-              chats={link === null || chat === null ? choices.chats : [chat]}
+              chats={
+                link === null
+                  ? choices.chats
+                  : chat === null
+                    ? undefined
+                    : [chat]
+              }
               chat={chat}
               hasPerson={person !== null}
-              hasFailed={link === null && choices.hasFailed}
+              hasFailed={
+                link === null ? choices.hasFailed : inLinkedChat.hasFailed
+              }
               isReadOnly={isReadOnly || link !== null}
-              onRetry={choices.refresh}
+              onRetry={link === null ? choices.refresh : inLinkedChat.refresh}
               onChange={(chatId) => change({ chatId })}
             />
           </div>
