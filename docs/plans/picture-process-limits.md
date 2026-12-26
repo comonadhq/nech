@@ -40,6 +40,7 @@ Done when. The kernel refuses each other call, each format gives the same pictur
 | D3 | rule | Without the list, the process draws nothing | A picture with a warning in the log | two-way | delegated | ADR 0061 D5 |
 | D4 | tech | `/ready` waits for one small picture and tells each reason one time | A test in the release only, which sees one machine | two-way | delegated | ADR 0024 D7 |
 | D5 | tech | A temporary machine draws one picture with the new image before a release changes a machine | The strategies `canary` and `bluegreen`, which use new machine IDs and so end MCP sessions with an error | two-way | delegated | ADR 0024 D6 |
+| D6 | tech | Only the process that draws loads the module of Bun that sets the list. The worker runs on Node and loads the same package | A load at the first use inside the shared package, which a bundler still follows | two-way | delegated | ADR 0061 D5 |
 
 ## Domain and effects
 
@@ -54,6 +55,7 @@ law  L2 PIC2 a kernel that refuses the limits gives a reason and no picture   ch
 law  L3 PIC3 a machine without a free descriptor gives a reason   check: prop picture-process-start
 law  L4 PIC2 a machine is ready only after its first picture   check: prop ready-first-picture
 law  L5 PIC2 a release stops when its image cannot draw   check: prop release-first-picture
+law  L6 PIC3 no file behind a task of the worker imports a module of Bun   check: prop worker-node-imports
 rung R4
 ```
 
@@ -68,13 +70,14 @@ Exit.
 - `[criterion:PICTURE-SAME-01]` Given each format that Nech shows, then the picture has the same bytes as without the limits.
 - `[criterion:PICTURE-NONE-01]` Given a process that gets no limits or cannot start, then no picture comes, and the API stays alive.
 - `[criterion:PICTURE-READY-01]` Given a machine that cannot draw, then `/ready` is red, and the log has each reason one time.
+- `[criterion:PICTURE-WORKER-01]` Given a task of the worker, which runs on Node, then no file behind it imports a module of Bun.
 - `[criterion:PICTURE-RELEASE-01]` Given an image that cannot draw in a temporary machine, then its command fails, and `fly.toml` names this command.
 Proof. `bun run check:all`
 Baseline. 11 tests of the picture process pass on the trunk.
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Set the list before the first byte | W1 | d | packages/runtime/ | D1, D2, D3 | `[control:picture-process-limits]` passes | `bun test ./packages/runtime/tests` | report |
+| 1 | Set the list before the first byte | W1 | d | packages/runtime/ | D1, D2, D3, D6 | `[control:picture-process-limits]` passes | `bun test ./packages/runtime/tests` | report |
 | 2 | Draw one picture for `/ready` | W2 | d | apps/api/ | D4 | `[control:ready-first-picture]` passes | `bun test ./apps/api/tests` | report |
 | 3 | Draw one picture before a release changes a machine | W3 | d | infrastructure/fly/fly.toml, apps/api/src/check-first-picture.ts, docs/runbooks/ | D5 | `[control:release-first-picture]` passes | `bun test ./tests/b24-ops-assets.test.ts` | report |
 | 4 | Record the model and the proof | W4 | integrator | docs/, formal/, .astack/ | D1, D2, D3, D4, D5 | All gates pass | `bun run check:all` | report |

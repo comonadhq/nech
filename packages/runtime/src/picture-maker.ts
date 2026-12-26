@@ -19,7 +19,7 @@ import {
 import type { Result } from "@nech/auth";
 import { Effect, Layer } from "effect";
 import { memoryShares, type MemoryShares } from "./memory-shares";
-import { LIMITS_REFUSED_CODE } from "./process-limits";
+import { LIMITS_REFUSED_CODE } from "./limits-refused-code";
 
 const CHILD = fileURLToPath(new URL("./picture-child.ts", import.meta.url));
 const PICTURE_TIMEOUT_MS = 10_000;

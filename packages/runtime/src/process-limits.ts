@@ -1,7 +1,6 @@
 import { dlopen, ptr } from "bun:ffi";
 
 export type ProcessLimits = "set" | "not_needed" | "refused";
-export const LIMITS_REFUSED_CODE = 3;
 
 export const PERMITTED_CALLS = {
   read: 0,

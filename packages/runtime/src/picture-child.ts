@@ -1,4 +1,5 @@
-import { LIMITS_REFUSED_CODE, limitThisProcess } from "./process-limits";
+import { LIMITS_REFUSED_CODE } from "./limits-refused-code";
+import { limitThisProcess } from "./process-limits";
 
 const QUALITIES = [80, 60, 40];
 const SMALLER = [0.75, 0.5, 0.25];
