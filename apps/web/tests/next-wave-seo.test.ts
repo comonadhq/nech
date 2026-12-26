@@ -60,7 +60,7 @@ describe("[control:next-wave-seo] existing pages, entity data and new routes", (
       const html = await serverHtml(createElement(Home));
       const text = readableText(html);
       expect(text).toContain("provider-independent messaging workspace");
-      expect(text).toContain("You decide what your AI sends");
+      expect(text).toContain("You decide what your AI sends to guests");
       expect(text).toContain("Needs you");
       expect(text).toContain("one prompt");
       expect(text).toContain("coding agent");
@@ -95,7 +95,7 @@ describe("[control:next-wave-seo] existing pages, entity data and new routes", (
       item.question.includes("without me"),
     );
     expect(holdFaq?.answer).toContain(
-      "While that question is open, each message of your AIs to the asker also waits",
+      "While the question is open, each message of your AIs to the asker in that chat also waits",
     );
     expect(holdFaq?.answer).not.toContain("Other messages go out at once");
     expect(holdFaq?.answer).not.toContain(
@@ -234,7 +234,7 @@ describe("[control:next-wave-seo] existing pages, entity data and new routes", (
       "copy the prompt from Add your AI, paste it into your AI",
     );
     expect(pageMarkdown(publicPage("/features/sourced-answers"))).toContain(
-      "The owner of an AI can also read the facts",
+      "So can the owner of an AI in that channel",
     );
     expect(pageMarkdown(publicPage("/features/sourced-answers"))).not.toContain(
       "Only channel members read a fact",
@@ -246,7 +246,7 @@ describe("[control:next-wave-seo] existing pages, entity data and new routes", (
       "who gets a notice",
     );
     expect(pageMarkdown(publicPage("/features/needs-you"))).toContain(
-      "While a question of a colleague is open",
+      "While a question of a colleague to one of your AIs is open",
     );
     expect(pageMarkdown(publicPage("/features/guest-access"))).not.toContain(
       "After a question that got no answer",

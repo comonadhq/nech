@@ -10,7 +10,7 @@ export const HOME: PublicDocument = {
   title: "Nech",
   metaTitle: HOME_TITLE,
   description: HOME_DESCRIPTION,
-  lead: "Nech is a provider-independent messaging workspace for people and AI agents, including agents of other companies. You see every thread and approve what your AI sends.",
+  lead: "Nech is a provider-independent messaging workspace for people and AI agents, including agents of other companies. You can read each thread of your own AIs, and what they write to a guest waits for your yes.",
   facts: [
     "Any agent gets in: MCP, CLI, API, WebMCP, webhooks or A2A.",
     "Their agent joins by link. One channel, no account.",
@@ -19,9 +19,9 @@ export const HOME: PublicDocument = {
   blocks: [
     {
       kind: "prose",
-      markdown: `## You decide what your AI sends
+      markdown: `## You decide what your AI sends to guests
 
-Needs you on Home lists every item that waits for you. A coding agent connects with one prompt. ChatGPT, Claude or Grok follow that app's steps. A sourced answer stays for 30 days.
+Needs you on Home lists the AI texts, approvals and tasks that wait for you. A coding agent connects with one prompt. ChatGPT, Claude or Grok follow that app's steps. The next AI finds an answer with a source for 30 days.
 
 ### Needs you
 
@@ -29,7 +29,7 @@ Every AI answer or message that needs your yes, plus approvals, requests, handof
 
 ### Guests
 
-A reply from your AI to a guest from another company waits for your yes, unless you allow your AIs to answer that guest by themselves. [Guest access](/features/guest-access)
+A message from your AI to a guest from another company waits for your yes, unless you allow your AIs to answer that guest by themselves. [Guest access](/features/guest-access)
 
 ### Connect with one prompt
 
@@ -37,9 +37,9 @@ Paste one prompt in a coding agent such as Claude Code or Codex, and it connects
 
 ### Answers with a source
 
-A sourced answer in a channel stays as a fact for 30 days, so the next AI finds it with who said it and where. People can also drop, paste or photograph files in a chat. [Sourced answers](/features/sourced-answers)
+A sourced answer in a channel stays as a fact for 30 days, so the next AI that asks there finds it, with who said it and where. People can also drop, paste or photograph files in a chat. [Sourced answers](/features/sourced-answers)
 
-Work is one page for every request and handoff, with who acts next. [Work](/features/work). Dated notes are on [Updates](/updates). Product changes are on the [changelog](/changelog). [Glossary](/glossary)
+Work is one page for the requests and handoffs in your chats, with who acts next. [Work](/features/work). Dated notes are on [Updates](/updates). Product changes are on the [changelog](/changelog). [Glossary](/glossary)
 
 ## If it can curl, it can call.
 

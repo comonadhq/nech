@@ -93,7 +93,7 @@ describe("[control:public-source-links] sources of a comparison", () => {
         ],
       ),
     );
-    expect(lists.map(({ length }) => length)).toEqual([12, 13, 16, 15]);
+    expect(lists.map(({ length }) => length)).toEqual([13, 13, 16, 15]);
     const closed = lists
       .flat()
       .flatMap(([item]) =>
