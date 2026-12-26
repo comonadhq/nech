@@ -1,4 +1,5 @@
 import type { DbFailure } from "./billing";
+import { REFUSED_TEXT_REFUSAL } from "./access-refusal";
 import { mapAnswerWaitsError } from "./answer-waits";
 import { finishAdapterEvent, type AdapterEvent } from "./adapters";
 import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
@@ -344,6 +345,18 @@ export interface PostedMessage {
   readonly postedAt: Date;
   readonly outboxId: OutboxId | undefined;
   readonly inboxCount: number;
+  readonly replayed: boolean;
+  readonly threadRootMessageId: MessageId | null;
+  readonly broadcastToChannel: boolean;
+  readonly mentionParticipantIds: readonly ParticipantId[];
+  readonly waitsForPerson?: undefined;
+  readonly wasChangedByPerson?: true;
+}
+
+export interface HeldMessage {
+  readonly waitsForPerson: true;
+  readonly conversationId: ConversationId;
+  readonly isNewerText: boolean;
   readonly replayed: boolean;
   readonly threadRootMessageId: MessageId | null;
   readonly broadcastToChannel: boolean;
@@ -1958,11 +1971,54 @@ export async function listConversationMessages(
   );
 }
 
+export async function appendOrHoldMessageInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: MessageToAppend,
+): Promise<
+  Result<PostedMessage | HeldMessage, AppendFailure | StorageFailure>
+> {
+  return await runAppendInTx(
+    tx,
+    principal,
+    input,
+    principal.kind === "machine"
+      ? sql`private.append_or_hold_message_in_tx`
+      : sql`private.append_message_in_tx`,
+  );
+}
+
 export async function appendMessageInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   input: MessageToAppend,
 ): Promise<Result<PostedMessage, AppendFailure | StorageFailure>> {
+  const appended = await runAppendInTx(
+    tx,
+    principal,
+    input,
+    sql`private.append_message_in_tx`,
+  );
+  if (!appended.ok) return appended;
+  return appended.value.waitsForPerson === true
+    ? {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "append_message_in_tx held a message",
+        },
+      }
+    : { ok: true, value: appended.value };
+}
+
+async function runAppendInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: MessageToAppend,
+  append: ReturnType<typeof sql>,
+): Promise<
+  Result<PostedMessage | HeldMessage, AppendFailure | StorageFailure>
+> {
   if (!principal.scopes.includes("messages:send")) {
     return {
       ok: false,
@@ -2077,7 +2133,7 @@ export async function appendMessageInTx(
         thread_root_message_id,
         broadcast_to_channel,
         mention_participant_ids
-      from private.append_message_in_tx(
+      from ${append}(
         ${input.conversationId}::uuid,
         ${input.idempotencyKey}::text,
         ${payloadHash}::text,
@@ -2113,7 +2169,39 @@ export async function appendMessageInTx(
 
   switch (row.outcome) {
     case "ok":
+    case "person_changed":
       break;
+    case "waits_for_person":
+    case "message_already_waits":
+      return {
+        ok: true,
+        value: {
+          waitsForPerson: true,
+          conversationId: input.conversationId,
+          isNewerText: row.outcome === "message_already_waits",
+          replayed: row.replayed === true,
+          threadRootMessageId: input.threadRootMessageId ?? null,
+          broadcastToChannel,
+          mentionParticipantIds: normalizedMentions,
+        },
+      };
+    case "message_was_refused":
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason: REFUSED_TEXT_REFUSAL,
+        },
+      };
+    case "message_too_long_to_wait":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason:
+            "your person reads this message first, and it can have 12,000 characters at most",
+        },
+      };
     case "forbidden_scope":
       return {
         ok: false,
@@ -2336,6 +2424,7 @@ export async function appendMessageInTx(
       threadRootMessageId: parsedRoot.value,
       broadcastToChannel: row.broadcast_to_channel,
       mentionParticipantIds: parsedMentions.value,
+      ...(row.outcome === "person_changed" ? { wasChangedByPerson: true } : {}),
     },
   };
 }

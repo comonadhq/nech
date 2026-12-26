@@ -413,6 +413,9 @@ export interface KnowledgeSweepUnitOfWorkService {
     principal: KnowledgeExpiryWorkerPrincipal,
     knowledgeRequestId: KnowledgeRequestId,
   ) => Effect.Effect<ExpireKnowledgeRequestOutcome, StorageUnavailable>;
+  readonly endDueMessages: (
+    limit: number,
+  ) => Effect.Effect<number, StorageUnavailable>;
 }
 
 export class KnowledgeSweepUnitOfWork extends Context.Service<
@@ -511,6 +514,7 @@ export function sweepExpiredKnowledgeRequests(
       },
       onTargetError: options?.onTargetError,
     });
+    const messagesEnded = yield* uow.endDueMessages(pageSize);
 
     return {
       scanned: summary.scanned,
@@ -518,6 +522,7 @@ export function sweepExpiredKnowledgeRequests(
       busy,
       notDue,
       alreadyTerminal,
+      messagesEnded,
       stoppedBy: summary.stoppedBy,
     };
   });

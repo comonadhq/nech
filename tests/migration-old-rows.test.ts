@@ -8,7 +8,10 @@ const MIGRATIONS = resolve(
 );
 const FIRST_MIGRATION_WITH_THE_RULE = "20270115000100";
 
-const TABLES_THAT_ARE_NEW_AND_SMALL: Readonly<Record<string, string>> = {};
+const TABLES_THAT_ARE_NEW_AND_SMALL: Readonly<Record<string, string>> = {
+  "20270117000100_pending_messages.sql private.pending_answers":
+    "The migration before it makes this table, and it has one row for each text that waited (ADR 0065)",
+};
 
 const WAY_OUT =
   "A check or a foreign key on a present table reads all its rows and holds a lock that stops the live API. " +

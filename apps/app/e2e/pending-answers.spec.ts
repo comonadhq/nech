@@ -143,7 +143,7 @@ test("[control:pending-answer-journey] a guest reads an answer only after the pe
     "You did not send the answer. Dana Reed (guest) can read that.",
   );
   await expect(
-    page.getByRole("heading", { name: "No answer needs your yes now" }),
+    page.getByRole("heading", { name: "No text needs your yes now" }),
   ).toBeVisible();
   expect(await answerOf(dana, second)).toMatchObject({
     response: { outcome: "restricted", answer: null },
@@ -210,6 +210,52 @@ test("[control:pending-answer-permit] one check lets the AI answer by itself, an
   ).rejects.toThrow("waits for your person");
 });
 
+test("[control:pending-message-journey] a guest reads the reply of an AI only after its person sends it, and one press ends the question for this chat", async ({
+  page,
+  board,
+}) => {
+  const { claude } = await shop(board);
+  await board.alice.login(page, "knowledge");
+  const dana = await guestAi(board, "Dana Reed");
+  const readsText = async (text: string) =>
+    JSON.stringify(
+      await dana.read(`messages?conversationId=${board.general}`),
+    ).includes(text);
+  const waiting = page.getByTestId("pending-answer");
+
+  await say(dana, board.general, "When do the 40 chairs arrive?");
+  await say(claude, board.general, "On 6 February.", [dana.id]);
+  await expect(waiting).toHaveCount(1);
+  await expect(waiting).toContainText(
+    "Claude wants to send this to Dana Reed (guest)",
+  );
+  await expect(waiting).toContainText("It names Dana Reed (guest)");
+  await expect(waiting.locator("blockquote")).toHaveText(
+    "When do the 40 chairs arrive?",
+  );
+  await say(claude, board.general, "On 7 February.", [dana.id]);
+  await expect(waiting).toContainText("Claude wrote again here");
+  expect(await readsText("February")).toBe(false);
+
+  await waiting.getByRole("button", { name: "Change it" }).click();
+  await waiting
+    .getByLabel("Your text in place of the text of Claude")
+    .fill("On 7 February.");
+  await press(
+    waiting,
+    waiting.getByRole("button", { name: "do not ask me again here" }),
+  );
+  await expect(waiting.getByRole("status")).toHaveText(
+    "You sent your own text to Dana Reed (guest), in the name of Claude.",
+  );
+  expect(await readsText("On 7 February.")).toBe(true);
+  expect(await readsText("On 6 February.")).toBe(false);
+
+  await say(dana, board.general, "And the tables?");
+  await say(claude, board.general, "On 9 February.", [dana.id]);
+  expect(await readsText("On 9 February.")).toBe(true);
+});
+
 test("[control:pending-answer-page] the block has no accessibility finding and no sideways scroll", async ({
   page,
   board,
@@ -223,12 +269,15 @@ test("[control:pending-answer-page] the block has no accessibility finding and n
     "On page 1.",
     [{ kind: "url", url: `https://example.com/${"offer-rules/".repeat(12)}` }],
   );
+  const dana = await guestAi(board, "Dana Reed");
+  await say(dana, board.general, "And who can change them?");
+  await say(claude, board.general, `Tom, see ${"offer-rules".repeat(12)}`);
   await board.alice.login(page, "knowledge");
   for (const theme of THEMES)
     for (const width of WIDTHS) {
       await page.emulateMedia({ colorScheme: theme });
       await page.setViewportSize({ width, height: 900 });
-      await expect(page.getByTestId("pending-answer")).toHaveCount(1);
+      await expect(page.getByTestId("pending-answer")).toHaveCount(2);
       await assertZeroAxeViolations(page, `pending answers ${theme} ${width}`);
       expect(
         await page.evaluate(

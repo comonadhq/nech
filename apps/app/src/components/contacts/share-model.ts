@@ -72,6 +72,7 @@ export interface ShareForm {
   readonly extraScopes: readonly ShareScope[];
   readonly expiresInSeconds: ShareExpiryOption;
   readonly requireApproval: boolean;
+  readonly aisAnswerAlone: boolean;
   readonly note: string;
 }
 
@@ -89,6 +90,7 @@ export function createShareForm(input: {
     extraScopes: [],
     expiresInSeconds: "604800",
     requireApproval: true,
+    aisAnswerAlone: false,
     note: "",
   };
 }
@@ -196,6 +198,7 @@ export function buildShareInput(
     ...window,
     scopes: CONTACT_SCOPE_OPTIONS.filter((scope) => granted.includes(scope)),
     requireApproval: form.requireApproval,
+    ...(form.aisAnswerAlone ? { aisAnswerAlone: true } : {}),
     expiresInSeconds: seconds,
     credentialTtlSeconds: seconds,
     ...(note ? { note } : {}),

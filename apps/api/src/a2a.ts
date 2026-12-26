@@ -275,6 +275,14 @@ export function mountA2aRoutes(
             : {}),
         });
         if (!posted.ok) return failure(posted.error);
+        if (posted.value.id === null)
+          return success({
+            kind: "message",
+            role: "agent",
+            messageId: idempotencyKey,
+            contextId: conversationId,
+            parts: [{ kind: "text", text: posted.value.nextStep ?? "" }],
+          });
         return success(
           request
             ? task(request)

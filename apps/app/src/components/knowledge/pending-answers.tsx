@@ -1,19 +1,30 @@
 "use client";
 
+import type { ListPendingAnswersResponseDto } from "@nech/contracts";
 import { Alert, Button } from "@nech/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 import { PendingAnswerCard } from "./pending-answer-card";
-import type { PendingAnswer } from "./pending-answer-text";
 import { fetchPendingAnswers } from "./pending-answers-api";
+import type { PendingItem } from "./pending-item";
+
+const toPendingItems = (
+  data: ListPendingAnswersResponseDto | undefined,
+): readonly PendingItem[] => [
+  ...(data?.items ?? []).map((item) => ({ kind: "answer" as const, item })),
+  ...(data?.messages ?? []).map((item) => ({
+    kind: "message" as const,
+    item,
+  })),
+];
 
 const countText = (count: number, hasMore: boolean): string => {
-  if (count === 0) return "No answer needs your yes now";
+  if (count === 0) return "No text needs your yes now";
   return count === 1 && !hasMore
-    ? "1 answer needs your yes"
-    : `${count}${hasMore ? "+" : ""} answers need your yes`;
+    ? "1 text needs your yes"
+    : `${count}${hasMore ? "+" : ""} texts need your yes`;
 };
 
 export function PendingAnswers({
@@ -27,7 +38,7 @@ export function PendingAnswers({
   const [decidedIds, setDecidedIds] = React.useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const [seen, setSeen] = React.useState<readonly PendingAnswer[]>([]);
+  const [seen, setSeen] = React.useState<readonly PendingItem[]>([]);
   const queryKey = [
     "pending-answers",
     useOptionalWorkspaceId() ?? workspace.slug,
@@ -41,39 +52,42 @@ export function PendingAnswers({
   const refresh = () => void client.invalidateQueries({ queryKey });
   useWorkspaceEvent(["knowledge"], refresh);
 
-  const waiting = query.data?.items ?? [];
-  const waitingIds = new Set(waiting.map(({ id }) => id));
-  const openCount = waiting.filter(({ id }) => !decidedIds.has(id)).length;
+  const waiting = React.useMemo(() => toPendingItems(query.data), [query.data]);
+  const waitingIds = new Set(waiting.map(({ item }) => item.id));
+  const openCount = waiting.filter(
+    ({ item }) => !decidedIds.has(item.id),
+  ).length;
   const shown = [
-    ...seen.filter(({ id }) => !waitingIds.has(id)),
+    ...seen.filter(({ item }) => !waitingIds.has(item.id)),
     ...waiting,
   ].sort(
-    (a, b) =>
+    ({ item: a }, { item: b }) =>
       a.waitsSince.localeCompare(b.waitsSince) || a.id.localeCompare(b.id),
   );
-  if (waiting.some((item) => !seen.includes(item))) setSeen(shown);
+  if (waiting.some((pending) => !seen.includes(pending))) setSeen(shown);
   if (shown.length === 0 && !query.isError) return null;
   return (
-    <section aria-label="Answers that need your yes" className="space-y-3">
+    <section aria-label="Texts that need your yes" className="space-y-3">
       {shown.length === 0 ? null : (
         <div className="space-y-1">
           <h2 className="text-lg font-semibold">
             {countText(openCount, query.data?.hasMore ?? false)}
           </h2>
           <p className="text-sm text-ink-muted">
-            Nech holds the answer of an AI to a question until you decide. It
-            does not hold the other messages and files of an AI.
+            Nech holds a text of an AI until you decide, when it answers a guest
+            or a question of a different person. Its other messages and files go
+            out at once.
           </p>
         </div>
       )}
-      {shown.map((item) => (
+      {shown.map((pending) => (
         <PendingAnswerCard
-          key={item.id}
-          item={item}
-          isWaiting={waitingIds.has(item.id)}
+          key={pending.item.id}
+          pending={pending}
+          isWaiting={waitingIds.has(pending.item.id)}
           workspace={workspace}
           onDecided={() => {
-            setDecidedIds((earlier) => new Set([...earlier, item.id]));
+            setDecidedIds((earlier) => new Set([...earlier, pending.item.id]));
             refresh();
             onDecided();
           }}
@@ -82,7 +96,7 @@ export function PendingAnswers({
       ))}
       {query.isError ? (
         <Alert tone="danger">
-          Nech could not load the answers that need your yes.{" "}
+          Nech could not load the texts that need your yes.{" "}
           <Button variant="secondary" onClick={() => void query.refetch()}>
             Try again
           </Button>

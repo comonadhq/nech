@@ -1,0 +1,83 @@
+import type { TransactionSql } from "postgres";
+import { canRead, findBreaches } from "./law";
+import { readRows, readWhatGuestsSee } from "./rows";
+import { randomFrom, type Place, type Scene } from "./scene";
+import { STEPS, startScene } from "./steps";
+
+export interface Breach {
+  readonly seed: number;
+  readonly steps: readonly string[];
+  readonly law: readonly string[];
+}
+
+export async function walk(
+  tx: TransactionSql,
+  place: Place,
+  seed: number,
+  length: number,
+): Promise<{ readonly breach: Breach | null; readonly written: number }> {
+  const scene: Scene = {
+    tx,
+    place,
+    random: randomFrom(seed),
+    approvedTexts: new Map(),
+    refusedTexts: new Set(),
+    calls: [],
+    rows: await readRows(tx, place.workspaceId),
+  };
+  const whole = STEPS.reduce((sum, { weight }) => sum + weight, 0);
+  const steps: string[] = await startScene(scene);
+  scene.rows = await readRows(tx, place.workspaceId);
+  const last = steps.length + length;
+  while (steps.length < last) {
+    let point = scene.random.next() * whole;
+    const told = await STEPS.find(({ weight }) => (point -= weight) < 0)?.take(
+      scene,
+    );
+    if (told === undefined || told === null) continue;
+    steps.push(told);
+    const before = scene.rows;
+    scene.rows = await readRows(tx, place.workspaceId);
+    const law = findBreaches({
+      before,
+      now: scene.rows,
+      ai: place.claude.id,
+      owner: place.alice.id,
+      directChats: new Set([place.directChat]),
+      approvedTexts: scene.approvedTexts,
+      refusedTexts: scene.refusedTexts,
+    });
+    if (law.length > 0)
+      return { breach: { seed, steps, law }, written: countWritten(scene) };
+  }
+  const { members, messages } = scene.rows;
+  const mine = members
+    .filter(({ isGuest }) => isGuest)
+    .flatMap((guest) =>
+      messages
+        .filter(
+          (message) =>
+            message.chat === guest.chat && canRead(scene.rows, guest, message),
+        )
+        .map(({ id }) => `${guest.id} ${id}`),
+    )
+    .sort();
+  const real = [...(await readWhatGuestsSee(tx, place.workspaceId))].sort();
+  const wrong = [
+    ...mine
+      .filter((pair) => !real.includes(pair))
+      .map((pair) => `only the check shows ${pair}`),
+    ...real
+      .filter((pair) => !mine.includes(pair))
+      .map((pair) => `only the app shows ${pair}`),
+  ];
+  if (wrong.length > 0)
+    return {
+      breach: { seed, steps, law: wrong },
+      written: countWritten(scene),
+    };
+  return { breach: null, written: countWritten(scene) };
+}
+
+const countWritten = ({ rows, place }: Scene) =>
+  rows.messages.filter(({ by }) => by === place.claude.id).length;

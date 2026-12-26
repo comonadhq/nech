@@ -57,6 +57,7 @@ import type {
   MessageMutationFailure,
   MessageQueryFailure,
   MessageRevisionsListSnapshot,
+  HeldMessage,
   PostedMessage,
   PublishChannelInstructionsCommand,
   ReadCursorSnapshot,
@@ -185,7 +186,10 @@ export interface MessageReadScope {
 export interface MessageTransactionScope extends MessageReadScope {
   readonly appendMessage: (
     command: SendMessage,
-  ) => Effect.Effect<PostedMessage, AppendFailure | StorageUnavailable>;
+  ) => Effect.Effect<
+    PostedMessage | HeldMessage,
+    AppendFailure | StorageUnavailable
+  >;
   readonly editMessage: (
     command: EditMessageCommand,
   ) => Effect.Effect<
@@ -283,7 +287,7 @@ export class UnitOfWork extends Context.Service<
 export function sendMessage(
   command: SendMessage,
 ): Effect.Effect<
-  PostedMessage,
+  PostedMessage | HeldMessage,
   SendFailure,
   ParticipantInvocation | UnitOfWork
 > {
@@ -520,7 +524,11 @@ export function pollInbox(
 export interface MessagingServiceShape {
   readonly send: (
     command: SendMessage,
-  ) => Effect.Effect<PostedMessage, SendFailure, ParticipantInvocation>;
+  ) => Effect.Effect<
+    PostedMessage | HeldMessage,
+    SendFailure,
+    ParticipantInvocation
+  >;
   readonly edit: (
     command: EditMessageCommand,
   ) => Effect.Effect<

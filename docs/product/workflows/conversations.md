@@ -177,7 +177,7 @@ Trigger: a workspace owner or admin selects Redact on a correlated message.
 1. The user selects one reason: `personal_data`, `confidential`, `legal_request` or `other`.
 2. The app sends the redaction immediately.
 
-Result: the message shows "Content redacted". The API also redacts every other message of the same request, handoff, knowledge request or approval, and the text of that record. The form does not say this.
+Result: the message shows "Content redacted". The API also redacts every other message of the same request, handoff, knowledge request or approval, and the text of that record. An open question ends as cancelled. Each text of an AI that waits below it ends too, and Nech deletes the text. The form does not say this.
 
 Failure paths: an error shows on the message.
 

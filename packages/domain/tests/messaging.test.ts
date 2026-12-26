@@ -220,7 +220,7 @@ describe("packages/domain messaging contracts and aggregate", () => {
       sequence: null,
       postedAt: null,
       waitsForPerson: true,
-      nextStep: "Your person reads this message before it goes out.",
+      nextStep: "Your person must say yes before this message goes out.",
     };
     for (const reply of [sent, waits]) {
       const decoded: unknown = await Effect.runPromise(
