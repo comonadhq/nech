@@ -32,7 +32,7 @@ Result: the person is on the requested page. From `/`, the entry rules in "Enter
 
 Failure paths:
 
-- Wrong credentials show "Sign-in failed" and "Invalid email or password."
+- Wrong credentials show "Sign-in failed" and "Invalid email or password." The focus goes to the password.
 - An auth service failure shows "Authentication service is temporarily unavailable."
 - A network failure shows "Network error while contacting authentication service."
 - An unsafe or unknown `next` path becomes `/`.

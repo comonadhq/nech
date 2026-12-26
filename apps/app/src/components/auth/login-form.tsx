@@ -73,6 +73,7 @@ export function LoginForm({
           window.location.assign(outcome.url);
         } else {
           setErrorMessage(outcome.message);
+          document.getElementById(`${mode}-password`)?.focus();
         }
       },
       onSettled: () => {
@@ -210,7 +211,7 @@ export function LoginForm({
                       placeholder="alice@acme.test"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      disabled={submitting}
+                      readOnly={submitting}
                     />
                   </Field>
 
@@ -225,7 +226,7 @@ export function LoginForm({
                       placeholder="Enter your password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      disabled={submitting}
+                      readOnly={submitting}
                     />
                   </Field>
 
@@ -258,7 +259,7 @@ export function LoginForm({
                       placeholder="you@company.test"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      disabled={submitting}
+                      readOnly={submitting}
                     />
                   </Field>
 
@@ -274,7 +275,7 @@ export function LoginForm({
                       placeholder="At least 8 characters"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      disabled={submitting}
+                      readOnly={submitting}
                     />
                   </Field>
 

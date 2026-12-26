@@ -9,6 +9,7 @@ const DAYS: readonly ChangeDay[] = [
         label: "Fixed",
         title: "The first pages keep what you type at once",
         text: "On a slow connection you can start to type before the page is ready. Your email and password now stay in their fields, and so do the name of a new workspace and your name on an invite.",
+        points: ["After a wrong password you can correct it at once."],
         pullRequest: 173,
       },
       {

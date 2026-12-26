@@ -57,6 +57,8 @@ Questions about one press at a time did not find the two worst faults of the cha
 
 - React removes the text that a person writes before the scripts are ready. Use `useEarlyText` from `apps/app/src/components/use-early-text.ts` in place of `useState("")` for a field that the server draws. It also keeps the text when a password manager puts its button into the form.
 - Keep the text when a pane closes or a send fails.
+- Turn a field to `readOnly` while the page sends, and not to `disabled`. A browser takes the focus away from a disabled field.
+- A password never goes into a `data-` attribute, a log, an error report or a recording of the page. React writes the text of each field with a state into its `value` attribute. So a tool that records pages must leave the password fields out.
 - For Enter, use `isSendPress` from `apps/app/src/lib/send-key.ts`. It knows a phone, an input method and the setting of the person.
 
 ## The first render

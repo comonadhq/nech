@@ -16,7 +16,9 @@ terms: [Workspace]
 
 A person sees the fields of `/login` before the scripts of the page run. On a slow phone or a slow connection, this time is long.
 The person types an email and a password, and then the page empties both. The pages for a new Workspace and for an invite do the same.
-This plan is for the issues `#168` and `#174`. The owner gave a delegation grant for this programme.
+
+After a wrong password, the focus leaves the field, and the next letters go nowhere.
+This plan is for the issues `#168`, `#174` and `#176`. The owner gave a delegation grant for this programme.
 
 ## Goal
 
@@ -28,6 +30,7 @@ Done when. Six early texts stay in Chromium and in WebKit (0 of 6 today).
 
 - In. The forms "Sign in" and "Create account" of `/login`, also with the button of a password manager in the form.
 - In. The name and the display name on `/onboarding`, and the display name on the page of an invite.
+- In. The focus after a refused sign-in or a refused new account.
 - In. The list of questions for a page with layers, in the skill for pages.
 - Out. A press on "Sign in" before the scripts run. The browser then opens the same page with empty fields, as before.
 - Out. The page of a share link. It has no state for its field, and one check with held scripts showed that the name stays.
@@ -39,6 +42,7 @@ Done when. Six early texts stay in Chromium and in WebKit (0 of 6 today).
 | # | Kind | Decision | Rejected | Door | Settled | Record |
 |---|---|---|---|---|---|---|
 | D1 | tech | One hook takes the text of a field one time, before the first drawing in the browser. When React draws the page new, the hook reads the old field first | Fields that nobody types into until the scripts run, which makes the person wait | two-way | delegated | product document |
+| D2 | rule | The fields stay in use while the page sends, and only their text is locked. After a refusal, the focus goes to the password | Fields that the page turns off, because a browser takes the focus away from them | two-way | delegated | product document |
 
 ## Domain and effects
 
@@ -62,6 +66,7 @@ Depends on. None.
 Exit.
 - `[criterion:EARLY-TEXT-01]` Given an early email and an early password, when the page gets ready, then both fields keep the text.
 - `[criterion:EARLY-TEXT-02]` Given an early name of a new Workspace or an early display name, when the page gets ready, then the field keeps it.
+- `[criterion:SIGN-IN-FOCUS-01]` Given a refused sign-in or a refused new account, when the person types on, then the letters go into the password.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 Baseline. 0 of 6 tests with an early text pass.
 
@@ -69,7 +74,8 @@ Baseline. 0 of 6 tests with an early text pass.
 |---|---|---|---|---|---|---|---|---|
 | 1 | Hold the scripts back in a test and type | W1 | d | apps/app/e2e/early-text.spec.ts | D1 | `[control:sign-in-early-text]` fails | `bun run test:e2e:ui` | report |
 | 2 | Take the text into the state | W1 | d | apps/app/src/components/use-early-text.ts, apps/app/src/components/auth/ | D1 | `[control:sign-in-early-text]` passes | `bun run test:e2e:ui` | report |
-| 3 | Record the model and the proof | W2 | integrator | docs/, formal/, .astack/ | D1 | All gates pass | `bun run check:all` | report |
+| 3 | Lock the text of the fields while the page sends, and give the focus back | W2 | d | apps/app/src/components/auth/login-form.tsx, apps/app/e2e/sign-in-focus.spec.ts | D2 | `[control:sign-in-focus]` passes | `bun run test:e2e:ui` | report |
+| 4 | Record the model and the proof | W3 | integrator | docs/, formal/, .astack/ | D1 | All gates pass | `bun run check:all` | report |
 
 ## Proof
 
