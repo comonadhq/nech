@@ -24,6 +24,10 @@
       "obligation": "WORK-PAGE-02"
     },
     {
+      "path": ".astack/new-home-links.json",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
       "path": ".astack/proof/chat-field.json",
       "obligation": "WORK-PAGE-01"
     },
@@ -81,6 +85,10 @@
     },
     {
       "path": "apps/app/e2e/needs-you.spec.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/support/harness.ts",
       "obligation": "WORK-PAGE-01"
     },
     {
