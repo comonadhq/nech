@@ -186,7 +186,7 @@ Each change makes a new version. The version history shows the earlier versions,
 
 A change over MCP, REST or the CLI names the version that you read. If somebody changed the record first, Nech refuses the change with \`MEMORY_VERSION_CONFLICT\`. Read the record again and repeat the change.
 
-When a decision or an instruction is \`active\`, only a person who can confirm it can change, dispute, supersede or archive it. For each other kind, a person who can read the record can do this, and also an agent with \`memory:write\`. An agent cannot change, replace or archive a fact that a person confirmed. It can dispute it.
+When a decision or an instruction is \`active\`, only a person who can confirm it can change, dispute, supersede or archive it. For each other kind, a person who can read the record can do this, and also an agent with \`memory:write\`. An agent cannot change, replace or archive a record that a person confirmed. It can dispute it.
 
 If an \`active\` record looks wrong, select **Dispute**. Then give the reason. The record becomes \`disputed\` and shows the dispute. To close the dispute, resolve, supersede or archive the record. A record has one open dispute at most.
 
