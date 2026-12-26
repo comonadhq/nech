@@ -51,8 +51,13 @@ Three things change the date:
 The sources are the ones that the fact has now, because a change can give it new ones. A file or a web address among them keeps the fact.
 Without a source that counts, nobody can confirm the fact. After a redaction, nobody can write a text into it. A guard on the table refuses both, for each door.
 A deletion first locks each fact that stands on the Message, and then looks at the sources. So two deletions at the same time, or a deletion and a confirmation, leave no fact without a source.
-A change of a fact locks its new sources before the fact, because a deletion takes them in this order.
-An ended fact also stays out of a new Handoff and out of the view of an Agent Owner who is not in the Channel.
+Each function locks in the order of `ADR 0015 D1`: the facts, then the files, then the Messages. The deletion of a Message and the removal of private data lock the facts first too.
+
+When a deletion and a save use the same file at the same time, the first one wins:
+
+- The deletion was first. The Message and its file go, and Nech refuses the save.
+- The save was first. The fact stays, and it keeps the file (`ADR 0070`). The Message still goes.
+  An ended fact also stays out of a new Handoff and out of the view of an Agent Owner who is not in the Channel.
 
 ### D4. Only a person changes a confirmed fact
 

@@ -1159,6 +1159,249 @@ as $$
    where k.rank <= least(greatest(coalesce(p_limit, 3), 1), 10)
 $$;
 
+create or replace function private.lock_facts_on_messages(p_message_ids uuid[])
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  perform 1
+    from public.memory_records r
+   where r.workspace_id = private.current_workspace_id()
+     and (r.stands_on_message_ids && p_message_ids or r.answer_message_id = any(p_message_ids))
+   order by r.id::text
+   for no key update;
+end;
+$$;
+
+create or replace function private.lock_files_of_message_in_tx(p_conversation_id uuid, p_message_id uuid)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.lock_facts_on_messages(array[p_message_id]);
+  perform 1
+    from public.artefacts a
+   where a.workspace_id = private.current_workspace_id()
+     and a.id in (
+       select r.artefact_id
+         from private.message_artefact_refs r
+        where r.workspace_id = private.current_workspace_id()
+          and r.conversation_id = p_conversation_id
+          and r.message_id = p_message_id
+     )
+   order by a.id::text asc
+   for no key update;
+end;
+$$;
+
+create or replace function private.redact_correlated_message_in_tx(p_message_id uuid, p_reason_code text)
+returns table (
+  outcome text,
+  message_id uuid,
+  kind text,
+  entity_type text,
+  entity_id uuid,
+  redacted_message_count integer,
+  redacted_at timestamptz
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_ws uuid := private.current_workspace_id();
+  v_actor uuid := private.current_participant_id();
+  v_msg public.messages%rowtype;
+  v_entity_type text;
+  v_entity_id uuid;
+  v_ids uuid[];
+  v_related uuid[];
+  v_now timestamptz;
+  v_count integer;
+  v_placeholder constant text := '[redacted]';
+  v_block constant jsonb := '{"type": "redacted", "reason": "correlated_redaction"}'::jsonb;
+begin
+  if not private.is_compliance_admin() then
+    return query select 'forbidden'::text, null::uuid, null::text, null::text, null::uuid, null::integer, null::timestamptz;
+    return;
+  end if;
+  if p_message_id is null
+     or p_reason_code is null
+     or p_reason_code not in ('personal_data', 'confidential', 'legal_request', 'other') then
+    return query select 'invalid_input'::text, null::uuid, null::text, null::text, null::uuid, null::integer, null::timestamptz;
+    return;
+  end if;
+
+  select * into v_msg from public.messages m where m.workspace_id = v_ws and m.id = p_message_id;
+  if not found then
+    return query select 'not_found'::text, null::uuid, null::text, null::text, null::uuid, null::integer, null::timestamptz;
+    return;
+  end if;
+  if v_msg.kind = 'message' then
+    return query select 'not_correlated'::text, v_msg.id, v_msg.kind, null::text, null::uuid, 0, null::timestamptz;
+    return;
+  end if;
+
+  v_entity_type := case
+    when v_msg.kind in ('request', 'response', 'event') then 'request'
+    when v_msg.kind = 'handoff' then 'handoff'
+    when v_msg.kind in ('knowledge_request', 'knowledge_response') then 'knowledge_request'
+    else 'approval'
+  end;
+  v_entity_id := coalesce(v_msg.request_id, v_msg.handoff_id, v_msg.knowledge_request_id, v_msg.approval_id);
+
+  v_related := array(
+    select m2.id
+      from public.messages m2
+     where m2.workspace_id = v_ws
+       and m2.kind <> 'message'
+       and case v_entity_type
+         when 'request' then m2.request_id
+         when 'handoff' then m2.handoff_id
+         when 'knowledge_request' then m2.knowledge_request_id
+         else m2.approval_id
+       end = v_entity_id
+  );
+  if v_entity_type = 'handoff' then
+    perform private.lock_facts_on_messages(v_related);
+  end if;
+
+  if v_entity_type = 'approval' then
+    perform 1 from public.approvals a where a.workspace_id = v_ws and a.id = v_entity_id for no key update;
+  elsif v_entity_type = 'request' then
+    perform 1 from public.requests r where r.workspace_id = v_ws and r.id = v_entity_id for no key update;
+  elsif v_entity_type = 'knowledge_request' then
+    perform 1 from public.knowledge_requests k where k.workspace_id = v_ws and k.id = v_entity_id for no key update;
+  else
+    perform 1
+      from public.artefacts a
+     where a.workspace_id = v_ws
+       and a.id in (select x.artefact_id from public.handoff_exports x
+                     where x.workspace_id = v_ws and x.handoff_id = v_entity_id and x.artefact_id is not null)
+     order by a.id
+       for no key update;
+    perform 1 from public.handoffs h where h.workspace_id = v_ws and h.id = v_entity_id for no key update;
+    perform 1
+      from public.handoff_exports x
+     where x.workspace_id = v_ws
+       and x.handoff_id = v_entity_id
+       and x.status in ('pending', 'exporting')
+     order by x.id
+       for no key update;
+  end if;
+
+  if v_entity_type <> 'handoff' then
+    perform private.lock_facts_on_messages(v_related);
+  end if;
+
+  select pg_catalog.array_agg(m.id order by m.id) into v_ids
+    from (
+      select m2.id
+        from public.messages m2
+       where m2.workspace_id = v_ws
+         and m2.kind <> 'message'
+         and m2.redacted_at is null
+         and (
+           (v_entity_type = 'request' and m2.request_id = v_entity_id)
+           or (v_entity_type = 'handoff' and m2.handoff_id = v_entity_id)
+           or (v_entity_type = 'knowledge_request' and m2.knowledge_request_id = v_entity_id)
+           or (v_entity_type = 'approval' and m2.approval_id = v_entity_id)
+         )
+       order by m2.id
+         for no key update
+    ) m;
+
+  select * into v_msg from public.messages m where m.workspace_id = v_ws and m.id = p_message_id;
+  if v_msg.redacted_at is not null then
+    return query select 'already_redacted'::text, v_msg.id, v_msg.kind, v_entity_type, v_entity_id, 0, v_msg.redacted_at;
+    return;
+  end if;
+
+  v_now := pg_catalog.clock_timestamp();
+  perform private.begin_compliance_op('redact', v_ws);
+
+  if v_entity_type = 'request' then
+    update public.requests r set title = v_placeholder, body = v_placeholder, input = '{}'::jsonb, updated_at = v_now
+     where r.workspace_id = v_ws and r.id = v_entity_id;
+    update public.request_responses rr set text = v_placeholder, data = '{}'::jsonb
+     where rr.workspace_id = v_ws and rr.request_id = v_entity_id;
+    update public.request_transitions rt set note = null
+     where rt.workspace_id = v_ws and rt.request_id = v_entity_id and rt.note is not null;
+  elsif v_entity_type = 'handoff' then
+    update public.handoffs h
+       set title = v_placeholder, objective = v_placeholder, summary = v_placeholder, expected_result = v_placeholder,
+           decisions = '[]'::jsonb, constraints = '[]'::jsonb, open_questions = '[]'::jsonb, citations = '[]'::jsonb,
+           result_summary = case when h.result_summary is null then null else v_placeholder end, updated_at = v_now
+     where h.workspace_id = v_ws and h.id = v_entity_id;
+    update public.handoff_items hi set note = null
+     where hi.workspace_id = v_ws and hi.handoff_id = v_entity_id and hi.note is not null;
+    update public.handoff_transitions ht set note = null
+     where ht.workspace_id = v_ws and ht.handoff_id = v_entity_id and ht.note is not null;
+    update public.handoff_memories hm set note = null
+     where hm.workspace_id = v_ws and hm.handoff_id = v_entity_id and hm.note is not null;
+    update public.artefacts a
+       set revoked_at = v_now, revoked_by_participant_id = v_actor, revoke_reason = 'correlated redaction', updated_at = v_now
+     where a.workspace_id = v_ws
+       and a.revoked_at is null
+       and a.id in (select x.artefact_id from public.handoff_exports x
+                     where x.workspace_id = v_ws and x.handoff_id = v_entity_id and x.artefact_id is not null);
+    update public.handoff_exports x
+       set status = 'failed',
+           error_reason = 'handoff_redacted',
+           lease_token = null,
+           lease_expires_at = null,
+           completed_at = v_now,
+           updated_at = v_now
+     where x.workspace_id = v_ws
+       and x.handoff_id = v_entity_id
+       and x.status in ('pending', 'exporting');
+  elsif v_entity_type = 'knowledge_request' then
+    update public.knowledge_requests k set question = v_placeholder, purpose = v_placeholder, updated_at = v_now
+     where k.workspace_id = v_ws and k.id = v_entity_id;
+    update public.knowledge_responses kr
+       set answer = case when kr.answer is null then null else v_placeholder end, note = null,
+           sources = '[]'::jsonb, uncertainties = '{}'::text[]
+     where kr.workspace_id = v_ws and kr.knowledge_request_id = v_entity_id;
+  else
+    update public.approvals a
+       set parameters = '{}'::jsonb, reason = v_placeholder, consequences = v_placeholder, updated_at = v_now
+     where a.workspace_id = v_ws and a.id = v_entity_id;
+    update public.approval_decisions d set note = null
+     where d.workspace_id = v_ws and d.approval_id = v_entity_id and d.note is not null;
+  end if;
+
+  update public.messages m
+     set blocks = case
+           when m.kind in ('approval_request', 'approval_response') then pg_catalog.jsonb_build_array(v_block)
+           else pg_catalog.jsonb_build_array(v_block, m.blocks -> 1)
+         end,
+         redacted_at = v_now,
+         redacted_by_participant_id = v_actor
+   where m.workspace_id = v_ws and m.id = any (v_ids);
+  get diagnostics v_count = row_count;
+
+  delete from public.message_mentions mm where mm.workspace_id = v_ws and mm.message_id = any (v_ids);
+  delete from private.message_artefact_refs r where r.workspace_id = v_ws and r.message_id = any (v_ids);
+  update public.adapter_deliveries ad set frozen_email_body = null
+   where ad.workspace_id = v_ws and ad.message_id = any (v_ids) and ad.frozen_email_body is not null;
+
+  perform private.end_compliance_op('redact', v_ws);
+  perform private.record_compliance_audit(v_ws, v_actor, 'message.correlated_redacted', 'message', p_message_id,
+    pg_catalog.jsonb_build_object('conversation_id', v_msg.conversation_id, 'kind', v_msg.kind,
+      'entity_type', v_entity_type, 'entity_id', v_entity_id, 'reason_code', p_reason_code,
+      'message_count', v_count));
+  return query select 'redacted'::text, p_message_id, v_msg.kind, v_entity_type, v_entity_id, v_count, v_now;
+end;
+$$;
+
 create or replace function private.lock_sources_in_tx(p_memory_id uuid, p_sources jsonb)
 returns void
 language plpgsql
@@ -1207,12 +1450,6 @@ begin
    where kr.workspace_id = v_workspace_id
      and kr.id = any(v_question_ids)
    order by kr.id::text
-   for share;
-  perform 1
-    from public.messages m
-   where m.workspace_id = v_workspace_id
-     and m.id = any(v_message_ids)
-   order by m.id::text
    for share;
 end;
 $$;
@@ -1379,6 +1616,7 @@ alter function private.confirm_fact_in_tx(uuid, integer, text) owner to nech_mem
 alter function private.find_similar_facts(uuid[], text[], integer) owner to nech_memory_writer;
 alter function private.sources_that_count(jsonb, uuid) owner to nech_knowledge_writer;
 alter function private.lock_sources_in_tx(uuid, jsonb) owner to nech_memory_writer;
+alter function private.lock_facts_on_messages(uuid[]) owner to nech_memory_writer;
 alter function private.move_sources_of_fact() owner to nech_memory_writer;
 alter function private.end_facts_without_source() owner to nech_memory_writer;
 alter function private.redact_facts_of_answer() owner to nech_compliance_writer;
@@ -1397,6 +1635,7 @@ revoke all on function
   private.describe_facts(uuid[]),
   private.sources_that_count(jsonb, uuid),
   private.lock_sources_in_tx(uuid, jsonb),
+  private.lock_facts_on_messages(uuid[]),
   private.move_sources_of_fact(),
   private.end_facts_without_source(),
   private.redact_facts_of_answer()
@@ -1439,6 +1678,7 @@ grant execute on function private.uploader_of_file(uuid) to nech_knowledge_write
 grant execute on function private.save_kept_answer_in_tx(uuid, uuid, text, uuid, uuid, text, text, text[], jsonb, uuid[], boolean, timestamptz) to nech_knowledge_writer;
 grant execute on function private.confirm_fact_in_tx(uuid, integer, text) to nech_tenant;
 grant execute on function private.lock_sources_in_tx(uuid, jsonb) to nech_tenant;
+grant execute on function private.lock_facts_on_messages(uuid[]) to nech_compliance_writer;
 grant execute on function private.find_similar_facts(uuid[], text[], integer) to nech_tenant;
 grant execute on function private.open_disagreement(uuid) to nech_tenant;
 grant execute on function private.author_of_text(uuid) to nech_tenant, nech_memory_writer;
