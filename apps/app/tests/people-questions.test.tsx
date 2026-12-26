@@ -1115,7 +1115,11 @@ describe("a sign-out", () => {
     [
       "the instructions of a channel",
       ({ instructions }) =>
-        instructions.write(id(30), { body: TEXT, version: 1 }),
+        instructions.write(id(30), {
+          body: TEXT,
+          version: 1,
+          save: NOT_SENT,
+        }),
     ],
     [
       "a change to a profile",

@@ -78,7 +78,7 @@ Failure paths: the dialog shows the API error. The dialog hides the slug field a
 
 Trigger: a workspace owner or admin opens the Instructions view.
 
-1. The user edits the body. The editor starts with the text that the user did not publish, or with the latest version. When a newer version came in the meantime, the editor says so, and the user selects "Keep my text" first.
+1. The user edits the body. The editor starts with the text that the user did not publish, or with the latest version. When a newer version came in the meantime, the editor says so, and the user selects "Keep my text" first. While the app publishes, the editor is closed, also when the user leaves and comes back.
 2. The user selects "Publish v" with the next version number.
 
 Result: the new version becomes current. All versions stay in the version history.

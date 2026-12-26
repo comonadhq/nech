@@ -18,6 +18,7 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { BookOpen } from "lucide-react";
 import * as React from "react";
+import { NOT_SENT, readSaveError, type DraftSave } from "../../lib/draft-save";
 import { formatUtcDateTime } from "../../lib/shared";
 import type { ItemMemory } from "../../lib/item-memory";
 import { useItemDraft } from "../use-item-draft";
@@ -27,6 +28,7 @@ import { canPublishChannelInstructions } from "./conversation-panels-model";
 export interface InstructionsDraft {
   readonly body: string;
   readonly version: number;
+  readonly save: DraftSave;
 }
 
 export function ChannelInstructionsPanel({
@@ -54,7 +56,6 @@ export function ChannelInstructionsPanel({
   const published = instructions.latest?.body ?? "";
   const version = instructions.latest?.version ?? 0;
   const isPublished = draft?.body === published;
-  const draftBody = draft?.body ?? published;
   React.useEffect(() => {
     if (isPublished) forgetDraft();
   }, [isPublished, forgetDraft]);
@@ -65,20 +66,24 @@ export function ChannelInstructionsPanel({
   }, [conversationId, instructions.latest?.version, instructions.latest?.body]);
 
   const publishMutation = useMutation({
-    mutationFn: async (body: string) =>
-      submitPublishChannelInstructions({
+    mutationFn: async (body: string) => {
+      const sent = { body, version: draft?.version ?? version };
+      setErrorMessage(null);
+      writeDraft({ ...sent, save: { kind: "runs" } });
+      const result = await submitPublishChannelInstructions({
         workspaceSlug,
         conversationId,
         body,
-      }),
-    onMutate: () => {
-      setErrorMessage(null);
-    },
-    onSuccess: async (result) => {
+      });
       if (!result.ok) {
         setErrorMessage(result.message);
+        writeDraft({
+          ...sent,
+          save: { kind: "failed", message: result.message },
+        });
         return;
       }
+      forgetDraft();
       try {
         await onPublished();
       } catch {
@@ -87,30 +92,35 @@ export function ChannelInstructionsPanel({
     },
   });
 
+  const isPublishing = publishMutation.isPending || draft?.save.kind === "runs";
+  const draftBody = publishMutation.isPending
+    ? publishMutation.variables
+    : (draft?.body ?? published);
   const isBehind =
     draft !== null &&
     !isPublished &&
-    !publishMutation.isPending &&
+    !isPublishing &&
     draft.version !== version;
+  const problem = errorMessage ?? readSaveError(draft?.save);
 
   function handlePublish(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
-      publishMutation.isPending ||
+      isPublishing ||
       isBehind ||
       !canPublishChannelInstructions(canPublish, isArchived, draftBody)
     ) {
       return;
     }
-    void publishMutation.mutateAsync(draftBody);
+    publishMutation.mutate(draftBody);
   }
 
   return (
     <div className="space-y-5">
-      {errorMessage !== null ? (
+      {problem !== null ? (
         <Alert tone="danger">
           <AlertTitle>Publish failed</AlertTitle>
-          <AlertDescription>{errorMessage}</AlertDescription>
+          <AlertDescription>{problem}</AlertDescription>
         </Alert>
       ) : null}
 
@@ -171,7 +181,9 @@ export function ChannelInstructionsPanel({
                     size="sm"
                     variant="secondary"
                     className="mt-2"
-                    onClick={() => writeDraft({ body: draftBody, version })}
+                    onClick={() =>
+                      writeDraft({ body: draftBody, version, save: NOT_SENT })
+                    }
                   >
                     Keep my text
                   </Button>
@@ -190,17 +202,18 @@ export function ChannelInstructionsPanel({
                     : writeDraft({
                         body: value,
                         version: draft?.version ?? version,
+                        save: draft?.save ?? NOT_SENT,
                       })
                 }
                 placeholder="Define goals, escalation rules, and tool boundaries for this channel..."
-                disabled={publishMutation.isPending}
+                disabled={isPublishing}
               />
               <div className="flex justify-end">
                 <Button
                   type="submit"
                   variant="primary"
                   disabled={
-                    publishMutation.isPending ||
+                    isPublishing ||
                     isBehind ||
                     !canPublishChannelInstructions(
                       canPublish,
@@ -211,9 +224,7 @@ export function ChannelInstructionsPanel({
                 >
                   <BookOpen className="h-4 w-4" aria-hidden="true" />
                   <span>
-                    {publishMutation.isPending
-                      ? "Publishing..."
-                      : `Publish v${version + 1}`}
+                    {isPublishing ? "Publishing..." : `Publish v${version + 1}`}
                   </span>
                 </Button>
               </div>

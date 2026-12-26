@@ -126,3 +126,42 @@ test("[control:edit-save-thread] an edit in a thread that closes before the answ
   await expect(field(page)).toHaveCount(0);
   await expect(thread).not.toContainText(CHANGED);
 });
+
+test("[control:publish-return] instructions that a person published before they left are no open text after it", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page, "channels/general");
+  const openInstructions = () =>
+    page.getByRole("tab", { name: "Instructions" }).click();
+  const body = page.getByLabel("Instruction body");
+  await openInstructions();
+  await body.fill("Ask Bob before you order.");
+  const publish = await holdWrite(
+    page,
+    "**/api/workspaces/*/channels/instructions",
+    "POST",
+  );
+  await page.getByRole("button", { name: "Publish v1" }).click();
+  await publish.isSent;
+  await leaveAndComeBack(page, board);
+  await openInstructions();
+  await expect(body).toHaveValue("Ask Bob before you order.");
+  await expect(body).toBeDisabled();
+  await backToChats(page).click();
+  await page.waitForURL(addressOf(board, "chats"));
+  const answer = page.waitForResponse(/\/channels\/instructions$/u);
+  await publish.letGo();
+  expect((await answer).ok()).toBe(true);
+  await board.alice.api("channel-instructions", {
+    conversationId: board.general,
+    body: "Never order on Sunday.",
+  });
+  await chatRow(page, "general").click();
+  await page.waitForURL(addressOf(board, "channels/general"));
+  await openInstructions();
+  await expect(body).toHaveValue("Never order on Sunday.");
+  await expect(page.getByRole("button", { name: "Keep my text" })).toHaveCount(
+    0,
+  );
+});
