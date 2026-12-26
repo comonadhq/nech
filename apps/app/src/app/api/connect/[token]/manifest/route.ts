@@ -10,7 +10,6 @@ import {
   relayConnectResult,
 } from "../../../../../lib/api-client";
 import {
-  clientKeyOf,
   CONNECT_PLACEHOLDER,
   CONNECT_RESPONSE_HEADERS,
   CONNECT_TOKEN_HEADER,
@@ -45,11 +44,7 @@ export async function GET(
         "Content-Type": GUIDE_CONTENT_TYPE,
       },
     });
-  const result = await readManifest(
-    segment,
-    clientKeyOf(request.headers),
-    request.signal,
-  );
+  const result = await readManifest(segment, request);
   const guide = connectFormatOf(request.headers.get("accept")) === "guide";
   if (guide && result.status === 404)
     return text(CONNECT_UNAVAILABLE_TEXT, 404);
