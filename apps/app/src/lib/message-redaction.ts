@@ -37,7 +37,7 @@ export function askAboutRedaction(
     case "event":
       return {
         title: "Remove the text of this request for good?",
-        text: "The title, the task, each answer and each note go away in all messages of this request. Nobody can bring them back.",
+        text: "The title, the task, the data, each answer with its data and each note go away in all messages of this request. Nobody can bring them back.",
         facts: [
           "This does not end the request. Its state, the names and the times stay.",
           WAITING_TEXT,
@@ -49,10 +49,10 @@ export function askAboutRedaction(
     case "handoff":
       return {
         title: "Remove the text of this handoff for good?",
-        text: "The title, the goal, the summary, what must come back, the limits, the decisions, the open questions, the result and each note go away in all messages of this handoff. Nobody can bring them back.",
+        text: "The title, the goal, the summary, what must come back, the limits, the decisions, the open questions, the links, the result and each note go away in all messages of this handoff. Nobody can bring them back.",
         facts: [
           "This does not end the handoff. Its state, the names and the times stay.",
-          "Its own ZIP files stop working.",
+          "Its own ZIP files stop working, but their names in the Library still have the title.",
           WAITING_TEXT,
           OTHER_THINGS,
           SAVED_FACTS,
@@ -63,7 +63,7 @@ export function askAboutRedaction(
     case "knowledge_response":
       return {
         title: "Remove the text of this question for good?",
-        text: "The question, the answer on its card and the fact that came from it go away. Nobody can bring them back.",
+        text: "The question and its purpose, the answer on its card with its sources and notes, and the fact that came from it go away. Nobody can bring them back.",
         facts: [
           "When the question is still open, it ends.",
           WAITING_TEXT,

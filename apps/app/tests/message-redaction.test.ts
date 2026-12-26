@@ -48,17 +48,17 @@ describe("[control:redaction-question] the question before the text of a message
   test("each question says what goes, what stays and which copies Nech does not reach", () => {
     expect(askAboutRedaction("handoff")).toEqual({
       title: "Remove the text of this handoff for good?",
-      text: "The title, the goal, the summary, what must come back, the limits, the decisions, the open questions, the result and each note go away in all messages of this handoff. Nobody can bring them back.",
+      text: "The title, the goal, the summary, what must come back, the limits, the decisions, the open questions, the links, the result and each note go away in all messages of this handoff. Nobody can bring them back.",
       facts: [
         "This does not end the handoff. Its state, the names and the times stay.",
-        "Its own ZIP files stop working.",
+        "Its own ZIP files stop working, but their names in the Library still have the title.",
         "When a text of an AI waits here for a yes, it goes away too.",
         "Files stay in the Library. Other replies in the thread stay until somebody deletes them.",
         ...KEPT,
       ],
     });
     expect(askAboutRedaction("knowledge_response")).toMatchObject({
-      text: "The question, the answer on its card and the fact that came from it go away. Nobody can bring them back.",
+      text: "The question and its purpose, the answer on its card with its sources and notes, and the fact that came from it go away. Nobody can bring them back.",
       facts: [
         "When the question is still open, it ends.",
         "When a text of an AI waits here for a yes, it goes away too.",
@@ -66,6 +66,9 @@ describe("[control:redaction-question] the question before the text of a message
         ...KEPT,
       ],
     });
+    expect(askAboutRedaction("response")?.text).toBe(
+      "The title, the task, the data, each answer with its data and each note go away in all messages of this request. Nobody can bring them back.",
+    );
     const approval = askAboutRedaction("approval_request");
     expect(approval?.text).toBe(
       "The reason, what happens, the exact details and each note go away in all messages of this approval. Nobody can bring them back.",
