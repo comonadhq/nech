@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "one-page-refresh",
-  "base": "2c703caf5da703717a80529bf9ac661f7d39ad7f",
+  "base": "3af4ca9fecd72a118956cc5558036eeed814c709",
   "scope": [
     {
-      "path": ".astack/archive/true-public-pages.json",
+      "path": ".astack/archive/picture-process-limits.json",
       "obligation": "PAGE-REFRESH-01"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "PAGE-REFRESH-01"
     },
     {
-      "path": ".astack/proof/true-public-pages.json",
+      "path": ".astack/proof/picture-process-limits.json",
       "obligation": "PAGE-REFRESH-01"
     },
     {
@@ -34,6 +34,10 @@
     {
       "path": "apps/app/e2e/people-results.spec.ts",
       "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/app/e2e/sign-out-lost.spec.ts",
+      "obligation": "PAGE-REFRESH-03"
     },
     {
       "path": "apps/app/e2e/support/people.ts",
@@ -64,8 +68,16 @@
       "obligation": "PAGE-REFRESH-01"
     },
     {
+      "path": "apps/app/src/components/chrome/use-session.ts",
+      "obligation": "PAGE-REFRESH-03"
+    },
+    {
       "path": "apps/app/src/components/chrome/workspace-menu.tsx",
       "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/use-reading.ts",
+      "obligation": "PAGE-REFRESH-03"
     },
     {
       "path": "apps/app/src/components/governance/use-governance-data.ts",
@@ -78,6 +90,10 @@
     {
       "path": "apps/app/src/components/workspace-shell-client.tsx",
       "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/app/src/lib/tab-person.ts",
+      "obligation": "PAGE-REFRESH-03"
     },
     {
       "path": "apps/app/tests/page-refresh.test.tsx",
@@ -137,7 +153,7 @@
     ],
     "controls": {
       "matrix": ".astack/one-page-refresh-links.json",
-      "criteria": ["PAGE-REFRESH-01", "PAGE-REFRESH-02"]
+      "criteria": ["PAGE-REFRESH-01", "PAGE-REFRESH-02", "PAGE-REFRESH-03"]
     },
     "adrs": [
       {

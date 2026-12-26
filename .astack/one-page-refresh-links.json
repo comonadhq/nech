@@ -3,7 +3,8 @@
   "specs": ["docs/plans/one-page-refresh.md"],
   "tests": [
     "apps/app/e2e/page-refresh.spec.ts",
-    "apps/app/tests/page-refresh.test.tsx"
+    "apps/app/tests/page-refresh.test.tsx",
+    "apps/app/e2e/sign-out-lost.spec.ts"
   ],
   "links": [
     {
@@ -13,7 +14,22 @@
     {
       "criterion": "PAGE-REFRESH-02",
       "controls": ["page-refresh-one"]
+    },
+    {
+      "criterion": "PAGE-REFRESH-03",
+      "controls": ["sign-out-one-load", "sign-out-lost"]
     }
   ],
-  "exemptions": []
+  "exemptions": [
+    {
+      "control": "sign-out-answer-lost",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/sign-out-lost.spec.ts."
+    },
+    {
+      "control": "sign-out-lost-onboarding",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/sign-out-lost.spec.ts."
+    }
+  ]
 }

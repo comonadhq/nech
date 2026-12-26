@@ -27,6 +27,7 @@ Done when. The browser test holds the first load, changes the members two times,
 ## Scope
 
 - In. Each place of the app that asks the router for new page data.
+- In. One place opens the sign-in form after a sign-out, and the chat sends nothing more.
 - Out. A load that fails. The browser then loads the complete page, and issue 229 has this course.
 - Out. A typed text that stays after a load of the complete page (`ADR 0043` D8).
 
@@ -58,6 +59,7 @@ Depends on. None.
 Exit.
 - `[criterion:PAGE-REFRESH-01]` Given a typed text, when somebody changes the members two times, then the text and its field stay.
 - `[criterion:PAGE-REFRESH-02]` Given a wish during a load, when the load ends, then one more load brings the newest data.
+- `[criterion:PAGE-REFRESH-03]` Given a chat with a new Message, when the person signs out, then the sign-in form opens one time.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 Baseline. The test `page-refresh-text` passes 0 of 3 times before the change.
 
