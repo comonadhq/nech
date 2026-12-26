@@ -161,7 +161,7 @@ A guest counts until somebody stops its access, also when its time is over.
 Failure paths:
 
 - A refused save shows "Nech did not save the limits. Your numbers are still here. Try again."
-- With no answer from the server, the card reads the limits again. When they are not known, it says so and asks the person to save them again.
+- With no answer from the server, the card reads the limits again. The fields and the buttons stay closed until then. When the limits are not known, it says so and asks the person to save them again.
 - A failed read shows "Nech could not read the limits for guests." with **Try again**. The other parts of the page stay usable.
 
 ### Release a Held Wake

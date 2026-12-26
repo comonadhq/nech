@@ -86,8 +86,13 @@ export function useGuestLimits(
   useWorkspaceEvent(["contacts", "invitations"], () => void limits.refetch());
   const saving = useMutation(
     {
-      mutationFn: (wanted: Partial<GuestLimits>) =>
-        updateConnectLimits(workspaceSlug, wanted),
+      mutationFn: async (wanted: Partial<GuestLimits>) => {
+        const outcome = await updateConnectLimits(workspaceSlug, wanted);
+        return {
+          outcome,
+          recorded: outcome.ok ? null : await limits.refetch(),
+        };
+      },
     },
     queryClient,
   );
@@ -98,12 +103,11 @@ export function useGuestLimits(
     if (draft === null || saving.isPending) return;
     setNews(null);
     const wanted = readChangedLimits(draft);
-    const outcome = await saving.mutateAsync(wanted);
+    const { outcome, recorded } = await saving.mutateAsync(wanted);
     if (outcome.ok) {
       await queryClient.cancelQueries({ queryKey });
       queryClient.setQueryData(queryKey, outcome.data);
     }
-    const recorded = outcome.ok ? null : await limits.refetch();
     const result = describeLimitsSave({
       isConfirmed: outcome.ok,
       wanted,
