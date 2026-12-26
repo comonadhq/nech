@@ -120,6 +120,26 @@ describe("[control:publish-shown-version] a publish whose answer got lost", () =
     expect(memory.entries()).toEqual([]);
   });
 
+  test("says nothing after one more letter, and the letter stays", async () => {
+    const { app, memory, showVersions, end } = await publish(
+      instructionsOf(),
+      RULE,
+    );
+    await end(lost());
+    await app.type(FIELD, `${RULE}!`);
+    expect(app.text()).toContain(UNKNOWN);
+    await showVersions(RULE);
+    expect(app.text()).not.toContain("Nech does not know");
+    expect(app.text()).not.toContain("A newer version came");
+    expect(app.get(FIELD).value).toBe(`${RULE}!`);
+    expect(app.isOff("Publish v2")).toBe(false);
+    expect(memory.entries()).toEqual([
+      [OFFICE, { body: `${RULE}!`, version: 1, save: { kind: "none" } }],
+    ]);
+    await showVersions(RULE, "Never order on Sunday.");
+    expect(app.text()).toContain("A newer version came");
+  });
+
   test.each([
     ["no answer came", lost()],
     [

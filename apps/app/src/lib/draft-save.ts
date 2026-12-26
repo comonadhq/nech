@@ -5,6 +5,7 @@ export type DraftSave =
       readonly kind: "failed";
       readonly message: string;
       readonly isUnknown?: true | undefined;
+      readonly sent?: string | undefined;
     };
 
 export const NOT_SENT: DraftSave = { kind: "none" };

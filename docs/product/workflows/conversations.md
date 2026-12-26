@@ -83,7 +83,7 @@ Trigger: a workspace owner or admin opens the Instructions view.
 
 Result: the new version becomes current. All versions stay in the version history.
 
-Failure paths: the API rejects a body that is empty or longer than 16,000 characters. The view shows "Publish failed" and the API error. When no answer comes, or the server fails, it says "Nech does not know if your text is published". These words go away when the page shows the version with this text. An archived channel hides the editor.
+Failure paths: the API rejects a body that is empty or longer than 16,000 characters. The view shows "Publish failed" and the API error. When no answer comes, or the server fails, it says "Nech does not know if your text is published". These words go away when the page shows the version with this text, also when the user typed more in the meantime. An archived channel hides the editor.
 
 ### Manage members
 

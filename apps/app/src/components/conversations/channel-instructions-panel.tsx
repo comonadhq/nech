@@ -31,6 +31,33 @@ export interface InstructionsDraft {
   readonly save: DraftSave;
 }
 
+function settleDraft(
+  draft: InstructionsDraft | null,
+  { latest, versions }: GetChannelInstructionsResponseDto,
+): InstructionsDraft | null {
+  if (draft === null) return null;
+  const { body, version, save } = draft;
+  switch (save.kind) {
+    case "runs":
+      return draft;
+    case "none":
+      return body === (latest?.body ?? "") ? null : draft;
+    case "failed": {
+      const arrived = versions.find(
+        (one) => one.version > version && one.body === (save.sent ?? body),
+      );
+      if (arrived === undefined) return draft;
+      return body === arrived.body
+        ? null
+        : { body, version: arrived.version, save: NOT_SENT };
+    }
+    default: {
+      const unhandled: never = save;
+      return unhandled;
+    }
+  }
+}
+
 export function ChannelInstructionsPanel({
   workspaceSlug,
   conversationId,
@@ -49,24 +76,19 @@ export function ChannelInstructionsPanel({
   readonly onPublished: () => Promise<void>;
 }): React.JSX.Element {
   const {
-    draft,
+    draft: stored,
     read: readDraft,
     write: writeDraft,
     forget: forgetDraft,
   } = useItemDraft<InstructionsDraft | null>(memory, conversationId, null);
   const published = instructions.latest?.body ?? "";
   const version = instructions.latest?.version ?? 0;
-  const isPublished =
-    draft !== null &&
-    (draft.save.kind === "none"
-      ? draft.body === published
-      : draft.save.kind === "failed" &&
-        instructions.versions.some(
-          (later) => later.version > draft.version && later.body === draft.body,
-        ));
+  const draft = settleDraft(stored, instructions);
   React.useEffect(() => {
-    if (isPublished) forgetDraft();
-  }, [isPublished, forgetDraft]);
+    if (draft === stored) return;
+    if (draft === null) forgetDraft();
+    else writeDraft(draft);
+  }, [draft, stored, forgetDraft, writeDraft]);
 
   const publishMutation = useMutation({
     networkMode: "always",
@@ -90,6 +112,7 @@ export function ChannelInstructionsPanel({
               kind: "failed",
               message: result.message,
               isUnknown: result.isUnknown,
+              sent: body,
             },
           });
         return;
@@ -103,12 +126,8 @@ export function ChannelInstructionsPanel({
   const draftBody = publishMutation.isPending
     ? publishMutation.variables
     : (draft?.body ?? published);
-  const isBehind =
-    draft !== null &&
-    !isPublished &&
-    !isPublishing &&
-    draft.version !== version;
-  const save = isPublished ? undefined : draft?.save;
+  const isBehind = draft !== null && !isPublishing && draft.version !== version;
+  const save = draft?.save;
   const problem = readSaveError(save);
   const mayPublish =
     !isPublishing &&
