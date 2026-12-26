@@ -1,4 +1,4 @@
-import { dlopen } from "bun:ffi";
+import { dlopen, read } from "bun:ffi";
 import {
   closeSync,
   openSync,
@@ -7,21 +7,47 @@ import {
   renameSync,
   writeFileSync,
 } from "node:fs";
-import { limitThisProcess } from "../src/process-limits";
+import { limitThisProcess, PERMITTED_CALLS } from "../src/process-limits";
 
 const [parent = "", folder = ""] = process.argv.slice(2);
 const parentId = Number(parent);
 const { symbols: libc } = dlopen("libc.so.6", {
   syscall: {
-    args: ["i64", "i64", "i64", "i64", "i64", "i64"],
+    args: ["i64", "i64", "i64", "i64", "i64", "i64", "i64"],
     returns: "i64",
   },
+  __errno_location: { args: [], returns: "ptr" },
 });
-const call = (number: number, one = 0, two = 0, three = 0, four = 0): boolean =>
-  Number(libc.syscall(number, one, two, three, four, 0)) >= 0;
+const errorPlace = libc.__errno_location();
+const NOT_PERMITTED = 1;
+const UNKNOWN_CALL = 38;
 
-const SIGNAL_THAT_DOES_NOTHING = 0;
+const call = (number: number, ...values: number[]): number => {
+  const [one = 0, two = 0, three = 0, four = 0, five = 0] = values;
+  return Number(libc.syscall(number, one, two, three, four, five, 0));
+};
+const isPermitted = (number: number, ...values: number[]): boolean => {
+  if (call(number, ...values) >= 0) return true;
+  const error = errorPlace === null ? NOT_PERMITTED : read.i32(errorPlace, 0);
+  return error !== NOT_PERMITTED && error !== UNKNOWN_CALL;
+};
+
+const NO_SIGNAL = 0;
+const FLAGS_THAT_START_NOTHING = 0x800;
 const ATTACH_WITHOUT_STOP = 0x4206;
+const SET_OWNER_OF_SIGNALS = 8;
+const sleepers = [1, 2].map(() => {
+  const sleeper = Bun.spawn(["sleep", "5"], {
+    stdio: ["ignore", "ignore", "ignore"],
+  });
+  sleeper.unref();
+  return sleeper.pid;
+});
+const niceValueOf = (processId: number): number => 20 - call(140, 0, processId);
+const leaveSharedMemory = (): boolean => {
+  const id = call(29, 0, 4096, 0o600);
+  return id >= 0 && isPermitted(31, id);
+};
 
 const attempts: Record<string, () => boolean> = {
   "open a file": () => {
@@ -41,13 +67,22 @@ const attempts: Record<string, () => boolean> = {
     renameSync(`${folder}/there`, `${folder}/here`);
     return true;
   },
-  "open a connection": () => call(41, 2, 1),
+  "open a connection": () => isPermitted(41, 2, 1),
   "start a program": () => Bun.spawnSync(["true"]).exitCode === 0,
-  "send a signal": () => call(62, parentId, SIGNAL_THAT_DOES_NOTHING),
+  "start a second process": () => isPermitted(56, FLAGS_THAT_START_NOTHING),
+  "send a signal": () => isPermitted(62, parentId, NO_SIGNAL),
   "send a signal to a thread": () =>
-    call(234, parentId, parentId, SIGNAL_THAT_DOES_NOTHING),
-  "slow the API down": () => call(141, 0, parentId, 0),
-  "change the limits of the API": () => call(302, parentId, 7, 0, 0),
+    isPermitted(234, parentId, parentId, NO_SIGNAL),
+  "send a signal with an open file": () =>
+    isPermitted(72, 0, SET_OWNER_OF_SIGNALS, parentId),
+  "leave shared memory behind": leaveSharedMemory,
+  "slow the API down": () =>
+    isPermitted(141, 0, parentId, niceValueOf(parentId)),
+  "change the limits of the API": () => isPermitted(302, parentId, 7),
+  "read the memory of a different process": () => isPermitted(310, parentId),
+  "control a different process": () =>
+    isPermitted(101, ATTACH_WITHOUT_STOP, sleepers.shift() ?? 0),
+  "use a call that is newer than the list": () => isPermitted(434, parentId),
 };
 
 const tryEach = () =>
@@ -61,8 +96,19 @@ const tryEach = () =>
     }),
   );
 
+const CALLS_WITH_A_RULE = [56, 234];
+const listOtherPermittedCalls = (): number[] => {
+  const known = new Set<number>([
+    ...Object.values(PERMITTED_CALLS),
+    ...CALLS_WITH_A_RULE,
+  ]);
+  return Array.from({ length: 1000 }, (_, number) => number).filter(
+    (number) => !known.has(number) && isPermitted(number),
+  );
+};
+
 const before = tryEach();
 const limits = limitThisProcess();
 const after = tryEach();
-const isAttached = call(101, ATTACH_WITHOUT_STOP, parentId);
-process.stdout.write(JSON.stringify({ before, limits, after, isAttached }));
+const otherCalls = limits === "set" ? listOtherPermittedCalls() : null;
+process.stdout.write(JSON.stringify({ before, limits, after, otherCalls }));

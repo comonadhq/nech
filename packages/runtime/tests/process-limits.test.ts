@@ -1,4 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "bun:test";
@@ -39,10 +45,16 @@ test.skipIf(!hasLimits)(
         "move a file",
         "open a connection",
         "start a program",
+        "start a second process",
         "send a signal",
         "send a signal to a thread",
+        "send a signal with an open file",
+        "leave shared memory behind",
         "slow the API down",
         "change the limits of the API",
+        "read the memory of a different process",
+        "control a different process",
+        "use a call that is newer than the list",
       ];
       const each = (isPossible: boolean) =>
         Object.fromEntries(names.map((name) => [name, isPossible]));
@@ -50,7 +62,7 @@ test.skipIf(!hasLimits)(
         before: each(true),
         limits: "set",
         after: each(false),
-        isAttached: false,
+        otherCalls: [],
       });
     } finally {
       rmSync(place, { recursive: true });
@@ -71,26 +83,32 @@ test.skipIf(!hasLimits)(
       ],
       { stdin: "pipe", stdout: "ignore", stderr: "ignore" },
     );
-    const valueOf = (pid: number, name: string) =>
+    const valueOf = (pid: number, name: string, thread = pid) =>
       Number(
         new RegExp(`^${name}:\\s+(\\d+)$`, "m").exec(
-          readFileSync(`/proc/${pid}/status`, "utf8"),
+          readFileSync(`/proc/${pid}/task/${thread}/status`, "utf8"),
         )?.[1],
       );
+    const filters = valueOf(process.pid, "Seccomp_filters") + 1;
     try {
       const deadline = performance.now() + 5_000;
       while (
         performance.now() < deadline &&
-        valueOf(child.pid, "Seccomp") !== 2
+        valueOf(child.pid, "Seccomp_filters") !== filters
       )
         await Bun.sleep(10);
-      expect({
-        newRights: valueOf(child.pid, "NoNewPrivs"),
-        filters: valueOf(child.pid, "Seccomp_filters"),
-      }).toEqual({
-        newRights: 1,
-        filters: valueOf(process.pid, "Seccomp_filters") + 1,
-      });
+      const threads = readdirSync(`/proc/${child.pid}/task`).map(Number);
+      expect(threads.length).toBeGreaterThan(1);
+      expect(
+        threads.filter(
+          (thread) =>
+            valueOf(child.pid, "Seccomp_filters", thread) !== filters ||
+            valueOf(child.pid, "NoNewPrivs", thread) !== 1,
+        ),
+      ).toEqual([]);
+      expect(() => readFileSync(`/proc/${child.pid}/environ`)).toThrow(
+        "EACCES",
+      );
       expect(child.exitCode).toBeNull();
     } finally {
       child.kill("SIGKILL");
@@ -120,6 +138,27 @@ const answerOf = async (command: string[]): Promise<unknown> => {
   const text = await new Response(run.stdout).text();
   return { exitCode: await run.exited, answer: JSON.parse(text || "null") };
 };
+
+test.skipIf(!hasLimits)(
+  "[control:picture-process-kernel] the real process draws nothing on a kernel that refuses the limits",
+  async () => {
+    expect(
+      await answerOf([
+        process.execPath,
+        join(import.meta.dir, "kernel-without-limits.ts"),
+      ]),
+    ).toEqual({
+      exitCode: 0,
+      answer: {
+        isSet: true,
+        drawn: {
+          ok: false,
+          error: "The kernel refused the limits of the picture process.",
+        },
+      },
+    });
+  },
+);
 
 test.skipIf(process.platform === "win32")(
   "[control:picture-process-start] the API stays alive when the picture process cannot start",
