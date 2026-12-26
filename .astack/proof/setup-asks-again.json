@@ -112,6 +112,14 @@
       "obligation": "MESSAGE-KEY-01"
     },
     {
+      "path": "packages/db/tests/random-ways/steps.ts",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/wrong-versions.ts",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
       "path": "packages/domain/src/index.ts",
       "obligation": "MESSAGE-KEY-01"
     },
