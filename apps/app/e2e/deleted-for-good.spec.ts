@@ -93,6 +93,9 @@ test("[control:deletion-export-not-complete] an owner reads before the deletion 
     )`;
   await schedule.click();
   await expect(question(page)).toContainText(
+    "It also leaves out files that Nech did not check yet, and texts of AIs that wait for a yes.",
+  );
+  await expect(question(page)).toContainText(
     /Your export of \d+ \p{L}+ is without some files\. Nech deletes them too\./u,
   );
   await assertZeroAxeViolations(page, "the question that names an export");

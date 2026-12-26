@@ -104,9 +104,10 @@ export function DeletionTabPanel({
         <p>
           An export keeps a copy, also of the private chats and files of all
           people. It leaves out the personal facts and the handoff ZIP files of
-          other people and of all AIs, also of your own. It holds about 100 MB
-          of files. Nech keeps an export for 7 days at most, and it deletes the
-          exports with the workspace.
+          other people and of all AIs, also of your own. It also leaves out
+          files that Nech did not check yet, and texts of AIs that wait for a
+          yes. It holds about 100 MB of files. Nech keeps an export for 7 days
+          at most, and it deletes the exports with the workspace.
         </p>
         <p>
           {exportsBeforeDeletionWords(exports, viewerParticipantId, Date.now())}

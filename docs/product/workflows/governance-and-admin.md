@@ -287,6 +287,7 @@ Failure paths:
 - An admin sees "Only an owner of the Workspace can export it. An export has the private Conversations of each person." and no buttons.
 - A different owner sees "Only the owner of the Workspace who made this export can download it."
 - An export holds about 100 MB of files. When some files did not fit, the row says "This export is not complete." The file `manifest.json` in the ZIP names them.
+- An export also leaves out each file whose virus check has not ended, and each text of an AI that waits for a yes. The row does not say this. The question before a deletion says it.
 
 ### Redact a correlated message
 
