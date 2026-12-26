@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import type { ConversationId, MessageId } from "@nech/auth";
+import { randomUUID } from "node:crypto";
+import {
+  parseIdempotencyKey,
+  type ConversationId,
+  type MessageId,
+} from "@nech/auth";
 import {
   deleteMessageInTx,
   findTextsAfterQuestionInTx,
@@ -123,8 +128,15 @@ test("[control:also-wrote-known] a text with a yes of the person and the notice 
     >`select count(*)::int as count from public.messages where conversation_id = ${room} and idempotency_key like 'share-notice:%'`;
     expect(notices?.count).toBe(1);
     expect(await lineFor(f, alice, card)).toBeUndefined();
-    must(await share(f, claude, room, "The chairs"));
-    expect((await lineFor(f, alice, card))?.by).toBe(claude.id);
+    const disguised = await idOf(
+      say(f, claude, room, {
+        text: "Build 16.",
+        idempotencyKey: must(
+          parseIdempotencyKey(`share-notice:${randomUUID()}`),
+        ),
+      }),
+    );
+    expect((await lineFor(f, alice, card))?.text).toBe(disguised);
   }));
 
 test("[control:also-wrote-guest] for a guest, only a text that this guest can read counts", () =>
@@ -171,6 +183,29 @@ test("[control:also-wrote-pinned] for a guest of one thread, a change of its fir
     expect(await lineFor(f, alice, item.id)).toBeUndefined();
     await change(f, first, "The chairs, on Tuesday");
     expect((await lineFor(f, alice, item.id))?.text).toBe(first);
+  }));
+
+test("[control:also-wrote-selected] for a guest with chosen threads, an old thread counts only when somebody chose it", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat, guest } = await office(f);
+    const [claude, bob] = [await ai(alice), await person()];
+    const room = await chat(alice, bob, claude);
+    const chosen = await idOf(say(f, bob, room, { text: "The hall" }));
+    const other = await idOf(say(f, bob, room, { text: "The price" }));
+    const dana = await guest(room, false, {
+      historyMode: "selected",
+      selectedRootMessageIds: [chosen],
+    });
+    await idOf(say(f, dana, room, { text: "When do they come?" }));
+    must(await say(f, claude, room, { text: "On Monday." }));
+    const [item] = await waitingMessages(f, alice);
+    if (item === undefined) throw new Error("expected a waiting message");
+    await idOf(say(f, claude, room, { text: "It is high.", thread: other }));
+    expect(await lineFor(f, alice, item.id)).toBeUndefined();
+    const text = await idOf(
+      say(f, claude, room, { text: "It is free.", thread: chosen }),
+    );
+    expect((await lineFor(f, alice, item.id))?.text).toBe(text);
   }));
 
 test("[control:also-wrote-changed-later] new words in a message with a yes count, because the person did not see them", () =>

@@ -236,7 +236,12 @@ These times are for 300,000 Messages in 60 chats that both sides read:
 | `coalesce(edited_at, posted_at)` in the index | 60 to 77 ms | 2,900 ms                    |
 | `greatest(posted_at, edited_at)` in the index | 12 to 23 ms | 210 to 320 ms               |
 
-Keep `greatest`. With row level security, PostgreSQL 17 does not use `coalesce` as a condition of an index. It then reads each Message of the AI.The migration builds the index in 0.5 seconds for 400,000 Messages. Nobody can write a Message in this time.
+Keep `greatest`. With row level security, PostgreSQL 17 does not use `coalesce` as a condition of an index. It then reads each Message of the AI.
+A guest costs more, because the full rule of a guest needs 6 ms for each Message. So the search first looks at the first Message of the Thread.
+With 2,000 Messages of the AI that this guest cannot read, one card needs 25 ms. Before this step, it needed 12 seconds. 20 cards of 20 such guests need 470 ms.
+This step has `case when` in place of `coalesce`, for the same reason as `greatest`.
+
+The migration builds the index in 0.5 seconds for 400,000 Messages. Nobody can write a Message in this time.
 
 ## Domain and effects
 

@@ -91,9 +91,21 @@ as $$
             and greatest(m.posted_at, m.edited_at) > card.asked_at
             and m.deleted_at is null
             and m.redacted_at is null
-            and (reader.kind <> 'external_contact'
-              or private.is_message_in_member_window(m.workspace_id, m.conversation_id, reader.id, m.id))
-            and not private.was_share_notice(m.conversation_id, m.sender_participant_id, m.idempotency_key)
+            and (reader.kind <> 'external_contact' or (
+              exists (
+                select 1 from public.messages root
+                 where root.workspace_id = m.workspace_id
+                   and root.id = case when m.thread_root_message_id is null then m.id else m.thread_root_message_id end
+                   and case reads.history_mode
+                     when 'thread_only' then root.id = reads.pinned_thread_root_id
+                     when 'selected' then private.can_guest_read_place(m.conversation_id, reader.id, root.id)
+                     else root.sequence > reads.history_floor_sequence
+                   end
+              )
+              and private.is_message_in_member_window(m.workspace_id, m.conversation_id, reader.id, m.id)
+            ))
+            and not (m.idempotency_key like 'share-notice:%'
+              and private.was_share_notice(m.conversation_id, m.sender_participant_id, m.idempotency_key))
             and not exists (
               select 1 from private.pending_answers seen
                where seen.workspace_id = m.workspace_id
