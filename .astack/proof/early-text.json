@@ -1,14 +1,14 @@
 {
   "version": 1,
   "change": "early-text",
-  "base": "8569a2cbe48e44673d4b45c0d8068bdcdd43a788",
+  "base": "b005df28ea682a1df4d25c3e4955753a0b556d17",
   "scope": [
     {
       "path": ".agents/skills/nech-app-ui/references/data-and-address.md",
       "obligation": "EARLY-TEXT-01"
     },
     {
-      "path": ".astack/archive/chat-head.json",
+      "path": ".astack/archive/work-page.json",
       "obligation": "EARLY-TEXT-01"
     },
     {
@@ -16,19 +16,35 @@
       "obligation": "EARLY-TEXT-01"
     },
     {
-      "path": ".astack/proof/chat-head.json",
-      "obligation": "EARLY-TEXT-01"
-    },
-    {
       "path": ".astack/proof/early-text.json",
       "obligation": "EARLY-TEXT-01"
     },
     {
-      "path": "apps/app/e2e/sign-in-early-text.spec.ts",
+      "path": ".astack/proof/work-page.json",
       "obligation": "EARLY-TEXT-01"
     },
     {
+      "path": "apps/app/e2e/early-text.spec.ts",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "apps/app/e2e/sign-in-focus.spec.ts",
+      "obligation": "SIGN-IN-FOCUS-01"
+    },
+    {
+      "path": "apps/app/src/components/auth/create-workspace-form.tsx",
+      "obligation": "EARLY-TEXT-02"
+    },
+    {
+      "path": "apps/app/src/components/auth/invite-accept-view.tsx",
+      "obligation": "EARLY-TEXT-02"
+    },
+    {
       "path": "apps/app/src/components/auth/login-form.tsx",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/components/use-early-text.ts",
       "obligation": "EARLY-TEXT-01"
     },
     {
@@ -73,8 +89,8 @@
     "glossary": "CONTEXT.md",
     "plan": "docs/plans/early-text.md",
     "aggregate": {
-      "path": "apps/app/src/components/auth/login-form.tsx",
-      "symbol": "LoginFormProps"
+      "path": "apps/app/src/components/use-early-text.ts",
+      "symbol": "useEarlyText"
     },
     "terms": ["Workspace"],
     "invariants": [
@@ -89,7 +105,7 @@
     ],
     "controls": {
       "matrix": ".astack/early-text-links.json",
-      "criteria": ["EARLY-TEXT-01"]
+      "criteria": ["EARLY-TEXT-01", "EARLY-TEXT-02", "SIGN-IN-FOCUS-01"]
     },
     "adrs": [
       {
@@ -101,9 +117,9 @@
   "abstraction": {
     "hides": "That a person can type before React has taken the page over.",
     "callersKnow": [
-      "LoginForm keeps each text of its fields, also a text from before its first drawing in the browser."
+      "useEarlyText takes the ID of a field that the server draws, and gives its text and a function to change it."
     ],
-    "deletionTest": "Without this step, the state of the form starts empty, and the next drawing empties the fields.",
+    "deletionTest": "Without the hook, three forms start with an empty state, and the next drawing empties their fields.",
     "alternatives": [
       {
         "name": "Fields that nobody types into until the scripts run",
@@ -117,15 +133,15 @@
     "relation": [
       {
         "concrete": {
-          "path": "apps/app/src/components/auth/login-form.tsx",
-          "symbol": "LoginForm"
+          "path": "apps/app/src/components/use-early-text.ts",
+          "symbol": "useEarlyText"
         },
         "modelAction": "GetReady"
       }
     ],
     "omitted": [
       "A press on Sign in before the scripts run. The browser opens the same page again, and the product page says it.",
-      "The first page after a new account."
+      "The focus. When a password manager changes the form, the person must press into the field again."
     ]
   },
   "model": {
