@@ -20,10 +20,10 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { ArrowRight, Building2, LogOut, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import type * as React from "react";
+import * as React from "react";
 import { BrandIcon } from "../brand-mark";
 import { useOptionalQueryClient } from "../providers";
-import { submitSignOut } from "./auth-api";
+import { NOT_SIGNED_OUT, submitSignOut } from "./auth-api";
 import { CreateWorkspaceForm } from "./create-workspace-form";
 
 export interface OnboardingViewProps {
@@ -38,12 +38,18 @@ export function OnboardingView({
   discoveryError,
 }: OnboardingViewProps): React.JSX.Element {
   const queryClient = useOptionalQueryClient();
+  const [failure, setFailure] = React.useState<
+    keyof typeof NOT_SIGNED_OUT | null
+  >(null);
   const logoutMutation = useMutation(
     {
       networkMode: "always",
       mutationFn: submitSignOut,
-      onSuccess: (isOut) => {
-        if (!isOut) return;
+      onSuccess: (outcome) => {
+        if (outcome !== "out") {
+          setFailure(outcome);
+          return;
+        }
         queryClient.clear();
         window.location.assign("/login");
       },
@@ -86,13 +92,10 @@ export function OnboardingView({
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
-        {logoutMutation.data === false ? (
+        {failure !== null ? (
           <Alert tone="danger" className="mb-6">
-            <AlertTitle>You are still signed in</AlertTitle>
-            <AlertDescription>
-              Nech got no answer to the sign-out. Check your connection, and try
-              again.
-            </AlertDescription>
+            <AlertTitle>{NOT_SIGNED_OUT[failure].title}</AlertTitle>
+            <AlertDescription>{NOT_SIGNED_OUT[failure].text}</AlertDescription>
             <Button
               type="button"
               variant="secondary"

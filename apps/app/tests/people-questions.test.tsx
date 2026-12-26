@@ -1059,7 +1059,7 @@ function SignOutPage({
 function SignOutButton({ onSignOut }: { readonly onSignOut: () => void }) {
   const { ask, question } = useSignOutQuestion(async () => {
     onSignOut();
-    return true;
+    return "out";
   });
   return (
     <>

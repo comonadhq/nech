@@ -19,7 +19,7 @@ const DAYS: readonly ChangeDay[] = [
         id: "a-sign-out-that-did-not-arrive",
         label: "Better",
         title: "The app says when a sign-out did not arrive",
-        text: "On a bad connection you see that you are still signed in, and you can try again. Your texts stay.",
+        text: "On a bad connection, the app tells you to try again before you leave the computer. Your texts stay.",
         pullRequest: 216,
       },
       {

@@ -9,6 +9,7 @@ import {
 const composerOf = (page: Page) =>
   page.getByRole("textbox", { name: "Message #general" });
 
+const UNKNOWN = "Nech does not know if you are signed out";
 const LOGOUT = "**/api/auth/logout";
 
 const state = (page: Page) => page.getByTestId("sign-out-state");
@@ -23,10 +24,13 @@ test("[control:sign-out-lost] when the sign-out does not arrive, the page says s
   const address = page.url();
   await page.route(LOGOUT, (route) => route.abort());
   await signOut(page);
-  await expect(state(page)).toContainText("You are still signed in");
+  await expect(state(page)).toContainText(UNKNOWN);
   await expect(state(page)).toContainText(
-    "Nech got no answer to the sign-out. Your texts are still here.",
+    "Your texts stay here until you are signed out.",
   );
+  await expect(
+    state(page).getByRole("button", { name: "Try again" }),
+  ).toBeFocused();
   await assertZeroAxeViolations(page, "a sign-out with no answer");
   expect(page.url()).toBe(address);
   await state(page).getByRole("button", { name: "Stay here" }).click();
@@ -37,6 +41,14 @@ test("[control:sign-out-lost] when the sign-out does not arrive, the page says s
     page.getByTestId("message-item").getByText("The hall is open."),
   ).toBeVisible();
 
+  await page.unroute(LOGOUT);
+  await page.route(LOGOUT, (route) =>
+    route.fulfill({
+      status: 403,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "FORBIDDEN", message: "No." } }),
+    }),
+  );
   await signOut(page);
   await expect(state(page)).toContainText("You are still signed in");
   await page.unroute(LOGOUT);
@@ -59,7 +71,7 @@ for (const way of ["a new try", "the live connection"] as const)
     if (way === "a new try") {
       await page.route("**/api/workspaces/**", (route) => route.abort());
       await signOut(page);
-      await expect(state(page)).toContainText("You are still signed in");
+      await expect(state(page)).toContainText(UNKNOWN);
       await page.unroute(LOGOUT);
       await state(page).getByRole("button", { name: "Try again" }).click();
     } else await signOut(page);
@@ -78,7 +90,7 @@ test("[control:sign-out-lost-onboarding] the list of workspaces says the same", 
   await page.route(LOGOUT, (route) => route.abort());
   await page.getByRole("button", { name: "Sign out" }).click();
   const alert = page.getByRole("alert").filter({
-    hasText: "You are still signed in",
+    hasText: UNKNOWN,
   });
   await expect(alert).toBeVisible();
   await expect(page).toHaveURL(`${webOrigin}/onboarding`);

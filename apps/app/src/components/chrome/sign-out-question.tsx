@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Alert,
   AlertDialog,
   AlertDialogBackdrop,
   AlertDialogClose,
@@ -11,6 +12,7 @@ import {
 } from "@nech/ui";
 import * as React from "react";
 import { useHasTypedAiTopics } from "../ai-topics/ai-topics-draft";
+import { NOT_SIGNED_OUT, type SignOutOutcome } from "../auth/auth-api";
 import { useChatMemory } from "../chat-memory-provider";
 import { useDecisionStores } from "../home/decision-store";
 import { describeLostTexts, type LostText } from "../home/texts-to-lose";
@@ -35,31 +37,14 @@ export function lossWords(unsentCount: number): string {
   }
 }
 
-type Step = "closed" | "asks" | "leaves" | "stays";
+type Step = "closed" | "asks" | "leaves" | Exclude<SignOutOutcome, "out">;
 
-const WORDS = {
-  asks: { title: "Sign out and lose unsent work?", action: "Sign out" },
-  leaves: { title: "Signing out", action: null },
-  stays: { title: "You are still signed in", action: "Try again" },
-} as const;
-
-function describeStep(
-  step: Exclude<Step, "closed">,
-  lost: readonly string[],
-): string {
-  switch (step) {
-    case "asks":
-      return lost.join(" ");
-    case "leaves":
-      return "This can take some seconds.";
-    case "stays":
-      return "Nech got no answer to the sign-out. Your texts are still here. Check your connection, and try again.";
-    default: {
-      const unhandled: never = step;
-      return unhandled;
-    }
-  }
-}
+const readTitle = (step: Exclude<Step, "closed">): string =>
+  step === "asks"
+    ? "Sign out and lose unsent work?"
+    : step === "leaves"
+      ? "Signing out"
+      : NOT_SIGNED_OUT[step].title;
 
 function SignOutQuestion({
   step,
@@ -72,6 +57,11 @@ function SignOutQuestion({
   readonly onStay: () => void;
   readonly onSignOut: () => void;
 }): React.JSX.Element {
+  const againRef = React.useRef<HTMLButtonElement>(null);
+  const hasFailed = step === "refused" || step === "unknown";
+  React.useEffect(() => {
+    if (hasFailed) againRef.current?.focus();
+  }, [hasFailed]);
   return (
     <AlertDialog
       open={step !== "closed"}
@@ -84,15 +74,29 @@ function SignOutQuestion({
         <AlertDialogContent
           data-testid={step === "asks" ? "sign-out-question" : "sign-out-state"}
         >
-          <AlertDialogTitle>{WORDS[step].title}</AlertDialogTitle>
+          <AlertDialogTitle>{readTitle(step)}</AlertDialogTitle>
           <AlertDialogDescription>
-            {describeStep(step, lost)}
+            {step === "asks"
+              ? lost.join(" ")
+              : step === "leaves"
+                ? "This can take some seconds."
+                : "Your texts stay here until you are signed out."}
           </AlertDialogDescription>
-          {WORDS[step].action === null ? null : (
+          {hasFailed ? (
+            <Alert tone="danger" className="mt-3">
+              {NOT_SIGNED_OUT[step].text}
+            </Alert>
+          ) : null}
+          {step === "leaves" ? null : (
             <div className="mt-4 flex flex-wrap justify-end gap-2">
               <AlertDialogClose>Stay here</AlertDialogClose>
-              <Button type="button" variant="danger" onClick={onSignOut}>
-                {WORDS[step].action}
+              <Button
+                ref={againRef}
+                type="button"
+                variant="danger"
+                onClick={onSignOut}
+              >
+                {hasFailed ? "Try again" : "Sign out"}
               </Button>
             </div>
           )}
@@ -102,7 +106,7 @@ function SignOutQuestion({
   );
 }
 
-export function useSignOutQuestion(signOut: () => Promise<boolean>): {
+export function useSignOutQuestion(signOut: () => Promise<SignOutOutcome>): {
   readonly ask: () => Promise<void>;
   readonly question: React.JSX.Element;
 } {
@@ -127,9 +131,10 @@ export function useSignOutQuestion(signOut: () => Promise<boolean>): {
       Promise.allSettled([memory.takeAllFilesBack()]),
       endOfWait(),
     ]);
-    if (await signOut()) return;
+    const outcome = await signOut();
+    if (outcome === "out") return;
     memory.stayAfterAll();
-    setStep("stays");
+    setStep(outcome);
   }
 
   return {

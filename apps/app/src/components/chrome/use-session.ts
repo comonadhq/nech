@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import type { RealtimeStreamLoopHandle } from "../../lib/realtime-client";
-import { submitSignOut } from "../auth/auth-api";
+import { submitSignOut, type SignOutOutcome } from "../auth/auth-api";
 import { useClearUnsent } from "../providers";
 
 export type Session = "open" | "ending" | "ended";
@@ -14,7 +14,7 @@ export function useSession(
   readonly session: Session;
   readonly streamTurn: number;
   readonly end: () => void;
-  readonly signOut: () => Promise<boolean>;
+  readonly signOut: () => Promise<SignOutOutcome>;
 } {
   const queryClient = useQueryClient();
   const clearUnsent = useClearUnsent();
@@ -36,16 +36,17 @@ export function useSession(
       stream.current?.stop();
       setSession("ending");
       await queryClient.cancelQueries();
-      if (await submitSignOut()) {
+      const outcome = await submitSignOut();
+      if (outcome === "out") {
         end();
-        return true;
+        return outcome;
       }
       setSession("open");
       setStreamTurn((turn) => turn + 1);
       void queryClient.invalidateQueries({
         predicate: ({ state }) => state.data === undefined,
       });
-      return false;
+      return outcome;
     },
   };
 }
