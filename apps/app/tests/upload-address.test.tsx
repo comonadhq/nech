@@ -139,6 +139,11 @@ describe("[control:upload-address-page] the page behind an upload link", () => {
       kind: "ended",
       wasSent: false,
     });
+    const busy = answer(503, undefined, "5");
+    expect(after([busy, answer(404)])).toEqual({
+      kind: "ended",
+      wasSent: false,
+    });
     for (const unclear of [broken, answer(500), answer(503)])
       expect(after([unclear, answer(400), answer(404)])).toEqual({
         kind: "ended",

@@ -196,6 +196,12 @@ export function stateAfterLook(answer: UploadAnswer): UploadPageState {
   };
 }
 
+function provesThatNothingIsThere(answer: UploadAnswer): boolean {
+  if (answer.kind === "no_answer") return false;
+  const isBusy = answer.status === 503 && answer.retryAfter !== null;
+  return answer.status < 500 || isBusy;
+}
+
 export function stateAfterUpload(
   { address, mayBeSaved }: OpenUploadPage,
   file: File,
@@ -225,7 +231,6 @@ export function stateAfterUpload(
     address,
     problem: uploadProblem(answer),
     file,
-    mayBeSaved:
-      mayBeSaved || answer.kind === "no_answer" || answer.status >= 500,
+    mayBeSaved: mayBeSaved || !provesThatNothingIsThere(answer),
   };
 }

@@ -76,10 +76,8 @@ test.describe("The page behind an upload link", () => {
         mimeType: "text/plain",
         buffer: Buffer.from(text),
       });
-  const isAsWideAsThePhone = (page: Page) =>
-    page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    );
+  const widthOf = (page: Page) =>
+    page.evaluate(() => document.documentElement.scrollWidth);
   const send = (page: Page) =>
     page.getByRole("button", { name: "Send the file", exact: true });
 
@@ -118,7 +116,19 @@ test.describe("The page behind an upload link", () => {
       await expect(
         page.getByRole("button", { name: /^Remove/ }),
       ).toBeInViewport();
-      expect(await isAsWideAsThePhone(page)).toBe(true);
+      expect(await widthOf(page)).toBe(390);
+      const isSeen = Promise.withResolvers<void>();
+      await page.route("**/v1/artefacts/upload-address", async (route) => {
+        if (route.request().method() !== "PUT") return route.fallback();
+        await isSeen.promise;
+        return route.abort();
+      });
+      await send(page).click();
+      await expect(page.getByRole("progressbar")).toBeVisible();
+      expect(await widthOf(page)).toBe(390);
+      isSeen.resolve();
+      await expect(page.getByText("The connection broke.")).toBeVisible();
+      await page.unrouteAll();
       await page.reload();
       await chooseFile(page, "Räume und Preise.txt", "chair;240");
       await expect(page.getByText("Räume und Preise.txt")).toBeVisible();
@@ -142,7 +152,7 @@ test.describe("The page behind an upload link", () => {
       expect([...files]).toEqual([
         { filename: "Räume und Preise.txt", scan_status: "clean" },
       ]);
-      expect(await isAsWideAsThePhone(page)).toBe(true);
+      expect(await widthOf(page)).toBe(390);
     } finally {
       await closeContext(context);
     }
