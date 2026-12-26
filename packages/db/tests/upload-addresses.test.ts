@@ -34,7 +34,11 @@ import {
   withRlsTransaction,
   type ArtefactDbFailure,
 } from "../src";
-import type { UploadLimit, UploadLimits } from "@nech/domain";
+import {
+  UPLOAD_ADDRESS_TRIES,
+  type UploadLimit,
+  type UploadLimits,
+} from "@nech/domain";
 import { first, fixture, must, type Fixture } from "./b17-schema-counts.test";
 import {
   createTestHumanJwtVerifier,
@@ -963,11 +967,11 @@ test("[control:upload-address-ten-tries] ten tries end an address, and no place 
       );
     expect(await prepare()).toEqual(reached("tries"));
     const all = await Promise.all(
-      Array.from({ length: 12 }, () =>
+      Array.from({ length: UPLOAD_ADDRESS_TRIES + 2 }, () =>
         begin(f, address, generateArtefactVersionId()),
       ),
     );
-    expect(all.filter((one) => one.ok)).toHaveLength(10);
+    expect(all.filter((one) => one.ok)).toHaveLength(UPLOAD_ADDRESS_TRIES);
     expect(all.filter((one) => !one.ok)).toEqual([
       reached("tries"),
       reached("tries"),

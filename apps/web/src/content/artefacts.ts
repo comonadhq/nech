@@ -138,7 +138,7 @@ Ask your AI to put a file into a chat of Nech, such as "Send the photo of the in
 - **In a chat app,** such as Claude or ChatGPT, your AI gives you the link. Open it, choose the file or take a photo, and press **Send the file**. You need no account of Nech for this. Then tell your AI that you sent it.
 - **On a computer,** an AI such as Claude Code or Codex runs the command and sends the file without you.
 
-Both work for 15 minutes, for ten tries and for one file of up to 25 MiB. When the connection breaks, send the same file again. Nech never saves it two times. A file of 25 MiB needs a connection of approximately 2 Mbit per second, because one upload can take 2 minutes.
+Both work for 15 minutes, for 10 tries and for one file of up to 25 MiB. When the connection breaks, send the same file again. Nech never saves it two times. A file of 25 MiB needs a connection of approximately 2 Mbit per second, because one upload can take 2 minutes.
 
 Each member of that chat can open the file. A guest opens a file from an AI only when a message has it. The page names the AI, the chat and the workspace. Continue only when your own AI gave you the link just now, because each person can send you a link. Never post the link or the command in a chat.
 

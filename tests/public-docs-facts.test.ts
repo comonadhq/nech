@@ -31,6 +31,7 @@ import {
   MAX_ARTEFACT_TITLE_CODE_POINTS,
   MAX_ARTEFACT_UPLOAD_BYTES,
   UPLOAD_ADDRESS_LIFE_SECONDS,
+  UPLOAD_ADDRESS_TRIES,
   UPLOAD_LIMITS,
   MAX_PICTURE_POINTS,
   PICTURE_FORMS,
@@ -459,7 +460,7 @@ describe("the limits that a reader meets first", () => {
   test("the page of files names the real limits of an upload link", () => {
     const text = textOf(ARTEFACTS);
     for (const fact of [
-      `Both work for ${UPLOAD_ADDRESS_LIFE_SECONDS / 60} minutes and for one file of up to ${mebibytes(MAX_ARTEFACT_UPLOAD_BYTES)}.`,
+      `Both work for ${UPLOAD_ADDRESS_LIFE_SECONDS / 60} minutes, for ${UPLOAD_ADDRESS_TRIES} tries and for one file of up to ${mebibytes(MAX_ARTEFACT_UPLOAD_BYTES)}.`,
       `One person or AI can have ${UPLOAD_LIMITS.openForOneCaller} open links.`,
       `it can send ${mebibytes(UPLOAD_LIMITS.bytesInOneDay)} and use ${UPLOAD_LIMITS.filesInOneDay} links, and a guest can send ${mebibytes(UPLOAD_LIMITS.bytesInOneDayOfOneGuest)}.`,
       `One workspace holds ${mebibytes(UPLOAD_LIMITS.bytesInOneWorkspace)} of files from links, with ${mebibytes(UPLOAD_LIMITS.bytesOfGuestsInOneWorkspace)} of them for guests.`,

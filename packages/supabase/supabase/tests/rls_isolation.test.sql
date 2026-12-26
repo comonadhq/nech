@@ -1,6 +1,6 @@
 begin;
 
-select plan(1238);
+select plan(1239);
 
 select is(
   (
@@ -7947,11 +7947,11 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.notify_realtime_governance_row()'::regprocedure, 'postgres', false, '{postgres}'::text[]),
     ('private.is_approval_in_member_window(uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_delivery_writer,nech_connect_writer,nech_tenant}'::text[]),
     ('private.is_approval_visible_to_principal(uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant}'::text[]),
-    ('private.principal_can_read_message_approval(uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant,nech_message_writer,nech_request_writer}'::text[]),
+    ('private.principal_can_read_message_approval(uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant,nech_message_writer,nech_request_writer,nech_artefact_writer}'::text[]),
     ('private.contact_scopes_allow_message(uuid, uuid, uuid, uuid, text[], text[])'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_connect_writer,nech_delivery_writer,nech_mcp_events_writer}'::text[]),
     ('private.contact_has_message_scopes(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer}'::text[]),
     ('private.member_conversation_ids()'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_tenant}'::text[]),
-    ('private.member_conversation_ids_without_window(text)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_tenant}'::text[]),
+    ('private.member_conversation_ids_without_window(text)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_tenant,nech_artefact_writer}'::text[]),
     ('private.is_message_in_member_window(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant,nech_request_writer,nech_artefact_writer,nech_handoff_writer,nech_knowledge_writer,nech_connect_writer,nech_governance_writer,nech_mcp_events_writer,nech_compliance_writer}'::text[]),
     ('private.files_of_guest(uuid, uuid, uuid)'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_artefact_writer}'::text[]),
     ('private.is_guest_of_chat(uuid, uuid, uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer}'::text[]),
@@ -7981,10 +7981,11 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.live_credential_in_tx(uuid, uuid)'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer,nech_auth_helper,nech_artefact_writer}'::text[]),
     ('private.upload_address_refusal(uuid, uuid, boolean, bigint, bigint, bigint, bigint)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer}'::text[]),
     ('private.create_upload_address_in_tx(text, uuid, text, text, text, integer, integer, integer, bigint, bigint, bigint)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
+    ('private.take_upload_try_in_tx(uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
     ('private.begin_upload_try_in_tx(uuid, uuid, bigint, bigint, bigint, bigint)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
     ('private.finish_upload_in_tx(uuid, uuid, bigint, bigint, bigint)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
     ('private.export_space_in_tx(uuid, bigint, bigint, bigint)'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer,nech_worker}'::text[]),
-    ('private.upload_address_owner_name(uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
+    ('private.upload_address_owners(uuid[])'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
     ('private.read_upload_address(text, integer)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_runtime}'::text[]),
     ('private.stored_bytes_of_all_workspaces()'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer}'::text[]),
     ('private.check_storage_limit_in_tx(bigint)'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer,nech_tenant,nech_worker}'::text[]),

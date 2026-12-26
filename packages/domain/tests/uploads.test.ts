@@ -46,7 +46,7 @@ test("[control:upload-address-next-steps] the words say who gets the secret, and
   const { nextSteps } = describe("plan.png");
   for (const words of [
     "Give them only to your user or your own script, and never post them in Nech.",
-    "ten tries",
+    "in 10 tries at most",
   ])
     expect(nextSteps).toContain(words);
 });
