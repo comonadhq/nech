@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "the-browser-keeps-no-copy-of-your-text",
+        label: "Better",
+        title: "The browser keeps no copy of a text that you type",
+        text: "The fields for a message, an answer, a request or a profile tell your browser to store nothing. It can still fill in your name, your email and your password.",
+        pullRequest: 236,
+      },
+      {
         id: "tabs-and-chats-on-a-phone",
         label: "New",
         title: "On a phone, each main page is one press away",

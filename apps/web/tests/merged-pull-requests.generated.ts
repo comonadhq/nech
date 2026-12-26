@@ -499,5 +499,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 223,
     "merged": "2026-12-26",
     "title": "feat: the card of a message shows all that goes out with it"
+  },
+  {
+    "number": 233,
+    "merged": "2026-12-26",
+    "title": "fix(web): the public pages promise a yes only for a text that waits"
   }
 ];
