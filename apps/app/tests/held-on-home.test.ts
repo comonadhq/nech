@@ -245,25 +245,23 @@ describe("held texts on Home", () => {
   });
 
   test("[control:held-draft-always] a decision with no answer shows the lasting yes that goes out again", () => {
-    const body = {
+    const plain = {
       pendingAnswerId: id(1),
       seenKey: "a".repeat(64),
       decision: "send",
-      always: "chat",
       idempotencyKey: id(2),
     } as const;
-    const lost: HeldDraft = { ...EMPTY_HELD_DRAFT, unresolved: body };
-    expect(findLastingYes(lost, undefined)).toBe("chat");
+    const lost = (unresolved: HeldDraft["unresolved"]): HeldDraft => ({
+      ...EMPTY_HELD_DRAFT,
+      unresolved,
+    });
+    const body = { ...plain, always: "chat" } as const;
+    expect(findLastingYes(lost(body), undefined)).toBe("chat");
     expect(
-      findLastingYes({ ...lost, unresolved: null, sending: body }, undefined),
+      findLastingYes({ ...EMPTY_HELD_DRAFT, sending: body }, undefined),
     ).toBe("chat");
     expect(findLastingYes(EMPTY_HELD_DRAFT, "workspace")).toBe("workspace");
-    expect(
-      findLastingYes(
-        { ...lost, unresolved: { ...body, always: undefined } },
-        "chat",
-      ),
-    ).toBeUndefined();
+    expect(findLastingYes(lost(plain), "chat")).toBeUndefined();
   });
 
   test("[control:held-pane-left-text] a text that no longer waits still shows what the person wrote, to copy", () => {
