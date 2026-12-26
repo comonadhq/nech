@@ -130,12 +130,28 @@ No token of a person reaches the browser.
 
 - A file of up to 4 MB goes through the app server, as before. Old tabs and a return to an older API need this way in any case.
 - A photo above 4 MB still goes out as a smaller JPEG. The space of all Workspaces together is 900 MB, and a chat shows no more points than the JPEG has.
+- When the browser cannot open such a photo, it goes out as it is only when the API removes its place. This holds for JPEG, PNG, WebP, HEIC, HEIF and AVIF.
+- Each other picture above 4 MB stays in the field with the reason. These are a GIF, a TIFF, a BMP, a JPEG XL, an SVG and a raw photo (`ADR 0061` D2).
+- The Library keeps 4 MB until its own upload has the progress too.
 - The page of a guest stays at 4 MB until there is more space. The database knows guests already, so this needs no new migration. The doors refuse them until then.
 
 ### D7. A broken line starts again at zero
 
 The app starts again two times by itself, and then the person decides. It first asks if the file is there, so no byte goes out two times after a lost answer.
 A release of the API also breaks an upload that needs more than ten seconds.
+
+- After the last byte, the app waits 5 seconds before it asks. The work after the bytes needs approximately 1.2 seconds.
+- A browser does not always report a dead line. So the app ends a call with no byte for 60 seconds, and after the last byte for 190 seconds. Both are longer than each wait of the API, and one test compares the numbers.
+- When the browser says that the person saves data, the app sends the bytes one time only.
+- One large file of a tab goes out at a time. So a person does not take both of their slots and then wait.
+
+A phone can stop a page that the person does not see, and it can remove the page with no event. No way around this works in all main browsers. So an upload needs the open page:
+
+- The app asks for a screen that stays on while the bytes go out.
+- When the person comes back, the app starts again. A line that broke while the page was hidden does not count as a try. Six sends of one file are the end.
+- On a device with touch, one line says that the app must stay open until the message is out.
+- A page that the phone removed loses its chosen files. The address ends by itself after 15 minutes.
+- When a different person signs in to the same browser, the page loads again and the bytes stop.
 
 ## The attack cases
 

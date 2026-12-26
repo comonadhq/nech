@@ -59,7 +59,7 @@ The function runs in the process of the API, so its work has limits:
 ### D3. The app takes 4 MB until the upload goes directly to the API
 
 Both upload forms refuse a larger file before the upload, with the size of the file and the limit. REST keeps 25 MiB.
-`ADR 0078` D4 sends a larger file from the browser directly to the API, in its second step.
+The message field sends a larger file from the browser directly to the API, up to 25 MiB (`ADR 0078` D4). The Library and the page of a guest keep 4 MB.
 
 ### D4. A picture shows inside its message, and Nech asks for the access on each view
 
