@@ -1,7 +1,7 @@
 {
   "version": 1,
   "change": "people-page",
-  "base": "5ae701708758b6758d6086ed90ed025b29b72fe2",
+  "base": "821f17284e9f214db11b451fc1525ebc19509ae0",
   "scope": [
     {
       "path": ".agents/skills/nech-app-ui/references/data-and-address.md",
@@ -24,11 +24,11 @@
       "obligation": "PEOPLE-PAGE-01"
     },
     {
-      "path": ".astack/archive/early-text.json",
+      "path": ".astack/archive/held-texts-on-home.json",
       "obligation": "PEOPLE-PAGE-01"
     },
     {
-      "path": ".astack/proof/early-text.json",
+      "path": ".astack/proof/held-texts-on-home.json",
       "obligation": "PEOPLE-PAGE-01"
     },
     {
