@@ -64,6 +64,11 @@ TimeEnds ==
   /\ seen' = {}
   /\ UNCHANGED <<readers, permitted, refused, delivered>>
 
+NothingIsLeft ==
+  /\ Texts \subseteq refused
+  /\ Guests \subseteq readers
+  /\ UNCHANGED vars
+
 Next ==
   \/ \E text \in Texts : Say(text)
   \/ Look
@@ -71,6 +76,7 @@ Next ==
   \/ \E always \in BOOLEAN : Yes(always)
   \/ No
   \/ TimeEnds
+  \/ NothingIsLeft
 
 Spec == Init /\ [][Next]_vars
 
