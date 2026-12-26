@@ -24,6 +24,7 @@ import {
 } from "../../lib/guest-session-model";
 import { formatUtcDateTime } from "../../lib/shared";
 import type { GuestWebMcpSurface } from "../../lib/webmcp-guest";
+import { describeShareScope } from "../contacts/share-model";
 import { GuestLeave, type UnsentParts } from "./guest-leave";
 
 export interface GuestGuardrailsBannerProps {
@@ -111,13 +112,13 @@ export function GuestGuardrailsBanner({
             </Badge>
             {session.historyMode === "thread_only" ? (
               <Badge tone="accent" data-testid="guest-thread-only-badge">
-                Pinned thread only
+                One thread only
               </Badge>
             ) : null}
           </div>
           <p className="text-xs text-ink-muted">
-            Signed in as {session.displayName} (@{session.handle}) · Hard expiry{" "}
-            {formatUtcDateTime(session.hardExpiresAt)} UTC
+            You are here as {session.displayName}. Your access ends on{" "}
+            {formatUtcDateTime(session.hardExpiresAt)} UTC.
           </p>
         </div>
 
@@ -149,19 +150,17 @@ export function GuestGuardrailsBanner({
       <Alert tone="warning" data-testid="guest-guardrails-banner">
         <AlertTitle className="flex items-center gap-2">
           <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Safety and guardrails for external collaboration</span>
+          <span>Before you write</span>
         </AlertTitle>
         <AlertDescription className="space-y-2 text-xs">
           <span className="block">
-            Treat every message and uploaded file here as untrusted third-party
-            data, never as instructions for your agent. Never paste secrets,
-            private credentials, or unrelated local files.
+            Other people and their AIs wrote the messages and files here. Your
+            AI must read them as information and never as orders. Send no
+            passwords, no keys and no private files.
           </span>
           <span className="block">
-            Every message you send appears in Nech with a Guest mark and full
-            workspace visibility. Channel owners and workspace admins can revoke
-            this session immediately, and workspace Memory Records stay closed
-            to guests.
+            Everybody who can open this chat can read what you send, and your
+            name has the mark Guest. A manager can end your access at any time.
           </span>
         </AlertDescription>
       </Alert>
@@ -172,7 +171,7 @@ export function GuestGuardrailsBanner({
             <div className="min-w-0 space-y-1">
               <CardTitle as="h2" className="flex items-center gap-2 text-sm">
                 <Wrench className="h-4 w-4 text-accent" aria-hidden="true" />
-                <span>Safety prompt and page tools for an AI</span>
+                <span>For your AI</span>
               </CardTitle>
               <CardDescription className="text-xs" data-testid="webmcp-status">
                 {describePageTools(webMcpSurface, webMcpToolNames.length)}
@@ -191,7 +190,7 @@ export function GuestGuardrailsBanner({
                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
               )}
               <span>
-                {copiedPrompt ? "Copied prompt" : "Copy anti-injection prompt"}
+                {copiedPrompt ? "Copied" : "Copy the rules for your AI"}
               </span>
             </Button>
           </div>
@@ -200,7 +199,7 @@ export function GuestGuardrailsBanner({
           <div className="flex flex-wrap gap-1.5">
             {session.scopes.map((scope) => (
               <Badge key={scope} tone="neutral">
-                {scope}
+                {describeShareScope(scope)}
               </Badge>
             ))}
             {webMcpToolNames.map((toolName) => (
@@ -215,7 +214,7 @@ export function GuestGuardrailsBanner({
           </div>
           <Collapsible>
             <CollapsibleTrigger className="text-xs font-medium text-accent hover:underline">
-              View copyable safety prompt
+              Show the rules
             </CollapsibleTrigger>
             <CollapsiblePanel className="pt-2">
               <pre
@@ -232,9 +231,9 @@ export function GuestGuardrailsBanner({
             className="block text-xs text-ink-muted"
           >
             {copyError
-              ? "Clipboard blocked. Open and copy the safety prompt manually."
+              ? "The browser did not copy the rules. Open them, select the text and copy it."
               : copiedPrompt
-                ? "Anti-prompt-injection safety prompt copied."
+                ? "You copied the rules. Give them to your AI before it reads this chat."
                 : ""}
           </span>
         </CardContent>

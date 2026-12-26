@@ -1,10 +1,18 @@
 import { describe, expect, test } from "bun:test";
+import type { ArtefactListItemDto } from "@nech/contracts";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GuestEnd } from "../src/components/guest/guest-end";
+import { GuestMessagesPanel } from "../src/components/guest/guest-messages-panel";
 import { describeLeaving } from "../src/components/guest/guest-leave";
-import { describeUnsentMessage } from "../src/lib/guest-notices";
+import {
+  describeUnclearSend,
+  describeUnloaded,
+  describeUnsentMessage,
+} from "../src/lib/guest-notices";
+import type { GuestSessionPublicView } from "../src/lib/guest-session-model";
 import { createSendOnce, type SendResult } from "../src/lib/send-once";
+import { renderPage } from "./render-page";
 
 const LOST = { ok: false, code: "NETWORK_ERROR" } as const;
 const SENT = { ok: true, code: "" } as const;
@@ -152,6 +160,26 @@ test.each([
   },
 );
 
+test("[control:guest-notice-words] a guest reads what to do when a file or the page gets no answer", () => {
+  expect(
+    describeUnclearSend({ status: 0, code: "NETWORK_ERROR" }, "file"),
+  ).toBe(
+    'No answer from the server. Press "Upload file" again. The same file arrives only once. If this happens again, choose the file again or take a smaller one.',
+  );
+  expect(
+    describeUnclearSend({ status: 413, code: "PAYLOAD_TOO_LARGE" }, "file"),
+  ).toBeNull();
+  expect(
+    [0, 429, 404].map((status) =>
+      describeUnloaded({ status, code: "" }, "messages"),
+    ),
+  ).toEqual([
+    'Nech could not load the messages. Check your connection, then press "Refresh".',
+    'Nech takes no more from you for a moment. Wait a minute, then press "Refresh".',
+    'Nech could not load the messages. Press "Refresh" to try again.',
+  ]);
+});
+
 test("[control:guest-leave-words] the question before a guest leaves says only what they lose", () => {
   const chat = { conversationName: "offers", workspaceName: "Acme" } as const;
   expect(
@@ -184,4 +212,104 @@ test("[control:guest-end-page] only a block has the red sign, and only a kept te
   expect(show("expired")).not.toContain("<button");
   expect(show("expired", "The offer")).toContain("The offer</textarea>");
   expect(show("replaced")).toContain("Open the newer chat");
+});
+
+const SESSION: GuestSessionPublicView = {
+  state: "active",
+  contactId: "11111111-1111-4111-8111-111111111111",
+  participantId: "22222222-2222-4222-8222-222222222222",
+  workspaceId: "33333333-3333-4333-8333-333333333333",
+  conversationId: "44444444-4444-4444-8444-444444444444",
+  handle: "dana",
+  displayName: "Dana Reed",
+  workspaceName: "Acme",
+  conversationName: "offers",
+  accessMode: "web_view",
+  historyMode: "thread_only",
+  pinnedThreadRootId: "55555555-5555-4555-8555-555555555555",
+  scopes: ["messages:read", "messages:send", "artefacts:read"],
+  hardExpiresAt: "2030-01-01T00:00:00.000Z",
+  retryAfterSeconds: null,
+};
+
+const makeFile = (
+  name: string,
+  scanStatus: "clean" | "pending",
+): ArtefactListItemDto => ({
+  id: `file-${name}`,
+  conversationId: SESSION.conversationId,
+  createdAt: "2030-01-01T00:00:00.000Z",
+  createdByParticipantId: SESSION.participantId,
+  description: null,
+  isRestricted: false,
+  requestId: null,
+  revokedAt: null,
+  revokedByParticipantId: null,
+  revokeReason: null,
+  sourceMessageId: null,
+  latestVersionNumber: 1,
+  title: name,
+  updatedAt: "2030-01-01T00:00:00.000Z",
+  latestVersion: {
+    id: `version-${name}`,
+    artefactId: `file-${name}`,
+    versionNumber: 1,
+    filename: name,
+    declaredMimeType: "text/plain",
+    detectedMimeType: "text/plain",
+    sizeBytes: 1,
+    sha256: "a".repeat(64),
+    scanStatus,
+    scanEngine: null,
+    scanVerdict: null,
+    scannedAt: null,
+    createdAt: "2030-01-01T00:00:00.000Z",
+    updatedAt: "2030-01-01T00:00:00.000Z",
+    uploadedByParticipantId: SESSION.participantId,
+    revokedAt: null,
+    revokedByParticipantId: null,
+    revokeReason: null,
+  },
+});
+
+const showMessages = (
+  session: GuestSessionPublicView,
+  attachableArtefacts: readonly ArtefactListItemDto[] = [],
+): string =>
+  renderPage(
+    React.createElement(GuestMessagesPanel, {
+      session,
+      messages: [],
+      pinnedRoot: null,
+      activeThreadRootId: null,
+      loading: false,
+      sending: false,
+      error: null,
+      draft: "",
+      attachableArtefacts,
+      onDraftChange: () => undefined,
+      onSelectThread: () => undefined,
+      onSendMessage: async () => ({ ok: true }) as const,
+    }),
+  );
+
+test("[control:guest-file-choice] a message offers only a file that passed the virus check", () => {
+  const page = showMessages(SESSION, [
+    makeFile("offer.txt", "clean"),
+    makeFile("plan.txt", "pending"),
+  ]);
+  expect(page).toContain("offer.txt");
+  expect(page).not.toContain("plan.txt");
+});
+
+test("[control:guest-access-words] a guest of one thread reads what they can do in it", () => {
+  expect(showMessages(SESSION)).toContain(
+    "You can read and write in this thread only.",
+  );
+  const readOnly = showMessages({
+    ...SESSION,
+    scopes: ["messages:read", "artefacts:read"],
+  });
+  expect(readOnly).toContain("You can read this thread only.");
+  expect(readOnly).not.toContain("read and write");
 });

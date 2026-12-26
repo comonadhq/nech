@@ -3614,7 +3614,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         expect(sessionCalls).toBe(1);
         expect(latestGuestRef.current?.terminal).toBeNull();
         expect(latestGuestRef.current?.loading).toBe(true);
-        expect(latestGuestRef.current?.bootNotice).toContain("Retrying in 12s");
+        expect(latestGuestRef.current?.bootNotice).toBe(
+          "No answer from the server. This page tries again in 12 seconds.",
+        );
         expect(scheduled[0]?.ms).toBe(12_000);
 
         const retryCb = scheduled[0]?.fn;

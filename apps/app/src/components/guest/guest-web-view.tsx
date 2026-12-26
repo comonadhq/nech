@@ -31,11 +31,11 @@ export function GuestWebView(): React.JSX.Element {
         className="mx-auto max-w-xl space-y-4 px-4 py-10 sm:px-6"
         data-testid="guest-loading-state"
       >
-        <p className="text-sm text-ink-muted">Loading guest session...</p>
+        <p className="text-sm text-ink-muted">Nech opens the chat...</p>
         {guest.bootNotice !== null ? (
           <div className="space-y-3" data-testid="guest-boot-retry-alert">
             <Alert tone="warning">
-              <AlertTitle>Temporary connection issue</AlertTitle>
+              <AlertTitle>Nech cannot open the chat now</AlertTitle>
               <AlertDescription>{guest.bootNotice}</AlertDescription>
             </Alert>
             <Button
@@ -45,7 +45,7 @@ export function GuestWebView(): React.JSX.Element {
               onClick={guest.retryBoot}
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Retry now</span>
+              <span>Try again</span>
             </Button>
           </div>
         ) : null}
@@ -80,10 +80,10 @@ export function GuestWebView(): React.JSX.Element {
 
       {guest.session.state === "pending_approval" ? (
         <Alert tone="warning" data-testid="guest-pending-approval-alert">
-          <AlertTitle>Waiting for channel manager approval</AlertTitle>
+          <AlertTitle>A manager must let you in first</AlertTitle>
           <AlertDescription>
-            Your temporary guest request is queued. This page checks
-            automatically until approval or hard expiry.
+            You do not need to do anything. This page opens the chat when
+            somebody lets you in.
           </AlertDescription>
         </Alert>
       ) : (
@@ -93,9 +93,7 @@ export function GuestWebView(): React.JSX.Element {
               tone={guest.streamStatus === "connected" ? "success" : "neutral"}
               data-testid="guest-stream-status"
             >
-              {guest.streamStatus === "connected"
-                ? "Live updates connected"
-                : "Syncing updates"}
+              {guest.streamStatus === "connected" ? "Live" : "Connecting"}
             </Badge>
             <Button
               type="button"

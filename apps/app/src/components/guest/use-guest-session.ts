@@ -3,7 +3,9 @@
 import type { ArtefactListItemDto } from "@nech/contracts";
 import * as React from "react";
 import {
+  describeClosedStart,
   describeUnclearSend,
+  describeUnloaded,
   describeUnsentMessage,
 } from "../../lib/guest-notices";
 import {
@@ -296,7 +298,7 @@ export function useGuestSession() {
             res.code !== "ABORTED" &&
             !handleApiFailure(res.status, res.code)
           ) {
-            setFeedError(res.message);
+            setFeedError(describeUnloaded(res, "messages"));
           }
           return;
         }
@@ -311,7 +313,7 @@ export function useGuestSession() {
       setLoadingFeed(false);
       if (!res.ok) {
         if (!handleApiFailure(res.status, res.code)) {
-          setFeedError(res.message);
+          setFeedError(describeUnloaded(res, "messages"));
         }
         return;
       }
@@ -345,7 +347,7 @@ export function useGuestSession() {
       setLoadingArtefacts(false);
       if (!res.ok) {
         if (!handleApiFailure(res.status, res.code)) {
-          setArtefactError(res.message);
+          setArtefactError(describeUnloaded(res, "files"));
         }
         return;
       }
@@ -454,7 +456,7 @@ export function useGuestSession() {
               setBootNotice(null);
               enterTerminal("expired", true, boundContactIdRef.current);
             } else {
-              setBootNotice(res.message);
+              setBootNotice(describeClosedStart(null));
               if (deadline !== null) {
                 const waitMs = Math.max(10, Date.parse(deadline) - Date.now());
                 retryTimer = window.setTimeout(() => {
@@ -466,9 +468,7 @@ export function useGuestSession() {
             }
             return;
           }
-          setBootNotice(
-            `${res.message} Retrying in ${Math.max(1, Math.ceil(delay / 1000))}s...`,
-          );
+          setBootNotice(describeClosedStart(delay));
           bootAttempt += 1;
           retryTimer = window.setTimeout(() => {
             void boot();

@@ -125,7 +125,7 @@ export function GuestArtefactsPanel({
       <CardHeader>
         <CardTitle as="h2" className="flex items-center gap-2 text-base">
           <FileText className="h-4 w-4 text-accent" aria-hidden="true" />
-          <span>Shared files and artefacts</span>
+          <span>Files</span>
         </CardTitle>
         <CardDescription className="text-xs">
           Nech checks each file for viruses. You can download it after the

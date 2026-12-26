@@ -2041,13 +2041,11 @@ describe("shareable-webmcp-links S2", () => {
         onLogout: async () => undefined,
       }),
     );
-    expect(bannerHtml).toContain(
-      "Safety and guardrails for external collaboration",
-    );
+    expect(bannerHtml).toContain("Before you write");
     expect(bannerHtml).toMatch(
       /data-testid="guest-external-badge"[^>]*>Guest</,
     );
-    expect(bannerHtml).toContain("Pinned thread only");
+    expect(bannerHtml).toContain("One thread only");
     expect(bannerHtml).toContain("4h 0m remaining");
     expect(bannerHtml).toContain("nech_post_message");
 
@@ -2098,7 +2096,7 @@ describe("shareable-webmcp-links S2", () => {
     );
     expect(messagesHtml).toContain('toolname="nech_post_message_form"');
     expect(messagesHtml).not.toContain("toolautosubmit");
-    expect(messagesHtml).toContain("Composer locked to pinned thread");
+    expect(messagesHtml).toContain("Your message goes into this thread.");
     expect(messagesHtml).toContain("Guest");
     expect(messagesHtml).not.toContain("/w/");
 

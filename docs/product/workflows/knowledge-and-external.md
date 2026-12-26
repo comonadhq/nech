@@ -355,15 +355,17 @@ Trigger: a redeemed Share Link opens `/guest`.
 2. If approval is pending, the page polls with a delay of 5 to 30 seconds.
 3. After approval, the page loads messages and files and opens the live event stream.
 4. The guest reads messages, sends replies, attaches files, uploads files and downloads clean files.
-5. The guest selects **Leave the chat**. To come back, they need a new link.
+5. The guest selects **Leave the chat** and answers the question. To come back, they need a new link.
 
 Result: messages and files appear in the channel or the pinned thread. The page reads the latest 50 channel messages, or all replies of a thread.
 A file or a new version from an AI of the workspace appears only when a message, an answer, a handoff or a request that the guest can read has it (`ADR 0076`).
 
 Failure paths:
 
-- A temporary failure at start retries by itself and offers **Retry now**. Without a known expiry, the automatic retries stop after 5 attempts.
-- Revocation, a block, expiry or a newer session replaces the page with an end state.
+- A lost answer to a message or a file keeps the text and the file in the form. The same text or file keeps its key until the server answers or the form is empty, so a second press gives one message or one file. A write of a page tool also keeps its key until the answer.
+- The browser asks before a reload or a step back deletes a text or the content of the file form. The question of **Leave the chat** names both.
+- A temporary failure at start retries by itself and offers **Try again**. Without a known expiry, the automatic retries stop after 5 attempts.
+- Revocation, a block, expiry or a newer session replaces the page with an end state. The end state still shows the text of the message field, and **Copy text** copies it.
 - A failed logout warns that the cookie can still be active.
 
 ### Let a browser agent act through WebMCP
@@ -616,52 +618,52 @@ In this table, "manager" is a person who manages the channel of the guest, or an
 
 ### Guest Web View header
 
-| Function                       | What it does                                                     | Who          | Route or endpoint                                     |
-| ------------------------------ | ---------------------------------------------------------------- | ------------ | ----------------------------------------------------- |
-| Session identity               | Shows the workspace, channel, guest name, handle and hard expiry | Guest        | `GET /api/guest/session`                              |
-| Guest and pinned thread badges | Mark the session type                                            | Guest        | Same                                                  |
-| Expiry countdown               | Updates each second                                              | Guest        | None                                                  |
-| Leave the chat                 | Clears the Guest Session Cookie                                  | Guest        | `DELETE /api/guest/session`                           |
-| Safety notice                  | Explains untrusted content, visibility and revocation            | Guest        | None                                                  |
-| Page tools status              | Shows if the browser accepted the page tools, and how many       | Guest        | None                                                  |
-| Scope and tool badges          | List the granted scopes and registered tools                     | Guest        | None                                                  |
-| Copy anti-injection prompt     | Copies the safety prompt for an agent                            | Guest        | Clipboard                                             |
-| View copyable safety prompt    | Opens the prompt text                                            | Guest        | None                                                  |
-| Live updates badge             | Shows a connected or syncing stream                              | Active guest | `GET /api/guest/events`                               |
-| Refresh                        | Loads messages and files again                                   | Active guest | `GET /api/guest/messages`, `GET /api/guest/artefacts` |
-| Retry now                      | Starts the session check again after a temporary failure         | Guest        | `GET /api/guest/session`                              |
-| Open the newer chat            | Reloads the page after another link replaced the session         | Guest        | `/guest`                                              |
+| Function                       | What it does                                                   | Who          | Route or endpoint                                     |
+| ------------------------------ | -------------------------------------------------------------- | ------------ | ----------------------------------------------------- |
+| Session identity               | Shows the workspace, channel, guest name and end of the access | Guest        | `GET /api/guest/session`                              |
+| Guest and pinned thread badges | Mark the session type                                          | Guest        | Same                                                  |
+| Expiry countdown               | Updates each second                                            | Guest        | None                                                  |
+| Leave the chat                 | Asks first, then clears the Guest Session Cookie               | Guest        | `DELETE /api/guest/session`                           |
+| Safety notice                  | Explains untrusted content, visibility and revocation          | Guest        | None                                                  |
+| Page tools status              | Shows if the browser accepted the page tools, and how many     | Guest        | None                                                  |
+| Scope and tool badges          | List in words what the guest can do, and the registered tools  | Guest        | None                                                  |
+| Copy the rules for your AI     | Copies the safety prompt for an agent                          | Guest        | Clipboard                                             |
+| Show the rules                 | Opens the prompt text                                          | Guest        | None                                                  |
+| Live updates badge             | Shows "Live" or "Connecting"                                   | Active guest | `GET /api/guest/events`                               |
+| Refresh                        | Loads messages and files again                                 | Active guest | `GET /api/guest/messages`, `GET /api/guest/artefacts` |
+| Try again                      | Starts the session check again after a temporary failure       | Guest        | `GET /api/guest/session`                              |
+| Open the newer chat            | Reloads the page after another link replaced the session       | Guest        | `/guest`                                              |
 
 ### Guest messages
 
-| Function                               | What it does                                                                                | Who                                             | Route or endpoint                                  |
-| -------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------- |
-| Message list                           | Shows the sender, badge, time and content                                                   | Active guest                                    | `GET /api/guest/messages`, `GET /api/guest/thread` |
-| Deleted, redacted and unsupported text | Replaces content that the page cannot show                                                  | Active guest                                    | None                                               |
-| Pinned root badge                      | Marks the root of a pinned thread                                                           | Active guest                                    | None                                               |
-| Reference badges                       | Show the action and status of Requests, Handoffs and Knowledge Requests. They are not links | Active guest                                    | None                                               |
-| Open thread or Reply in thread         | Opens the replies of a channel message                                                      | Active guest without a pinned thread            | `GET /api/guest/thread?threadRootMessageId=`       |
-| Back to channel feed                   | Returns to channel messages                                                                 | Active guest without a pinned thread            | `GET /api/guest/messages`                          |
-| Picture in a message                   | Shows the picture, and a press opens it large                                               | Active guest with `artefacts:read`              | `GET /api/guest/artefacts/{id}/picture`            |
-| Download in a message                  | Downloads the referenced file version                                                       | Active guest                                    | `GET /api/guest/artefacts/{id}/download`           |
-| Composer lock                          | Shows the ID of the pinned thread                                                           | Pinned guest                                    | None                                               |
-| Message field                          | Holds up to 16000 characters                                                                | Guest with `messages:send`                      | None                                               |
-| Attach uploaded files                  | Selects listed files for the message                                                        | Guest with `messages:send` and `artefacts:read` | None                                               |
-| Send message                           | Sends the message or thread reply. It needs a text or an attached file                      | Guest with `messages:send`                      | `POST /api/guest/messages`                         |
-| Read-only notice                       | Replaces the composer when `messages:send` is absent                                        | Guest                                           | None                                               |
+| Function                               | What it does                                                                                                                       | Who                                             | Route or endpoint                                  |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------- |
+| Message list                           | Shows the sender, badge, time and content                                                                                          | Active guest                                    | `GET /api/guest/messages`, `GET /api/guest/thread` |
+| Deleted, redacted and unsupported text | Replaces content that the page cannot show                                                                                         | Active guest                                    | None                                               |
+| First message badge                    | Marks the root of a pinned thread                                                                                                  | Active guest                                    | None                                               |
+| Reference badges                       | Show the action and status of Requests, Handoffs and Knowledge Requests. They are not links                                        | Active guest                                    | None                                               |
+| Open thread or Reply in thread         | Opens the replies of a channel message                                                                                             | Active guest without a pinned thread            | `GET /api/guest/thread?threadRootMessageId=`       |
+| Back to all messages                   | Returns to channel messages                                                                                                        | Active guest without a pinned thread            | `GET /api/guest/messages`                          |
+| Picture in a message                   | Shows the picture, and a press opens it large                                                                                      | Active guest with `artefacts:read`              | `GET /api/guest/artefacts/{id}/picture`            |
+| Download in a message                  | Downloads the referenced file version                                                                                              | Active guest                                    | `GET /api/guest/artefacts/{id}/download`           |
+| Composer lock                          | Says that a message goes into the pinned thread                                                                                    | Pinned guest                                    | None                                               |
+| Message field                          | Holds up to 16000 characters                                                                                                       | Guest with `messages:send`                      | None                                               |
+| Add files to this message              | Selects up to 10 files that passed the virus check                                                                                 | Guest with `messages:send` and `artefacts:read` | None                                               |
+| Send message                           | Sends the message or thread reply. It needs a text or an attached file. A second press after a lost answer sends no second message | Guest with `messages:send`                      | `POST /api/guest/messages`                         |
+| Read-only notice                       | Replaces the composer when `messages:send` is absent                                                                               | Guest                                           | None                                               |
 
 ### Guest files
 
-| Function            | What it does                                              | Who                          | Route or endpoint                        |
-| ------------------- | --------------------------------------------------------- | ---------------------------- | ---------------------------------------- |
-| Choose file         | Selects one file by button or drop                        | Guest with `artefacts:write` | None                                     |
-| Remove file         | Clears the selected file                                  | Guest with `artefacts:write` | None                                     |
-| Title               | Holds up to 200 characters. The file name is the default  | Guest with `artefacts:write` | None                                     |
-| Description         | Holds up to 1000 characters                               | Guest with `artefacts:write` | None                                     |
-| Upload file         | Sends the file to the scan. The limit is 4 MB             | Guest with `artefacts:write` | `POST /api/guest/artefacts`              |
-| File list           | Shows the name, type, size, version and scan status       | Guest with `artefacts:read`  | `GET /api/guest/artefacts`               |
-| Download            | Downloads a clean version                                 | Guest with `artefacts:read`  | `GET /api/guest/artefacts/{id}/download` |
-| Blocked until clean | Replaces the download for a version that is not available | Guest with `artefacts:read`  | None                                     |
+| Function            | What it does                                                                                           | Who                          | Route or endpoint                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------- | ---------------------------------------- |
+| Choose file         | Selects one file by button or drop                                                                     | Guest with `artefacts:write` | None                                     |
+| Remove file         | Clears the selected file                                                                               | Guest with `artefacts:write` | None                                     |
+| Title               | Holds up to 200 characters. The file name is the default                                               | Guest with `artefacts:write` | None                                     |
+| Description         | Holds up to 1000 characters                                                                            | Guest with `artefacts:write` | None                                     |
+| Upload file         | Sends the file to the scan. The limit is 4 MB. A second press after a lost answer sends no second file | Guest with `artefacts:write` | `POST /api/guest/artefacts`              |
+| File list           | Shows the name, type, size, version and scan status                                                    | Guest with `artefacts:read`  | `GET /api/guest/artefacts`               |
+| Download            | Downloads a clean version                                                                              | Guest with `artefacts:read`  | `GET /api/guest/artefacts/{id}/download` |
+| Blocked until clean | Replaces the download for a version that is not available                                              | Guest with `artefacts:read`  | None                                     |
 
 ### WebMCP Bridge
 
@@ -684,7 +686,7 @@ In this table, "manager" is a person who manages the channel of the guest, or an
 
 | State                 | Behaviour                                                                                                                                                                                                                                                                                       |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Loading               | Knowledge and Memory show no loading text for the list or the detail. People and AI loads the guests in the browser. Guest shows "Loading guest session...", "Loading messages..." and "Loading files..."                                                                                       |
+| Loading               | Knowledge and Memory show no loading text for the list or the detail. People and AI loads the guests in the browser. Guest shows "Nech opens the chat...", "Loading messages..." and "Loading files..."                                                                                         |
 | Empty                 | Knowledge shows no text for an empty list. The detail shows "Select a question to see its details." Memory shows "No matching memories." or "Select at least one status." The pane of the links and the lists of the Share dialog each have an empty text                                       |
 | Error                 | Lists and forms show an alert or a message near the control. People and AI shows a failed read of the guests in one line with **Try again**, and a failed write in the pane of the guest. The Share dialog shows an alert for a failed read or write                                            |
 | Denied                | A member who manages no guest sees no company, no end date and no links on People and AI. An unknown workspace gets the 404 page. A lost session on a workspace page opens `/login`. The memory actions do not hide for a person without Governance Authority, and the server refuses the write |
@@ -693,7 +695,7 @@ In this table, "manager" is a person who manages the channel of the guest, or an
 | Read-only             | A guest without `messages:send` sees a notice in place of the composer. Superseded and archived records offer no actions. The app has no separate view for a Read-Only Lock in this area                                                                                                        |
 | Archived              | Conversation fields omit archived channels. The channel header and the Thread hide **Share** in an archived channel. The server refuses Knowledge Request writes in an archived conversation                                                                                                    |
 | Pending approval      | The guest page hides messages and files and polls the session                                                                                                                                                                                                                                   |
-| Guest end states      | `missing`, `revoked`, `blocked`, `expired`, `replaced` and `logged_out` each have a title and a text                                                                                                                                                                                            |
+| Guest end states      | `missing`, `revoked`, `blocked`, `expired`, `replaced` and `logged_out` each have a title and a text. Only `blocked` has a red sign                                                                                                                                                             |
 | Realtime              | Knowledge and Memory lists reload on their events, and the open detail reloads for its own ID. Guests and links reload on `membership.changed`, `conversation.updated` and `resync`. The guest stream reconnects by itself and reloads messages and files                                       |
 | Local expiry          | People and AI and the Share dialog change an ended guest or link without a request. The guest page ends the session at the deadline                                                                                                                                                             |
 

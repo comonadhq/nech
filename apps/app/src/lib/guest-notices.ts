@@ -11,6 +11,13 @@ const FILE_GONE_CODES: ReadonlySet<string> = new Set([
 const hasNoAnswer = (status: number): boolean =>
   status === 0 || status === 408 || status >= 500;
 
+export function describeClosedStart(nextTryMs: number | null): string {
+  if (nextTryMs === null)
+    return 'No answer from the server. Check your connection, then press "Try again".';
+  const seconds = Math.max(1, Math.ceil(nextTryMs / 1_000));
+  return `No answer from the server. This page tries again in ${seconds === 1 ? "1 second" : `${seconds} seconds`}.`;
+}
+
 const FORMS = {
   message: { button: "Send message", content: "text", advice: "" },
   file: {
@@ -31,6 +38,17 @@ export function describeUnclearSend(
   if (hasNoAnswer(status))
     return `No answer from the server. Press "${button}" again. The same ${content} arrives only once.${advice}`;
   return null;
+}
+
+export function describeUnloaded(
+  { status }: GuestSendFailure,
+  what: "messages" | "files",
+): string {
+  if (status === 429)
+    return 'Nech takes no more from you for a moment. Wait a minute, then press "Refresh".';
+  return hasNoAnswer(status)
+    ? `Nech could not load the ${what}. Check your connection, then press "Refresh".`
+    : `Nech could not load the ${what}. Press "Refresh" to try again.`;
 }
 
 export function describeUnsentMessage(failure: GuestSendFailure): string {

@@ -244,7 +244,7 @@ test("[control:guest-message-once] [control:guest-ai-once] [control:guest-text-w
     const reply = tab.getByLabel("Reply in thread");
     await reply.fill("The answer in the thread");
     await sendButton(tab).click();
-    const back = tab.getByRole("button", { name: "Back to channel feed" });
+    const back = tab.getByRole("button", { name: "Back to all messages" });
     await expect(back).toBeDisabled();
     breakLine();
     await expect(tab.getByText("No answer from the server.")).toBeVisible();
