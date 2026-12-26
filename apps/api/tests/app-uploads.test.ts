@@ -188,7 +188,7 @@ test("[control:app-upload-size] the door takes the exact size, and a refused fil
     expect((await api.put(secret, TEXT)).status).toBe(201);
   }));
 
-test("[control:app-upload-size] a photo arrives with its own size, and Nech keeps it smaller without its place", () =>
+test("[control:app-upload-size-photo] a photo arrives with its own size, and Nech keeps it smaller without its place", () =>
   withApi(async (api, f) => {
     const photo = photoWithPlace();
     const file = fileOf(f, {
@@ -281,7 +281,7 @@ test("[control:app-upload-door-apart] a file of the app arrives while links have
   );
 });
 
-test("[control:app-upload-stop] a closed upload loses its slot while its line still sends", async () => {
+test("[control:app-upload-stop-line] a closed upload loses its slot while its line still sends", async () => {
   const inner = createFileReceiver();
   const nextQuestions: number[] = [];
   let beforeTheQuestion: () => Promise<unknown> = () => Promise.resolve();
@@ -321,7 +321,7 @@ test("[control:app-upload-stop] a closed upload loses its slot while its line st
   );
 });
 
-test("[control:app-upload-words] the limit of the day has the same words when it comes after the last byte", () =>
+test("[control:app-upload-words-at-the-end] the limit of the day has the same words when it comes after the last byte", () =>
   withApi(
     async (api, f) => {
       const secret = await start(api, fileOf(f));

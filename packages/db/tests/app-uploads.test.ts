@@ -402,7 +402,7 @@ test("[control:app-upload-day] a person has one amount for a day, and an open up
     must(await start(f, { limits }));
   }));
 
-test("[control:app-upload-day] an upload with the last bytes of the day can store its file", () =>
+test("[control:app-upload-day-last] an upload with the last bytes of the day can store its file", () =>
   withUploads(async (f) => {
     const limits = { ...LIMITS, bytesInOneDay: FILM };
     const started = must(await start(f, { limits }));
@@ -412,7 +412,7 @@ test("[control:app-upload-day] an upload with the last bytes of the day can stor
     expect(await start(f, { limits, sizeBytes: 1 })).toEqual(reached("day"));
   }));
 
-test("[control:app-upload-day] a stored file counts with its own size for the day, also when somebody took it back", () =>
+test("[control:app-upload-day-stored] a stored file counts with its own size for the day, also when somebody took it back", () =>
   withUploads(async (f) => {
     const limits = { ...LIMITS, bytesInOneDay: FILM };
     const { address } = await send(f, { sizeBytes: 10 * MIB, limits });
@@ -575,7 +575,7 @@ test("[control:app-upload-again] a new start with the same key ends the old secr
     });
   }));
 
-test("[control:app-upload-again] five starts with one key at the same moment leave one open address", () =>
+test("[control:app-upload-again-at-once] five starts with one key at the same moment leave one open address", () =>
   withUploads(async (f) => {
     const requestKey = newKey();
     const answers = await Promise.all(
@@ -644,7 +644,7 @@ test("[control:app-upload-close] a closed upload stores nothing, and the close n
     });
   }));
 
-test("[control:app-upload-close] a person who left the chat can end an upload, and does not learn about a stored file", () =>
+test("[control:app-upload-close-former] a person who left the chat can end an upload, and does not learn about a stored file", () =>
   withUploads(async (f) => {
     const [kept, open_] = [newKey(), newKey()];
     await send(f, { requestKey: kept });
@@ -673,7 +673,7 @@ test("[control:app-upload-chats] the same key in two chats is two uploads", () =
     expect(await open(f, there.rawToken)).toEqual(NOT_FOUND);
   }));
 
-test("[control:app-upload-close] nobody closes a link with the key of an upload", () =>
+test("[control:app-upload-close-no-link] nobody closes a link with the key of an upload", () =>
   withUploads(async (f) => {
     const link = must(await makeLink(f, f.human));
     const { addressId } = must(await open(f, link));
