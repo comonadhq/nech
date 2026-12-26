@@ -2,6 +2,7 @@
 
 import { Badge, CompactButton, ListGroup, ListLine, ListRow } from "@nech/ui";
 import {
+  Archive,
   ArrowLeftRight,
   Hash,
   Lock,
@@ -37,7 +38,9 @@ function ChatBadges({
   const isDirect = sign === "direct" || sign === "group";
   return (
     <span aria-hidden="true" className="contents">
-      {isArchived ? <Badge>Archived</Badge> : null}
+      {isArchived ? (
+        <Badge className="@max-[24rem]/list:hidden">Archived</Badge>
+      ) : null}
       {forYou === 0 ? null : (
         <Badge tone="strong" data-testid="chat-for-you" className="px-2">
           {isDirect ? "" : "@"}
@@ -67,7 +70,7 @@ export function ChatGroup({
   return (
     <ListGroup title={title} fact={fact ?? undefined} after={after}>
       {rows.map((row) => {
-        const Sign = SIGNS[row.sign];
+        const Sign = row.isArchived ? Archive : SIGNS[row.sign];
         const news = describeNews(row);
         const state = [row.isArchived ? "archived" : "", news]
           .filter((part) => part !== "")

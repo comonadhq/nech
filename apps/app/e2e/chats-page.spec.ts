@@ -265,3 +265,38 @@ test("[control:chats-blocked] a channel that removed the person counts as one th
     lines.filter({ hasText: "workshop" }).getByRole("button"),
   ).toHaveAccessibleName("Join workshop");
 });
+
+test("[control:chats-archived] on the smallest phone, an archived channel shows both of its numbers complete", async ({
+  page,
+  board,
+}) => {
+  const { alice, bob, sql } = board;
+  const fair = await addChannel(board, "the-long-list-of-the-fair-in-may");
+  for (const mentions of [[alice.id], []])
+    await bob.write("messages", {
+      conversationId: fair,
+      blocks: [{ type: "text", text: "The hall is open." }],
+      mentionParticipantIds: mentions,
+    });
+  await sql`update public.conversations set archived_at = now() where id = ${fair}`;
+  await alice.login(page);
+  await openChats(page, board);
+  const row = page
+    .locator("main [data-slot=list-row]")
+    .filter({ hasText: "the-long-list" });
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 640 });
+    for (const badge of ["chat-for-you", "chat-others"])
+      expect(
+        await row.getByTestId(badge).evaluate((node) => {
+          const { right } = node.getBoundingClientRect();
+          return innerWidth - right;
+        }),
+        `${badge} at ${width} px`,
+      ).toBeGreaterThanOrEqual(16);
+  }
+  await expect(row.getByText("Archived", { exact: true })).toBeVisible();
+  await expect(row.getByRole("link")).toHaveAccessibleName(
+    "the-long-list-of-the-fair-in-may , archived, 1 mention and 1 new message",
+  );
+});
