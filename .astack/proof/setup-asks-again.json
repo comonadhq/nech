@@ -64,6 +64,18 @@
       "obligation": "SETUP-LATE-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
       "path": "docs/adr/0011-request-state-machine-and-correlated-messages.md",
       "obligation": "MESSAGE-KEY-01"
     },
