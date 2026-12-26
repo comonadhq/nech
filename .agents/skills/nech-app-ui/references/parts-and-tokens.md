@@ -51,6 +51,8 @@ Do not let a grid item with an automatic row scroll itself. Safari gives it only
 
 `bun run check:ui-sdk` takes some seconds. It names the file, the fault and the part to use, so do not learn its list by heart. One rule needs its reason. Each `form` has a literal `method="post"`, because a person can press before the scripts are ready. The browser then puts the fields into the address.
 
+Each text field of the kit shows only what this person typed in this load of the page. It has `autocomplete="off"`, and it gives up a text that nobody typed (`packages/ui/src/lib/typed-text.ts`). A field for a name, an email or a password sets `autoComplete` itself, and `apps/app/tests/no-copy-of-a-text.test.ts` has the list of these fields.
+
 The gate does not see these faults, but they are faults:
 
 - `ring-*`, `fill-*` and `divide-*` with a wrong name, and `bg-[#fff]`

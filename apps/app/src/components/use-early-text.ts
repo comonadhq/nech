@@ -1,12 +1,15 @@
 "use client";
 
+import { keepOnlyTypedText } from "@nech/ui";
 import * as React from "react";
 
 const subscribeNever = (): (() => void) => () => undefined;
 
 function readField(id: string): string {
   const field = document.getElementById(id);
-  return field instanceof HTMLInputElement ? field.value : "";
+  if (!(field instanceof HTMLInputElement)) return "";
+  keepOnlyTypedText(field);
+  return field.value;
 }
 
 export type EarlyText = readonly [text: string, keep: (text: string) => void];

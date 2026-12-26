@@ -13,6 +13,7 @@ import {
 import { Textarea as UiTextarea } from "@ui-sdk/react/textarea";
 import type * as React from "react";
 import { cn } from "../lib/cn";
+import { useOnlyTypedText } from "../lib/use-only-typed-text";
 
 export {
   UiTriggerMenu as TriggerMenu,
@@ -35,6 +36,7 @@ const FRAME_OF_FIELD =
   "min-h-10 border-0 bg-transparent px-1 py-2.5 leading-5 outline-none placeholder:truncate placeholder-shown:truncate touch:text-base touch:leading-5";
 
 export function TriggerMenuInput({
+  ref,
   className,
   autoResize = false,
   isFramed = false,
@@ -42,6 +44,8 @@ export function TriggerMenuInput({
 }: TriggerMenuInputProps): React.JSX.Element | null {
   return (
     <UiTriggerMenuInput
+      ref={useOnlyTypedText(ref)}
+      autoComplete="off"
       className={cn(
         "flex w-full text-sm text-ink placeholder:text-ink-muted transition-colors disabled:cursor-not-allowed disabled:opacity-60",
         isFramed ? FRAME_OF_FIELD : OWN_FRAME,

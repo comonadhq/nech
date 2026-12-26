@@ -46,7 +46,6 @@ export function FormText({
     value,
     placeholder,
     readOnly: isReadOnly,
-    autoComplete: "off",
     onChange: (event: { readonly currentTarget: { readonly value: string } }) =>
       onChange(event.currentTarget.value),
   };

@@ -218,6 +218,7 @@ export function CreateWorkspaceForm({
         <Input
           id={`${idPrefix}-display-name`}
           name="displayName"
+          autoComplete="name"
           maxLength={120}
           placeholder="Workspace Owner"
           value={displayName}
