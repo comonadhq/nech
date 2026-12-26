@@ -1052,7 +1052,8 @@ async function filterVisibleIdsInTx(
     union all select 'request',id from public.requests where id=any(${"{" + ids.requestIds.join(",") + "}"}::uuid[])
     union all select 'artefact',a.id from public.artefacts a where a.id=any(${"{" + ids.artefactIds.join(",") + "}"}::uuid[])
       and (a.revoked_at is not null or exists (
-        select 1 from public.artefact_versions v where v.artefact_id=a.id and v.version_number=a.latest_version_number))
+        select 1 from public.artefact_versions v
+         where v.artefact_id=a.id and (v.version_number=a.latest_version_number or v.updated_at>a.updated_at)))
     union all select 'handoff',id from public.handoffs where id=any(${"{" + ids.handoffIds.join(",") + "}"}::uuid[])
     union all select 'knowledge',id from public.knowledge_requests where id=any(${"{" + ids.knowledgeRequestIds.join(",") + "}"}::uuid[])
   `);

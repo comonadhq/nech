@@ -29,11 +29,10 @@ as $$
        and (a.restricted_to_participant_id is null or a.restricted_to_participant_id = p_guest)
   ), ref as materialized (
     select r.artefact_id, r.message_id
-      from place
+      from file
       join private.message_artefact_refs r
         on r.workspace_id = p_ws
-       and r.conversation_id = place.conversation_id
-     where p_artefact_id is null or r.artefact_id = p_artefact_id
+       and r.artefact_id = file.id
   ), task as materialized (
     select file.id as artefact_id, m.id as message_id, maker.kind in ('agent', 'service') as is_file_of_ai
       from file
@@ -125,9 +124,9 @@ as $$
       from file
      where file.history_mode = 'authorised'
         or file.id in (
-          select ref.artefact_id from ref where ref.message_id in (select opened.id from opened))
+          select ref.artefact_id from ref where (ref.message_id in (select opened.id from opened)) is true)
         or file.id in (
-          select task.artefact_id from task where task.message_id in (select opened.id from opened))
+          select task.artefact_id from task where (task.message_id in (select opened.id from opened)) is true)
         or file.source_message_id in (select opened.id from opened)
         or file.history_mode <> 'thread_only'
           and (file.restricted_to_participant_id = p_guest or file.created_by_participant_id = p_guest)
@@ -144,16 +143,16 @@ as $$
        and opened.sender_participant_id <> p_guest
        and block.value ->> 'type' = 'artefact_ref'
     union
-    select handoff.version_id from handoff where handoff.message_id in (select opened.id from opened)
+    select handoff.version_id from handoff where (handoff.message_id in (select opened.id from opened)) is true
     union
-    select answer.version_id from answer where answer.message_id in (select opened.id from opened)
+    select answer.version_id from answer where (answer.message_id in (select opened.id from opened)) is true
   )
   select readable.id, v.id, v.version_number,
       maker.kind not in ('agent', 'service')
         or coalesce(readable.restricted_to_participant_id = p_guest, false)
         or readable.id in (
           select task.artefact_id from task
-           where task.is_file_of_ai and task.message_id in (select opened.id from opened))
+           where task.is_file_of_ai and (task.message_id in (select opened.id from opened)) is true)
         or v.id in (select shown.version_id from shown)
     from readable
     join public.artefact_versions v

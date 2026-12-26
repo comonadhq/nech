@@ -803,6 +803,8 @@ test("[control:guest-file-quiet] nothing tells a guest that an AI added a versio
     await f.admin`update public.artefacts set updated_at = now() + interval '1 hour' where id = ${plan.artefact}`;
     expect(await signs()).toEqual(before);
     expect(await hearsOfIt()).toBe(false);
+    await f.admin`update public.artefact_versions set updated_at = now() + interval '2 hours' where id = ${plan.version}`;
+    expect(await hearsOfIt()).toBe(true);
     expect((await removeMessage(f, dana, room, sent)).files).toEqual([
       {
         artefactId: plan.artefact,
