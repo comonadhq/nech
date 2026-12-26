@@ -1,5 +1,12 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { test, webOrigin } from "./support/harness";
+import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
+import {
+  closeContext,
+  field,
+  test,
+  webOrigin,
+  type Board,
+} from "./support/harness";
 
 async function holdScripts(page: Page): Promise<() => void> {
   const scripts = Promise.withResolvers<void>();
@@ -50,3 +57,81 @@ for (const [form, address] of [
       await expect(email).toHaveValue("lena@shop.testx");
       await expect(password).toHaveValue("a long password");
     });
+
+test("[control:workspace-early-text] an early name of a new workspace stays, and the address follows from it", async ({
+  board,
+  page,
+}) => {
+  await board.alice.login(page);
+  const release = await holdScripts(page);
+  await page.goto(webOrigin + "/onboarding", { waitUntil: "commit" });
+  const name = page.getByLabel("Workspace name");
+  await name.fill("Lena and Sons");
+  await page.getByLabel(/display name/).fill("Lena");
+  release();
+  await waitUntilReady(name);
+  const slug = page.getByLabel("Workspace URL slug");
+  await expect(slug).toHaveValue("lena-and-sons");
+  await expect(page.getByLabel(/display name/)).toHaveValue("Lena");
+  await name.press("End");
+  await page.keyboard.type(" 2");
+  await expect(name).toHaveValue("Lena and Sons 2");
+  await expect(slug).toHaveValue("lena-and-sons-2");
+  await slug.fill("");
+  await name.press("End");
+  await page.keyboard.type("3");
+  await expect(slug).toHaveValue("");
+  await slug.fill("lena");
+  await expect(
+    page.getByRole("button", { name: "Create workspace" }),
+  ).toBeEnabled();
+});
+
+async function writeAsAlice(
+  page: Page,
+  board: Board,
+  path: string,
+  data: object,
+): Promise<unknown> {
+  const response = await page.request.post(`${webOrigin}/api/${path}`, {
+    headers: {
+      origin: webOrigin,
+      [EXPECTED_PERSON_ID_HEADER]: board.alice.user,
+    },
+    data,
+  });
+  expect(response.ok()).toBe(true);
+  return response.json();
+}
+
+test("[control:invite-early-text] an early display name stays on the page of an invite", async ({
+  board,
+  page: alicePage,
+  browser,
+}) => {
+  const slug = `other-${crypto.randomUUID().slice(0, 8)}`;
+  await board.alice.login(alicePage);
+  await writeAsAlice(alicePage, board, "workspaces", { slug, name: "Other" });
+  const invite = await writeAsAlice(
+    alicePage,
+    board,
+    `workspaces/${slug}/invites`,
+    { role: "member" },
+  );
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await board.bob.login(page);
+  const release = await holdScripts(page);
+  await page.goto(`${webOrigin}/invite/${field(invite, "rawToken")}`, {
+    waitUntil: "commit",
+  });
+  const name = page.getByLabel(/Display name/);
+  await name.fill("Bob of the shop");
+  release();
+  await waitUntilReady(name);
+  await expect(name).toHaveValue("Bob of the shop");
+  await name.press("End");
+  await page.keyboard.type(" 2");
+  await expect(name).toHaveValue("Bob of the shop 2");
+  await closeContext(context);
+});

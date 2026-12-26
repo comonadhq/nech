@@ -55,7 +55,7 @@ Questions about one press at a time did not find the two worst faults of the cha
 
 ## Text that a person writes
 
-- React removes the text that a person writes before the scripts are ready. An important field takes the value of the page into the state, as `apps/app/src/components/message-composer.tsx` does.
+- React removes the text that a person writes before the scripts are ready. Use `useEarlyText` from `apps/app/src/components/use-early-text.ts` in place of `useState("")` for a field that the server draws. It also keeps the text when a password manager puts its button into the form.
 - Keep the text when a pane closes or a send fails.
 - For Enter, use `isSendPress` from `apps/app/src/lib/send-key.ts`. It knows a phone, an input method and the setting of the person.
 
