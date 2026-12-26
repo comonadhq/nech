@@ -362,7 +362,7 @@ test("[control:app-upload-words-at-the-end] the limit of the day has the same wo
     { appLimits: { ...APP_UPLOAD_LIMITS, bytesInOneDay: 100 } },
   ));
 
-test("[control:app-upload-letters] a letter that the database cannot store is a wrong input and no failure of Nech", () =>
+test("[control:app-upload-letters] a letter that the database cannot store is a wrong input and no failure of Nech, also for a link", () =>
   withApi(async (api, f) => {
     for (const more of [
       { title: "Plan\0" },
@@ -374,6 +374,34 @@ test("[control:app-upload-letters] a letter that the database cannot store is a 
       (await api.send(CLOSE, { conversationId: f.conv, idempotencyKey: "\0" }))
         .status,
     ).toBe(400);
+    const ai = await agentToken(f);
+    const small = {
+      conversationId: f.conv,
+      idempotencyKey: "a",
+      title: "Plan",
+      filename: "plan.txt",
+      encoding: "utf8",
+      content: TEXT,
+    };
+    for (const more of [
+      { title: "Plan\0" },
+      { description: "\0" },
+      { idempotencyKey: "a\0b" },
+    ])
+      expect(
+        (await api.send("/v1/artefacts", { ...small, ...more }, ai.token))
+          .status,
+      ).toBe(400);
+    expect(await api.make(ai.token, { title: "Plan\0" })).toEqual({
+      status: 400,
+      body: {
+        error: {
+          code: "INVALID_INPUT",
+          message:
+            "the title or the description has a character that Nech cannot store",
+        },
+      },
+    });
   }));
 
 test("[control:app-upload-questions] a question that fails does not stop the upload, the questions end with the bytes, and a link is not asked about", async () => {

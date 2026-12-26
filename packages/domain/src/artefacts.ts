@@ -1917,6 +1917,13 @@ function failInvalid(reason: string): Effect.Effect<never, InvalidInput> {
   return Effect.fail(new InvalidInput({ reason, issues: [reason] }));
 }
 
+const KEY_NOT_STORED = "the key has a character that Nech cannot store";
+const TEXT_NOT_STORED =
+  "the title or the description has a character that Nech cannot store";
+
+const canBeStored = (...texts: readonly (string | undefined)[]): boolean =>
+  texts.every((text) => text?.includes("\0") !== true);
+
 export function buildPublishArtefactCommand(
   metadata: UploadArtefactMetadataInput,
   bytes: Uint8Array,
@@ -1930,6 +1937,9 @@ export function buildPublishArtefactCommand(
   if (!idempotencyKey.ok) {
     return failInvalid(idempotencyKey.error);
   }
+  if (!canBeStored(idempotencyKey.value)) return failInvalid(KEY_NOT_STORED);
+  if (!canBeStored(metadata.title, metadata.description))
+    return failInvalid(TEXT_NOT_STORED);
   const filename = validateArtefactFilename(metadata.filename);
   if (!filename.ok) {
     return failInvalid(filename.error);
@@ -2075,6 +2085,7 @@ export function parseCreateUploadAddressCommand(
   if (!conversationId.ok) return failInvalid("invalid conversationId");
   const filename = validateArtefactFilename(input.filename);
   if (!filename.ok) return failInvalid(filename.error);
+  if (!canBeStored(input.title)) return failInvalid(TEXT_NOT_STORED);
   return Effect.succeed({
     conversationId: conversationId.value,
     title:
@@ -2094,8 +2105,7 @@ export function parseCloseUploadCommand(
   if (!conversationId.ok) return failInvalid("invalid conversationId");
   const requestKey = parseIdempotencyKey(input.idempotencyKey);
   if (!requestKey.ok) return failInvalid(requestKey.error);
-  if (requestKey.value.includes("\0"))
-    return failInvalid("the key has a character that Nech cannot store");
+  if (!canBeStored(requestKey.value)) return failInvalid(KEY_NOT_STORED);
   return Effect.succeed({
     conversationId: conversationId.value,
     requestKey: requestKey.value,
@@ -2107,10 +2117,8 @@ export function parseStartUploadCommand(
 ): Effect.Effect<StartUploadCommand, InvalidInput> {
   const filename = validateArtefactFilename(input.filename);
   if (!filename.ok) return failInvalid(filename.error);
-  if (`${input.title}${input.description ?? ""}`.includes("\0"))
-    return failInvalid(
-      "the title or the description has a character that Nech cannot store",
-    );
+  if (!canBeStored(input.title, input.description))
+    return failInvalid(TEXT_NOT_STORED);
   const declaredMimeType = normalizeMimeType(
     input.mimeType ?? declaredTypeOfFilename(filename.value),
   );

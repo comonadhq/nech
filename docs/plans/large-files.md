@@ -90,7 +90,9 @@ Exit.
 - Given a file of 25 MiB, when a person sends it, then the tile shows the percent and the file arrives.
 - Given an upload, when the person stops, deletes or signs out, then the bytes stop and no file stays.
 - Given a broken line, when the app starts again, then it first asks if the file is there. After the last byte it waits some seconds before.
-- Given a refusal of the bytes, when the tile shows it, then the words do not name a link.
+- Given an answer `404` with no file, or an answer `409`, then the tile says `This upload ended before the file was there. Send the file again.` or `Nech has a different file from this upload. Choose the file again.`
+- Given an answer `503` with no free slot, place or disk, then the tile says `Nech takes no more files at this moment. Send the file again in one minute.`
+- Given each answer to the bytes, when the tile shows it, then the words do not name a link. A test reads each refusal of the door for this.
 - Given an old tab or an older API, when a person sends a small file, then it arrives as before.
 
 ## Proof
