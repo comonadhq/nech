@@ -10,6 +10,7 @@ import {
   answer,
   ask,
   decide,
+  forget,
   idOf,
   key,
   office,
@@ -233,6 +234,7 @@ test("[control:held-extras-reader] only the person of the AI reads it, for each 
     expect((await extrasFor(f, tom, ids)).size).toBe(0);
     await f.admin`update private.pending_answers set created_at = now() - interval '8 days', expires_at = now() - interval '1 second' where workspace_id = ${f.ws} and knowledge_request_id is null`;
     expect((await extrasFor(f, alice, ids)).size).toBe(0);
+    await forget(f);
   }));
 
 test("[control:held-extras-label] no repeated call changes the label of a text that waits", () =>

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
 import {
   parseIdempotencyKey,
+  parseKnowledgeRequestId,
   type ConversationId,
   type MessageId,
 } from "@nech/auth";
@@ -18,6 +19,7 @@ import {
   ask,
   decide,
   edit,
+  forget,
   idOf,
   office,
   onlyWaiting,
@@ -25,7 +27,11 @@ import {
   share,
   type Somebody,
 } from "./pending-messages-fixture";
-import { waitingAnswersOf, waitingMessages } from "./reply-answers-fixture";
+import {
+  runWorker,
+  waitingAnswersOf,
+  waitingMessages,
+} from "./reply-answers-fixture";
 
 const lineFor = async (f: Fixture, reader: Somebody, cardId: string) => {
   const found = must(
@@ -166,6 +172,7 @@ test("[control:also-wrote-guest] for a guest, only a text that this guest can re
     expect((await lineFor(f, alice, item.id))?.text).toBe(seen);
     await f.admin`update private.pending_answers set created_at = now() - interval '8 days', expires_at = now() - interval '1 second' where id = ${item.id}`;
     expect(await lineFor(f, alice, item.id)).toBeUndefined();
+    await forget(f);
   }));
 
 test.each([
@@ -410,4 +417,8 @@ test("[control:also-wrote-reader] only who decides reads the line, and only for 
       await tx`update public.knowledge_requests set created_at = now() - interval '2 hours', expires_at = now() - interval '1 second' where workspace_id = ${f.ws}`;
     });
     expect(await lineFor(f, alice, card)).toBeUndefined();
+    for (const { id } of await f.admin<
+      { id: string }[]
+    >`select id from public.knowledge_requests where workspace_id = ${f.ws}`)
+      await runWorker(f, must(parseKnowledgeRequestId(id)));
   }));
