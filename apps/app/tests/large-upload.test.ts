@@ -1,0 +1,483 @@
+import { describe, expect, test } from "bun:test";
+import type { ChatScope } from "../src/lib/chat-memory";
+import type { UploadOutcome } from "../src/lib/file-sending";
+import {
+  createLargeUploads,
+  LARGE_UPLOAD_LIMITS,
+  type BytesAnswer,
+  type CloseAnswer,
+  type LargeStep,
+  type StartAnswer,
+} from "../src/lib/large-upload";
+
+const office: ChatScope = {
+  workspaceId: "w1",
+  workspaceSlug: "northwind",
+  participantId: "alice",
+  conversationId: "office",
+  label: "#office",
+  href: "/w/northwind/channels/office",
+};
+const STORED: UploadOutcome = {
+  kind: "stored",
+  stored: { artefactId: "artefact", versionId: "version" },
+};
+const SIZE = 1_000;
+const BROKEN_WORDS = "The connection broke. Send the file again";
+const ENDED_WORDS =
+  "This upload ended before the file was there. Send the file again";
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function createPhone({
+  starts = [],
+  closes = [],
+  savesData = false,
+}: {
+  readonly starts?: readonly StartAnswer[];
+  readonly closes?: readonly CloseAnswer[];
+  readonly savesData?: boolean;
+} = {}) {
+  const calls: string[] = [];
+  const steps: Record<string, LargeStep[]> = {};
+  const listeners = new Set<() => void>();
+  const waits = new Set<{ readonly due: number; readonly end: () => void }>();
+  const answersOfStart = [...starts];
+  const answersOfClose = [...closes];
+  let line: {
+    readonly sent: (bytes: number) => void;
+    readonly answer: (answer: BytesAnswer) => void;
+  } | null = null;
+  let now = 0;
+  let isVisible = true;
+  let isOnline = true;
+  let awake = 0;
+  const upload = createLargeUploads({
+    start: async ({ name }) => {
+      calls.push(`start ${name} at ${now / 1_000}`);
+      return (
+        answersOfStart.shift() ?? {
+          kind: "open",
+          address: { uploadUrl: "https://api.example/upload", secret: name },
+        }
+      );
+    },
+    sendBytes: ({ secret }, _file, sent, signal) => {
+      calls.push(`send ${secret}`);
+      return new Promise((resolve) => {
+        line = { sent, answer: resolve };
+        signal.addEventListener("abort", () => {
+          calls.push("the bytes stop");
+          resolve({ kind: "broken" });
+        });
+      });
+    },
+    close: async ({ name }) => {
+      calls.push(`close ${name}`);
+      return answersOfClose.shift() ?? "no-file";
+    },
+    wait: (ms, signal) =>
+      new Promise((resolve) => {
+        if (signal.aborted) {
+          resolve();
+          return;
+        }
+        const wait = {
+          due: now + ms,
+          end: () => {
+            waits.delete(wait);
+            resolve();
+          },
+        };
+        waits.add(wait);
+        signal.addEventListener("abort", wait.end, { once: true });
+      }),
+    page: {
+      isVisible: () => isVisible,
+      isOnline: () => isOnline,
+      savesData: () => savesData,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      keepAwake: () => {
+        awake += 1;
+        return () => {
+          awake -= 1;
+        };
+      },
+    },
+  });
+  const say = async (change: () => void) => {
+    change();
+    for (const listener of new Set(listeners)) listener();
+    await settle();
+  };
+  const useLine = () => {
+    if (line === null) throw new Error("no bytes are on their way");
+    return line;
+  };
+  return {
+    calls,
+    steps,
+    countAwake: () => awake,
+    countListeners: () => listeners.size,
+    hide: () => say(() => (isVisible = false)),
+    show: () => say(() => (isVisible = true)),
+    lose: () => say(() => (isOnline = false)),
+    find: () => say(() => (isOnline = true)),
+    sent: async (bytes: number) => {
+      useLine().sent(bytes);
+      await settle();
+    },
+    answer: async (answer: BytesAnswer) => {
+      useLine().answer(answer);
+      await settle();
+    },
+    pass: async (seconds: number) => {
+      const until = now + seconds * 1_000;
+      while (true) {
+        const next = [...waits]
+          .filter(({ due }) => due <= until)
+          .sort((one, other) => one.due - other.due)[0];
+        if (next === undefined) break;
+        now = next.due;
+        next.end();
+        await settle();
+      }
+      now = until;
+    },
+    begin: (name = "film.mp4") => {
+      const stop = new AbortController();
+      const person = new AbortController();
+      const own: LargeStep[] = [];
+      steps[name] = own;
+      let outcome: UploadOutcome | null = null;
+      const ended = upload(
+        {
+          scope: office,
+          file: new File([new Uint8Array(SIZE)], name),
+          name,
+          key: `${name}:0`,
+        },
+        { stop: stop.signal, person: person.signal },
+        (step) => own.push(step),
+      ).then((value) => (outcome = value));
+      return {
+        ended,
+        outcome: () => outcome,
+        stop: async () => {
+          stop.abort();
+          await settle();
+        },
+        leave: async () => {
+          person.abort();
+          await settle();
+        },
+      };
+    },
+  };
+}
+
+describe("A file above 4 MB", () => {
+  test("[control:large-page-steps] shows the bytes that left, then that Nech saves it, and it is there only after the answer", async () => {
+    const phone = createPhone();
+    const film = phone.begin();
+    await settle();
+    expect(phone.countAwake()).toBe(1);
+    for (const bytes of [4, 431, 432, 999, SIZE]) await phone.sent(bytes);
+    expect(film.outcome()).toBeNull();
+    expect(phone.steps["film.mp4"]).toEqual([
+      { kind: "waiting" },
+      { kind: "uploading", percent: 0, isAgain: false },
+      { kind: "uploading", percent: 43, isAgain: false },
+      { kind: "uploading", percent: 99, isAgain: false },
+      { kind: "saving" },
+    ]);
+    await phone.answer(STORED);
+    expect(film.outcome()).toEqual(STORED);
+    expect(phone.calls).toEqual(["start film.mp4 at 0", "send film.mp4"]);
+    expect([phone.countAwake(), phone.countListeners()]).toEqual([0, 0]);
+  });
+
+  test("[control:large-page-silence] a call may be silent for as long as the API works, and a dead line ends after that", async () => {
+    const phone = createPhone();
+    phone.begin();
+    await settle();
+    await phone.pass(59);
+    await phone.sent(10);
+    await phone.pass(59);
+    expect(phone.calls).not.toContain("the bytes stop");
+    await phone.pass(1);
+    expect(phone.calls).toEqual([
+      "start film.mp4 at 0",
+      "send film.mp4",
+      "the bytes stop",
+      "start film.mp4 at 119",
+      "send film.mp4",
+    ]);
+    await phone.sent(SIZE);
+    await phone.pass(189);
+    expect(phone.calls).toHaveLength(5);
+    await phone.pass(1);
+    expect(phone.calls[5]).toBe("the bytes stop");
+  });
+
+  test("[control:large-page-lost-answer] after the last byte it waits, then asks for the file, and sends nothing again", async () => {
+    const open: StartAnswer = {
+      kind: "open",
+      address: { uploadUrl: "https://api.example/upload", secret: "film.mp4" },
+    };
+    const phone = createPhone({ starts: [open, STORED] });
+    const film = phone.begin();
+    await settle();
+    await phone.sent(SIZE);
+    await phone.answer({ kind: "broken" });
+    expect(phone.calls).toHaveLength(2);
+    await phone.pass(5);
+    expect(phone.calls).toEqual([
+      "start film.mp4 at 0",
+      "send film.mp4",
+      "start film.mp4 at 5",
+    ]);
+    expect(film.outcome()).toEqual(STORED);
+  });
+
+  test("[control:large-page-broken] a broken line starts two times again, and then the person decides", async () => {
+    const phone = createPhone();
+    const film = phone.begin();
+    await settle();
+    for (const _ of [1, 2, 3]) {
+      await phone.sent(80);
+      await phone.answer({ kind: "broken" });
+    }
+    expect(phone.calls.filter((call) => call.startsWith("send"))).toHaveLength(
+      3,
+    );
+    expect(phone.calls.slice(-2)).toEqual([
+      "start film.mp4 at 0",
+      "close film.mp4",
+    ]);
+    expect(film.outcome()).toEqual({ kind: "refused", reason: BROKEN_WORDS });
+    expect(phone.steps["film.mp4"]).toContainEqual({
+      kind: "uploading",
+      percent: 8,
+      isAgain: true,
+    });
+  });
+
+  test("[control:large-page-saves-data] a person who saves data sends the bytes one time, and the app only asks for the file", async () => {
+    const phone = createPhone({ savesData: true });
+    const film = phone.begin();
+    await settle();
+    await phone.sent(80);
+    await phone.answer({ kind: "broken" });
+    expect(phone.calls).toEqual([
+      "start film.mp4 at 0",
+      "send film.mp4",
+      "start film.mp4 at 0",
+      "close film.mp4",
+    ]);
+    expect(film.outcome()).toEqual({ kind: "refused", reason: BROKEN_WORDS });
+  });
+
+  test("[control:large-page-ended] an ended upload asks for the file one time, and says that it ended when no file is there", async () => {
+    const phone = createPhone();
+    const film = phone.begin();
+    await settle();
+    await phone.answer({ kind: "ended" });
+    expect(phone.calls.slice(2)).toEqual([
+      "start film.mp4 at 0",
+      "close film.mp4",
+    ]);
+    expect(film.outcome()).toEqual({ kind: "refused", reason: ENDED_WORDS });
+  });
+
+  test("[control:large-page-busy] a busy API gets its time, and after three tries the person reads when to try again", async () => {
+    const phone = createPhone();
+    const film = phone.begin();
+    await settle();
+    for (const _ of [1, 2, 3]) {
+      await phone.answer({ kind: "busy", waitMs: 7_000 });
+      await phone.pass(6);
+      await phone.pass(1);
+    }
+    expect(phone.calls.filter((call) => call.startsWith("start"))).toEqual([
+      "start film.mp4 at 0",
+      "start film.mp4 at 7",
+      "start film.mp4 at 14",
+      "start film.mp4 at 21",
+    ]);
+    expect(film.outcome()).toEqual({
+      kind: "refused",
+      reason:
+        "Nech takes no more files at this moment. Send the file again in one minute",
+    });
+  });
+
+  test("[control:large-page-refused] a refusal closes the upload and gives its words, and the start decides before a byte moves", async () => {
+    const phone = createPhone();
+    const film = phone.begin();
+    await settle();
+    await phone.answer({ kind: "refused", reason: "The line is too slow" });
+    expect(film.outcome()).toEqual({
+      kind: "refused",
+      reason: "The line is too slow",
+    });
+    expect(phone.calls.at(-1)).toBe("close film.mp4");
+
+    const full: UploadOutcome = { kind: "refused", reason: "No space" };
+    const other = createPhone({ starts: [full] });
+    const photo = other.begin();
+    await settle();
+    expect(photo.outcome()).toEqual(full);
+    expect(other.calls).toEqual(["start film.mp4 at 0"]);
+  });
+
+  test("[control:large-page-no-start] a start with no answer gives the turn back, because no byte moved", async () => {
+    const phone = createPhone({ starts: [{ kind: "no-answer" }] });
+    const film = phone.begin();
+    await settle();
+    expect(film.outcome()).toEqual({ kind: "busy" });
+    expect(phone.calls).toEqual(["start film.mp4 at 0"]);
+  });
+});
+
+describe("A person who leaves the page during a large file", () => {
+  test("[control:large-page-away] the app starts again when the page is there again, and these tries do not count", async () => {
+    const phone = createPhone();
+    const film = phone.begin();
+    await settle();
+    for (const _ of [1, 2, 3, 4]) {
+      await phone.hide();
+      await phone.answer({ kind: "broken" });
+      const { length } = phone.calls;
+      await phone.pass(300);
+      expect(phone.calls).toHaveLength(length);
+      await phone.show();
+      expect(phone.calls.at(-1)).toBe("send film.mp4");
+    }
+    expect(film.outcome()).toBeNull();
+    await phone.answer(STORED);
+    expect(film.outcome()).toEqual(STORED);
+  });
+
+  test("[control:large-page-away-limit] six sends of one file are the end, also for a person who comes and goes", async () => {
+    const phone = createPhone();
+    const film = phone.begin();
+    await settle();
+    for (const _ of [1, 2, 3, 4, 5, 6]) {
+      await phone.hide();
+      await phone.answer({ kind: "broken" });
+      await phone.show();
+    }
+    expect(phone.calls.filter((call) => call.startsWith("send"))).toHaveLength(
+      LARGE_UPLOAD_LIMITS.longestSends,
+    );
+    expect(film.outcome()).toEqual({ kind: "refused", reason: BROKEN_WORDS });
+  });
+
+  test("[control:large-page-hidden-goes-on] a hidden page ends no call, and the time starts again when the person comes back", async () => {
+    const phone = createPhone();
+    phone.begin();
+    await settle();
+    await phone.hide();
+    await phone.pass(600);
+    await phone.show();
+    await phone.pass(59);
+    expect(phone.calls).not.toContain("the bytes stop");
+    await phone.pass(1);
+    expect(phone.calls).toContain("the bytes stop");
+  });
+
+  test("[control:large-page-offline] with no connection the tile says so, and nothing starts before it is back", async () => {
+    const phone = createPhone();
+    phone.begin();
+    await settle();
+    await phone.lose();
+    await phone.answer({ kind: "broken" });
+    expect(phone.steps["film.mp4"]?.at(-1)).toEqual({ kind: "no-connection" });
+    expect(phone.calls).toHaveLength(2);
+    await phone.find();
+    expect(phone.calls).toHaveLength(4);
+    expect(phone.steps["film.mp4"]?.at(-1)).toEqual({
+      kind: "uploading",
+      percent: 0,
+      isAgain: true,
+    });
+  });
+});
+
+describe("Stop during a large file", () => {
+  test("[control:large-page-stop] the bytes stop and the upload closes", async () => {
+    const phone = createPhone();
+    const film = phone.begin();
+    await settle();
+    await phone.sent(80);
+    await film.stop();
+    expect(phone.calls.slice(2)).toEqual(["the bytes stop", "close film.mp4"]);
+    expect(film.outcome()).toEqual({ kind: "stopped" });
+    expect([phone.countAwake(), phone.countListeners()]).toEqual([0, 0]);
+  });
+
+  test("[control:large-page-stop-stored] a file that was there already is named, and an unknown end is no clean end", async () => {
+    const open: StartAnswer = {
+      kind: "open",
+      address: { uploadUrl: "https://api.example/upload", secret: "film.mp4" },
+    };
+    const phone = createPhone({
+      starts: [open, STORED],
+      closes: ["file-is-there"],
+    });
+    const film = phone.begin();
+    await settle();
+    await phone.sent(SIZE);
+    await film.stop();
+    expect(film.outcome()).toEqual(STORED);
+
+    const lost = createPhone({ closes: ["no-answer"] });
+    const photo = lost.begin();
+    await settle();
+    await photo.stop();
+    expect(photo.outcome()).toEqual({ kind: "no-answer" });
+  });
+
+  test("[control:large-page-person] a different person ends the bytes, and no call goes out in their name", async () => {
+    const phone = createPhone();
+    const film = phone.begin();
+    await settle();
+    await film.leave();
+    expect(phone.calls.slice(2)).toEqual(["the bytes stop"]);
+    expect(film.outcome()).toEqual({ kind: "stopped" });
+  });
+
+  test("[control:large-page-stop-early] a Stop before the page is ready starts nothing", async () => {
+    const phone = createPhone();
+    await phone.lose();
+    const film = phone.begin();
+    await settle();
+    await film.stop();
+    expect(film.outcome()).toEqual({ kind: "stopped" });
+    expect(phone.calls).toEqual([]);
+  });
+});
+
+test("[control:large-page-turns] one large file goes out at a time, and a stopped one leaves the row", async () => {
+  const phone = createPhone();
+  const first = phone.begin("first.mp4");
+  const second = phone.begin("second.mp4");
+  phone.begin("third.mp4");
+  await settle();
+  expect(phone.calls).toEqual(["start first.mp4 at 0", "send first.mp4"]);
+  expect(phone.steps["second.mp4"]).toEqual([{ kind: "waiting" }]);
+  await second.stop();
+  expect(second.outcome()).toEqual({ kind: "stopped" });
+  expect(phone.calls).toHaveLength(2);
+  await phone.answer(STORED);
+  expect(first.outcome()).toEqual(STORED);
+  expect(phone.calls.slice(2)).toEqual([
+    "start third.mp4 at 0",
+    "send third.mp4",
+  ]);
+  expect(phone.countAwake()).toBe(1);
+});

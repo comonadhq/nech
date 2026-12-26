@@ -131,6 +131,10 @@ import {
   type ProvideRequestInputInputDto,
   type PublishArtefactInputDto,
   type PublishArtefactResponseDto,
+  type StartUploadInputDto,
+  type StartUploadResponseDto,
+  type CloseUploadInputDto,
+  type CloseUploadResponseDto,
   type PublishChannelInstructionsInputDto,
   type PublishChannelInstructionsResponseDto,
   type RedeemWorkspaceInviteResponseDto,
@@ -191,7 +195,9 @@ import {
   parseListArtefactsResponse,
   parseListHandoffsResponse,
   parseListRequestsResponse,
+  parseCloseUploadResponse,
   parsePublishArtefactResponse,
+  parseStartUploadResponse,
   parseRevokeArtefactResponse,
   parseTransitionHandoffResponse,
   parseTransitionRequestResponse,
@@ -2205,6 +2211,40 @@ export async function publishArtefact(
     parse: parsePublishArtefactResponse,
     malformedMessage: "malformed publish artefact response",
     signal: options?.signal,
+  });
+}
+
+export async function startUpload(
+  accessToken: string,
+  workspaceId: string,
+  input: StartUploadInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<StartUploadResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/artefacts/uploads",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseStartUploadResponse,
+    malformedMessage: "malformed start upload response",
+    signal: options?.signal,
+  });
+}
+
+export async function closeUpload(
+  accessToken: string,
+  workspaceId: string,
+  input: CloseUploadInputDto,
+): Promise<ApiCallResult<CloseUploadResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/artefacts/uploads/close",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseCloseUploadResponse,
+    malformedMessage: "malformed close upload response",
   });
 }
 

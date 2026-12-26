@@ -2,11 +2,12 @@
 
 import { CompactButton } from "@nech/ui";
 import * as React from "react";
-import type { ChosenFile } from "../../lib/chosen-files";
+import { goesInParts, type ChosenFile } from "../../lib/chosen-files";
 import { hasContentWithout, withoutStoredFiles } from "../../lib/outbox";
 import type { PendingSubmission } from "../../lib/pending-send";
 import { useFilesProgress } from "../chat-memory-provider";
 import { FileTile } from "../files/file-tile";
+import { useIsTouchScreen } from "./use-touch-screen";
 
 export function UnsentFiles({
   files,
@@ -28,6 +29,27 @@ export function UnsentFiles({
       ))}
     </ul>
   );
+}
+
+export function KeepAppOpen({
+  files,
+}: {
+  readonly files: readonly ChosenFile[];
+}): React.JSX.Element | null {
+  const isTouch = useIsTouchScreen();
+  const progress = useFilesProgress(files);
+  const isLarge = files.some((file, index) => {
+    const state = progress[index];
+    return (
+      goesInParts(file) ||
+      (state?.kind === "uploading" && state.percent !== null)
+    );
+  });
+  return isTouch && isLarge ? (
+    <p className="mt-1 text-xs text-ink-muted">
+      Keep the app open until the message is out.
+    </p>
+  ) : null;
 }
 
 export function StopSend({

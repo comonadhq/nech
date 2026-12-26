@@ -1,6 +1,7 @@
 import type { ChatScope } from "./chat-memory";
 import type { ChosenFile } from "./chosen-files";
 import { refusedFileSentence, stateOfScan, type FileScan } from "./file-words";
+import type { LargeStep } from "./large-upload";
 
 export interface StoredFile {
   readonly artefactId: string;
@@ -8,8 +9,12 @@ export interface StoredFile {
 }
 
 export type FileProgress =
-  | { readonly kind: "waiting" }
-  | { readonly kind: "uploading" }
+  | LargeStep
+  | {
+      readonly kind: "uploading";
+      readonly percent: null;
+      readonly isAgain: false;
+    }
   | { readonly kind: "checking"; readonly stored: StoredFile }
   | { readonly kind: "ready"; readonly stored: StoredFile }
   | {
@@ -23,8 +28,14 @@ export type UploadOutcome =
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "no-access" }
   | { readonly kind: "busy" }
+  | { readonly kind: "stopped" }
   | { readonly kind: "no-answer" }
   | { readonly kind: "signed-out" };
+
+export interface UploadInParts {
+  readonly stop: AbortSignal;
+  readonly tell: (step: LargeStep) => void;
+}
 
 export type ScansOutcome =
   | { readonly kind: "read"; readonly scans: ReadonlyMap<string, FileScan> }
@@ -44,7 +55,8 @@ export interface FileSendingEffects {
     scope: ChatScope,
     file: ChosenFile,
     idempotencyKey: string,
-    signal: AbortSignal,
+    person: AbortSignal,
+    inParts: UploadInParts,
   ) => Promise<UploadOutcome>;
   readonly readScans: (
     scope: ChatScope,
@@ -100,6 +112,10 @@ function failedFilesReason(count: number): string {
   return count === 1
     ? "Nech cannot send one of the files."
     : `Nech cannot send ${count} of the files.`;
+}
+
+function isOnItsWay({ kind }: FileProgress): boolean {
+  return kind === "uploading" || kind === "saving" || kind === "no-connection";
 }
 
 function whenStopped(
@@ -192,6 +208,8 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
       unanswered.delete(id);
       set(id, { kind: "checking", stored });
       if (isUnwanted) await takeBackOne(scope, id, stored);
+    } else if (outcome.kind === "stopped") {
+      set(id, WAITING);
     } else if (outcome.kind === "no-answer") {
       unanswered.add(id);
       set(id, { kind: "failed", reason: NO_ANSWER_REASON, stored: null });
@@ -205,13 +223,25 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
   ): Promise<UploadOutcome> {
     const { signal: personSignal } = person;
     const key = `${file.id}:${refusedCounts.get(file.id) ?? 0}`;
+    const inParts: UploadInParts = {
+      stop: signal,
+      tell: (step) => {
+        if (!signal.aborted && !personSignal.aborted) set(file.id, step);
+      },
+    };
     for (const waitMs of BUSY_WAITS_MS) {
-      const outcome = await effects.upload(scope, file, key, personSignal);
+      const outcome = await effects.upload(
+        scope,
+        file,
+        key,
+        personSignal,
+        inParts,
+      );
       if (outcome.kind !== "busy") return outcome;
       await effects.wait(waitMs, signal);
       if (signal.aborted) return outcome;
     }
-    return effects.upload(scope, file, key, personSignal);
+    return effects.upload(scope, file, key, personSignal, inParts);
   }
 
   async function uploadOnce(
@@ -220,8 +250,12 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     signal: AbortSignal,
   ): Promise<UploadOutcome> {
     const started = await running.get(file.id);
-    if (started !== undefined && started.kind !== "busy") return started;
-    if (signal.aborted) return { kind: "busy" };
+    const isNewTry =
+      started === undefined ||
+      started.kind === "busy" ||
+      started.kind === "stopped";
+    if (!isNewTry) return started;
+    if (signal.aborted) return { kind: "stopped" };
     const { signal: personSignal } = person;
     const upload = uploadUntilStored(scope, file, signal).then(
       async (outcome) => {
@@ -246,13 +280,13 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     }
     for (const file of files) {
       if (getProgress(file.id).kind !== "waiting") continue;
-      set(file.id, { kind: "uploading" });
+      set(file.id, { kind: "uploading", percent: null, isAgain: false });
       const outcome = await Promise.race([
         uploadOnce(scope, file, signal),
         stop,
       ]);
       if (signal.aborted) {
-        if (getProgress(file.id).kind === "uploading") set(file.id, WAITING);
+        if (isOnItsWay(getProgress(file.id))) set(file.id, WAITING);
         return { kind: "stopped" };
       }
       switch (outcome.kind) {

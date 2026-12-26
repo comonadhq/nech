@@ -2,6 +2,8 @@ import type { ArtefactRefBlockDto } from "@nech/contracts";
 import type { ArtefactScanStatus } from "./m4-client-model";
 
 export const APP_UPLOAD_MAX_BYTES = 4_000_000;
+export const CHAT_FILE_MAX_BYTES = 26_214_400;
+const CHAT_FILE_MAX_WORDS = "25 MB";
 
 function megabytes(bytes: number): string {
   return `${Math.ceil(bytes / 100_000) / 10} MB`;
@@ -20,7 +22,11 @@ export function fileSizeWords(bytes: number): string {
 }
 
 export function limitWords(bytes: number): string {
-  return `${fileSizeWords(bytes)}. The limit is ${fileSizeWords(APP_UPLOAD_MAX_BYTES)}`;
+  return `${fileSizeWords(bytes)}. The limit is ${CHAT_FILE_MAX_WORDS}`;
+}
+
+export function keptPlaceWords(bytes: number): string {
+  return `${fileSizeWords(bytes)}. This type of picture can have up to ${fileSizeWords(APP_UPLOAD_MAX_BYTES)}, because Nech cannot remove its place`;
 }
 
 export function appUploadRefusal(file: {

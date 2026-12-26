@@ -1,9 +1,17 @@
 import type { ChosenFile } from "./chosen-files";
-import { APP_UPLOAD_MAX_BYTES } from "./file-words";
+import {
+  APP_UPLOAD_MAX_BYTES,
+  CHAT_FILE_MAX_BYTES,
+  keptPlaceWords,
+  limitWords,
+} from "./file-words";
 
 const SHOWN_TYPES = /^image\/(jpeg|png|webp|gif|bmp|svg\+xml)$/i;
 const KEPT_TYPES = /^image\/(gif|svg\+xml)$/i;
 const ENDING_OF_IPHONE = /\.hei[cf]$/i;
+const TYPES_THAT_LOSE_THE_PLACE = /^image\/(jpe?g|png|webp|hei[cf]|avif)$/i;
+const ENDINGS_THAT_KEEP_THE_PLACE =
+  /\.(gif|tiff?|bmp|jxl|dng|cr[23]|crw|nef|nrw|arw|srf|sr2|raf|orf|rw2|rwl|pef|srw|x3f|3fr|iiq|erf|kdc|dcr|mrw|raw)$/i;
 const LARGEST_DRAWN_BYTES = 60_000_000;
 const LONGEST_SIDE = 3_000;
 const JPEG_QUALITY = 0.85;
@@ -22,6 +30,19 @@ export function jpegReasonOf(chosen: NamedFile): JpegReason | null {
   if (!isPicture(chosen) || size > LARGEST_DRAWN_BYTES) return null;
   if (size > APP_UPLOAD_MAX_BYTES) return "size";
   return SHOWN_TYPES.test(type) ? null : "format";
+}
+
+function keepsThePlace({ file, name }: NamedFile): boolean {
+  return file.type.startsWith("image/")
+    ? !TYPES_THAT_LOSE_THE_PLACE.test(file.type)
+    : ENDINGS_THAT_KEEP_THE_PLACE.test(name);
+}
+
+export function refusalAsItIs(chosen: NamedFile): string | null {
+  const { size } = chosen.file;
+  if (size <= APP_UPLOAD_MAX_BYTES) return null;
+  if (keepsThePlace(chosen)) return keptPlaceWords(size);
+  return size > CHAT_FILE_MAX_BYTES ? limitWords(size) : null;
 }
 
 export function jpegNameOf(name: string): string {

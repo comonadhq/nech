@@ -36,21 +36,30 @@ export async function lookAtUploadAddress(
   }
 }
 
-export function sendFile(
-  apiOrigin: string,
-  token: string,
-  file: File,
-  onPercent: (percent: number) => void,
-  signal: AbortSignal,
-): Promise<UploadAnswer> {
+interface FileToPut {
+  readonly url: string;
+  readonly token: string;
+  readonly file: File;
+  readonly filename?: string;
+  readonly onSent: (sentBytes: number) => void;
+  readonly signal: AbortSignal;
+}
+
+export function putFile({
+  url,
+  token,
+  file,
+  filename,
+  onSent,
+  signal,
+}: FileToPut): Promise<UploadAnswer> {
   const start = performance.now();
   return new Promise((resolve) => {
     const request = new XMLHttpRequest();
     const noAnswer = () =>
       resolve({ kind: "no_answer", afterMs: performance.now() - start });
     request.upload.addEventListener("progress", (event) => {
-      if (event.lengthComputable)
-        onPercent(Math.floor((event.loaded / event.total) * 100));
+      if (event.lengthComputable) onSent(event.loaded);
     });
     request.addEventListener("load", () =>
       resolve({
@@ -63,12 +72,27 @@ export function sendFile(
     request.addEventListener("error", noAnswer);
     request.addEventListener("abort", noAnswer);
     signal.addEventListener("abort", () => request.abort(), { once: true });
-    request.open("PUT", apiOrigin + UPLOAD_ADDRESS_PATH);
+    request.open("PUT", url);
     request.setRequestHeader("Authorization", `Bearer ${token}`);
-    request.setRequestHeader(
-      "X-Nech-Filename",
-      encodeURIComponent(sentFilename(file.name)),
-    );
+    if (filename !== undefined)
+      request.setRequestHeader("X-Nech-Filename", encodeURIComponent(filename));
     request.send(file);
+  });
+}
+
+export function sendFile(
+  apiOrigin: string,
+  token: string,
+  file: File,
+  onPercent: (percent: number) => void,
+  signal: AbortSignal,
+): Promise<UploadAnswer> {
+  return putFile({
+    url: apiOrigin + UPLOAD_ADDRESS_PATH,
+    token,
+    file,
+    filename: sentFilename(file.name),
+    onSent: (sentBytes) => onPercent(Math.floor((sentBytes / file.size) * 100)),
+    signal,
   });
 }

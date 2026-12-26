@@ -11,6 +11,7 @@ import {
   createFileSending,
   type FileSendingEffects,
   type StoredFile,
+  type UploadInParts,
   type UploadOutcome,
 } from "../src/lib/file-sending";
 import { browserFileEffects, sendWithFiles } from "../src/lib/file-upload";
@@ -72,6 +73,10 @@ const STOPPED = {
 } as const;
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const neverStops = (): UploadInParts => ({
+  stop: new AbortController().signal,
+  tell: () => undefined,
+});
 
 type Upload = FileSendingEffects["upload"];
 
@@ -100,9 +105,9 @@ function createHarness({
   let reads = 0;
   let waited = 0;
   const files = createFileSending({
-    upload: async (scope, file, key, signal) => {
+    upload: async (scope, file, key, person, inParts) => {
       calls.push(`upload ${key}`);
-      const outcome = await upload(scope, file, key, signal);
+      const outcome = await upload(scope, file, key, person, inParts);
       if (outcome.kind === "stored") uploaded.add(outcome.stored.versionId);
       return outcome;
     },
@@ -738,6 +743,66 @@ describe("A message with files", () => {
     await settle();
     expect(run.calls).toEqual(["upload a:0"]);
     expect(run.listOpenFiles()).toEqual([]);
+  });
+
+  test("[control:large-page-tile] a message shows the steps of a large file, and Stop ends the bytes at once", async () => {
+    const steps: UploadInParts[] = [];
+    const run = createHarness({
+      upload: (_scope, file, _key, _person, inParts) => {
+        steps.push(inParts);
+        if (steps.length > 1) return Promise.resolve(stored(file.id));
+        return new Promise((resolve) => {
+          inParts.stop.addEventListener("abort", () =>
+            resolve({ kind: "stopped" }),
+          );
+        });
+      },
+    });
+    run.write("a");
+    await settle();
+    const [first] = steps;
+    for (const step of [
+      { kind: "waiting" },
+      { kind: "uploading", percent: 43, isAgain: false },
+      { kind: "no-connection" },
+      { kind: "uploading", percent: 8, isAgain: true },
+      { kind: "saving" },
+    ] as const) {
+      first?.tell(step);
+      expect(run.files.getProgress("a")).toEqual(step);
+    }
+    run.memory.stop(office, "key");
+    await settle();
+    expect(run.kinds("a")).toEqual(["waiting"]);
+    first?.tell({ kind: "saving" });
+    expect(run.kinds("a")).toEqual(["waiting"]);
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.calls).toEqual(["upload a:0", "upload a:0", "message"]);
+  });
+
+  test("[control:large-page-delete] Delete after Stop takes back a large file that was there already, and names one with an unknown end", async () => {
+    const untilStop =
+      (outcome: UploadOutcome): Upload =>
+      (_scope, _file, _key, _person, { stop }) =>
+        new Promise((resolve) => {
+          stop.addEventListener("abort", () => resolve(outcome));
+        });
+    for (const [outcome, calls] of [
+      [{ kind: "stopped" }, ["upload a:0"]],
+      [stored("a"), ["upload a:0", "take back artefact-a"]],
+      [{ kind: "no-answer" }, ["upload a:0", "still there a.jpg"]],
+    ] as const) {
+      const run = createHarness({ upload: untilStop(outcome) });
+      run.write("a");
+      await settle();
+      run.memory.stop(office, "key");
+      run.memory.remove(office, "key");
+      await settle();
+      run.memory.remove(office, "key");
+      await settle();
+      expect(run.calls).toEqual([...calls]);
+    }
   });
 
   test("[control:chat-files-held] a file of an unsent message is held for it, and it is free after the message arrived", async () => {
@@ -1736,7 +1801,13 @@ describe("A message with files", () => {
     try {
       for (const ask of [
         (signal: AbortSignal) =>
-          browserFileEffects.upload(office, fileOf("a"), "a:0", signal),
+          browserFileEffects.upload(
+            office,
+            fileOf("a"),
+            "a:0",
+            signal,
+            neverStops(),
+          ),
         (signal: AbortSignal) =>
           browserFileEffects.readScans(office, [storedOf("a")], signal),
       ]) {
@@ -1766,6 +1837,7 @@ describe("A message with files", () => {
         { id: "a", file: changed, name: "plan.csv", refusal: null },
         "a:0",
         new AbortController().signal,
+        neverStops(),
       ),
     ).toEqual({
       kind: "refused",
