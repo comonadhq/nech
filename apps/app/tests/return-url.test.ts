@@ -1117,3 +1117,21 @@ test("regression (S7): extracts original client IP, builds signed attestation he
   expect(seenValidateIps).toEqual(["203.0.113.55"]);
   expect(seenApproveIps).toEqual(["203.0.113.55"]);
 });
+
+test("[control:held-picture-sign-in] a sign-in keeps the large picture of a waiting text on Home and on Knowledge", () => {
+  const id = "abcdef12-3456-4789-abcd-123456789012";
+  const picture = `heldPicture=${encodeURIComponent(`${id}:1`)}`;
+  for (const kept of [
+    `/w/team?report=${id}&${picture}`,
+    `/w/team/knowledge?${picture}`,
+    `/w/team/knowledge?knowledgeRequestId=${id}&${picture}`,
+  ])
+    expect(sanitizeReturnUrl(kept)).toBe(kept);
+  for (const [address, clean] of [
+    [`/w/team?${picture}`, "/w/team"],
+    [`/w/team/memory?${picture}`, "/w/team/memory"],
+    [`/w/team/knowledge?heldPicture=${id}`, "/w/team/knowledge"],
+    [`/w/team/knowledge?${picture}&${picture}`, "/w/team/knowledge"],
+  ] as const)
+    expect(sanitizeReturnUrl(address)).toBe(clean);
+});

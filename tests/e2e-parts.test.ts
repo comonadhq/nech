@@ -130,10 +130,18 @@ describe("the parts of the browser suite", () => {
     });
   });
 
+  test("[control:e2e-app-shards] the parts of the app together run each app test one time", () => {
+    expect(
+      E2E_PARTS.flatMap(
+        (part) => planE2eRun([`--part=${part}`]).appTestArgs ?? [],
+      ),
+    ).toEqual(["--shard=1/3", "--shard=2/3", "--shard=3/3"]);
+  });
+
   test("a part builds only what it needs, and an unknown part stops", () => {
     expect(planE2eRun(["--part=app-2", "--headed"])).toEqual({
       builds: ["apps/app"],
-      appTestArgs: ["--shard=2/2", "--headed"],
+      appTestArgs: ["--shard=2/3", "--headed"],
       websiteTestArgs: null,
     });
     expect(planE2eRun(["--part=website-1", "--headed"])).toEqual({
@@ -145,8 +153,8 @@ describe("the parts of the browser suite", () => {
         "--headed",
       ],
     });
-    expect(() => planE2eRun(["--part=app-3"])).toThrow(
-      "unknown part app-3, use app-1, app-2, website-1 or website-2",
+    expect(() => planE2eRun(["--part=app-4"])).toThrow(
+      "unknown part app-4, use one of app-1, app-2, app-3, website-1, website-2",
     );
   });
 

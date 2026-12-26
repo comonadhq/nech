@@ -31,7 +31,7 @@ A new field or flag must go through each layer: the contract, the API, `apps/app
 
 - Use `useQueryStates` from `nuqs` with `history: "replace"`. Set `shallow: false` only when the server must read again.
 - Add each new parameter and page to `apps/app/src/lib/return-url.ts`. It removes what it does not know, so a person loses the place after a sign-in.
-- When an action must make its own step for the Back button, use `apps/app/src/components/use-address-entry.ts`. `nuqs` writes late, and a person can go back before that.
+- When an action must make its own step for the Back button, use a helper, because `nuqs` writes late and a person can go back before that. The open item of a list page uses `apps/app/src/components/list-page/use-open-item-history.ts`. A chat and a picture use `apps/app/src/components/use-address-entry.ts`.
 
 ### A page with layers
 

@@ -446,6 +446,37 @@ export interface ListPendingAnswersResponseDto {
   })[];
 }
 
+export interface ListHeldFilesInputDto {
+  readonly pendingAnswerId: string;
+}
+
+export interface ListHeldFilesResponseDto {
+  readonly files: readonly ({
+    readonly artefactId: string;
+    readonly detectedMimeType: string;
+    readonly filename: string;
+    readonly picture?: {
+      readonly height: number;
+      readonly width: number;
+    };
+    readonly sha256: string;
+    readonly sizeBytes: number;
+    readonly state?: "checking" | "ready" | "wrong_type" | "program" | "virus" | "check_failed" | "revoked";
+    readonly type: "artefact_ref";
+    readonly versionId: string;
+    readonly versionNumber: number;
+  } | {
+    readonly filename: string;
+    readonly reason: "other_chat" | "one_person";
+    readonly type: "closed_file";
+    readonly versionId: string;
+  } | {
+    readonly reason: "gone";
+    readonly type: "closed_file";
+    readonly versionId: string;
+  })[];
+}
+
 export interface DecidePendingAnswerInputDto {
   readonly always?: "chat" | "workspace";
   readonly answer?: string;

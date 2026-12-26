@@ -399,14 +399,33 @@ test("[control:message-files-e2e-guest] a guest can still send a text after a se
   await expect
     .poll(async () => (await readProof())?.status, { timeout: 40_000 })
     .toBe("clean");
+  let isCut = true;
+  await guest.route("**/api/guest/messages", (route) =>
+    isCut && route.request().method() === "POST"
+      ? route.abort("connectionreset")
+      : route.fallback(),
+  );
+  const messages = guest.getByTestId("guest-messages-panel");
+  await send.click();
+  await expect(messages).toContainText("No answer from the server.");
   const revoked = await page.request.post(
     `${webOrigin}${board.base}artefacts/${(await readProof())?.id}`,
     { headers, data: { action: "revoke" } },
   );
   expect(revoked.status()).toBe(200);
   await expect(box).toHaveCount(0);
+  await expect(messages).toContainText("No answer from the server.");
+  isCut = false;
+  await send.click();
+  await expect(messages).toContainText(
+    "A file of this message is not here any more.",
+  );
+  await expect(messages).not.toContainText("goes out without it");
   await expect(send).toBeDisabled();
   await guest.locator("#guest-message-input").fill("My answer is yes");
+  await expect(messages).toContainText(
+    "A file that you chose is not in the list any more. Your message goes out without it.",
+  );
   await send.click();
   await expect(guest.getByTestId("guest-message-list")).toContainText(
     "My answer is yes",

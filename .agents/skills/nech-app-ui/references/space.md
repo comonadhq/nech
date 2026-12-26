@@ -106,7 +106,7 @@ On a phone, only the first card is open. The others are rows with their diamond.
 - The filter line has one order: the switch, the search, "Filter", the chips, and at the right the names of the columns. A person then finds each control at the same place on each page.
 - One kind of switch stands on all pages. On a phone, its choices are in the sheet of "Filter", and a page has no board.
 - The plus only makes something new. A special list opens from "Filter", from the menu, or from its number in the page bar.
-- Each row says who, what, where and when. Times are short: `3 min`, `7 h`, `2 d`. No function gives this form yet, because `formatLastContact` gives "5 minutes ago". Add the short form there.
+- Each row says who, what, where and when. Times are short: `3 min`, `7 h`, `2 d`. `apps/app/src/lib/work-words.ts#formatShortTime` gives this form, and `formatLastContact` gives "5 minutes ago" for a sentence.
 - A long gap in a history is one step with its words, such as "14 h later". Only the time band of Home has a real scale.
 
 ## Safety of a press

@@ -9,65 +9,90 @@ import {
   press,
   test,
 } from "./support/harness";
+import {
+  choosePageAction,
+  choosePaneAction,
+  openPeople,
+  peopleRowLink,
+  peopleRows,
+  searchPeople,
+} from "./support/people";
+import { notice, pane, paneButton } from "./support/work";
 
 test("[control:b16-agents-ui] [control:b16-knowledge-ui] edits profiles, asks in a DM, cancels and answers with five outcomes and live redaction", async ({
   board,
   page,
   browser,
 }) => {
-  const { alice, bob, url, vault, general, base } = board;
-  await alice.login(page, "agents");
+  const { alice, bob, bot, url, vault, general, base } = board;
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Edit participant").click();
-  await expect(page.getByLabel("Handle", { exact: true })).toBeDisabled();
-  await page.getByLabel("Description").fill("Knows the release process");
-  await page.getByRole("combobox", { name: "Knowledge domains" }).fill("docs");
+  await alice.login(page, `agents?participantId=${bot}`);
+  await choosePaneAction(page, "Edit details");
   await page
-    .getByRole("combobox", { name: "Knowledge domains" })
-    .press("Enter");
-  await button("Save profile").click();
-  await expect(page.getByText("Knows the release process")).toBeVisible();
-  await page.getByRole("tab", { name: "Knowledge sources" }).click();
-  await expect(page.getByRole("button", { name: /Alpha Bot/ })).toHaveCount(0);
-  const domains = page.getByRole("combobox", { name: "Domains" });
-  await domains.fill("docs");
-  await domains.press("Enter");
-  await expect(page.getByRole("button", { name: /Alpha Bot/ })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await assertZeroAxeViolations(page, "Knowledge sources");
-  await page.getByRole("tab", { name: "People and AI" }).click();
-  await button("Edit my profile").click();
-  await page.getByLabel("Description").fill("Revision one");
+    .getByLabel("What can others ask Alpha Bot about?")
+    .fill("Knows the release process");
+  await expect(page.getByLabel("Your name after the @")).toHaveCount(0);
+  const topics = page.getByRole("combobox", { name: "Topics", exact: true });
+  await topics.fill("docs");
+  await topics.press("Enter");
+  await assertZeroAxeViolations(page, "the details of an AI");
+  await paneButton(page, "Save").click();
+  await expect(notice(page)).toHaveText("The profile of Alpha Bot is saved.");
+  await expect(pane(page)).toContainText("Knows the release process");
+  await searchPeople(page).fill("docs");
+  await expect(peopleRows(page)).toHaveText(["Alpha Bot"]);
+  await assertZeroAxeViolations(page, "who knows about docs");
+  await searchPeople(page).fill("");
+
+  await choosePageAction(page, "Edit my profile");
+  const ownText = page.getByLabel("What can others ask you about?");
+  await ownText.fill("Revision one");
   await alice.api("participants/profile", {
     description: "Concurrent revision",
   });
-  await button("Save profile").click();
-  await expect(page.getByText(/This profile changed/)).toBeVisible();
-  await button("Reload profile").click();
-  await expect(page.getByLabel("Description")).toHaveValue(
-    "Concurrent revision",
+  await paneButton(page, "Save").click();
+  await expect(pane(page)).toContainText(
+    "Somebody changed this profile. Your text is still here.",
   );
-  await page.getByLabel("Description").fill("Reviewer");
-  await button("Save profile").click();
-  await expect(page.getByText("Reviewer", { exact: true })).toBeVisible();
-  await page.getByLabel("Find a person or an AI").fill("Bob");
-  await page.getByRole("button", { name: /Bob Member/ }).click();
-  await assertZeroAxeViolations(page, "Agents directory");
-  await button("Message").click();
+  await expect(ownText).toHaveValue("Revision one");
+  await paneButton(page, "Load the new one").click();
+  await expect(pane(page)).toContainText(
+    "Saved a moment ago: Concurrent revision",
+  );
+  await expect(ownText).toHaveValue("Revision one");
+  await paneButton(page, "Take this").click();
+  await expect(ownText).toHaveValue("Concurrent revision");
+  await ownText.fill("Reviewer");
+  await paneButton(page, "Save").click();
+  await expect(notice(page)).toHaveText("Your profile is saved.");
+  await expect(pane(page).getByText("Reviewer", { exact: true })).toBeVisible();
+
+  await searchPeople(page).fill("Bob");
+  await peopleRowLink(page, "Bob Member").click();
+  await expect(
+    page.getByRole("textbox", { name: "Ask Bob Member a question" }),
+  ).toBeVisible();
+  await assertZeroAxeViolations(page, "the pane of a person");
+  await paneButton(page, "Open in chat").click();
+  await page.waitForURL("**/dm/*");
   await expect(
     page.getByRole("heading", { name: "Bob Member", exact: true }),
   ).toBeVisible();
-  await page.waitForURL("**/dm/*");
   const dm = page.url();
-  await page.goto(url + "agents?participantId=" + bob.id);
-  await button("Ask question").click();
-  await page
+  await openPeople(page, board, `?participantId=${bob.id}`);
+  await paneButton(page, "More options").click();
+  const form = page.getByRole("dialog", { name: "Ask question" });
+  await form
     .getByLabel("Question", { exact: true })
     .fill("Can you review this?");
-  await page.getByLabel("Purpose").fill("Release");
+  await form.getByLabel("Purpose").fill("Release");
   await assertZeroAxeViolations(page, "Ask a question");
-  await button("Send question").click();
+  await form.getByRole("button", { name: "Send question" }).click();
+  await expect(form).toHaveCount(0);
+  await expect(notice(page)).toHaveText("Your question is sent.");
+  await button("Open").click();
+  await page.waitForURL(/\/knowledge\?knowledgeRequestId=/u);
   await expect(
     page.getByRole("heading", { name: "Can you review this?" }),
   ).toBeVisible();

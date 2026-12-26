@@ -411,6 +411,11 @@ export const MERGED_PULL_REQUESTS: readonly {
     "title": "feat: Home shows each text of an AI that waits for your yes (B08)"
   },
   {
+    "number": 180,
+    "merged": "2026-12-26",
+    "title": "feat(app): one page shows people, their AIs and guests (B17/S2)"
+  },
+  {
     "number": 189,
     "merged": "2026-12-26",
     "title": "feat: a message can have only files, and its files go with it when the person says so"
@@ -419,5 +424,40 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 190,
     "merged": "2026-12-26",
     "title": "feat: an answer with a source stays as a fact, and the next AI finds it"
+  },
+  {
+    "number": 195,
+    "merged": "2026-12-26",
+    "title": "feat: a guest reads a version of an AI with the message that has it"
+  },
+  {
+    "number": 196,
+    "merged": "2026-12-26",
+    "title": "fix(app): the main button is larger for a finger, and a form about guests waits for its result (B21/S1)"
+  },
+  {
+    "number": 198,
+    "merged": "2026-12-26",
+    "title": "fix(deploy): the migrations of a release need no access token of a person"
+  },
+  {
+    "number": 199,
+    "merged": "2026-12-26",
+    "title": "fix(app): the old link of a guest leads back into their chat (B23/S1)"
+  },
+  {
+    "number": 202,
+    "merged": "2026-12-26",
+    "title": "fix(app): a guest loses no message and no text (B23/S2)"
+  },
+  {
+    "number": 204,
+    "merged": "2026-12-26",
+    "title": "fix(app): Back shows the chat that the address names, also while a different chat loads"
+  },
+  {
+    "number": 206,
+    "merged": "2026-12-26",
+    "title": "fix(api): each guest has a limit of their own, and five repairs of the page of a guest (B23/S6)"
   }
 ];

@@ -1,12 +1,16 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { hashBearerToken } from "@nech/auth";
 import { expect, type Page } from "@playwright/test";
+import { installPageTools } from "./support/guest";
 import {
   assertZeroAxeViolations,
   closeContext,
+  press,
   test,
   webOrigin,
 } from "./support/harness";
+import { openPeople, peopleRowLink } from "./support/people";
+import { notice, paneButton } from "./support/work";
 
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 
@@ -24,44 +28,21 @@ async function assertNoHorizontalOverflow(
   ).toBeLessThanOrEqual(metrics.innerWidth);
 }
 
-async function installWebMcpStub(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const tools = new Map<
-      string,
-      {
-        readonly name: string;
-        readonly annotations?: Readonly<Record<string, unknown>>;
-        readonly execute: (
-          input: Readonly<Record<string, unknown>>,
-        ) => Promise<unknown>;
-      }
-    >();
-    const modelContext = {
-      registerTool: (
-        tool: {
-          readonly name: string;
-          readonly annotations?: Readonly<Record<string, unknown>>;
-          readonly execute: (
-            input: Readonly<Record<string, unknown>>,
-          ) => Promise<unknown>;
-        },
-        options?: { readonly signal?: AbortSignal },
-      ) => {
-        tools.set(tool.name, tool);
-        options?.signal?.addEventListener("abort", () => {
-          tools.delete(tool.name);
-        });
-      },
-      unregisterTool: (name: string) => {
-        tools.delete(name);
-      },
-    };
-    Object.defineProperty(document, "modelContext", {
-      configurable: true,
-      value: modelContext,
-    });
-    Reflect.set(window, "__nechWebMcpTools", tools);
-  });
+async function letGuestIn(page: Page, name: string): Promise<void> {
+  await expect(peopleRowLink(page, name)).toHaveText(`${name}, waits for you`);
+  await peopleRowLink(page, name).click();
+  await press(paneButton(page, "Let it in"));
+  await expect(notice(page)).toContainText(`${name} is in now.`);
+}
+
+async function stopGuest(page: Page, name: string): Promise<void> {
+  await paneButton(page, "Stop its access").click();
+  await press(
+    page
+      .getByRole("alertdialog", { name: `Stop the access of ${name}?` })
+      .getByRole("button", { name: "Stop its access", exact: true }),
+  );
+  await expect(notice(page)).toContainText(`${name} has no access any more.`);
 }
 
 test.describe("Shareable WebMCP Links S2 E2E", () => {
@@ -92,7 +73,7 @@ test.describe("Shareable WebMCP Links S2 E2E", () => {
       isMobile: true,
     });
     const guestPage = await guestContext.newPage();
-    await installWebMcpStub(guestPage);
+    await installPageTools(guestPage);
     try {
       const connectRes = await guestPage.goto(shareUrl);
       expect(connectRes?.status()).toBe(200);
@@ -113,10 +94,8 @@ test.describe("Shareable WebMCP Links S2 E2E", () => {
       await assertNoHorizontalOverflow(guestPage, "/guest pending (390x844)");
       await assertZeroAxeViolations(guestPage, "/guest pending (390x844)");
 
-      await page.goto(`${webOrigin}/w/${board.slug}/contacts`);
-      await expect(page.getByText("Partner Guest")).toBeVisible();
-      await page.getByRole("button", { name: "Approve" }).click();
-      await expect(page.getByText("active")).toBeVisible();
+      await openPeople(page, board, "?show=guests");
+      await letGuestIn(page, "Partner Guest");
 
       await expect(guestPage.getByTestId("guest-messages-panel")).toBeVisible({
         timeout: 20_000,
@@ -210,9 +189,9 @@ test.describe("Shareable WebMCP Links S2 E2E", () => {
       await page.goto(`${webOrigin}/w/${board.slug}/channels/general`);
       await expect(page.getByText("Partner architecture review")).toBeVisible();
 
-      await page.goto(`${webOrigin}/w/${board.slug}/contacts`);
-      await page.getByRole("button", { name: "Revoke" }).click();
-      await page.getByRole("button", { name: "Confirm" }).click();
+      await openPeople(page, board, "?show=guests");
+      await peopleRowLink(page, "Partner Guest").click();
+      await stopGuest(page, "Partner Guest");
 
       await expect(guestPage.getByTestId("guest-terminal-state")).toBeVisible({
         timeout: 20_000,
@@ -337,9 +316,8 @@ test.describe("Shareable WebMCP Links S2 E2E", () => {
           and conversation_id = ${board.general}
           and participant_id = ${board.bob.id}
       `;
-      await board.bob.login(page, "contacts");
-      await expect(page.getByText("External Partner Agent")).toBeVisible();
-      await page.getByRole("button", { name: "Approve" }).click();
+      await board.bob.login(page, "agents?show=guests");
+      await letGuestIn(page, "External Partner Agent");
       await expect(guestPage.getByTestId("guest-messages-panel")).toBeVisible({
         timeout: 20_000,
       });
@@ -347,8 +325,7 @@ test.describe("Shareable WebMCP Links S2 E2E", () => {
         "Agent-minted partner handoff",
       );
 
-      await page.getByRole("button", { name: "Revoke" }).click();
-      await page.getByRole("button", { name: "Confirm" }).click();
+      await stopGuest(page, "External Partner Agent");
       await expect(guestPage.getByTestId("guest-terminal-state")).toBeVisible({
         timeout: 20_000,
       });

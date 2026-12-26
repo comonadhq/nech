@@ -20,6 +20,8 @@ import {
 } from "@nech/ui";
 import { Lock, MessageSquare, Paperclip, Send } from "lucide-react";
 import * as React from "react";
+import type { FormSendResult } from "../../lib/form-send";
+import { describeUnsentMessage } from "../../lib/guest-notices";
 import {
   resolveGuestThreadTarget,
   type GuestSessionPublicView,
@@ -31,6 +33,10 @@ import {
   richTextDocumentAt,
   type BlockBesideFiles,
 } from "../../lib/rich-message";
+import {
+  filterAttachableCleanArtefacts,
+  type AttachableArtefactOption,
+} from "../../lib/m4-client-model";
 import { formatUtcDateTime } from "../../lib/shared";
 import type { FileSurface } from "../../lib/shared-files";
 import type { WebConversationMessage } from "../../lib/workspace-shell-model";
@@ -39,6 +45,16 @@ import { MessageFiles } from "../files/message-files";
 import { PictureGallery } from "../files/picture-gallery";
 import { RichTextView } from "../rich-message/rich-text-view";
 import { useWorkspaceOrigins } from "../rich-message/use-workspace-origins";
+import { useFormSend } from "./use-form-send";
+
+const MAX_FILES_OF_MESSAGE = 10;
+
+interface PressedMessage {
+  readonly text: string;
+  readonly threadId: string | null;
+  readonly tickedVersionIds: readonly string[];
+  readonly versionIds: readonly string[];
+}
 
 export interface GuestMessagesPanelProps {
   readonly session: GuestSessionPublicView;
@@ -48,13 +64,16 @@ export interface GuestMessagesPanelProps {
   readonly loading: boolean;
   readonly sending: boolean;
   readonly error: string | null;
+  readonly draft: string;
   readonly attachableArtefacts: readonly ArtefactListItemDto[];
+  readonly onDraftChange: (draft: string) => void;
   readonly onSelectThread: (threadRootId: string | null) => void;
   readonly onSendMessage: (input: {
     readonly text: string;
     readonly threadRootMessageId?: string | undefined;
     readonly artefactVersionIds?: readonly string[] | undefined;
-  }) => Promise<boolean>;
+    readonly idempotencyKey: string;
+  }) => Promise<FormSendResult>;
 }
 
 function renderGuestBlock(
@@ -75,7 +94,7 @@ function renderGuestBlock(
     case "redacted":
       return (
         <p key={index} className="text-xs italic text-ink-muted">
-          Message content redacted.
+          This text is not here any more.
         </p>
       );
     case "request_ref":
@@ -111,7 +130,7 @@ function renderGuestBlock(
     case "unsupported":
       return (
         <p key={index} className="text-xs italic text-ink-muted">
-          Unsupported content block ({block.rawType}).
+          This page cannot show this part of the message.
         </p>
       );
     default: {
@@ -123,13 +142,11 @@ function renderGuestBlock(
 
 export function keepPresentFiles(
   selectedVersionIds: readonly string[],
-  artefacts: readonly {
-    readonly latestVersion: { readonly id: string } | null;
-  }[],
+  files: readonly Pick<AttachableArtefactOption, "versionId">[],
 ): readonly string[] {
-  return selectedVersionIds.filter((id) =>
-    artefacts.some(({ latestVersion }) => latestVersion?.id === id),
-  );
+  return files
+    .map(({ versionId }) => versionId)
+    .filter((id) => selectedVersionIds.includes(id));
 }
 
 export function GuestMessagesPanel({
@@ -140,26 +157,26 @@ export function GuestMessagesPanel({
   loading,
   sending,
   error,
+  draft,
   attachableArtefacts,
+  onDraftChange,
   onSelectThread,
   onSendMessage,
 }: GuestMessagesPanelProps): React.JSX.Element {
   const { origins: workspaceOrigins, hasResolvedOrigin } =
     useWorkspaceOrigins();
-  const [draft, setDraft] = React.useState("");
   const [tickedVersionIds, setTickedVersionIds] = React.useState<
     readonly string[]
   >([]);
-  const selectedVersionIds = keepPresentFiles(
-    tickedVersionIds,
-    attachableArtefacts,
-  );
+  const [pressed, setPressed] = React.useState<PressedMessage | null>(null);
+  const files = filterAttachableCleanArtefacts(attachableArtefacts);
+  const selectedVersionIds = keepPresentFiles(tickedVersionIds, files);
+  const isFull = selectedVersionIds.length >= MAX_FILES_OF_MESSAGE;
   const surface: FileSurface = {
     kind: "guest",
     contactId: session.contactId,
   };
   const canSend = session.scopes.includes("messages:send");
-  const hasContent = draft.trim() !== "" || selectedVersionIds.length > 0;
   const isThreadOnly = session.historyMode === "thread_only";
   const targetThreadId = resolveGuestThreadTarget({
     historyMode: session.historyMode,
@@ -173,24 +190,49 @@ export function GuestMessagesPanel({
     return [pinnedRoot, ...withoutDup];
   }, [messages, pinnedRoot]);
 
+  const text = draft.trim();
+  const isSamePress =
+    pressed !== null &&
+    pressed.text === text &&
+    pressed.threadId === targetThreadId &&
+    pressed.tickedVersionIds === tickedVersionIds;
+  const versionIds = isSamePress ? pressed.versionIds : selectedVersionIds;
+  const hasLostFile =
+    !isSamePress && selectedVersionIds.length < tickedVersionIds.length;
+  const hasContent = text !== "" || versionIds.length > 0;
+  const message = {
+    text,
+    ...(targetThreadId !== null ? { threadRootMessageId: targetThreadId } : {}),
+    ...(versionIds.length > 0 ? { artefactVersionIds: versionIds } : {}),
+  };
+  const { notice, send } = useFormSend({
+    content: hasContent ? JSON.stringify(message) : null,
+    shown:
+      text === "" && tickedVersionIds.length === 0
+        ? null
+        : JSON.stringify([text, targetThreadId, tickedVersionIds]),
+    endsKeysWhenEmpty: true,
+    describe: describeUnsentMessage,
+  });
+
   async function handleSubmit(
     event: React.FormEvent<HTMLFormElement>,
   ): Promise<void> {
     event.preventDefault();
-    if (!canSend || sending || !hasContent) return;
-    const ok = await onSendMessage({
-      text: draft.trim(),
-      ...(targetThreadId !== null
-        ? { threadRootMessageId: targetThreadId }
-        : {}),
-      ...(selectedVersionIds.length > 0
-        ? { artefactVersionIds: selectedVersionIds }
-        : {}),
+    if (!canSend || sending) return;
+    setPressed({
+      text,
+      threadId: targetThreadId,
+      tickedVersionIds,
+      versionIds,
     });
-    if (ok) {
-      setDraft("");
-      setTickedVersionIds([]);
-    }
+    const outcome = await send((idempotencyKey) =>
+      onSendMessage({ ...message, idempotencyKey }),
+    );
+    if (outcome !== "unclear") setPressed(null);
+    if (outcome !== "sent") return;
+    onDraftChange("");
+    setTickedVersionIds([]);
   }
 
   return (
@@ -205,16 +247,18 @@ export function GuestMessagesPanel({
               />
               <span>
                 {isThreadOnly
-                  ? "Pinned thread conversation"
+                  ? "Your thread"
                   : activeThreadRootId !== null
-                    ? "Thread replies"
-                    : "Channel messages"}
+                    ? "Thread"
+                    : "Messages"}
               </span>
             </CardTitle>
             <CardDescription className="text-xs">
               {isThreadOnly
-                ? "You can only read and reply inside this pinned thread."
-                : "Messages sync live via Nech events."}
+                ? canSend
+                  ? "You can read and write in this thread only."
+                  : "You can read this thread only."
+                : "New messages show here by themselves."}
             </CardDescription>
           </div>
           {!isThreadOnly && activeThreadRootId !== null ? (
@@ -222,9 +266,10 @@ export function GuestMessagesPanel({
               type="button"
               variant="secondary"
               size="sm"
+              disabled={sending}
               onClick={() => onSelectThread(null)}
             >
-              Back to channel feed
+              Back to all messages
             </Button>
           ) : null}
         </div>
@@ -240,7 +285,7 @@ export function GuestMessagesPanel({
           <p className="text-sm text-ink-muted">Loading messages...</p>
         ) : displayedMessages.length === 0 ? (
           <p className="text-sm text-ink-muted" data-testid="guest-empty-feed">
-            No messages visible yet in this history window.
+            You see no message yet. New messages show here.
           </p>
         ) : (
           <PictureGallery
@@ -293,7 +338,7 @@ export function GuestMessagesPanel({
                           surface="guest"
                         />
                         {isRoot ? (
-                          <Badge tone="accent">Pinned root</Badge>
+                          <Badge tone="accent">First message</Badge>
                         ) : null}
                       </div>
                       <span className="text-xs text-ink-muted">
@@ -347,6 +392,7 @@ export function GuestMessagesPanel({
                           type="button"
                           variant="ghost"
                           size="sm"
+                          disabled={sending}
                           onClick={() => onSelectThread(msg.id)}
                         >
                           {msg.replyCount > 0
@@ -366,7 +412,7 @@ export function GuestMessagesPanel({
           {!canSend ? (
             <Alert>
               <AlertDescription>
-                This share link is read-only (messages:send was not granted).
+                You can read this chat. Your link does not let you write.
               </AlertDescription>
             </Alert>
           ) : (
@@ -385,8 +431,7 @@ export function GuestMessagesPanel({
                 >
                   <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span className="break-all">
-                    Composer locked to pinned thread{" "}
-                    {session.pinnedThreadRootId ?? "unavailable"}
+                    Your message goes into this thread.
                   </span>
                 </div>
               ) : null}
@@ -406,22 +451,20 @@ export function GuestMessagesPanel({
                   value={draft}
                   toolparamdescription="Plain-text answer or update to post in Nech"
                   placeholder="Write an answer or update..."
-                  onChange={(event) => setDraft(event.target.value)}
+                  onChange={(event) => onDraftChange(event.target.value)}
                 />
               </Field>
 
-              {attachableArtefacts.length > 0 ? (
+              {files.length > 0 ? (
                 <fieldset className="space-y-1.5 rounded-lg border border-edge bg-surface-subtle p-2.5">
                   <legend className="flex items-center gap-1.5 text-xs font-medium text-ink-muted">
                     <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Attach uploaded files to this message</span>
+                    <span>Add files to this message</span>
                   </legend>
                   <div className="flex flex-wrap gap-3">
-                    {attachableArtefacts.map((item) => {
-                      const version = item.latestVersion;
-                      if (version === null) return null;
-                      const versionId = version.id;
+                    {files.map(({ versionId, filename }) => {
                       const checkboxId = `attach-artefact-${versionId}`;
+                      const isTicked = selectedVersionIds.includes(versionId);
                       return (
                         <div
                           key={versionId}
@@ -429,29 +472,49 @@ export function GuestMessagesPanel({
                         >
                           <Checkbox
                             id={checkboxId}
-                            checked={selectedVersionIds.includes(versionId)}
-                            disabled={sending}
-                            onCheckedChange={(checked) => {
-                              setTickedVersionIds((current) =>
+                            checked={isTicked}
+                            disabled={sending || (isFull && !isTicked)}
+                            onCheckedChange={(checked) =>
+                              setTickedVersionIds(
                                 checked === true
-                                  ? current.includes(versionId)
-                                    ? current
-                                    : [...current, versionId]
-                                  : current.filter((id) => id !== versionId),
-                              );
-                            }}
+                                  ? [...selectedVersionIds, versionId]
+                                  : selectedVersionIds.filter(
+                                      (id) => id !== versionId,
+                                    ),
+                              )
+                            }
                           />
                           <Label
                             htmlFor={checkboxId}
                             className="cursor-pointer text-xs text-ink"
                           >
-                            {version.filename}
+                            {filename}
                           </Label>
                         </div>
                       );
                     })}
                   </div>
+                  {isFull ? (
+                    <p className="text-xs text-ink-muted">
+                      A message can have {MAX_FILES_OF_MESSAGE} files at most.
+                    </p>
+                  ) : null}
                 </fieldset>
+              ) : null}
+
+              {hasLostFile && notice === null ? (
+                <Alert tone="warning">
+                  <AlertDescription>
+                    A file that you chose is not in the list any more.
+                    {hasContent ? " Your message goes out without it." : null}
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+
+              {notice !== null ? (
+                <Alert tone="danger">
+                  <AlertDescription>{notice}</AlertDescription>
+                </Alert>
               ) : null}
 
               <div className="flex justify-end">

@@ -6,14 +6,14 @@ Use this procedure for automated `main` releases through `.github/workflows/depl
 
 ## Steps
 
-1. Merge verified pull requests into `main` after `.github/workflows/check.yml` passes (`static`, `test`, `rls`, `web-e2e`, `secret-scan`, `check`). The job `web-e2e` has four parts that run at the same time: `app-1`, `app-2`, `website-1` and `website-2`. `check` needs all four. The `Protect main` ruleset enforces the `check` status and blocks force pushes.
+1. Merge verified pull requests into `main` after `.github/workflows/check.yml` passes (`static`, `test`, `rls`, `web-e2e`, `secret-scan`, `check`). The job `web-e2e` has five parts that run at the same time: `app-1`, `app-2`, `app-3`, `website-1` and `website-2`. `check` needs all five. The `Protect main` ruleset enforces the `check` status and blocks force pushes.
    - The owner gave agents a standing permission to merge on 2026-12-24. The key is `merge.authority` in `.astack/profile.json`. The merge guard still refuses a PR with a check that is not green or an open review thread.
    - A merge with `--admin` always needs the words of the owner.
    - To stop this permission, set `merge.authority` to `turn` in a new PR. Until that PR is on `main`, the permission stays active.
 2. GitHub Actions automatically triggers `.github/workflows/deploy.yml` through `workflow_run` when `check` succeeds on a `main` push. All deploy credentials live inside the GitHub `production` environment locked to branch `main`.
 3. `deploy.yml` serializes runs with `concurrency: deploy-production` (`cancel-in-progress: false`) and rolls out one verified SHA in order:
    - `prepare` resolves the last successful `deploy.yml` run SHA on `main` and runs `bun tooling/deploy.ts plan` to check trigger authorization, `infrastructure/scanner/**` diffs, and unpublished `@nech/cli` semver versions.
-   - `db-migrate` runs `supabase db push --workdir packages/supabase --remote "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --yes`.
+   - `db-migrate` runs `supabase db push` against the session pooler of the project. The address has three parts: the variables `SUPABASE_POOLER_HOST` and `SUPABASE_PROJECT_REF`, and the secret `SUPABASE_DB_PASSWORD`. It needs no access token of a person. Supabase shows the host below `Connect` in the project, as `Session pooler`. Change the variable when the project moves to a different pooler.
    - `deploy-scanner` deploys `nech-scanner` (`infrastructure/scanner/fly.toml`) when `infrastructure/scanner/**` changed since the last successful deploy, when no prior deploy SHA exists, or when `force_scanner` is true.
    - `deploy-api` deploys `nech-api` (`infrastructure/fly/fly.toml`, two `lhr` machines with 30-second `kill_timeout` and 10-second `NECH_DRAIN_SECONDS`) and runs `bun tooling/deploy.ts verify-api`.
    - `deploy-worker` deploys `apps/worker` (`node-22`) to Trigger.dev prod.

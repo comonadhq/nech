@@ -9,7 +9,7 @@ import {
   buildHandoffMessage,
   describeLink,
   EMPTY_HANDOFF,
-  findHandoffProblem,
+  findHandoffProblems,
   hasMoreThanNeeded,
   isInMore,
   listFactsFor,
@@ -21,12 +21,14 @@ import {
   type NewHandoffDraft,
 } from "../../lib/new-handoff";
 import { pickChat } from "../../lib/new-work";
+import { findReaders } from "../../lib/question-readers";
 import type { OpenTask, WorkFilters } from "../../lib/work-address";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import type { DecisionStore } from "../home/decision-store";
 import { submitHandoffCreate } from "../handoffs/handoffs-api";
 import { DetailFailure } from "../list-page/detail-states";
 import { PaneFrame } from "../list-page/pane-frame";
+import { useReadersCheck } from "../people/use-readers-check";
 import { useOptionalWorkspaceId } from "../providers";
 import { GoesWithIt } from "./goes-with-it";
 import {
@@ -58,7 +60,7 @@ interface NewHandoffProps {
   readonly onClose: () => void;
   readonly onSent: (itemId: string, title: string) => void;
   readonly onNotSent: (news: NotDecided) => void;
-  readonly onDiscarded: (bringBack: () => void) => void;
+  readonly onDiscarded: (bringBack: () => boolean) => void;
 }
 
 const createHandoff: CreateWork = async (send) => {
@@ -87,6 +89,7 @@ function HandoffForm({
     empty,
     workspaceSlug,
     create: createHandoff,
+    beforeSend: (isAgain) => checkReaders(isAgain),
     repair: (raw, broken) => repairFacts(workspaceSlug, raw, broken),
     onSent,
     onNotSent,
@@ -98,6 +101,18 @@ function HandoffForm({
   const directory = usePersonChoices(view);
   const person =
     directory.people?.find(({ id }) => id === work.draft.personId) ?? null;
+  const checkReaders = useReadersCheck({
+    view,
+    participantId: person?.id ?? "",
+    named:
+      person === null
+        ? null
+        : findReaders(view, {
+            ...person.party,
+            ownerParticipantId: person.party.directory?.ownerParticipantId,
+          }),
+    thing: "this work",
+  });
   const choices = useChatChoices(view, person, false);
   const inLinkedChat = useChatMembers(view, linked?.chat.id ?? null);
   const isInLinkedChat =
@@ -133,7 +148,9 @@ function HandoffForm({
       question="Who continues this work?"
       sendLabel="Pass it on"
       work={work}
-      findProblem={() => findHandoffProblem(draft, chat, choices.withoutPerson)}
+      findProblems={() =>
+        findHandoffProblems(draft, chat, choices.withoutPerson)
+      }
       onSend={() => {
         if (chat !== null)
           work.send(buildHandoffMessage(draft, chat), draft.title.trim());

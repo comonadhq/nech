@@ -366,6 +366,7 @@ describe("B14 application ParticipantProfileService, KnowledgeService, and sweep
                   reason: "knowledge request expired",
                 });
               },
+              listHeldFiles: () => Effect.succeed({ files: [] }),
               listPendingAnswers: () =>
                 Effect.succeed({ items: [], hasMore: false }),
               decidePendingAnswer: () =>

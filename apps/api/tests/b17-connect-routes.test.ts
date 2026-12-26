@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { generateInvitationToken } from "@nech/auth";
 import { createPgCredentialLookupStore, createRlsDb } from "@nech/db";
 import { CONTACT_SCOPES } from "@nech/domain";
@@ -245,6 +245,75 @@ test("both Connect operations preserve a service retry interval and all privacy 
     });
   }
 });
+const CLIENT_SECRET = "connect-client-address-secret-of-32-characters";
+const signedAddress = (address: string, nowMs: number, secret: string) => {
+  const seconds = Math.floor(nowMs / 1_000);
+  const mac = createHmac("sha256", secret)
+    .update(`nech-client-ip:v1:${seconds}:${address}`, "utf8")
+    .digest("base64url");
+  return {
+    "x-nech-client-ip": address,
+    "x-nech-client-ip-sig": `v1.${seconds}.${mac}`,
+  };
+};
+
+test("[control:connect-limit-each-guest] each guest behind the app has a limit of their own, and a call with no valid signature counts for its address", async () => {
+  const now = new Date("2026-12-26T12:00:00.000Z");
+  const app = new Hono();
+  const refuse = async (): Promise<never> => {
+    throw new ApiDomainError({
+      code: "INVITE_UNAVAILABLE",
+      message: "invitation is unavailable",
+      httpStatus: 404,
+      trpcCode: "NOT_FOUND",
+    });
+  };
+  mountConnectRoutes(app, {
+    runtime: { previewInvitation: refuse, redeemInvitation: refuse },
+    publicApiOrigin: origin,
+    now: () => now,
+    trustProxy: true,
+    internalClientIpSecret: CLIENT_SECRET,
+    connectManifestRateLimit: { maxRequests: 1, windowMs: 60_000 },
+    connectRedeemRateLimit: { maxRequests: 1, windowMs: 60_000 },
+  });
+  const path = "/v1/connect/" + generateInvitationToken().rawToken;
+  const calls = {
+    "connect-read": (headers: Record<string, string>) =>
+      app.request(path + "/manifest", { headers }),
+    "connect-redeem": (headers: Record<string, string>) =>
+      app.request(path + "/redeem", {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify(redeemBody()),
+      }),
+  };
+  for (const [name, call] of Object.entries(calls)) {
+    const status = async (extra: Record<string, string>) =>
+      (await call({ "fly-client-ip": "198.51.100.7", ...extra })).status;
+    const dana = signedAddress("203.0.113.1", now.getTime(), CLIENT_SECRET);
+    const omar = signedAddress("203.0.113.2", now.getTime(), CLIENT_SECRET);
+    const wrong = signedAddress("203.0.113.3", now.getTime(), "x".repeat(32));
+    const old = signedAddress(
+      "203.0.113.4",
+      now.getTime() - 120_000,
+      CLIENT_SECRET,
+    );
+    expect(
+      [
+        await status(dana),
+        await status(omar),
+        await status(dana),
+        await status({}),
+        await status({}),
+        await status(wrong),
+        await status(old),
+      ],
+      name,
+    ).toEqual([404, 404, 429, 404, 429, 429, 429]);
+  }
+});
+
 test("[control:b17-connect-manifest] preview and HTML keep the invitation live and use a literal placeholder", () =>
   withConnect(async ({ app, invite, request, human }) => {
     const { token, path } = await invite();

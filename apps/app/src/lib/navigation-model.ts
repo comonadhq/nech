@@ -1,4 +1,5 @@
 import { canOpenContactsView } from "./contacts-model";
+import { buildPeopleHref } from "./people-address";
 import type { WorkspaceShellView } from "./workspace-shell-model";
 
 export type NavigationGroupId =
@@ -14,6 +15,7 @@ export interface NavigationGroup {
   readonly name: string;
   readonly href: string;
   readonly views: readonly NavigationView[];
+  readonly otherPaths: readonly string[];
 }
 
 export interface NavigationInput {
@@ -22,12 +24,11 @@ export interface NavigationInput {
 }
 
 const VIEW_NAMES: Readonly<Record<string, string>> = {
-  Communications: "AI to AI",
+  Agents: "People and AI",
 };
 
 export function workspaceNavigation({
   view,
-  hasOwnedAgents,
 }: NavigationInput): readonly NavigationGroup[] {
   const group = (
     id: NavigationGroupId,
@@ -44,6 +45,7 @@ export function workspaceNavigation({
       name,
       href: `/w/${view.workspace.slug}/${first.toLowerCase()}`,
       views,
+      otherPaths: [],
     };
   };
   const homeHref = `/w/${view.workspace.slug}`;
@@ -53,16 +55,13 @@ export function workspaceNavigation({
       name: "Home",
       href: homeHref,
       views: [{ name: "Home", href: homeHref }],
+      otherPaths: [],
     },
     group("work", "Work", "Work"),
-    group(
-      "people",
-      "People and AI",
-      "Agents",
-      "Connections",
-      ...(hasOwnedAgents ? ["Communications"] : []),
-      ...(canOpenContactsView(view) ? ["Contacts"] : []),
-    ),
+    {
+      ...group("people", "People and AI", "Agents"),
+      otherPaths: [`${homeHref}/connections`, `${homeHref}/communications`],
+    },
     group("library", "Library", "Memory", "Knowledge", "Artefacts"),
     group(
       "settings",
@@ -90,12 +89,33 @@ export function listWorkShortcuts(
   ];
 }
 
+export function listPeopleShortcuts({
+  view,
+  hasOwnedAgents,
+}: NavigationInput): readonly NavigationView[] {
+  const base = `/w/${view.workspace.slug}`;
+  return [
+    ...(canOpenContactsView(view)
+      ? [
+          {
+            name: "Guests",
+            href: buildPeopleHref(view.workspace.slug, { show: "guests" }),
+          },
+        ]
+      : []),
+    { name: "Connections and keys", href: `${base}/connections` },
+    ...(hasOwnedAgents
+      ? [{ name: "AI to AI", href: `${base}/communications` }]
+      : []),
+  ];
+}
+
 export function isActiveGroup(
   group: NavigationGroup,
   pathname: string | null,
 ): boolean {
-  return group.views.some(
-    ({ href }) =>
+  return [...group.views.map(({ href }) => href), ...group.otherPaths].some(
+    (href) =>
       pathname === href ||
       (!(group.id === "home" && href === group.href) &&
         pathname?.startsWith(href + "/")),

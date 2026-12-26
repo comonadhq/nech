@@ -1,13 +1,15 @@
 import { PORTAL_PREVIEWS } from "@nech/contracts";
 import type { Metadata } from "next";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Alert, AlertDescription, AlertTitle } from "@nech/ui";
 import { BrandLockup } from "../../../components/brand-mark";
 import { ConnectRedeemClient } from "../../../components/connect-redeem-client";
+import { ReloadButton } from "../../../components/reload-button";
 import { readConnectManifestForPage } from "../../../lib/api-client";
-import { clientKeyOf, CONNECT_TOKEN_HEADER } from "../../../lib/connect-route";
+import { CONNECT_TOKEN_HEADER } from "../../../lib/connect-route";
 import { parseConnectPageManifest } from "../../../lib/contacts-model";
+import { findGuestChatHere } from "../../../lib/find-guest-chat-here";
 import { getCanonicalWebOrigin } from "../../../lib/origin";
 import { describeConnectLimit, readApiError } from "../../../lib/shared";
 
@@ -21,10 +23,9 @@ export default async function ConnectPage() {
   const requestHeaders = await headers();
   const token = requestHeaders.get(CONNECT_TOKEN_HEADER);
   if (!token) notFound();
-  const result = await readConnectManifestForPage(
-    token,
-    clientKeyOf(requestHeaders),
-  );
+  const result = await readConnectManifestForPage(token, {
+    headers: requestHeaders,
+  });
   if (result.status === 404) notFound();
   const manifest =
     result.status === 200
@@ -45,7 +46,13 @@ export default async function ConnectPage() {
                 )}
           </AlertDescription>
         </Alert>
+        <ReloadButton>Try again</ReloadButton>
       </main>
     );
-  return <ConnectRedeemClient manifest={manifest} />;
+  return (
+    <ConnectRedeemClient
+      manifest={manifest}
+      chatHere={findGuestChatHere(await cookies())}
+    />
+  );
 }

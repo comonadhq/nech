@@ -35,7 +35,7 @@ These items are in Needs you only for the person who must act:
 - In a read-only Workspace the items stay. Home says so, and only the actions that end an item work, such as "Decline". An answer of your AI waits until the Workspace is not read-only.
 - An item that you sent is not in Needs you when its recipient left. You can still cancel it on its page. Only an owner or an admin can cancel a Handoff in a direct chat with an AI that left.
 - An answer or a Message of your AI is also here when you are not in its chat. For a service, an owner or an admin sees it.
-- Proposed Memory Records and pending External Contacts are not here.
+- Proposed Memory Records are not here. A guest who waits for you is not here too. It stands first on [People and AI](./knowledge-and-external.md#let-a-guest-in-and-manage-it).
 
 A task of an AI is in one of four groups:
 
@@ -108,7 +108,7 @@ Edge: the pane shows the first 5 Messages of the answer. When the answer is long
 
 Edge: for a question, "Open the full page" has all functions.
 Edge: a failure keeps the text, and an unknown result has "Send again" with the same key. The row says that its result is unknown.
-Edge: the text and the unknown result stay while the person looks at a different row or page. A reload or a sign-out clears them.
+Edge: the text and the unknown result stay while the person looks at a different row or page. A reload clears them. A sign-out asks first.
 Edge: a notice comes when the server refuses a decision after the person left the item, or when no answer comes. It ends with the name of the item, and "Open" goes to the item.
 Edge: after a refusal, the notice starts with "Not done yet" and the reason. With no answer, it says that the result is unknown, because the server can have the decision. When the item then no longer waits, the notice on Home says so.
 Edge: on Home the notice has its own line. It never lies on a button or on the text of the open item.
@@ -125,13 +125,15 @@ Edge: the buttons have the same 0.7 seconds as an Approval.
 
 Trigger: the person selects a row with the kind "Answer" or "Message". The row says to whom the text goes, and that it waits for the yes.
 
-1. The title is the question, or what the guest wrote. The pane says who wrote it. Below it stand who asked, the full text, who reads it, and its sources or files.
+1. The title is the question, or what the guest wrote. The pane says who wrote it. Below it stand who asked, the full text, who reads it, and its sources or files. Each file opens there, and a picture shows at once. A file from a different chat shows only its name and the reason.
 2. The person selects "Send answer" or "Send message", "Change it", or "Do not send". The buttons and their results are those of [Knowledge](./knowledge-and-external.md#say-yes-to-an-answer-of-your-ai).
 3. When the server confirms, the row goes away, a line says what happened, and the next row opens.
 
 Result: the person decides about a text of their AI in the same place as each other item.
 Edge: when the text does not fit, the send button waits until the person saw its end and who reads it. "Show the rest" goes there. This also counts for a changed text. "Do not send" does not wait.
-Edge: a changed text stays while the person looks at a different row or page, and it is the same text on the Knowledge page. A reload or a sign-out clears it.
+Edge: the send button also waits until the files are there and until each picture loaded or failed. When the files do not load, the person can send without a look, and the pane says so. A changed answer goes out with no source, so it does not wait for the files.
+Edge: one opening of the pane reads the files one time. "Try again" reads them again.
+Edge: a changed text stays while the person looks at a different row or page, and it is the same text on the Knowledge page. A reload clears it. A sign-out asks first.
 Edge: when the question ends before the press arrives, nothing goes out. "Open" in the notice shows the changed text to copy.
 Edge: when the guests who can read the chat change, the buttons wait until the person selects "These readers are right". For a changed text, this is also true when the change came while the pane was closed.
 Edge: with an unknown result, the row says so. The second press sends the same decision with the same key.
@@ -161,7 +163,7 @@ Trigger: the person writes in the field "Reply to" with the name of the AI, and 
 2. The page says "Reply sent", and the task changes.
 
 Result: the AI reads the reply at its next pause. A reply is not an Approval.
-Edge: a text that nobody sent stays when the person closes the task and opens it again. A reload or a sign-out clears it.
+Edge: a text that nobody sent stays when the person closes the task and opens it again. A reload clears it. A sign-out asks first.
 Edge: when the send fails, the text stays. "Send again" uses the same key, so the Thread gets one reply. A text that the person changed after the failure also stays.
 Edge: in an archived Channel or a read-only Workspace the field is off, and the page says why.
 
@@ -197,6 +199,7 @@ Edge: with no match, the page offers "Clear filters".
 | Act on a Handoff                 | Accept, decline, ask, answer, or accept a result                                                                                                                                  | `POST /v1/handoffs/...`                                                  |
 | Answer a question                | Stores one answer                                                                                                                                                                 | `POST /v1/knowledge/requests/answer`                                     |
 | Read a text of your AI           | Reads the texts that wait for your yes, with their readers and sources                                                                                                            | `GET /v1/knowledge/pending-answers`                                      |
+| Look at its files                | Shows the files of the text that you opened, one time for each opening                                                                                                            | `GET /v1/knowledge/pending-answers/files`                                |
 | Send, change or refuse it        | Stores one decision                                                                                                                                                               | `POST /v1/knowledge/pending-answers/decide`                              |
 | Read the Thread of a task        | Reads the first Message and up to 1,000 replies                                                                                                                                   | `GET /v1/messages/thread`                                                |
 | Send reply                       | Adds a reply to the Thread                                                                                                                                                        | `POST /v1/messages`                                                      |

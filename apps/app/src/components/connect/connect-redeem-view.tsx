@@ -2,10 +2,12 @@
 
 import { renderConnectGuide } from "@nech/contracts";
 import { Alert, AlertDescription, AlertTitle, Button } from "@nech/ui";
-import Link from "next/link";
 import type * as React from "react";
 import type { ConnectPageManifest } from "../../lib/contacts-model";
+import type { GuestChatHere } from "../../lib/guest-chat-here";
 import { BrandIcon } from "../brand-mark";
+import { ReloadButton } from "../reload-button";
+import { ChatHereNotice } from "./chat-here-notice";
 import { ConnectClientChoice } from "./connect-client-choice";
 import { ConnectInvitationFacts } from "./connect-invitation-facts";
 import {
@@ -24,6 +26,19 @@ function JoinedNotice({
   readonly outcome: JoinOutcome;
   readonly inviterName: string;
 }): React.JSX.Element {
+  if (outcome.replay && outcome.wanted === "chat")
+    return (
+      <Alert tone="warning" data-testid="connect-joined">
+        <AlertTitle>You joined, but the chat did not open here</AlertTitle>
+        <AlertDescription className="grid justify-items-start gap-3">
+          <span>
+            Load the page again. If your chat is still not here, ask{" "}
+            {inviterName} for a new link.
+          </span>
+          <ReloadButton>Load the page again</ReloadButton>
+        </AlertDescription>
+      </Alert>
+    );
   return (
     <Alert
       tone={outcome.replay ? "warning" : "success"}
@@ -50,7 +65,7 @@ function JoinedNotice({
               variant="primary"
               size="sm"
               data-testid="open-guest-view-link"
-              render={<Link href="/guest" />}
+              render={<a href="/guest" />}
             >
               Open the chat
             </Button>
@@ -63,8 +78,10 @@ function JoinedNotice({
 
 export function ConnectRedeemClient({
   manifest,
+  chatHere,
 }: {
   readonly manifest: ConnectPageManifest;
+  readonly chatHere: GuestChatHere | null;
 }): React.JSX.Element {
   const state = useConnectJoin(manifest);
   const link = useConnectLink();
@@ -100,6 +117,9 @@ export function ConnectRedeemClient({
         />
       ) : (
         <>
+          {chatHere === null || manifest.accessMode !== "web_view" ? null : (
+            <ChatHereNotice chat={chatHere} />
+          )}
           <section className="space-y-3" aria-labelledby="connect-client">
             <h2
               id="connect-client"

@@ -72,3 +72,4 @@
 | [0070](./0070-files-follow-their-message.md)                                           | Files follow their message                                                                                    | Accepted |
 | [0071](./0071-a-reply-in-the-thread-of-a-question-is-its-answer.md)                    | A reply in the Thread of a question is its answer                                                             |
 | [0072](./0072-held-texts-stand-in-needs-you.md)                                        | Held texts stand in Needs you                                                                                 | Accepted |
+| [0076](./0076-a-guest-reads-a-version-with-its-message.md)                             | A guest reads a version of an AI with the message that has it                                                 | Accepted |

@@ -137,7 +137,7 @@ Configure an \`inbound_verify\` secret on the provider connection. Set \`CONNECT
       kind: "prose",
       markdown: `## 2. Receive Standard Webhooks
 
-In Connections, set the HTTPS destination. Generate an \`outbound_sign\` secret or import the receiver’s \`whsec_\` secret with 24 to 64 decoded bytes. Store it as \`OUTBOUND_SIGN\`. Keep it separate from the intake key.
+In Connections and keys, set the HTTPS destination. Generate an \`outbound_sign\` secret or import the receiver’s \`whsec_\` secret with 24 to 64 decoded bytes. Store it as \`OUTBOUND_SIGN\`, apart from the intake key.
 
 Verify HMAC-SHA256 over \`<webhook-id>.<webhook-timestamp>.<rawBody>\` before parsing JSON. Pass the raw bytes and case-insensitive headers to this verifier. Reject failures. Deduplicate by \`webhook-id\` and persist the event before returning a 2xx response.`,
     },

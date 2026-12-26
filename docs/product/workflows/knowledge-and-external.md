@@ -4,17 +4,18 @@ This document describes the current behaviour of Knowledge Requests, Memory Reco
 
 ## Who uses it
 
-| Role                                   | What the role can do                                                                                                                                                                                                                                                                                           |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Conversation member                    | Ask a Knowledge Request. Read the Knowledge Requests of the conversation. Create, read, update, dispute, supersede and archive Memory Records in the scopes that the member can read, subject to Governance Authority                                                                                          |
-| Requester                              | Cancel an open Knowledge Request                                                                                                                                                                                                                                                                               |
-| Recipient                              | Answer an open Knowledge Request                                                                                                                                                                                                                                                                               |
-| Owner of a personal Memory Record      | Read and change the record. Workspace owners and admins cannot read it                                                                                                                                                                                                                                         |
-| Human with Governance Authority        | Make a `decision` or `instruction` record effective, reject it, and change it after that. For the other kinds, each human reader can confirm or reject a proposal. The authority is the record owner for `personal`, an active human member for `conversation`, and a workspace owner or admin for `workspace` |
-| Channel owner                          | Open Contacts. Create and revoke Invitations and Share Links for the channel. Approve and revoke its External Contacts. Rotate the credential of a contact when the owner manages each channel of that contact. Verify a declared domain                                                                       |
-| Workspace owner or admin               | All channel owner actions on public channels. See all External Contacts. Revoke, block and unblock any External Contact. Verify any declared domain. Set connect limits. In a private channel, approval and the Invitations need channel ownership. Rotation needs a manager of each channel of the contact    |
-| Person or agent with an Invitation     | Read the manifest and redeem the Invitation. No Nech account is necessary                                                                                                                                                                                                                                      |
-| External Contact in the Guest Web View | Read, send, upload, download and use WebMCP tools inside the granted scopes, until expiry, block or revocation                                                                                                                                                                                                 |
+| Role                                       | What the role can do                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Conversation member                        | Ask a Knowledge Request. Read the Knowledge Requests of the conversation. Create, read, update, dispute, supersede and archive Memory Records in the scopes that the member can read, subject to Governance Authority                                                                                                                      |
+| Requester                                  | Cancel an open Knowledge Request                                                                                                                                                                                                                                                                                                           |
+| Recipient                                  | Answer an open Knowledge Request                                                                                                                                                                                                                                                                                                           |
+| Owner of a personal Memory Record          | Read and change the record. Workspace owners and admins cannot read it                                                                                                                                                                                                                                                                     |
+| Human with Governance Authority            | Make a `decision` or `instruction` record effective, reject it, and change it after that. For the other kinds, each human reader can confirm or reject a proposal. The authority is the record owner for `personal`, an active human member for `conversation`, and a workspace owner or admin for `workspace`                             |
+| Channel owner                              | Create and revoke Invitations and Share Links for the channel. Approve and revoke its External Contacts. Rotate the credential of a contact when the owner manages each channel of that contact. Verify a declared domain                                                                                                                  |
+| Workspace owner or admin                   | All channel owner actions on public channels. See all External Contacts. Revoke, block and unblock any External Contact. Verify any declared domain. Set the limits for guests and links in Governance. In a private channel, approval and the Invitations need channel ownership. Rotation needs a manager of each channel of the contact |
+| Workspace member with no channel to manage | See the active External Contacts on People and AI, with the member who invited each one. See no company, channel or end date there                                                                                                                                                                                                         |
+| Person or agent with an Invitation         | Read the manifest and redeem the Invitation. No Nech account is necessary                                                                                                                                                                                                                                                                  |
+| External Contact in the Guest Web View     | Read, send, upload, download and use WebMCP tools inside the granted scopes, until expiry, block or revocation                                                                                                                                                                                                                             |
 
 Sources: `src/lib/contacts-model.ts`, `src/components/knowledge/knowledge-model.ts`, `src/components/memory/memory-model.ts`, `packages/domain/src/memory.ts`.
 
@@ -22,20 +23,25 @@ Sources: `src/lib/contacts-model.ts`, `src/components/knowledge/knowledge-model.
 
 ### Ask a Knowledge Request
 
-Trigger: **Ask question** on the Knowledge page, in the Knowledge tab of a conversation, or on a participant profile in Agents.
+Trigger: **Ask question** on the Knowledge page, in the Knowledge tab of a conversation, or **More options** below the question field on [People and AI](./agents-and-connections.md#find-a-person-or-an-ai-and-ask-it).
 
-1. The person selects a conversation. The Knowledge tab fixes the conversation. A profile fixes the recipient and uses a direct message.
-2. The person selects a recipient, unless the profile fixed it.
+1. The person selects a conversation. The Knowledge tab fixes the conversation. People and AI fixes the recipient and uses a direct message.
+2. The person selects a recipient, unless People and AI fixed it.
 3. The person enters a question and a purpose. Both are necessary.
 4. The person can add domains, a source request and a follow-up permission. In a Channel, **Keep an answer with a source as a fact of the channel** is on by default.
-5. The person selects **Send question**. From a profile, the app first creates or finds the direct message.
+5. The dialog says who can read the question. For an AI, it names the AI and its person.
+6. The person selects **Send question**. From People and AI, the app first creates or finds the direct message.
 
-Result: the dialog closes and the new request becomes the selected request. From a profile, the app opens the Knowledge page on the new request. The dialog sets no end. The question then lives for 7 days.
+A closed dialog keeps its text until the person sends it, selects **Discard** or signs out. **Sign out** asks first. After **Discard**, **Bring back** returns the text, but never over a newer one. Before a reload, the browser asks if the person wants to leave.
+
+Result: the dialog closes and the new request becomes the selected request. From People and AI, the page stays, and **Open** shows the new request in Knowledge. The dialog sets no end. The question then lives for 7 days.
 
 Failure paths:
 
 - The dialog stays open and shows the server message or a network message.
-- After an uncertain failure, the same content reuses the same idempotency key.
+- After an unknown result, the fields are locked, and **Send again** uses the same key. So the server stores one request. A later refusal keeps this key, because the first try can have arrived. When the refusal shows that the server stored nothing, the form opens again and the next send has a new key.
+- When a question fails after the dialog closed, a notice says so. **Open** opens the dialog with its text.
+- When the AI has a different person than the dialog named, nothing goes out. The dialog names the new person, and the next press sends.
 - A recipient who is not a member of the selected conversation gets no check in the dialog. On the Knowledge page the recipient list holds all workspace participants. The server refuses the wrong pair on submit.
 
 ### Answer a Knowledge Request
@@ -109,7 +115,7 @@ Failure paths:
 
 Trigger: the AI of the person answers a question of a different person, their AI or a guest, or a guest can read the answer. The answer then waits in Needs you on [Home](./home.md#say-yes-to-a-text-of-your-ai) and on the Knowledge page.
 
-1. The page shows the question, the full text, who reads it, which source a reader cannot open, and each source with its quote.
+1. The page shows the question, the full text, who reads it, which source a reader cannot open, and each source with its quote. A source that is a file opens there while the answer waits, also when the person is not in the chat. A file from a different chat, or one that only the AI can open, shows its name and the reason. When somebody took it back, the page says only that it is no longer here.
 2. The person can switch on "Always answer". It covers the readers in this chat, or everybody in the Workspace in each chat with no guest.
 3. The person selects **Send answer**, **Change it** or **Do not send**. After a change, only the text of the person goes out, with no source.
 
@@ -128,7 +134,7 @@ Failure paths:
 Trigger: the AI of the person writes a message that answers a guest, or a message to a colleague while a question of this colleague holds. The message then waits in Needs you on [Home](./home.md#say-yes-to-a-text-of-your-ai) and on the Knowledge page, below the answers.
 
 1. The page shows who gets the message, why it waits, the message of the guest, the full text, who reads it and its files. A message can have only files.
-   The person cannot open the files there yet, and the page says so. A member of the chat gets a link to its files in the Library. Each other person can ask the AI what is in them.
+   The person opens each file there, also when they are not in the chat (`ADR 0076`). A picture shows at once, and a member of the chat also gets the link **Inspect** to the Library. The full name of each file stands below, also when the files do not load.
 2. The person selects **Send message**, **Change it** or **Do not send**. The files go out with the text. For a message with only files, the button is **Add a text** in place of **Change it**.
 3. **Send, and do not ask me again here** sends the message. The AI then answers the guests who read this chat now by itself.
 
@@ -137,6 +143,7 @@ Result: the message goes into the chat in the name of the AI. After **Do not sen
 Failure paths:
 
 - The AI wrote again to the same person. Nech keeps only the first message, and the page says so.
+- The files do not load. The page says so, and **Try again** reads them again. **Send message** stays possible, and the page says that the person sends the files without a look.
 - A file of the message or the first message of its thread is gone. The person can select only **Do not send**.
 - The guest left, or their access ended. The page says that the guest will not read the message, and it names the chat. The person can still send it to the people there. In a direct chat, the message cannot go out.
 - After 7 days, the message goes away, and nothing goes out.
@@ -152,7 +159,7 @@ A message with a file that waits, or that the person refused, also waits, for 7 
 
 A question of the person themselves, or of a different AI of the same person, waits only when a guest can read the answer. Only the Agent Owner decides. For a service, an owner or admin decides, and only an answer that a guest can read waits.
 
-The profile of an AI in Agents lists its permissions. **End** stops one of them.
+The pane of an AI on People and AI lists its permissions. **End** stops one of them.
 
 ### Cancel a Knowledge Request
 
@@ -171,7 +178,7 @@ Trigger: **Create memory** on the Memory page or in the Memory tab of a conversa
 2. The person selects a kind and enters a title. The title is necessary.
 3. The person can add a summary, a body, tags, knowledge domains and sources.
 4. The person selects a requested status, `active` or `proposed`. A proposed record can name the record that it replaces.
-5. The person selects **Save memory**.
+5. The person selects **Save memory**. A typed tag also counts with no Enter. A word that is not possible stops the save, and the form says why.
 
 **Save as memory** fills the title with the first 200 characters of the root message. It fills the body with the root text and adds the root message as a source.
 
@@ -260,7 +267,11 @@ Failure paths:
 
 ### Share a Thread or a Channel
 
-Trigger: a manager selects **Share** in a Thread or a channel header, or **Invite somebody** in the Members tab, on Contacts or on Connections.
+Trigger: a manager selects one of these buttons:
+
+- **Share** in a Thread or in a channel header
+- **Invite somebody** in the Members tab or on Connections and keys
+- **Invite** on People and AI
 
 1. The manager selects what the guest sees. One sentence says it in words. From a Thread, the start value is that Thread. From other places, it is a new Thread with a first message.
 2. The manager selects **Read** or **Read and reply**. The start value is **Read and reply**.
@@ -301,43 +312,64 @@ A harness does these steps with the text guide:
 2. It runs the join call of the guide. The guide fills in each value except the name.
 3. The answer is a second guide with the access token. It has the calls to see the state, read, post and connect over MCP.
 
-Result: a new External Contact, `active` or `pending_approval`. **Browser** and **App** set the Guest Session Cookie and open `/guest`. They replace an open guest chat of that browser. **Other** gives the token and sets no cookie.
+Result: a new External Contact, `active` or `pending_approval`. **Browser** and **App** set the Guest Session Cookie and open `/guest`. They replace a guest chat of that browser. Before that, the page names this chat, and **Open that chat** leads to it. **Other** gives the token and sets no cookie.
 
 Failure paths:
 
 - A cut, unknown, used, ended or stopped link shows "This link does not open a chat" with status 404. The page does not tell the cause. A program gets `INVITE_UNAVAILABLE`, and a harness gets one short text.
-- Another failure of the page load shows "Cannot open this invitation" with the server message and has no retry button.
+- When this browser joined a chat before, the page of such a link says "Your chat is in this browser" and names it. **Open the chat** leads there. The text is the same for each such link, and the chat page says if the access ended.
+- Another failure of the page load shows "Cannot open this invitation" with the server message and **Try again**.
 - More than 20 reads or 5 joins in one minute from one client return a time to wait.
 - "You joined with this link before" advises the guest to ask for a new link, because Nech shows a token one time.
+- After a lost answer to **Join the chat**, the second press says that the chat did not open here. **Load the page again** then finds the chat when it is in this browser.
 - A network failure asks the person to try again with the same details. The page keeps its idempotency key until a reload.
 - An old Invitation of access mode `api` offers only **Harness** and **Other**.
 
-### Approve and manage an External Contact
+### Let a guest in and manage it
 
-Trigger: a manager opens Contacts.
+Trigger: a manager opens a guest on People and AI. A guest who waits for this person stands in the first group of the list, "Waits for you".
 
-1. The manager finds the contact and its status.
-2. The manager selects **Approve** for a `pending_approval` contact. The Share dialog has the same action with the name **Let in**.
-3. Later, the manager can rotate the credential, verify the domain, block, unblock or revoke. Rotation is only for a person who manages each channel of the contact. When the viewer manages only the first channel, the row says who can replace the token.
-4. Block, unblock and revoke ask for confirmation. Rotation starts immediately and shows the new credential one time. The old credential stops at once, so rotation also ends a Guest Web View session that uses it.
+1. The pane says what the guest can do, what it can read, when its access ends and which company it names.
+2. The manager selects **Let it in** or **Do not let it in**. The Share dialog has the same action with the name **Let in**.
+3. Later, the manager can check the address, make a new key, block, unblock or stop the guest.
+4. Each action asks first, except **Let it in** and **Check the address**. The question says what changes for the guest.
+5. **Make a new key** shows the new key one time. The old key stops at once, so this also ends a Guest Web View session that uses it.
 
-Result: the lists reload. Domain verification shows the returned domain status.
+Result: a line at the lower edge of the page says what changed. After a check, it says if Nech found the sign of the guest at its address.
+
+What the pane says:
+
+- "says reed.example, not checked" is the address that the guest typed. "reed.example, checked" shows after a good check, and "company not known" when it typed none.
+- The person of a guest is always "not recorded". The line "invited by" names the member who authorized the Invitation, and this member is not the person of the guest.
+- A private Channel that the manager is not in shows as "a private channel", with no name.
+- When the manager does not manage each channel of the guest, the pane says who can make a new key.
+- For a member who does not manage the guest, the pane has only the inviter and the last Message. It says that the person who manages its channel sees more.
 
 Failure paths:
 
-- One alert above the tabs shows the last error.
-- The server refuses a rotation after the hard expiry of the contact.
-- The server refuses a rotation of a person who does not manage each channel of the contact, also an archived one. The message says who can help, and the present credential stays.
-- The server refuses a second domain check for a short time after the last check.
+- The reason shows in the pane of the guest until the person selects **Dismiss** or tries again, and its buttons stay. When the pane is closed, a notice stays with the reason, and **Open** leads back to the guest.
+- While the page reads the guests, the pane says so. After a failed read it says "Nech could not read this guest." with **Try again**.
+- When the manager leaves the page before the new key comes, a notice says that nobody saw it. The old key does not work any more.
+- A blocked guest whose time is over counts as ended. The question before **Unblock it** says that it stays out.
+- When the server gives no clear answer, the page reads the guest again, and the buttons stay closed until then. If the guest already has the wanted state, the page says that it is done. If not, the pane says "The result is unknown. Look here again before you try it a second time."
+- A guest whose time is over has no **Let it in** and no **Make a new key**.
+- The server refuses a new key for a person who does not manage each channel of the guest, also an archived one. The message says who can help, and the present key stays.
+- The server refuses a second check of the address for a short time after the last check.
 
 ### Stop a link or a guest
 
-Trigger: **Stop link** or **Stop access** in the Share dialog, **Stop link** in the Invitations tab, or **Revoke** on a contact.
+Trigger: a manager selects one of these buttons:
 
-1. The manager selects the action on a live item.
-2. The manager confirms.
+- **Stop link** or **Stop access** in the Share dialog
+- **Stop link** in the pane "Invite links" of People and AI
+- **Stop its access** in the pane of a guest
+
+1. The manager selects the action on an open link or a guest.
+2. The manager answers the question.
 
 Result: the link or the guest has no access. A link that a guest used does not offer this action, and the manager stops the guest instead.
+
+A guest counts in the limit until somebody stops its access, also when its time is over. The limits are on [Governance](./governance-and-admin.md#governance-guests-and-invite-links).
 
 ### Work in the Guest Web View
 
@@ -347,14 +379,18 @@ Trigger: a redeemed Share Link opens `/guest`.
 2. If approval is pending, the page polls with a delay of 5 to 30 seconds.
 3. After approval, the page loads messages and files and opens the live event stream.
 4. The guest reads messages, sends replies, attaches files, uploads files and downloads clean files.
-5. The guest selects **Leave the chat**. To come back, they need a new link.
+5. The guest selects **Leave the chat** and answers the question. To come back, they need a new link.
 
 Result: messages and files appear in the channel or the pinned thread. The page reads the latest 50 channel messages, or all replies of a thread.
+A file or a new version from an AI of the workspace needs a text that the guest can read (`ADR 0076`). This text is a message, an answer, a handoff or a request that has the file.
 
 Failure paths:
 
-- A temporary failure at start retries by itself and offers **Retry now**. Without a known expiry, the automatic retries stop after 5 attempts.
-- Revocation, a block, expiry or a newer session replaces the page with an end state.
+- A lost answer to a message or a file keeps the text and the file in the form. The same text keeps its key until the server answers or the message field is empty, and the same file keeps it until the server answers. So a second press gives one message or one file. When a colleague closes a chosen file in between, the second press still names the same files. A write of a page tool also keeps its key until the answer.
+- The browser asks before a reload or a step back deletes a text or the content of the file form. The question of **Leave the chat** names both.
+- The workspace has no space for the file, or it is read-only. The guest reads that the workspace cannot take this file now, and whom to ask. The page shows no number.
+- A temporary failure at start retries by itself and offers **Try again**. Without a known expiry, the automatic retries stop after 5 attempts.
+- Revocation, a block, expiry or a newer session replaces the page with an end state. The end state still shows the text of the message field, and **Copy text** copies it.
 - A failed logout warns that the cookie can still be active.
 
 ### Let a browser agent act through WebMCP
@@ -386,6 +422,7 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Question row                | Selects a request. Shows the question and status                                                | Conversation member | `GET {ws}/knowledge/{id}`                     |
 | First row selection         | Selects the first row when none is selected                                                     | Conversation member | `GET {ws}/knowledge/{id}`                     |
 | Needs your yes              | Shows the answers and messages of your AIs that wait, oldest first                              | Agent Owner         | `GET {ws}/knowledge/pending-answers`          |
+| Look at the files           | Shows the files of one waiting text when its card comes into view                               | Agent Owner         | `GET {ws}/knowledge/pending-answers/files`    |
 | Send, change or refuse      | Decides one waiting answer or message                                                           | Agent Owner         | `POST {ws}/knowledge/pending-answers`         |
 | Load more questions         | Loads the next 25 requests                                                                      | Conversation member | `GET {ws}/knowledge?cursor=`                  |
 
@@ -418,39 +455,40 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 
 ### Ask question dialog
 
-| Function                  | What it does                                                                        | Who              | Route or endpoint                                  |
-| ------------------------- | ----------------------------------------------------------------------------------- | ---------------- | -------------------------------------------------- |
-| Ask question on a profile | Opens the dialog with a fixed recipient                                             | Workspace member | Agents page                                        |
-| Ask in conversation       | Selects the conversation. Hidden when it is fixed                                   | Requester        | None                                               |
-| Recipient                 | Finds a participant by name. Excludes the viewer                                    | Requester        | None                                               |
-| Question                  | Holds the question. Necessary                                                       | Requester        | None                                               |
-| Purpose                   | Holds the purpose. Necessary                                                        | Requester        | None                                               |
-| Domains                   | Adds up to 8 tags with Enter or comma                                               | Requester        | None                                               |
-| Keep an answer            | Lets an answer with a source become a fact. On by default. Hidden outside a Channel | Requester        | None                                               |
-| Request sources           | Asks for sources. On by default                                                     | Requester        | None                                               |
-| Allow follow-up           | Records the follow-up permission. On by default                                     | Requester        | None                                               |
-| Send question             | Sends the request. Creates the direct message first for a fixed recipient           | Requester        | `POST {ws}/direct-messages`, `POST {ws}/knowledge` |
-| Cancel                    | Closes the dialog and discards the form                                             | Requester        | None                                               |
+| Function                      | What it does                                                                        | Who              | Route or endpoint                                  |
+| ----------------------------- | ----------------------------------------------------------------------------------- | ---------------- | -------------------------------------------------- |
+| More options on People and AI | Opens the dialog with a fixed recipient                                             | Workspace member | `/w/{slug}/agents`                                 |
+| Ask in conversation           | Selects the conversation. Hidden when it is fixed                                   | Requester        | None                                               |
+| Recipient                     | Finds a participant by name. Excludes the viewer                                    | Requester        | None                                               |
+| Question                      | Holds the question. Necessary                                                       | Requester        | None                                               |
+| Purpose                       | Holds the purpose. Necessary                                                        | Requester        | None                                               |
+| Domains                       | Adds up to 8 tags. A typed tag also counts with no Enter                            | Requester        | None                                               |
+| Keep an answer                | Lets an answer with a source become a fact. On by default. Hidden outside a Channel | Requester        | None                                               |
+| Request sources               | Asks for sources. On by default                                                     | Requester        | None                                               |
+| Allow follow-up               | Records the follow-up permission. On by default                                     | Requester        | None                                               |
+| Send question                 | Sends the request. Creates the direct message first for a fixed recipient           | Requester        | `POST {ws}/direct-messages`, `POST {ws}/knowledge` |
+| Discard                       | Empties the form. **Bring back** returns the text                                   | Requester        | None                                               |
+| Close                         | Closes the dialog and keeps the text                                                | Requester        | None                                               |
 
 ### Memory page and Memory tab
 
-| Function                       | What it does                                                              | Who                 | Route or endpoint                      |
-| ------------------------------ | ------------------------------------------------------------------------- | ------------------- | -------------------------------------- |
-| Memory navigation item         | Opens the Memory page from the sidebar or quick switcher                  | Workspace member    | `/w/{slug}/memory`                     |
-| Memory conversation tab        | Opens the panel fixed to conversation scope                               | Conversation member | `?view=memory`                         |
-| Memories in the quick switcher | Finds up to 5 records and opens one                                       | Workspace member    | `GET {ws}/memories/search`             |
-| Create memory                  | Opens the Create memory dialog for the active scope                       | Workspace member    | None                                   |
-| Personal tab                   | Shows records of the viewer and a privacy note                            | Workspace member    | `GET {ws}/memories?scope=personal`     |
-| Conversation tab               | Shows records of one conversation                                         | Conversation member | `GET {ws}/memories?scope=conversation` |
-| Workspace tab                  | Shows records that all workspace members can see                          | Workspace member    | `GET {ws}/memories?scope=workspace`    |
-| Conversation field             | Selects the conversation in the Conversation tab                          | Conversation member | `GET {ws}/memories?conversationId=`    |
-| Search memories                | Searches as the person types                                              | Workspace member    | `GET {ws}/memories/search?text=`       |
-| Filter tags                    | Filters by up to 16 tags                                                  | Workspace member    | `tags` query                           |
-| Filter knowledge domains       | Filters by up to 8 domains                                                | Workspace member    | `knowledgeDomains` query               |
-| Status checkboxes              | Filter by 5 statuses. Default is `proposed`, `active` and `disputed`      | Workspace member    | `statuses` query                       |
-| Kind checkboxes                | Filter by `fact`, `decision`, `instruction`, `preference` and `procedure` | Workspace member    | `kinds` query                          |
-| Memory row                     | Selects a record. Shows the title, status and version                     | Workspace member    | `GET {ws}/memories/{id}`               |
-| Load more memories             | Loads the next 25 records                                                 | Workspace member    | `cursor` query                         |
+| Function                       | What it does                                                                  | Who                 | Route or endpoint                      |
+| ------------------------------ | ----------------------------------------------------------------------------- | ------------------- | -------------------------------------- |
+| Memory navigation item         | Opens the Memory page from the sidebar or quick switcher                      | Workspace member    | `/w/{slug}/memory`                     |
+| Memory conversation tab        | Opens the panel fixed to conversation scope                                   | Conversation member | `?view=memory`                         |
+| Memories in the quick switcher | Finds up to 5 records and opens one                                           | Workspace member    | `GET {ws}/memories/search`             |
+| Create memory                  | Opens the Create memory dialog for the active scope                           | Workspace member    | None                                   |
+| Personal tab                   | Shows records of the viewer and a privacy note                                | Workspace member    | `GET {ws}/memories?scope=personal`     |
+| Conversation tab               | Shows records of one conversation                                             | Conversation member | `GET {ws}/memories?scope=conversation` |
+| Workspace tab                  | Shows records that all workspace members can see                              | Workspace member    | `GET {ws}/memories?scope=workspace`    |
+| Conversation field             | Selects the conversation in the Conversation tab                              | Conversation member | `GET {ws}/memories?conversationId=`    |
+| Search memories                | Searches as the person types                                                  | Workspace member    | `GET {ws}/memories/search?text=`       |
+| Filter tags                    | Filters by up to 16 tags. A word counts with Enter, a comma or **Add**        | Workspace member    | `tags` query                           |
+| Filter knowledge domains       | Filters by up to 8 domains, in the same way. No filter closes the open record | Workspace member    | `knowledgeDomains` query               |
+| Status checkboxes              | Filter by 5 statuses. Default is `proposed`, `active` and `disputed`          | Workspace member    | `statuses` query                       |
+| Kind checkboxes                | Filter by `fact`, `decision`, `instruction`, `preference` and `procedure`     | Workspace member    | `kinds` query                          |
+| Memory row                     | Selects a record. Shows the title, status and version                         | Workspace member    | `GET {ws}/memories/{id}`               |
+| Load more memories             | Loads the next 25 records                                                     | Workspace member    | `cursor` query                         |
 
 ### Memory Record detail
 
@@ -519,36 +557,33 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Extraction receipt | Shows the status and links to the proposals          | Conversation member | `/w/{slug}/memory?scope={scope}&memoryId={id}`      |
 | Close              | Closes the extraction dialog                         | Conversation member | None                                                |
 
-### Contacts page
+### Guests on People and AI
 
-| Function                         | What it does                                                                                      | Who                                       | Route or endpoint                                                      |
-| -------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------- | ---------------------------------------------------------------------- |
-| Contacts navigation item         | Opens Contacts. Hidden from other members                                                         | Channel owner, workspace owner or admin   | `/w/{slug}/contacts`                                                   |
-| External active badge            | Counts `active` and `pending_approval` contacts that did not expire                               | Manager                                   | Loaded lists                                                           |
-| Live links badge                 | Counts live links of both access modes                                                            | Manager                                   | Loaded lists                                                           |
-| Invite somebody                  | Opens the Share dialog for managed channels                                                       | Manager                                   | None                                                                   |
-| Refresh                          | Loads the lists again                                                                             | Manager                                   | `GET {ws}/contacts`, `GET {ws}/invitations`, `GET {ws}/connect-limits` |
-| Contacts tab                     | Lists External Contacts                                                                           | Manager                                   | `GET {ws}/contacts`                                                    |
-| Contact status badge             | Shows `active`, `pending approval`, `blocked` or `revoked`                                        | Manager                                   | Same                                                                   |
-| Pinned thread badge on a contact | Marks a Thread-Only Window                                                                        | Manager                                   | Same                                                                   |
-| Contact identity line            | Shows the handle, channel and hard expiry                                                         | Manager                                   | Same                                                                   |
-| Domain and domain status         | Show the declared domain and `unverified`, `pending`, `verified` or `failed`                      | Manager                                   | Same                                                                   |
-| Approve                          | Moves a `pending_approval` contact to `active`                                                    | Channel manager                           | `POST {ws}/contacts/approve`                                           |
-| Rotate credential                | Replaces the credential of a contact that is not `revoked` and shows the new one                  | Manager of each channel of the contact    | `POST {ws}/contacts/rotate-credential`                                 |
-| Verify domain                    | Starts a Domain Verification check                                                                | Channel manager, workspace owner or admin | `POST {ws}/contacts/verify-domain`                                     |
-| Block                            | Blocks an `active` contact after confirmation                                                     | Workspace owner or admin                  | `POST {ws}/contacts/block`                                             |
-| Unblock                          | Restores a `blocked` contact after confirmation                                                   | Workspace owner or admin                  | `POST {ws}/contacts/unblock`                                           |
-| Domain verification notice       | Shows the domain status that the check returned                                                   | Channel manager, workspace owner or admin | None                                                                   |
-| Revoke                           | Ends access after confirmation                                                                    | Channel manager, workspace owner or admin | `DELETE {ws}/contacts?contactId=`                                      |
-| Invitations tab                  | Lists Invitations and Share Links of all statuses, for channels that the viewer manages           | Manager                                   | `GET {ws}/invitations`                                                 |
-| Link state badge                 | Shows Open, Used, Stopped or Ended                                                                | Manager                                   | Same                                                                   |
-| Client and window badges         | Show who can use the link and what the guest sees                                                 | Manager                                   | Same                                                                   |
-| Invitation details               | Show creation, expiry, History Window, approval rule and scopes                                   | Manager                                   | Same                                                                   |
-| Stop link                        | Stops a live link after confirmation                                                              | Channel manager                           | `DELETE {ws}/invitations?invitationId=`                                |
-| Connect limits tab               | Opens the limits form                                                                             | Workspace owner or admin                  | `GET {ws}/connect-limits`                                              |
-| Maximum contacts                 | Sets the contact limit. Shows use, limit and ceiling                                              | Workspace owner or admin                  | None                                                                   |
-| Maximum pending invitations      | Sets the pending limit. Shows use, limit and ceiling                                              | Workspace owner or admin                  | None                                                                   |
-| Save limits                      | Saves both limits and shows "Connect limits saved." The server refuses it during a Read-Only Lock | Workspace owner or admin                  | `PATCH {ws}/connect-limits`                                            |
+The page Contacts does not exist any more. `/w/{slug}/contacts` leads to `/w/{slug}/agents?show=guests` for each member, and no role gets a 403 page there.
+In this table, "manager" is a person who manages the channel of the guest, or an owner or admin.
+
+| Function                                    | What it does                                                                                                                                                | Who                                       | Route or endpoint                                 |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------- |
+| Quick switcher **Guests**                   | Opens the page with the switch **Guests**                                                                                                                   | Channel owner, workspace owner or admin   | `/w/{slug}/agents?show=guests`                    |
+| **Invite**                                  | Opens the Share dialog for the channels that the person manages. On a phone it is in the menu **More**                                                      | Channel manager                           | None                                              |
+| Group **Waits for you**                     | Lists `pending_approval` contacts that the viewer can approve. **Decide** opens the pane                                                                    | Channel manager                           | `GET {ws}/contacts`                               |
+| Group **Guests**                            | Lists active guests, with the last Message first. A manager also sees the guests that wait for a different manager, and the number of open links            | All members                               | `GET {ws}/shell?directory=1`, `GET {ws}/contacts` |
+| Group **Guests with no access**             | Lists blocked and ended guests. A filter or an open guest of the group opens it, and **Hide** closes it. The row of the open guest stays                    | Manager                                   | `GET {ws}/contacts`                               |
+| Guest row for a manager                     | Shows the company, the channel and the end of the access                                                                                                    | Manager                                   | Same                                              |
+| Guest row for each other member             | Shows the member who invited the guest                                                                                                                      | All members                               | `GET {ws}/shell?directory=1`                      |
+| Head of the pane                            | Shows the state, the company, the inviter and the time of the last Message. A manager who is in the channel also has **Open in chat**                       | All members                               | None                                              |
+| Part **Access**                             | Shows the channel, the rights, the end and what the guest reads                                                                                             | Manager                                   | `GET {ws}/contacts`                               |
+| Part **Who it is**                          | Shows the company, "not recorded" for the person, and the handle                                                                                            | Manager                                   | Same                                              |
+| **Let it in**                               | Moves a `pending_approval` contact to `active`                                                                                                              | Channel manager                           | `POST {ws}/contacts/approve`                      |
+| **Check the address** or **Check again**    | Starts a Domain Verification check                                                                                                                          | Channel manager, workspace owner or admin | `POST {ws}/contacts/verify-domain`                |
+| **Make a new key**                          | Replaces the credential after a confirmation and shows the new one                                                                                          | Manager of each channel of the contact    | `POST {ws}/contacts/rotate-credential`            |
+| **Block it**                                | Blocks an `active` contact after a confirmation                                                                                                             | Workspace owner or admin                  | `POST {ws}/contacts/block`                        |
+| **Unblock it**                              | Restores a `blocked` contact after a confirmation                                                                                                           | Workspace owner or admin                  | `POST {ws}/contacts/unblock`                      |
+| **Do not let it in** or **Stop its access** | Ends the access after a confirmation                                                                                                                        | Channel manager, workspace owner or admin | `DELETE {ws}/contacts?contactId=`                 |
+| Menu **Invite links**                       | Opens the links in the pane                                                                                                                                 | Channel owner, workspace owner or admin   | `?panel=links`, `GET {ws}/invitations`            |
+| Parts **Open** and **Before**               | List the links of the channels that the person manages. A person who manages none reads that. **Before** is closed and has the used, stopped and ended ones | Same                                      | Same                                              |
+| Link                                        | Shows the channel, what the guest reads, who can use the link, the approval rule, the rights and the times                                                  | Same                                      | Same                                              |
+| **Stop link**                               | Stops an open link after a confirmation                                                                                                                     | Channel manager                           | `DELETE {ws}/invitations?invitationId=`           |
 
 ### Share dialog
 
@@ -556,7 +591,7 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | ------------------------------- | -------------------------------------------------------------------------------------- | --------------- | --------------------------------------- |
 | Share in a Thread               | Opens the dialog for that Thread. Hidden in an archived channel and for a deleted root | Channel manager | None                                    |
 | Share in a channel header       | Opens the dialog and shows the external count                                          | Channel manager | None                                    |
-| Invite somebody                 | Opens the dialog from Members, Contacts or Connections                                 | Channel manager | None                                    |
+| Invite somebody, or Invite      | Opens the dialog from Members, Connections and keys, or People and AI                  | Channel manager | None                                    |
 | Channel                         | Selects the channel. Hidden for one channel                                            | Channel manager | None                                    |
 | What the guest sees             | Selects one Thread, a new Thread, new Threads, selected Threads or the full channel    | Channel manager | None                                    |
 | Guest view sentence             | Says what the guest sees, with the number of messages and files of an open Thread      | Channel manager | None                                    |
@@ -601,6 +636,7 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Join with the Nech CLI             | Copies the `nech connect redeem` command                                     | Link holder            | Clipboard                                    |
 | Steps for an AI                    | Shows the text guide as normal text. The browser fills in the token          | AI that reads the page | None                                         |
 | Join result                        | Shows the state, or "You joined with this link before"                       | Guest                  | None                                         |
+| Chat of this browser               | Names the guest chat that this browser has, and leads to it                  | Guest                  | `/guest`                                     |
 | Open the chat                      | Opens the guest page after a one-time dialog                                 | Guest                  | `/guest`                                     |
 | Text guide                         | Answers with the steps and a complete join call                              | AI                     | `GET /connect/{token}`                       |
 | JSON manifest                      | Answers with the manifest                                                    | Program                | `GET /connect/{token}`                       |
@@ -608,52 +644,52 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 
 ### Guest Web View header
 
-| Function                       | What it does                                                     | Who          | Route or endpoint                                     |
-| ------------------------------ | ---------------------------------------------------------------- | ------------ | ----------------------------------------------------- |
-| Session identity               | Shows the workspace, channel, guest name, handle and hard expiry | Guest        | `GET /api/guest/session`                              |
-| Guest and pinned thread badges | Mark the session type                                            | Guest        | Same                                                  |
-| Expiry countdown               | Updates each second                                              | Guest        | None                                                  |
-| Leave the chat                 | Clears the Guest Session Cookie                                  | Guest        | `DELETE /api/guest/session`                           |
-| Safety notice                  | Explains untrusted content, visibility and revocation            | Guest        | None                                                  |
-| Page tools status              | Shows if the browser accepted the page tools, and how many       | Guest        | None                                                  |
-| Scope and tool badges          | List the granted scopes and registered tools                     | Guest        | None                                                  |
-| Copy anti-injection prompt     | Copies the safety prompt for an agent                            | Guest        | Clipboard                                             |
-| View copyable safety prompt    | Opens the prompt text                                            | Guest        | None                                                  |
-| Live updates badge             | Shows a connected or syncing stream                              | Active guest | `GET /api/guest/events`                               |
-| Refresh                        | Loads messages and files again                                   | Active guest | `GET /api/guest/messages`, `GET /api/guest/artefacts` |
-| Retry now                      | Starts the session check again after a temporary failure         | Guest        | `GET /api/guest/session`                              |
-| Open the newer chat            | Reloads the page after another link replaced the session         | Guest        | `/guest`                                              |
+| Function                       | What it does                                                   | Who          | Route or endpoint                                     |
+| ------------------------------ | -------------------------------------------------------------- | ------------ | ----------------------------------------------------- |
+| Session identity               | Shows the workspace, channel, guest name and end of the access | Guest        | `GET /api/guest/session`                              |
+| Guest and pinned thread badges | Mark the session type                                          | Guest        | Same                                                  |
+| Expiry countdown               | Updates each second                                            | Guest        | None                                                  |
+| Leave the chat                 | Asks first, then clears the Guest Session Cookie               | Guest        | `DELETE /api/guest/session`                           |
+| Safety notice                  | Explains untrusted content, visibility and revocation          | Guest        | None                                                  |
+| Page tools status              | Shows if the browser accepted the page tools, and how many     | Guest        | None                                                  |
+| Scope and tool badges          | List in words what the guest can do, and the registered tools  | Guest        | None                                                  |
+| Copy the rules for your AI     | Copies the safety prompt for an agent                          | Guest        | Clipboard                                             |
+| Show the rules                 | Opens the prompt text                                          | Guest        | None                                                  |
+| Live updates badge             | Shows "Live" or "Connecting"                                   | Active guest | `GET /api/guest/events`                               |
+| Refresh                        | Loads messages and files again                                 | Active guest | `GET /api/guest/messages`, `GET /api/guest/artefacts` |
+| Try again                      | Starts the session check again after a temporary failure       | Guest        | `GET /api/guest/session`                              |
+| Open the newer chat            | Reloads the page after another link replaced the session       | Guest        | `/guest`                                              |
 
 ### Guest messages
 
-| Function                               | What it does                                                                                | Who                                             | Route or endpoint                                  |
-| -------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------- |
-| Message list                           | Shows the sender, badge, time and content                                                   | Active guest                                    | `GET /api/guest/messages`, `GET /api/guest/thread` |
-| Deleted, redacted and unsupported text | Replaces content that the page cannot show                                                  | Active guest                                    | None                                               |
-| Pinned root badge                      | Marks the root of a pinned thread                                                           | Active guest                                    | None                                               |
-| Reference badges                       | Show the action and status of Requests, Handoffs and Knowledge Requests. They are not links | Active guest                                    | None                                               |
-| Open thread or Reply in thread         | Opens the replies of a channel message                                                      | Active guest without a pinned thread            | `GET /api/guest/thread?threadRootMessageId=`       |
-| Back to channel feed                   | Returns to channel messages                                                                 | Active guest without a pinned thread            | `GET /api/guest/messages`                          |
-| Picture in a message                   | Shows the picture, and a press opens it large                                               | Active guest with `artefacts:read`              | `GET /api/guest/artefacts/{id}/picture`            |
-| Download in a message                  | Downloads the referenced file version                                                       | Active guest                                    | `GET /api/guest/artefacts/{id}/download`           |
-| Composer lock                          | Shows the ID of the pinned thread                                                           | Pinned guest                                    | None                                               |
-| Message field                          | Holds up to 16000 characters                                                                | Guest with `messages:send`                      | None                                               |
-| Attach uploaded files                  | Selects listed files for the message                                                        | Guest with `messages:send` and `artefacts:read` | None                                               |
-| Send message                           | Sends the message or thread reply. It needs a text or an attached file                      | Guest with `messages:send`                      | `POST /api/guest/messages`                         |
-| Read-only notice                       | Replaces the composer when `messages:send` is absent                                        | Guest                                           | None                                               |
+| Function                               | What it does                                                                                                                       | Who                                             | Route or endpoint                                  |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------- |
+| Message list                           | Shows the sender, badge, time and content                                                                                          | Active guest                                    | `GET /api/guest/messages`, `GET /api/guest/thread` |
+| Deleted, redacted and unsupported text | Replaces content that the page cannot show                                                                                         | Active guest                                    | None                                               |
+| First message badge                    | Marks the root of a pinned thread                                                                                                  | Active guest                                    | None                                               |
+| Reference badges                       | Show the action and status of Requests, Handoffs and Knowledge Requests. They are not links                                        | Active guest                                    | None                                               |
+| Open thread or Reply in thread         | Opens the replies of a channel message                                                                                             | Active guest without a pinned thread            | `GET /api/guest/thread?threadRootMessageId=`       |
+| Back to all messages                   | Returns to channel messages                                                                                                        | Active guest without a pinned thread            | `GET /api/guest/messages`                          |
+| Picture in a message                   | Shows the picture, and a press opens it large                                                                                      | Active guest with `artefacts:read`              | `GET /api/guest/artefacts/{id}/picture`            |
+| Download in a message                  | Downloads the referenced file version                                                                                              | Active guest                                    | `GET /api/guest/artefacts/{id}/download`           |
+| Composer lock                          | Says that a message goes into the pinned thread                                                                                    | Pinned guest                                    | None                                               |
+| Message field                          | Holds up to 16000 characters                                                                                                       | Guest with `messages:send`                      | None                                               |
+| Add files to this message              | Selects up to 10 files that passed the virus check                                                                                 | Guest with `messages:send` and `artefacts:read` | None                                               |
+| Send message                           | Sends the message or thread reply. It needs a text or an attached file. A second press after a lost answer sends no second message | Guest with `messages:send`                      | `POST /api/guest/messages`                         |
+| Read-only notice                       | Replaces the composer when `messages:send` is absent                                                                               | Guest                                           | None                                               |
 
 ### Guest files
 
-| Function            | What it does                                              | Who                          | Route or endpoint                        |
-| ------------------- | --------------------------------------------------------- | ---------------------------- | ---------------------------------------- |
-| Choose file         | Selects one file by button or drop                        | Guest with `artefacts:write` | None                                     |
-| Remove file         | Clears the selected file                                  | Guest with `artefacts:write` | None                                     |
-| Title               | Holds up to 200 characters. The file name is the default  | Guest with `artefacts:write` | None                                     |
-| Description         | Holds up to 1000 characters                               | Guest with `artefacts:write` | None                                     |
-| Upload file         | Sends the file to the scan. The limit is 4 MB             | Guest with `artefacts:write` | `POST /api/guest/artefacts`              |
-| File list           | Shows the name, type, size, version and scan status       | Guest with `artefacts:read`  | `GET /api/guest/artefacts`               |
-| Download            | Downloads a clean version                                 | Guest with `artefacts:read`  | `GET /api/guest/artefacts/{id}/download` |
-| Blocked until clean | Replaces the download for a version that is not available | Guest with `artefacts:read`  | None                                     |
+| Function            | What it does                                                                                           | Who                          | Route or endpoint                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------- | ---------------------------------------- |
+| Choose file         | Selects one file by button or drop                                                                     | Guest with `artefacts:write` | None                                     |
+| Remove file         | Clears the selected file                                                                               | Guest with `artefacts:write` | None                                     |
+| Title               | Holds up to 200 characters. The file name is the default                                               | Guest with `artefacts:write` | None                                     |
+| Description         | Holds up to 1000 characters                                                                            | Guest with `artefacts:write` | None                                     |
+| Upload file         | Sends the file to the scan. The limit is 4 MB. A second press after a lost answer sends no second file | Guest with `artefacts:write` | `POST /api/guest/artefacts`              |
+| File list           | Shows the name, type, size, version and scan status                                                    | Guest with `artefacts:read`  | `GET /api/guest/artefacts`               |
+| Download            | Downloads a clean version                                                                              | Guest with `artefacts:read`  | `GET /api/guest/artefacts/{id}/download` |
+| Blocked until clean | Replaces the download for a version that is not available                                              | Guest with `artefacts:read`  | None                                     |
 
 ### WebMCP Bridge
 
@@ -674,20 +710,20 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 
 ## States
 
-| State                 | Behaviour                                                                                                                                                                                                                                                           |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Loading               | Knowledge and Memory show no loading text for the list or the detail. Contacts renders with server data. Guest shows "Loading guest session...", "Loading messages..." and "Loading files..."                                                                       |
-| Empty                 | Knowledge shows no text for an empty list. The detail shows "Select a question to see its details." Memory shows "No matching memories." or "Select at least one status." Contacts, Invitations, live links and guest lists each have an empty text                 |
-| Error                 | Lists and forms show an alert or a message near the control. Contacts shows one alert for reads and writes. The Share dialog shows an alert for a failed read or write                                                                                              |
-| Denied                | A member without access to Contacts gets the shared 403 page. An unknown workspace gets the 404 page. A lost session on a workspace page opens `/login`. The memory actions do not hide for a person without Governance Authority, and the server refuses the write |
-| Connect Page error    | A rate limit or a service failure shows "Cannot open this invitation". A link that does not open shows its own 404 page                                                                                                                                             |
-| Workspace unavailable | Knowledge, Memory and Contacts show "Workspace temporarily unavailable" with **Retry**                                                                                                                                                                              |
-| Read-only             | A guest without `messages:send` sees a notice in place of the composer. Superseded and archived records offer no actions. The app has no separate view for a Read-Only Lock in this area                                                                            |
-| Archived              | Conversation fields omit archived channels. The channel header and the Thread hide **Share** in an archived channel. The server refuses Knowledge Request writes in an archived conversation                                                                        |
-| Pending approval      | The guest page hides messages and files and polls the session                                                                                                                                                                                                       |
-| Guest end states      | `missing`, `revoked`, `blocked`, `expired`, `replaced` and `logged_out` each have a title and a text                                                                                                                                                                |
-| Realtime              | Knowledge and Memory lists reload on their events, and the open detail reloads for its own ID. Contacts and Invitations reload on `membership.changed`, `conversation.updated` and `resync`. The guest stream reconnects by itself and reloads messages and files   |
-| Local expiry          | Contacts and the Share dialog update counts at the next expiry without a request. The guest page ends the session at the deadline                                                                                                                                   |
+| State                 | Behaviour                                                                                                                                                                                                                                                                                       |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Loading               | Knowledge and Memory show no loading text for the list or the detail. People and AI loads the guests in the browser. Guest shows "Nech opens the chat...", "Loading messages..." and "Loading files..."                                                                                         |
+| Empty                 | Knowledge shows no text for an empty list. The detail shows "Select a question to see its details." Memory shows "No matching memories." or "Select at least one status." The pane of the links and the lists of the Share dialog each have an empty text                                       |
+| Error                 | Lists and forms show an alert or a message near the control. People and AI shows a failed read of the guests in one line with **Try again**, and a failed write in the pane of the guest. The Share dialog shows an alert for a failed read or write                                            |
+| Denied                | A member who manages no guest sees no company, no end date and no links on People and AI. An unknown workspace gets the 404 page. A lost session on a workspace page opens `/login`. The memory actions do not hide for a person without Governance Authority, and the server refuses the write |
+| Connect Page error    | A rate limit or a service failure shows "Cannot open this invitation". A link that does not open shows its own 404 page                                                                                                                                                                         |
+| Workspace unavailable | Knowledge, Memory and People and AI show "Workspace temporarily unavailable" with **Retry**                                                                                                                                                                                                     |
+| Read-only             | A guest without `messages:send` sees a notice in place of the composer. Superseded and archived records offer no actions. The app has no separate view for a Read-Only Lock in this area                                                                                                        |
+| Archived              | Conversation fields omit archived channels. The channel header and the Thread hide **Share** in an archived channel. The server refuses Knowledge Request writes in an archived conversation                                                                                                    |
+| Pending approval      | The guest page hides messages and files and polls the session                                                                                                                                                                                                                                   |
+| Guest end states      | `missing`, `revoked`, `blocked`, `expired`, `replaced` and `logged_out` each have a title and a text. Only `blocked` has a red sign                                                                                                                                                             |
+| Realtime              | Knowledge and Memory lists reload on their events, and the open detail reloads for its own ID. Guests and links reload on `membership.changed`, `conversation.updated` and `resync`. The guest stream reconnects by itself and reloads messages and files                                       |
+| Local expiry          | People and AI and the Share dialog change an ended guest or link without a request. The guest page ends the session at the deadline                                                                                                                                                             |
 
 ## URLs
 
@@ -695,7 +731,8 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `/w/{slug}/knowledge`              | `knowledgeRequestId` selects a request. Filters are not in the URL                                                                     |
 | `/w/{slug}/memory`                 | `scope` is `personal`, `conversation` or `workspace`. `memoryId` selects a record. The conversation and the filters are not in the URL |
-| `/w/{slug}/contacts`               | None. The active tab is not in the URL                                                                                                 |
+| `/w/{slug}/agents`                 | `show=guests` shows only guests. `participantId` opens a guest, and `panel=links` opens the links                                      |
+| `/w/{slug}/contacts`               | None. It leads to `/w/{slug}/agents?show=guests`                                                                                       |
 | `/w/{slug}/channels/{channelSlug}` | `view=knowledge`, `view=memory` or `view=members`                                                                                      |
 | `/w/{slug}/dm/{conversationId}`    | `view=knowledge`, `view=memory` or `view=members`                                                                                      |
 | `/connect/{token}`                 | None. The token starts with `nech_inv_`                                                                                                |
@@ -703,21 +740,22 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 
 ## Source map
 
-| Area                 | Files                                                                                                                                                                                                                                                                            |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Knowledge page       | `src/app/w/[workspaceSlug]/knowledge/page.tsx`, `src/components/knowledge-client.tsx`                                                                                                                                                                                            |
-| Knowledge components | `src/components/knowledge/use-knowledge-data.ts`, `knowledge-api.ts`, `knowledge-model.ts`, `knowledge-detail-card.tsx`, `knowledge-answer-form.tsx`, `ask-question-dialog.tsx`, `source-controls.tsx`                                                                           |
-| Knowledge routes     | `src/app/api/workspaces/[workspaceSlug]/knowledge/route.ts`, `knowledge/[knowledgeRequestId]/route.ts`                                                                                                                                                                           |
-| Memory page          | `src/app/w/[workspaceSlug]/memory/page.tsx`, `src/components/memory-client.tsx`                                                                                                                                                                                                  |
-| Memory components    | `src/components/memory/memory-api.ts`, `memory-model.ts`, `memory-detail.tsx`, `memory-editor.tsx`, `memory-head-fields.tsx`, `create-memory-dialog.tsx`, `thread-memory-actions.tsx`                                                                                            |
-| Memory routes        | `src/app/api/workspaces/[workspaceSlug]/memories/route.ts`, `memories/search/route.ts`, `memories/extract/route.ts`, `memories/[memoryId]/route.ts`, `memories/[memoryId]/versions/route.ts`, `memories/[memoryId]/conflicts/route.ts`. No screen calls the conflicts route      |
-| Contacts page        | `src/app/w/[workspaceSlug]/contacts/page.tsx`, `src/components/contacts/contacts-view.tsx`, `contacts-tab-panel.tsx`, `invitations-tab-panel.tsx`, `connect-limits-tab-panel.tsx`, `use-contacts-data.ts`, `contacts-api.ts`                                                     |
-| Share dialog         | `src/components/contacts/share-dialog.tsx`, `share-dialog-form.tsx`, `share-dialog-ready.tsx`, `share-dialog-access-list.tsx`, `share-model.ts`, `external-access.ts`, `use-share-dialog.ts`, `use-external-expiry-clock.ts`                                                     |
-| Share entry points   | `src/components/thread-drawer.tsx`, `src/components/shell/conversation-header.tsx`, `src/components/conversations/conversation-members-panel.tsx`, `src/components/connections/connections-header-bar.tsx`                                                                       |
-| Contact routes       | `src/app/api/workspaces/[workspaceSlug]/contacts/`, `invitations/route.ts`, `connect-limits/route.ts`                                                                                                                                                                            |
-| Connect Page         | `src/app/connect/[token]/page.tsx`, `not-found.tsx`, `src/components/connect/connect-redeem-view.tsx`, `connect-client-choice.tsx`, `connect-join-form.tsx`, `connect-invitation-facts.tsx`, `use-connect-join.ts`, `connect-api.ts`, `src/lib/connect-route.ts`, `src/proxy.ts` |
-| Connect routes       | `src/app/api/connect/[token]/manifest/route.ts`, `redeem/route.ts`. The text of the guides is in `packages/contracts/src/connect-guide.ts`                                                                                                                                       |
-| Guest Web View       | `src/app/guest/page.tsx`, `src/components/guest/guest-web-view.tsx`, `guest-guardrails-banner.tsx`, `guest-messages-panel.tsx`, `guest-artefacts-panel.tsx`, `guest-confirm-dialog.tsx`, `use-guest-session.ts`, `guest-api.ts`                                                  |
-| Guest routes         | `src/app/api/guest/session/route.ts`, `messages/route.ts`, `thread/route.ts`, `events/route.ts`, `artefacts/route.ts`, `artefacts/[artefactId]/download/route.ts`, `knowledge/route.ts`                                                                                          |
-| Guest models         | `src/lib/guest-session-model.ts`, `src/lib/guest-session-cookie.ts`, `src/lib/guest-bff-helpers.ts`, `src/lib/webmcp-guest.ts`                                                                                                                                                   |
-| Shared               | `src/lib/contacts-model.ts`, `src/lib/m5-client-model.ts`, `src/lib/realtime-refresh.ts`, `src/lib/return-url.ts`, `src/components/chrome/workspace-controls.tsx`, `src/components/copy-once-dialog.tsx`                                                                         |
+| Area                    | Files                                                                                                                                                                                                                                                                            |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Knowledge page          | `src/app/w/[workspaceSlug]/knowledge/page.tsx`, `src/components/knowledge-client.tsx`                                                                                                                                                                                            |
+| Knowledge components    | `src/components/knowledge/use-knowledge-data.ts`, `knowledge-api.ts`, `knowledge-model.ts`, `knowledge-detail-card.tsx`, `knowledge-answer-form.tsx`, `ask-question-dialog.tsx`, `source-controls.tsx`                                                                           |
+| Knowledge routes        | `src/app/api/workspaces/[workspaceSlug]/knowledge/route.ts`, `knowledge/[knowledgeRequestId]/route.ts`                                                                                                                                                                           |
+| Memory page             | `src/app/w/[workspaceSlug]/memory/page.tsx`, `src/components/memory-client.tsx`                                                                                                                                                                                                  |
+| Memory components       | `src/components/memory/memory-api.ts`, `memory-model.ts`, `memory-detail.tsx`, `memory-editor.tsx`, `memory-head-fields.tsx`, `create-memory-dialog.tsx`, `thread-memory-actions.tsx`                                                                                            |
+| Memory routes           | `src/app/api/workspaces/[workspaceSlug]/memories/route.ts`, `memories/search/route.ts`, `memories/extract/route.ts`, `memories/[memoryId]/route.ts`, `memories/[memoryId]/versions/route.ts`, `memories/[memoryId]/conflicts/route.ts`. No screen calls the conflicts route      |
+| Guests and links        | `src/components/people/guest-pane.tsx`, `guest-parts.tsx`, `guest-words.ts`, `links-pane.tsx`, `links-words.ts`, `use-guests.tsx`, `src/lib/guest-rows.ts`, `src/components/contacts/contacts-api.ts`                                                                            |
+| Old address of Contacts | `src/app/w/[workspaceSlug]/contacts/page.tsx`                                                                                                                                                                                                                                    |
+| Share dialog            | `src/components/contacts/share-dialog.tsx`, `share-dialog-form.tsx`, `share-dialog-ready.tsx`, `share-dialog-access-list.tsx`, `share-model.ts`, `external-access.ts`, `use-share-dialog.ts`, `use-external-expiry-clock.ts`                                                     |
+| Share entry points      | `src/components/thread-drawer.tsx`, `src/components/shell/conversation-header.tsx`, `src/components/conversations/conversation-members-panel.tsx`, `src/components/connections/connections-header-bar.tsx`, `src/components/people/people-client.tsx`                            |
+| Contact routes          | `src/app/api/workspaces/[workspaceSlug]/contacts/`, `invitations/route.ts`, `connect-limits/route.ts`                                                                                                                                                                            |
+| Connect Page            | `src/app/connect/[token]/page.tsx`, `not-found.tsx`, `src/components/connect/connect-redeem-view.tsx`, `connect-client-choice.tsx`, `connect-join-form.tsx`, `connect-invitation-facts.tsx`, `use-connect-join.ts`, `connect-api.ts`, `src/lib/connect-route.ts`, `src/proxy.ts` |
+| Connect routes          | `src/app/api/connect/[token]/manifest/route.ts`, `redeem/route.ts`. The text of the guides is in `packages/contracts/src/connect-guide.ts`                                                                                                                                       |
+| Guest Web View          | `src/app/guest/page.tsx`, `src/components/guest/guest-web-view.tsx`, `guest-guardrails-banner.tsx`, `guest-messages-panel.tsx`, `guest-artefacts-panel.tsx`, `guest-confirm-dialog.tsx`, `use-guest-session.ts`, `guest-api.ts`                                                  |
+| Guest routes            | `src/app/api/guest/session/route.ts`, `messages/route.ts`, `thread/route.ts`, `events/route.ts`, `artefacts/route.ts`, `artefacts/[artefactId]/download/route.ts`, `knowledge/route.ts`                                                                                          |
+| Guest models            | `src/lib/guest-session-model.ts`, `src/lib/guest-session-cookie.ts`, `src/lib/guest-bff-helpers.ts`, `src/lib/webmcp-guest.ts`                                                                                                                                                   |
+| Shared                  | `src/lib/contacts-model.ts`, `src/lib/m5-client-model.ts`, `src/lib/realtime-refresh.ts`, `src/lib/return-url.ts`, `src/components/chrome/workspace-controls.tsx`, `src/components/copy-once-dialog.tsx`                                                                         |

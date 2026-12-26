@@ -23,6 +23,7 @@ import { formatSenderName } from "../lib/sender-person";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
 import { fetchWorkspaceApi } from "../lib/workspace-fetch";
 import {
+  listPeopleShortcuts,
   listWorkShortcuts,
   workspaceNavigation,
 } from "../lib/navigation-model";
@@ -261,6 +262,7 @@ export function QuickSwitcher({
           ({ views }) => views,
         ),
         ...listWorkShortcuts(view.workspace.slug),
+        ...listPeopleShortcuts({ view, hasOwnedAgents }),
       ].map((item) => ({
         value: "view:" + item.name,
         label: item.name,

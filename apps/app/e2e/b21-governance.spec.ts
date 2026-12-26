@@ -78,6 +78,7 @@ test.describe("[control:b21-e2e-governance] Governance", () => {
         member.getByRole("heading", { name: "Effective Policy" }),
       ).toBeVisible();
       await expect(button(member, "Edit policy")).toHaveCount(0);
+      await expect(member.getByTestId("guest-limits")).toHaveCount(0);
       await scan(member, "member preview");
     } finally {
       await closeContext(context);

@@ -1,4 +1,4 @@
 "use client";
 
-export { GovernanceClient } from "./governance/governance-view";
+export { GovernanceClient, GovernancePage } from "./governance/governance-view";
 export type { GovernanceClientProps } from "./governance/use-governance-data";

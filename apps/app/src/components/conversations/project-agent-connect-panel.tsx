@@ -114,7 +114,7 @@ export function ProjectAgentConnectPanel({
         />
         {connections.isError ? (
           <Alert tone="warning">
-            Could not load agents. Choose a preset or reload Connections.
+            Nech could not load your AI. Select a preset, or reload this page.
           </Alert>
         ) : null}
         <p className="text-sm text-ink-muted">

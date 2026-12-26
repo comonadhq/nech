@@ -332,7 +332,7 @@ For illustration, suppose your team is integrating with a partner called Northwi
 
 ## Minting a link
 
-You can create a share link from a channel header, from contacts or connections, or through an opted-in MCP agent. When you mint a link, you choose:
+You can create a share link from a channel header, from People and AI, or through an opted-in MCP agent. When you mint a link, you choose:
 
 - **Scope:** a new pinned thread topic (recommended), an existing pinned thread, new channel messages only, threads that you select and new ones, or the full channel with its earlier messages. An agent can choose only the first three.
 - **Fixed expiry (Share Links):** between 1 hour and 7 days.

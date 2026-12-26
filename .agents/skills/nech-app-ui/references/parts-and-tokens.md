@@ -18,6 +18,8 @@
 | A task over the page                         | `Dialog`, with a title and a backdrop                                                                                                                                                                        |
 | An action that nobody can undo               | `AlertDialog`                                                                                                                                                                                                |
 | A page with a list                           | `ListPage`, with `PageBar`, `FilterLine` and `ColumnHeads`. It fills the window below the frame, and only the list scrolls                                                                                   |
+| The button "Filter" of a list                | `FilterPopover` from `apps/app/src/components/list-page/filter-popover.tsx`, with `isIcon` on a phone                                                                                                        |
+| A phone layout that needs a script           | `usePageWidth` from `apps/app/src/components/list-page/use-page-width.ts`. It measures the page and not the window                                                                                           |
 | A row of a list                              | `ListRow` in a `ListGroup`. `ListCells` gives the columns, and `ColumnHeads` takes the same list of columns                                                                                                  |
 | The last line of a group, or an empty list   | `ListLine`                                                                                                                                                                                                   |
 | A question with its answer                   | `QuestionAnswer`, and `QuestionAnswerRow` in a list                                                                                                                                                          |
@@ -38,6 +40,8 @@
 There is no part for a skeleton or a table. Write them as static HTML with the numbers of [Space](space.md). `ShellHeader` is the bar with the H1 in a chat, and it still has an older height. Put a second use into `packages/ui`.
 
 The parts of a list page take their width from the list and the page, and not from the window. In a slot, `null`, `false` and an empty list mean nothing. `apps/app/tests/support/list-parts-scenes.tsx` shows a complete Work list and a Home list.
+
+The foot of a `SidePane` has its own space. Put no padding on what you give it. With one row of buttons it is 56 px high for a finger, and `Button` with the size `lg` is 44 px high there.
 
 The variant `tall:` is for a window of 480 px or more. In a lower one, such as at a zoom of 400 %, a `SidePane` scrolls as one part, and its foot stands after the text.
 

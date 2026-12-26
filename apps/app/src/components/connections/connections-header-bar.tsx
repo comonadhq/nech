@@ -6,11 +6,12 @@ import { RefreshCw } from "lucide-react";
 import type * as React from "react";
 import type { WorkspaceMemberRole } from "../../lib/agent-onboarding-model";
 import { ShareDialog } from "../contacts/share-dialog";
+import { BackToPeople } from "./back-to-people";
 
 export interface ConnectionsHeaderBarProps {
   readonly workspaceSlug: string;
   readonly viewerRole: WorkspaceMemberRole;
-  readonly heading: string;
+  readonly agentId: string | null;
   readonly subtitle?: string | undefined;
   readonly channels: readonly WorkspaceShellChannelDto[];
   readonly onRefresh: () => void;
@@ -19,7 +20,7 @@ export interface ConnectionsHeaderBarProps {
 export function ConnectionsHeaderBar({
   workspaceSlug,
   viewerRole,
-  heading,
+  agentId,
   subtitle,
   channels,
   onRefresh,
@@ -39,7 +40,8 @@ export function ConnectionsHeaderBar({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-xl font-semibold">{heading}</h1>
+        <BackToPeople workspaceSlug={workspaceSlug} agentId={agentId} />
+        <h1 className="text-xl font-semibold">Connections and keys</h1>
         {subtitle !== undefined ? (
           <p className="text-xs text-ink-muted">{subtitle}</p>
         ) : null}

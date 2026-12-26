@@ -4,7 +4,7 @@ Status: Accepted
 Date: 2026-12-14
 Supersedes: none
 Amends: 0005, 0007, 0008, 0009, 0011, 0012, 0013, 0014, 0016
-Amended by: 0018, 0019, 0022, 0029, 0039, 0050
+Amended by: 0018, 0019, 0022, 0029, 0039, 0050, 0076
 
 ## Context
 
@@ -52,6 +52,7 @@ This extends `0005 D1`. No `B17` path locks a `channels` row.
 `GET /connect/:token` and `GET /v1/connect/:token/manifest` never change the Invitation and never echo the token.
 Every answer sets `Cache-Control: no-store`, `Pragma: no-cache`, `Referrer-Policy: no-referrer`, and `X-Robots-Tag: noindex`.
 Every unusable token gets the same 404 `INVITE_UNAVAILABLE`. Per-IP limits allow 60 reads and 10 redemptions each minute, and bodies over 16 KiB get 413.
+The web server signs the address of each client with `NECH_INTERNAL_CLIENT_IP_SECRET`, and the API counts this address. A call with no valid signature counts for the address that sends it.
 
 `POST /v1/connect/:token/redeem` runs `private.redeem_invitation_in_tx` in one transaction:
 
@@ -75,6 +76,7 @@ Every other guest row gets `none` and the head, read under the conversation lock
 
 `private.is_message_visible_to_principal` is the canonical helper for policies, sender profiles, and every probe.
 Requests, artefacts, handoffs, and Knowledge Requests follow the window of their anchor message (this amends `0011 D6`, `0012 D1`, `0013 D2`, and `0014 D5`).
+`ADR 0076 D1` amends this decision. A version of an AI also needs a Message, an answer, a Handoff or a Request that the contact reads.
 The message insert records each attached artefact in `private.message_artefact_refs`, and a soft delete removes the rows.
 Exports give a hidden item `access_lost` and keep `revoked`, `deleted`, and `quarantined` apart.
 A contact with `knowledge:read` or `knowledge:write` takes part in Knowledge Requests of its conversation. Its answers cite only visible artefacts of the request conversation.

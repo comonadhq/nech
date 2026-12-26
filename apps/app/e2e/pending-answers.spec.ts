@@ -16,6 +16,7 @@ import {
   test,
   type Board,
 } from "./support/harness";
+import { openPeople, peopleRowLink } from "./support/people";
 
 const THEMES = ["light", "dark"] as const;
 const WIDTHS = [1440, 390] as const;
@@ -180,11 +181,8 @@ test("[control:pending-answer-permit] one check lets the AI answer by itself, an
     response: { answer: "Yes, 10 percent." },
   });
 
-  await page.goto(`${board.url}agents`);
-  await page
-    .getByRole("button", { name: /Claude/ })
-    .first()
-    .click();
+  await openPeople(page, board);
+  await peopleRowLink(page, "Claude").click();
   await page
     .getByRole("button", {
       name: "End: Everybody in Board, in each chat with no guest",
@@ -268,7 +266,9 @@ test("[control:message-files-e2e-held] a message of an AI with only a file waits
   await sendOnlyFiles(board, claude, ["offer.csv"], [dana.id]);
   const waiting = page.getByTestId("pending-answer");
   await expect(waiting).toHaveCount(1);
-  await expect(waiting.getByRole("listitem")).toContainText(["offer.csv"]);
+  await expect(
+    waiting.getByRole("link", { name: /offer\.csv.*press to download/ }),
+  ).toBeVisible();
   await expect(
     waiting.getByRole("button", { name: "Add a text" }),
   ).toBeVisible();

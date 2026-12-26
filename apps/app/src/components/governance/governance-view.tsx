@@ -1,5 +1,6 @@
 "use client";
 
+import type { GetConnectLimitsResponseDto } from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -9,14 +10,39 @@ import {
   TabsTab,
 } from "@nech/ui";
 import type * as React from "react";
+import { useWorkspaceChrome } from "../workspace-chrome";
 import { EffectivePolicyCard } from "./effective-policy-card";
 import { GovernanceScopeControls } from "./governance-scope-controls";
 import { GOVERNANCE_SCOPES } from "./governance-view-model";
+import { GuestLimitsCard } from "./guest-limits-card";
 import { PolicyEditorCard } from "./policy-editor-card";
 import {
   useGovernanceData,
   type GovernanceClientProps,
 } from "./use-governance-data";
+
+export function GovernancePage({
+  workspaceSlug,
+  initialGuestLimits,
+  children,
+}: {
+  readonly workspaceSlug: string;
+  readonly initialGuestLimits: GetConnectLimitsResponseDto | null;
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
+  const chrome = useWorkspaceChrome();
+  return (
+    <section className="mx-auto w-full max-w-4xl space-y-5 overflow-y-auto p-4 sm:p-6 text-ink">
+      {children}
+      {chrome.status === "ready" && chrome.viewer.canManageWorkspace ? (
+        <GuestLimitsCard
+          workspaceSlug={workspaceSlug}
+          initialLimits={initialGuestLimits}
+        />
+      ) : null}
+    </section>
+  );
+}
 
 export function GovernanceClient(
   props: GovernanceClientProps,
@@ -24,7 +50,7 @@ export function GovernanceClient(
   const gov = useGovernanceData(props);
 
   return (
-    <section className="mx-auto w-full max-w-4xl space-y-5 overflow-y-auto p-4 sm:p-6 text-ink">
+    <div className="space-y-5">
       <h1 className="text-2xl font-semibold">Governance</h1>
       <Tabs
         value={gov.scope}
@@ -76,6 +102,6 @@ export function GovernanceClient(
         </TabsPanel>
       </Tabs>
       <EffectivePolicyCard effective={props.effective} />
-    </section>
+    </div>
   );
 }

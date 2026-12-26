@@ -22,11 +22,16 @@ import {
   parseRotation,
   parseVerification,
 } from "./contacts-model";
-import { buildClientIpAttestationHeaders } from "./client-ip-attestation";
+import {
+  buildClientIpAttestationHeaders,
+  extractOriginalClientIp,
+} from "./client-ip-attestation";
+import { HELD_TEXT_QUERY_NAME } from "./held-text-query";
 import {
   CONNECT_RESPONSE_HEADERS,
   CONNECT_TOKEN_PATTERN,
   INVITATION_UNAVAILABLE,
+  clientKeyOf,
   createClientLimiter,
   type ClientLimiter,
 } from "./connect-route";
@@ -2270,13 +2275,19 @@ export async function downloadArtefactBinary(
   workspaceId: string,
   artefactId: string,
   versionNumber?: number,
-  options?: { readonly signal?: AbortSignal | undefined },
+  options?: {
+    readonly signal?: AbortSignal | undefined;
+    readonly pendingAnswerId?: string | undefined;
+  },
 ): Promise<ApiCallResult<DownloadedArtefactBinary>> {
   return downloadBinary(
     accessToken,
     workspaceId,
     `/v1/artefacts/${encodeURIComponent(artefactId)}/download`,
-    versionNumber,
+    {
+      version: versionNumber?.toString(),
+      [HELD_TEXT_QUERY_NAME]: options?.pendingAnswerId,
+    },
     options?.signal,
   );
 }
@@ -2289,7 +2300,7 @@ export function downloadWorkspaceExport(
     ctx.accessToken,
     ctx.workspaceId,
     `/v1/exports/${encodeURIComponent(exportId)}/download`,
-    undefined,
+    {},
     signal,
   );
 }
@@ -2352,14 +2363,14 @@ async function downloadBinary(
   accessToken: string,
   workspaceId: string,
   path: string,
-  versionNumber: number | undefined,
+  query: Readonly<Record<string, string | undefined>>,
   signal: AbortSignal | undefined,
 ): Promise<ApiCallResult<DownloadedArtefactBinary>> {
   const answer = await requestBinary({
     accessToken,
     workspaceId,
     path,
-    query: { version: versionNumber?.toString() },
+    query,
     signal,
   });
   if (!answer.ok) return answer;
@@ -2406,6 +2417,7 @@ export async function fetchArtefactPicture(
     readonly size: PictureSize;
     readonly versionNumber: number | undefined;
     readonly knownTag: string | null;
+    readonly pendingAnswerId?: string | undefined;
   },
   options?: { readonly signal?: AbortSignal | undefined },
 ): Promise<ApiCallResult<ArtefactPicture>> {
@@ -2413,7 +2425,11 @@ export async function fetchArtefactPicture(
     accessToken,
     workspaceId,
     path: `/v1/artefacts/${encodeURIComponent(artefactId)}/picture`,
-    query: { version: picture.versionNumber?.toString(), size: picture.size },
+    query: {
+      version: picture.versionNumber?.toString(),
+      size: picture.size,
+      [HELD_TEXT_QUERY_NAME]: picture.pendingAnswerId,
+    },
     knownTag: picture.knownTag,
     signal: options?.signal,
   });
@@ -2761,16 +2777,21 @@ export interface PublicApiResult {
   readonly retryAfter: string | null;
 }
 
+export interface ConnectGuest {
+  readonly headers: Headers;
+  readonly signal?: AbortSignal | undefined;
+}
+
 async function callPublicApi({
   method,
   path,
   body,
-  signal,
+  guest,
 }: {
   readonly method: "GET" | "POST";
   readonly path: string;
   readonly body?: unknown;
-  readonly signal?: AbortSignal | undefined;
+  readonly guest: ConnectGuest;
 }): Promise<PublicApiResult> {
   try {
     const response = await fetch(new URL(path, getApiBaseUrl()).href, {
@@ -2780,9 +2801,12 @@ async function callPublicApi({
       headers: {
         accept: "application/json",
         ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...buildClientIpAttestationHeaders(
+          extractOriginalClientIp(guest.headers),
+        ),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      ...(signal === undefined ? {} : { signal }),
+      ...(guest.signal === undefined ? {} : { signal: guest.signal }),
     });
     const data: unknown = await response.json();
     return {
@@ -2804,24 +2828,24 @@ async function callPublicApi({
   }
 }
 
-export function getConnectManifest(token: string, signal?: AbortSignal) {
+export function getConnectManifest(token: string, guest: ConnectGuest) {
   return callPublicApi({
     method: "GET",
     path: "/v1/connect/" + encodeURIComponent(token) + "/manifest",
-    signal,
+    guest,
   });
 }
 
 export function redeemConnectInvitation(
   token: string,
   body: Readonly<Record<string, unknown>>,
-  signal?: AbortSignal,
+  guest: ConnectGuest,
 ) {
   return callPublicApi({
     method: "POST",
     path: "/v1/connect/" + encodeURIComponent(token) + "/redeem",
     body,
-    signal,
+    guest,
   });
 }
 
@@ -2848,13 +2872,12 @@ export function createConnectManifestReader({
 }) {
   return async (
     token: string,
-    clientKey: string,
-    signal?: AbortSignal,
+    guest: ConnectGuest,
   ): Promise<PublicApiResult> => {
     if (!CONNECT_TOKEN_PATTERN.test(token))
       return { status: 404, body: INVITATION_UNAVAILABLE, retryAfter: null };
-    const retry = limiter(clientKey);
-    return retry > 0 ? connectRateLimited(retry) : fetchManifest(token, signal);
+    const retry = limiter(clientKeyOf(guest.headers));
+    return retry > 0 ? connectRateLimited(retry) : fetchManifest(token, guest);
   };
 }
 export const readConnectManifestForPage = createConnectManifestReader({
@@ -3821,7 +3844,7 @@ export async function downloadOversightArtefactBinary(
     accessToken,
     workspaceId,
     `/v1/oversight/artefacts/${encodeURIComponent(artefactId)}/download`,
-    versionNumber,
+    { version: versionNumber?.toString() },
     options?.signal,
   );
 }

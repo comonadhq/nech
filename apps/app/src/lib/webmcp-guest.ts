@@ -169,11 +169,14 @@ export interface WebMcpGuestHandlers {
     readonly afterSequence?: string | undefined;
     readonly threadRootMessageId?: string | undefined;
   }) => Promise<WebMcpToolResult>;
-  readonly postMessage: (input: {
-    readonly text: string;
-    readonly threadRootMessageId?: string | undefined;
-    readonly artefactVersionIds?: readonly string[] | undefined;
-  }) => Promise<WebMcpToolResult>;
+  readonly postMessage: (
+    input: {
+      readonly text: string;
+      readonly threadRootMessageId?: string | undefined;
+      readonly artefactVersionIds?: readonly string[] | undefined;
+    },
+    caller?: AbortSignal,
+  ) => Promise<WebMcpToolResult>;
   readonly listArtefacts: (input: {
     readonly limit?: number | undefined;
     readonly cursor?: string | undefined;
@@ -182,25 +185,32 @@ export interface WebMcpGuestHandlers {
     readonly artefactId: string;
     readonly includePreview?: boolean | undefined;
   }) => Promise<WebMcpToolResult>;
-  readonly publishArtefact: (input: {
-    readonly filename: string;
-    readonly content: string;
-    readonly encoding: "utf8" | "base64";
-    readonly title?: string | undefined;
-    readonly description?: string | undefined;
-    readonly mimeType?: string | undefined;
-  }) => Promise<WebMcpToolResult>;
+  readonly publishArtefact: (
+    input: {
+      readonly filename: string;
+      readonly content: string;
+      readonly encoding: "utf8" | "base64";
+      readonly title?: string | undefined;
+      readonly description?: string | undefined;
+      readonly mimeType?: string | undefined;
+    },
+    caller?: AbortSignal,
+  ) => Promise<WebMcpToolResult>;
   readonly listKnowledgeRequests: (input: {
     readonly status?: string | undefined;
     readonly limit?: number | undefined;
   }) => Promise<WebMcpToolResult>;
-  readonly askKnowledge: (input: {
-    readonly recipientParticipantId: string;
-    readonly question: string;
-    readonly purpose: string;
-  }) => Promise<WebMcpToolResult>;
+  readonly askKnowledge: (
+    input: {
+      readonly recipientParticipantId: string;
+      readonly question: string;
+      readonly purpose: string;
+    },
+    caller?: AbortSignal,
+  ) => Promise<WebMcpToolResult>;
   readonly answerKnowledge: (
     input: WebMcpAnswerKnowledgeInput,
+    caller?: AbortSignal,
   ) => Promise<WebMcpToolResult>;
 }
 
@@ -418,11 +428,14 @@ export function buildGuestWebMcpTools(options: {
             reason: decision.reason,
           };
         }
-        return handlers.postMessage({
-          text,
-          threadRootMessageId: effectiveThreadRootId,
-          artefactVersionIds,
-        });
+        return handlers.postMessage(
+          {
+            text,
+            threadRootMessageId: effectiveThreadRootId,
+            artefactVersionIds,
+          },
+          call?.signal,
+        );
       },
     });
   }
@@ -543,14 +556,17 @@ export function buildGuestWebMcpTools(options: {
             reason: decision.reason,
           };
         }
-        return handlers.publishArtefact({
-          filename,
-          content,
-          encoding,
-          title,
-          description,
-          mimeType,
-        });
+        return handlers.publishArtefact(
+          {
+            filename,
+            content,
+            encoding,
+            title,
+            description,
+            mimeType,
+          },
+          call?.signal,
+        );
       },
     });
   }
@@ -647,11 +663,14 @@ export function buildGuestWebMcpTools(options: {
               reason: decision.reason,
             };
           }
-          return handlers.askKnowledge({
-            recipientParticipantId,
-            question,
-            purpose,
-          });
+          return handlers.askKnowledge(
+            {
+              recipientParticipantId,
+              question,
+              purpose,
+            },
+            call?.signal,
+          );
         },
       });
     }
@@ -794,7 +813,7 @@ export function buildGuestWebMcpTools(options: {
             reason: decision.reason,
           };
         }
-        return handlers.answerKnowledge(payload);
+        return handlers.answerKnowledge(payload, call?.signal);
       },
     });
   }

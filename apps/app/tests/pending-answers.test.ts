@@ -5,7 +5,6 @@ import type {
 } from "@nech/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement, Fragment } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { AnswerPermissions } from "../src/components/agents/answer-permissions";
 import {
   afterRefusalText,
@@ -257,55 +256,6 @@ describe("answers that need a yes", () => {
     );
   });
 
-  test("[control:message-files-held-unseen] the card says that the person cannot open the files there, and a member gets a link to the files of the chat", () => {
-    const wordsFor = (
-      channels: Parameters<typeof PendingAnswers>[0]["view"]["channels"],
-      message: PendingMessage,
-    ) =>
-      show(
-        createElement(PendingAnswers, {
-          view: { ...VIEW, channels },
-          onDecided: () => {},
-          onChanged: () => {},
-        }),
-        ["pending-answers", WORKSPACE.slug],
-        { items: [], messages: [message], hasMore: false },
-      );
-    const channel = {
-      conversationId: MESSAGE.chat.conversationId,
-      slug: "acme-order",
-      name: "acme-order",
-      purpose: "",
-      kind: "private_channel",
-      lastSequence: "1",
-      lastReadSequence: "1",
-      unreadCount: 0,
-      unreadMentionCount: 0,
-      instructionVersion: 0,
-      archivedAt: null,
-      viewerRole: "member",
-    } as const;
-    const two = { ...MESSAGE, filenames: ["plan.pdf", "offer.pdf"] };
-    const alone = wordsFor([], MESSAGE);
-    expect(alone).toContain(
-      "You cannot open the file here yet. Ask Claude what is in it before you send.",
-    );
-    expect(alone).not.toContain("<a ");
-    expect(wordsFor([], two)).toContain(
-      "You cannot open the files here yet. Ask Claude what is in them before you send.",
-    );
-    const member = wordsFor([channel], two);
-    expect(member).toContain(
-      `href="/w/northwind/artefacts?conversationId=${MESSAGE.chat.conversationId}"`,
-    );
-    expect(member).toContain("in the Library before you send</a>");
-    for (const silent of [
-      { ...MESSAGE, filenames: [] },
-      { ...MESSAGE, blockedBy: "file_gone" as const },
-    ])
-      expect(wordsFor([channel], silent)).not.toContain("You cannot open");
-  });
-
   test("[control:held-pane-parts] the pane of Home has the text in its body and each button in its foot, and says its title one time", () => {
     const parts = (pending: PendingItem, isReadOnly = false) => {
       let places: readonly string[] = [];
@@ -314,13 +264,13 @@ describe("answers that need a yes", () => {
           pending,
           isWaiting: true,
           workspace: WORKSPACE,
-          filesAddress: null,
+          isInChat: false,
           pane: {
             title: "When do the 40 chairs arrive?",
             isReadOnly,
             render: (...both) => {
               places = both.map((part) =>
-                renderToStaticMarkup(createElement(Fragment, null, part)),
+                renderPage(createElement(Fragment, null, part)),
               );
               return createElement("div");
             },
@@ -399,7 +349,7 @@ describe("answers that need a yes", () => {
         pending: { kind: "answer", item: ITEM },
         isWaiting: true,
         workspace: WORKSPACE,
-        filesAddress: null,
+        isInChat: false,
         memory,
         onDecided: () => {},
         onStale: () => {},

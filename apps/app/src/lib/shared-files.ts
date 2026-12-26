@@ -1,5 +1,6 @@
 import type { ArtefactRefBlockDto } from "@nech/contracts";
 import type { SharedFileState } from "./file-words";
+import { HELD_TEXT_QUERY_NAME } from "./held-text-query";
 import {
   formatDayDividerLabel,
   formatMessageTimestamp,
@@ -13,7 +14,13 @@ export type PictureShape = NonNullable<ArtefactRefBlockDto["picture"]>;
 
 export type FileSurface =
   | { readonly kind: "workspace"; readonly workspaceSlug: string }
-  | { readonly kind: "guest"; readonly contactId: string };
+  | { readonly kind: "guest"; readonly contactId: string }
+  | {
+      readonly kind: "held";
+      readonly workspaceSlug: string;
+      readonly pendingAnswerId: string;
+      readonly isInChat: boolean;
+    };
 
 export type CardState = SharedFileState | "closed";
 
@@ -81,26 +88,57 @@ export function chatFilesAddressOf(
   return `/w/${encodeURIComponent(workspaceSlug)}/artefacts?conversationId=${encodeURIComponent(conversationId)}`;
 }
 
+function apiPlaceOf(surface: FileSurface): {
+  readonly root: string;
+  readonly reader: string;
+} {
+  switch (surface.kind) {
+    case "guest":
+      return {
+        root: "/api/guest",
+        reader: `&contactId=${encodeURIComponent(surface.contactId)}`,
+      };
+    case "workspace":
+      return {
+        root: `/api/workspaces/${encodeURIComponent(surface.workspaceSlug)}`,
+        reader: "",
+      };
+    case "held":
+      return {
+        root: `/api/workspaces/${encodeURIComponent(surface.workspaceSlug)}`,
+        reader: `&${HELD_TEXT_QUERY_NAME}=${encodeURIComponent(surface.pendingAnswerId)}`,
+      };
+    default: {
+      const unhandled: never = surface;
+      return unhandled;
+    }
+  }
+}
+
+function mayOpenLibrary(
+  surface: FileSurface,
+): surface is Exclude<FileSurface, { readonly kind: "guest" }> {
+  return (
+    surface.kind === "workspace" ||
+    (surface.kind === "held" && surface.isInChat)
+  );
+}
+
 export function fileAddressesOf(
   file: Pick<ArtefactRefBlockDto, "artefactId" | "versionNumber">,
   surface: FileSurface,
 ): FileAddresses {
-  const id = encodeURIComponent(file.artefactId);
-  const isGuest = surface.kind === "guest";
-  const slug = isGuest ? "" : encodeURIComponent(surface.workspaceSlug);
-  const root = isGuest ? "/api/guest" : `/api/workspaces/${slug}`;
-  const guest = isGuest
-    ? `&contactId=${encodeURIComponent(surface.contactId)}`
-    : "";
+  const { root, reader } = apiPlaceOf(surface);
+  const address = `${root}/artefacts/${encodeURIComponent(file.artefactId)}`;
   const picture = (size: PictureSize): string =>
-    `${root}/artefacts/${id}/picture?version=${file.versionNumber}&size=${size}${guest}`;
+    `${address}/picture?version=${file.versionNumber}&size=${size}${reader}`;
   return {
     chatPicture: picture("chat"),
     fullPicture: picture("full"),
-    download: `${root}/artefacts/${id}/download?version=${file.versionNumber}${guest}`,
-    page: isGuest
-      ? null
-      : libraryAddressOf(surface.workspaceSlug, file.artefactId),
+    download: `${address}/download?version=${file.versionNumber}${reader}`,
+    page: mayOpenLibrary(surface)
+      ? libraryAddressOf(surface.workspaceSlug, file.artefactId)
+      : null,
   };
 }
 

@@ -102,9 +102,9 @@ export function KnowledgeDetailCard({
           {request.recipientParticipantId === viewerParticipantId ? (
             <KnowledgeAnswerForm
               key={request.id}
+              memory={answers}
               workspaceSlug={workspaceSlug}
               knowledgeRequestId={request.id}
-              memory={answers}
               isClosed={
                 !canAnswerKnowledgeRequest(request, viewerParticipantId)
               }

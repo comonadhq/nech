@@ -29,6 +29,9 @@ import {
 import { UUID_PATTERN } from "../../lib/return-url";
 import { isRecord, readApiError, readJsonSafe } from "../../lib/shared";
 
+const SEND_TIMEOUT_MS = 30_000;
+const UPLOAD_TIMEOUT_MS = 120_000;
+
 export type GuestApiResult<T> =
   | { readonly ok: true; readonly data: T }
   | {
@@ -373,7 +376,7 @@ export function postGuestMessage(
     readonly text: string;
     readonly threadRootMessageId?: string | undefined;
     readonly artefactVersionIds?: readonly string[] | undefined;
-    readonly idempotencyKey?: string | undefined;
+    readonly idempotencyKey: string;
   },
 ): Promise<GuestApiResult<SendMessageResponseDto>> {
   return callGuestJson(
@@ -381,6 +384,7 @@ export function postGuestMessage(
     {
       method: "POST",
       headers: { "content-type": "application/json" },
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       body: JSON.stringify(input),
     },
     contactId,
@@ -435,6 +439,7 @@ export function publishGuestArtefactJson(
     readonly title?: string | undefined;
     readonly description?: string | undefined;
     readonly mimeType?: string | undefined;
+    readonly idempotencyKey: string;
   },
 ): Promise<GuestApiResult<PublishArtefactResponseDto>> {
   return callGuestJson(
@@ -445,7 +450,6 @@ export function publishGuestArtefactJson(
       body: JSON.stringify({
         ...input,
         title: input.title?.trim() || input.filename,
-        idempotencyKey: crypto.randomUUID(),
       }),
     },
     contactId,
@@ -461,11 +465,12 @@ export function uploadGuestArtefactMultipart(
     readonly file: File;
     readonly title?: string | undefined;
     readonly description?: string | undefined;
+    readonly idempotencyKey: string;
   },
 ): Promise<GuestApiResult<PublishArtefactResponseDto>> {
   const form = new FormData();
   form.set("conversationId", input.conversationId);
-  form.set("idempotencyKey", crypto.randomUUID());
+  form.set("idempotencyKey", input.idempotencyKey);
   form.set("file", input.file);
   form.set("title", input.title?.trim() || input.file.name);
   if (input.description?.trim()) {
@@ -475,6 +480,7 @@ export function uploadGuestArtefactMultipart(
     "/api/guest/artefacts",
     {
       method: "POST",
+      signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
       body: form,
     },
     contactId,

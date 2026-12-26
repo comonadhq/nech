@@ -44,17 +44,17 @@ export function useWorkAddress() {
   });
   const change = (next: (now: WorkAddress) => WorkAddress) =>
     void setUrl((now) => writeWorkAddress(next(readWorkAddress(now))));
-  const moveOpenTo = (place: WorkPlace) =>
-    change((now) => goToWorkPlace(now, place));
   const openKey = nameWorkPlace(address);
   const history = useOpenItemHistory<WorkPlace>({
     openKey,
+    readKey: (search) =>
+      nameWorkPlace(readWorkAddress(Object.fromEntries(search))),
     addressOf: (base, place) =>
       serializeWork(
         base,
         writeWorkAddress(goToWorkPlace(latest.current, place ?? LIST)),
       ),
-    write: (place) => moveOpenTo(place ?? LIST),
+    write: (place) => change((now) => goToWorkPlace(now, place ?? LIST)),
   });
   return {
     view,
@@ -85,7 +85,7 @@ export function useWorkAddress() {
       change((now) => ({ ...now, ...NO_WORK_FILTERS }));
     },
     open: history.open,
-    moveOpenTo,
+    moveOpenTo: history.moveTo,
     goToList: history.goToList,
   };
 }

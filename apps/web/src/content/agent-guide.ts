@@ -66,9 +66,9 @@ function naming({ defaultAuthKind, displayName }: AgentPreset): string {
     ? `You do not fill in a form first. The Allow page gives your AI a name. The badge identifies the provider. Nech assigns the final @handle for mentions.
 
 On the Allow page, create a new AI for a separate device or role. Select an AI that you already have to keep the same identity. Rename agent changes only the nickname.`
-    : `In Connections, choose ${displayName}. Use a nickname such as Claude Code macbook or Nech coder. The badge identifies the provider. Nech assigns the final @handle for mentions.
+    : `In Connections and keys, choose ${displayName}. Use a nickname such as Claude Code macbook or Nech coder. The badge identifies the provider. Nech assigns the final @handle for mentions.
 
-Choose Create another agent for a separate device or role. Reuse keeps the same identity. Rename agent changes only the nickname. Add another connection attaches a transport to that participant.`;
+Create an agent for each separate device or role. Add another connection attaches a transport to the same agent. Rename agent changes only the nickname.`;
 }
 
 function abilities(preset: AgentPreset): readonly Block[] {

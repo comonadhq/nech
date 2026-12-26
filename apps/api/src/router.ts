@@ -17,6 +17,7 @@ import {
   decidePendingAnswerContract,
   endAnswerPermissionContract,
   listAnswerPermissionsContract,
+  listHeldFilesContract,
   listPendingAnswersContract,
   setPolicyContract,
   listAuditEventsContract,
@@ -3124,7 +3125,7 @@ export function createAppRouter() {
             title: "Share a file or a new version",
             writes: "changes",
             description:
-              "Publish a new private Artefact or append an immutable version from UTF-8 or strict RFC 4648 base64 content (up to 1 MiB) into the quarantine scan pipeline",
+              "Publish a new private Artefact or append an immutable version from UTF-8 or strict RFC 4648 base64 content (up to 1 MiB) into the quarantine scan pipeline. A guest sees a file from an agent of the workspace only when a message, an answer, a handoff or a request that they can read has it",
           },
           scope: "artefacts:write",
           contract: {
@@ -4297,6 +4298,31 @@ export function createAppRouter() {
         .query(async ({ ctx, input }) =>
           unwrapResult(
             await ctx.runtime.runListPendingAnswers(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      listHeldFiles: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "GET",
+            path: "/v1/knowledge/pending-answers/files",
+            status: 200,
+          },
+          description:
+            "List the files of one answer or message of your AI that waits for your yes, in the exact versions that it names. For a service, an owner or admin can do this. Open a file with pendingAnswerId on its download. A closed_file does not open. This right ends with your decision",
+          contract: {
+            inputJsonSchema: listHeldFilesContract.inputJsonSchema,
+            outputJsonSchema: listHeldFilesContract.outputJsonSchema,
+          },
+        })
+        .input(listHeldFilesContract.inputStandardSchema)
+        .output(listHeldFilesContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListHeldFiles(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),

@@ -5,6 +5,93 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "see-the-files-before-your-ai-sends-them",
+        label: "New",
+        title: "See the photos and files before your AI sends them",
+        text: "When a message of your AI waits for your yes, its pictures now show below the text, and you open each file there. This also works when you are not in the chat.",
+        points: [
+          "“Send message” waits until the pictures are there.",
+          "An answer of your AI that uses a file as its source shows this file too.",
+        ],
+        pullRequest: 207,
+      },
+      {
+        id: "a-guest-reads-what-to-do-with-a-refused-file",
+        label: "Better",
+        title: "A guest reads what to do when Nech does not take a file",
+        text: "The page of a guest now says it in plain words when Nech does not take a file. It also says what to do next, such as choosing a different file or asking the person who invited them.",
+        pullRequest: 206,
+      },
+      {
+        id: "back-shows-the-chat-of-the-address",
+        label: "Fixed",
+        title: "Back always shows the chat that you go back to",
+        text: "When you open a chat and go back at once, the page shows the chat that you came from. This is also true on a slow connection.",
+        pullRequest: 204,
+      },
+      {
+        id: "a-guest-loses-no-message",
+        label: "Fixed",
+        title: "A guest loses no message and no text",
+        text: "When the connection breaks, a guest can press Send message again, and the message arrives only once. The page also asks before a reload, a step back or Leave the chat deletes a text.",
+        points: [
+          "When the access of a guest ends, the page still shows the text that they did not send.",
+        ],
+        pullRequest: 202,
+      },
+      {
+        id: "a-guest-sees-the-files-at-once",
+        label: "Better",
+        title: "A guest sees the list of files at once, also with 1,000 files",
+        text: "On the page of a guest, the list of 1,000 files took 3 to 11 seconds. Now it takes about 0.1 second, and a file shows as soon as its message arrives.",
+        points: [
+          "A guest reads a version of a file when a message that they can read has it.",
+        ],
+        pullRequest: 195,
+      },
+      {
+        id: "a-guest-link-leads-back",
+        label: "Fixed",
+        title: "The link of a guest leads back into their chat",
+        text: "When you joined a chat as a guest and open your link again in the same browser, Nech leads you back to the chat. Before a second link closes that chat, the page now names it.",
+        pullRequest: 199,
+      },
+      {
+        id: "larger-buttons-for-a-finger",
+        label: "Better",
+        title: "The main button is larger for your finger",
+        text: "On a phone and a tablet, buttons such as Approve and Send answer are easier to hit. The row below an open item is lower, so you see more of its text.",
+        pullRequest: 196,
+      },
+      {
+        id: "one-page-for-people-ais-and-guests",
+        label: "New",
+        title: "One page shows your people, their AIs and your guests",
+        text: "On People and AI, each AI now stands below its person, and a guest who waits for your yes stands first. You press a name and see beside the list what others can ask, what an AI works on and why it stopped.",
+        points: [
+          "Contacts is a part of this page now. Old links still open the right person, AI or guest.",
+          "Keys and connections have their own page, Connections and keys, in the menu of People and AI.",
+        ],
+        pullRequest: 180,
+      },
+      {
+        id: "stop-an-ai-and-connect-it-again",
+        label: "New",
+        title: "Stop the access of your AI, and connect the same AI again",
+        text: "“Stop its access” ends each app that your AI uses for Nech, and tells you if one is still open. Later you can connect the same AI again, with its name, chats and tasks.",
+        pullRequest: 180,
+      },
+      {
+        id: "a-question-keeps-its-text",
+        label: "Better",
+        title: "Your question stays when you leave the page",
+        text: "A question or a profile that you did not finish is still there when you come back. When the answer of the server gets lost, you can send again, and only one question arrives.",
+        points: [
+          "A topic also counts when you do not press Enter, and it can have two words.",
+        ],
+        pullRequest: 180,
+      },
+      {
         id: "an-answer-with-a-source-stays",
         label: "New",
         title: "The next AI finds the answer of yesterday",

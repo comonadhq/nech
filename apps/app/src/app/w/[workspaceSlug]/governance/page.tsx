@@ -1,9 +1,13 @@
 import { notFound, redirect } from "next/navigation";
-import { GovernanceClient } from "../../../../components/governance-client";
+import {
+  GovernanceClient,
+  GovernancePage,
+} from "../../../../components/governance-client";
 import { WorkspaceUnavailable } from "../../../../components/workspace-unavailable";
 import { workspaceTarget } from "../../../../lib/return-url";
 import { loadWorkspaceChrome } from "../../../../lib/workspace-shell";
 import {
+  getConnectLimits,
   getRequestStatus,
   listPolicies,
   getEffectivePolicy,
@@ -77,13 +81,16 @@ export default async function Page({
             };
       })
     : { ok: true as const, policy: null, items: [] };
-  const effective = conversationId
-    ? await getEffectivePolicy({
-        ctx,
-        signal,
-        input: { conversationId, ...(requestId ? { requestId } : {}) },
-      })
-    : null;
+  const [effective, guestLimits] = await Promise.all([
+    conversationId
+      ? getEffectivePolicy({
+          ctx,
+          signal,
+          input: { conversationId, ...(requestId ? { requestId } : {}) },
+        })
+      : null,
+    view.viewer.canManageWorkspace ? getConnectLimits(ctx, signal) : null,
+  ]);
   if (!policies.ok) {
     if (policies.error.status === 401)
       redirect("/login?next=" + encodeURIComponent(path));
@@ -95,17 +102,22 @@ export default async function Page({
     return <WorkspaceUnavailable message={effective.message} />;
   }
   return (
-    <GovernanceClient
-      key={path}
+    <GovernancePage
       workspaceSlug={workspaceSlug}
-      query={query.toString()}
-      role={outcome.viewerRole}
-      channels={view.channels}
-      direct={view.directMessages}
-      participants={view.participants}
-      policies={policies.items}
-      conversationId={conversationId ?? null}
-      effective={effective?.data.rules ?? null}
-    />
+      initialGuestLimits={guestLimits?.ok === true ? guestLimits.data : null}
+    >
+      <GovernanceClient
+        key={path}
+        workspaceSlug={workspaceSlug}
+        query={query.toString()}
+        role={outcome.viewerRole}
+        channels={view.channels}
+        direct={view.directMessages}
+        participants={view.participants}
+        policies={policies.items}
+        conversationId={conversationId ?? null}
+        effective={effective?.data.rules ?? null}
+      />
+    </GovernancePage>
   );
 }

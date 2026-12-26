@@ -7,6 +7,7 @@ import {
   parseAsStringLiteral,
   useQueryStates,
 } from "nuqs";
+import * as React from "react";
 import {
   parseReportId,
   type ReportFilters,
@@ -46,11 +47,16 @@ export function useHomeAddress(): HomeAddress {
     stage: url.stage,
   };
   const openId = parseReportId(url.report);
+  const latest = React.useRef(url);
+  React.useLayoutEffect(() => {
+    latest.current = url;
+  });
   const history = useOpenItemHistory<string>({
     openKey: openId,
-    addressOf: (base, id) => serializeHome(base, { ...url, report: id }),
-    write: (id) =>
-      void setUrl(id === null ? { report: null } : { ...url, report: id }),
+    readKey: (search) => parseReportId(search.get("report") ?? ""),
+    addressOf: (base, id) =>
+      serializeHome(base, { ...latest.current, report: id }),
+    write: (id) => void setUrl({ report: id }),
   });
 
   return {
@@ -74,7 +80,7 @@ export function useHomeAddress(): HomeAddress {
     lookInAll: () =>
       void setUrl({ whose: "all", ai: null, in: null, stage: null }),
     open: history.open,
-    moveOpenTo: (id) => void setUrl({ report: id }),
+    moveOpenTo: history.moveTo,
     goToList: history.goToList,
   };
 }

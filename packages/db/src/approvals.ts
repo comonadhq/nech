@@ -271,9 +271,13 @@ export async function cancelApprovalInTx(
     : rejection(row);
 }
 
+const approvalsWithReader = sql`public.approvals cross join lateral (
+ select private.current_principal_kind() is distinct from 'external-contact'
+  or private.is_version_visible_to_principal(workspace_id,conversation_id,artefact_version_id) as reads_file) as reader`;
 const approvalColumns = sql`id as "approvalId",status,action,parameters,parameters_sha256 as "parametersSha256",
  conversation_id as "conversationId",requester_participant_id as "requesterParticipantId",required_approver_participant_id as "requiredApproverParticipantId",
- artefact_version_id as "artefactVersionId",artefact_sha256 as "artefactSha256",request_id as "requestId",handoff_id as "handoffId",reason,consequences,
+ case when reads_file then artefact_version_id end as "artefactVersionId",
+ case when reads_file then artefact_sha256 end as "artefactSha256",request_id as "requestId",handoff_id as "handoffId",reason,consequences,
  to_char(created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "createdAt",
  to_char(expires_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "expiresAt",
  to_char(decided_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "decidedAt",
@@ -284,7 +288,7 @@ export async function getApprovalInTx(
   { approvalId }: { readonly approvalId: string },
 ): Promise<DbResult<unknown>> {
   const [row] = await tx.execute(
-    sql`select ${approvalColumns} from public.approvals where id=${approvalId}::uuid`,
+    sql`select ${approvalColumns} from ${approvalsWithReader} where id=${approvalId}::uuid`,
   );
   return row === undefined
     ? rejected("approval_unavailable", null)
@@ -305,7 +309,7 @@ export async function listApprovalsInTx(
   },
 ): Promise<DbResult<unknown>> {
   const rows =
-    await tx.execute(sql`select ${approvalColumns} from public.approvals
+    await tx.execute(sql`select ${approvalColumns} from ${approvalsWithReader}
  where (${conversationId ?? null}::uuid is null or conversation_id=${conversationId ?? null}::uuid)
  and (${status ?? null}::text is null or status=${status ?? null}::text)
  and (${cursor ?? null}::uuid is null or id>${cursor ?? null}::uuid)

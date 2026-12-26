@@ -98,7 +98,9 @@ Blocks.
 - B16 Offer page tools for members, for reading, drafts and confirmed posts. Lane. d. Depends on. B13. Brief. stub.
 - B19 Send a question to any AI that knows a topic, with a lease so that one answers. Lane. c. Depends on. B17. Brief. stub.
 - B20 Add one call that waits for new items, after a test with each client. Lane. c. Brief. stub.
+- B21 Give a phone five tabs at the bottom, a page Chats and a page More, and a main button that a finger hits. Lane. d. Depends on. B06, B17. Brief. B21.md.
 - B22 Show the day of your AIs on one time line on Home, with the data first and the page last. Lane. d. Depends on. B05, B06. Brief. B22.md.
+- B23 Give a guest the way back into their chat, a chat with no loss, and pages in plain words. Lane. d. Depends on. B13, B17. Brief. B23.md.
 
 ### M3 Connections and Library each have one home
 
@@ -116,7 +118,7 @@ Demo. An admin changes the longest agent chain from a sentence, and a new person
 Depends on. M3.
 Blocks.
 - B10 Move Governance, Adapters, Contacts, Billing and Activity into Settings, with plain names and safe confirmations. Lane. d. Brief. stub.
-- B11 Redesign sign-in, onboarding, invites, consent, Agent Connect and the Guest Web View, and add password recovery. Lane. d. Brief. stub.
+- B11 Redesign sign-in, onboarding, invites, consent and Agent Connect, and add password recovery. B23 has the pages of a guest. Lane. d. Brief. stub.
 - B12 Close the known gaps of the UI SDK Gate, and delete old views after each function in the design table has its new place. Lane. a. Depends on. B10, B11. Brief. stub.
 
 ## Not yet specified

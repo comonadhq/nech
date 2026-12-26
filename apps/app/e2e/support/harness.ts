@@ -163,6 +163,41 @@ export async function pressSoonAfter(
     { other: next, wait: waitMs },
   );
 }
+export async function holdPageData(page: Page, path: string) {
+  const asked = Promise.withResolvers<void>();
+  const goOn = Promise.withResolvers<void>();
+  const arrived = Promise.withResolvers<void>();
+  await page.route(
+    ({ pathname, searchParams }) =>
+      pathname === path && searchParams.has("_rsc"),
+    async (route) => {
+      const headers = route.request().headers();
+      if (
+        headers["next-router-prefetch"] !== undefined ||
+        headers["next-router-segment-prefetch"] !== undefined
+      ) {
+        await route.continue();
+        return;
+      }
+      asked.resolve();
+      await goOn.promise;
+      try {
+        await route.fulfill({ response: await route.fetch() });
+      } finally {
+        arrived.resolve();
+      }
+    },
+  );
+  return {
+    asked: asked.promise,
+    letGo: async () => {
+      goOn.resolve();
+      await arrived.promise;
+      await page.waitForTimeout(PLACE_IS_STEADY_MS);
+    },
+  };
+}
+
 export async function openWorkspacePage(
   page: Page,
   destination: string,

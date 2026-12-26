@@ -2,9 +2,11 @@
 
 import { Alert } from "@nech/ui";
 import * as React from "react";
+import type { TagList } from "../../lib/tag-list";
+import { TagListField } from "../chrome/tag-field";
 import { SourceEditor } from "../knowledge/source-controls";
-import { MultiChoice, TextField } from "../workspace-chrome";
-import type { MemoryHeadDraft } from "./memory-model";
+import { TextField } from "../workspace-chrome";
+import { TAG_LIMITS, type MemoryHeadDraft } from "./memory-model";
 
 export function MemoryHeadFields({
   draft,
@@ -17,6 +19,16 @@ export function MemoryHeadFields({
   readonly setDraft: (head: MemoryHeadDraft) => void;
   readonly hidden?: number;
 }): React.JSX.Element {
+  const listOf = (field: keyof typeof TAG_LIMITS) => ({
+    limit: TAG_LIMITS[field],
+    list: { tags: draft[field], typed: draft.typed[field] },
+    onChange: ({ tags, typed }: TagList) =>
+      setDraft({
+        ...draft,
+        [field]: tags,
+        typed: { ...draft.typed, [field]: typed },
+      }),
+  });
   return (
     <>
       <TextField
@@ -35,19 +47,8 @@ export function MemoryHeadFields({
         multiline
         onChange={(text) => setDraft({ ...draft, body: text || null })}
       />
-      <MultiChoice
-        label="Tags"
-        limit={16}
-        values={draft.tags}
-        onChange={(tags) => setDraft({ ...draft, tags })}
-      />
-      <MultiChoice
-        label="Knowledge domains"
-        values={draft.knowledgeDomains}
-        onChange={(knowledgeDomains) =>
-          setDraft({ ...draft, knowledgeDomains })
-        }
-      />
+      <TagListField label="Tags" {...listOf("tags")} />
+      <TagListField label="Knowledge domains" {...listOf("knowledgeDomains")} />
       {unavailable ? null : hidden ? (
         <Alert tone="info">
           {hidden} sources are hidden from you. Source edits were cleared to

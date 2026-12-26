@@ -147,25 +147,27 @@ function MessagePicture({
   shape,
   box,
   addresses,
+  onSettled,
 }: {
   readonly pictureKey: string;
   readonly file: ArtefactRefBlockDto;
   readonly shape: PictureShape;
   readonly box: PictureBox;
   readonly addresses: FileAddresses;
+  readonly onSettled: ((pictureKey: string) => void) | undefined;
 }): React.JSX.Element {
   const openPicture = useOpenPicture();
   const [isBroken, setIsBroken] = React.useState(false);
   const [isSecondTry, setIsSecondTry] = React.useState(false);
   const [hadFocus, setHadFocus] = React.useState(false);
   const name = fileNameWords(file.filename);
-  const findEarlyFailure = React.useCallback(
+  const findEarlyResult = React.useCallback(
     (image: HTMLImageElement | null): void => {
-      if (image !== null && image.complete && image.naturalWidth === 0) {
-        setIsBroken(true);
-      }
+      if (image === null || !image.complete) return;
+      if (image.naturalWidth === 0) setIsBroken(true);
+      onSettled?.(pictureKey);
     },
-    [],
+    [onSettled, pictureKey],
   );
   if (isBroken && isSecondTry) {
     return (
@@ -221,19 +223,21 @@ function MessagePicture({
       onClick={(event) => openPicture(pictureKey, event.currentTarget)}
     >
       <img
-        ref={findEarlyFailure}
+        ref={findEarlyResult}
         src={addresses.chatPicture}
         alt={name}
         width={shape.width}
         height={shape.height}
-        loading="lazy"
+        loading={onSettled === undefined ? "lazy" : "eager"}
         decoding="async"
         className="absolute inset-0 size-full object-scale-down"
+        onLoad={() => onSettled?.(pictureKey)}
         onError={({ currentTarget }) => {
           setHadFocus(
             currentTarget.closest("button") === document.activeElement,
           );
           setIsBroken(true);
+          onSettled?.(pictureKey);
         }}
       />
     </Button>
@@ -244,10 +248,12 @@ export function MessageFiles({
   messageId,
   files,
   surface,
+  onPictureSettled,
 }: {
   readonly messageId: string;
   readonly files: readonly FileEntry[];
   readonly surface: FileSurface;
+  readonly onPictureSettled?: (pictureKey: string) => void;
 }): React.JSX.Element {
   const shown = files.map((entry) => ({
     ...entry,
@@ -286,6 +292,7 @@ export function MessageFiles({
                 shape={view.shape}
                 box={pictureBox(view.shape, pictureCount)}
                 addresses={addresses}
+                onSettled={onPictureSettled}
               />
             );
           default: {

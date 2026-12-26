@@ -633,6 +633,7 @@ describe("the banner says which page tools the browser accepted", () => {
         nowMs: Date.parse("2026-12-31T08:00:00.000Z"),
         webMcpSurface: surface,
         webMcpToolNames: toolNames,
+        unsent: { hasText: false, hasFile: false },
         onLogout: async () => undefined,
       }),
     );

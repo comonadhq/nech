@@ -24,6 +24,9 @@ const ROW_LINK_CLASS = cn(
   "scroll-mt-4 scroll-mb-8 outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus-ring forced-colors:focus-visible:after:-outline-offset-4",
 );
 
+const LEFT_OF_PANE =
+  "@min-[40rem]/page:@max-[60rem]/page:max-w-[calc(100cqw-var(--nech-size-pane)-3.75rem)]";
+
 export interface RowLinkSettings {
   readonly id: string;
   readonly text: string;
@@ -64,6 +67,7 @@ export interface ListRowProps {
   readonly aside?: React.ReactNode;
   readonly note?: React.ReactNode;
   readonly narrowNote?: React.ReactNode;
+  readonly noteUnderPane?: React.ReactNode;
   readonly cells?: React.ReactNode;
   readonly age?: React.ReactNode;
   readonly isCurrent?: boolean | undefined;
@@ -81,6 +85,7 @@ export function ListRow({
   aside,
   note,
   narrowNote,
+  noteUnderPane,
   cells,
   age,
   isCurrent = false,
@@ -90,6 +95,7 @@ export function ListRow({
   const hasLead = hasContent(lead);
   const hasNote = hasContent(note);
   const hasNarrowNote = hasContent(narrowNote);
+  const hasNoteUnderPane = hasContent(noteUnderPane);
   return (
     <li
       data-slot="list-row"
@@ -114,7 +120,12 @@ export function ListRow({
           hasNarrowNote ? "@max-[32rem]/list:pr-0" : null,
         )}
       >
-        <div className="flex min-w-0 items-baseline gap-2.5">
+        <div
+          className={cn(
+            "flex min-w-0 items-baseline gap-2.5",
+            hasNoteUnderPane ? LEFT_OF_PANE : null,
+          )}
+        >
           {renderRowLink(link, {
             id,
             text: title,
@@ -127,6 +138,17 @@ export function ListRow({
               CONTROL_TEXT,
             ),
           })}
+          {hasNoteUnderPane ? (
+            <span
+              data-slot="row-note-under-pane"
+              className={cn(
+                "hidden shrink-0 self-center @min-[40rem]/page:@max-[60rem]/page:flex",
+                DETAIL_TEXT,
+              )}
+            >
+              {noteUnderPane}
+            </span>
+          ) : null}
           {hasContent(quietText) ? (
             <span
               data-slot="row-quiet-text"

@@ -20,9 +20,9 @@ import { browserFileEffects, sendWithFiles } from "../lib/file-upload";
 import type { Outbox } from "../lib/outbox";
 import type { PendingSubmission } from "../lib/pending-send";
 import { sendChatMessage } from "../lib/send-message";
-import { tabPerson } from "../lib/tab-person";
 import type { AttachableArtefactOption } from "../lib/m4-client-model";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
+import { useAskBeforeLoss } from "./use-ask-before-loss";
 
 interface ChatStores {
   readonly memory: ChatMemory;
@@ -125,14 +125,7 @@ export function ChatMemoryProvider({
     });
     return { memory, files };
   });
-  React.useEffect(() => {
-    const askBeforeLoss = (event: BeforeUnloadEvent): void => {
-      if (stores.memory.hasUnsentWork() && !tabPerson.isLeaving())
-        event.preventDefault();
-    };
-    window.addEventListener("beforeunload", askBeforeLoss);
-    return () => window.removeEventListener("beforeunload", askBeforeLoss);
-  }, [stores]);
+  useAskBeforeLoss(stores.memory.hasUnsentWork);
   return (
     <ChatMemoryContext.Provider value={stores}>
       {children}
