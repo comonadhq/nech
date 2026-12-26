@@ -129,6 +129,7 @@ async function openApi(f: Fixture, options: Options) {
   let lookups = 0;
   let charges = 0;
   let areGuestsDenied = false;
+  let areLookupsBroken = false;
   const lookupStore = createPgCredentialLookupStore(f.db);
   const runtime = createProcessRuntime(
     createRlsProcessLayer(f.db, {
@@ -145,7 +146,12 @@ async function openApi(f: Fixture, options: Options) {
       ...runtime,
       openUploadAddress: (...args) => {
         lookups += 1;
-        return runtime.openUploadAddress(...args);
+        return areLookupsBroken
+          ? Promise.resolve({
+              ok: false,
+              error: { _tag: "AuthUnavailable", reason: "no database" },
+            })
+          : runtime.openUploadAddress(...args);
       },
     },
     lookupStore: {
@@ -234,6 +240,9 @@ async function openApi(f: Fixture, options: Options) {
     },
     lookups: () => lookups,
     charges: () => charges,
+    breakLookups: (isBroken: boolean) => {
+      areLookupsBroken = isBroken;
+    },
     denyGuests: () => {
       areGuestsDenied = true;
     },
@@ -1065,7 +1074,7 @@ test("[control:file-receiver-late] the bytes stop with the sign-in of the AI, go
         await api.secret(ai.token),
         await api.secret(),
       ];
-      await endOfCredential(f, ai.participant, 1);
+      await endOfCredential(f, ai.participant, 3);
       const refused = heldLine();
       expect(await answer(await api.put(late, refused.body))).toEqual({
         status: 404,
@@ -1078,12 +1087,13 @@ test("[control:file-receiver-late] the bytes stop with the sign-in of the AI, go
         },
       });
 
-      await endOfCredential(f, ai.participant, 1);
+      await endOfCredential(f, ai.participant, 3);
       const { body, line } = heldLine();
       const stored = Promise.resolve(api.put(renewed, body));
       await untilTrue(() => inner.senders() === 1);
       await endOfCredential(f, ai.participant, 3_600);
-      await Bun.sleep(1_200);
+      const before = api.lookups();
+      await untilTrue(() => api.lookups() > before);
       (await line).close();
       expect((await stored).status).toBe(201);
 
@@ -1103,8 +1113,19 @@ test("[control:file-receiver-late] the bytes stop with the sign-in of the AI, go
       const later = await setEnd(60);
       expect(later).toBeGreaterThan(Date.now());
       expect(await ask()).toBe(later ?? 0);
-      const over = await setEnd(-60);
-      expect(await ask()).toBe((over ?? 0) + 180_000);
+      await setEnd(-60);
+      const soon = async () => {
+        const startedAt = Date.now();
+        const moment = (await ask()) ?? 0;
+        expect(moment).toBeGreaterThanOrEqual(startedAt + 5_000);
+        expect(moment).toBeLessThanOrEqual(Date.now() + 5_000);
+      };
+      await soon();
+      api.breakLookups(true);
+      await soon();
+      api.breakLookups(false);
+      const almost = await setEnd(-178);
+      expect(await ask()).toBe((almost ?? 0) + 180_000);
       await setEnd(-181);
       expect(await ask()).toBeNull();
       expect(inner.senders()).toBe(0);
@@ -1229,6 +1250,7 @@ test("[control:file-receiver-times] a member and their AI read the time of each 
           Object.entries(histograms).map(([name, { count }]) => [name, count]),
         ),
       ).toEqual({
+        upload_slot_wait_ms: 6,
         upload_receiving_ms: 5,
         upload_place_wait_ms: 5,
         upload_read_ms: 5,

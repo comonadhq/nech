@@ -425,13 +425,15 @@ test("[control:file-receiver-more-time] a link that gets more time goes on, and 
         answers[questions++]?.promise ?? Promise.resolve(null),
     });
     const controller = await line;
-    await Bun.sleep(60);
-    expect(questions).toBe(1);
+    const asked = async (count: number) => {
+      const end = performance.now() + 5_000;
+      while (questions < count && performance.now() < end) await Bun.sleep(2);
+      expect(questions).toBe(count);
+    };
+    await asked(1);
     controller.enqueue(Buffer.from("while it asks, "));
-    await Bun.sleep(20);
     answers[0]?.resolve(Date.now() + 40);
-    await Bun.sleep(80);
-    expect(questions).toBe(2);
+    await asked(2);
     answers[1]?.resolve(Date.now() + 60_000);
     controller.enqueue(Buffer.from("and after it"));
     controller.close();

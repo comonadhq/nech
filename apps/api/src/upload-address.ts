@@ -38,6 +38,7 @@ export const UPLOAD_ADDRESS_PATH = "/v1/artefacts/upload-address";
 export const UPLOAD_FILENAME_HEADER = "X-Nech-Filename";
 
 const MINUTE_MS = 60_000;
+const ASK_AGAIN_MS = 5_000;
 const WRONG_TOKENS = { maxRequests: 30, windowMs: MINUTE_MS };
 const CALLS_OF_ONE_ADDRESS = { maxRequests: 60, windowMs: 15 * MINUTE_MS };
 
@@ -381,7 +382,8 @@ export function mountUploadAddressRoutes(
 
     const request = c.req.raw;
     const tries: { refusal: ApiErrorSpec } = { refusal: ENDED };
-    const startedAt = performance.now();
+    const askedAt = performance.now();
+    let startedAt = askedAt;
     const received = await receiver.receive(request, {
       sender: {
         workspaceId: owned.principal.workspaceId,
@@ -392,13 +394,17 @@ export function mountUploadAddressRoutes(
       endsAt: owned.expiresAt.getTime(),
       askForMoreTime: async () => {
         const again = await open(token, UPLOAD_ADDRESS_LATE_BYTES_SECONDS);
-        if ("code" in again) return null;
+        if (again === ENDED) return null;
+        const soon = Date.now() + ASK_AGAIN_MS;
+        if ("code" in again) return soon;
         const end = again.expiresAt.getTime();
         return end > Date.now()
           ? end
-          : end + UPLOAD_ADDRESS_LATE_BYTES_SECONDS * 1_000;
+          : Math.min(end + UPLOAD_ADDRESS_LATE_BYTES_SECONDS * 1_000, soon);
       },
       mayStart: async () => {
+        startedAt = performance.now();
+        metrics.observe("upload_slot_wait_ms", startedAt - askedAt);
         const taken = await runtime.runTakeUploadTry(owned, {
           signal: request.signal,
         });

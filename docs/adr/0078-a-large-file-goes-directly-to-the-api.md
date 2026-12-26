@@ -41,15 +41,16 @@ The API writes the bytes of an upload address into a temporary file. This needs 
 
 - So 25 MiB need a line of 0.35 Mbit each second, and not 1.8.
 - The links have their own part of the slots. So a stolen link never stops the files of the people.
-- The database takes bytes for three minutes after the end of an address (`ADR 0069` D4). An address can also end earlier with the sign-in of its AI. At each of these moments, the API asks the database again. So the receiving stops when the database refuses the bytes, and it goes on when the AI renewed its sign-in. The answer says that the link ended.
+- The database takes bytes for three minutes after the end of an address (`ADR 0069` D4). An address can also end earlier with the sign-in of its AI. At each of these moments, the API asks the database again, and then each 5 seconds. So the receiving stops soon after the database refuses the bytes, and it goes on when the AI renewed its sign-in. When the database does not answer, the receiving goes on too, and the question after the last byte decides. The answer says that the link ended.
 - A browser shows an early refusal only after it sent its last byte. So a person with a slow line can wait for minutes until the page says why. In the app, D4 asks before the first byte. The page of a link has this limit still.
-- When no slot gets free in 30 seconds, the API answers `503` with `Retry-After` and reads no byte. The command of an AI tries again for two minutes.
+- When no slot gets free in 30 seconds, the API answers `503` with `Retry-After` and reads no byte. The command of an AI tries again for two minutes. A sender who leaves while a large file is on its way keeps its position in the queue until then.
 - When all bytes are there and no place gets free, the answer is the same `503`. The try counts then, and after the last try the answer asks for a new link.
 
 ### D3. The API measures each part of the work
 
 The metrics have these times:
 
+- the wait for a slot
 - the receiving of the bytes
 - the wait for a place
 - the read of the temporary file, the rights, the private data, the hash, the storage and the transaction
