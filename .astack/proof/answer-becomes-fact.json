@@ -32,6 +32,10 @@
       "obligation": "FACT-SAVE-01"
     },
     {
+      "path": "apps/api/tests/fixtures/cli-wire-golden.v1.json",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
       "path": "apps/api/tests/kept-answers.test.ts",
       "obligation": "FACT-SAVE-01"
     },
@@ -109,6 +113,10 @@
     },
     {
       "path": "apps/app/tests/memory-fact.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
       "obligation": "FACT-SAVE-01"
     },
     {
@@ -260,6 +268,10 @@
       "obligation": "FACT-SAVE-01"
     },
     {
+      "path": "packages/domain/src/member-onboarding.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
       "path": "packages/domain/src/memory.ts",
       "obligation": "FACT-SAVE-01"
     },
@@ -273,6 +285,10 @@
     },
     {
       "path": "packages/runtime/src/rls.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/sdk/cli/src/cli.ts",
       "obligation": "FACT-SAVE-01"
     },
     {
