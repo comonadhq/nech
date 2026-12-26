@@ -41,7 +41,7 @@ export function HomeNotice({
   readonly news: News;
   readonly isItemOver: boolean;
   readonly newOrder: NewOrder | null;
-  readonly onOpenItem: (id: string) => void;
+  readonly onOpenItem: (item: NotDecidedItem) => void;
 }): React.JSX.Element {
   const text =
     news.kind === "done"
@@ -49,7 +49,7 @@ export function HomeNotice({
       : describeNotDecided(news.item, isItemOver);
   const action =
     news.kind === "not_decided"
-      ? { label: "Open", onPress: () => onOpenItem(news.item.itemId) }
+      ? { label: "Open", onPress: () => onOpenItem(news.item) }
       : failure !== null
         ? { label: "Try again", onPress: failure.onRetry }
         : newOrder !== null

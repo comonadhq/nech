@@ -65,6 +65,38 @@ export function nameWorkPlace({ open, form }: WorkPlace): string | null {
   return form === null ? itemId : `new-${form} ${itemId ?? ""}`;
 }
 
+export function keepFiltersFor(
+  view: WorkAddress["view"],
+  { show, who }: WorkFilters,
+): Partial<WorkFilters> {
+  if (view !== "approvals") return { answer: null, holder: null };
+  const isWaiting = show === "waiting";
+  return {
+    state: null,
+    kind: null,
+    holder: null,
+    show: isWaiting ? show : null,
+    who: isWaiting ? who : null,
+  };
+}
+
+export function goToWorkPlace(
+  address: WorkAddress,
+  { open, form }: WorkPlace,
+): WorkAddress {
+  const isApproval = open?.kind === "approval";
+  const isTask = form !== null || (open !== null && !isApproval);
+  const isInView = address.view === "approvals" ? !isTask : !isApproval;
+  const view = isInView ? address.view : isApproval ? "approvals" : "list";
+  return {
+    ...address,
+    ...(isInView ? {} : keepFiltersFor(view, address)),
+    view,
+    open,
+    form,
+  };
+}
+
 export type WorkSearch = Readonly<Record<string, string | null | undefined>>;
 
 const readId = (value: string | null | undefined): string | null =>

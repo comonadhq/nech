@@ -63,9 +63,11 @@ export function useWorkFrame<Row extends HeldRow, Group extends GroupOf<Row>>({
   const viewerId = view.viewer.participantId;
   const store = stores.find(workspaceId, viewerId);
   const unknownResults = useUnknownResults(store);
+  const workPath = `/w/${view.workspace.slug}/work`;
   const news = useWorkNews({
     stores,
     workspaceId,
+    workPath,
     openKey,
     onOpen: address.open,
   });
@@ -101,7 +103,7 @@ export function useWorkFrame<Row extends HeldRow, Group extends GroupOf<Row>>({
       ...notDecided,
       workspaceId,
       itemId: openKey,
-      href: `/w/${view.workspace.slug}/work${address.hrefOf(place)}`,
+      href: `${workPath}${address.hrefOf(place)}`,
     });
   }
 

@@ -9,6 +9,11 @@ export interface NotDecidedItem extends NotDecided {
   readonly href: string;
 }
 
+export const isNewsOfPage = (
+  { href }: Pick<NotDecidedItem, "href">,
+  pagePath: string,
+): boolean => href === pagePath || href.startsWith(`${pagePath}?`);
+
 export function describeNotDecided(
   { itemName, refusal }: NotDecided,
   isOver: boolean,

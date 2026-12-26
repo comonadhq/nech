@@ -1,19 +1,25 @@
 "use client";
 
 import { ColumnHeads, ListPage, ListPlot, useShortcut } from "@nech/ui";
+import { useRouter } from "next/navigation";
 import * as React from "react";
 import {
   findClockOffsetMs,
   findNextNeed,
   type HomeRow,
 } from "../../lib/agent-reports-model";
-import type { NotDecided, NotDecidedItem } from "../../lib/decision-news";
+import {
+  isNewsOfPage,
+  type NotDecided,
+  type NotDecidedItem,
+} from "../../lib/decision-news";
 import type { AiSetupLinks } from "../../lib/env";
 import { layoutHome } from "../../lib/home-layout";
 import { formatClock, listTicks } from "../../lib/time-band";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { AiSetupDialog } from "../ai-setup/ai-setup-dialog";
 import { AskQuestion } from "../knowledge/ask-question-dialog";
+import { useIsOnPage } from "../use-is-on-page";
 import { useNow } from "../use-now";
 import { useDecisionStores, useUnknownResults } from "./decision-store";
 import { HomeBar, HomeFilterLine } from "./home-header";
@@ -42,17 +48,6 @@ function useLastKnown<T>(value: T | undefined): T | undefined {
   return value ?? last;
 }
 
-function useIsOnPage(): React.RefObject<boolean> {
-  const isOnPage = React.useRef(false);
-  React.useEffect(() => {
-    isOnPage.current = true;
-    return () => {
-      isOnPage.current = false;
-    };
-  }, []);
-  return isOnPage;
-}
-
 const NO_LAYOUT = layoutHome(0, false);
 
 function usePageWidth(): readonly [
@@ -78,6 +73,8 @@ export function HomeClient({
   readonly view: WorkspaceShellView;
   readonly aiSetupLinks: AiSetupLinks;
 }): React.JSX.Element {
+  const router = useRouter();
+  const homePath = `/w/${view.workspace.slug}`;
   const address = useHomeAddress();
   const { filters, hasFilter, openId } = address;
   const data = useAgentReports(view.workspace.slug, filters);
@@ -167,7 +164,7 @@ export function HomeClient({
       ...notDecided,
       workspaceId,
       itemId,
-      href: `/w/${view.workspace.slug}?report=${itemId}`,
+      href: `${homePath}?report=${itemId}`,
     });
   }
   React.useEffect(
@@ -183,6 +180,7 @@ export function HomeClient({
   );
   const isNewsItemOver =
     news.kind === "not_decided" &&
+    isNewsOfPage(news.item, homePath) &&
     data.isComplete &&
     !hasFilter &&
     latest?.some(({ id }) => id === news.item.itemId) === false;
@@ -315,9 +313,10 @@ export function HomeClient({
             }
             news={news}
             isItemOver={isNewsItemOver}
-            onOpenItem={(id) => {
+            onOpenItem={(item) => {
               changeNews(() => NO_NEWS);
-              address.open(id);
+              if (isNewsOfPage(item, homePath)) address.open(item.itemId);
+              else router.push(item.href);
             }}
             newOrder={
               list.hasNewOrder

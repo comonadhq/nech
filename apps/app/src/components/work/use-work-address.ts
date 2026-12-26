@@ -1,7 +1,10 @@
 "use client";
 
 import { createSerializer, parseAsString, useQueryStates } from "nuqs";
+import * as React from "react";
 import {
+  goToWorkPlace,
+  keepFiltersFor,
   nameWorkPlace,
   NO_WORK_FILTERS,
   readWorkAddress,
@@ -35,13 +38,23 @@ export function useWorkAddress() {
   const [url, setUrl] = useQueryStates(WORK_PARAMS, { history: "replace" });
   const address = readWorkAddress(url);
   const { view, open, form, ...filters } = address;
-  const write = (next: Partial<WorkAddress>) =>
-    writeWorkAddress({ ...address, ...next });
+  const latest = React.useRef(address);
+  React.useLayoutEffect(() => {
+    latest.current = address;
+  });
+  const change = (next: (now: WorkAddress) => WorkAddress) =>
+    void setUrl((now) => writeWorkAddress(next(readWorkAddress(now))));
+  const moveOpenTo = (place: WorkPlace) =>
+    change((now) => goToWorkPlace(now, place));
   const openKey = nameWorkPlace(address);
   const history = useOpenItemHistory<WorkPlace>({
     openKey,
-    addressOf: (base, place) => serializeWork(base, write(place ?? LIST)),
-    write: (place) => void setUrl(write(place ?? LIST)),
+    addressOf: (base, place) =>
+      serializeWork(
+        base,
+        writeWorkAddress(goToWorkPlace(latest.current, place ?? LIST)),
+      ),
+    write: (place) => moveOpenTo(place ?? LIST),
   });
   return {
     view,
@@ -52,37 +65,28 @@ export function useWorkAddress() {
     form,
     openKey,
     isClosing: history.isClosing,
-    hrefOf: (place: WorkPlace) => serializeWork(write(place)),
+    hrefOf: (place: WorkPlace) =>
+      serializeWork(writeWorkAddress(goToWorkPlace(address, place))),
     changeView: (next: WorkAddress["view"]) => {
       history.forgetEntry();
-      void setUrl(write({ ...LIST, ...filtersFor(next, filters), view: next }));
+      change((now) => ({
+        ...now,
+        ...LIST,
+        ...keepFiltersFor(next, now),
+        view: next,
+      }));
     },
     changeFilters: (next: Partial<WorkFilters>) => {
       history.forgetEntry();
-      void setUrl(write(next));
+      change((now) => ({ ...now, ...next }));
     },
     clearFilters: () => {
       history.forgetEntry();
-      void setUrl(write(NO_WORK_FILTERS));
+      change((now) => ({ ...now, ...NO_WORK_FILTERS }));
     },
     open: history.open,
-    moveOpenTo: (place: WorkPlace) => void setUrl(write(place)),
+    moveOpenTo,
     goToList: history.goToList,
-  };
-}
-
-function filtersFor(
-  view: WorkAddress["view"],
-  { show, who }: WorkFilters,
-): Partial<WorkFilters> {
-  if (view !== "approvals") return { answer: null, holder: null };
-  const isWaiting = show === "waiting";
-  return {
-    state: null,
-    kind: null,
-    holder: null,
-    show: isWaiting ? show : null,
-    who: isWaiting ? who : null,
   };
 }
 

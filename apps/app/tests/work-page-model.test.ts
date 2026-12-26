@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   buildWorkQuery,
   describeWorkFilters,
+  goToWorkPlace,
   NO_WORK_FILTERS,
   nameWorkPlace,
   readWorkAddress,
@@ -329,6 +330,48 @@ describe("the address of Work", () => {
     });
     expect(readWorkAddress(writeWorkAddress(address))).toEqual(address);
     expect(readWorkAddress({ answer: "declined" }).answer).toBeNull();
+  });
+
+  test("[control:b06-place-view] an item opens in its own part of Work, and the filters stay when the part stays", () => {
+    const board = readWorkAddress({
+      view: "board",
+      in: id(20),
+      holder: id(3),
+      state: "silent",
+    });
+    const approvals = readWorkAddress({
+      view: "approvals",
+      in: id(20),
+      answer: "declined",
+    });
+    const task = { kind: "request", itemId: id(100) } as const;
+    const approval = { kind: "approval", itemId: id(8) } as const;
+    const form = { open: null, form: "request" } as const;
+    expect(goToWorkPlace(board, { open: task, form: null })).toEqual({
+      ...board,
+      open: task,
+    });
+    expect(goToWorkPlace(approvals, { open: null, form: null })).toEqual(
+      approvals,
+    );
+    expect(goToWorkPlace(approvals, { open: task, form: null })).toEqual({
+      ...NO_WORK_FILTERS,
+      view: "list",
+      chat: id(20),
+      open: task,
+      form: null,
+    });
+    expect(goToWorkPlace(approvals, form)).toMatchObject({
+      view: "list",
+      ...form,
+    });
+    expect(goToWorkPlace(board, { open: approval, form: null })).toEqual({
+      ...NO_WORK_FILTERS,
+      view: "approvals",
+      chat: id(20),
+      open: approval,
+      form: null,
+    });
   });
 
   test("[control:b06-form-address] a form has its own place, also with the task that it passes on", () => {

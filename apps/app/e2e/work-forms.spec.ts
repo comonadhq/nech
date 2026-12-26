@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
   choose,
@@ -195,6 +195,76 @@ test("[control:b06-e2e-new-lost] after a lost answer the text stays, and a secon
   await press(paneButton(page, "Send again"));
   await expect(notice(page)).toHaveText(`Request sent. ${TASK}`);
   expect(await readRequests(board)).toHaveLength(1);
+});
+
+test("[control:b06-e2e-late-answer] an answer that comes after the person left the form changes no other page, and a lost answer leads back to the form", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page);
+  let answer = Promise.withResolvers<"arrives" | "is lost">();
+  await page.route("**/requests", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    return (await answer.promise) === "arrives"
+      ? route.continue()
+      : route.abort();
+  });
+  const sendAndLeave = async (link: Locator) => {
+    answer = Promise.withResolvers();
+    await openWork(page, board, `?in=${board.general}&new=request`);
+    if ((await page.getByLabel("Task").inputValue()) === "")
+      await page.getByLabel("Task").fill(TASK);
+    if ((await page.getByRole("combobox", { name: WHO }).inputValue()) === "")
+      await choosePerson(page, WHO, "Bob Member");
+    await press(paneButton(page, "Send request"));
+    await expect(page.getByTestId("work-readiness")).toHaveText(
+      "This is on its way.",
+    );
+    await link.click();
+  };
+  const approvals = page.getByRole("radio", { name: "Approvals" });
+  const home = page.getByRole("link", { name: /^Home/ }).first();
+  const open = page.getByRole("button", { name: "Open", exact: true });
+
+  await sendAndLeave(approvals);
+  answer.resolve("is lost");
+  await expect(notice(page)).toHaveText(
+    `The result is unknown. Open it, and send again. (${TASK})`,
+  );
+  await open.click();
+  await expect(page.getByLabel("Task")).toHaveValue(TASK);
+  await expect(pane(page)).toContainText("The result is unknown.");
+  expect(new URL(page.url()).searchParams.get("view")).toBeNull();
+  answer = Promise.withResolvers();
+  await press(paneButton(page, "Send again"));
+  await home.click();
+  await expect(
+    page.getByRole("heading", { name: "Home", level: 1 }),
+  ).toBeVisible();
+  answer.resolve("is lost");
+  await expect(notice(page)).toHaveText(
+    `The result is unknown. Open it, and send again. (${TASK})`,
+  );
+  await open.click();
+  await page.waitForURL(/work\?.*new=request/u);
+  await expect(page.getByLabel("Task")).toHaveValue(TASK);
+
+  answer = Promise.withResolvers();
+  await press(paneButton(page, "Send again"));
+  await approvals.click();
+  await expect(page).toHaveURL(/view=approvals/u);
+  const address = page.url();
+  const stored = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      response.url().endsWith("/requests"),
+  );
+  answer.resolve("arrives");
+  expect((await stored).status()).toBe(201);
+  await expect.poll(() => readRequests(board)).toHaveLength(1);
+  await page.waitForTimeout(500);
+  expect(page.url()).toBe(address);
+  await expect(pane(page)).toHaveCount(0);
 });
 
 test("[control:b06-e2e-new-refused] a missing part and a refusal say what to do, and the text stays", async ({

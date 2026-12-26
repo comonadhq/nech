@@ -1,12 +1,15 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import * as React from "react";
 import {
   describeNotDecided,
+  isNewsOfPage,
   type NotDecidedItem,
 } from "../../lib/decision-news";
 import { readWorkAddress, type WorkPlace } from "../../lib/work-address";
 import type { useDecisionStores } from "../home/decision-store";
+import { useIsOnPage } from "../use-is-on-page";
 
 interface NewsAction {
   readonly label: string;
@@ -29,15 +32,19 @@ function readPlace(href: string): WorkPlace {
 export function useWorkNews({
   stores,
   workspaceId,
+  workPath,
   openKey,
   onOpen,
 }: {
   readonly stores: ReturnType<typeof useDecisionStores>;
   readonly workspaceId: string;
+  readonly workPath: string;
   readonly openKey: string | null;
   readonly onOpen: (place: WorkPlace) => void;
 }) {
+  const router = useRouter();
   const [news, setNews] = React.useState(NO_NEWS);
+  const isOnPage = useIsOnPage();
   const latestOpenKey = React.useRef(openKey);
   React.useLayoutEffect(() => {
     latestOpenKey.current = openKey;
@@ -84,7 +91,9 @@ export function useWorkNews({
             label: "Open",
             onPress: () => {
               setNews(NO_NEWS);
-              onOpen(readPlace(news.item.href));
+              if (isNewsOfPage(news.item, workPath))
+                onOpen(readPlace(news.item.href));
+              else router.push(news.item.href);
             },
           },
         };
@@ -97,7 +106,8 @@ export function useWorkNews({
 
   return {
     ...describe(),
-    isOpenNow: (key: string | null) => latestOpenKey.current === key,
+    isOpenNow: (key: string | null) =>
+      isOnPage.current && latestOpenKey.current === key,
     clear: () => setNews(NO_NEWS),
     showDone: (text: string) => setNews({ kind: "done", text }),
     showDiscarded: (bringBack: () => void) =>

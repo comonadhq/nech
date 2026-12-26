@@ -33,7 +33,7 @@ export function useOpenItemHistory<Item>({
   return {
     isClosing: openKey !== null && openKey === closingKey,
     open: (item) => {
-      if (openKey !== null || hasOwnEntry.current) {
+      if (latestOpenKey.current !== null || hasOwnEntry.current) {
         write(item);
         return;
       }
