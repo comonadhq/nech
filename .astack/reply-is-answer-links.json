@@ -5,7 +5,8 @@
     "packages/db/tests/also-wrote.test.ts",
     "apps/api/tests/pending-answers.test.ts",
     "apps/app/tests/also-wrote.test.tsx",
-    "apps/app/tests/gone-held-text.test.tsx"
+    "apps/app/tests/cards-load-again.test.tsx",
+    "apps/app/tests/moved-controls.test.tsx"
   ],
   "links": [
     {
@@ -15,7 +16,13 @@
         "also-wrote-own-side",
         "also-wrote-pinned",
         "also-wrote-changed-later",
-        "also-wrote-words"
+        "also-wrote-own-side-place",
+        "also-wrote-own-side-message",
+        "also-wrote-selected",
+        "also-wrote-deleted-origin",
+        "also-wrote-words",
+        "also-wrote-deleted-words",
+        "cards-load-again"
       ]
     },
     {
@@ -23,7 +30,8 @@
       "controls": [
         "also-wrote-known",
         "also-wrote-guest",
-        "also-wrote-removed-ai"
+        "also-wrote-removed-ai",
+        "also-wrote-approval"
       ]
     },
     {
@@ -40,7 +48,9 @@
         "also-wrote-door",
         "also-wrote-older-api",
         "also-wrote-parse",
-        "gone-held-text"
+        "gone-held-text",
+        "moved-undo",
+        "moved-tick"
       ]
     }
   ],

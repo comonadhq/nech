@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "ai-also-wrote",
-  "base": "d3939b1177e29283c5f87ecaa2412a1209ec384f",
+  "base": "d779cada32a83e292c98403e5bfefac42f18a2f4",
   "scope": [
     {
-      "path": ".astack/archive/what-goes-out.json",
+      "path": ".astack/archive/phone-tabs-and-chats.json",
       "obligation": "ALSO-WROTE-01"
     },
     {
@@ -12,7 +12,7 @@
       "obligation": "ALSO-WROTE-01"
     },
     {
-      "path": ".astack/proof/what-goes-out.json",
+      "path": ".astack/proof/phone-tabs-and-chats.json",
       "obligation": "ALSO-WROTE-01"
     },
     {
@@ -32,11 +32,19 @@
       "obligation": "ALSO-WROTE-05"
     },
     {
+      "path": "apps/app/e2e/held-on-home.spec.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
       "path": "apps/app/e2e/pending-answers.spec.ts",
       "obligation": "ALSO-WROTE-01"
     },
     {
       "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/knowledge/pending-answers/route.ts",
+      "obligation": "ALSO-WROTE-05"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-controls.tsx",
       "obligation": "ALSO-WROTE-05"
     },
     {
@@ -52,6 +60,10 @@
       "obligation": "ALSO-WROTE-01"
     },
     {
+      "path": "apps/app/src/components/knowledge/pending-answer-foot.tsx",
+      "obligation": "ALSO-WROTE-05"
+    },
+    {
       "path": "apps/app/src/components/knowledge/pending-answer-text.ts",
       "obligation": "ALSO-WROTE-01"
     },
@@ -62,6 +74,10 @@
     {
       "path": "apps/app/src/components/knowledge/pending-answers.tsx",
       "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/use-held-decision.ts",
+      "obligation": "ALSO-WROTE-05"
     },
     {
       "path": "apps/app/src/components/knowledge/use-pending-answers.ts",
@@ -76,12 +92,16 @@
       "obligation": "ALSO-WROTE-01"
     },
     {
-      "path": "apps/app/tests/gone-held-text.test.tsx",
-      "obligation": "ALSO-WROTE-05"
+      "path": "apps/app/tests/cards-load-again.test.tsx",
+      "obligation": "ALSO-WROTE-01"
     },
     {
       "path": "apps/app/tests/held-files.test.tsx",
       "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "apps/app/tests/moved-controls.test.tsx",
+      "obligation": "ALSO-WROTE-05"
     },
     {
       "path": "apps/app/tests/moved-text-readers.test.tsx",
@@ -89,6 +109,10 @@
     },
     {
       "path": "apps/app/tests/pending-answers.test.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "apps/app/tests/support/small-dom.ts",
       "obligation": "ALSO-WROTE-01"
     },
     {
@@ -170,6 +194,10 @@
     {
       "path": "packages/db/tests/b24-rollout.test.ts",
       "obligation": "ALSO-WROTE-04"
+    },
+    {
+      "path": "packages/db/tests/held-extras.test.ts",
+      "obligation": "ALSO-WROTE-01"
     },
     {
       "path": "packages/db/tests/rls-pool.test.ts",
@@ -347,6 +375,17 @@
       "expect": {
         "kind": "invariant",
         "name": "TheLineIsTrue"
+      }
+    },
+    {
+      "file": "formal/AlsoWrote.tla",
+      "action": "Change",
+      "original": "  /\\ edited' = [edited EXCEPT ![text] = now]\n",
+      "replacement": "  /\\ edited' = [edited EXCEPT ![text] = IF askedAt > 0 THEN LastTime ELSE now]\n",
+      "defect": "N05: A change that gets a later time than its own",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheLineIsTheFirst"
       }
     }
   ],
