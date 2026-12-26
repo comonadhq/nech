@@ -86,7 +86,11 @@ function queryParser<T extends ListInput>(check: Guard<T>) {
       if (["limit", "beforeVersion"].includes(key)) {
         if (!/^[1-9]\d*$/.test(raw)) return undefined;
         fields[key] = Number(raw);
-      } else if (key === "includeWaiting" || key === "includeSteps") {
+      } else if (
+        key === "includeWaiting" ||
+        key === "includeHeld" ||
+        key === "includeSteps"
+      ) {
         if (raw !== "true") return undefined;
         fields[key] = true;
       } else if (
@@ -162,10 +166,25 @@ const waitingItem = exact<Dto.WaitingItemDto>({
   answer: nullable(string),
   isAnswerCut: bool,
 });
+const heldText = exact<Dto.HeldTextDto>({
+  heldTextId: id,
+  form: oneOf("answer", "message"),
+  ai: exact<Dto.HeldTextDto["ai"]>(reportAi),
+  asker: exact<Dto.HeldTextDto["asker"]>({
+    ...reportAi,
+    kind: oneOf("human", "agent", "service", "external_contact"),
+  }),
+  conversation: exact<Dto.HeldTextDto["conversation"]>(reportConversation),
+  title: nullable(string),
+  originMessageId: nullable(id),
+  newestAt: timestamp,
+  closesAt: timestamp,
+});
 export const parseListAgentReportsInput = queryParser(
   exact<Dto.ListAgentReportsInputDto>({
     audience: optional(oneOf("mine", "all")),
     includeWaiting: optional(oneOf(true)),
+    includeHeld: optional(oneOf(true)),
     includeSteps: optional(oneOf(true)),
     aiParticipantId: optional(id),
     conversationId: optional(id),
@@ -220,6 +239,7 @@ export const parseListAgentReportsResponse = parser(
       }),
     ),
     waiting: optional(array(waitingItem)),
+    held: optional(array(heldText)),
     isReadOnly: optional(bool),
     counts: exact<Dto.ListAgentReportsResponseDto["counts"]>({
       needs_you: nonNegative,

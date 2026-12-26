@@ -268,4 +268,72 @@ begin
 end;
 $$;
 
+create or replace function private.list_held_texts_in_tx(p_limit integer)
+returns table (
+  held_text_id uuid,
+  form text,
+  conversation_id uuid,
+  conversation_kind text,
+  channel_slug text,
+  channel_name text,
+  is_archived boolean,
+  agent_participant_id uuid,
+  asker_participant_id uuid,
+  title text,
+  origin_message_id uuid,
+  waits_since timestamptz,
+  closes_at timestamptz
+)
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  select pa.id, case when pa.knowledge_request_id is null then 'message' else 'answer' end,
+      c.id, c.kind, ch.slug, ch.name, c.archived_at is not null,
+      pa.agent_participant_id, coalesce(kr.requester_participant_id, pa.reply_to_participant_id),
+      pg_catalog.left(coalesce(kr.question, private.text_of_message(said.blocks)), 121),
+      coalesce(kr.origin_message_id, pa.reply_to_message_id),
+      pa.created_at, coalesce(kr.expires_at, pa.expires_at)
+    from public.participants viewer
+    join public.participants ai
+      on ai.workspace_id = viewer.workspace_id
+     and ai.kind in ('agent', 'service')
+     and ai.revoked_at is null
+     and private.may_act_as_participant(viewer.id, viewer.role, ai.kind, ai.owner_participant_id)
+    join private.pending_answers pa
+      on pa.workspace_id = ai.workspace_id
+     and pa.agent_participant_id = ai.id
+     and pa.status = 'waiting'
+    join public.conversations c
+      on c.workspace_id = pa.workspace_id
+     and c.id = pa.conversation_id
+    left join public.channels ch
+      on ch.workspace_id = c.workspace_id
+     and ch.conversation_id = c.id
+    left join public.knowledge_requests kr
+      on kr.workspace_id = pa.workspace_id
+     and kr.id = pa.knowledge_request_id
+    left join public.messages said
+      on said.workspace_id = pa.workspace_id
+     and said.id = pa.reply_to_message_id
+     and said.deleted_at is null
+   where private.current_principal_kind() = 'human'
+     and private.current_auth_mode() = 'jwt'
+     and private.is_active_principal()
+     and viewer.workspace_id = private.current_workspace_id()
+     and viewer.id = private.current_participant_id()
+     and coalesce(kr.status, 'open') = 'open'
+     and coalesce(kr.expires_at, pa.expires_at) > pg_catalog.clock_timestamp()
+   order by pa.created_at desc, pa.id
+   limit least(greatest(coalesce(p_limit, 1), 1), 501)
+$$;
+
+grant create on schema private to nech_knowledge_writer;
+alter function private.list_held_texts_in_tx(integer) owner to nech_knowledge_writer;
+revoke create on schema private from nech_knowledge_writer;
+revoke all on function private.list_held_texts_in_tx(integer)
+  from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime;
+grant execute on function private.list_held_texts_in_tx(integer) to nech_tenant;
+
 reset lock_timeout;

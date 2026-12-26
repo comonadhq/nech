@@ -18,6 +18,7 @@ import {
   type HandoffUnavailable,
   type RequestUnavailable,
   type TaskReplies,
+  type HeldTextsSnapshot,
   type WaitingItemsSnapshot,
   type WorkItemDetail,
   type WorkItemRef,
@@ -148,6 +149,7 @@ export interface MessageReadScope {
     {
       readonly tasks: AgentReportFactsSnapshot;
       readonly items: WaitingItemsSnapshot;
+      readonly held: HeldTextsSnapshot;
     },
     MessageQueryFailure | StorageUnavailable
   >;
@@ -379,12 +381,13 @@ export function listAgentReports(
     };
     return yield* unitOfWork.readSnapshot(principal, (scope) =>
       Effect.gen(function* () {
-        const { tasks, items } = yield* scope.listHomeFacts(query);
+        const { tasks, items, held } = yield* scope.listHomeFacts(query);
         const page = pageAgentReports(
           tasks.facts.map((fact) => classifyAgentReport(fact, viewer)),
           query,
           viewer,
           selectWaitingItems(items.facts, viewer),
+          held.texts,
         );
         return {
           ...(query.includeSteps
@@ -394,7 +397,8 @@ export function listAgentReports(
                 yield* scope.listReportReplies(page.reports),
               )
             : page),
-          hasOlderReports: tasks.hasOlderReports || items.hasMoreItems,
+          hasOlderReports:
+            tasks.hasOlderReports || items.hasMoreItems || held.hasMoreTexts,
           isReadOnly: items.isReadOnly,
         };
       }),

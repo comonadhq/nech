@@ -7,7 +7,11 @@ import {
   type WaitingSide,
   type WaitingStatus,
 } from "@nech/contracts";
-import type { AgentReportConversation, ReportViewer } from "./agent-reports";
+import type {
+  AgentReportAi,
+  AgentReportConversation,
+  ReportViewer,
+} from "./agent-reports";
 
 export const WAITING_KINDS = [
   "approval",
@@ -77,6 +81,25 @@ export interface WaitingItem {
   readonly question: string | null;
   readonly answer: string | null;
   readonly isAnswerCut: boolean;
+}
+
+export const HELD_TEXT_FORMS = ["answer", "message"] as const;
+
+export interface HeldText {
+  readonly heldTextId: string;
+  readonly form: (typeof HELD_TEXT_FORMS)[number];
+  readonly ai: AgentReportAi;
+  readonly asker: WaitingParty;
+  readonly conversation: AgentReportConversation;
+  readonly title: string | null;
+  readonly originMessageId: MessageId | null;
+  readonly newestAt: Date;
+  readonly closesAt: Date;
+}
+
+export interface HeldTextsSnapshot {
+  readonly texts: readonly HeldText[];
+  readonly hasMoreTexts: boolean;
 }
 
 export function selectWaitingItems(
