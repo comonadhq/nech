@@ -49,7 +49,9 @@ export interface GuestMessagesPanelProps {
   readonly loading: boolean;
   readonly sending: boolean;
   readonly error: string | null;
+  readonly draft: string;
   readonly attachableArtefacts: readonly ArtefactListItemDto[];
+  readonly onDraftChange: (draft: string) => void;
   readonly onSelectThread: (threadRootId: string | null) => void;
   readonly onSendMessage: (input: {
     readonly text: string;
@@ -142,13 +144,14 @@ export function GuestMessagesPanel({
   loading,
   sending,
   error,
+  draft,
   attachableArtefacts,
+  onDraftChange,
   onSelectThread,
   onSendMessage,
 }: GuestMessagesPanelProps): React.JSX.Element {
   const { origins: workspaceOrigins, hasResolvedOrigin } =
     useWorkspaceOrigins();
-  const [draft, setDraft] = React.useState("");
   const [tickedVersionIds, setTickedVersionIds] = React.useState<
     readonly string[]
   >([]);
@@ -195,7 +198,7 @@ export function GuestMessagesPanel({
       onSendMessage({ ...message, idempotencyKey }),
     );
     if (!isSent) return;
-    setDraft("");
+    onDraftChange("");
     setTickedVersionIds([]);
   }
 
@@ -414,7 +417,7 @@ export function GuestMessagesPanel({
                   value={draft}
                   toolparamdescription="Plain-text answer or update to post in Nech"
                   placeholder="Write an answer or update..."
-                  onChange={(event) => setDraft(event.target.value)}
+                  onChange={(event) => onDraftChange(event.target.value)}
                 />
               </Field>
 

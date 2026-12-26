@@ -54,6 +54,9 @@ export function readApiErrorDto(payload: unknown): ApiErrorView | null {
   };
 }
 
+export const COPY_FAILED_WORDS =
+  "The browser did not copy the text. Select the text and copy it.";
+
 export function readApiError(payload: unknown, fallback: string): string {
   if (
     isRecord(payload) &&

@@ -1,11 +1,17 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type Dialog, type Page } from "@playwright/test";
 import {
   installPageTools,
   joinChat,
   makeBrowserLink,
   openBrowserOfGuest,
 } from "./support/guest";
-import { closeContext, test, type Board } from "./support/harness";
+import {
+  assertZeroAxeViolations,
+  closeContext,
+  field,
+  test,
+  type Board,
+} from "./support/harness";
 
 const ALL_SCOPES = [
   "messages:read",
@@ -19,6 +25,10 @@ const sendButton = (tab: Page) =>
   tab.getByRole("button", { name: "Send message" });
 const uploadButton = (tab: Page) =>
   tab.getByRole("button", { name: "Upload file" });
+const end = (tab: Page) => tab.getByTestId("guest-terminal-state");
+const leaveQuestion = (tab: Page) =>
+  tab.getByRole("alertdialog", { name: "Leave #General of Board?" });
+
 async function withGuest(
   board: Board,
   browser: Browser,
@@ -84,6 +94,34 @@ const readFiles = async (board: Board): Promise<readonly string[]> =>
       select title from public.artefacts
       where workspace_id = ${board.id} order by created_at`
   ).map(({ title }) => title);
+
+async function tryToGoAndStay(
+  tab: Page,
+  way: "reload" | "back",
+): Promise<void> {
+  const question = tab.waitForEvent("dialog", { timeout: 5_000 });
+  await tab.evaluate((chosen) => {
+    setTimeout(() => {
+      if (chosen === "back") window.history.back();
+      else window.location.reload();
+    }, 0);
+  }, way);
+  const dialog = await question;
+  expect(dialog.type()).toBe("beforeunload");
+  await dialog.dismiss();
+}
+
+async function reloadWithNoQuestion(tab: Page): Promise<void> {
+  const questions: string[] = [];
+  const accept = async (dialog: Dialog) => {
+    questions.push(dialog.type());
+    await dialog.accept();
+  };
+  tab.on("dialog", accept);
+  await tab.reload();
+  tab.off("dialog", accept);
+  expect(questions).toEqual([]);
+}
 
 async function chooseFile(tab: Page): Promise<void> {
   await tab
@@ -215,7 +253,7 @@ test("[control:guest-message-once] [control:guest-ai-once] [control:guest-text-w
   });
 });
 
-test("[control:guest-file-once] a file with a lost answer is there one time after a second press", async ({
+test("[control:guest-file-once] [control:guest-asks-before-reload] [control:guest-leave-question] a file with a lost answer is there one time, and each way out of the page asks before a text or a file goes away", async ({
   board,
   browser,
 }) => {
@@ -236,5 +274,73 @@ test("[control:guest-file-once] a file with a lost answer is there one time afte
     await expect(tab.getByLabel("Title (optional)")).toHaveValue("");
     await expect(problem).toHaveCount(0);
     expect(await readFiles(board)).toEqual(["The offer"]);
+
+    await messageField(tab).pressSequentially("Can you do it for 250?");
+    for (const way of ["reload", "back"] as const) {
+      await tryToGoAndStay(tab, way);
+      await expect(messageField(tab)).toHaveValue("Can you do it for 250?");
+    }
+    await messageField(tab).fill("");
+    await chooseFile(tab);
+    await tryToGoAndStay(tab, "reload");
+    await tab.getByRole("button", { name: "Remove offer.txt" }).click();
+    await reloadWithNoQuestion(tab);
+    await expect(messageField(tab)).toBeVisible();
+
+    const leave = tab.getByRole("button", { name: "Leave the chat" });
+    await messageField(tab).fill("Can you do it for 250?");
+    await leave.click();
+    const question = leaveQuestion(tab);
+    await expect(question).toContainText(
+      "To come back, you need a new link from the person who sent you this one.",
+    );
+    await expect(question).toContainText(
+      "The text in the message field goes away.",
+    );
+    await assertZeroAxeViolations(tab, "question before a guest leaves");
+    await question.getByRole("button", { name: "Go back" }).click();
+    await expect(question).toHaveCount(0);
+    await expect(messageField(tab)).toHaveValue("Can you do it for 250?");
+
+    await messageField(tab).fill("");
+    await leave.click();
+    await expect(question).not.toContainText("goes away");
+    await question.getByRole("button", { name: "Go back" }).click();
+
+    await messageField(tab).fill("One more thing");
+    await chooseFile(tab);
+    await leave.click();
+    await expect(question).toContainText(
+      "The text in the message field goes away. What you put into the file form goes away.",
+    );
+    await question.getByRole("button", { name: "Leave the chat" }).click();
+    await expect(end(tab)).toHaveAttribute(
+      "data-terminal-reason",
+      "logged_out",
+    );
+    await expect(end(tab)).not.toContainText(
+      "The text from your message field",
+    );
+    await expect(end(tab)).toBeFocused();
+    await reloadWithNoQuestion(tab);
+    await expect(end(tab)).toHaveAttribute("data-terminal-reason", "missing");
+  });
+});
+
+test("[control:guest-end-keeps-text] a text that did not go out stays on the page when the access ends", async ({
+  board,
+  browser,
+}) => {
+  await withGuest(board, browser, async (tab) => {
+    await messageField(tab).pressSequentially("The complete list of the work");
+    const [dana] = await board.sql<{ id: string }[]>`
+      select id from public.contacts where workspace_id = ${board.id}`;
+    await board.alice.api("contacts/block", { contactId: field(dana) });
+    await expect(end(tab)).toBeFocused({ timeout: 20_000 });
+    const text = tab.getByLabel("The text from your message field");
+    await expect(text).toHaveValue("The complete list of the work");
+    await tryToGoAndStay(tab, "reload");
+    await expect(text).toHaveValue("The complete list of the work");
+    await assertZeroAxeViolations(tab, "end of an access with a kept text");
   });
 });

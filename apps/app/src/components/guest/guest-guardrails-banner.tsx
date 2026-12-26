@@ -15,7 +15,7 @@ import {
   CollapsiblePanel,
   CollapsibleTrigger,
 } from "@nech/ui";
-import { Check, Clock, Copy, LogOut, ShieldAlert, Wrench } from "lucide-react";
+import { Check, Clock, Copy, ShieldAlert, Wrench } from "lucide-react";
 import * as React from "react";
 import {
   buildGuestAgentGuardrailPrompt,
@@ -24,12 +24,14 @@ import {
 } from "../../lib/guest-session-model";
 import { formatUtcDateTime } from "../../lib/shared";
 import type { GuestWebMcpSurface } from "../../lib/webmcp-guest";
+import { GuestLeave, type UnsentParts } from "./guest-leave";
 
 export interface GuestGuardrailsBannerProps {
   readonly session: GuestSessionPublicView;
   readonly nowMs: number;
   readonly webMcpSurface: GuestWebMcpSurface | "pending";
   readonly webMcpToolNames: readonly string[];
+  readonly unsent: UnsentParts;
   readonly logoutError?: string | null | undefined;
   readonly onLogout: () => Promise<void>;
 }
@@ -59,12 +61,12 @@ export function GuestGuardrailsBanner({
   nowMs,
   webMcpSurface,
   webMcpToolNames,
+  unsent,
   logoutError = null,
   onLogout,
 }: GuestGuardrailsBannerProps): React.JSX.Element {
   const [copiedPrompt, setCopiedPrompt] = React.useState(false);
   const [copyError, setCopyError] = React.useState(false);
-  const [loggingOut, setLoggingOut] = React.useState(false);
 
   const guardrailPrompt = React.useMemo(
     () =>
@@ -90,20 +92,11 @@ export function GuestGuardrailsBanner({
     }
   }
 
-  async function handleLogout(): Promise<void> {
-    setLoggingOut(true);
-    try {
-      await onLogout();
-    } finally {
-      setLoggingOut(false);
-    }
-  }
-
   const countdown = formatGuestExpiryCountdown(session.hardExpiresAt, nowMs);
 
   return (
     <section
-      aria-label="Safety and guardrails"
+      aria-label="This chat"
       className="space-y-4"
       data-testid="guest-guardrails-section"
     >
@@ -137,17 +130,7 @@ export function GuestGuardrailsBanner({
             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{countdown}</span>
           </Badge>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            data-testid="guest-logout-button"
-            disabled={loggingOut}
-            onClick={() => void handleLogout()}
-          >
-            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{loggingOut ? "Leaving..." : "Leave the chat"}</span>
-          </Button>
+          <GuestLeave session={session} unsent={unsent} onLeave={onLogout} />
         </div>
       </div>
 

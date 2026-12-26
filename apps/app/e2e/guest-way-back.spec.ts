@@ -1,40 +1,15 @@
-import { randomUUID } from "node:crypto";
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { makeBrowserLink, openBrowserOfGuest } from "./support/guest";
 import {
   assertZeroAxeViolations,
   closeContext,
-  field,
   test,
   webOrigin,
-  type Board,
 } from "./support/harness";
 
 const waitsForYes = (tab: Page) =>
   tab.getByTestId("guest-pending-approval-alert");
 const title = (tab: Page) => tab.getByRole("heading", { level: 1 });
-
-const makeBrowserLink = async (board: Board): Promise<string> =>
-  field(
-    await board.alice.api("invitations", {
-      conversationId: board.general,
-      accessMode: "web_view",
-      historyMode: "authorised",
-      requireApproval: true,
-      scopes: ["messages:read", "messages:send"],
-      credentialTtlSeconds: 604_800,
-    }),
-    "url",
-  );
-
-async function openBrowserOfGuest(browser: Browser) {
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-    hasTouch: true,
-    isMobile: true,
-    extraHTTPHeaders: { "x-real-ip": randomUUID() },
-  });
-  return { context, tab: await context.newPage() };
-}
 
 async function join(tab: Page, link: string): Promise<void> {
   await tab.goto(link);
@@ -61,7 +36,7 @@ test("[control:guest-way-back] a guest who opens the old link again comes back i
   board,
   browser,
 }) => {
-  const link = await makeBrowserLink(board);
+  const link = await makeBrowserLink(board, { requireApproval: true });
   const { context, tab } = await openBrowserOfGuest(browser);
   try {
     await join(tab, link);
@@ -79,6 +54,10 @@ test("[control:guest-way-back] a guest who opens the old link again comes back i
     await expect(tab).toHaveURL(`${webOrigin}/guest`);
     await expect(waitsForYes(tab)).toBeVisible();
     await tab.getByRole("button", { name: "Leave the chat" }).click();
+    await tab
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Leave the chat" })
+      .click();
     await expect(tab.getByTestId("guest-terminal-state")).toBeVisible();
     await tab.goto(link);
     await expect(title(tab)).toHaveText("This link does not open a chat");
@@ -92,8 +71,8 @@ test("[control:guest-second-link] before a guest joins with a second link, the p
   browser,
 }) => {
   const [first, second] = [
-    await makeBrowserLink(board),
-    await makeBrowserLink(board),
+    await makeBrowserLink(board, { requireApproval: true }),
+    await makeBrowserLink(board, { requireApproval: true }),
   ];
   const { context, tab } = await openBrowserOfGuest(browser);
   try {
@@ -117,7 +96,7 @@ test("[control:guest-lost-join] after a lost answer to the join, the page leads 
   board,
   browser,
 }) => {
-  const link = await makeBrowserLink(board);
+  const link = await makeBrowserLink(board, { requireApproval: true });
   const { context, tab } = await openBrowserOfGuest(browser);
   try {
     let isLost = true;

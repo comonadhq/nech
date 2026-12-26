@@ -33,12 +33,31 @@ import {
 } from "../artefacts/artefacts-model";
 import { useFormSend, type FormSendResult } from "./use-form-send";
 
+export interface UploadDraft {
+  readonly file: File | null;
+  readonly title: string;
+  readonly description: string;
+}
+
+export const EMPTY_UPLOAD: UploadDraft = {
+  file: null,
+  title: "",
+  description: "",
+};
+
+export const hasUploadContent = (draft: UploadDraft): boolean =>
+  draft.file !== null ||
+  draft.title.trim() !== "" ||
+  draft.description.trim() !== "";
+
 export interface GuestArtefactsPanelProps {
   readonly session: GuestSessionPublicView;
   readonly artefacts: readonly ArtefactListItemDto[];
   readonly loading: boolean;
   readonly uploading: boolean;
   readonly error: string | null;
+  readonly draft: UploadDraft;
+  readonly onDraftChange: (draft: UploadDraft) => void;
   readonly onUpload: (input: {
     readonly file: File;
     readonly title: string;
@@ -53,13 +72,13 @@ export function GuestArtefactsPanel({
   loading,
   uploading,
   error,
+  draft,
+  onDraftChange,
   onUpload,
 }: GuestArtefactsPanelProps): React.JSX.Element | null {
   const canRead = session.scopes.includes("artefacts:read");
   const canWrite = session.scopes.includes("artefacts:write");
-  const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
-  const [title, setTitle] = React.useState("");
-  const [description, setDescription] = React.useState("");
+  const { file: selectedFile, title, description } = draft;
   const [fileInputKey, setFileInputKey] = React.useState(0);
   const [localError, setLocalError] = React.useState<string | null>(null);
   const { notice, send } = useFormSend(
@@ -71,7 +90,7 @@ export function GuestArtefactsPanel({
           title,
           description,
         }),
-    selectedFile === null && title.trim() === "" && description.trim() === "",
+    !hasUploadContent(draft),
   );
 
   const problem = localError ?? notice ?? error;
@@ -97,9 +116,7 @@ export function GuestArtefactsPanel({
       }),
     );
     if (!isSent) return;
-    setSelectedFile(null);
-    setTitle("");
-    setDescription("");
+    onDraftChange(EMPTY_UPLOAD);
     setFileInputKey((k) => k + 1);
   }
 
@@ -142,7 +159,10 @@ export function GuestArtefactsPanel({
                   const file = files[0] ?? null;
                   const refusal = file === null ? null : appUploadRefusal(file);
                   setLocalError(refusal);
-                  setSelectedFile(refusal === null ? file : null);
+                  onDraftChange({
+                    ...draft,
+                    file: refusal === null ? file : null,
+                  });
                 }}
               >
                 <FileInputDropzone>
@@ -187,7 +207,9 @@ export function GuestArtefactsPanel({
                   disabled={uploading}
                   value={title}
                   toolparamdescription="Optional display title for the uploaded artefact"
-                  onChange={(event) => setTitle(event.target.value)}
+                  onChange={(event) =>
+                    onDraftChange({ ...draft, title: event.target.value })
+                  }
                 />
               </Field>
               <Field name="description">
@@ -202,7 +224,9 @@ export function GuestArtefactsPanel({
                   disabled={uploading}
                   value={description}
                   toolparamdescription="Optional summary of the uploaded file"
-                  onChange={(event) => setDescription(event.target.value)}
+                  onChange={(event) =>
+                    onDraftChange({ ...draft, description: event.target.value })
+                  }
                 />
               </Field>
             </div>

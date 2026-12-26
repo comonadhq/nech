@@ -1,4 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { GuestEnd } from "../src/components/guest/guest-end";
+import { describeLeaving } from "../src/components/guest/guest-leave";
 import { describeUnsentMessage } from "../src/lib/guest-notices";
 import { createSendOnce, type SendResult } from "../src/lib/send-once";
 
@@ -147,3 +151,37 @@ test.each([
     expect(describeUnsentMessage(failure)).toBe(words);
   },
 );
+
+test("[control:guest-leave-words] the question before a guest leaves says only what they lose", () => {
+  const chat = { conversationName: "offers", workspaceName: "Acme" } as const;
+  expect(
+    describeLeaving(
+      { ...chat, state: "active" },
+      { hasText: true, hasFile: true },
+    ),
+  ).toEqual({
+    title: "Leave #offers of Acme?",
+    text: "You can no longer read or write here. The messages that you sent stay in the chat. To come back, you need a new link from the person who sent you this one. The text in the message field goes away. What you put into the file form goes away.",
+    button: "Leave the chat",
+    look: "danger",
+  });
+  expect(
+    describeLeaving(
+      { ...chat, state: "pending_approval" },
+      { hasText: false, hasFile: false },
+    ).text,
+  ).toBe(
+    "This browser then does not wait for the chat any more. To come back, you need a new link from the person who sent you this one.",
+  );
+});
+
+test("[control:guest-end-page] only a block has the red sign, and only a kept text or a newer link has a second part", () => {
+  const show = (reason: "blocked" | "expired" | "replaced", keptText = "") =>
+    renderToStaticMarkup(React.createElement(GuestEnd, { reason, keptText }));
+  expect(show("blocked")).toContain("lucide-shield-off");
+  for (const page of [show("expired"), show("replaced")])
+    expect(page).not.toContain("lucide-shield-off");
+  expect(show("expired")).not.toContain("<button");
+  expect(show("expired", "The offer")).toContain("The offer</textarea>");
+  expect(show("replaced")).toContain("Open the newer chat");
+});

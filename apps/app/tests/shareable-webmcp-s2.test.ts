@@ -35,7 +35,10 @@ import {
   fetchGuestThreadPages,
   logoutGuestSession,
 } from "../src/components/guest/guest-api";
-import { GuestArtefactsPanel } from "../src/components/guest/guest-artefacts-panel";
+import {
+  EMPTY_UPLOAD,
+  GuestArtefactsPanel,
+} from "../src/components/guest/guest-artefacts-panel";
 import { GuestConfirmDialog } from "../src/components/guest/guest-confirm-dialog";
 import { GuestGuardrailsBanner } from "../src/components/guest/guest-guardrails-banner";
 import { GuestMessagesPanel } from "../src/components/guest/guest-messages-panel";
@@ -1755,7 +1758,7 @@ describe("shareable-webmcp-links S2", () => {
         return { ok: true, filename: input.filename };
       },
       listKnowledgeRequests: async () => ({ requests: [] }),
-      askKnowledge: async () => ({ ok: true }),
+      askKnowledge: async () => ({ ok: true }) as const,
       answerKnowledge: async (input) => {
         answerKnowledgePayloads.push(input);
         return { ok: true };
@@ -2034,6 +2037,7 @@ describe("shareable-webmcp-links S2", () => {
         nowMs: NOW_MS,
         webMcpSurface: "document",
         webMcpToolNames: ["nech_get_channel_context", "nech_post_message"],
+        unsent: { hasText: false, hasFile: false },
         onLogout: async () => undefined,
       }),
     );
@@ -2085,7 +2089,9 @@ describe("shareable-webmcp-links S2", () => {
         loading: false,
         sending: false,
         error: null,
+        draft: "",
         attachableArtefacts: [],
+        onDraftChange: () => undefined,
         onSelectThread: () => undefined,
         onSendMessage: async () => ({ ok: true }) as const,
       }),
@@ -2176,6 +2182,8 @@ describe("shareable-webmcp-links S2", () => {
         loading: false,
         uploading: false,
         error: null,
+        draft: EMPTY_UPLOAD,
+        onDraftChange: () => undefined,
         onUpload: async () => ({ ok: true }) as const,
       }),
     );
@@ -2843,7 +2851,9 @@ describe("shareable-webmcp-links S2", () => {
         loading: false,
         sending: false,
         error: null,
+        draft: "",
         attachableArtefacts: [],
+        onDraftChange: () => undefined,
         onSelectThread: () => undefined,
         onSendMessage: async () => ({ ok: true }) as const,
       }),
@@ -2910,7 +2920,9 @@ describe("shareable-webmcp-links S2", () => {
         loading: false,
         sending: false,
         error: null,
+        draft: "",
         attachableArtefacts: [],
+        onDraftChange: () => undefined,
         onSelectThread: () => undefined,
         onSendMessage: async () => ({ ok: true }) as const,
       }),

@@ -1,56 +1,29 @@
 "use client";
 
+import { Alert, AlertDescription, AlertTitle, Badge, Button } from "@nech/ui";
+import { RefreshCw } from "lucide-react";
+import * as React from "react";
+import { useFocusAfterAct } from "../people/guest-focus";
+import { useAskBeforeLoss } from "../use-ask-before-loss";
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@nech/ui";
-import { RefreshCw, ShieldOff } from "lucide-react";
-import type * as React from "react";
-import { GuestArtefactsPanel } from "./guest-artefacts-panel";
+  EMPTY_UPLOAD,
+  GuestArtefactsPanel,
+  hasUploadContent,
+} from "./guest-artefacts-panel";
 import { GuestConfirmDialog } from "./guest-confirm-dialog";
+import { GuestEnd } from "./guest-end";
 import { GuestGuardrailsBanner } from "./guest-guardrails-banner";
 import { GuestMessagesPanel } from "./guest-messages-panel";
-import { useGuestSession, type GuestTerminalReason } from "./use-guest-session";
-
-const TERMINAL_COPY: Readonly<
-  Record<GuestTerminalReason, { readonly title: string; readonly body: string }>
-> = {
-  missing: {
-    title: "You are not in a chat",
-    body: "To join, open the link that you got. A link works one time. If you used yours, ask the person who sent it for a new one.",
-  },
-  revoked: {
-    title: "Your access to this chat has ended",
-    body: "This happens when a manager stops or renews your access, or when you leave in another tab. To come back, ask the person who sent your link for a new one.",
-  },
-  blocked: {
-    title: "An admin blocked your access",
-    body: "Only an admin can remove the block. Ask the person who sent your link what to do.",
-  },
-  expired: {
-    title: "Your access time is over",
-    body: "To come back, ask the person who sent your link for a new one.",
-  },
-  replaced: {
-    title: "You opened a newer link",
-    body: "A browser holds one guest chat at a time. Open the newer chat here, or close this tab.",
-  },
-  logged_out: {
-    title: "You left the chat",
-    body: "To come back, ask the person who sent your link for a new one.",
-  },
-};
+import { useGuestSession } from "./use-guest-session";
 
 export function GuestWebView(): React.JSX.Element {
   const guest = useGuestSession();
+  const [draft, setDraft] = React.useState("");
+  const [upload, setUpload] = React.useState(EMPTY_UPLOAD);
+  const endRef = useFocusAfterAct(guest.session !== null, guest.terminal ?? "");
+  const hasText = draft.trim() !== "" && guest.terminal !== "logged_out";
+  const hasFile = guest.session !== null && hasUploadContent(upload);
+  useAskBeforeLoss(() => hasText || hasFile);
 
   if (guest.loading || (guest.bootNotice !== null && guest.session === null)) {
     return (
@@ -81,36 +54,12 @@ export function GuestWebView(): React.JSX.Element {
   }
 
   if (guest.terminal !== null || guest.session === null) {
-    const copy = TERMINAL_COPY[guest.terminal ?? "missing"];
     return (
-      <main
-        className="mx-auto max-w-xl px-4 py-12 sm:px-6"
-        data-testid="guest-terminal-state"
-        data-terminal-reason={guest.terminal ?? "missing"}
-      >
-        <Card>
-          <CardHeader>
-            <CardTitle as="h1" className="flex items-center gap-2 text-lg">
-              <ShieldOff className="h-5 w-5 text-danger" aria-hidden="true" />
-              <span>{copy.title}</span>
-            </CardTitle>
-            <CardDescription>{copy.body}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {guest.terminal === "replaced" ? (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => window.location.reload()}
-              >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Open the newer chat</span>
-              </Button>
-            ) : null}
-          </CardContent>
-        </Card>
-      </main>
+      <GuestEnd
+        ref={endRef}
+        reason={guest.terminal ?? "missing"}
+        keptText={hasText ? draft : ""}
+      />
     );
   }
 
@@ -124,6 +73,7 @@ export function GuestWebView(): React.JSX.Element {
         nowMs={guest.nowMs}
         webMcpSurface={guest.webMcpSurface}
         webMcpToolNames={guest.webMcpToolNames}
+        unsent={{ hasText, hasFile }}
         logoutError={guest.logoutError}
         onLogout={guest.logout}
       />
@@ -166,7 +116,9 @@ export function GuestWebView(): React.JSX.Element {
             loading={guest.loadingFeed}
             sending={guest.sendingMessage}
             error={guest.feedError}
+            draft={draft}
             attachableArtefacts={guest.artefacts}
+            onDraftChange={setDraft}
             onSelectThread={guest.selectThread}
             onSendMessage={guest.sendMessage}
           />
@@ -177,6 +129,8 @@ export function GuestWebView(): React.JSX.Element {
             loading={guest.loadingArtefacts}
             uploading={guest.uploadingArtefact}
             error={guest.artefactError}
+            draft={upload}
+            onDraftChange={setUpload}
             onUpload={guest.uploadArtefact}
           />
         </>
