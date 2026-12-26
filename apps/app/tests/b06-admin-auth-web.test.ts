@@ -557,7 +557,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }),
       { queryClient: erroredClient },
     );
-    expect(adminHtml).toContain("Connections and Deliveries");
+    expect(adminHtml).toContain("Connections and keys</h1>");
     expect(adminHtml).toContain("Admin Webhook Bot");
     expect(adminHtml).toContain("Credentials failed");
     expect(adminHtml).not.toContain("nech_pat_...abcd");
@@ -572,7 +572,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         ],
       }),
     );
-    expect(memberHtml).toContain("My Agent Connections");
+    expect(memberHtml).toContain("Connections and keys</h1>");
     expect(memberHtml).toContain("Scout");
     expect(memberHtml).toContain("Issue PAT credential");
     expect(memberHtml).toContain("Dead-Letter");

@@ -17,6 +17,7 @@ import {
   TabsPanel,
   TabsTab,
 } from "@nech/ui";
+import { parseAsString, useQueryState } from "nuqs";
 import * as React from "react";
 import {
   resolveCreatedGuideDisplay,
@@ -28,7 +29,10 @@ import { DEFAULT_API_BASE_URL, DEFAULT_DOCS_ORIGIN } from "../../lib/env";
 import { AgentSetupGuideCard } from "./agent-setup-guide-card";
 import { ConnectionsHeaderBar } from "./connections-header-bar";
 import { ConnectionsListSidebar } from "./connections-list-sidebar";
-import type { AdminConnectionsTab } from "./connections-view-model";
+import {
+  findAgentConnections,
+  type AdminConnectionsTab,
+} from "./connections-view-model";
 import { CreateConnectionCard } from "./create-connection-card";
 import { DeliveriesTabPanel } from "./deliveries-tab-panel";
 import { HeldWakesPanel } from "./held-wakes-panel";
@@ -43,7 +47,6 @@ export interface ConnectionsWorkspaceViewProps {
   readonly viewerRole: WorkspaceMemberRole;
   readonly viewerParticipantId: string;
   readonly people: readonly ConnectionPerson[];
-  readonly heading: string;
   readonly subtitle?: string | undefined;
   readonly listHeading?: string | undefined;
   readonly initialTab?: AdminConnectionsTab | undefined;
@@ -60,7 +63,6 @@ export function ConnectionsWorkspaceView({
   viewerRole,
   viewerParticipantId,
   people,
-  heading,
   subtitle,
   listHeading,
   initialConnections,
@@ -71,10 +73,13 @@ export function ConnectionsWorkspaceView({
   initialPreset = "claude-code",
   initialTransport,
 }: ConnectionsWorkspaceViewProps): React.JSX.Element {
+  const [agent] = useQueryState("agent", parseAsString);
+  const ofAgent = findAgentConnections(initialConnections, agent);
   const admin = useConnectionsAdmin(
     workspaceSlug,
     initialConnections,
     initialTab,
+    ofAgent?.first,
   );
   const onboarding = useAgentOnboarding({
     workspaceSlug,
@@ -100,6 +105,7 @@ export function ConnectionsWorkspaceView({
     admin.activeTab,
     admin.activeTabRef,
     admin.connections,
+    ofAgent?.onlyActiveId,
   );
 
   const viewer = { participantId: viewerParticipantId, role: viewerRole };
@@ -144,7 +150,7 @@ export function ConnectionsWorkspaceView({
         <ConnectionsHeaderBar
           workspaceSlug={workspaceSlug}
           viewerRole={viewerRole}
-          heading={heading}
+          agentId={ofAgent?.agentId ?? null}
           subtitle={subtitle}
           channels={channels}
           onRefresh={() => void admin.refreshConnections()}

@@ -1,34 +1,47 @@
 import { notFound, redirect } from "next/navigation";
-import { AgentsClient } from "../../../../components/agents-client";
+import { PeopleClient } from "../../../../components/people/people-client";
 import { WorkspaceUnavailable } from "../../../../components/workspace-unavailable";
 import { resolveAiSetupLinks } from "../../../../lib/env";
 import { workspaceTarget } from "../../../../lib/return-url";
 import { loadWorkspaceChrome } from "../../../../lib/workspace-shell";
-export default async function Page({
+
+export const dynamic = "force-dynamic";
+
+interface PeoplePageProps {
+  readonly params: Promise<{ readonly workspaceSlug: string }>;
+  readonly searchParams: Promise<
+    Readonly<Record<string, string | readonly string[] | undefined>>
+  >;
+}
+
+export default async function PeoplePage({
   params,
   searchParams,
-}: {
-  readonly params: Promise<{ workspaceSlug: string }>;
-  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+}: PeoplePageProps) {
   const { workspaceSlug } = await params;
-  const result = await loadWorkspaceChrome(workspaceSlug);
-  if (result.kind === "not_found") notFound();
-  if (result.kind === "unauthenticated")
-    redirect(
-      "/login?next=" +
-        encodeURIComponent(
-          workspaceTarget(
-            "/w/" + workspaceSlug + "/agents",
-            await searchParams,
-          ),
-        ),
-    );
-  if (result.kind === "unavailable")
-    return <WorkspaceUnavailable message={result.message} />;
-  return (
-    <main>
-      <AgentsClient view={result.view} aiSetupLinks={resolveAiSetupLinks()} />
-    </main>
-  );
+  const query = await searchParams;
+  const outcome = await loadWorkspaceChrome(workspaceSlug);
+  switch (outcome.kind) {
+    case "ok":
+      return (
+        <main className="h-[calc(100dvh-3rem)] md:h-[calc(100dvh-var(--shell-top))]">
+          <PeopleClient
+            view={outcome.view}
+            aiSetupLinks={resolveAiSetupLinks()}
+          />
+        </main>
+      );
+    case "unauthenticated":
+      redirect(
+        `/login?next=${encodeURIComponent(workspaceTarget(`/w/${workspaceSlug}/agents`, query))}`,
+      );
+    case "not_found":
+      notFound();
+    case "unavailable":
+      return <WorkspaceUnavailable message={outcome.message} />;
+    default: {
+      const unhandled: never = outcome;
+      return unhandled;
+    }
+  }
 }

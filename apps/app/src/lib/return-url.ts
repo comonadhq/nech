@@ -1,6 +1,7 @@
 import { WORKFLOW_STATUS_TAGS } from "@nech/contracts";
 import { statuses } from "./approvals-model";
 import { buildWorkHref } from "./old-work-addresses";
+import { buildPeopleHref, readPeopleAddress } from "./people-address";
 import { UUID_PATTERN } from "./uuid-pattern";
 
 export { UUID_PATTERN };
@@ -13,6 +14,7 @@ const WORKSPACE_PATH_PATTERN = /^\/w\/([a-z0-9][a-z0-9-]{1,62})$/;
 const WORK_PATH_PATTERN = /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/work$/;
 const WORKSPACE_CONTACTS_PATH_PATTERN =
   /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/contacts$/;
+const PEOPLE_PATH_PATTERN = /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/agents$/;
 
 const detailFields = {
   approvals: "approvalId",
@@ -24,7 +26,6 @@ const detailFields = {
   handoffs: "handoffId",
   billing: "",
   activity: "auditEventId",
-  agents: "participantId",
   knowledge: "knowledgeRequestId",
   memory: "memoryId",
   communications: "",
@@ -88,13 +89,14 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
     return DEFAULT_AUTH_RETURN_PATH;
   }
   const trimmed = raw.trim();
+  const rawPath = trimmed.replace(/[?#].*/s, "");
   if (
     trimmed === "" ||
     !trimmed.startsWith("/") ||
     trimmed.startsWith("//") ||
     hasUnsafeControlOrBackslash(trimmed) ||
-    ENCODED_TRAVERSAL_PATTERN.test(trimmed) ||
-    trimmed.includes("..")
+    ENCODED_TRAVERSAL_PATTERN.test(rawPath) ||
+    rawPath.includes("..")
   ) {
     return DEFAULT_AUTH_RETURN_PATH;
   }
@@ -126,8 +128,20 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
     return "/oauth/continue";
   }
 
-  if (WORKSPACE_CONTACTS_PATH_PATTERN.test(parsed.pathname)) {
-    return parsed.pathname;
+  const contacts = WORKSPACE_CONTACTS_PATH_PATTERN.exec(parsed.pathname);
+  if (contacts?.[1] !== undefined)
+    return buildPeopleHref(contacts[1], { show: "guests" });
+
+  const people = PEOPLE_PATH_PATTERN.exec(parsed.pathname);
+  if (people?.[1] !== undefined) {
+    const { searchParams } = parsed;
+    const single = [...searchParams].filter(
+      ([key]) => searchParams.getAll(key).length === 1,
+    );
+    return buildPeopleHref(
+      people[1],
+      readPeopleAddress(Object.fromEntries(single)),
+    );
   }
 
   const work = WORK_PATH_PATTERN.exec(parsed.pathname);
@@ -187,11 +201,14 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
         keepId("requestId");
         keepId("participantId");
       }
-      if (view === "connections")
+      if (view === "connections") {
         keepEnum("tab", ["connections", "deliveries", "held"]);
+        keepId("agent");
+      }
       if (view === "communications") {
         keepEnum("kind", oversightConversationKinds);
         keepId("agent");
+        keepEnum("includeMine", ["true"]);
       }
       return target(parsed.pathname);
     }

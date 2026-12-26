@@ -59,6 +59,30 @@ export function isAdminConnectionsTab(
   return value === "connections" || value === "deliveries" || value === "held";
 }
 
+export interface AgentConnections {
+  readonly agentId: string;
+  readonly first: ConnectionSummaryDto;
+  readonly onlyActiveId: string | undefined;
+}
+
+export function findAgentConnections(
+  connections: readonly ConnectionSummaryDto[],
+  agent: string | null,
+): AgentConnections | null {
+  const agentId = agent?.toLowerCase();
+  const own = connections.filter(
+    ({ participantId }) => participantId === agentId,
+  );
+  const [first] = own;
+  if (first === undefined) return null;
+  const [active, ...others] = own.filter(({ status }) => status === "active");
+  return {
+    agentId: first.participantId,
+    first,
+    onlyActiveId: others.length > 0 ? undefined : active?.connectionId,
+  };
+}
+
 export function credentialStatusLabel(
   cred: CredentialSummaryDto,
   nowMs: number,

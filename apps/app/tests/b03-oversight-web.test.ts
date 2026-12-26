@@ -1,4 +1,4 @@
-import { workspaceNavigation } from "../src/lib/navigation-model";
+import { listPeopleShortcuts } from "../src/lib/navigation-model";
 import { describe, expect, spyOn, test } from "bun:test";
 import { STILL_READING } from "./still-reading";
 import { ChatMemoryProvider } from "../src/components/chat-memory-provider";
@@ -106,12 +106,6 @@ import {
   handleRotateCredentialPost,
   handleSetSigningSecretPost,
 } from "../src/lib/connections-bff-routes";
-
-function navigationViews(
-  ...args: Parameters<typeof workspaceNavigation>
-): readonly { readonly name: string; readonly href: string }[] {
-  return workspaceNavigation(...args).flatMap(({ views }) => views);
-}
 
 const WS_ID = "11111111-1111-4111-8111-111111111111";
 const OWNER_ID = "22222222-2222-4222-8222-222222222222";
@@ -1446,7 +1440,7 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
         ),
       ),
     );
-    expect(html).toContain("My Agent Connections");
+    expect(html).toContain("Connections and keys</h1>");
     expect(html).toContain("Scout MCP");
     expect(html).toContain("Revoke connection");
     expect(html).toContain("Issue PAT credential");
@@ -1520,11 +1514,11 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       messages: [],
       nextBeforeSequence: null,
     };
-    const withoutOwned = navigationViews({
+    const withoutOwned = listPeopleShortcuts({
       view: baseView,
       hasOwnedAgents: false,
     }).map((v) => v.href);
-    const withOwned = navigationViews({
+    const withOwned = listPeopleShortcuts({
       view: baseView,
       hasOwnedAgents: true,
     }).map((v) => v.href);

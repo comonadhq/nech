@@ -1,5 +1,4 @@
 import ContactsPage from "../src/app/w/[workspaceSlug]/contacts/page";
-import config from "../next.config";
 import { NextRequest } from "next/server";
 import * as authServer from "../src/lib/supabase-server";
 import * as api from "../src/lib/api-client";
@@ -18,7 +17,7 @@ import {
 } from "../src/components/workspace-chrome";
 import { CONTACT_SCOPES } from "@nech/domain";
 import * as shell from "../src/lib/workspace-shell";
-import { workspaceNavigation } from "../src/lib/navigation-model";
+import { listPeopleShortcuts } from "../src/lib/navigation-model";
 import {
   canOpenContactsView,
   contactActionsFor,
@@ -40,11 +39,12 @@ import {
 } from "../src/lib/realtime-refresh";
 import { sanitizeReturnUrl } from "../src/lib/return-url";
 
-function navigationViews(view: shell.WorkspaceShellView) {
-  return workspaceNavigation({ view, hasOwnedAgents: false }).flatMap(
-    ({ views }) => views,
-  );
+function findGuestsHref(view: shell.WorkspaceShellView) {
+  return listPeopleShortcuts({ view, hasOwnedAgents: false }).find(
+    ({ name }) => name === "Guests",
+  )?.href;
 }
+const GUESTS_HREF = "/w/acme-team/agents?show=guests";
 
 const workspaceId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const conversationId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -174,18 +174,14 @@ test("[control:b18-contacts-gating] workspace navigation and actions require pos
   };
   for (const view of [admin, owner, otherOwner]) {
     expect(canOpenContactsView(view)).toBe(true);
-    expect(navigationViews(view).find((v) => v.name === "Contacts")?.href).toBe(
-      "/w/acme-team/contacts",
-    );
+    expect(findGuestsHref(view)).toBe(GUESTS_HREF);
   }
   for (const view of [
     member,
     { ...member, channels: [{ ...owned, archivedAt: contact.createdAt }] },
   ]) {
     expect(canOpenContactsView(view)).toBe(false);
-    expect(navigationViews(view).some((v) => v.name === "Contacts")).toBe(
-      false,
-    );
+    expect(findGuestsHref(view)).toBeUndefined();
   }
   const actions = (view: shell.WorkspaceShellView, row: ContactRow) =>
     [...contactActionsFor(view, row)].sort();
@@ -239,26 +235,10 @@ test("[control:b18-contacts-gating] workspace navigation and actions require pos
     "revoke",
     "rotate",
   ]);
-  expect(sanitizeReturnUrl("/w/acme-team/contacts")).toBe(
-    "/w/acme-team/contacts",
-  );
-  const lookup = spyOn(shell, "loadWorkspaceChrome").mockResolvedValue({
-    kind: "ok",
-    accessToken: "local",
-    viewerRole: "member",
-    view: member,
+  expect(sanitizeReturnUrl("/w/acme-team/contacts")).toBe(GUESTS_HREF);
+  await expect(ContactsPage(context)).rejects.toMatchObject({
+    digest: expect.stringContaining(`;${GUESTS_HREF};`),
   });
-  const previous = process.env.__NEXT_EXPERIMENTAL_AUTH_INTERRUPTS;
-  if (config.experimental?.authInterrupts)
-    process.env.__NEXT_EXPERIMENTAL_AUTH_INTERRUPTS = "1";
-  try {
-    await expect(ContactsPage(context)).rejects.toThrow("403");
-  } finally {
-    lookup.mockRestore();
-    if (previous === undefined)
-      delete process.env.__NEXT_EXPERIMENTAL_AUTH_INTERRUPTS;
-    else process.env.__NEXT_EXPERIMENTAL_AUTH_INTERRUPTS = previous;
-  }
 });
 
 test("[control:guest-token-page] the page offers a new token as the API permits it, and else says who can replace the token", () => {

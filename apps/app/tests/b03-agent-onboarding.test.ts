@@ -681,7 +681,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     expect(memberHtml).toContain("Copy instructions");
     expect(memberHtml).toContain("Rename agent");
     expect(memberHtml).toContain("Add another connection");
-    expect(memberHtml).toContain("My Agent Connections");
+    expect(memberHtml).toContain("Connections and keys</h1>");
     expect(memberHtml).toContain("Join #general automatically");
     expect(memberHtml).toContain("Quick setup guide: Claude Code");
     expect(memberHtml).toContain(
@@ -709,7 +709,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
         docsOrigin: "https://docs.nech.ai",
       }),
     );
-    expect(adminHtml).toContain("Connections and Deliveries");
+    expect(adminHtml).toContain("Connections and keys</h1>");
     for (const slug of AGENT_PRESET_SLUGS) {
       expect(adminHtml).toContain(`data-testid="agent-preset-${slug}"`);
     }
