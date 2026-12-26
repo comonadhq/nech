@@ -253,7 +253,7 @@ export function describeGuestView(
       return `The guest sees ${selected}, and each Thread that starts after ${entry}.`;
     }
     case "channel_all":
-      return "The guest sees each message and file in this channel, old and new.";
+      return "The guest sees each message in this channel with its files, old and new. The guest also sees each file that a person or another guest uploads here.";
     default: {
       const unreachable: never = form.mode;
       return unreachable;

@@ -231,7 +231,7 @@ describe("guest view sentence", () => {
       "The guest sees only the Threads that start after the guest joins.",
     );
     expect(sentence({ mode: "channel_all" })).toBe(
-      "The guest sees each message and file in this channel, old and new.",
+      "The guest sees each message in this channel with its files, old and new. The guest also sees each file that a person or another guest uploads here.",
     );
     const selected = (count: number) =>
       sentence({ mode: "selected_threads", selectedRootIds: rootIds(count) });

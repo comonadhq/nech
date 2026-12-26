@@ -2,6 +2,7 @@ import type {
   CreateInvitationInputDto,
   GetContactSelfResponseDto,
 } from "@nech/contracts";
+import type { RealtimeEvent } from "./realtime-client";
 import { UUID_PATTERN } from "./return-url";
 import { isRecord } from "./shared";
 
@@ -292,6 +293,16 @@ export function resolveGuestThreadTarget(
     return input.pinnedThreadRootId;
   }
   return input.selectedThreadRootId;
+}
+
+export function changesFilesOfGuest(type: RealtimeEvent["type"]): boolean {
+  return (
+    type === "resync" ||
+    type === "artefact.updated" ||
+    type === "message.created" ||
+    type === "message.updated" ||
+    type === "message.deleted"
+  );
 }
 
 export function evaluateGuestSessionTransition(
