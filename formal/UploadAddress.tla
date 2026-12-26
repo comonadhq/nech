@@ -5,9 +5,9 @@ Calls == {1, 2, 3}
 Contents == {"the invoice", "a different file"}
 MostTries == 2
 
-VARIABLES step, content, hasAccess, time, files, readers, tries, objects
+VARIABLES step, content, hasAccess, time, files, readers, tries, objects, savedLate
 
-vars == <<step, content, hasAccess, time, files, readers, tries, objects>>
+vars == <<step, content, hasAccess, time, files, readers, tries, objects, savedLate>>
 
 InWork == {"reads", "prepared", "in the store"}
 IsUsed == files /= {}
@@ -22,6 +22,7 @@ Init ==
   /\ readers = {}
   /\ tries = {}
   /\ objects = {}
+  /\ savedLate = FALSE
 
 Move(call, next) == step' = [step EXCEPT ![call] = next]
 
@@ -30,7 +31,7 @@ Arrive(call) ==
   /\ IF hasAccess /\ time = "open" /\ Cardinality(readers) < MostTries
      THEN Move(call, "reads") /\ readers' = readers \cup {call}
      ELSE Move(call, "refused") /\ UNCHANGED readers
-  /\ UNCHANGED <<content, hasAccess, time, files, tries, objects>>
+  /\ UNCHANGED <<content, hasAccess, time, files, tries, objects, savedLate>>
 
 Prepare(call) ==
   /\ step[call] = "reads"
@@ -38,52 +39,53 @@ Prepare(call) ==
      ELSE IF IsUsed
      THEN Move(call, IF IsTheSame(call) THEN "answered" ELSE "refused") /\ UNCHANGED tries
      ELSE Move(call, "prepared") /\ tries' = tries \cup {call}
-  /\ UNCHANGED <<content, hasAccess, time, files, readers, objects>>
+  /\ UNCHANGED <<content, hasAccess, time, files, readers, objects, savedLate>>
 
 Put(call) ==
   /\ step[call] = "prepared"
   /\ Move(call, "in the store")
   /\ objects' = objects \cup {call}
-  /\ UNCHANGED <<content, hasAccess, time, files, readers, tries>>
+  /\ UNCHANGED <<content, hasAccess, time, files, readers, tries, savedLate>>
 
 Commit(call) ==
   /\ step[call] = "in the store"
   /\ IF hasAccess /\ ~IsUsed
-     THEN /\ files' = {call}
+     THEN /\ files' = files \cup {call}
           /\ step' \in {[step EXCEPT ![call] = "answered"], [step EXCEPT ![call] = "lost"]}
+          /\ savedLate' = (savedLate \/ ~hasAccess)
           /\ UNCHANGED objects
      ELSE /\ Move(call, IF hasAccess /\ IsTheSame(call) THEN "answered" ELSE "refused")
           /\ objects' = objects \ {call}
-          /\ UNCHANGED files
+          /\ UNCHANGED <<files, savedLate>>
   /\ UNCHANGED <<content, hasAccess, time, readers, tries>>
 
 Break(call) ==
   /\ step[call] \in InWork
   /\ Move(call, "lost")
-  /\ UNCHANGED <<content, hasAccess, time, files, readers, tries, objects>>
+  /\ UNCHANGED <<content, hasAccess, time, files, readers, tries, objects, savedLate>>
 
 LoseAccess ==
   /\ hasAccess
   /\ hasAccess' = FALSE
-  /\ UNCHANGED <<step, content, time, files, readers, tries, objects>>
+  /\ UNCHANGED <<step, content, time, files, readers, tries, objects, savedLate>>
 
 End ==
   /\ time = "open"
   /\ time' = "ended"
-  /\ UNCHANGED <<step, content, hasAccess, files, readers, tries, objects>>
+  /\ UNCHANGED <<step, content, hasAccess, files, readers, tries, objects, savedLate>>
 
 WaitOneDay ==
   /\ time = "ended"
   /\ \A call \in Calls : step[call] \notin InWork
   /\ time' = "a day later"
-  /\ UNCHANGED <<step, content, hasAccess, files, readers, tries, objects>>
+  /\ UNCHANGED <<step, content, hasAccess, files, readers, tries, objects, savedLate>>
 
 Clean ==
   /\ time = "a day later"
   /\ objects \ files /= {}
   /\ objects' = objects \cap files
   /\ tries' = tries \cap files
-  /\ UNCHANGED <<step, content, hasAccess, time, files, readers>>
+  /\ UNCHANGED <<step, content, hasAccess, time, files, readers, savedLate>>
 
 Rest ==
   /\ time = "a day later"
@@ -118,6 +120,7 @@ TypeOK ==
   /\ readers \subseteq Calls
   /\ tries \subseteq Calls
   /\ objects \subseteq Calls
+  /\ savedLate \in BOOLEAN
 
 OneAddressStoresOneFile == Cardinality(files) <= 1
 
@@ -130,7 +133,7 @@ TheRowNamesEachObject == objects \subseteq tries
 
 NoFileLosesItsContent == files \subseteq objects
 
-NoFileComesAfterTheAccess == [][~hasAccess => files' = files]_vars
+NoFileComesAfterTheAccess == ~savedLate
 
 NoLostBytesStay == <>[](objects \subseteq files)
 ====
