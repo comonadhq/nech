@@ -14,23 +14,25 @@ terms: [Workspace, Conversation, Channel, Message, Thread, Artefact]
 
 # No text and no file goes away before the person knows it
 
-Six places of the app removed a text or a file, or said something false about it.
-Two readers found them after the change of the tabs on a phone.
+Seven places of the app removed a text or a file, or said something false about it.
+Readers found them after the change of the tabs on a phone.
 The owner gave a delegation grant for this programme.
 
 ## Goal
 
 Goal. The app asks before it removes a text or a file, and it says only what it knows.
 Decision. What does a person read before and after such a removal?
-Done when. Each of the six places has a test that failed before the change.
+Done when. Each of these places has a test that failed before the change.
 
 ## Scope
 
 - In. The files of a Message after a sign-out with no answer, and a publish whose answer got lost.
 - In. The question before a sign-out, also on the list of Workspaces.
+- In. The end of a sign-out: only one place opens the sign-in form.
 - In. The words for an export that is not complete, and the question before "Redact".
 - Out. A session that ended in a different tab still deletes the typed texts (`ADR 0043` D8). The owner decides this.
-- Out. The number and the size of the files that an export left out. This needs the server.
+- Out. The number and the size of the files that an export left out. This needs the server, and issue 231 has it.
+- Out. A Message with a new file that somebody else took back. Issue 235 has it.
 
 ## Decisions
 
@@ -65,8 +67,9 @@ Exit.
 - `[criterion:ASK-FIRST-04]` Given an export without some files, when the owner looks at it or deletes the Workspace, then the page says so.
 - `[criterion:ASK-FIRST-05]` Given a press on a reason, when nobody answers the question, then no text goes away.
 - `[criterion:ASK-FIRST-06]` Given a removal with no answer, when the text is gone, then the question closes by itself.
+- `[criterion:ASK-FIRST-07]` Given a chat with a new Message, when the person signs out, then the sign-in form opens one time.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
-Baseline. The tests of the six places fail in 21 cases before the change.
+Baseline. The tests of these places fail in 33 cases before the change.
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
