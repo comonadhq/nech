@@ -1,7 +1,7 @@
 {
   "version": 1,
   "change": "people-page",
-  "base": "7322d9ead76114f6d9c0e6e94810f2fbcfab5e27",
+  "base": "1649f95386fd5faab6c7d455975a2361a2f95546",
   "scope": [
     {
       "path": ".agents/skills/nech-app-ui/references/data-and-address.md",
@@ -24,11 +24,11 @@
       "obligation": "PEOPLE-PAGE-01"
     },
     {
-      "path": ".astack/archive/message-files.json",
+      "path": ".astack/archive/answer-becomes-fact.json",
       "obligation": "PEOPLE-PAGE-01"
     },
     {
-      "path": ".astack/proof/message-files.json",
+      "path": ".astack/proof/answer-becomes-fact.json",
       "obligation": "PEOPLE-PAGE-01"
     },
     {

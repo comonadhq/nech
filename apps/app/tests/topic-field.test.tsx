@@ -143,7 +143,7 @@ function startServer(answer: (call: string) => Answer | null = () => null) {
       ({ participantId }) => call === `GET /participants/${participantId}`,
     );
     if (participant !== undefined) return Response.json({ participant });
-    if (call === `GET /memories/${VAN}`)
+    if (call === `GET /memories/${VAN}?includeFact=true`)
       return Response.json({
         record: van,
         latestSources: [],

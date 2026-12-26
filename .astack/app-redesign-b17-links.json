@@ -132,6 +132,8 @@
         "question-notice-knowledge",
         "question-notice-work",
         "question-notice-two-workspaces",
+        "question-fact-switch-stays",
+        "question-fact-switch-channel",
         "sign-out-knows-each-text",
         "sign-out-knowledge-answer",
         "sign-out-without-text",
@@ -146,6 +148,7 @@
         "memory-form-leave",
         "typed-tag-counts",
         "typed-tag-no-change",
+        "question-keeps-fact",
         "text-before-reload",
         "typed-tag-counts-request"
       ]
