@@ -1,7 +1,11 @@
 export type DraftSave =
   | { readonly kind: "none" }
   | { readonly kind: "runs" }
-  | { readonly kind: "failed"; readonly message: string };
+  | {
+      readonly kind: "failed";
+      readonly message: string;
+      readonly isUnknown?: true | undefined;
+    };
 
 export const NOT_SENT: DraftSave = { kind: "none" };
 

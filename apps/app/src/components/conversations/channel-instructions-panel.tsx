@@ -58,9 +58,12 @@ export function ChannelInstructionsPanel({
   const version = instructions.latest?.version ?? 0;
   const isPublished =
     draft !== null &&
-    draft.body === published &&
-    (draft.save.kind === "none" ||
-      (draft.save.kind === "failed" && draft.version !== version));
+    (draft.save.kind === "none"
+      ? draft.body === published
+      : draft.save.kind === "failed" &&
+        instructions.versions.some(
+          (later) => later.version > draft.version && later.body === draft.body,
+        ));
   React.useEffect(() => {
     if (isPublished) forgetDraft();
   }, [isPublished, forgetDraft]);
@@ -83,7 +86,11 @@ export function ChannelInstructionsPanel({
         if (readDraft() === sent)
           writeDraft({
             ...sent,
-            save: { kind: "failed", message: result.message },
+            save: {
+              kind: "failed",
+              message: result.message,
+              isUnknown: result.isUnknown,
+            },
           });
         return;
       }
@@ -101,17 +108,17 @@ export function ChannelInstructionsPanel({
     !isPublished &&
     !isPublishing &&
     draft.version !== version;
-  const problem = isPublished ? null : readSaveError(draft?.save);
+  const save = isPublished ? undefined : draft?.save;
+  const problem = readSaveError(save);
+  const mayPublish =
+    !isPublishing &&
+    !isBehind &&
+    draftBody !== published &&
+    canPublishChannelInstructions(canPublish, isArchived, draftBody);
 
   function handlePublish(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (
-      isPublishing ||
-      isBehind ||
-      !canPublishChannelInstructions(canPublish, isArchived, draftBody)
-    ) {
-      return;
-    }
+    if (!mayPublish) return;
     publishMutation.mutate(draftBody);
   }
 
@@ -119,7 +126,11 @@ export function ChannelInstructionsPanel({
     <div className="space-y-5">
       {problem !== null ? (
         <Alert tone="danger">
-          <AlertTitle>Publish failed</AlertTitle>
+          <AlertTitle>
+            {save?.kind === "failed" && save.isUnknown === true
+              ? "Nech does not know if your text is published"
+              : "Publish failed"}
+          </AlertTitle>
           <AlertDescription>{problem}</AlertDescription>
         </Alert>
       ) : null}
@@ -213,19 +224,7 @@ export function ChannelInstructionsPanel({
                 disabled={isPublishing}
               />
               <div className="flex justify-end">
-                <Button
-                  type="submit"
-                  variant="primary"
-                  disabled={
-                    isPublishing ||
-                    isBehind ||
-                    !canPublishChannelInstructions(
-                      canPublish,
-                      isArchived,
-                      draftBody,
-                    )
-                  }
-                >
+                <Button type="submit" variant="primary" disabled={!mayPublish}>
                   <BookOpen className="h-4 w-4" aria-hidden="true" />
                   <span>
                     {isPublishing ? "Publishing..." : `Publish v${version + 1}`}

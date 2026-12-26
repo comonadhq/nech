@@ -39,11 +39,16 @@ const formOf = (node: DomNode | null): DomNode => {
   return node.tagName === "FORM" ? node : formOf(node.parentNode);
 };
 
-async function publish(first: GetChannelInstructionsResponseDto, text: string) {
+async function submit(first: GetChannelInstructionsResponseDto, text: string) {
   const answer = Promise.withResolvers<Response>();
-  globalThis.fetch = Object.assign(async () => answer.promise, {
-    preconnect: globalThis.fetch.preconnect,
-  });
+  let calls = 0;
+  globalThis.fetch = Object.assign(
+    async () => {
+      calls += 1;
+      return answer.promise;
+    },
+    { preconnect: globalThis.fetch.preconnect },
+  );
   const memory = createItemMemory<InstructionsDraft | null>();
   const client = createAppQueryClient();
   const draw = (instructions: GetChannelInstructionsResponseDto) => (
@@ -65,48 +70,87 @@ async function publish(first: GetChannelInstructionsResponseDto, text: string) {
     formOf(app.get(FIELD)).dispatchEvent(makeEvent("submit"));
   });
   await app.settle();
-  expect(app.text()).toContain("Publishing...");
   return {
     app,
     memory,
+    sent: () => calls,
     showVersions: (...bodies: readonly string[]) =>
       app.show(draw(instructionsOf(...bodies))),
-    loseAnswer: async () => {
-      answer.reject(new TypeError("network"));
+    end: async (result: Response | Error) => {
+      if (result instanceof Error) answer.reject(result);
+      else answer.resolve(result);
       await app.settle();
       await app.settle();
     },
   };
 }
 
+async function publish(first: GetChannelInstructionsResponseDto, text: string) {
+  const run = await submit(first, text);
+  expect(run.app.text()).toContain("Publishing...");
+  return run;
+}
+
 const RULE = "Ask Bob before you order.";
-const UNKNOWN = "Nech does not know if your text is published.";
+const UNKNOWN =
+  "Nech does not know if your text is publishedCheck your connection and try again.";
+const lost = () => new TypeError("network");
 
 describe("[control:publish-shown-version] a publish whose answer got lost", () => {
   test("says nothing when the page shows the new version with this text already", async () => {
-    const { app, memory, showVersions, loseAnswer } = await publish(
+    const { app, memory, showVersions, end } = await publish(
       instructionsOf(),
       RULE,
     );
     await showVersions(RULE);
-    await loseAnswer();
-    expect(app.text()).not.toContain("Publish failed");
-    expect(app.isOff("Publish v2")).toBe(false);
+    await end(lost());
+    expect(app.text()).not.toContain("Nech does not know");
     expect(memory.entries()).toEqual([]);
   });
 
-  test("says so and keeps the text when no new version shows", async () => {
-    const { app, loseAnswer } = await publish(instructionsOf(), RULE);
-    await loseAnswer();
-    expect(app.text()).toContain("Publish failed");
+  test("says nothing when somebody published the next version after it", async () => {
+    const { app, memory, showVersions, end } = await publish(
+      instructionsOf(),
+      RULE,
+    );
+    await end(lost());
     expect(app.text()).toContain(UNKNOWN);
+    await showVersions(RULE, "Never order on Sunday.");
+    expect(app.text()).not.toContain("Nech does not know");
+    expect(memory.entries()).toEqual([]);
+  });
+
+  test.each([
+    ["no answer came", lost()],
+    [
+      "the server failed",
+      Response.json(
+        { error: { code: "INTERNAL_ERROR", message: "down" } },
+        { status: 503 },
+      ),
+    ],
+  ])("says that Nech does not know when %s", async (_name, answer) => {
+    const { app, end } = await publish(instructionsOf(), RULE);
+    await end(answer);
+    expect(app.text()).toContain(UNKNOWN);
+    expect(app.text()).not.toContain("Publish failed");
     expect(app.get(FIELD).value).toBe(RULE);
   });
 
-  test("says so also when the person publishes the same text once more", async () => {
-    const { app, loseAnswer } = await publish(instructionsOf(RULE), RULE);
-    await loseAnswer();
-    expect(app.text()).toContain("Publish failed");
-    expect(app.text()).toContain(UNKNOWN);
+  test("names the reason of a refusal", async () => {
+    const { app, end } = await publish(instructionsOf(), RULE);
+    await end(
+      Response.json(
+        { error: { code: "FORBIDDEN", message: "Only an admin can do this." } },
+        { status: 403 },
+      ),
+    );
+    expect(app.text()).toContain("Publish failedOnly an admin can do this.");
   });
+});
+
+test("[control:publish-only-new-text] nobody publishes the published text one more time", async () => {
+  const { app, sent } = await submit(instructionsOf(RULE), RULE);
+  expect(app.isOff("Publish v2")).toBe(true);
+  expect(sent()).toBe(0);
 });

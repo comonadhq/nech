@@ -79,11 +79,11 @@ Failure paths: the dialog shows the API error. The dialog hides the slug field a
 Trigger: a workspace owner or admin opens the Instructions view.
 
 1. The user edits the body. The editor starts with the text that the user did not publish, or with the latest version. When a newer version came in the meantime, the editor says so, and the user selects "Keep my text" first. While the app publishes, the editor is closed, also when the user leaves and comes back.
-2. The user selects "Publish v" with the next version number.
+2. The user selects "Publish v" with the next version number. The button is closed while the text is the published one.
 
 Result: the new version becomes current. All versions stay in the version history.
 
-Failure paths: the API rejects a body that is empty or longer than 16,000 characters. The view shows "Publish failed" and the API error. An archived channel hides the editor.
+Failure paths: the API rejects a body that is empty or longer than 16,000 characters. The view shows "Publish failed" and the API error. When no answer comes, or the server fails, it says "Nech does not know if your text is published". These words go away when the page shows the version with this text. An archived channel hides the editor.
 
 ### Manage members
 
