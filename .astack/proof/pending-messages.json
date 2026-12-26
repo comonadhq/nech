@@ -132,6 +132,10 @@
       "obligation": "REPLY-GUEST-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
       "path": "apps/web/src/content/page-dates.generated.ts",
       "obligation": "REPLY-GUEST-01"
     },
