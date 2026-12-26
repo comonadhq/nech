@@ -28,7 +28,7 @@ Done when. Each of these places has a test that failed before the change.
 
 - In. The files of a Message after a sign-out with no answer, and a publish whose answer got lost.
 - In. The question before a sign-out, also on the list of Workspaces.
-- In. The end of a sign-out: only one place opens the sign-in form.
+- In. A press on "Send" before the scripts of the page are ready.
 - In. The words for an export that is not complete, and the question before "Redact".
 - Out. A session that ended in a different tab still deletes the typed texts (`ADR 0043` D8). The owner decides this.
 - Out. The number and the size of the files that an export left out. This needs the server, and issue 231 has it.
@@ -41,6 +41,7 @@ Done when. Each of these places has a test that failed before the change.
 | D1 | tech | A file changes its state only with the answer of the server | A guess after each sign-out, because it stored files two times | two-way | delegated | ADR 0061 D7 |
 | D2 | rule | "Redact" opens a question that says what goes and what stays | A second press on the same button, because it says nothing | two-way | delegated | ADR 0023 D1 |
 | D3 | rule | After a lost answer, the app says that it does not know | "Nothing changed", because the server can have removed the text | two-way | delegated | ADR 0023 D1 |
+| D4 | rule | The page holds a press that no code took | A second try by the page itself, because the person can change the text or the page before that | two-way | delegated | ADR 0043 D8 |
 
 ## Domain and effects
 
@@ -67,7 +68,7 @@ Exit.
 - `[criterion:ASK-FIRST-04]` Given an export without some files, when the owner looks at it or deletes the Workspace, then the page says so.
 - `[criterion:ASK-FIRST-05]` Given a press on a reason, when nobody answers the question, then no text goes away.
 - `[criterion:ASK-FIRST-06]` Given a removal with no answer, when the text is gone, then the question closes by itself.
-- `[criterion:ASK-FIRST-07]` Given a chat with a new Message, when the person signs out, then the sign-in form opens one time.
+- `[criterion:ASK-FIRST-07]` Given a press before the scripts are ready, when the page is live, then the text stands in its field and nothing went out.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 Baseline. The tests of these places fail in 33 cases before the change.
 

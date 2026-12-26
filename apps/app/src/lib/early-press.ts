@@ -1,0 +1,1 @@
+export const EARLY_PRESS_SCRIPT = `addEventListener("submit",function(e){var form=e.target,button=e.submitter;if(form.hasAttribute("action")||form.method==="dialog")return;if(button&&(button.hasAttribute("formaction")||button.formMethod==="dialog"))return;e.preventDefault()});`;
