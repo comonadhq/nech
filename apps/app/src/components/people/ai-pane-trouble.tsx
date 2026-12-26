@@ -39,7 +39,7 @@ export function describeTrouble(
       };
     case "not_sent":
       return {
-        text: `Some messages did not get to it: ${trouble.text}.`,
+        text: `It did not hear about some messages: ${trouble.text}.`,
         step: "Look at them",
         search: "tab=deliveries&",
       };

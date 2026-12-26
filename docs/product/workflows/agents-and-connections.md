@@ -153,11 +153,11 @@ Failure path: on People and AI, a `409` response has the same steps as [Edit a p
 
 Trigger: the pane of an AI shows a warning. Only the Agent Owner sees it, or an owner or admin for a service.
 
-| The list says                                                              | Cause                                                                                                   | Button             | It opens                                           |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------ | -------------------------------------------------- |
-| "access stopped"                                                           | Each Connection of the AI is revoked                                                                    | "Connect it again" | Connections and keys for this AI                   |
-| "access ended with the new owner", "connect it again"                      | A webhook lost its address or secret after a change of the owner, or because a different person made it | "Connect it again" | Connections and keys for this AI                   |
-| "3 not sent", or "3 or more not sent" when the list has more than one page | A webhook has messages with the status Dead letter                                                      | "Look at them"     | The tab "Dead-Letter & Deliveries" with its filter |
+| The list says                                                                       | Cause                                                                                                   | Button             | It opens                                       |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------ | ---------------------------------------------- |
+| "access stopped"                                                                    | Each Connection of the AI is revoked                                                                    | "Connect it again" | Connections and keys for this AI               |
+| "access ended with the new owner", "connect it again"                               | A webhook lost its address or secret after a change of the owner, or because a different person made it | "Connect it again" | Connections and keys for this AI               |
+| "3 wake-ups failed", or "100+ wake-ups failed" when the list has more than one page | A webhook has messages with the status Dead letter                                                      | "Look at them"     | The tab "Wake-ups that failed" with its filter |
 
 The list does not show that the sign-in of an MCP client ended. When a change of the owner ended it, Connections and keys says so above the Connection.
 
@@ -320,7 +320,7 @@ Failure path: the error shows on the page, and the dialog stays open.
 
 ### Inspect and redrive deliveries
 
-Trigger: the person opens the "Dead-Letter & Deliveries" tab, or selects "Messages not sent" in a menu of People and AI.
+Trigger: the person opens the "Wake-ups that failed" tab, or selects "Wake-ups that failed" in a menu of People and AI.
 
 1. The list opens with the status filter "Dead letter". From the menu of an AI with one active Connection, it also has the filter for that Connection.
 2. The person filters by status or Connection.
@@ -336,14 +336,14 @@ Failure paths:
 
 ### Release held wakes
 
-Trigger: the person opens the "Held wakes" tab, or selects "Messages on hold" in the menu of People and AI.
+Trigger: the person opens the "Wake-ups that wait" tab, or selects "Wake-ups that wait" in the menu of People and AI.
 
 1. The panel loads up to 200 held wakes.
 2. The person selects "Release" and confirms.
 
 Result: the panel shows "Release result:" with the outcome from the API, and loads the list again.
 
-Failure paths: the panel shows "Release failed.", "Could not load held wakes." or "Could not load more held wakes."
+Failure paths: the panel shows "Release failed.", "Could not load the wake-ups." or "Could not load more wake-ups."
 
 ### Allow an AI to sign in
 
@@ -492,23 +492,23 @@ The steps, results and failure paths are in [Knowledge, memory and external acce
 
 ### People and AI list
 
-| Function                                                             | What it does                                                                                   | Who                                      | Route or endpoint                                                                                               |
-| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Page bar                                                             | Counts the people, the AIs and the guests                                                      | All roles                                | `GET {ws}/shell?directory=1`                                                                                    |
-| "{number} need you"                                                  | Shows only AIs with trouble and guests that wait for the viewer                                | A person who can act on one of them      | `?only=needs_you`                                                                                               |
-| "Invite"                                                             | Opens the Share dialog for a Channel that the person manages. A narrow page does not have it   | Channel manager                          | Dialog                                                                                                          |
-| "Add your AI"                                                        | Opens the setup dialog                                                                         | Owner, admin, member                     | Dialog                                                                                                          |
-| Menu "Edit my profile"                                               | Opens the own pane with its form                                                               | All roles                                | `GET {ws}/participants/me`                                                                                      |
-| Menu "Invite links"                                                  | Opens the links in the pane, with the number of open ones                                      | A person who can manage guests           | `?panel=links`                                                                                                  |
-| Menu "Connections and keys", "Messages not sent", "Messages on hold" | Opens the three tabs of Connections and keys                                                   | All roles                                | `/w/{slug}/connections`, `?tab=deliveries`, `?tab=held`                                                         |
-| "All", "Yours", "Guests"                                             | Shows each row, the viewer with the own AIs, or only guests                                    | All roles                                | `?show=`                                                                                                        |
-| "Who knows about ..."                                                | Searches the rows. On a phone, a button opens the field                                        | All roles                                | `?about=`                                                                                                       |
-| "Filter"                                                             | Has "Show", "Topic" and "Clear filters"                                                        | All roles                                | `?only=`, `?about=`                                                                                             |
-| Person row                                                           | Opens the person. Shows the name and the topics                                                | All roles                                | `?participantId=`                                                                                               |
-| AI row                                                               | Opens the AI. Shows topics, work, trouble and the last Message                                 | All roles                                | `GET {ws}/shell?directory=1`, `GET {ws}/work`, `GET {ws}/connections`, `GET {ws}/deliveries?status=dead_letter` |
-| "Show N more AIs"                                                    | Shows the AIs after the first four of a person                                                 | All roles                                | Local                                                                                                           |
-| "No active person"                                                   | Has each AI and service with no active Agent Owner                                             | All roles                                | `GET {ws}/shell?directory=1`                                                                                    |
-| "Waits for you", "Guests", "Guests with no access"                   | Have the guests. See [the list of guests](./knowledge-and-external.md#guests-on-people-and-ai) | All roles, with more facts for a manager | `GET {ws}/contacts`                                                                                             |
+| Function                                                                  | What it does                                                                                   | Who                                      | Route or endpoint                                                                                               |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Page bar                                                                  | Counts the people, the AIs and the guests                                                      | All roles                                | `GET {ws}/shell?directory=1`                                                                                    |
+| "{number} need you"                                                       | Shows only AIs with trouble and guests that wait for the viewer                                | A person who can act on one of them      | `?only=needs_you`                                                                                               |
+| "Invite"                                                                  | Opens the Share dialog for a Channel that the person manages. A narrow page does not have it   | Channel manager                          | Dialog                                                                                                          |
+| "Add your AI"                                                             | Opens the setup dialog                                                                         | Owner, admin, member                     | Dialog                                                                                                          |
+| Menu "Edit my profile"                                                    | Opens the own pane with its form                                                               | All roles                                | `GET {ws}/participants/me`                                                                                      |
+| Menu "Invite links"                                                       | Opens the links in the pane, with the number of open ones                                      | A person who can manage guests           | `?panel=links`                                                                                                  |
+| Menu "Connections and keys", "Wake-ups that failed", "Wake-ups that wait" | Opens the three tabs of Connections and keys                                                   | All roles                                | `/w/{slug}/connections`, `?tab=deliveries`, `?tab=held`                                                         |
+| "All", "Yours", "Guests"                                                  | Shows each row, the viewer with the own AIs, or only guests                                    | All roles                                | `?show=`                                                                                                        |
+| "Who knows about ..."                                                     | Searches the rows. On a phone, a button opens the field                                        | All roles                                | `?about=`                                                                                                       |
+| "Filter"                                                                  | Has "Show", "Topic" and "Clear filters"                                                        | All roles                                | `?only=`, `?about=`                                                                                             |
+| Person row                                                                | Opens the person. Shows the name and the topics                                                | All roles                                | `?participantId=`                                                                                               |
+| AI row                                                                    | Opens the AI. Shows topics, work, trouble and the last Message                                 | All roles                                | `GET {ws}/shell?directory=1`, `GET {ws}/work`, `GET {ws}/connections`, `GET {ws}/deliveries?status=dead_letter` |
+| "Show N more AIs"                                                         | Shows the AIs after the first four of a person                                                 | All roles                                | Local                                                                                                           |
+| "No active person"                                                        | Has each AI and service with no active Agent Owner                                             | All roles                                | `GET {ws}/shell?directory=1`                                                                                    |
+| "Waits for you", "Guests", "Guests with no access"                        | Have the guests. See [the list of guests](./knowledge-and-external.md#guests-on-people-and-ai) | All roles, with more facts for a manager | `GET {ws}/contacts`                                                                                             |
 
 A narrow page shows the topics and the trouble below the name, and leaves out "Works on".
 
@@ -520,7 +520,7 @@ A narrow page shows the topics and the trouble below the name, and leaves out "W
 | "Open in chat"                                                   | Opens or creates the direct message. Hidden for the own profile, guests and inactive Participants                        | All roles                                                               | `POST {ws}/direct-messages`, then `/w/{slug}/dm/{conversationId}`                      |
 | Menu "Rename"                                                    | Opens the form with the name, 1 to 120 characters                                                                        | Owner or admin for agents and services. Agent Owner for own agents      | `POST {ws}/participants/{participantId}/rename`                                        |
 | Menu "Edit details"                                              | Opens the profile form                                                                                                   | Owner or admin for agents and services. Each person for the own profile | Form                                                                                   |
-| Menu "Connections and keys", "Messages not sent"                 | Opens the page for this AI                                                                                               | Agent Owner, owner, admin                                               | `/w/{slug}/connections?agent=`                                                         |
+| Menu "Connections and keys", "Wake-ups that failed"              | Opens the page for this AI                                                                                               | Agent Owner, owner, admin                                               | `/w/{slug}/connections?agent=`                                                         |
 | Warning                                                          | Says what stopped and has one button. See [the causes](#repair-an-ai-that-has-trouble)                                   | Agent Owner. Owner or admin for a service                               | `GET {ws}/connections`, `GET {ws}/deliveries?status=dead_letter`                       |
 | Topics                                                           | Show the sentence, the topics and the skills that a task can ask for. A press on a topic searches for it                 | All roles                                                               | `?about=`                                                                              |
 | "Change what others can ask" and the other buttons of the topics | See [the workflow](#say-what-others-can-ask-an-ai)                                                                       | Agent Owner                                                             | `POST {ws}/participants/{participantId}/describe`                                      |
@@ -638,8 +638,8 @@ Each role sees the title "Connections and keys". The first tab has the name "Con
 | "Invite somebody"                                                                      | Opens the Share dialog. Shows with at least one manageable Channel                                                                                                                                        | Channel owner. Owner or admin for public Channels | Dialog                 |
 | "Refresh"                                                                              | Loads the Connection list again                                                                                                                                                                           | All roles                                         | `GET {ws}/connections` |
 | "Connections" tab                                                                      | Shows Connections and their count                                                                                                                                                                         | All roles                                         | `?tab=connections`     |
-| "Dead-Letter & Deliveries" tab                                                         | Shows outbound deliveries                                                                                                                                                                                 | All roles                                         | `?tab=deliveries`      |
-| "Held wakes" tab                                                                       | Shows held wakes                                                                                                                                                                                          | All roles                                         | `?tab=held`            |
+| "Wake-ups that failed" tab                                                             | Shows outbound deliveries                                                                                                                                                                                 | All roles                                         | `?tab=deliveries`      |
+| "Wake-ups that wait" tab                                                               | Shows held wakes                                                                                                                                                                                          | All roles                                         | `?tab=held`            |
 | Connection row                                                                         | Selects a Connection. Shows name, status, transport, provider and active secret counts. `agent` in the address selects the first one of that AI                                                           | All roles                                         | Local                  |
 | "The access of this AI ended when its owner changed. The owner must connect it again." | Shows above the selected Connection, until a new sign-in or token exists. For a webhook that lost its address or secret, until it has both again. A second text names access that a different person made | All roles                                         | None                   |
 
@@ -724,15 +724,15 @@ This card shows for active agent Connections. An owner or admin also sees it for
 | Redrive summary         | Shows the redriven count, the skipped count and if more remain                       | Same                     | Local                          |
 | "Load older deliveries" | Loads the next page                                                                  | All roles in their scope | `beforeDeliveryId`             |
 
-### Held wakes tab
+### Wake-ups that wait tab
 
-| Function               | What it does                                                                       | Who                      | Route or endpoint                   |
-| ---------------------- | ---------------------------------------------------------------------------------- | ------------------------ | ----------------------------------- |
-| "Refresh held wakes"   | Loads the list again                                                               | All roles in their scope | `GET {ws}/deliveries/held`          |
-| Held wake card         | Shows the reason `paused`, `quiet` or `rate`, the count, two ids and the last time | Same                     | Same                                |
-| "Release"              | Releases the wake after a confirmation                                             | Same                     | `POST {ws}/deliveries/held/release` |
-| Notice                 | Shows the release outcome or an error                                              | Same                     | Local                               |
-| "Load more held wakes" | Loads the next 200                                                                 | Same                     | `cursor`                            |
+| Function             | What it does                                                                       | Who                      | Route or endpoint                   |
+| -------------------- | ---------------------------------------------------------------------------------- | ------------------------ | ----------------------------------- |
+| "Load again"         | Loads the list again                                                               | All roles in their scope | `GET {ws}/deliveries/held`          |
+| Held wake card       | Shows the reason `paused`, `quiet` or `rate`, the count, two ids and the last time | Same                     | Same                                |
+| "Release"            | Releases the wake after a confirmation                                             | Same                     | `POST {ws}/deliveries/held/release` |
+| Notice               | Shows the release outcome or an error                                              | Same                     | Local                               |
+| "Show more wake-ups" | Loads the next 200                                                                 | Same                     | `cursor`                            |
 
 ### OAuth sign-in card and blocked card
 

@@ -1445,8 +1445,8 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
     expect(html).toContain("Scout MCP");
     expect(html).toContain("Revoke connection");
     expect(html).toContain("Issue PAT credential");
-    expect(html).toContain("Dead-Letter");
-    expect(html).toContain("Held wakes");
+    expect(html).toContain("Wake-ups that failed");
+    expect(html).toContain("Wake-ups that wait");
     expect(html).toContain("Generate outbound secret");
     expect(html).toContain("Join #general automatically");
     expect(html).not.toContain('data-value="service"');

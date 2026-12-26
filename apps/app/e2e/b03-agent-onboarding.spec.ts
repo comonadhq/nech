@@ -156,11 +156,11 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     });
     expect(postRes.status).toBe(201);
 
-    await page.getByRole("tab", { name: "Dead-Letter & Deliveries" }).click();
+    await page.getByRole("tab", { name: "Wake-ups that failed" }).click();
     await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
-    await page.getByRole("tab", { name: "Held wakes" }).click();
+    await page.getByRole("tab", { name: "Wake-ups that wait" }).click();
     await expect(
-      page.getByRole("button", { name: "Refresh held wakes" }),
+      page.getByRole("button", { name: "Load again" }),
     ).toBeVisible();
     await assertZeroAxeViolations(page, "member-connections-full-tabs");
 

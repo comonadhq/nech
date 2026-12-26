@@ -537,11 +537,11 @@ describe("the chats of an own AI", () => {
 describe("trouble and access", () => {
   test("[control:people-trouble-step] each trouble has its next step", () => {
     expect(
-      describeTrouble({ kind: "not_sent", text: "3 not sent" }, [
+      describeTrouble({ kind: "not_sent", text: "3 wake-ups failed" }, [
         connection(30),
       ]),
     ).toEqual({
-      text: "Some messages did not get to it: 3 not sent.",
+      text: "It did not hear about some messages: 3 wake-ups failed.",
       step: "Look at them",
       search: "tab=deliveries&",
     });

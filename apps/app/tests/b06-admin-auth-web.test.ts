@@ -578,15 +578,15 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     expect(memberHtml).toContain("Connections and keys</h1>");
     expect(memberHtml).toContain("Scout");
     expect(memberHtml).toContain("Issue PAT credential");
-    expect(memberHtml).toContain("Dead-Letter");
-    expect(memberHtml).toContain("Held wakes");
+    expect(memberHtml).toContain("Wake-ups that failed");
+    expect(memberHtml).toContain("Wake-ups that wait");
 
     const heldHtml = renderWithProviders(
       React.createElement(HeldWakesPanel, { workspaceSlug: "team" }),
       { chrome: SAMPLE_CHROME },
     );
-    expect(heldHtml).toContain("Held wakes");
-    expect(heldHtml).toContain("Refresh held wakes");
+    expect(heldHtml).toContain("Wake-ups that wait");
+    expect(heldHtml).toContain("Load again");
   });
 
   test("[control:b06-oauth-model] locks member OAuth kind to agent, blocks zero-workspace approval, and renders standalone SSR without QueryClientProvider", () => {

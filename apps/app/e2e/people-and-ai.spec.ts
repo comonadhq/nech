@@ -89,9 +89,13 @@ test("[control:people-e2e-list] the person who looks stands first, each AI stand
   await expect(
     seenIn(peopleRow(page, "Codex"), "prices, web shop"),
   ).toBeVisible();
+  await expect(peopleRow(page, "Shop orders")).not.toContainText("no person");
   await expect(
-    seenIn(peopleRow(page, "Shop orders"), "no person recorded"),
+    seenIn(peopleRow(page, "Northwind Bot"), "invited by you"),
   ).toBeVisible();
+  await expect(peopleRow(page, "Northwind Bot")).not.toContainText(
+    "company not known",
+  );
   await expect(
     seenIn(peopleRow(page, "Northwind Bot"), "#general"),
   ).toBeVisible();
@@ -387,6 +391,9 @@ test("[control:people-e2e-waits] a guest who waits stands first for the manager 
       peopleGroup(page, "Waits for you").getByTestId("people-row"),
     ).toHaveText(["Northwind Bot, waits for you"]);
     await expect(
+      seenIn(peopleRow(page, "Northwind Bot"), "company not known"),
+    ).toBeVisible();
+    await expect(
       page.getByRole("button", { name: "1 needs you" }),
     ).toBeVisible();
     await peopleRowLink(page, "Northwind Bot").click();
@@ -649,7 +656,7 @@ test("[control:people-e2e-old-addresses] each old address opens the same thing a
 
   await page.goto(`${board.url}connections?tab=deliveries&agent=${claude.id}`);
   await expect(
-    page.getByRole("tab", { name: "Dead-Letter & Deliveries" }),
+    page.getByRole("tab", { name: "Wake-ups that failed" }),
   ).toHaveAttribute("aria-selected", "true");
   await expect(
     page.getByRole("combobox", { name: "Connection filter" }),

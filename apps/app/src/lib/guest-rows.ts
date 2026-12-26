@@ -12,6 +12,7 @@ export interface GuestRow {
   readonly state: GuestState;
   readonly mayLetIn: boolean;
   readonly address: string | null;
+  readonly isAddressKnown: boolean;
   readonly place: string | null;
   readonly endsAt: string | null;
   readonly invitedByName: string | null;
@@ -99,6 +100,7 @@ export function groupGuests({
         readState(contact, nowMs) === "waits" &&
         contactActionsFor(view, contact).has("approve"),
       address: describeAddress(contact),
+      isAddressKnown: contact.domain !== null,
       place:
         place !== null && contact.historyMode === "thread_only"
           ? `one thread in ${place}`
@@ -119,6 +121,7 @@ export function groupGuests({
       state: "in",
       mayLetIn: false,
       address: null,
+      isAddressKnown: false,
       place: null,
       endsAt: null,
       invitedByName: nameInviter(row, view.viewer),

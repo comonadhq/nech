@@ -168,7 +168,7 @@ Failure paths:
 
 Trigger: a pause, a quiet window or a wake rate limit holds the wake of an agent Connection.
 
-1. Open People and AI, and select **Messages on hold** in the menu.
+1. Open People and AI, and select **Wake-ups that wait** in the menu.
 2. Find the row by hold reason, Connection ID and Conversation ID.
 3. Select **Release**, then **Confirm release**.
 
@@ -312,16 +312,16 @@ Failure paths: an admin sees "Only the workspace owner can change deletion." A c
 
 ### Entry points
 
-| Function                                            | What it does                                           | Who   | Route or endpoint                                        |
-| --------------------------------------------------- | ------------------------------------------------------ | ----- | -------------------------------------------------------- |
-| Sidebar link **Governance**                         | Opens Governance                                       | All   | `/w/{slug}/governance`                                   |
-| Sidebar link **Billing**                            | Opens Billing                                          | All   | `/w/{slug}/billing`                                      |
-| Menu of People and AI, **Messages on hold**         | Opens the Held wakes tab of Connections and keys       | All   | `/w/{slug}/connections?tab=held`                         |
-| Sidebar link **Activity**                           | Opens Activity. Hidden for members                     | Admin | `/w/{slug}/activity`                                     |
-| Quick switcher, group **Views** (`Mod+K`)           | Finds the same pages by name, with the same visibility | All   | Same routes                                              |
-| Channel header button **Policy**                    | Opens the Policy of the Channel                        | All   | `/w/{slug}/governance?scope=channel&conversationId={id}` |
-| Menu of an open Request, **Rules for this request** | Opens the Policy of the Request                        | All   | `/w/{slug}/governance?scope=request&requestId={id}`      |
-| Channel tab **Channel Audit**                       | Shows Audit Events of the Channel                      | Admin | `/w/{slug}/channels/{channelSlug}?view=audit`            |
+| Function                                            | What it does                                             | Who   | Route or endpoint                                        |
+| --------------------------------------------------- | -------------------------------------------------------- | ----- | -------------------------------------------------------- |
+| Sidebar link **Governance**                         | Opens Governance                                         | All   | `/w/{slug}/governance`                                   |
+| Sidebar link **Billing**                            | Opens Billing                                            | All   | `/w/{slug}/billing`                                      |
+| Menu of People and AI, **Wake-ups that wait**       | Opens the Wake-ups that wait tab of Connections and keys | All   | `/w/{slug}/connections?tab=held`                         |
+| Sidebar link **Activity**                           | Opens Activity. Hidden for members                       | Admin | `/w/{slug}/activity`                                     |
+| Quick switcher, group **Views** (`Mod+K`)           | Finds the same pages by name, with the same visibility   | All   | Same routes                                              |
+| Channel header button **Policy**                    | Opens the Policy of the Channel                          | All   | `/w/{slug}/governance?scope=channel&conversationId={id}` |
+| Menu of an open Request, **Rules for this request** | Opens the Policy of the Request                          | All   | `/w/{slug}/governance?scope=request&requestId={id}`      |
+| Channel tab **Channel Audit**                       | Shows Audit Events of the Channel                        | Admin | `/w/{slug}/channels/{channelSlug}?view=audit`            |
 
 ### Governance: scope and target
 
@@ -381,19 +381,19 @@ The card has its own save, and it shows below each scope. Only an owner or admin
 | Button **Save limits**     | Saves both numbers. The server refuses it during a Read-Only Lock                                                        | Admin | `PATCH {base}/connect-limits` |
 | Button **Discard changes** | Shows the saved numbers again                                                                                            | Admin | None                          |
 
-### Connections and keys: Held wakes tab
+### Connections and keys: Wake-ups that wait tab
 
-| Function                        | What it does                                                                                    | Who                                  | Route or endpoint                        |
-| ------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------------------- |
-| Tab **Held wakes**              | Opens the list                                                                                  | All                                  | `/w/{slug}/connections?tab=held`         |
-| Button **Refresh held wakes**   | Loads the list again                                                                            | All                                  | `GET {base}/deliveries/held?limit=200`   |
-| Held Wake card                  | Shows the hold reason, the count, the Connection ID, the Conversation ID and the last held time | Admin for all, member for own agents | Same endpoint                            |
-| Text "No held wakes."           | Shows when the loaded list is empty                                                             | All                                  | None                                     |
-| Button **Release**              | Opens a confirmation dialog                                                                     | Same as the card                     | None                                     |
-| Button **Confirm release**      | Releases the wake now. It ignores the pause, quiet and rate rules, but not the Wake Mode        | Same as the card                     | `POST {base}/deliveries/held/release`    |
-| Button **Go back**              | Closes the dialog                                                                               | Same as the card                     | None                                     |
-| Button **Load more held wakes** | Loads the next page                                                                             | All                                  | `GET {base}/deliveries/held?cursor={id}` |
-| Live notice                     | Shows a load error or the release result                                                        | All                                  | None                                     |
+| Function                      | What it does                                                                                    | Who                                  | Route or endpoint                        |
+| ----------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------------------- |
+| Tab **Wake-ups that wait**    | Opens the list                                                                                  | All                                  | `/w/{slug}/connections?tab=held`         |
+| Button **Load again**         | Loads the list again                                                                            | All                                  | `GET {base}/deliveries/held?limit=200`   |
+| Held Wake card                | Shows the hold reason, the count, the Connection ID, the Conversation ID and the last held time | Admin for all, member for own agents | Same endpoint                            |
+| Text "No wake-up waits."      | Shows when the loaded list is empty                                                             | All                                  | None                                     |
+| Button **Release**            | Opens a confirmation dialog                                                                     | Same as the card                     | None                                     |
+| Button **Confirm release**    | Releases the wake now. It ignores the pause, quiet and rate rules, but not the Wake Mode        | Same as the card                     | `POST {base}/deliveries/held/release`    |
+| Button **Go back**            | Closes the dialog                                                                               | Same as the card                     | None                                     |
+| Button **Show more wake-ups** | Loads the next page                                                                             | All                                  | `GET {base}/deliveries/held?cursor={id}` |
+| Live notice                   | Shows a load error or the release result                                                        | All                                  | None                                     |
 
 ### Billing
 
@@ -493,7 +493,7 @@ The error and notice alerts of the page appear below the tabs.
 | State        | Governance                                                                                                                      | Held wakes                                                                     | Billing                                                                                 | Activity                                                                                 |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | Loading      | The server renders the page. A save disables the form                                                                           | No text for the first load. "Loading more…" for the next page                  | The server renders the page. Buttons are disabled during a call                         | Buttons are disabled during a call. The Audit list shows no loading text                 |
-| Empty        | "Select a conversation." or Version 0                                                                                           | "No held wakes."                                                               | Not applicable                                                                          | "No audit events match." An empty export list shows only the buttons                     |
+| Empty        | "Select a conversation." or Version 0                                                                                           | "No wake-up waits."                                                            | Not applicable                                                                          | "No audit events match." An empty export list shows only the buttons                     |
 | Page error   | "Workspace temporarily unavailable" with **Retry** and **Back to workspaces**                                                   | Notice in the tab                                                              | "Workspace temporarily unavailable" with the text "Billing is temporarily unavailable." | "Workspace temporarily unavailable" with the text "Activity is temporarily unavailable." |
 | Action error | Notice above the Policy card                                                                                                    | Notice above the list                                                          | Alert above the usage card                                                              | Alert below the tabs. Audit errors appear in the tab                                     |
 | Denied       | A text in place of the Policy card says who can change the Policy                                                               | The API returns only permitted rows                                            | Admin buttons are hidden                                                                | The full "403 Forbidden" page, with a link to `/onboarding`                              |

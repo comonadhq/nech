@@ -143,10 +143,10 @@ describe("what goes wrong with an AI", () => {
     });
     const failed = [notSent(40, 33), notSent(41, 33)];
     expect(find(admin, [stopped, shop], failed)).toEqual({
-      [SHOP]: "2 not sent",
+      [SHOP]: "2 wake-ups failed",
     });
     expect(find(admin, [shop], failed, true)).toEqual({
-      [SHOP]: "2 or more not sent",
+      [SHOP]: "2+ wake-ups failed",
     });
     expect(find(alice, [shop], failed)).toEqual({});
   });

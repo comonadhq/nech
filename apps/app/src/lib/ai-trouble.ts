@@ -66,8 +66,8 @@ export function findAiTrouble({
       trouble.set(participantId, {
         kind: "not_sent",
         text: failed.hasMore
-          ? `${count} or more not sent`
-          : `${count} not sent`,
+          ? `${count}+ wake-ups failed`
+          : `${count} ${count === 1 ? "wake-up" : "wake-ups"} failed`,
       });
   }
   return trouble;

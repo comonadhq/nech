@@ -206,7 +206,7 @@ export function ProfileMenu({
                 />
               }
             >
-              Messages not sent
+              Wake-ups that failed
             </MenuItem>
           </>
         ) : null}

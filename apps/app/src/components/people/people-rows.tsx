@@ -84,7 +84,7 @@ function describeGuestNote({ state, endsAt, invitedByName }: GuestRow): string {
         ? `until ${DAY.format(new Date(endsAt))}`
         : invitedByName === null
           ? ""
-          : `by ${invitedByName}`;
+          : `invited by ${invitedByName}`;
     default: {
       const unhandled: never = state;
       return unhandled;
@@ -161,9 +161,7 @@ function Row({
           isQuiet
           lead={<AiSign ai={ai} />}
           quietText={
-            row.group === "no_person"
-              ? (ai.personName ?? "no person recorded")
-              : undefined
+            row.group === "no_person" ? (ai.personName ?? undefined) : undefined
           }
           age={<LastMessage at={ai.lastMessageAt} nowMs={nowMs} />}
           narrowNote={
@@ -209,7 +207,11 @@ function Row({
               senderKind="external_contact"
             />
           }
-          quietText={guest.address ?? undefined}
+          quietText={
+            guest.isAddressKnown || guest.state === "waits"
+              ? (guest.address ?? undefined)
+              : undefined
+          }
           age={<LastMessage at={guest.lastMessageAt} nowMs={nowMs} />}
           narrowNote={
             <>

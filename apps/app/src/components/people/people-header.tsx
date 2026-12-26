@@ -128,10 +128,10 @@ function MoreMenu({
           Connections and keys
         </MenuItem>
         <MenuItem render={<Link href={`${base}/connections?tab=deliveries`} />}>
-          Messages not sent
+          Wake-ups that failed
         </MenuItem>
         <MenuItem render={<Link href={`${base}/connections?tab=held`} />}>
-          Messages on hold
+          Wake-ups that wait
         </MenuItem>
       </MenuContent>
     </Menu>
@@ -177,7 +177,7 @@ export function PeopleBar(props: PeopleHeaderProps): React.JSX.Element {
       title="People and AI"
       titleRef={props.titleRef}
       facts={
-        numbers === undefined ? null : (
+        numbers === undefined || props.isPhone ? null : (
           <>
             {hasNeed || filters.only === "needs_you" ? (
               <PageFactFilter

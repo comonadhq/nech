@@ -161,8 +161,8 @@ export function ConnectionsWorkspaceView({
             <TabsTab value="connections">
               Connections ({admin.connections.length})
             </TabsTab>
-            <TabsTab value="deliveries">Dead-Letter &amp; Deliveries</TabsTab>
-            <TabsTab value="held">Held wakes</TabsTab>
+            <TabsTab value="deliveries">Wake-ups that failed</TabsTab>
+            <TabsTab value="held">Wake-ups that wait</TabsTab>
           </TabsList>
 
           <TabsPanel value="held">

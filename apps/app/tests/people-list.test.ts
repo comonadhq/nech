@@ -52,6 +52,7 @@ const guest = (
   state,
   mayLetIn: state === "waits",
   address: null,
+  isAddressKnown: false,
   place: null,
   endsAt: null,
   invitedByName: null,

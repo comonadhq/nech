@@ -547,10 +547,10 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         }),
       ).toBeVisible();
       await expect(
-        memberPage.getByRole("tab", { name: "Dead-Letter & Deliveries" }),
+        memberPage.getByRole("tab", { name: "Wake-ups that failed" }),
       ).toBeVisible();
       await expect(
-        memberPage.getByRole("tab", { name: "Held wakes" }),
+        memberPage.getByRole("tab", { name: "Wake-ups that wait" }),
       ).toBeVisible();
       await assertZeroAxeViolations(memberPage, "connections-member");
 
@@ -868,7 +868,9 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         await admin`insert into public.deliveries (id, workspace_id, outbox_id, message_id, connection_id, recipient_participant_id, status, attempt, last_failure_code, dead_letter_reason, next_attempt_at, expires_at)
           values (${dlqId}::uuid, ${wsId}::uuid, ${outboxId}::uuid, ${msgId}::uuid, ${seededConn.id}::uuid, ${seededConn.participant_id}::uuid, 'dead_letter', 1, 'HTTP_4XX', 'HTTP_4XX', now(), now() + interval '1 day')`;
 
-        await ownerPage.getByRole("tab", { name: /Dead-Letter/ }).click();
+        await ownerPage
+          .getByRole("tab", { name: "Wake-ups that failed" })
+          .click();
         await expect(
           ownerPage.getByTestId(`delivery-row-${dlqId}`),
         ).toBeVisible();
