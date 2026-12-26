@@ -188,7 +188,7 @@ function Pane({
           pending={pending}
           isWaiting={isWaiting}
           workspace={{ slug: "northwind", name: "Northwind Studio" }}
-          isInChat={false}
+          isChatOfPerson={() => false}
           memory={memory}
           {...(isInPane
             ? {

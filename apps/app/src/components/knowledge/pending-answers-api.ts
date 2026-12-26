@@ -85,7 +85,7 @@ export const fetchPendingAnswers = (
   signal: AbortSignal,
 ): Promise<ListPendingAnswersResponseDto> =>
   read(
-    `${pathOf(workspaceSlug, "pending-answers")}?includeMessages=true&includeWhatGoesOut=true`,
+    `${pathOf(workspaceSlug, "pending-answers")}?includeMessages=true&includeWhatGoesOut=true&includeAlsoWrote=true`,
     parseListPendingAnswersResponse,
     signal,
   );

@@ -208,6 +208,10 @@ export class DomNode {
   compareDocumentPosition() {
     return 0;
   }
+  readonly scrollHeight = 0;
+  get parentElement(): DomNode | null {
+    return this.parentNode?.nodeType === 1 ? this.parentNode : null;
+  }
   getBoundingClientRect() {
     return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 };
   }
@@ -246,7 +250,7 @@ class NoObserver {
 }
 class OtherElement {}
 const OTHER_ELEMENTS = Object.fromEntries(
-  "SVG HTMLIFrame HTMLButton HTMLSelect HTMLForm HTMLLabel HTMLMeter HTMLOutput HTMLProgress"
+  "SVG HTMLIFrame HTMLButton HTMLFieldSet HTMLSelect HTMLForm HTMLLabel HTMLMeter HTMLOutput HTMLProgress"
     .split(" ")
     .map((name) => [`${name}Element`, OtherElement]),
 );
