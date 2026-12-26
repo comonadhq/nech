@@ -8,45 +8,55 @@ export function forgetRouterTree(step: unknown): void {
 }
 
 export interface RouterPage {
-  readonly goTo: (path: string) => void;
+  readonly load: (path: string) => void;
+  readonly step: (path: string) => void;
   readonly write: (path: string) => void;
   readonly isSameChat: (path: string) => boolean;
 }
 
 export function followRouterPage(firstPath: string): RouterPage {
   let known: string | null = firstPath;
+  let next: string | null = null;
   return {
-    goTo: (path) => {
+    load: (path) => {
+      known = null;
+      next = path;
+    },
+    step: (path) => {
       known = path;
+      next = null;
     },
     write: (path) => {
-      if (path !== known) known = null;
+      known = next === null || next === path ? path : null;
+      next = null;
     },
     isSameChat: (path) => path === known && CHAT.test(path),
   };
 }
 
-function readFirstPath(): string {
-  const loaded = window.navigation?.activation?.entry?.url;
-  return new URL(loaded ?? window.location.href).pathname;
-}
+export type RouterMove = "push" | "replace" | "traverse";
 
-export function watchSteps(): (address: string) => void {
-  const page = followRouterPage(readFirstPath());
+export function watchSteps(): (address: string, move: RouterMove) => void {
+  const { history, location, navigation } = window;
+  const loaded = navigation?.activation?.entry;
+  const page = followRouterPage(new URL(loaded?.url ?? location.href).pathname);
+  const dropCopy = (step: unknown): void => {
+    if (page.isSameChat(location.pathname)) forgetRouterTree(step);
+  };
   for (const kind of ["pushState", "replaceState"] as const) {
-    const write = window.history[kind].bind(window.history);
-    window.history[kind] = (step, unused, address) => {
+    const write = history[kind].bind(history);
+    history[kind] = (step, unused, address) => {
       write(step, unused, address);
-      page.write(window.location.pathname);
+      page.write(location.pathname);
     };
   }
-  window.addEventListener(
-    "popstate",
-    ({ state }) => {
-      if (page.isSameChat(window.location.pathname)) forgetRouterTree(state);
-    },
-    { capture: true },
-  );
-  return (address) =>
-    page.goTo(new URL(address, window.location.href).pathname);
+  window.addEventListener("popstate", ({ state }) => dropCopy(state), {
+    capture: true,
+  });
+  if (loaded?.key !== navigation?.currentEntry?.key) dropCopy(history.state);
+  return (address, move) => {
+    const { pathname } = new URL(address, location.href);
+    if (move === "traverse") page.step(pathname);
+    else page.load(pathname);
+  };
 }

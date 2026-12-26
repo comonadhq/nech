@@ -6,10 +6,11 @@ import {
   ROUTER_TREE_OF_A_STEP,
 } from "../src/lib/one-page-for-its-steps";
 
-const [OFFICE, VAULT, HOME] = [
+const [OFFICE, VAULT, HOME, DIRECT] = [
   "/w/north/channels/office",
   "/w/north/channels/vault",
   "/w/north",
+  "/w/north/dm/abcdef12-3456-4789-abcd-123456789012",
 ] as const;
 
 describe("the steps of one page", () => {
@@ -33,39 +34,42 @@ describe("the steps of one page", () => {
     const page = followRouterPage(OFFICE);
     expect(page.isSameChat(OFFICE)).toBe(true);
     expect(page.isSameChat(VAULT)).toBe(false);
-    page.goTo(VAULT);
+    page.load(VAULT);
     page.write(VAULT);
     expect(page.isSameChat(VAULT)).toBe(true);
     expect(page.isSameChat(OFFICE)).toBe(false);
-    page.goTo(HOME);
+    page.step(OFFICE);
+    page.write(OFFICE);
+    expect(page.isSameChat(OFFICE)).toBe(true);
+    page.step(HOME);
     expect(page.isSameChat(HOME)).toBe(false);
-    page.goTo("/w/north/dm/abcdef12-3456-4789-abcd-123456789012");
-    expect(
-      page.isSameChat("/w/north/dm/abcdef12-3456-4789-abcd-123456789012"),
-    ).toBe(true);
+    page.step(DIRECT);
+    expect(page.isSameChat(DIRECT)).toBe(true);
   });
 
-  test("[control:router-tree-next-chat] while a different chat loads, a step back to the present chat keeps the copy", () => {
+  test("[control:router-tree-next-chat] while a different chat loads, each step back keeps its copy", () => {
     const page = followRouterPage(OFFICE);
-    page.goTo(VAULT);
-    expect(page.isSameChat(OFFICE)).toBe(false);
-    page.goTo(OFFICE);
+    page.load(VAULT);
+    for (const path of [OFFICE, VAULT])
+      expect([path, page.isSameChat(path)]).toEqual([path, false]);
+    page.step(OFFICE);
     expect(page.isSameChat(OFFICE)).toBe(true);
   });
 
-  test("[control:router-tree-unknown] an own step or a redirect while a chat loads makes the page unknown until the next one", () => {
-    for (const written of [OFFICE, HOME]) {
+  test("[control:router-tree-unknown] after an own step or a redirect in the meantime, the app knows the page with the next write", () => {
+    for (const written of [OFFICE, DIRECT]) {
       const page = followRouterPage(OFFICE);
-      page.goTo(VAULT);
+      page.load(VAULT);
       page.write(written);
-      for (const path of [OFFICE, VAULT, HOME])
+      for (const path of [OFFICE, VAULT, DIRECT])
         expect([written, path, page.isSameChat(path)]).toEqual([
           written,
           path,
           false,
         ]);
-      page.goTo(OFFICE);
-      expect(page.isSameChat(OFFICE)).toBe(true);
+      page.write(written);
+      expect(page.isSameChat(written)).toBe(true);
+      expect(page.isSameChat(VAULT)).toBe(false);
     }
   });
 

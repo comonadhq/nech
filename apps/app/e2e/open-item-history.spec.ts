@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import {
+  field,
   holdPageData,
   requestApproval,
   test,
@@ -231,4 +232,48 @@ test("[control:chat-own-step-back] two steps back at once lead to the older chat
   await vault.letGo();
   await expect(field).toHaveAccessibleName(/#vault$/);
   await expect(page.getByTestId("thread-drawer")).toHaveCount(0);
+});
+
+test("[control:chat-new-route-back] a step back to the older chat shows it, also when the router does not know the route of the pressed link yet", async ({
+  page,
+  board,
+}) => {
+  const directId = field(
+    await board.alice.api("direct-messages", {
+      participantIds: [board.bob.id],
+    }),
+    "conversationId",
+  );
+  await board.alice.login(page);
+  const root = `/w/${board.slug}`;
+  const directPath = `${root}/dm/${directId}`;
+  const textField = page.getByRole("textbox", {
+    name: /^(Message|Write in) /,
+  });
+  await page.goto(`${webOrigin}${directPath}`);
+  await expect(textField).toHaveAccessibleName(/Bob/);
+  await page.getByRole("link", { name: "general" }).first().click();
+  await expect(textField).toHaveAccessibleName(/#general$/);
+  const held = await holdPageData(page, directPath);
+  await page.route(
+    ({ pathname, searchParams }) =>
+      pathname === directPath && searchParams.has("_rsc"),
+    async (route) => {
+      const headers = route.request().headers();
+      if (
+        headers["next-router-prefetch"] !== undefined ||
+        headers["next-router-segment-prefetch"] !== undefined
+      )
+        await route.abort();
+      else await route.fallback();
+    },
+  );
+  await page.reload();
+  await expect(textField).toHaveAccessibleName(/#general$/);
+  await page.locator(`a[href="${directPath}"]`).first().click();
+  await held.asked;
+  await page.goBack();
+  await expect(page).toHaveURL(`${webOrigin}${directPath}`);
+  await held.letGo();
+  await expect(textField).toHaveAccessibleName(/Bob/);
 });
