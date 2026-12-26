@@ -419,8 +419,10 @@ test.describe("Pictures inside a message", () => {
     await page.goto(
       `${WEB_ORIGIN}/w/${wsSlug}/channels/office?threadPicture=${picture}`,
     );
-    await inChat.getByRole("button", { name: "Reply in thread" }).tap();
+    await inChat.getByRole("button", { name: /1 reply/ }).tap();
     await expect(thread).toContainText("I take this one");
+    await expect(page).toHaveURL(/[?&]thread=/);
+    await expect(page).not.toHaveURL(/threadPicture/);
     await expect(large).toBeHidden();
     await closeContext(phone);
   });
