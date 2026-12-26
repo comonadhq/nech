@@ -86,3 +86,29 @@ test("[control:guest-way-back] a guest who opens the old link again comes back i
     await closeContext(context);
   }
 });
+
+test("[control:guest-second-link] before a guest joins with a second link, the page names the chat that this browser then loses", async ({
+  board,
+  browser,
+}) => {
+  const [first, second] = [
+    await makeBrowserLink(board),
+    await makeBrowserLink(board),
+  ];
+  const { context, tab } = await openBrowserOfGuest(browser);
+  try {
+    await tab.goto(first);
+    await expect(title(tab)).toBeVisible();
+    await expect(tab.getByTestId("guest-chat-here")).toHaveCount(0);
+    await join(tab, first);
+    await tab.goto(second);
+    const notice = tab.getByTestId("guest-chat-here");
+    await expect(notice).toContainText("#General of Board");
+    await expect(notice).toContainText("you need a new link");
+    await expectCleanPage(tab, "second link");
+    await notice.getByRole("link", { name: "Open that chat" }).click();
+    await expect(waitsForYes(tab)).toBeVisible();
+  } finally {
+    await closeContext(context);
+  }
+});

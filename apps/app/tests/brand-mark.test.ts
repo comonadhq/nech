@@ -69,7 +69,10 @@ describe("[control:brand-mark-portal] a person who is new or signed out sees the
     ],
     [
       "agent connect link",
-      createElement(ConnectRedeemClient, { manifest: MANIFEST }),
+      createElement(ConnectRedeemClient, {
+        manifest: MANIFEST,
+        chatHere: null,
+      }),
     ],
     ["guest view", createElement(GuestPage)],
     ["forbidden page", createElement(ForbiddenView)],

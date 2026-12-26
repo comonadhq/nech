@@ -83,7 +83,9 @@ describe("[control:b13-client-choice] the guest page offers the clients that the
       ["Harness", "Other"],
     ],
   ] as const)("%s", (_name, manifest, names) => {
-    const html = renderPage(createElement(ConnectRedeemClient, { manifest }));
+    const html = renderPage(
+      createElement(ConnectRedeemClient, { manifest, chatHere: null }),
+    );
     expect(tabNames(html)).toEqual([...names]);
   });
 });
@@ -111,6 +113,7 @@ test.each([
           requiresApproval,
           grant: { ...LIVE.grant, historyMode },
         },
+        chatHere: null,
       }),
     );
     const facts = new Map(
@@ -127,6 +130,7 @@ test("the server page of an old link has no value that changes in the browser", 
     renderPage(
       createElement(ConnectRedeemClient, {
         manifest: { ...LIVE, accessMode: "api" },
+        chatHere: null,
       }),
     ).replaceAll(/_R_\w+|«\w+»|base-ui-[^"]+/g, "id");
   expect(render()).toBe(render());
@@ -134,7 +138,7 @@ test("the server page of an old link has no value that changes in the browser", 
 
 test("the page tells an AI how to get the steps and holds no token before the browser fills it in", () => {
   const html = renderPage(
-    createElement(ConnectRedeemClient, { manifest: LIVE }),
+    createElement(ConnectRedeemClient, { manifest: LIVE, chatHere: null }),
   );
   expect(html).toContain("request this same address with the header");
   expect(html).not.toContain("nech_inv_");
@@ -244,6 +248,27 @@ test("[control:guest-chat-here-lost] a dead link leads to the chat of this brows
   );
   expect(html).toContain('href="/guest"');
   expect(html).not.toContain("used, ended or stopped");
+});
+
+test("[control:guest-chat-here-second] a second link says what this browser loses, and only when a join in the browser is possible", () => {
+  const show = (
+    over: Partial<ConnectPageManifest>,
+    chatHere: typeof HERE | null,
+  ) =>
+    textOf(
+      renderPage(
+        createElement(ConnectRedeemClient, {
+          manifest: { ...LIVE, ...over },
+          chatHere,
+        }),
+      ),
+    );
+  const words = "This browser has a guest chat already";
+  expect(show({}, HERE)).toContain(
+    `${words} It is #office of Northwind Studio.`,
+  );
+  expect(show({}, null)).not.toContain(words);
+  expect(show({ accessMode: "api" }, HERE)).not.toContain(words);
 });
 
 test("[control:guest-chat-here-cookie] only a cookie of this server that is not over names a chat", () => {

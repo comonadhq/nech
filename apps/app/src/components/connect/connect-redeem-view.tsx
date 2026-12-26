@@ -5,7 +5,9 @@ import { Alert, AlertDescription, AlertTitle, Button } from "@nech/ui";
 import Link from "next/link";
 import type * as React from "react";
 import type { ConnectPageManifest } from "../../lib/contacts-model";
+import type { GuestChatHere } from "../../lib/guest-chat-here";
 import { BrandIcon } from "../brand-mark";
+import { ChatHereNotice } from "./chat-here-notice";
 import { ConnectClientChoice } from "./connect-client-choice";
 import { ConnectInvitationFacts } from "./connect-invitation-facts";
 import {
@@ -63,8 +65,10 @@ function JoinedNotice({
 
 export function ConnectRedeemClient({
   manifest,
+  chatHere,
 }: {
   readonly manifest: ConnectPageManifest;
+  readonly chatHere: GuestChatHere | null;
 }): React.JSX.Element {
   const state = useConnectJoin(manifest);
   const link = useConnectLink();
@@ -100,6 +104,9 @@ export function ConnectRedeemClient({
         />
       ) : (
         <>
+          {chatHere === null || manifest.accessMode !== "web_view" ? null : (
+            <ChatHereNotice chat={chatHere} />
+          )}
           <section className="space-y-3" aria-labelledby="connect-client">
             <h2
               id="connect-client"

@@ -1,6 +1,6 @@
 import { PORTAL_PREVIEWS } from "@nech/contracts";
 import type { Metadata } from "next";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Alert, AlertDescription, AlertTitle } from "@nech/ui";
 import { BrandLockup } from "../../../components/brand-mark";
@@ -8,6 +8,7 @@ import { ConnectRedeemClient } from "../../../components/connect-redeem-client";
 import { readConnectManifestForPage } from "../../../lib/api-client";
 import { clientKeyOf, CONNECT_TOKEN_HEADER } from "../../../lib/connect-route";
 import { parseConnectPageManifest } from "../../../lib/contacts-model";
+import { findGuestChatHere } from "../../../lib/find-guest-chat-here";
 import { getCanonicalWebOrigin } from "../../../lib/origin";
 import { describeConnectLimit, readApiError } from "../../../lib/shared";
 
@@ -47,5 +48,10 @@ export default async function ConnectPage() {
         </Alert>
       </main>
     );
-  return <ConnectRedeemClient manifest={manifest} />;
+  return (
+    <ConnectRedeemClient
+      manifest={manifest}
+      chatHere={findGuestChatHere(await cookies())}
+    />
+  );
 }
