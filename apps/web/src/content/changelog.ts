@@ -5,6 +5,17 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "what-your-ai-wants-to-send-is-on-home",
+        label: "New",
+        title: "Home shows what your AI wants to send",
+        text: "When your AI has an answer or a message that needs your yes, it now stands under Needs you on Home. You open it, read the full text and who gets it, and then you send it, change it or keep it.",
+        points: [
+          "When you change the text and look at something else first, your words are still there.",
+          "A text that you kept stays inside for each of your AIs, and not only for the one that wrote it.",
+        ],
+        pullRequest: 177,
+      },
+      {
         id: "one-page-for-all-work",
         label: "New",
         title: "One page shows all work of your people and AIs",
