@@ -16,7 +16,7 @@ type TabsLook = "box" | "line";
 
 const LIST_LOOKS: Readonly<Record<TabsLook, string>> = {
   box: "inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-lg border border-edge bg-surface-subtle p-1",
-  line: "flex h-9 w-full shrink-0 items-stretch gap-1 overflow-x-auto overflow-y-hidden border-b border-edge bg-surface px-2 [scrollbar-width:none] touch:h-11",
+  line: "flex h-9 w-full shrink-0 items-stretch gap-1 overflow-x-auto overflow-y-hidden border-b border-edge bg-surface px-2 [scrollbar-width:none] touch:h-11 touch:gap-0",
 };
 
 const TAB_LOOKS: Readonly<Record<TabsLook, string>> = {

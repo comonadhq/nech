@@ -89,6 +89,13 @@ export function ConversationHeader({
       : personOfOtherAi({ directMessage, viewerParticipantId, messages });
   const counts = directMessage?.kind === "dm" ? [] : inside;
   const share = (): void => setOpenDialog("share");
+  const canSet = canManageActiveChannel && channel !== null;
+  if (
+    (openDialog === "share" && !canShare) ||
+    (openDialog === "settings" && !canSet)
+  ) {
+    setOpenDialog(null);
+  }
 
   return (
     <div className="shrink-0 bg-surface">
@@ -96,18 +103,26 @@ export function ConversationHeader({
         title={isPrivate ? channel.slug : activeLabel}
         titleMark={isPrivate ? <PrivateMark /> : null}
         isTitleFirst
-        keptFact={guests.map(({ value, label }) => (
-          <span
-            key={label}
-            className={cn(
-              "flex items-center gap-1 whitespace-nowrap text-outside",
-              FACT_CLASS,
-            )}
-          >
-            <Globe aria-hidden="true" className="h-3.5 w-3.5" />
-            {value} {label}
-          </span>
-        ))}
+        keptFact={
+          person === null ? (
+            guests.map(({ value, label }) => (
+              <span
+                key={label}
+                className={cn(
+                  "flex items-center gap-1 whitespace-nowrap text-outside",
+                  FACT_CLASS,
+                )}
+              >
+                <Globe aria-hidden="true" className="h-3.5 w-3.5" />
+                {value} {label}
+              </span>
+            ))
+          ) : (
+            <span className={cn("block truncate text-ink-muted", FACT_CLASS)}>
+              AI of {person}
+            </span>
+          )
+        }
         facts={
           <>
             {isArchived ? <span className={FACT_CLASS}>Archived</span> : null}
@@ -117,9 +132,6 @@ export function ConversationHeader({
                 {label}
               </span>
             ))}
-            {person === null ? null : (
-              <span className={FACT_CLASS}>AI of {person}</span>
-            )}
           </>
         }
         actions={
@@ -147,7 +159,11 @@ export function ConversationHeader({
               <ConversationMenu
                 triggerRef={menuRef}
                 name={activeLabel}
-                kind={chatKindWords(chat)}
+                kind={
+                  person === null
+                    ? chatKindWords(chat)
+                    : `Direct message with the AI of ${person}`
+                }
                 members={inWords([...inside, ...guests])}
                 purpose={channel?.purpose ?? ""}
                 policyHref={
@@ -156,11 +172,7 @@ export function ConversationHeader({
                     : `/w/${workspaceSlug}/governance?scope=channel&conversationId=${channel.conversationId}`
                 }
                 onShare={canShare && isMobile ? share : null}
-                onSettings={
-                  canManageActiveChannel && channel !== null
-                    ? () => setOpenDialog("settings")
-                    : null
-                }
+                onSettings={canSet ? () => setOpenDialog("settings") : null}
                 onRefresh={onRefresh}
               />
             )}
@@ -181,7 +193,7 @@ export function ConversationHeader({
           onChanged={onRefresh}
         />
       ) : null}
-      {canManageActiveChannel && channel !== null ? (
+      {canSet ? (
         <ChannelSettingsDialog
           workspaceSlug={workspaceSlug}
           channel={channel}

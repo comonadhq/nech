@@ -69,11 +69,17 @@ A failure stops the texts that wait behind it. Retry sends the failed texts up t
 A text that the person writes after a failure goes out at once. A failure in a Conversation that is not open shows a message with a link to it.
 When the server gave no answer, the text says "Not confirmed", because the Message can be in the chat already. The feed then shows the failed text at its place, with Retry and Delete.
 
-### D10. The back button of a phone closes the layer on top
+### D10. The address has the open Thread and the open picture
 
-On a phone, a large picture and a Thread cover the chat. A person then presses the back button to close them, and before this decision they left the chat.
-Each such layer adds one step to the history when it opens. The back button takes this step, and the layer closes. When a button closes the layer, the app takes the step away, so the next press leaves the chat.
-A picture can stand above a Thread. One press closes only the picture. On a desktop, a Thread stands beside the chat and adds no step.
+On a phone, a large picture and a Thread cover the chat. A person presses the back button to close them, and before this decision they left the chat.
+An open Thread stands in the address as `thread`, and an open picture as `picture` or `threadPicture`. Each of them is one step of the history, as the open row of Home is.
+
+- One press on back closes one layer. A picture above a Thread closes first.
+- A button that closes a layer takes its step away, when the step below has the same address without this layer. If not, it changes the address of the present step.
+- A reload, and a return from the page of the file, show the same layer again.
+- A Thread from a link has no step of its own, so back goes to the page with the link.
+
+The first version kept a mark in the state of the history. Next.js writes this state again at each refresh, and a sent reply starts one. The mark was then lost, and the back button closed too much or nothing.
 
 ## Domain and effects
 

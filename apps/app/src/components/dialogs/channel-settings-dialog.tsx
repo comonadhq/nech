@@ -47,18 +47,14 @@ export function ChannelSettingsDialog({
   const [purpose, setPurpose] = React.useState(channel.purpose);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
+  const [wasOpen, setWasOpen] = React.useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     setName(channel.name);
     setSlug(channel.slug);
     setPurpose(channel.purpose);
     setErrorMessage(null);
-  }, [
-    channel.conversationId,
-    channel.name,
-    channel.slug,
-    channel.purpose,
-    open,
-  ]);
+  }
 
   const saveMutation = useMutation<string, Error, void>({
     mutationFn: async () => {

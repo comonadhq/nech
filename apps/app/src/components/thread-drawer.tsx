@@ -1015,6 +1015,7 @@ export function ThreadDrawer({
             </div>
           ) : (
             <PictureGallery
+              addressName="threadPicture"
               messages={[thread.root, ...thread.replies]}
               hasMoreMessages={thread.hasMore}
               surface={{ kind: "workspace", workspaceSlug }}

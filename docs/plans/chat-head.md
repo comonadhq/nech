@@ -28,7 +28,8 @@ Done when. The head needs 93 px on a phone and 81 px on a desktop, and one press
 - In. The bar and the tabs of a chat, and the bar of the frame on a phone.
 - In. The back button above a picture and above a Thread.
 - Out. The bar of Home and of the other pages. They can use `FramePageBar` later.
-- Out. The words of an empty chat and the page Channel Audit.
+- Out. The words of an empty chat, the page Channel Audit, and the head of a Thread, which takes 215 px on a phone on its side.
+- Out, an idea for later. The browser saves its time zone in a cookie. The server then draws the line between two days at the right place at once.
 - Out. The person of an AI in a direct message with no Message of this AI. The read of the page does not have this fact.
 
 ## Decisions
@@ -37,7 +38,7 @@ Done when. The head needs 93 px on a phone and 81 px on a desktop, and one press
 |---|---|---|---|---|---|---|
 | D1 | tech | The page brings the bar, and CSS hides the bar of the frame | A state in the frame, which shows two bars at the first paint | two-way | delegated | ADR 0037 D4 |
 | D2 | rule | The name gets the space first, and the number of guests is always there | One scroll strip for all facts, which cuts a number in the middle | two-way | delegated | ADR 0037 D4 |
-| D3 | tech | A layer adds one step to the history, and closing takes it away | An address for each picture, which a person can share by mistake | two-way | delegated | ADR 0043 D10 |
+| D3 | tech | The address has the open Thread and the open picture, and each is one step of the history | A mark in the state of the history, which Next.js writes again at each refresh | two-way | delegated | ADR 0043 D10 |
 | D4 | rule | The button "+ New thread" goes away | A second way to the same field | two-way | delegated | ADR 0037 D4 |
 
 ## Domain and effects
@@ -72,7 +73,7 @@ Baseline. The head needs 188 px on a phone. The back button leaves the chat abov
 |---|---|---|---|---|---|---|---|---|
 | 1 | Give the shared bar, the icon button and the tabs what a chat needs | W1 | d | packages/ui/src/components/ | D2 | `[control:page-bar-title-first]` passes | `bun test ./packages/ui/tests` | report |
 | 2 | Build the bar, the menu and the tabs of a chat | W2 | d | apps/app/src/components/shell/, apps/app/src/lib/ | D1, D2, D4 | `[control:chat-head-e2e-long-name]` passes | `bun run test:e2e:ui` | report |
-| 3 | Add one step to the history for a picture and for a Thread | W3 | d | apps/app/src/components/use-back-step.ts, apps/app/src/components/files/ | D3 | `[control:files-picture-back]` passes | `bun run test:e2e:ui` | report |
+| 3 | Put the open picture and the open Thread into the address | W3 | d | apps/app/src/components/use-address-entry.ts, apps/app/src/components/files/ | D3 | `[control:files-picture-back]` passes | `bun run test:e2e:ui` | report |
 | 4 | Record the decisions, the model and the proof | W4 | integrator | docs/, formal/, .astack/ | D1, D2, D3, D4 | All gates pass | `bun run check:all` | report |
 
 ## How each step runs
@@ -88,11 +89,11 @@ A third reader tries to refute each finding before a repair starts.
 ## Premises
 
 - A browser runs `:has` in CSS. Falsified if a person uses a browser from before 2024, who then sees two bars.
-- The history state of Next.js stays when the app adds a step with the same state. Falsified if a press on back loads the page again.
+- Next.js keeps the address at a refresh. Falsified if a sent reply closes the Thread.
 
 ## Risks
 
-- After a reload with an open picture, its step stays in the history. The next press on back then does nothing that the person sees.
+- An older browser has no `navigation`. After a reload with an open picture, the button Close then leaves one step that does nothing.
 - The quick switcher needs one press more on a phone, because it stands in the drawer.
 
 ## Gates

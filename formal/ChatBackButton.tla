@@ -2,76 +2,86 @@
 EXTENDS FiniteSets, Naturals, Sequences
 
 Layers == {"thread", "picture"}
+Pages == {"home", "chat", "file"}
 
-VARIABLES history, open, left, closedByPress
+VARIABLES history, leftAbove, closedByPress, lostByOpening
 
-vars == <<history, open, left, closedByPress>>
+vars == <<history, leftAbove, closedByPress, lostByOpening>>
 
+Address(page, layers) == [page |-> page, layers |-> layers]
 Top == history[Len(history)]
 Below == SubSeq(history, 1, Len(history) - 1)
-StepsIn(steps) == {steps[i] : i \in 1..Len(steps)}
+IsInChat == Top.page = "chat"
 
 Init ==
-  /\ history = <<"home", "chat">>
-  /\ open = {}
-  /\ left = FALSE
+  /\ history = <<Address("home", {}), Address("chat", {})>>
+  /\ leftAbove = {}
   /\ closedByPress = 0
+  /\ lostByOpening = {}
 
-OpenThread ==
-  /\ ~left
-  /\ open = {}
-  /\ open' = {"thread"}
-  /\ history' = Append(history, "thread")
+Open(layer) ==
+  /\ IsInChat
+  /\ layer \notin Top.layers
+  /\ layer = "thread" => Top.layers = {}
+  /\ history' = Append(history, Address("chat", Top.layers \cup {layer}))
+  /\ lostByOpening' = Top.layers \ (history'[Len(history')]).layers
   /\ closedByPress' = 0
-  /\ UNCHANGED left
-
-OpenPicture ==
-  /\ ~left
-  /\ "picture" \notin open
-  /\ open' = open \cup {"picture"}
-  /\ history' = Append(history, "picture")
-  /\ closedByPress' = 0
-  /\ UNCHANGED left
+  /\ UNCHANGED leftAbove
 
 CloseWithButton(layer) ==
-  /\ ~left
-  /\ layer \in open
-  /\ layer = "thread" => "picture" \notin open
-  /\ open' = open \ {layer}
-  /\ history' = IF Top = layer THEN Below ELSE history
+  /\ IsInChat
+  /\ layer \in Top.layers
+  /\ layer = "thread" => "picture" \notin Top.layers
+  /\ LET without == Address("chat", Top.layers \ {layer})
+         isBelow == Len(history) > 1 /\ history[Len(history) - 1] = without
+     IN history' = IF isBelow THEN Below ELSE Append(Below, without)
   /\ closedByPress' = 0
-  /\ UNCHANGED left
+  /\ lostByOpening' = {}
+  /\ UNCHANGED leftAbove
+
+GoToFile ==
+  /\ IsInChat
+  /\ "picture" \in Top.layers
+  /\ history' = Append(history, Address("file", {}))
+  /\ closedByPress' = 0
+  /\ lostByOpening' = {}
+  /\ UNCHANGED leftAbove
 
 PressBack ==
-  /\ ~left
+  /\ Len(history) > 1
   /\ history' = Below
-  /\ left' = (Top = "chat")
-  /\ open' = {layer \in open : layer \in StepsIn(Below)}
-  /\ closedByPress' = Cardinality(open \ open')
+  /\ leftAbove' = IF IsInChat /\ history[Len(history) - 1].page = "home" THEN Top.layers ELSE leftAbove
+  /\ closedByPress' = IF IsInChat THEN Cardinality(Top.layers \ history[Len(history) - 1].layers) ELSE 0
+  /\ lostByOpening' = {}
 
 Rest ==
-  /\ left
+  /\ Len(history) = 1
   /\ UNCHANGED vars
 
 Next ==
   \/ Rest
-  \/ OpenThread
-  \/ OpenPicture
-  \/ \E layer \in Layers : CloseWithButton(layer)
+  \/ \E layer \in Layers : Open(layer) \/ CloseWithButton(layer)
+  \/ GoToFile
   \/ PressBack
 
 Spec == Init /\ [][Next]_vars
 
+ShortHistory == Len(history) <= 7
+
 TypeOK ==
-  /\ Len(history) \in 1..4
-  /\ StepsIn(history) \subseteq {"home", "chat"} \cup Layers
-  /\ open \subseteq Layers
-  /\ left \in BOOLEAN
+  /\ \A step \in 1..Len(history) :
+       /\ history[step].page \in Pages
+       /\ history[step].layers \subseteq Layers
+  /\ leftAbove \subseteq Layers
   /\ closedByPress \in 0..2
+  /\ lostByOpening \subseteq Layers
 
-BackKeepsTheChat == left => open = {} /\ closedByPress = 0
+BackKeepsTheChat == leftAbove = {}
 
-EachPressDoesSomething == ~left /\ open = {} => Top = "chat"
+EachPressDoesSomething ==
+  \A step \in 1..(Len(history) - 1) : history[step] /= history[step + 1]
 
 OnePressClosesOneLayer == closedByPress <= 1
+
+APictureKeepsItsThread == lostByOpening = {}
 ====

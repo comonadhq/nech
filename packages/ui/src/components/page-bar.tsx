@@ -58,7 +58,7 @@ export function PageBar({
       </h1>
       <div
         data-slot="page-kept-fact"
-        className={cn("shrink-0 empty:hidden", CONTROL_TEXT)}
+        className={cn("max-w-[45%] shrink-0 empty:hidden", CONTROL_TEXT)}
       >
         {keptFact}
       </div>

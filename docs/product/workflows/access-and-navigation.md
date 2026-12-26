@@ -240,7 +240,7 @@ Trigger: the person selects the search button in a Conversation header, or "Sear
 2. The person selects Search or presses Enter. The dialog does not run a prefilled query by itself.
 3. From a Conversation, the person can limit the search to that Conversation.
 4. The dialog shows at most 25 results.
-5. The person selects Open. The Thread that holds the Message opens. In the current Conversation, the URL does not change.
+5. The person selects Open. The Thread that holds the Message opens. In the current Conversation, the URL gets `thread`.
 
 Result: the Thread is open in its Conversation.
 

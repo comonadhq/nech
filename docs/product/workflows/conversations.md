@@ -152,7 +152,7 @@ Failure paths:
 
 Trigger: the user selects Reply in thread, View thread or the latest reply bar.
 
-1. The thread opens in a side panel on desktop and in a drawer on mobile. On a phone, the back button closes the drawer and keeps the chat.
+1. The thread opens in a side panel on desktop and in a drawer on mobile. The back button closes it and keeps the chat.
 2. The app loads up to 100 replies for each page.
 3. The user writes a reply. In a channel, the user can also select "Also send to channel".
 4. The user presses the send key of the composer, or selects Send reply.
@@ -593,7 +593,7 @@ Realtime events cover created, updated and deleted messages, read cursors, chann
 | `thread`        | The UUID of the root message. It opens the thread                                                                  |
 | `message`       | The UUID of a message in that thread. It has an effect only with `thread`                                          |
 
-A thread that the user opens from the feed does not change the URL. Search results in another conversation and Quick switch results do set `thread`. View changes replace the current history entry.
+A thread that the user opens sets `thread` in the URL, and an open picture sets `picture` or `threadPicture`. Each one is a step of the history, so the back button of the browser closes it. A reload shows the same layer again. Search results in another conversation and Quick switch results do set `thread`. View changes replace the current history entry.
 
 ## Source map
 

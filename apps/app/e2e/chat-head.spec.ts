@@ -211,6 +211,11 @@ test("[control:chat-head-e2e-tab-in-view] an address with the last tab brings th
   const audit = page.getByRole("tab", { name: "Channel Audit" });
   await expect(audit).toHaveAttribute("aria-selected", "true");
   await expect(audit).toBeInViewport({ ratio: 1 });
+  await page.getByRole("tab", { name: "Threads" }).click();
+  await expect(
+    page.getByRole("tab", { name: "Instructions" }),
+    "a part of the next tab shows that the row goes on",
+  ).toBeInViewport({ ratio: 0.1 });
 });
 
 test("[control:chat-head-e2e-direct] a direct message with an AI names the AI, and its person as soon as Nech knows them", async ({
@@ -229,8 +234,88 @@ test("[control:chat-head-e2e-direct] a direct message with an AI names the AI, a
     page.getByRole("heading", { level: 1, name: "Alpha Bot", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("The offer is ready")).toBeVisible();
-  await expect(barOf(page)).toContainText("AI of Bob Member");
+  await board.sql`update public.participants set display_name = 'Alpha Bot for offers and invoices' where id = ${board.bot}`;
+  for (const width of [1440, 390, 360]) {
+    await page.setViewportSize({ width, height: 780 });
+    await page.reload();
+    await expect(barOf(page).getByText("AI of Bob Member")).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(page.getByRole("heading", { level: 1 })).toBeInViewport({
+      ratio: 1,
+    });
+  }
   await moreOf(page).click();
-  await expect(page.getByRole("menu")).toContainText("Direct message");
+  await expect(page.getByRole("menu")).toContainText(
+    "Direct message with the AI of Bob Member",
+  );
   await expect(page.getByRole("menuitem")).toHaveText(["Refresh"]);
+});
+
+test("[control:chat-head-e2e-turn] a thread that a person opened on the wide side closes with back after the turn", async ({
+  board,
+  page,
+}) => {
+  await board.alice.message("The first line of the offer");
+  await page.setViewportSize({ width: 844, height: 390 });
+  await board.alice.login(page);
+  await page.getByRole("button", { name: "Reply in thread" }).click();
+  const thread = page.getByTestId("thread-drawer");
+  await expect(thread).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(thread).toBeVisible();
+  await page.goBack();
+  await expect(thread).toBeHidden();
+  await expect(
+    page.getByRole("textbox", { name: "Message #general" }),
+  ).toBeVisible();
+});
+
+test("[control:chat-head-e2e-search] a search hit opens its thread from each tab, and back shows the tab again", async ({
+  board,
+  page,
+}) => {
+  await board.alice.message("The first line of the offer");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await board.alice.login(page, "channels/general?view=members");
+  await page.getByRole("button", { name: "Search messages" }).click();
+  const search = page.getByRole("dialog");
+  await search.getByLabel("Search query").fill("offer");
+  await search.getByRole("button", { name: "Search", exact: true }).click();
+  await search.getByRole("button", { name: "Open", exact: true }).click();
+  const thread = page.getByTestId("thread-drawer");
+  await expect(thread).toContainText("The first line of the offer");
+  await page.goBack();
+  await expect(thread).toBeHidden();
+  await expect(page.getByRole("tab", { name: "Members" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+});
+
+test("[control:chat-head-e2e-live] a live change keeps the text in Channel settings, and high contrast shows the selected menu item", async ({
+  board,
+  page,
+}) => {
+  await board.alice.login(page);
+  await page.emulateMedia({ forcedColors: "active" });
+  await moreOf(page).click();
+  await page.keyboard.press("ArrowDown");
+  const selected = page.locator('[role="menuitem"][data-highlighted]');
+  await expect(selected).toHaveCount(1);
+  expect(
+    await selected.evaluate((item) => {
+      const { outlineStyle, outlineWidth } = getComputedStyle(item);
+      return `${outlineStyle} ${outlineWidth}`;
+    }),
+  ).toBe("solid 2px");
+  await page.getByRole("menuitem", { name: "Channel settings" }).click();
+  const name = page.getByLabel("Channel name");
+  await name.fill("The name that I type");
+  await board.sql`update public.channels set purpose = 'A new purpose' where conversation_id = ${board.general}`;
+  await board.bob.message("I changed the purpose");
+  await expect(
+    page.getByTestId("message-feed").getByText("I changed the purpose"),
+  ).toBeAttached();
+  await expect(name).toHaveValue("The name that I type");
 });

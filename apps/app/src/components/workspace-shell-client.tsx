@@ -67,7 +67,7 @@ import {
   type ConversationTab,
 } from "./shell/conversation-tabs";
 import { ThreadDrawer } from "./thread-drawer";
-import { useBackStep } from "./use-back-step";
+import { useAddressEntry, type AddressPatch } from "./use-address-entry";
 import {
   formatDirectMessageLabel,
   useWorkspaceChrome,
@@ -75,6 +75,12 @@ import {
 } from "./workspace-chrome";
 
 export type WorkspaceShellRouteKind = "channel" | "dm" | "empty";
+
+interface OpenedThread {
+  readonly rootId: string;
+  readonly targetMessageId: string | null;
+  readonly newFromMessageId: string | null;
+}
 
 interface WorkspaceShellClientProps {
   readonly apiOrigin?: string;
@@ -279,29 +285,26 @@ export function WorkspaceShellClient({
       ? urlState.message.trim()
       : null;
 
-  const [localThread, setLocalThread] = React.useState<{
-    readonly rootId: string;
-    readonly targetMessageId: string | null;
-    readonly newFromMessageId: string | null;
-  } | null>(null);
+  const threadEntry = useAddressEntry({
+    isOpen: urlThreadRootId !== null,
+    write: (patch) => void setUrlState(patch),
+  });
+  const [openedThread, setOpenedThread] = React.useState<OpenedThread | null>(
+    null,
+  );
   const [threadOpenedCount, setThreadOpenedCount] = React.useState(0);
-  const threadBackStep = useBackStep(() => setLocalThread(null));
-  function showThread(thread: NonNullable<typeof localThread>): void {
-    if (isMobile) threadBackStep.add();
+  if (openedThread !== null && threadEntry.isLeaving) setOpenedThread(null);
+  function showThread(thread: OpenedThread, patch: AddressPatch = {}): void {
     setThreadOpenedCount((count) => count + 1);
-    setLocalThread(thread);
-  }
-  const [seenUrlThread, setSeenUrlThread] = React.useState(urlThreadRootId);
-  if (seenUrlThread !== urlThreadRootId) {
-    setSeenUrlThread(urlThreadRootId);
-    if (urlThreadRootId !== null) setLocalThread(null);
+    setOpenedThread(thread);
+    threadEntry.open({ ...patch, thread: thread.rootId, message: null });
   }
 
-  const activeThreadRootId = localThread?.rootId ?? urlThreadRootId;
+  const activeThreadRootId = threadEntry.isLeaving ? null : urlThreadRootId;
+  const pressedThread =
+    openedThread?.rootId === activeThreadRootId ? openedThread : null;
   const activeThreadTargetMessageId =
-    localThread !== null
-      ? localThread.targetMessageId
-      : urlThreadTargetMessageId;
+    urlThreadTargetMessageId ?? pressedThread?.targetMessageId ?? null;
 
   const memory = useChatMemory();
   const scope = React.useMemo(
@@ -437,12 +440,11 @@ export function WorkspaceShellClient({
   });
 
   React.useEffect(() => {
-    setLocalThread(null);
+    setOpenedThread(null);
     setRevisionsMessageId(null);
   }, [activeConvId]);
 
   function openThread(rootId: string): void {
-    if (urlThreadRootId !== null) void setUrlState({ thread: "", message: "" });
     const firstUnread =
       reading.unreadThreads.get(rootId)?.firstMessageId ?? null;
     showThread({
@@ -486,12 +488,14 @@ export function WorkspaceShellClient({
     const targetMessageId =
       hit.threadRootMessageId !== null ? hit.messageId : null;
     if (hit.conversationId === activeConvId) {
-      void setUrlState({ view: "" });
-      showThread({
-        rootId: targetThreadRootId,
-        targetMessageId,
-        newFromMessageId: null,
-      });
+      showThread(
+        {
+          rootId: targetThreadRootId,
+          targetMessageId,
+          newFromMessageId: null,
+        },
+        { view: null },
+      );
       return;
     }
     const queryParams = new URLSearchParams({ thread: targetThreadRootId });
@@ -592,7 +596,7 @@ export function WorkspaceShellClient({
         threadRootMessageId={activeThreadRootId}
         targetMessageId={activeThreadTargetMessageId}
         openedCount={threadOpenedCount}
-        newFromMessageId={localThread?.newFromMessageId ?? null}
+        newFromMessageId={pressedThread?.newFromMessageId ?? null}
         reading={reading}
         refreshTick={threadRefreshTick}
         isChannel={activeChannel !== null}
@@ -601,13 +605,7 @@ export function WorkspaceShellClient({
         canManageChannel={canManageActiveChannel}
         channelName={activeChannel?.name ?? null}
         members={activeMemberOptions}
-        onClose={() => {
-          setLocalThread(null);
-          threadBackStep.take();
-          if (urlThreadRootId !== null || urlThreadTargetMessageId !== null) {
-            void setUrlState({ thread: "", message: "" });
-          }
-        }}
+        onClose={() => threadEntry.close({ thread: null, message: null })}
         onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
         onMutated={refreshShell}
       />

@@ -101,7 +101,11 @@ describe("the facts of a chat", () => {
       personOfOtherAi({
         directMessage,
         viewerParticipantId: "member-0",
-        messages: [{ senderParticipantId, senderOwnerDisplayName }],
+        messages: [
+          senderOwnerDisplayName === undefined
+            ? { senderParticipantId }
+            : { senderParticipantId, senderOwnerDisplayName },
+        ],
       });
     expect(person(direct("dm", "agent"), "Dana Reed")).toBe("Dana Reed");
     expect(person(direct("dm", "service"), "Dana Reed")).toBe("Dana Reed");
