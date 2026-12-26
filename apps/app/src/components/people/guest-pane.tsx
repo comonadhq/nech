@@ -136,15 +136,14 @@ export function GuestPane({
   };
   const failure =
     error === null ? null : (
-      <div className="basis-full">
-        <ClosableFailure
-          text={error}
-          onClose={() => {
-            onErrorClosed();
-            insideRef.current?.focus({ preventScroll: true });
-          }}
-        />
-      </div>
+      <ClosableFailure
+        className="basis-full"
+        text={error}
+        onClose={() => {
+          onErrorClosed();
+          insideRef.current?.focus({ preventScroll: true });
+        }}
+      />
     );
   const mayStop = actions.has("revoke");
   const stopButton = mayStop ? (

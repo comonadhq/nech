@@ -1,4 +1,10 @@
-import { Alert, AlertDescription, CompactButton, PaneSection } from "@nech/ui";
+import {
+  Alert,
+  AlertDescription,
+  cn,
+  CompactButton,
+  PaneSection,
+} from "@nech/ui";
 import { Globe } from "lucide-react";
 import type * as React from "react";
 import {
@@ -19,14 +25,19 @@ import type { GuestRead } from "./pane-props";
 export function ClosableFailure({
   text,
   closeName = "Dismiss",
+  className = "mt-4",
   onClose,
 }: {
   readonly text: string;
   readonly closeName?: string;
+  readonly className?: string;
   readonly onClose: () => void;
 }): React.JSX.Element {
   return (
-    <Alert tone="danger" className="mt-4 grid justify-items-start gap-2">
+    <Alert
+      tone="danger"
+      className={cn("grid justify-items-start gap-2", className)}
+    >
       <AlertDescription className="[overflow-wrap:anywhere]">
         {text}
       </AlertDescription>
