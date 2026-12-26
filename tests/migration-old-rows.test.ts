@@ -73,9 +73,9 @@ function tablesWithReadRows(sql: string): readonly string[] {
 }
 
 test("[control:migration-old-rows] a new migration reads the old rows of a present table only in a step of its own", () => {
-  const files = readdirSync(MIGRATIONS).filter(
-    (name) => name >= FIRST_MIGRATION_WITH_THE_RULE,
-  );
+  const files = readdirSync(MIGRATIONS)
+    .filter((name) => name >= FIRST_MIGRATION_WITH_THE_RULE)
+    .sort();
   expect(files.length).toBeGreaterThan(0);
   const refused = files.flatMap((name) =>
     tablesWithReadRows(readFileSync(join(MIGRATIONS, name), "utf8")).map(
