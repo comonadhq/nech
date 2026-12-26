@@ -31,7 +31,7 @@ These items are in Needs you only for the person who must act:
 - When you asked a question and nobody can answer it any more, the item comes back to you.
 - In a read-only Workspace the items stay. Home says so, and the pane shows only the actions that end an item, such as "Decline".
 - An item that you sent is not in Needs you when its recipient left. You can still cancel it on its page. Only an owner or an admin can cancel a Handoff in a direct chat with an AI that left.
-- Proposed Memory Records and pending External Contacts are not here.
+- Proposed Memory Records are not here. A guest who waits for you is not here too. It stands first on [People and AI](./knowledge-and-external.md#let-a-guest-in-and-manage-it).
 
 A task of an AI is in one of four groups:
 
