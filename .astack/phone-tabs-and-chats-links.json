@@ -73,6 +73,7 @@
         "deletion-double-press",
         "deletion-unknown",
         "retention-two-admins",
+        "retention-held-key",
         "retention-lost-answer",
         "sign-out-lost",
         "sign-out-answer-lost",

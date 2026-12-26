@@ -1,7 +1,7 @@
 {
   "version": 1,
   "change": "phone-tabs-and-chats",
-  "base": "7b20401e13e0406ed336012a16b024d9534a649e",
+  "base": "d3939b1177e29283c5f87ecaa2412a1209ec384f",
   "scope": [
     {
       "path": ".agents/skills/nech-app-ui/references/data-and-address.md",
@@ -12,7 +12,7 @@
       "obligation": "PHONE-TAB-01"
     },
     {
-      "path": ".astack/archive/one-file-address.json",
+      "path": ".astack/archive/what-goes-out.json",
       "obligation": "PHONE-TAB-01"
     },
     {
@@ -20,12 +20,12 @@
       "obligation": "PHONE-TAB-06"
     },
     {
-      "path": ".astack/proof/one-file-address.json",
-      "obligation": "PHONE-TAB-01"
-    },
-    {
       "path": ".astack/proof/phone-tabs-and-chats.json",
       "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": ".astack/proof/what-goes-out.json",
+      "obligation": "PHONE-TAB-01"
     },
     {
       "path": "apps/api/tests/upload-address.test.ts",
