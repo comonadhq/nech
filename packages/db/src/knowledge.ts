@@ -1,4 +1,5 @@
 import { mapQuotaError, type DbFailure } from "./billing";
+import { mapWriteRefusal } from "./answer-waits";
 import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
 import {
   parseArtefactId,
@@ -24,7 +25,7 @@ import {
   type Result,
   type WorkspaceId,
 } from "@nech/auth";
-import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { parseBigIntString } from "./messaging";
 import {
   isDecidedAnswerStatus,
@@ -164,6 +165,8 @@ export interface KnowledgeResponseRecord {
   readonly messageId: MessageId;
   readonly createdAt: Date;
   readonly personDecision: PersonDecisionRecord | null;
+  readonly laterReplyMessageId: MessageId | null;
+  readonly takesAnAnswer: boolean;
 }
 
 export interface PersonDecisionRecord {
@@ -239,6 +242,7 @@ export interface AnsweredKnowledgeRecord {
   readonly createdAt: Date;
   readonly replayed: boolean;
   readonly personDecision: "changed" | "refused" | null;
+  readonly tookPlaceOfReply?: true;
 }
 
 export interface WaitingAnswerRecord {
@@ -247,6 +251,7 @@ export interface WaitingAnswerRecord {
   readonly asOfAt: Date | null;
   readonly createdAt: Date;
   readonly replayed: boolean;
+  readonly tookPlaceOfReply?: true;
 }
 
 export interface CancelledKnowledgeRecord {
@@ -568,6 +573,7 @@ function parseKnowledgeSummaryFromRow(row: {
   readonly terminalAt: unknown;
   readonly responseOutcome: unknown;
   readonly waitingForPersonSince: unknown;
+  readonly replyPostedAt?: unknown;
 }): Result<KnowledgeRequestSummaryRecord, string> {
   const id = parseRequiredId(
     row.id,
@@ -599,10 +605,12 @@ function parseKnowledgeSummaryFromRow(row: {
   const createdAt = parseRequiredDate(row.createdAt, "createdAt");
   const updatedAt = parseRequiredDate(row.updatedAt, "updatedAt");
   const terminalAt = parseOptionalDate(row.terminalAt);
+  const repliedAt = parseOptionalDate(row.replyPostedAt ?? null);
 
   if (
     !id.ok ||
     !conversationId.ok ||
+    !repliedAt.ok ||
     !requesterParticipantId.ok ||
     !recipientParticipantId.ok ||
     typeof row.question !== "string" ||
@@ -649,8 +657,123 @@ function parseKnowledgeSummaryFromRow(row: {
       responseOutcome: row.responseOutcome,
       waitsForPerson:
         row.status === "open" && row.waitingForPersonSince !== null,
+      ...(repliedAt.value === null
+        ? {}
+        : {
+            status: "responded",
+            responseOutcome: "answered",
+            expiryTrigger: null,
+            terminalAt: repliedAt.value,
+            waitsForPerson: false,
+          }),
     },
   };
+}
+
+const replyOfQuestion = sql`lateral private.find_reply_to_question(
+  ${knowledgeRequests.conversationId},
+  case when ${knowledgeRequests.status} in ('open', 'expired') and ${knowledgeResponses.id} is null
+    then ${knowledgeRequests.originMessageId} end,
+  ${knowledgeRequests.requesterParticipantId},
+  ${knowledgeRequests.recipientParticipantId},
+  ${knowledgeRequests.expiresAt}) as reply`;
+
+const questionColumns = {
+  id: knowledgeRequests.id,
+  conversationId: knowledgeRequests.conversationId,
+  requesterParticipantId: knowledgeRequests.requesterParticipantId,
+  recipientParticipantId: knowledgeRequests.recipientParticipantId,
+  question: knowledgeRequests.question,
+  purpose: knowledgeRequests.purpose,
+  domains: knowledgeRequests.domains,
+  sourcesRequested: knowledgeRequests.sourcesRequested,
+  followUpAllowed: knowledgeRequests.followUpAllowed,
+  persistencePreference: knowledgeRequests.persistencePreference,
+  status: knowledgeRequests.status,
+  expiryTrigger: knowledgeRequests.expiryTrigger,
+  originMessageId: knowledgeRequests.originMessageId,
+  correlationId: knowledgeRequests.correlationId,
+  expiresAt: knowledgeRequests.expiresAt,
+  createdAt: knowledgeRequests.createdAt,
+  updatedAt: knowledgeRequests.updatedAt,
+  terminalAt: knowledgeRequests.terminalAt,
+  waitingForPersonSince: knowledgeRequests.waitingForPersonSince,
+};
+
+const replyColumns = {
+  replyMessageId: sql<unknown>`reply.message_id`,
+  replyText: sql<unknown>`reply.text`,
+  replyPostedAt: sql<unknown>`reply.posted_at`,
+  laterReplyMessageId: sql<unknown>`reply.later_message_id`,
+};
+
+type StatusFilter = KnowledgeStatusRecord | "terminal";
+
+function whereStoredStatus(status: StatusFilter): SQL | undefined {
+  switch (status) {
+    case "open":
+    case "expired":
+    case "cancelled":
+      return eq(knowledgeRequests.status, status);
+    case "responded":
+      return ne(knowledgeRequests.status, "cancelled");
+    case "terminal":
+      return undefined;
+    default: {
+      const unhandled: never = status;
+      return unhandled;
+    }
+  }
+}
+
+function whereReplied(status: StatusFilter): SQL | undefined {
+  switch (status) {
+    case "open":
+    case "expired":
+      return sql`reply.message_id is null`;
+    case "responded":
+      return sql`(${knowledgeRequests.status} = 'responded' or reply.message_id is not null)`;
+    case "terminal":
+      return sql`(${knowledgeRequests.status} <> 'open' or reply.message_id is not null)`;
+    case "cancelled":
+      return undefined;
+    default: {
+      const unhandled: never = status;
+      return unhandled;
+    }
+  }
+}
+
+async function findLaterReplyInTx(
+  tx: RlsTx,
+  knowledgeRequestId: KnowledgeRequestId,
+): Promise<Result<MessageId | null, StorageFailure>> {
+  const [row] = await tx.execute(sql`
+    select later.id::text as id
+      from public.knowledge_requests kr
+      join public.knowledge_responses r
+        on r.workspace_id = kr.workspace_id and r.knowledge_request_id = kr.id
+      join public.messages answer
+        on answer.workspace_id = r.workspace_id and answer.id = r.message_id
+      join public.messages later
+        on later.workspace_id = kr.workspace_id
+       and later.conversation_id = kr.conversation_id
+       and later.thread_root_message_id = kr.origin_message_id
+       and later.sender_participant_id = r.responder_participant_id
+       and later.sequence > answer.sequence
+       and later.kind = 'message'
+       and later.deleted_at is null
+       and later.id <> all (private.share_notices_in_thread(kr.conversation_id, kr.origin_message_id))
+     where kr.id = ${knowledgeRequestId}::uuid
+       and private.came_as_reply(kr.id)
+       and private.text_of_message(later.blocks) <> ''
+     order by later.sequence desc
+     limit 1`);
+  if (row === undefined) return { ok: true, value: null };
+  const id = parseMessageId(
+    isRecord(row) && typeof row.id === "string" ? row.id : "",
+  );
+  return id.ok ? id : storageFailure("corrupt later reply");
 }
 
 async function resolveRedactedSourcesInTx(
@@ -927,7 +1050,8 @@ export async function askKnowledgeInTx(
   } catch (error) {
     return {
       ok: false,
-      error: mapPolicyBudgetError(error) ?? mapPgErrorToStorageFailure(error),
+      error:
+        mapWriteRefusal(error, "step") ?? mapPgErrorToStorageFailure(error),
     };
   }
 
@@ -1091,7 +1215,7 @@ export async function askKnowledgeInTx(
   return {
     ok: true,
     value: {
-      request: liveSummary.value,
+      request: liveSummary.value.summary,
       messageId: messageId.value,
       sequence: sequence.value,
       outboxId: outboxId.value,
@@ -1110,34 +1234,69 @@ export async function askKnowledge(
   );
 }
 
+interface QuestionReply {
+  readonly messageId: MessageId;
+  readonly text: string;
+  readonly postedAt: Date;
+  readonly laterMessageId: MessageId | null;
+  readonly hasWaitingAnswer: boolean;
+}
+
+function parseQuestionReply(row: {
+  readonly replyMessageId: unknown;
+  readonly replyText: unknown;
+  readonly replyPostedAt: unknown;
+  readonly laterReplyMessageId: unknown;
+  readonly waitingForPersonSince: unknown;
+}): Result<QuestionReply | null, StorageFailure> {
+  if (row.replyMessageId === null) return { ok: true, value: null };
+  const messageId = parseRequiredId(
+    row.replyMessageId,
+    parseMessageId,
+    "replyMessageId",
+  );
+  const postedAt = parseRequiredDate(row.replyPostedAt, "replyPostedAt");
+  const laterMessageId = parseOptionalId(
+    row.laterReplyMessageId,
+    parseMessageId,
+    "laterReplyMessageId",
+  );
+  return messageId.ok &&
+    postedAt.ok &&
+    laterMessageId.ok &&
+    typeof row.replyText === "string"
+    ? {
+        ok: true,
+        value: {
+          messageId: messageId.value,
+          text: row.replyText,
+          postedAt: postedAt.value,
+          laterMessageId: laterMessageId.value,
+          hasWaitingAnswer: row.waitingForPersonSince !== null,
+        },
+      }
+    : storageFailure("corrupt reply of a question");
+}
+
 async function loadKnowledgeSummaryByIdInTx(
   tx: RlsTx,
   workspaceId: WorkspaceId,
   knowledgeRequestId: KnowledgeRequestId,
-): Promise<Result<KnowledgeRequestSummaryRecord | null, StorageFailure>> {
+): Promise<
+  Result<
+    {
+      readonly summary: KnowledgeRequestSummaryRecord;
+      readonly reply: QuestionReply | null;
+    } | null,
+    StorageFailure
+  >
+> {
   try {
     const rows = await tx
       .select({
-        id: knowledgeRequests.id,
-        conversationId: knowledgeRequests.conversationId,
-        requesterParticipantId: knowledgeRequests.requesterParticipantId,
-        recipientParticipantId: knowledgeRequests.recipientParticipantId,
-        question: knowledgeRequests.question,
-        purpose: knowledgeRequests.purpose,
-        domains: knowledgeRequests.domains,
-        sourcesRequested: knowledgeRequests.sourcesRequested,
-        followUpAllowed: knowledgeRequests.followUpAllowed,
-        persistencePreference: knowledgeRequests.persistencePreference,
-        status: knowledgeRequests.status,
-        expiryTrigger: knowledgeRequests.expiryTrigger,
-        originMessageId: knowledgeRequests.originMessageId,
-        correlationId: knowledgeRequests.correlationId,
-        expiresAt: knowledgeRequests.expiresAt,
-        createdAt: knowledgeRequests.createdAt,
-        updatedAt: knowledgeRequests.updatedAt,
-        terminalAt: knowledgeRequests.terminalAt,
+        ...questionColumns,
         responseOutcome: knowledgeResponses.outcome,
-        waitingForPersonSince: knowledgeRequests.waitingForPersonSince,
+        ...replyColumns,
       })
       .from(knowledgeRequests)
       .leftJoin(
@@ -1147,6 +1306,7 @@ async function loadKnowledgeSummaryByIdInTx(
           eq(knowledgeResponses.knowledgeRequestId, knowledgeRequests.id),
         ),
       )
+      .leftJoin(replyOfQuestion, sql`true`)
       .where(
         and(
           eq(knowledgeRequests.workspaceId, workspaceId),
@@ -1164,7 +1324,12 @@ async function loadKnowledgeSummaryByIdInTx(
       responseOutcome: row.responseOutcome ?? null,
     });
     if (!parsed.ok) return storageFailure(parsed.error);
-    return { ok: true, value: parsed.value };
+    const reply = parseQuestionReply(row);
+    if (!reply.ok) return reply;
+    return {
+      ok: true,
+      value: { summary: parsed.value, reply: reply.value },
+    };
   } catch (error) {
     return { ok: false, error: mapPgErrorToStorageFailure(error) };
   }
@@ -1253,13 +1418,8 @@ export async function listKnowledgeRequestsInTx(
     }
 
     if (query.status !== undefined) {
-      if (query.status === "terminal") {
-        conditions.push(
-          inArray(knowledgeRequests.status, [...KNOWLEDGE_TERMINAL_STATUSES]),
-        );
-      } else {
-        conditions.push(eq(knowledgeRequests.status, query.status));
-      }
+      const stored = whereStoredStatus(query.status);
+      if (stored !== undefined) conditions.push(stored);
     }
 
     if (query.cursor !== undefined) {
@@ -1268,31 +1428,28 @@ export async function listKnowledgeRequestsInTx(
       );
     }
 
-    const rows = await tx
+    const newestFirst = [
+      desc(knowledgeRequests.createdAt),
+      desc(knowledgeRequests.id),
+    ];
+    const sortedBeforeReplies = tx
       .select({
-        id: knowledgeRequests.id,
-        conversationId: knowledgeRequests.conversationId,
-        requesterParticipantId: knowledgeRequests.requesterParticipantId,
-        recipientParticipantId: knowledgeRequests.recipientParticipantId,
-        question: knowledgeRequests.question,
-        purpose: knowledgeRequests.purpose,
-        domains: knowledgeRequests.domains,
-        sourcesRequested: knowledgeRequests.sourcesRequested,
-        followUpAllowed: knowledgeRequests.followUpAllowed,
-        persistencePreference: knowledgeRequests.persistencePreference,
-        status: knowledgeRequests.status,
-        expiryTrigger: knowledgeRequests.expiryTrigger,
-        originMessageId: knowledgeRequests.originMessageId,
-        correlationId: knowledgeRequests.correlationId,
-        expiresAt: knowledgeRequests.expiresAt,
-        createdAt: knowledgeRequests.createdAt,
-        createdAtCursor: sql<string>`to_char(${knowledgeRequests.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
-        updatedAt: knowledgeRequests.updatedAt,
-        terminalAt: knowledgeRequests.terminalAt,
-        responseOutcome: knowledgeResponses.outcome,
-        waitingForPersonSince: knowledgeRequests.waitingForPersonSince,
+        workspaceId: knowledgeRequests.workspaceId,
+        ...questionColumns,
       })
       .from(knowledgeRequests)
+      .where(and(...conditions))
+      .orderBy(...newestFirst)
+      .as("knowledge_requests");
+
+    const rows = await tx
+      .select({
+        ...questionColumns,
+        createdAtCursor: sql<string>`to_char(${knowledgeRequests.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+        responseOutcome: knowledgeResponses.outcome,
+        ...replyColumns,
+      })
+      .from(sortedBeforeReplies)
       .leftJoin(
         knowledgeResponses,
         and(
@@ -1300,8 +1457,11 @@ export async function listKnowledgeRequestsInTx(
           eq(knowledgeResponses.knowledgeRequestId, knowledgeRequests.id),
         ),
       )
-      .where(and(...conditions))
-      .orderBy(desc(knowledgeRequests.createdAt), desc(knowledgeRequests.id))
+      .leftJoin(replyOfQuestion, sql`true`)
+      .where(
+        query.status === undefined ? undefined : whereReplied(query.status),
+      )
+      .orderBy(...newestFirst)
       .limit(query.limit + 1);
 
     const hasMore = rows.length > query.limit;
@@ -1365,6 +1525,7 @@ async function loadKnowledgeDetailInternalInTx(
   if (summaryRes.value === null) {
     return { ok: true, value: null };
   }
+  const { summary, reply } = summaryRes.value;
 
   const respRows = await tx
     .select({
@@ -1398,11 +1559,29 @@ async function loadKnowledgeDetailInternalInTx(
 
   const respRow = respRows[0];
   if (respRow === undefined) {
+    const id = parseKnowledgeResponseId(reply?.messageId ?? "");
     return {
       ok: true,
       value: {
-        request: summaryRes.value,
-        response: null,
+        request: summary,
+        response:
+          reply === null || !id.ok
+            ? null
+            : {
+                id: id.value,
+                responderParticipantId: summary.recipientParticipantId,
+                outcome: "answered",
+                answer: reply.text,
+                note: null,
+                sources: [],
+                uncertainties: [],
+                asOfAt: reply.postedAt,
+                messageId: reply.messageId,
+                createdAt: reply.postedAt,
+                personDecision: null,
+                laterReplyMessageId: reply.laterMessageId,
+                takesAnAnswer: !reply.hasWaitingAnswer,
+              },
       },
     };
   }
@@ -1449,11 +1628,13 @@ async function loadKnowledgeDetailInternalInTx(
     canReadArtefacts,
   );
   if (!redactedSources.ok) return redactedSources;
+  const laterReply = await findLaterReplyInTx(tx, knowledgeRequestId);
+  if (!laterReply.ok) return laterReply;
 
   return {
     ok: true,
     value: {
-      request: summaryRes.value,
+      request: summary,
       response: {
         id: respId.value,
         responderParticipantId: responderId.value,
@@ -1472,6 +1653,8 @@ async function loadKnowledgeDetailInternalInTx(
                 decision: respRow.personDecision,
                 displayName: respRow.deciderDisplayName,
               },
+        laterReplyMessageId: laterReply.value,
+        takesAnAnswer: false,
       },
     },
   };
@@ -1593,8 +1776,9 @@ export async function answerKnowledgeRequestInTx(
           created_at,
           replayed,
           current_status,
-          invalid_source_index
-        from private.answer_knowledge_request_in_tx(
+          invalid_source_index,
+          private.did_replace_reply(${input.knowledgeRequestId}::uuid) as did_replace_reply
+        from private.answer_or_replace_in_tx(
           ${input.knowledgeRequestId}::uuid,
           ${input.outcome}::text,
           ${input.answer}::text,
@@ -1602,7 +1786,8 @@ export async function answerKnowledgeRequestInTx(
           ${sourcesJson}::jsonb,
           ${uncertaintiesLiteral}::text[],
           ${asOfAtIso}::timestamptz,
-          ${input.idempotencyKey}::text
+          ${input.idempotencyKey}::text,
+          false
         )`,
     );
   } catch (error) {
@@ -1617,6 +1802,8 @@ export async function answerKnowledgeRequestInTx(
     return storageFailure("corrupt answer_knowledge_request_in_tx response");
   }
 
+  const replacement =
+    row.did_replace_reply === true ? ({ tookPlaceOfReply: true } as const) : {};
   switch (row.outcome) {
     case "ok":
     case "person_changed":
@@ -1643,6 +1830,7 @@ export async function answerKnowledgeRequestInTx(
             asOfAt: asOfAt.value,
             createdAt: createdAt.value,
             replayed: row.replayed,
+            ...replacement,
           },
         },
       };
@@ -1805,6 +1993,7 @@ export async function answerKnowledgeRequestInTx(
             : row.outcome === "person_refused"
               ? "refused"
               : null,
+        ...replacement,
       },
     },
   };

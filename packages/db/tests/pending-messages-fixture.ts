@@ -130,7 +130,7 @@ export const say = (
   by: Somebody,
   conversationId: ConversationId,
   options: {
-    readonly text?: string;
+    readonly text?: string | null;
     readonly thread?: MessageId;
     readonly cause?: MessageId;
     readonly mentions?: readonly ParticipantId[];
@@ -142,7 +142,10 @@ export const say = (
     appendOrHoldMessageInTx(tx, by.principal, {
       conversationId,
       idempotencyKey: options.idempotencyKey ?? key(),
-      blocks: [{ type: "text", text: options.text ?? SECRET }],
+      blocks:
+        options.text === null
+          ? []
+          : [{ type: "text", text: options.text ?? SECRET }],
       ...(options.thread === undefined
         ? {}
         : { threadRootMessageId: options.thread }),
@@ -275,6 +278,7 @@ export async function share(
   by: Somebody,
   conversationId: ConversationId,
   topic: string | null,
+  thread?: MessageId,
 ) {
   return await withRlsTransaction(f.db, by.principal, (tx) =>
     createInvitationInTx(tx, {
@@ -282,8 +286,10 @@ export async function share(
       accessMode: "web_view",
       tokenHash: createHash("sha256").update(randomUUID()).digest("hex"),
       scopes: ["messages:read", "messages:send"],
-      historyMode: topic === null ? "none" : "thread_only",
+      historyMode:
+        topic === null && thread === undefined ? "none" : "thread_only",
       selectedRootMessageIds: [],
+      ...(thread === undefined ? {} : { pinnedThreadRootId: thread }),
       topic,
       requireApproval: true,
       credentialTtlSeconds: 7200,

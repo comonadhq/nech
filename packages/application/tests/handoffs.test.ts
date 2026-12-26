@@ -428,6 +428,7 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
     storedObjects.set(bundledKey, bundledBytes);
     const deletedKeys: string[] = [];
     const completedCommands: CompleteHandoffExportCommand[] = [];
+    let hasStorage = true;
     let completeOutcomeMode: "committed" | "stale_lease" | "db_error" =
       "committed";
     let putGate: {
@@ -513,6 +514,7 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
             memories: [],
           },
         }),
+      hasStorageFor: () => Effect.succeed(hasStorage),
       completeHandoffExport: (
         _principal,
         command,
@@ -579,6 +581,19 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
       "files/02_checklist.txt",
       "manifest.json",
     ]);
+
+    const storedBefore = storedObjects.size;
+    hasStorage = false;
+    const fullResult = await Effect.runPromise(
+      commitHandoffExport(dec1).pipe(Effect.provide(baseLayer)),
+    );
+    hasStorage = true;
+    expect(fullResult.outcome).toBe("failed");
+    expect(completedCommands.at(-1)).toMatchObject({
+      resultStatus: "failed",
+      errorReason: "NECH_HAS_NO_SPACE_FOR_NEW_FILES",
+    });
+    expect(storedObjects.size).toBe(storedBefore);
 
     completeOutcomeMode = "stale_lease";
     const staleResult = await Effect.runPromise(
@@ -812,6 +827,7 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
             memories: [],
           },
         }),
+      hasStorageFor: () => Effect.succeed(true),
       completeHandoffExport: (_principal, command) =>
         Effect.succeed({
           kind: "committed",
@@ -1064,6 +1080,7 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
             memories: [],
           },
         }),
+      hasStorageFor: () => Effect.succeed(true),
       completeHandoffExport: (_principal, command) =>
         Effect.succeed({
           kind: command.resultStatus === "retry" ? "requeued" : "committed",
@@ -1259,6 +1276,7 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
       const lostCommitLayer = Layer.mergeAll(
         Layer.succeed(HandoffExportUnitOfWork, {
           ...uowService,
+          hasStorageFor: () => Effect.succeed(true),
           completeHandoffExport: () =>
             Effect.fail(new StorageUnavailable({ reason })),
         }),

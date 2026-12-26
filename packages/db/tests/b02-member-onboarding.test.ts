@@ -1246,7 +1246,7 @@ describe("B02 Member multi-transport agents, #general enrollment, concurrency, a
     }
   }, 60_000);
 
-  test("[control:b02-sql-isolation-db] enforces 73 FORCE RLS tables, 25 roles, 21 owners, 4-table nech_connection_writer pin, and nech_oversight_reader destination_url denial", async () => {
+  test("[control:b02-sql-isolation-db] enforces 74 FORCE RLS tables, 25 roles, 21 owners, 4-table nech_connection_writer pin, and nech_oversight_reader destination_url denial", async () => {
     const admin = postgres(ADMIN_URL, {
       max: 1,
       prepare: false,
@@ -1261,7 +1261,7 @@ describe("B02 Member multi-transport agents, #general enrollment, concurrency, a
            and c.relkind = 'r'
            and c.relrowsecurity
            and c.relforcerowsecurity`;
-      expect(forceRlsRow?.count).toBe(73);
+      expect(forceRlsRow?.count).toBe(74);
 
       const [roleRow] = await admin<{ readonly count: number }[]>`
         select count(*)::integer as count

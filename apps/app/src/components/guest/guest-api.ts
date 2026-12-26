@@ -489,6 +489,19 @@ export function uploadGuestArtefactMultipart(
   );
 }
 
+const nameToolsOfThePage = (
+  list: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> =>
+  typeof list.nextStep === "string"
+    ? {
+        ...list,
+        nextStep: list.nextStep.replaceAll(
+          "answer_knowledge_request",
+          "nech_answer_knowledge",
+        ),
+      }
+    : list;
+
 export function fetchGuestKnowledgeRequests(
   contactId: string,
   options?: {
@@ -504,7 +517,7 @@ export function fetchGuestKnowledgeRequests(
     `/api/guest/knowledge${suffix ? `?${suffix}` : ""}`,
     { method: "GET" },
     contactId,
-    (raw) => (isRecord(raw) ? raw : undefined),
+    (raw) => (isRecord(raw) ? nameToolsOfThePage(raw) : undefined),
     "Unable to load knowledge requests.",
   );
 }

@@ -135,7 +135,7 @@ test("[control:b24-web-site] readers can reach every guide and inspect the compl
   const directoryOf = (html: string) =>
     html.slice(html.indexOf('class="docs-directory"'));
   const mcp = directoryOf(await serverHtml(Mcp()));
-  expect(mcp.match(/data-slot="collapsible-trigger"/g)).toHaveLength(93);
+  expect(mcp.match(/data-slot="collapsible-trigger"/g)).toHaveLength(94);
   for (const tool of REFERENCE.mcpTools) expect(mcp).toContain(tool.name);
   expect(mcp).toContain("messages:read");
   const cli = directoryOf(await serverHtml(Cli()));

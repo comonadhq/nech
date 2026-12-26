@@ -147,6 +147,7 @@ function KnowledgePanelBody({
         <KnowledgeDetailCard
           answers={questions}
           workspaceSlug={view.workspace.slug}
+          chats={view}
           viewerParticipantId={view.viewer.participantId}
           detail={data.detailData}
           detailError={data.detailError}

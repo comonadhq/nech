@@ -469,5 +469,20 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 209,
     "merged": "2026-12-26",
     "title": "fix(app): Home and Work have one bar on a phone (B21/S2)"
+  },
+  {
+    "number": 217,
+    "merged": "2026-12-26",
+    "title": "feat: a normal reply answers a question, and one no counts for each AI of a person"
+  },
+  {
+    "number": 219,
+    "merged": "2026-12-26",
+    "title": "fix(app): the setup of an AI takes its topics also when they come late (B18/S2)"
+  },
+  {
+    "number": 220,
+    "merged": "2026-12-26",
+    "title": "feat: a person sends a file with a link of their AI"
   }
 ];

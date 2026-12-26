@@ -40,6 +40,7 @@ import {
   type PostedMessage,
   type StoredBlock,
 } from "../src";
+import { SERVER_KEY_WORDS, toServerKey } from "../src/message-keys";
 
 describe("packages/domain messaging contracts and aggregate", () => {
   test("parses valid send input into a branded SendMessage command and rejects malformed inputs", async () => {
@@ -202,6 +203,75 @@ describe("packages/domain messaging contracts and aggregate", () => {
     });
   });
 
+  const sendWithKey = (idempotencyKey: string) =>
+    Effect.runSyncExit(
+      parseSendMessageCommand({
+        conversationId: randomUUID(),
+        idempotencyKey,
+        blocks: [{ type: "text", text: "Hello Nech" }],
+      }).pipe(
+        Effect.map((command): string => command.idempotencyKey),
+        Effect.catchTag("InvalidInput", ({ reason }) => Effect.succeed(reason)),
+      ),
+    );
+  const ID = "0B8F3C52-7a11-4c3e-9d20-5e6f7a8b9c0d";
+
+  test.each([
+    ...SERVER_KEY_WORDS.map((word) => toServerKey(word, ID.toLowerCase())),
+    `share-notice:${ID}`,
+    `share-notice:${ID.replaceAll("-", "")}`,
+    `  share-notice:${ID}  `,
+    `approval-response:${ID}:2`,
+  ])("[control:server-key-form] a sender cannot choose the key %s", (key) => {
+    expect(sendWithKey(key)).toEqual(
+      Exit.succeed(
+        "idempotencyKey has the form of a key that Nech makes for its own messages. Use a new key, such as a UUID",
+      ),
+    );
+  });
+
+  test.each([
+    ...SERVER_KEY_WORDS.map((word) => `${word}:monday`),
+    `webhook:grok:${ID}:1`,
+    `adapter:email:${ID}:share-notice:${ID}`,
+    `my-share-notice:${ID}`,
+    `share-notice:${ID}:monday`,
+    ID,
+  ])("[control:server-key-free] the key %s stays free", (key) => {
+    expect(sendWithKey(key)).toEqual(Exit.succeed(key));
+  });
+
+  test("[control:server-key-list] each fixed word that the database puts in front of an ID is in the list, or has no message", async () => {
+    const folder = new URL("../../supabase/supabase/schemas/", import.meta.url);
+    const files = await Array.fromAsync(
+      new Bun.Glob("*.sql").scan(folder.pathname),
+    );
+    const texts = await Promise.all(
+      files.map((file) => Bun.file(new URL(file, folder)).text()),
+    );
+    const found = texts.flatMap((text) =>
+      [...text.matchAll(/'([a-z][a-z_-]*(?::[a-z_-]+)*):'\s*\|\|/gu)].map(
+        ([, word]) => word,
+      ),
+    );
+    expect([...new Set(found)].sort()).toEqual(
+      [
+        ...SERVER_KEY_WORDS,
+        "answer_waits_for_person",
+        "create",
+        "create_ws",
+        "extract",
+        "files",
+        "h",
+        "handoff-export",
+        "message_waits_for_person",
+        "p",
+        "redeem_ws",
+        "upload-address",
+      ].sort(),
+    );
+  });
+
   test("[control:send-can-wait] the reply of a send can say that the message waits, and nothing sends that yet", async () => {
     const sent = {
       id: randomUUID(),
@@ -230,6 +300,64 @@ describe("packages/domain messaging contracts and aggregate", () => {
       );
       expect(decoded).toEqual(reply);
     }
+  });
+
+  test("[control:next-step-took-the-place] an AI reads that its newer text took the place of its earlier reply, when the text waits and when it went out", () => {
+    const conversationId = parseConversationId(randomUUID());
+    const messageId = parseMessageId(randomUUID());
+    if (!conversationId.ok || !messageId.ok)
+      throw new Error("expected two IDs");
+    const place = {
+      conversationId: conversationId.value,
+      replayed: false,
+      threadRootMessageId: messageId.value,
+      broadcastToChannel: false,
+      mentionParticipantIds: [],
+    };
+    const stepsOf = (change: { readonly tookPlaceOfReply?: true }) =>
+      [
+        toSendMessageWireRecord({
+          ...place,
+          ...change,
+          waitsForPerson: true,
+          isNewerText: false,
+        }),
+        toSendMessageWireRecord({
+          ...place,
+          ...change,
+          id: messageId.value,
+          sequence: 7n,
+          postedAt: new Date(),
+          outboxId: undefined,
+          inboxCount: 0,
+        }),
+      ].map(({ nextStep }) => nextStep ?? "");
+    const words =
+      "This text took the place of your earlier reply here, and nobody reads that reply now. If it had something more, send one text with all of it.";
+    for (const step of stepsOf({ tookPlaceOfReply: true }))
+      expect(step).toContain(words);
+    for (const step of stepsOf({})) expect(step).not.toContain(words);
+  });
+
+  test("[control:next-step-reply-waits] only a waiting reply in a thread says that it becomes the answer after the yes", () => {
+    const conversationId = parseConversationId(randomUUID());
+    const threadRootMessageId = parseMessageId(randomUUID());
+    if (!conversationId.ok || !threadRootMessageId.ok)
+      throw new Error("expected two IDs");
+    const stepOf = (root: typeof threadRootMessageId.value | null) =>
+      toSendMessageWireRecord({
+        waitsForPerson: true,
+        conversationId: conversationId.value,
+        isNewerText: false,
+        replayed: false,
+        threadRootMessageId: root,
+        broadcastToChannel: false,
+        mentionParticipantIds: [],
+      }).nextStep;
+    const promise =
+      "When this thread began with an open question to you, this message can become your answer after the yes.";
+    expect(stepOf(threadRootMessageId.value)).toContain(promise);
+    expect(stepOf(null)).not.toContain(promise);
   });
 
   test("enforces 120-character Unicode code-point ceilings and workspace slug constraints matching SQL", async () => {

@@ -83,7 +83,10 @@ import {
   isGovernanceScope,
 } from "../src/components/governance/governance-view-model";
 import { HomeRows } from "../src/components/home/home-rows";
+import { findLeftText } from "../src/components/home/left-text";
+import { listTextsToLose } from "../src/components/home/texts-to-lose";
 import { WaitingDetail } from "../src/components/home/waiting-detail";
+import { KnowledgeDetailCard } from "../src/components/knowledge/knowledge-detail-card";
 import {
   KnowledgeAnswerForm,
   type KnowledgeDraft,
@@ -471,6 +474,21 @@ function makeQuestion(
     response: null,
   };
 }
+
+const makeResponse = (
+  answer: string,
+): NonNullable<GetKnowledgeRequestResponseDto["response"]> => ({
+  id: CONN_ID,
+  messageId: CONN_ID,
+  responderParticipantId: PART_ID,
+  outcome: "answered",
+  answer,
+  note: null,
+  sources: [],
+  uncertainties: [],
+  asOfAt: null,
+  createdAt: "2026-12-20T00:00:00.000Z",
+});
 
 describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => {
   test("[control:b06-connections-model] enforces secret mint lock, copy-once hygiene, credential rotation bounds, and error hiding in SSR", () => {
@@ -2203,6 +2221,419 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         expect(findButtonByText(page.container, "Send answer")).toBeUndefined();
       }
       await page.unmount();
+    });
+  }, 20_000);
+
+  test("[control:unsent-answer-stays] when a reply in the thread answers a question while the person writes, the Knowledge page keeps the text and says that it did not go out", async () => {
+    await withMountedDom(async (dom) => {
+      const open = makeQuestion(PART_ID, "open");
+      const replied: GetKnowledgeRequestResponseDto = {
+        ...makeQuestion(PART_ID, "responded"),
+        response: makeResponse("I look into it."),
+      };
+      const answers = createItemMemory<KnowledgeDraft>();
+      let show: (detail: GetKnowledgeRequestResponseDto) => void = () => {};
+      function Page() {
+        const [detail, setDetail] = React.useState(open);
+        show = setDetail;
+        return React.createElement(KnowledgeDetailCard, {
+          answers,
+          workspaceSlug: "team",
+          chats: { channels: [] },
+          viewerParticipantId: PART_ID,
+          detail,
+          detailError: "",
+          cancelBusy: false,
+          cancelError: "",
+          onSaved: () => {},
+          onCancel: async () => {},
+        });
+      }
+      const page = await dom.mount(
+        wrapProviders(React.createElement(Page), { chrome: SAMPLE_CHROME }),
+      );
+      await flushDom();
+      const field = () =>
+        walkNodes(page.container).find(
+          (node) => node.attrs.get("data-slot") === "textarea",
+        );
+      const typed = field();
+      await setInputValue(typed, "The blue one, because it is in London.");
+      await React.act(() => show(replied));
+      await flushDom();
+      expect(field()).toBe(typed);
+      expect(field()?.value).toBe("The blue one, because it is in London.");
+      expect(field()?.hasAttribute("readOnly")).toBe(true);
+      expect(page.container.textContent).toContain("This text did not go out.");
+      await page.unmount();
+
+      const store = { ...createDecisionStore(), questions: answers };
+      expect(findLeftText(store, PART_ID)).toEqual({
+        words:
+          "This text did not go out. You can copy it, or write it in the thread.",
+        text: "The blue one, because it is in London.",
+      });
+      expect(findLeftText(store, CONN_ID)).toBeNull();
+
+      const later = await dom.mount(
+        wrapProviders(
+          React.createElement(KnowledgeDetailCard, {
+            answers,
+            workspaceSlug: "team",
+            chats: { channels: [] },
+            viewerParticipantId: PART_ID,
+            detail: replied,
+            detailError: "",
+            cancelBusy: false,
+            cancelError: "",
+            onSaved: () => {},
+            onCancel: async () => {},
+          }),
+          { chrome: SAMPLE_CHROME },
+        ),
+      );
+      await flushDom();
+      expect(later.container.textContent).toContain("did not go out");
+      await React.act(() => answers.forget(PART_ID));
+      expect(later.container.textContent).not.toContain("did not go out");
+      await later.unmount();
+    });
+  }, 20_000);
+
+  test.each([
+    { reply: "The blue one", lost: [] },
+    { reply: "I send it soon.", lost: ["an answer"] },
+  ])(
+    '[control:unsent-answer-arrived] when the reply in the thread is "$reply", a sign-out asks about $lost',
+    async ({ reply, lost }) => {
+      await withMountedDom(async (dom) => {
+        const answers = createItemMemory<KnowledgeDraft>();
+        let show: (detail: GetKnowledgeRequestResponseDto) => void = () => {};
+        function Page() {
+          const [detail, setDetail] = React.useState(
+            makeQuestion(PART_ID, "open"),
+          );
+          show = setDetail;
+          return React.createElement(KnowledgeDetailCard, {
+            answers,
+            workspaceSlug: "team",
+            chats: { channels: [] },
+            viewerParticipantId: PART_ID,
+            detail,
+            detailError: "",
+            cancelBusy: false,
+            cancelError: "",
+            onSaved: () => {},
+            onCancel: async () => {},
+          });
+        }
+        const page = await dom.mount(
+          wrapProviders(React.createElement(Page), { chrome: SAMPLE_CHROME }),
+        );
+        await flushDom();
+        await setInputValue(
+          walkNodes(page.container).find(
+            (node) => node.attrs.get("data-slot") === "textarea",
+          ),
+          "The blue one",
+        );
+        const store = { ...createDecisionStore(), questions: answers };
+        expect(listTextsToLose(store)).toEqual(["an answer"]);
+        await React.act(() =>
+          show({
+            ...makeQuestion(PART_ID, "responded"),
+            response: makeResponse(reply),
+          }),
+        );
+        await flushDom();
+        expect(listTextsToLose(store)).toEqual(lost);
+        await page.unmount();
+      });
+    },
+    20_000,
+  );
+
+  const FILE_ID = "ab000000-0000-4000-8000-0000000000cd";
+  const typedAnswer = (typed: Partial<KnowledgeDraft>): KnowledgeDraft => ({
+    outcome: "answered",
+    answer: "The blue one",
+    note: "",
+    asOfDate: "",
+    sources: [],
+    uncertaintiesText: "",
+    pending: null,
+    isSending: false,
+    isUnknown: false,
+    refusal: null,
+    ...typed,
+  });
+  const openAnswered = async (
+    dom: Parameters<Parameters<typeof withMountedDom>[0]>[0],
+    draft: KnowledgeDraft,
+    response: Partial<ReturnType<typeof makeResponse>>,
+  ) => {
+    const answers = createItemMemory<KnowledgeDraft>();
+    answers.write(PART_ID, draft);
+    const page = await dom.mount(
+      wrapProviders(
+        React.createElement(KnowledgeDetailCard, {
+          answers,
+          workspaceSlug: "team",
+          chats: { channels: [] },
+          viewerParticipantId: PART_ID,
+          detail: {
+            ...makeQuestion(PART_ID, "responded"),
+            response: { ...makeResponse("The blue one"), ...response },
+          },
+          detailError: "",
+          cancelBusy: false,
+          cancelError: "",
+          onSaved: () => {},
+          onCancel: async () => {},
+        }),
+        { chrome: SAMPLE_CHROME },
+      ),
+    );
+    await flushDom();
+    const fields = walkNodes(page.container)
+      .filter((node) => node.attrs.get("data-slot") === "textarea")
+      .map((node) => node.value);
+    const text = page.container.textContent;
+    await page.unmount();
+    return { isKept: answers.read(PART_ID) !== undefined, fields, text };
+  };
+  const web = (url: string) => ({ kind: "url", url }) as const;
+
+  test.each<
+    readonly [
+      string,
+      Partial<KnowledgeDraft>,
+      Partial<ReturnType<typeof makeResponse>>,
+      string,
+    ]
+  >([
+    [
+      "a different doubt",
+      { uncertaintiesText: "The price can change." },
+      { uncertainties: ["I did not ask Bob."] },
+      "The price can change.",
+    ],
+    [
+      "a date, and a normal reply arrived",
+      { asOfDate: "2026-12-20" },
+      { asOfAt: "2026-12-26T09:00:00.000Z" },
+      "2026-12-20",
+    ],
+    [
+      "a different source",
+      { sources: [web("https://acme.example/blue")] },
+      {
+        sources: [
+          {
+            index: 0,
+            redacted: false,
+            verified: false,
+            ...web("https://acme.example/red"),
+          },
+        ],
+      },
+      "https://acme.example/blue",
+    ],
+  ])(
+    "[control:unsent-answer-details] the same words with %s keep the text of the person, and the page shows it",
+    async (_what, typed, arrived, shown) => {
+      await withMountedDom(async (dom) => {
+        const { isKept, fields, text } = await openAnswered(
+          dom,
+          typedAnswer(typed),
+          arrived,
+        );
+        expect(isKept).toBe(true);
+        expect(fields).toEqual(["The blue one", shown]);
+        expect(text).toContain("This text did not go out.");
+      });
+    },
+    20_000,
+  );
+
+  test("[control:unsent-answer-all-fields] after a lost answer with each field, the page knows that the text arrived in the form of the server", async () => {
+    await withMountedDom(async (dom) => {
+      const { isKept, fields, text } = await openAnswered(
+        dom,
+        typedAnswer({
+          answer: " The blue one ",
+          note: " Bob has the key. ",
+          asOfDate: "2026-12-20",
+          uncertaintiesText: " The price can change. \n\n I did not ask Bob.",
+          sources: [
+            { kind: "message", messageId: FILE_ID.toUpperCase() },
+            {
+              kind: "artefact_version",
+              artefactVersionId: FILE_ID.toUpperCase(),
+            },
+            web("https://acme.example/Blue"),
+          ],
+          isUnknown: true,
+        }),
+        {
+          note: "Bob has the key.",
+          asOfAt: "2026-12-20T00:00:00.000Z",
+          uncertainties: ["The price can change.", "I did not ask Bob."],
+          sources: [
+            {
+              index: 0,
+              redacted: false,
+              kind: "message",
+              messageId: FILE_ID,
+              conversationId: CONN_ID,
+              senderParticipantId: PART_ID,
+              postedAt: "2026-12-19T09:00:00.000Z",
+            },
+            {
+              index: 1,
+              redacted: false,
+              kind: "artefact_version",
+              artefactId: CONN_ID,
+              artefactVersionId: FILE_ID,
+              versionNumber: 1,
+              conversationId: CONN_ID,
+              filename: "offer.pdf",
+              detectedMimeType: "application/pdf",
+              sizeBytes: 40_000,
+              sha256: "a".repeat(64),
+            },
+            {
+              index: 2,
+              redacted: false,
+              verified: false,
+              ...web("https://acme.example/Blue"),
+            },
+          ],
+        },
+      );
+      expect(isKept).toBe(false);
+      expect(fields).toEqual([]);
+      expect(text).not.toContain("did not go out");
+    });
+  }, 20_000);
+
+  test.each([
+    { answer: "I send it soon.", isKept: true },
+    { answer: "The blue one", isKept: false },
+  ])(
+    '[control:unsent-answer-unknown] after an unknown result and the answer "$answer", Home keeps the text of the person: $isKept',
+    async ({ answer, isKept }) => {
+      await withMountedDom(async (dom) => {
+        const { item: waiting } = makeWaitingRequest(PART_ID);
+        const item: WaitingItemDto = {
+          ...waiting,
+          kind: "knowledge_request",
+          status: "open",
+          side: "asked",
+          title: "Which bank do we use?",
+        };
+        const client = createAppQueryClient();
+        let detail = makeQuestion(PART_ID, "open");
+        dom.setFetch(async (_input, init) => {
+          if (init?.method === "POST") throw new Error("no network");
+          return Response.json(detail);
+        });
+        const page = await dom.mount(
+          wrapProviders(
+            React.createElement(WaitingDetail, {
+              item,
+              isGone: false,
+              isReadOnly: false,
+              mayUseKeys: () => false,
+              view: SAMPLE_SHELL_VIEW,
+              nowMs: Date.now(),
+              store: createDecisionStore(),
+              headingRef: null,
+              onShowNext: null,
+              onClose: () => {},
+              onDecided: () => {},
+              onNotDecided: () => {},
+              onChanged: () => {},
+            }),
+            { chrome: SAMPLE_CHROME, queryClient: client },
+          ),
+        );
+        const field = () =>
+          walkNodes(page.container).find(
+            (node) => node.attrs.get("data-slot") === "textarea",
+          );
+        for (let turn = 0; turn < 40 && field() === undefined; turn += 1)
+          await flushDom();
+        await setInputValue(field(), "The blue one");
+        await React.act(
+          () =>
+            new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+        );
+        await clickNode(findButtonByText(page.container, "Send answer"));
+        await flushDom();
+        expect(page.container.textContent).toContain("The result is unknown.");
+        detail = {
+          ...makeQuestion(PART_ID, "responded"),
+          response: makeResponse(answer),
+        };
+        await React.act(() =>
+          client.invalidateQueries({ queryKey: ["waiting-question"] }),
+        );
+        await flushDom();
+        expect(field()?.value ?? null).toBe(isKept ? "The blue one" : null);
+        expect(
+          page.container.textContent.includes("This text did not go out."),
+        ).toBe(isKept);
+        await page.unmount();
+      });
+    },
+    20_000,
+  );
+
+  test("[control:answer-shows-its-note] a form that folds its details shows them when the text of the person has a note, a doubt, a date or a source", async () => {
+    await withMountedDom(async (dom) => {
+      const labels = async (typed: Partial<KnowledgeDraft>) => {
+        const memory = createItemMemory<KnowledgeDraft>();
+        memory.write(PART_ID, {
+          outcome: "answered",
+          answer: "42",
+          note: "",
+          asOfDate: "",
+          sources: [],
+          uncertaintiesText: "",
+          pending: null,
+          isSending: false,
+          isUnknown: false,
+          refusal: null,
+          ...typed,
+        });
+        const page = await dom.mount(
+          wrapProviders(
+            React.createElement(KnowledgeAnswerForm, {
+              workspaceSlug: "team",
+              knowledgeRequestId: PART_ID,
+              memory,
+              foldsDetails: true,
+              onSaved: () => {},
+            }),
+            { chrome: SAMPLE_CHROME },
+          ),
+        );
+        await flushDom();
+        const isShown = page.container.textContent.includes(
+          "Uncertainties (one per line)",
+        );
+        await page.unmount();
+        return isShown;
+      };
+      expect(await labels({})).toBe(false);
+      for (const typed of [
+        { note: "Not sure, ask Bob first" },
+        { uncertaintiesText: "The tax" },
+        { asOfDate: "2026-12-20" },
+        { sources: [{ kind: "url", url: "https://example.com/a" }] },
+      ] satisfies readonly Partial<KnowledgeDraft>[])
+        expect(await labels(typed)).toBe(true);
     });
   }, 20_000);
 

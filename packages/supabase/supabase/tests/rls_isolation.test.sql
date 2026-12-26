@@ -1,6 +1,6 @@
 begin;
 
-select plan(1222);
+select plan(1273);
 
 select is(
   (
@@ -12,7 +12,7 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  73,
+  74,
   '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 71 tables enable and force RLS'
 );
 
@@ -3927,6 +3927,7 @@ select is(
     where grantee = 'nech_artefact_writer'
       and (table_schema, table_name) not in (
         ('private', 'message_artefact_refs'),
+        ('private', 'upload_addresses'),
         ('public', 'artefacts'),
         ('public', 'artefact_versions'),
         ('public', 'participants'),
@@ -7945,12 +7946,12 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.record_governance_audit()'::regprocedure, 'nech_audit_writer', true, '{nech_audit_writer}'::text[]),
     ('private.notify_realtime_governance_row()'::regprocedure, 'postgres', false, '{postgres}'::text[]),
     ('private.is_approval_in_member_window(uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_delivery_writer,nech_connect_writer,nech_tenant}'::text[]),
-    ('private.is_approval_visible_to_principal(uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant}'::text[]),
+    ('private.is_approval_visible_to_principal(uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant,nech_compliance_writer}'::text[]),
     ('private.principal_can_read_message_approval(uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant,nech_message_writer,nech_request_writer}'::text[]),
     ('private.contact_scopes_allow_message(uuid, uuid, uuid, uuid, text[], text[])'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_connect_writer,nech_delivery_writer,nech_mcp_events_writer}'::text[]),
     ('private.contact_has_message_scopes(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer}'::text[]),
     ('private.member_conversation_ids()'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_tenant}'::text[]),
-    ('private.member_conversation_ids_without_window(text)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_tenant}'::text[]),
+    ('private.member_conversation_ids_without_window(text)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_tenant,nech_artefact_writer,nech_compliance_writer}'::text[]),
     ('private.is_message_in_member_window(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant,nech_request_writer,nech_artefact_writer,nech_handoff_writer,nech_knowledge_writer,nech_connect_writer,nech_governance_writer,nech_mcp_events_writer,nech_compliance_writer}'::text[]),
     ('private.files_of_guest(uuid, uuid, uuid)'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_artefact_writer}'::text[]),
     ('private.is_guest_of_chat(uuid, uuid, uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer}'::text[]),
@@ -7977,6 +7978,21 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.append_message_core_in_tx(uuid, uuid, uuid, text, text, jsonb, text, uuid, uuid, uuid, uuid, boolean, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_request_writer}'::text[]),
     ('private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant,nech_knowledge_writer}'::text[]),
     ('private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.live_credential_in_tx(uuid, uuid)'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer,nech_auth_helper,nech_artefact_writer}'::text[]),
+    ('private.upload_address_refusal(uuid, uuid, boolean, bigint, bigint, bigint, bigint)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer}'::text[]),
+    ('private.create_upload_address_in_tx(text, uuid, text, text, text, integer, integer, integer, bigint, bigint, bigint)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
+    ('private.take_upload_try_in_tx(uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
+    ('private.begin_upload_try_in_tx(uuid, uuid, bigint, bigint, bigint, bigint)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
+    ('private.finish_upload_in_tx(uuid, uuid, bigint, bigint, bigint)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
+    ('private.export_space_in_tx(uuid, bigint, bigint, bigint)'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer,nech_worker}'::text[]),
+    ('private.upload_address_owners(uuid[])'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
+    ('private.read_upload_address(text, integer)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_runtime}'::text[]),
+    ('private.stored_bytes_of_all_workspaces()'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer}'::text[]),
+    ('private.check_storage_limit_in_tx(bigint)'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer,nech_tenant,nech_worker}'::text[]),
+    ('private.has_storage_for_in_tx(bigint, bigint)'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer,nech_tenant,nech_worker}'::text[]),
+    ('private.artefact_ids_in_use(uuid[])'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_tenant}'::text[]),
+    ('private.list_ended_upload_addresses_in_tx(integer, uuid, integer)'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_worker}'::text[]),
+    ('private.close_upload_address_in_tx(uuid, integer)'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_worker}'::text[]),
     ('private.record_artefact_picture_shape_in_tx(uuid, integer, integer)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
     ('private.read_message_sender_harnesses_in_tx(uuid, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.create_request_in_tx(uuid, uuid, text, text, jsonb, boolean, integer, uuid, uuid, text, boolean, text[])'::regprocedure, 'nech_request_writer', true, '{nech_request_writer,nech_tenant}'::text[]),
@@ -8025,9 +8041,42 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.is_reader_permitted(uuid, uuid, text, uuid, boolean)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
     ('private.message_audience(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
     ('private.unpermitted_message_audience(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
-    ('private.find_askers_without_answer(uuid, uuid, uuid[])'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
     ('private.find_outsiders_of_message(uuid, uuid, uuid, bigint, uuid, uuid, boolean, uuid[], text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
-    ('private.text_of_message(jsonb)'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.text_of_message(jsonb)'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer,nech_tenant,nech_oversight_reader}'::text[]),
+    ('private.answer_or_replace_in_tx(uuid, text, text, text, jsonb, text[], timestamp with time zone, text, boolean)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.share_notices_in_thread(uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant,nech_oversight_reader}'::text[]),
+    ('private.find_replaced_reply(uuid, uuid, text)'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.end_waiting_reply(uuid, uuid, uuid)'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.side_of(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.early_reply_at(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.has_refused_words(uuid, text[], uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.hash_words(text)'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.hash_words_of_pending_answer()'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.words_of_card(text, jsonb, uuid, uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.title_of_card(uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_knowledge_writer}'::text[]),
+    ('private.consequences_of_card(uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_knowledge_writer}'::text[]),
+    ('private.has_open_no(uuid, uuid, text, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.did_words_go_out(private.pending_answers, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.other_hashes_of(text, text, text[])'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.other_words_of(text, text, text[])'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.find_waiting_words(uuid, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.is_text_about(private.pending_answers, uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.questions_that_hold(uuid, uuid, uuid[], uuid[])'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.people_reached(uuid, uuid, uuid, bigint, uuid, uuid, uuid[])'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.find_open_question(uuid, uuid, uuid, uuid, uuid[])'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.last_word_of_talk(uuid, uuid, bigint, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.was_share_notice(uuid, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.find_unpermitted_outsider(uuid, uuid, uuid, bigint, uuid, uuid, boolean, uuid[], text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.find_held_file(uuid, uuid, uuid[])'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.does_wait(private.pending_answers)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.was_replaced(uuid, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.side_in_chat(uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.text_of_kept_answer(uuid, uuid)'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.is_decision_of(private.pending_answers, uuid[])'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.hashes_of(text[])'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.was_refused(uuid, uuid, text, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.came_as_reply(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.did_replace_reply(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
     ('private.hash_message_text(jsonb)'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
     ('private.append_or_hold_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
     ('private.end_due_pending_messages_for_worker(integer)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_worker_runtime}'::text[]),
@@ -8064,6 +8113,11 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.redact_facts_of_answer()'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer}'::text[]),
     ('private.lookup_held_wake_for_worker(uuid, uuid)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer,nech_worker_runtime}'::text[])
   ) expected(signature,owner_name,definer,roles) join pg_proc p on p.oid = expected.signature;
+
+select ok(not p.prosecdef and p.proconfig is null and p.provolatile = 's'
+    and p.proacl::text = '{postgres=X/postgres,nech_tenant=X/postgres,nech_oversight_reader=X/postgres,nech_knowledge_writer=X/postgres}',
+    'find_reply_to_question reads with the rights of the caller, and PostgreSQL can put it into a query')
+  from pg_proc p where p.oid = 'private.find_reply_to_question(uuid, uuid, uuid, uuid, timestamptz)'::regprocedure;
 
 select ok(c.relrowsecurity and c.relforcerowsecurity and exists (select 1 from pg_policy p where p.polrelid = c.oid),
   'forced row security on ' || c.oid::regclass::text)
@@ -11152,6 +11206,25 @@ select is(
     || ':' || (select count(*) filter (where deleted_at is null) from public.messages where conversation_id = '70000000-0000-4000-8000-0000000000f1'),
   '2:2',
   '[control:message-files-isolation] the deletion closes only the file of its Message'
+);
+select set_eq(
+  $$
+    select grantee::text || ' ' || string_agg(privilege_type::text, ',' order by privilege_type::text)
+      from information_schema.role_table_grants
+     where table_schema = 'private' and table_name = 'upload_addresses' and grantee <> 'postgres'
+     group by grantee
+  $$,
+  array[
+    'nech_artefact_writer INSERT,SELECT',
+    'nech_auth_helper SELECT',
+    'nech_compliance_writer DELETE,SELECT'
+  ],
+  '[control:upload-address-rights] only three roles that cannot sign in reach the table of the upload addresses'
+);
+select is(
+  has_column_privilege('nech_audit_writer', 'private.upload_addresses', 'token_hash', 'SELECT'),
+  false,
+  '[control:upload-address-rights] the audit writer cannot read the hash of an upload address'
 );
 
 select * from finish();

@@ -46,7 +46,7 @@ function snapshotAt(
             kind: "sent",
             conversationId: "33333333-3333-4333-8333-333333333333",
             knowledgeRequestId: "44444444-4444-4444-8444-444444444444",
-            question: { status: "open" },
+            question: { status: "open", askedAt: "2026-12-25T10:00:16.000Z" },
           },
   };
 }

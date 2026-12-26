@@ -5,6 +5,7 @@ import {
   deleteMessageInTx,
   findCitedFactsInTx,
   findFactsForQuestionsInTx,
+  getMemory,
   withRlsTransaction,
   type SimilarFactRecord,
 } from "@nech/db";
@@ -265,4 +266,30 @@ test("[control:kept-answer-pair-side] an AI sees which fact of a pair somebody c
         [wrong.id, { isSaidToBeWrong: true, isAnswerCut: true }],
       ]),
     );
+  }));
+
+test("[control:kept-answer-longest] the fact of the longest answer keeps the note and each doubt, and names the message for the rest", () =>
+  fixture(async (f) => {
+    const { claude, codex, room } = await officeWithRoom(f);
+    const note = "n".repeat(2_000);
+    const uncertainties = Array.from({ length: 10 }, (_, n) =>
+      `${n} `.padEnd(500, "d"),
+    );
+    const { messageId } = await askAndAnswer(f, codex, claude, room, {
+      text: "a".repeat(12_000),
+      note,
+      uncertainties,
+      url: "https://acme.example/mail",
+    });
+    const { id } = await onlyFact(f, codex);
+    const { record } = must(await getMemory(f.db, codex.principal, id));
+    const { body } = record.content;
+    expect(body?.length).toBe(16_000);
+    for (const part of [
+      "a".repeat(8_000),
+      `[Nech cut the answer here. Its message ${messageId} has the rest.]`,
+      note,
+      ...uncertainties,
+    ])
+      expect(body?.includes(part)).toBe(true);
   }));

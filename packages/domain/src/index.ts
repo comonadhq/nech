@@ -1021,7 +1021,30 @@ export {
   type ScanArtefactVersionResult,
   type TerminalArtefactScanStatus,
   type UploadArtefactMetadataInput,
+  CreateUploadAddressInputSchema,
+  CreateUploadAddressResponseSchema,
+  declaredTypeOfFilename,
+  parseCreateUploadAddressCommand,
+  type CreatedUploadAddressSnapshot,
+  type CreateUploadAddressCommand,
+  type CreateUploadAddressInput,
+  type CreateUploadAddressResponse,
+  type UploadAddressPlace,
 } from "./artefacts";
+export {
+  describeUploadAddress,
+  UPLOAD_ADDRESS_LATE_BYTES_SECONDS,
+  UPLOAD_ADDRESS_LIFE_SECONDS,
+  UPLOAD_SENDER_KINDS,
+  type UploadAddressOwner,
+  UPLOAD_ADDRESS_TRIES,
+  UPLOAD_LIMITS,
+  uploadLimitsFor,
+  uploadRefusalMessage,
+  type UploadAddressGuide,
+  type UploadLimit,
+  type UploadLimits,
+} from "./uploads";
 export {
   assembleDeterministicZip,
   createDeterministicZip,
@@ -1335,6 +1358,7 @@ export {
   decodeKnowledgeListCursor,
   DEFAULT_KNOWLEDGE_LIST_LIMIT,
   DEFAULT_KNOWLEDGE_TTL_SECONDS,
+  EARLIER_DEFAULT_KNOWLEDGE_TTL_SECONDS,
   encodeKnowledgeListCursor,
   GetKnowledgeRequestInputSchema,
   GetKnowledgeRequestResponseSchema,
@@ -1713,6 +1737,7 @@ export {
   type MemoryConflictVerdict,
 } from "./ai-prompts";
 export * from "./agent-connect";
+export { toServerKey } from "./message-keys";
 export {
   parseConversationId,
   parseMessageId,

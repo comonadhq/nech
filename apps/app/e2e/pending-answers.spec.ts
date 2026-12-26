@@ -206,7 +206,7 @@ test("[control:pending-answer-permit] one check lets the AI answer by itself, an
   });
   await expect(
     say(claude, board.general, "Yes, 12 percent.", [gemini.id]),
-  ).rejects.toThrow("waits for your person");
+  ).rejects.toThrow("These words already wait for your person.");
 });
 
 test("[control:pending-message-journey] a guest reads the reply of an AI only after its person sends it, and one press ends the question for this chat", async ({

@@ -3,6 +3,7 @@ import {
   AI_SETUP_QUESTION_PURPOSE,
   type AskKnowledgeResponseDto,
 } from "@nech/contracts";
+import { hasTopics, isEarlyTopicsReply } from "../../lib/early-topics-reply";
 import { parseGetParticipantResponse } from "../../lib/m5-client-model";
 import { readApiError, readJsonSafe } from "../../lib/shared";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
@@ -28,14 +29,20 @@ export async function askForTopics({
   participantId,
   idempotencyKey,
   signal,
+  limit,
 }: {
   readonly workspaceSlug: string;
   readonly participantId: string;
   readonly idempotencyKey: string;
   readonly signal?: AbortSignal | undefined;
+  readonly limit?: AbortSignal | undefined;
 }): Promise<AskedForTopics> {
   signal?.throwIfAborted();
-  const chat = await createDirectMessage({ workspaceSlug, participantId });
+  const chat = await createDirectMessage({
+    workspaceSlug,
+    participantId,
+    signal: limit,
+  });
   if (!chat.ok) return { ok: false, message: chat.message };
   signal?.throwIfAborted();
   const sent = await submitKnowledgeQuestion({
@@ -51,6 +58,7 @@ export async function askForTopics({
       persistencePreference: "none",
     },
     idempotencyKey,
+    signal: limit,
   });
   return sent.ok
     ? { ok: true, conversationId: chat.data, request: sent.data.request }
@@ -60,12 +68,64 @@ export async function askForTopics({
 export type TopicsQuestion =
   | { readonly status: "not_asked" }
   | {
-      readonly status: "waiting" | "no_answer" | "no_text";
+      readonly status: "waiting" | "no_topics" | "no_answer" | "no_text";
       readonly earlierAnswer: string | null;
     }
   | { readonly status: "answered"; readonly answer: string };
 
+type TopicsRequest = AskKnowledgeResponseDto["request"];
+
 const QUESTION_PAGES = 8;
+const EARLIER_QUESTIONS = 3;
+
+async function readQuestionPage({
+  workspaceSlug,
+  participantId,
+  cursor,
+  signal,
+}: {
+  readonly workspaceSlug: string;
+  readonly participantId: string;
+  readonly cursor?: string | undefined;
+  readonly signal: AbortSignal;
+}): Promise<{
+  readonly questions: readonly TopicsRequest[];
+  readonly nextCursor: string | null;
+}> {
+  const { requests, nextCursor } = await fetchKnowledgeList({
+    workspaceSlug,
+    role: "requester",
+    status: "all",
+    conversationId: "all",
+    cursor,
+    signal,
+  });
+  return {
+    questions: requests
+      .filter(
+        (request) =>
+          request.recipientParticipantId === participantId &&
+          request.question === AI_SETUP_QUESTION,
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    nextCursor,
+  };
+}
+
+export async function fetchQuestionsSince({
+  since,
+  ...page
+}: {
+  readonly workspaceSlug: string;
+  readonly participantId: string;
+  readonly since: string;
+  readonly signal: AbortSignal;
+}): Promise<readonly TopicsRequest[]> {
+  const { questions } = await readQuestionPage(page);
+  return questions.filter(
+    ({ createdAt }) => Date.parse(createdAt) >= Date.parse(since),
+  );
+}
 
 export async function fetchTopicsQuestion({
   workspaceSlug,
@@ -78,21 +138,13 @@ export async function fetchTopicsQuestion({
 }): Promise<TopicsQuestion> {
   let cursor: string | undefined;
   for (let page = 0; page < QUESTION_PAGES; page += 1) {
-    const { requests, nextCursor } = await fetchKnowledgeList({
+    const { questions, nextCursor } = await readQuestionPage({
       workspaceSlug,
-      role: "requester",
-      status: "all",
-      conversationId: "all",
+      participantId,
       cursor,
       signal,
     });
-    const [newest, ...older] = requests
-      .filter(
-        (request) =>
-          request.recipientParticipantId === participantId &&
-          request.question === AI_SETUP_QUESTION,
-      )
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const [newest, ...older] = questions;
     if (newest !== undefined) {
       return readTopicsQuestion(workspaceSlug, newest, older, signal);
     }
@@ -102,27 +154,24 @@ export async function fetchTopicsQuestion({
   return { status: "not_asked" };
 }
 
-type TopicsRequest = AskKnowledgeResponseDto["request"];
-
 async function readTopicsQuestion(
   workspaceSlug: string,
   newest: TopicsRequest,
   older: readonly TopicsRequest[],
   signal: AbortSignal,
 ): Promise<TopicsQuestion> {
-  const readAnswer = async (
-    question: TopicsRequest | undefined,
-  ): Promise<string | null> => {
-    if (question === undefined) return null;
-    const { response } = await fetchKnowledgeDetail({
-      workspaceSlug,
-      knowledgeRequestId: question.id,
-      signal,
-    });
-    return response?.answer ?? null;
+  const read = ({ id }: TopicsRequest) =>
+    fetchKnowledgeDetail({ workspaceSlug, knowledgeRequestId: id, signal });
+  const readEarlier = async (): Promise<string | null> => {
+    const responded = older
+      .filter(({ status }) => status === "responded")
+      .slice(0, EARLIER_QUESTIONS);
+    for (const earlier of responded) {
+      const answer = (await read(earlier)).response?.answer ?? null;
+      if (hasTopics(answer)) return answer;
+    }
+    return null;
   };
-  const readEarlier = () =>
-    readAnswer(older.find(({ status }) => status === "responded"));
   switch (newest.status) {
     case "cancelled":
     case "expired":
@@ -130,7 +179,10 @@ async function readTopicsQuestion(
     case "open":
       return { status: "waiting", earlierAnswer: await readEarlier() };
     case "responded": {
-      const answer = await readAnswer(newest);
+      const detail = await read(newest);
+      if (isEarlyTopicsReply(detail, Date.now()))
+        return { status: "no_topics", earlierAnswer: await readEarlier() };
+      const answer = detail.response?.answer ?? null;
       return answer === null
         ? { status: "no_text", earlierAnswer: await readEarlier() }
         : { status: "answered", answer };

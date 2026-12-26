@@ -1,3 +1,9 @@
+import {
+  UPLOAD_ADDRESS_LIFE_SECONDS,
+  UPLOAD_LIMITS,
+  uploadLimitsFor,
+  type UploadLimits,
+} from "@nech/domain";
 import { ComplianceStore } from "@nech/application";
 import { EXPORT_OWNER_ONLY, EXPORT_REQUESTER_ONLY } from "@nech/contracts";
 import {
@@ -97,7 +103,10 @@ import {
   GetEffectivePolicyResponseSchema,
   ListHeldWakesResponseSchema,
 } from "@nech/domain";
-import { PolicyBudgetExceeded } from "@nech/domain";
+import {
+  EARLIER_DEFAULT_KNOWLEDGE_TTL_SECONDS,
+  PolicyBudgetExceeded,
+} from "@nech/domain";
 import {
   AgentConnectStore,
   type AgentConnectRepository,
@@ -287,14 +296,15 @@ import {
   MESSAGE_READ_SNAPSHOT,
   openOversightConversationInTx,
   pollInboxInTx,
-  preflightPublishArtefactInTx,
+  prepareUploadInTx,
   previewWorkspaceInvite,
   resolveOversightArtefactDownloadInTx,
   searchOversightMessagesInTx,
   type OversightArtefactDownloadDbFailure,
   type OversightDbFailure,
-  publishArtefactVersionInTx,
-  recordArtefactPictureShapeInTx,
+  createUploadAddressInTx,
+  takeUploadTryInTx,
+  storeUploadInTx,
   publishChannelInstructionsInTx,
   recordMemoryExtractionInTx,
   redeemWorkspaceInvite,
@@ -2263,31 +2273,77 @@ function mapArtefactQueryFailure(
   }
 }
 
-function createArtefactRepositoryScope(rlsTx: RlsTx): ArtefactRepository {
+export interface UploadRoom {
+  readonly limits: UploadLimits;
+  readonly onStorageNearlyFull: () => void;
+}
+
+const DEFAULT_UPLOAD_ROOM: UploadRoom = {
+  limits: UPLOAD_LIMITS,
+  onStorageNearlyFull: () => {},
+};
+
+function createArtefactRepositoryScope(
+  rlsTx: RlsTx,
+  room: UploadRoom,
+): ArtefactRepository {
+  const warnWhenFull = <T>(result: Result<T, ArtefactDbFailure>) => {
+    if (
+      !result.ok &&
+      result.error._tag === "QuotaExceeded" &&
+      result.error.refusal.kind === "uploads" &&
+      result.error.refusal.limit === "all_workspaces"
+    )
+      room.onStorageNearlyFull();
+    return result;
+  };
   return {
-    preflightPublish: (input) =>
+    preflightPublish: ({ versionId, uploadAddressId, ...input }) =>
       runDbCall<
         PreflightPublishOutcome,
         ArtefactDbFailure,
         ArtefactMutationTxFailure
       >(
-        () => preflightPublishArtefactInTx(rlsTx, input),
+        async () =>
+          warnWhenFull(
+            await prepareUploadInTx(
+              rlsTx,
+              input,
+              uploadAddressId === null
+                ? null
+                : { addressId: uploadAddressId, versionId },
+              room.limits,
+            ),
+          ),
         mapArtefactMutationFailure,
       ),
 
-    publishVersion: ({ picture, ...input }) =>
+    publishVersion: (input) =>
       runDbCall(async () => {
-        const published = await publishArtefactVersionInTx(rlsTx, input);
-        if (!published.ok || published.value.replayed || picture === null) {
-          return published;
-        }
-        const recorded = await recordArtefactPictureShapeInTx(rlsTx, {
-          versionId: input.versionId,
-          width: picture.width,
-          height: picture.height,
-        });
-        return recorded.ok ? published : recorded;
+        const stored = warnWhenFull(
+          await storeUploadInTx(rlsTx, input, room.limits),
+        );
+        if (!stored.ok) return stored;
+        if (stored.value.isStorageNearlyFull) room.onStorageNearlyFull();
+        return { ok: true, value: stored.value.published };
       }, mapArtefactMutationFailure),
+
+    createUploadAddress: (input) =>
+      runDbCall(
+        () =>
+          createUploadAddressInTx(rlsTx, {
+            ...input,
+            lifeSeconds: UPLOAD_ADDRESS_LIFE_SECONDS,
+            limits: room.limits,
+          }),
+        mapArtefactMutationFailure,
+      ),
+
+    takeUploadTry: (addressId) =>
+      runDbCall(
+        () => takeUploadTryInTx(rlsTx, addressId),
+        mapArtefactMutationFailure,
+      ),
 
     resolveDownload: (input) =>
       runDbCall(
@@ -2346,6 +2402,7 @@ function createArtefactRepositoryScope(rlsTx: RlsTx): ArtefactRepository {
 
 export function makeArtefactUnitOfWorkService(
   rlsDb: RlsDb,
+  room: UploadRoom = DEFAULT_UPLOAD_ROOM,
 ): ArtefactUnitOfWorkService {
   return {
     transaction: <A, E, R>(
@@ -2367,7 +2424,13 @@ export function makeArtefactUnitOfWorkService(
               if (interrupted) {
                 return { ok: false, error: Exit.interrupt() };
               }
-              const repo = createArtefactRepositoryScope(rlsTx);
+              const repo = createArtefactRepositoryScope(rlsTx, {
+                ...room,
+                limits: uploadLimitsFor(
+                  room.limits,
+                  principal.kind === "external-contact",
+                ),
+              });
               const childFiber = runForkWith(run(repo));
               activeFiber = childFiber;
               if (interrupted) {
@@ -2416,10 +2479,11 @@ export function makeArtefactUnitOfWorkService(
 
 export function makeArtefactUnitOfWorkLayer(
   rlsDb: RlsDb,
+  room?: UploadRoom,
 ): Layer.Layer<ArtefactUnitOfWork> {
   return Layer.succeed(
     ArtefactUnitOfWork,
-    makeArtefactUnitOfWorkService(rlsDb),
+    makeArtefactUnitOfWorkService(rlsDb, room),
   );
 }
 
@@ -3129,9 +3193,20 @@ async function addSimilarFactsInTx<
 async function askWithFactsInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
-  input: AskKnowledgeInputRecord,
+  {
+    hasUsualTime,
+    ...input
+  }: AskKnowledgeInputRecord & { readonly hasUsualTime: boolean },
 ) {
-  const asked = await askKnowledgeInTx(tx, principal, input);
+  const first = await askKnowledgeInTx(tx, principal, input);
+  const isPerhapsFromBefore =
+    hasUsualTime && !first.ok && first.error._tag === "IdempotencyConflict";
+  const asked = isPerhapsFromBefore
+    ? await askKnowledgeInTx(tx, principal, {
+        ...input,
+        expiresInSeconds: EARLIER_DEFAULT_KNOWLEDGE_TTL_SECONDS,
+      })
+    : first;
   if (!asked.ok) return asked;
   const requests = await addSimilarFactsInTx(tx, principal, [
     asked.value.request,
@@ -3147,13 +3222,19 @@ async function askWithFactsInTx(
     : requests;
 }
 
+const toQuestionReader = ({ participantId, scopes }: ParticipantPrincipal) => ({
+  participantId,
+  canReadMessages: scopes.includes("messages:read"),
+  canAnswer: scopes.includes("knowledge:write"),
+});
+
 async function listQuestionsWithFactsInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   query: Parameters<typeof listKnowledgeRequestsInTx>[2],
 ) {
   const list = await listKnowledgeRequestsInTx(tx, principal, query);
-  if (!list.ok) return list;
+  if (!list.ok || principal.kind === "human") return list;
   const requests = await addSimilarFactsInTx(
     tx,
     principal,
@@ -3162,7 +3243,14 @@ async function listQuestionsWithFactsInTx(
       recipientParticipantId === principal.participantId,
   );
   return requests.ok
-    ? { ok: true as const, value: { ...list.value, requests: requests.value } }
+    ? {
+        ok: true as const,
+        value: {
+          ...list.value,
+          requests: requests.value,
+          reader: toQuestionReader(principal),
+        },
+      }
     : requests;
 }
 
@@ -3176,8 +3264,16 @@ async function getQuestionWithFactsInTx(
     principal,
     query.knowledgeRequestId,
   );
-  if (!detail.ok || !readsFacts(principal, query)) return detail;
-  const { request, response } = detail.value;
+  if (!detail.ok) return detail;
+  const { request } = detail.value;
+  const isAi = principal.kind !== "human";
+  const response =
+    isAi || query.includeLaterReply || detail.value.response === null
+      ? detail.value.response
+      : { ...detail.value.response, laterReplyMessageId: null };
+  const reader = isAi ? { reader: toQuestionReader(principal) } : {};
+  if (!readsFacts(principal, query))
+    return { ok: true as const, value: { request, response, ...reader } };
   const citedFacts = await findCitedFactsInTx(
     tx,
     (response?.sources ?? []).flatMap((source) =>
@@ -3199,6 +3295,7 @@ async function getQuestionWithFactsInTx(
           request: requests.value[0] ?? request,
           response,
           citedFacts: citedFacts.value,
+          ...reader,
         },
       }
     : requests;
@@ -3448,6 +3545,7 @@ function createKnowledgeRepositoryScope(
             followUpAllowed: command.followUpAllowed,
             persistencePreference: command.persistencePreference,
             expiresInSeconds: command.expiresInSeconds,
+            hasUsualTime: command.hasUsualTime,
             idempotencyKey: command.idempotencyKey,
           }),
         mapKnowledgeMutationFailure,

@@ -215,7 +215,7 @@ test("[control:lost-commit-redeem] after a lost answer to an Invitation, the sam
   }));
 
 test("[control:lost-commit-answer] a tool whose input has two forms with a key gives the advice to repeat", () =>
-  withLostCommit("answer_knowledge_request_in_tx", async (request, f) => {
+  withLostCommit("answer_or_replace_in_tx", async (request, f) => {
     const guest = await f.join();
     const asked = await f.request(
       "/v1/knowledge/requests",
@@ -421,6 +421,7 @@ test.each<[string, NextStep]>([
   ["set_contact_domain", "look"],
   ["create_share_link", "replace"],
   ["set_contact_webhook", "renew"],
+  ["create_upload_address", "again"],
 ])(
   "[control:lost-next-step] after a lost answer of %s, the advice is to %s",
   (name, step) => {

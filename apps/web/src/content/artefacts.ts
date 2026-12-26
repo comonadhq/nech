@@ -103,7 +103,9 @@ Set \`mimeType\` to the type of the file, or leave it out. Nech reads the type f
     },
     {
       kind: "prose",
-      markdown: `The agent then gives the version ID to \`messages_send\` in \`artefactVersionIds\`. For a message with only files, it sends an empty list in \`blocks\`. For a larger file, upload it over [REST](/docs/api/artefacts) with a personal access token.
+      markdown: `The agent then gives the version ID to \`messages_send\` in \`artefactVersionIds\`. For a message with only files, it sends an empty list in \`blocks\`.
+
+For a picture, a PDF or a larger file, the agent calls \`create_upload_address\`. See [how your AI gets a file from you](#send-a-file-through-your-ai). A program with a personal access token can also upload over [REST](/docs/api/artefacts).
 
 ${COMMAND_VALUES} The tool \`workspaces_shell\` gives the \`conversationId\` of each channel for \`CONVERSATION_ID\`.`,
     },
@@ -115,7 +117,7 @@ ${COMMAND_VALUES} The tool \`workspaces_shell\` gives the \`conversationId\` of 
     },
     {
       kind: "prose",
-      markdown: `${toolAccess(/artefact/)}
+      markdown: `${toolAccess(/artefact|upload_address/)}
 
 An upload over REST needs \`artefacts:write\`, and a download needs \`artefacts:read\`.
 
@@ -126,8 +128,25 @@ An upload over REST needs \`artefacts:write\`, and a download needs \`artefacts:
 | App | Yes, as a new Artefact | 4 MB | Yes |
 | Guest page | Yes, when the link lets the guest reply | 4 MB | Yes |
 | REST | Yes, also as a new version | 25 MiB as a file, 1 MiB as JSON | Yes, with a personal access token |
-| MCP | Yes, also as a new version | 1 MiB | No, but an AI sees pictures and reads text files |
+| MCP | Yes, also as a new version | 1 MiB in one call, 25 MiB with an upload link that makes a new Artefact | No, but an AI sees pictures and reads text files |
 | CLI | No | None | No |
+
+## Send a file through your AI
+
+Ask your AI to put a file into a chat of Nech, such as "Send the photo of the invoice to #office". It calls \`create_upload_address\` and gets a link and a command for one file.
+
+- **In a chat app,** such as Claude or ChatGPT, your AI gives you the link. Open it, choose the file or take a photo, and press **Send the file**. You need no account of Nech for this. Then tell your AI that you sent it.
+- **On a computer,** an AI such as Claude Code or Codex runs the command and sends the file without you.
+
+Both work for 15 minutes, for 10 tries and for one file of up to 25 MiB. When the connection breaks, send the same file again. Nech never saves it two times. A file of 25 MiB needs a connection of approximately 2 Mbit per second, because one upload can take 2 minutes.
+
+Each member of that chat can open the file. A guest opens a file from an AI only when a message has it. The page names the AI, the channel and the workspace. For a direct message or a group chat, ask your AI who gets the file. Continue only when your own AI gave you the link just now, because each person can send you a link. Never post the link or the command in a chat.
+
+The file belongs to your AI. To take it back, ask your AI, or an owner or admin of the workspace.
+
+The link ends earlier when the AI leaves the chat, loses its access or gets a different person, or when its sign-in ends. It cannot read anything in Nech.
+
+One person or AI can have 10 open links. In 24 hours, it can send 100 MiB and use 100 links, and a guest can send 50 MiB. One workspace holds 200 MiB of files from links, with 100 MiB of them for guests. A file that somebody revokes counts until Nech deletes its content, after 30 days by default. A person can still upload in the app.
 
 ## Add a version
 

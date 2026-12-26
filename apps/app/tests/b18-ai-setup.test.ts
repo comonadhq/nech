@@ -41,6 +41,7 @@ const AI_ID = "22222222-2222-4222-8222-222222222222";
 const CONNECTION_ID = "33333333-3333-4333-8333-333333333333";
 const CHAT_ID = "44444444-4444-4444-8444-444444444444";
 const REQUEST_ID = "55555555-5555-4555-8555-555555555555";
+const SECOND_REQUEST_ID = "88888888-8888-4888-8888-888888888888";
 const MESSAGE_ID = "66666666-6666-4666-8666-666666666666";
 const RESPONSE_ID = "77777777-7777-4777-8777-777777777777";
 const OPENED_MS = Date.parse("2026-12-24T10:00:00.000Z");
@@ -82,26 +83,43 @@ function makeServer() {
     now: number;
     approvals: readonly ClientApproval[];
     answer: string | null;
+    isReply: boolean;
+    isSecondReply: boolean;
+    secondAnswer: string | null;
     approvalsStatus: number;
     questionStatus: number;
     held: Promise<void> | null;
+    hangsAt: string | null;
+    firstAskedAt: string | null;
+    secondAskedAt: string | null;
   } = {
     now: 0,
     approvals: [],
     answer: null,
+    isReply: false,
+    isSecondReply: true,
+    secondAnswer: null,
     approvalsStatus: 200,
     questionStatus: 201,
     held: null,
+    hangsAt: null,
+    firstAskedAt: null,
+    secondAskedAt: null,
   };
   const calls: Recorded[] = [];
-  const request = () => ({
-    id: REQUEST_ID,
+  const stopped: string[] = [];
+  const request = (
+    id: string = REQUEST_ID,
+    given: string | null = state.answer,
+    askedAt: string = at(10),
+  ) => ({
+    id,
     conversationId: CHAT_ID,
     correlationId: REQUEST_ID,
     requesterParticipantId: VIEWER_ID,
     recipientParticipantId: AI_ID,
     originMessageId: MESSAGE_ID,
-    status: state.answer === null ? "open" : "responded",
+    status: given === null ? "open" : "responded",
     question: AI_SETUP_QUESTION,
     purpose: AI_SETUP_QUESTION_PURPOSE,
     domains: [],
@@ -109,10 +127,10 @@ function makeServer() {
     followUpAllowed: false,
     sourcesRequested: false,
     overdue: false,
-    responseOutcome: state.answer === null ? null : "answered",
-    terminalAt: state.answer === null ? null : at(20),
-    createdAt: at(10),
-    updatedAt: at(10),
+    responseOutcome: given === null ? null : "answered",
+    terminalAt: given === null ? null : at(20),
+    createdAt: askedAt,
+    updatedAt: askedAt,
     expiresAt: at(86_400),
     expiryTrigger: null,
   });
@@ -121,7 +139,26 @@ function makeServer() {
       { error: { code: "CONFLICT", message: "The service is busy." } },
       { status },
     );
-  const handle = (path: string, method: string): Response => {
+  const handle = (path: string, method: string, body: unknown): Response => {
+    const isSecond =
+      path.endsWith(SECOND_REQUEST_ID) ||
+      JSON.stringify(body).includes(`:after:${REQUEST_ID}"`);
+    if (
+      path.endsWith("/knowledge") &&
+      method === "POST" &&
+      state.questionStatus === 201
+    ) {
+      if (isSecond) state.secondAskedAt ??= at(state.now);
+      else state.firstAskedAt ??= at(10);
+    }
+    const asked = isSecond
+      ? request(
+          SECOND_REQUEST_ID,
+          state.secondAnswer,
+          state.secondAskedAt ?? at(10),
+        )
+      : request();
+    const answer = isSecond ? state.secondAnswer : state.answer;
     if (path === "/api/workspaces/team/connection-approvals") {
       return state.approvalsStatus === 200
         ? Response.json({
@@ -133,31 +170,51 @@ function makeServer() {
     if (path === "/api/workspaces/team/direct-messages") {
       return Response.json({ conversationId: CHAT_ID });
     }
+    if (path.startsWith("/api/workspaces/team/knowledge?")) {
+      const first = state.firstAskedAt === null ? [] : [request()];
+      const second =
+        state.secondAskedAt === null
+          ? []
+          : [
+              request(
+                SECOND_REQUEST_ID,
+                state.secondAnswer,
+                state.secondAskedAt,
+              ),
+            ];
+      return Response.json({
+        requests: [...second, ...first],
+        hasMore: false,
+        nextCursor: null,
+      });
+    }
     if (path === "/api/workspaces/team/knowledge" && method === "POST") {
       return state.questionStatus === 201
         ? Response.json(
             {
               messageId: MESSAGE_ID,
               sequence: "1",
-              request: request(),
+              request: asked,
               replayed: false,
             },
             { status: 201 },
           )
         : failure(state.questionStatus);
     }
-    if (path === `/api/workspaces/team/knowledge/${REQUEST_ID}`) {
+    if (path === `/api/workspaces/team/knowledge/${asked.id}`) {
       return Response.json({
-        request: request(),
+        request: asked,
         response:
-          state.answer === null
+          answer === null
             ? null
             : {
-                id: RESPONSE_ID,
+                id: (isSecond ? state.isSecondReply : state.isReply)
+                  ? MESSAGE_ID
+                  : RESPONSE_ID,
                 messageId: MESSAGE_ID,
                 createdAt: at(20),
                 responderParticipantId: AI_ID,
-                answer: state.answer,
+                answer,
                 note: null,
                 asOfAt: null,
                 outcome: "answered",
@@ -177,11 +234,21 @@ function makeServer() {
     const body: unknown =
       typeof init?.body === "string" ? JSON.parse(init.body) : null;
     calls.push({ method, path, body });
-    await state.held;
-    return handle(path, method);
+    if (state.hangsAt === null || path.endsWith(state.hangsAt))
+      await Promise.race([
+        state.held,
+        new Promise((_, reject) =>
+          init?.signal?.addEventListener("abort", () => {
+            stopped.push(path);
+            reject(new Error("The request stopped."));
+          }),
+        ),
+      ]);
+    return handle(path, method, body);
   };
   return {
     state,
+    stopped,
     fetchStub,
     polls: () =>
       calls.filter((call) => call.path.endsWith("/connection-approvals"))
@@ -261,7 +328,7 @@ const SENT = {
   kind: "sent",
   conversationId: CHAT_ID,
   knowledgeRequestId: REQUEST_ID,
-  question: { status: "open" },
+  question: { status: "open", askedAt: at(10) },
 } as const;
 
 describe("B18 Add your AI dialog", () => {
@@ -607,6 +674,271 @@ describe("B18 Add your AI dialog", () => {
     }
   });
 
+  test("[control:b18-early-reply] a first reply with no topics ends neither the open dialog nor a dialog that opens again", async () => {
+    const restoreWindow = installStoredWindow();
+    const progress = (dialog: ReturnType<typeof openDialog>) =>
+      resolveSnapshotProgress(dialog.data() ?? null).kind;
+    try {
+      const first = openDialog();
+      await settle();
+      server.state.now = 8;
+      server.state.approvals = [makeApproval({ signedInAt: at(7) })];
+      await nextPoll();
+      server.state.isReply = true;
+      server.state.answer = "I look into it.";
+      await nextPoll();
+      expect(progress(first)).toBe("no_topics");
+      first.close();
+
+      server.state.now = 100;
+      const again = openDialog(1);
+      await settle();
+      expect(again.data()).toMatchObject({
+        startedAt: at(0),
+        approval: { participantId: AI_ID },
+        question: { kind: "sent", question: { status: "no_topics" } },
+      });
+      server.state.answer = "I see the mail of Mia.\n\n**Topics:** mail";
+      await nextPoll();
+      expect(progress(again)).toBe("answered");
+      again.close();
+    } finally {
+      restoreWindow();
+    }
+  });
+
+  test("[control:b18-send-again-with-no-topics] after a reply with no topics, Send again asks the question one more time, and the new answer counts", async () => {
+    const restoreWindow = installStoredWindow();
+    const approval = makeApproval({ signedInAt: at(7) });
+    const open = async (session: number) => {
+      const dialog = openDialog(session);
+      await settle();
+      return dialog;
+    };
+    const press = async (dialog: ReturnType<typeof openDialog>) => {
+      const again = sendTestQuestionAgain(client, dialog.setup);
+      await settle();
+      await again;
+    };
+    try {
+      const dialog = await open(0);
+      server.state.now = 8;
+      server.state.approvals = [approval];
+      await nextPoll();
+      server.state.isReply = true;
+      server.state.answer = "Hello! I am ready.";
+      server.state.now = 100;
+      await nextPoll();
+      expect(stepStates(dialog.data())[2]).toBe(
+        "It says what others can ask it about: stopped",
+      );
+      const html = renderView({
+        initialChoice: "coding",
+        snapshot: dialog.data() ?? null,
+      });
+      expect(html).toContain(AI_SETUP_FAILURES.topics_missing.title);
+      expect(html).toContain("Send again</button>");
+      expect(html).not.toContain(AI_SETUP_FAILURES.tools_missing.title);
+
+      server.state.questionStatus = 503;
+      await press(dialog);
+      expect(dialog.data()?.question).toMatchObject({ kind: "failed" });
+      server.state.questionStatus = 201;
+      await press(dialog);
+      expect(dialog.data()?.question).toMatchObject({
+        kind: "sent",
+        knowledgeRequestId: SECOND_REQUEST_ID,
+        question: { status: "open" },
+      });
+      const warns = () =>
+        renderView({
+          initialChoice: "coding",
+          snapshot: dialog.data() ?? null,
+        }).includes(AI_SETUP_FAILURES.tools_missing.title);
+      expect(warns()).toBe(false);
+      server.state.now = 159;
+      await nextPoll();
+      expect(warns()).toBe(false);
+      server.state.now = 160;
+      await nextPoll();
+      expect(warns()).toBe(true);
+      const first = buildAiSetupQuestionKey(approval);
+      const second = buildAiSetupQuestionKey(approval, REQUEST_ID);
+      expect(second).not.toBe(first);
+      expect(
+        server
+          .questions()
+          .map((body) => JSON.stringify(body).includes(`"${second}"`)),
+      ).toEqual([false, true, true]);
+      server.state.secondAnswer = "I see the mail of Mia.\nTopics: mail";
+      await nextPoll();
+      expect(resolveSnapshotProgress(dialog.data() ?? null)).toMatchObject({
+        kind: "answered",
+        answer: "I see the mail of Mia.\nTopics: mail",
+      });
+      dialog.close();
+    } finally {
+      restoreWindow();
+    }
+  });
+
+  const HELLO = "Hello! I am ready.";
+  const TOPICS = "I see the mail of Mia.\nTopics: mail";
+  const openWithHello = async () => {
+    const dialog = openDialog();
+    await settle();
+    server.state.now = 8;
+    server.state.approvals = [makeApproval({ signedInAt: at(7) })];
+    await nextPoll();
+    server.state.isReply = true;
+    server.state.answer = HELLO;
+    server.state.now = 100;
+    await nextPoll();
+    return dialog;
+  };
+  const pressSendAgain = async (dialog: ReturnType<typeof openDialog>) => {
+    const again = sendTestQuestionAgain(client, dialog.setup);
+    await settle();
+    await again;
+  };
+  const progressOf = (dialog: ReturnType<typeof openDialog>) =>
+    resolveSnapshotProgress(dialog.data() ?? null);
+
+  test.each([
+    { second: "no answer", secondAnswer: null },
+    { second: "a reply with no topics", secondAnswer: "See above." },
+  ])(
+    "[control:b18-late-topics] topics that come late for the first question count, when the second one has $second",
+    async ({ secondAnswer }) => {
+      const dialog = await openWithHello();
+      await pressSendAgain(dialog);
+      server.state.secondAnswer = secondAnswer;
+      server.state.answer = TOPICS;
+      await nextPoll();
+      expect(progressOf(dialog)).toMatchObject({
+        kind: "answered",
+        answer: TOPICS,
+      });
+      dialog.close();
+    },
+  );
+
+  test("[control:b18-late-without-topics] a late answer with no topics to the first question hides no topics of the second one", async () => {
+    const dialog = await openWithHello();
+    await pressSendAgain(dialog);
+    server.state.isReply = false;
+    server.state.answer = "I do not know.";
+    await nextPoll();
+    expect(progressOf(dialog).kind).toBe("signed_in");
+    server.state.secondAnswer = TOPICS;
+    await nextPoll();
+    expect(progressOf(dialog)).toMatchObject({
+      kind: "answered",
+      answer: TOPICS,
+    });
+    dialog.close();
+  });
+
+  test("[control:b18-topics-before-send] when the topics are there before the second question goes out, Nech sends no second one", async () => {
+    const dialog = await openWithHello();
+    server.state.questionStatus = 503;
+    await pressSendAgain(dialog);
+    expect(dialog.data()?.question.kind).toBe("failed");
+    server.state.questionStatus = 201;
+    server.state.answer = TOPICS;
+    const before = server.questions().length;
+    await nextPoll();
+    expect(progressOf(dialog).kind).toBe("answered");
+    expect(server.questions()).toHaveLength(before);
+    dialog.close();
+
+    server = makeServer();
+    globalThis.fetch = Object.assign(server.fetchStub, {
+      preconnect: realFetch.preconnect,
+    });
+    client.clear();
+    const other = await openWithHello();
+    server.state.answer = TOPICS;
+    await pressSendAgain(other);
+    expect(progressOf(other).kind).toBe("answered");
+    expect(server.questions()).toHaveLength(1);
+    other.close();
+  });
+
+  test("[control:b18-opened-after-send-again] a dialog that opens again shows the last question and sends nothing", async () => {
+    const restoreWindow = installStoredWindow();
+    try {
+      const first = await openWithHello();
+      await pressSendAgain(first);
+      first.close();
+      const sent = server.questions().length;
+
+      server.state.now = 200;
+      const again = openDialog(1);
+      await settle();
+      expect(again.data()).toMatchObject({
+        startedAt: at(0),
+        question: {
+          kind: "sent",
+          knowledgeRequestId: SECOND_REQUEST_ID,
+          question: { status: "open", askedAt: at(100) },
+        },
+      });
+      server.state.answer = TOPICS;
+      await nextPoll();
+      expect(progressOf(again).kind).toBe("answered");
+      expect(server.questions()).toHaveLength(sent);
+      again.close();
+    } finally {
+      restoreWindow();
+    }
+  });
+
+  test.each(["first", "second"])(
+    "[control:b18-topics-while-closed] when the %s question got its topics while the dialog was closed, a new setup starts for the next AI",
+    async (which) => {
+      const restoreWindow = installStoredWindow();
+      try {
+        const first = await openWithHello();
+        if (which === "first") server.state.questionStatus = 503;
+        await pressSendAgain(first);
+        first.close();
+        server.state.questionStatus = 201;
+        if (which === "first") server.state.answer = TOPICS;
+        else server.state.secondAnswer = TOPICS;
+        const sent = server.questions().length;
+
+        server.state.now = 200;
+        const again = openDialog(1);
+        await settle();
+        expect(again.data()).toMatchObject({
+          startedAt: at(200),
+          approval: null,
+        });
+        expect(server.questions()).toHaveLength(sent);
+        again.close();
+      } finally {
+        restoreWindow();
+      }
+    },
+  );
+
+  test("[control:b18-question-of-this-allow] after a new Allow of the same AI, an old question does not count and a new one goes out", async () => {
+    const first = await openWithHello();
+    first.close();
+    server.state.now = 300;
+    server.state.approvals = [
+      makeApproval({ approvedAt: at(290), signedInAt: at(291) }),
+    ];
+    const again = openDialog(1, () => Date.now() - 100_000);
+    await settle();
+    expect(server.questions()).toHaveLength(2);
+    expect(JSON.stringify(server.questions()[1])).toContain(
+      buildAiSetupQuestionKey(makeApproval({ approvedAt: at(290) })),
+    );
+    again.close();
+  });
+
   test("[control:b18-answered-while-closed] an answer that came while the dialog was closed starts a new setup for the next AI", async () => {
     const restoreWindow = installStoredWindow();
     try {
@@ -665,6 +997,23 @@ describe("B18 Add your AI dialog", () => {
     expect(server.questions()).toHaveLength(0);
   });
 
+  test("[control:b18-closed-while-sending] a dialog that closes while it sends still lets the question go out", async () => {
+    const dialog = openDialog();
+    await settle();
+    server.state.now = 8;
+    server.state.approvals = [makeApproval({ signedInAt: at(7) })];
+    server.state.hangsAt = "/knowledge";
+    server.state.held = new Promise(() => {});
+    await nextPoll();
+    expect(server.questions()).toHaveLength(1);
+    dialog.close();
+    await settle();
+    expect(server.stopped).toEqual([]);
+    jest.advanceTimersByTime(30_000);
+    await settle();
+    expect(server.stopped).toEqual(["/api/workspaces/team/knowledge"]);
+  });
+
   test("[control:b18-stop-texts] each stop state shows its title and next step, beside the prompt when a new sign-in helps", () => {
     const signedIn = makeApproval({ signedInAt: at(7) });
     const cases = [
@@ -683,7 +1032,7 @@ describe("B18 Add your AI dialog", () => {
         "tools_missing",
         makeSnapshot({
           approval: signedIn,
-          observedAt: at(67),
+          observedAt: at(70),
           question: SENT,
         }),
       ],
@@ -728,6 +1077,97 @@ describe("B18 Add your AI dialog", () => {
     expect(html).toContain("Send again");
     expect(html).not.toContain(AI_SETUP_FAILURES.tools_missing.title);
   });
+
+  test("[control:b18-sending-again] while Nech sends its question again, the button and the steps say so", () => {
+    const approval = makeApproval({ signedInAt: at(7) });
+    const show = (
+      question: AiSetupSnapshot["question"],
+      row: ClientApproval = approval,
+    ) => {
+      const html = renderView({
+        initialChoice: "coding",
+        snapshot: makeSnapshot({
+          approval: row,
+          observedAt: at(90),
+          question,
+        }),
+      });
+      const button = html.match(/<button[^>]*>(?:Send again|Sending)</)?.[0];
+      const steps = html.slice(html.indexOf('data-testid="ai-setup-progress"'));
+      return {
+        button: button?.match(/>([^<]+)</)?.[1] ?? null,
+        isOff: button?.includes('aria-disabled="true"') ?? null,
+        saysSo: steps.includes("Nech sends its question again."),
+        html,
+      };
+    };
+    const noTopics = { ...SENT, question: { status: "no_topics" } } as const;
+    const failed = {
+      kind: "failed",
+      message: "The service is busy.",
+      sendAgain: false,
+    } as const;
+    for (const question of [noTopics, failed]) {
+      expect(show(question)).toMatchObject({
+        button: "Send again",
+        isOff: false,
+        saysSo: false,
+      });
+      expect(show({ ...question, sendAgain: true })).toMatchObject({
+        button: "Sending",
+        isOff: true,
+        saysSo: true,
+      });
+    }
+    const { html } = show({ ...failed, sendAgain: true });
+    expect(html).not.toContain("The service is busy.");
+    expect(
+      show({ ...failed, sendAgain: true }, { ...approval, scopes: [] }),
+    ).toMatchObject({ button: null, saysSo: false });
+  });
+
+  test.each([
+    { hangs: "/connection-approvals", after: { sendAgain: true } },
+    {
+      hangs: "/knowledge",
+      after: { kind: "failed", sendAgain: false },
+    },
+  ])(
+    "[control:b18-send-again-limit] when $hangs gives no answer, Nech stops it after 30 seconds and the person can go on",
+    async ({ hangs, after }) => {
+      const dialog = openDialog();
+      await settle();
+      server.state.now = 8;
+      server.state.approvals = [makeApproval({ signedInAt: at(7) })];
+      await nextPoll();
+      server.state.isReply = true;
+      server.state.answer = "Hello! I am ready.";
+      await nextPoll();
+      server.state.hangsAt = hangs;
+      server.state.held = new Promise(() => {});
+      const again = sendTestQuestionAgain(client, dialog.setup);
+      await settle();
+      expect(dialog.data()?.question).toMatchObject({ sendAgain: true });
+      jest.advanceTimersByTime(29_000);
+      await settle();
+      expect(dialog.data()?.question).toMatchObject({ sendAgain: true });
+      jest.advanceTimersByTime(1_000);
+      await settle();
+      expect(dialog.data()?.question).toMatchObject(after);
+      server.state.held = null;
+      server.state.hangsAt = null;
+      await nextPoll();
+      if (after.sendAgain !== true)
+        await sendTestQuestionAgain(client, dialog.setup);
+      await settle();
+      await again;
+      expect(dialog.data()?.question).toMatchObject({
+        kind: "sent",
+        knowledgeRequestId: SECOND_REQUEST_ID,
+      });
+      dialog.close();
+    },
+  );
 
   test("[control:b18-ready-view] the ready view asks for no prompt again and opens the chat", () => {
     const html = renderView({

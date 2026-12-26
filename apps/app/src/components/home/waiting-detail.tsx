@@ -24,6 +24,7 @@ import {
   KnowledgeAnswerForm,
   type KnowledgeDraft,
 } from "../knowledge/knowledge-answer-form";
+import { didAnswerArrive } from "../knowledge/knowledge-model";
 import { useOptionalWorkspaceId } from "../providers";
 import { useWorkNames } from "../work/use-work-names";
 import { WorkItemPane } from "../work/work-item";
@@ -72,14 +73,17 @@ function QuestionToAnswer({
   });
   useWorkspaceEvent(["knowledge"], () => void refetch());
   const status = data?.request.status;
+  const response = data?.response;
   React.useEffect(() => {
     const draft = memory.read(item.itemId);
-    if (draft?.isUnknown !== true || status === undefined || status === "open")
-      return;
-    if (status === "responded") memory.forget(item.itemId);
-    else
+    if (
+      draft?.isUnknown === true &&
+      status !== undefined &&
+      status !== "open" &&
+      !didAnswerArrive(draft, response)
+    )
       memory.write(item.itemId, { ...draft, pending: null, isUnknown: false });
-  }, [status, memory, item.itemId]);
+  }, [status, response, memory, item.itemId]);
   const hasAccess = !(error instanceof AccessLostError);
   if (!hasAccess || (error !== null && data === undefined))
     return (
@@ -124,6 +128,8 @@ function QuestionToAnswer({
         memory={memory}
         foldsDetails
         isClosed={!isOpen || isReadOnly}
+        isOver={!isOpen}
+        response={data.response}
         onSaved={() => onDecided(`Answer sent. ${item.title}`)}
         onNotSaved={(refusal) =>
           onNotDecided({ itemName: item.title, refusal })

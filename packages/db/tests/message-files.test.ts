@@ -1,18 +1,12 @@
-import { randomUUID } from "node:crypto";
 import { expect, test } from "bun:test";
-import { parseArtefactId, type KnowledgeRequestId } from "@nech/auth";
 import {
-  answerKnowledgeRequestInTx,
-  createHandoffInTx,
-  createMemoryInTx,
   createRequest,
   listPendingMessagesInTx,
-  requestApprovalInTx,
   withRlsTransaction,
-  type RlsTx,
 } from "@nech/db";
 import { isRecord } from "../src/rls";
-import { fixture, must, type Fixture } from "./b17-schema-counts.test";
+import { fixture, must } from "./b17-schema-counts.test";
+import { fairOffice, type Answer } from "./file-uses-fixture";
 import {
   addVersion,
   blocksOf,
@@ -29,7 +23,6 @@ import {
   type StoredFile,
 } from "./message-files-fixture";
 import {
-  ask,
   decide,
   edit,
   key,
@@ -152,102 +145,6 @@ test("[control:message-file-goes] the file goes with the message of the person w
     await sent(f, alice, room, { files: [twice] });
     expect(await fateOf(twice)).toEqual(["message", "message"]);
   }));
-
-const PARAMETERS_HASH =
-  "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a";
-
-async function fairOffice(f: Fixture) {
-  const { alice, person, ai, chat, guest } = await office(f);
-  const bob = await person();
-  const claude = await ai(alice);
-  await f.admin`update private.credentials set scopes = scopes || '{artefacts:write}' where participant_id = ${claude.id}`;
-  const room = await chat(alice, bob, claude);
-  const other = await chat(alice, bob, claude);
-  const question = () => ask(f, alice, bob, other);
-  const source = (file: StoredFile) => [
-    { kind: "artefact_version" as const, artefactVersionId: file.version },
-  ];
-  const uses = {
-    message: (file) => (tx) => sendInTx(tx, room, { files: [file] }),
-    approval: (file) => (tx) =>
-      requestApprovalInTx(tx, {
-        action: "publish",
-        parametersSha256: PARAMETERS_HASH,
-        parameters: {},
-        artefactVersionId: file.version,
-        artefactSha256: "a".repeat(64),
-        conversationId: room,
-        requiredApproverParticipantId: alice.id,
-        reason: "Publish",
-        consequences: "Everybody sees it",
-        idempotencyKey: randomUUID(),
-        expiresInSeconds: null,
-      }),
-    handoff: (file) => (tx) =>
-      createHandoffInTx(tx, bob.principal, {
-        conversationId: other,
-        recipientParticipantId: alice.id,
-        requestId: null,
-        title: "The sign",
-        objective: "Print it",
-        summary: "The drawing is done",
-        expectedResult: "A printed sign",
-        decisions: [],
-        constraints: [],
-        openQuestions: [],
-        citations: [],
-        items: [
-          {
-            itemKind: "artefact_version",
-            sourceConversationId: room,
-            artefactId: must(parseArtefactId(file.artefact)),
-            artefactVersionId: file.version,
-            note: null,
-          },
-        ],
-        idempotencyKey: key(),
-      }),
-    answer: (file, asked) => (tx) =>
-      answerKnowledgeRequestInTx(tx, bob.principal, {
-        knowledgeRequestId: asked,
-        outcome: "answered",
-        answer: "It stands on the drawing.",
-        note: null,
-        sources: source(file),
-        uncertainties: [],
-        asOfAt: null,
-        idempotencyKey: key(),
-      }),
-    fact: (file) => (tx) =>
-      createMemoryInTx(tx, bob.principal, {
-        scope: "personal",
-        conversationId: null,
-        kind: "fact",
-        requestedStatus: "active",
-        content: {
-          title: "The colour of the sign",
-          summary: null,
-          body: "It is green",
-          tags: [],
-          knowledgeDomains: [],
-        },
-        sources: source(file),
-        replacesMemoryId: null,
-        idempotencyKey: key(),
-      }),
-  } satisfies Record<
-    string,
-    (
-      file: StoredFile,
-      asked: KnowledgeRequestId,
-    ) => (tx: RlsTx) => Promise<Answer>
-  >;
-  return { alice, bob, claude, room, other, guest, question, uses };
-}
-
-type Answer =
-  | { readonly ok: true; readonly value: unknown }
-  | { readonly ok: false; readonly error: { readonly _tag: string } };
 
 const outcomeOf = (result: Answer): string => {
   if (!result.ok) return result.error._tag;

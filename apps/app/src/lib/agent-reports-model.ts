@@ -370,7 +370,12 @@ export function mergeHomePages(
 
 export function waitingItemHref(
   workspaceSlug: string,
-  item: Pick<WaitingItemDto, "conversation" | "originMessageId">,
+  item: Pick<WaitingItemDto, "originMessageId"> & {
+    readonly conversation: Pick<
+      WaitingItemDto["conversation"],
+      "channelSlug" | "conversationId"
+    >;
+  },
 ): string {
   const { channelSlug, conversationId } = item.conversation;
   const path =

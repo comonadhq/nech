@@ -342,3 +342,32 @@ test("[control:kept-answer-older-api] a memory and a question open also when the
     `knowledgeRequestId=${id}`,
   ]);
 });
+
+test("[control:reply-answer-older-api] a question keeps its facts when the API knows them and not the sign of a later reply", async () => {
+  const id = "30000000-0000-4000-8000-000000000001";
+  const open = (query: string) =>
+    readQuestion(request(`knowledge/${id}?${query}`), {
+      params: Promise.resolve({ workspaceSlug, knowledgeRequestId: id }),
+    });
+  const queries: string[] = [];
+  await fakeApi(
+    (_body, url) => {
+      const { searchParams } = new URL(url);
+      queries.push(String(searchParams));
+      return Response.json(
+        { error: { code: "INVALID_INPUT", message: "no" } },
+        { status: searchParams.has("includeLaterReply") ? 400 : 404 },
+      );
+    },
+    async () => {
+      const both = await open("includeFact=true&includeLaterReply=true");
+      expect(both.status).toBe(404);
+      for (const wrong of ["includeLaterReply=1", "includeFact=true&other=1"])
+        expect((await open(wrong)).status).toBe(400);
+    },
+  );
+  expect(queries).toEqual([
+    `includeFact=true&includeLaterReply=true&knowledgeRequestId=${id}`,
+    `includeFact=true&knowledgeRequestId=${id}`,
+  ]);
+});
