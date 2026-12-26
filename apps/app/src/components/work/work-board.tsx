@@ -50,8 +50,10 @@ function WorkCard({
       }
       people={
         <>
-          <Name {...starter} />
-          <Way starter={starter} />
+          <span className="flex min-w-0 items-center gap-1.5 @max-[15rem]/card:hidden">
+            <Name {...starter} />
+            <Way starter={starter} />
+          </span>
           <Name {...holder} />
         </>
       }

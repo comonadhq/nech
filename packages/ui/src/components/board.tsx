@@ -4,6 +4,11 @@ import { hasContent } from "../lib/has-content";
 import { CONTROL_TEXT, DETAIL_TEXT } from "../lib/list-text";
 import { renderRowLink, type RowLinkProps } from "./list-row";
 
+const MORE_AT_THE_SIDES = cn(
+  "bg-[linear-gradient(to_right,var(--nech-color-canvas),transparent),linear-gradient(to_left,var(--nech-color-canvas),transparent),linear-gradient(to_right,var(--nech-color-edge-strong),transparent),linear-gradient(to_left,var(--nech-color-edge-strong),transparent)]",
+  "[background-attachment:local,local,scroll,scroll] [background-position:left,right,left,right] [background-repeat:no-repeat] [background-size:2.5rem_100%,2.5rem_100%,0.75rem_100%,0.75rem_100%]",
+);
+
 export interface BoardProps {
   readonly columns: readonly React.ReactNode[];
 }
@@ -16,7 +21,10 @@ export function Board({ columns }: BoardProps): React.JSX.Element {
         scrollPaddingBottom: "var(--notice-room)",
         scrollPaddingTop: "calc(var(--nech-size-group-header) + 0.25rem)",
       }}
-      className="absolute inset-0 overflow-auto [scrollbar-color:var(--nech-color-edge-strong)_transparent] [scrollbar-width:thin]"
+      className={cn(
+        "absolute inset-0 overflow-auto [scrollbar-color:var(--nech-color-edge-strong)_transparent] [scrollbar-width:thin]",
+        MORE_AT_THE_SIDES,
+      )}
     >
       <div
         className="grid min-h-full divide-x divide-edge"
@@ -77,7 +85,7 @@ export function BoardCard({
       data-slot="list-row"
       data-current={isCurrent}
       className={cn(
-        "relative isolate mx-3 mb-2 scroll-mx-3 rounded-lg border border-edge bg-surface px-3 py-2 hover:border-edge-strong hover:bg-row-hover",
+        "@container/card relative isolate mx-3 mb-2 scroll-mx-3 rounded-lg border border-edge bg-surface px-3 py-2 hover:border-edge-strong hover:bg-row-hover",
         "data-[current=true]:border-accent data-[current=true]:bg-row-current forced-colors:data-[current=true]:outline-2",
       )}
     >

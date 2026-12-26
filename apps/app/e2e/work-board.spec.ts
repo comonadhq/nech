@@ -87,6 +87,30 @@ test("[control:b06-e2e-board] the board shows each task one time in four columns
   await expect(group(page, "In progress")).toBeVisible();
 });
 
+test("[control:b06-e2e-board-narrow] beside an open task a card says who has it in full, and the last column is one scroll away", async ({
+  page,
+  board,
+}) => {
+  await seedBoard(board);
+  await board.alice.login(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openWork(page, board, "?view=board");
+  const card = row(page, "Van for Tuesday");
+  await expect(card.getByText("Bob Member", { exact: true })).toBeVisible();
+  await card.getByTestId("work-row").click();
+  await expect(paneButton(page, "Accept work")).toBeVisible();
+  await expect(card.getByText("Bob Member", { exact: true })).toBeHidden();
+  const holder = card.getByText("You", { exact: true });
+  await expect(holder).toBeVisible();
+  expect(
+    await holder.evaluate((name) => name.scrollWidth <= name.clientWidth),
+  ).toBe(true);
+  const last = page.locator("[data-slot=board-column]").nth(3);
+  await expect(last).not.toBeInViewport({ ratio: 0.9 });
+  await last.getByTestId("work-row").first().focus();
+  await expect(last).toBeInViewport({ ratio: 0.9 });
+});
+
 for (const theme of ["light", "dark"] as const)
   test(`[control:b06-e2e-board-axe] the board has no accessibility finding in the ${theme} theme`, async ({
     page,

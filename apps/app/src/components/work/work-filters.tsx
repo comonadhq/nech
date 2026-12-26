@@ -87,7 +87,7 @@ export function FilterPopover({
           ) : (
             <CompactButton variant="ghost">
               <ListFilter aria-hidden="true" className="h-3.5 w-3.5" />
-              Filter
+              <span className="@max-[52rem]/list:sr-only">Filter</span>
             </CompactButton>
           )
         }
