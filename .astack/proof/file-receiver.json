@@ -1,0 +1,312 @@
+{
+  "version": 1,
+  "change": "file-receiver",
+  "base": "06946448ce90e9d3091acdd8ef4c647082735fa9",
+  "scope": [
+    {
+      "path": ".astack/archive/one-page-refresh.json",
+      "obligation": "LARGE-SLOW-01"
+    },
+    {
+      "path": ".astack/file-receiver-links.json",
+      "obligation": "LARGE-END-01"
+    },
+    {
+      "path": ".astack/proof/file-receiver.json",
+      "obligation": "LARGE-END-01"
+    },
+    {
+      "path": ".astack/proof/one-page-refresh.json",
+      "obligation": "LARGE-SLOW-01"
+    },
+    {
+      "path": "apps/api/src/body-parts.ts",
+      "obligation": "LARGE-SLOW-01"
+    },
+    {
+      "path": "apps/api/src/file-places.ts",
+      "obligation": "LARGE-SLOW-01"
+    },
+    {
+      "path": "apps/api/src/file-receiver.ts",
+      "obligation": "LARGE-END-01"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "obligation": "LARGE-TIMES-01"
+    },
+    {
+      "path": "apps/api/src/turns.ts",
+      "obligation": "LARGE-SLOW-01"
+    },
+    {
+      "path": "apps/api/src/upload-address.ts",
+      "obligation": "LARGE-SAME-01"
+    },
+    {
+      "path": "apps/api/tests/file-places.test.ts",
+      "obligation": "LARGE-SLOW-01"
+    },
+    {
+      "path": "apps/api/tests/file-receiver.test.ts",
+      "obligation": "LARGE-END-01"
+    },
+    {
+      "path": "apps/api/tests/upload-address.test.ts",
+      "obligation": "LARGE-SAME-01"
+    },
+    {
+      "path": "apps/app/src/lib/upload-address.ts",
+      "obligation": "LARGE-SAME-01"
+    },
+    {
+      "path": "apps/app/tests/upload-address.test.tsx",
+      "obligation": "LARGE-SAME-01"
+    },
+    {
+      "path": "apps/web/src/content/artefacts.ts",
+      "obligation": "LARGE-SAME-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "LARGE-SAME-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "LARGE-SAME-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "LARGE-SAME-01"
+    },
+    {
+      "path": "docs/adr/0061-files-that-people-and-ais-share.md",
+      "obligation": "LARGE-SLOW-01"
+    },
+    {
+      "path": "docs/adr/0069-an-ai-gets-an-address-for-one-file.md",
+      "obligation": "LARGE-SAME-01"
+    },
+    {
+      "path": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+      "obligation": "LARGE-SLOW-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "LARGE-SLOW-01"
+    },
+    {
+      "path": "docs/plans/files-and-mockups.md",
+      "obligation": "LARGE-SLOW-01"
+    },
+    {
+      "path": "docs/plans/large-files.md",
+      "obligation": "LARGE-SLOW-01"
+    },
+    {
+      "path": "docs/product/workflows/work.md",
+      "obligation": "LARGE-SAME-01"
+    },
+    {
+      "path": "formal/FileReceiver.cfg",
+      "obligation": "LARGE-END-01"
+    },
+    {
+      "path": "formal/FileReceiver.tla",
+      "obligation": "LARGE-END-01"
+    },
+    {
+      "path": "packages/application/src/artefacts.ts",
+      "obligation": "LARGE-TIMES-01"
+    },
+    {
+      "path": "packages/application/src/index.ts",
+      "obligation": "LARGE-TIMES-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "LARGE-TIMES-01"
+    },
+    {
+      "path": "packages/domain/src/uploads.ts",
+      "obligation": "LARGE-TIMES-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "LARGE-TIMES-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "LARGE-SLOW-01"
+    }
+  ],
+  "domain": {
+    "context": "Platform",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/large-files.md",
+    "aggregate": {
+      "path": "apps/api/src/file-receiver.ts",
+      "symbol": "FileReceiver"
+    },
+    "terms": ["Workspace", "Participant", "Conversation", "Artefact"],
+    "invariants": [
+      {
+        "name": "A line that sends holds a slot and no place",
+        "modelRef": "ASenderHoldsNoPlace"
+      },
+      {
+        "name": "Each call gives its slot back, however it ends",
+        "modelRef": "EachEndFreesTheSlot"
+      },
+      {
+        "name": "Each call gives its file back, however it ends",
+        "modelRef": "EachEndFreesTheDisk"
+      },
+      {
+        "name": "No byte arrives after the moment when the database refuses it",
+        "modelRef": "NoByteAfterTheLateTime"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/file-receiver-links.json",
+      "criteria": [
+        "LARGE-SLOW-01",
+        "LARGE-FLOW-01",
+        "LARGE-END-01",
+        "LARGE-LATE-01",
+        "LARGE-TIMES-01",
+        "LARGE-SAME-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+        "decision": "D3"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Where the bytes of a slow line stand, how many lines send at the same time, and when a line ends.",
+    "callersKnow": [
+      "A caller gives a request and its limits. It gets a file that it reads and closes, or the reason why there is none."
+    ],
+    "deletionTest": "Without the receiver, each door that takes a large file holds a place for complete files while the line sends.",
+    "alternatives": [
+      {
+        "name": "The bytes in memory",
+        "rejectedBecause": "Four uploads then take the memory that pictures need."
+      },
+      {
+        "name": "A place for each sender",
+        "rejectedBecause": "More places need more memory for the work."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/api/src/file-receiver.ts",
+          "symbol": "createFileReceiver"
+        },
+        "modelAction": "Open"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/file-receiver.ts",
+          "symbol": "openNamelessFile"
+        },
+        "modelAction": "SendPart"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/file-places.ts",
+          "symbol": "takePlaceAndMemory"
+        },
+        "modelAction": "TakePlace"
+      }
+    ],
+    "omitted": [
+      "The limits of one Workspace, one member and one guest. A test fills each of them.",
+      "The slowest speed. A test sends a line that creeps and one that stops.",
+      "The tries and the rights of an address. The model UploadAddress has them."
+    ]
+  },
+  "model": {
+    "module": "formal/FileReceiver.tla",
+    "config": "formal/FileReceiver.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Three links and one small file, two slots, one place, and one late time at each moment."
+    ],
+    "fairness": [
+      "Work with a place ends. A small file that can get the place again and again gets it one time.",
+      "A line stops after the late time."
+    ],
+    "invariants": [
+      "TypeOK",
+      "SlotsFit",
+      "ASenderHoldsNoPlace",
+      "EachEndFreesTheSlot",
+      "EachEndFreesTheDisk",
+      "NoByteAfterTheLateTime"
+    ],
+    "properties": ["TheSmallFileIsStored"]
+  },
+  "negative": [
+    {
+      "file": "formal/FileReceiver.tla",
+      "action": "Open",
+      "original": "places' = places\n",
+      "replacement": "places' = places \\cup {link}\n",
+      "defect": "N01: A sender takes its place before the first byte",
+      "expect": {
+        "kind": "invariant",
+        "name": "ASenderHoldsNoPlace"
+      }
+    },
+    {
+      "file": "formal/FileReceiver.tla",
+      "action": "End",
+      "original": "slots' = slots \\ {link}",
+      "replacement": "slots' = slots",
+      "defect": "N02: A line that breaks keeps its slot",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachEndFreesTheSlot"
+      }
+    },
+    {
+      "file": "formal/FileReceiver.tla",
+      "action": "End",
+      "original": "disk' = disk \\ {link}",
+      "replacement": "disk' = disk",
+      "defect": "N03: Nobody closes the file after the end",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachEndFreesTheDisk"
+      }
+    },
+    {
+      "file": "formal/FileReceiver.tla",
+      "action": "SendPart",
+      "original": "/\\ ~isLate\n  /\\ bytesAfterTheEnd'",
+      "replacement": "/\\ bytesAfterTheEnd'",
+      "defect": "N04: The receiving does not look at the late time",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoByteAfterTheLateTime"
+      }
+    }
+  ],
+  "limits": [
+    "The model has no real disk and no real line. One test holds four lines open while a small file arrives through the same API.",
+    "Nobody measured the storage and the disk of the live machines before the release. The answer to an upload names these times."
+  ]
+}

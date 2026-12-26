@@ -5,6 +5,16 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "a-link-takes-a-file-over-a-slow-line",
+        label: "Better",
+        title: "A link from your AI also works with a slow connection",
+        text: "You can send a file of up to 25 MB through the link of your AI, also from a phone with a slow connection. One upload can take 10 minutes now, and other files do not wait for it.",
+        points: [
+          "Start a large file soon after you get the link, because the link ends after 15 minutes.",
+        ],
+        pullRequest: 237,
+      },
+      {
         id: "a-typed-text-stays-when-the-members-change",
         label: "Better",
         title: "A text that you type stays when the members change",

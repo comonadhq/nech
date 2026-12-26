@@ -177,6 +177,7 @@ export {
   type PreflightPublishOutcome,
   type PublishArtefactVersionTxInput,
   type RunArtefactSweepOptions,
+  measurePart,
 } from "./artefacts";
 export {
   claimAndBuildHandoffExport,

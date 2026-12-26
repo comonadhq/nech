@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/large-files.md"],
+  "tests": [
+    "apps/api/tests/file-receiver.test.ts",
+    "apps/api/tests/upload-address.test.ts",
+    "apps/app/tests/upload-address.test.tsx"
+  ],
+  "links": [
+    {
+      "criterion": "LARGE-SLOW-01",
+      "controls": [
+        "file-receiver-slow",
+        "file-receiver-slots",
+        "file-receiver-guest",
+        "file-receiver-wait",
+        "file-receiver-no-place"
+      ]
+    },
+    {
+      "criterion": "LARGE-FLOW-01",
+      "controls": ["file-receiver-bytes"]
+    },
+    {
+      "criterion": "LARGE-END-01",
+      "controls": [
+        "file-receiver-end",
+        "file-receiver-child",
+        "file-receiver-disk",
+        "upload-address-broken",
+        "upload-address-slow-door",
+        "upload-address-slow-words"
+      ]
+    },
+    {
+      "criterion": "LARGE-LATE-01",
+      "controls": ["file-receiver-late", "file-receiver-more-time"]
+    },
+    {
+      "criterion": "LARGE-TIMES-01",
+      "controls": ["file-receiver-times"]
+    },
+    {
+      "criterion": "LARGE-SAME-01",
+      "controls": [
+        "storage-warning",
+        "upload-address-ai-mark",
+        "upload-address-budget",
+        "upload-address-door",
+        "upload-address-doors-closed",
+        "upload-address-guest-day",
+        "upload-address-guest-words",
+        "upload-address-late-end",
+        "upload-address-list",
+        "upload-address-list-words",
+        "upload-address-origin",
+        "upload-address-page",
+        "upload-address-same-way",
+        "upload-address-secret",
+        "upload-address-shell",
+        "upload-address-tenth-try",
+        "upload-address-tool-words",
+        "upload-address-tries",
+        "upload-address-two-machines",
+        "upload-address-words",
+        "upload-address-wrong"
+      ]
+    }
+  ],
+  "exemptions": []
+}
