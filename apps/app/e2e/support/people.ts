@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { field, redeemInvitation, webOrigin, type Board } from "./harness";
-import { paneButton } from "./work";
+import { pane, paneButton } from "./work";
 
 const literal = (text: string): string =>
   text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -56,6 +56,12 @@ export async function choosePaneAction(
 ): Promise<void> {
   await paneButton(page, "More actions").click();
   await page.getByRole("menuitem", { name, exact: true }).click();
+}
+
+export async function waitForProfileForm(page: Page): Promise<void> {
+  await expect(
+    pane(page).locator("input:not([type=hidden]), textarea").first(),
+  ).toBeFocused();
 }
 
 export async function openConnections(page: Page): Promise<void> {

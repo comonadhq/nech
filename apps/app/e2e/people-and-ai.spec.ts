@@ -33,6 +33,7 @@ import {
   seedPerson,
   seenIn,
   type KeptAnswer,
+  waitForProfileForm,
 } from "./support/people";
 import { notice, pane, paneButton } from "./support/work";
 
@@ -564,6 +565,7 @@ test("[control:people-e2e-draft] a half-written profile and question stay when t
   await board.alice.login(page);
   await openPeople(page, board);
   await choosePageAction(page, "Edit my profile");
+  await waitForProfileForm(page);
   await profile.fill("The rent and");
   await peopleRowLink(page, "Bob Member").click();
   await expect(profile).toHaveCount(0);
