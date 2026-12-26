@@ -133,10 +133,6 @@ const ENDED_UPLOAD_ADDRESS_SECONDS = 25 * 3600;
 const ENDED_UPLOAD_ADDRESS_PAGE = 100;
 const ENDED_UPLOAD_ADDRESS_BUDGET_MS = 15_000;
 const LONGEST_DELETE_MS = 5_000;
-const NO_SPACE = {
-  _tag: "StorageUnavailable",
-  reason: "no_space",
-} as const;
 const EXPORT_FAILURES: ReadonlySet<string> = new Set([
   "archive_too_large",
   "storage_unavailable",
@@ -537,8 +533,11 @@ export async function runWorkspaceExport(
               return completed;
             const left = await checkStorageLimitInTx(tx, bytesInAllWorkspaces);
             if (left.ok) return completed;
-            failure = "no_space";
-            return { ok: false, error: NO_SPACE };
+            if (left.error._tag === "QuotaExceeded") failure = "no_space";
+            return {
+              ok: false,
+              error: { _tag: "StorageUnavailable", reason: failure },
+            };
           })
         ).outcome,
       fail: async () => {

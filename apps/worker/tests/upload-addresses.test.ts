@@ -156,3 +156,55 @@ test("[control:export-space] an export stores nothing when the space is over, an
       await db.close();
     }
   }));
+
+test(
+  "[control:export-cause] an export whose line to the database breaks at the check of the space does not say that Nech is full",
+  () =>
+    fixture(async (f) => {
+      const db = createWorkerDb(WORKER_RUNTIME_URL);
+      const release = Promise.withResolvers<void>();
+      const held = Promise.withResolvers<void>();
+      const holder = f.admin.begin(async (tx) => {
+        await tx`select pg_advisory_xact_lock(9251, 0)`;
+        held.resolve();
+        await release.promise;
+      });
+      try {
+        await held.promise;
+        const [made] = await f.tenant(
+          (tx) =>
+            tx<
+              { export_id: string }[]
+            >`select export_id from private.create_workspace_export_in_tx('cause')`,
+        );
+        const id = made?.export_id ?? "";
+        await f.admin`update public.workspace_exports set created_at = '-infinity' where id = ${id}`;
+        const run = runWorkspaceExport(db, createMemoryArtefactObjectStore(), {
+          bytesInAllWorkspaces: Number.MAX_SAFE_INTEGER,
+        });
+        let ended = 0;
+        for (let turn = 0; turn < 200 && ended === 0; turn += 1) {
+          await Bun.sleep(50);
+          ended = (
+            await f.admin`select pg_terminate_backend(pid) from pg_stat_activity
+            where query like '%check_storage_limit_in_tx%' and usename = 'nech_worker_runtime'
+              and cardinality(pg_blocking_pids(pid)) > 0`
+          ).length;
+        }
+        expect(ended).toBe(1);
+        release.resolve();
+        expect(await run).toBe("failed");
+        const [row] =
+          await f.admin`select status, error_code from public.workspace_exports where id = ${id}`;
+        expect({ ...row }).toEqual({
+          status: "failed",
+          error_code: "storage_unavailable",
+        });
+      } finally {
+        release.resolve();
+        await holder;
+        await db.close();
+      }
+    }),
+  30_000,
+);

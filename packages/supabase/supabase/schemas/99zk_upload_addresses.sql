@@ -208,7 +208,7 @@ begin
   perform pg_catalog.pg_advisory_xact_lock(9251, pg_catalog.hashtext(v_owner_id::text));
   v_now := pg_catalog.clock_timestamp();
 
-  select pg_catalog.count(*) filter (where a.used_at is null and a.expires_at > v_now),
+  select pg_catalog.count(*) filter (where a.used_at is null and a.expires_at > v_now and a.try_count < 10),
          pg_catalog.count(*) filter (
            where a.expires_at > v_now or a.try_count > 0
          )
@@ -1099,6 +1099,12 @@ drop policy if exists artefact_versions_select_auth_helper on public.artefact_ve
 create policy artefact_versions_select_auth_helper on public.artefact_versions
   for select to nech_auth_helper
   using (true);
+
+alter policy artefact_versions_select_artefact_writer on public.artefact_versions
+  using (
+    (select private.current_workspace_id()) is null
+    or workspace_id = (select private.current_workspace_id())
+  );
 
 drop policy if exists artefacts_select_auth_helper on public.artefacts;
 create policy artefacts_select_auth_helper on public.artefacts

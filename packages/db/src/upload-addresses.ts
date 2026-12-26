@@ -236,7 +236,8 @@ export function checkStorageLimitInTx(
   return callUploadFunction(
     tx,
     "check_storage_limit_in_tx",
-    sql`select * from private.check_storage_limit_in_tx(${bytesInAllWorkspaces}::bigint)`,
+    sql`select space.*, set_config('idle_in_transaction_session_timeout', '5s', true)
+      from private.check_storage_limit_in_tx(${bytesInAllWorkspaces}::bigint) as space`,
     (row) =>
       typeof row.nearly_full === "boolean"
         ? { nearlyFull: row.nearly_full }
