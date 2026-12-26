@@ -32,6 +32,7 @@ import { useWorkNames } from "./use-work-names";
 import { useWorkNews } from "./use-work-news";
 import { NewHandoff } from "./new-handoff";
 import { NewRequest } from "./new-request";
+import { WorkBoard } from "./work-board";
 import { WorkBar, WorkFilterLine } from "./work-header";
 import { WORK_COLUMNS, WorkRows } from "./work-rows";
 import { WorkItemPane } from "./work-item";
@@ -41,6 +42,13 @@ const ROWS_AT_START = 50;
 const MOST_ROWS = 1_000;
 const PHONE_BELOW_PX = 512;
 const NO_WINDOWS: Windows = { finished: 0, closed: 0 };
+const CARDS_AT_START = 10;
+
+const fillBoard = (windows: Windows): Windows => ({
+  ...windows,
+  finished: Math.max(CARDS_AT_START, windows.finished ?? 0),
+  closed: Math.max(CARDS_AT_START, windows.closed ?? 0),
+});
 
 const placeOf = ({
   kind,
@@ -73,7 +81,11 @@ export function WorkClient({
 }): React.JSX.Element {
   const address = useWorkAddress();
   const { filters, viewKey, openItem, openKey, form } = address;
-  const [windows, changeWindows] = useStateForKey(viewKey, NO_WINDOWS);
+  const [pageWidth, measurePage] = usePageWidth();
+  const isPhone = pageWidth !== null && pageWidth < PHONE_BELOW_PX;
+  const isBoard = address.view === "board" && !isPhone;
+  const [chosenWindows, changeWindows] = useStateForKey(viewKey, NO_WINDOWS);
+  const windows = isBoard ? fillBoard(chosenWindows) : chosenWindows;
   const work = useWork(view.workspace.slug, filters, windows);
   const { page } = work;
   const focus = useListFocus({ openId: openKey, hasRows: page !== undefined });
@@ -90,8 +102,6 @@ export function WorkClient({
   useShortcut("escape", address.goToList, {
     when: () => openKey !== null && form === null,
   });
-  const [pageWidth, measurePage] = usePageWidth();
-  const isPhone = pageWidth !== null && pageWidth < PHONE_BELOW_PX;
   const ownNowMs = useNow();
   const observedAtMs = page === undefined ? 0 : Date.parse(page.observedAt);
   const reader: WorkRowReader = {
@@ -104,10 +114,10 @@ export function WorkClient({
     () =>
       new Set(
         (["finished", "closed"] as const).filter(
-          (group) => (windows[group] ?? 0) > 0,
+          (group) => (chosenWindows[group] ?? 0) > 0,
         ),
       ),
-    [windows],
+    [chosenWindows],
   );
   const total = (page?.groups ?? []).reduce((sum, { count }) => sum + count, 0);
 
@@ -247,6 +257,7 @@ export function WorkClient({
     );
   }
 
+  const Rows = isBoard ? WorkBoard : WorkRows;
   return (
     <div ref={measurePage} className="h-full">
       <ListPage
@@ -264,7 +275,11 @@ export function WorkClient({
             {...filterProps}
             view={address.view}
             isPhone={isPhone}
-            columns={<ColumnHeads columns={WORK_COLUMNS} age="Changed" />}
+            columns={
+              isBoard ? null : (
+                <ColumnHeads columns={WORK_COLUMNS} age="Changed" />
+              )
+            }
             onChangeView={address.changeView}
             onRemoved={() => focus.summaryRef.current?.focus()}
           />
@@ -302,7 +317,7 @@ export function WorkClient({
               onNewRequest={askForWork}
             />
           ) : (
-            <WorkRows
+            <Rows
               groups={held.groups}
               reader={reader}
               activeId={form === null ? openKey : null}

@@ -6,36 +6,26 @@ import {
   ListGroup,
   ListLine,
   ListRow,
-  ParticipantAvatar,
   StateMark,
   type ListColumn,
-  type StateMarkState,
 } from "@nech/ui";
-import { ArrowLeft, ArrowRight, Check, Clock, Redo2 } from "lucide-react";
-import Link from "next/link";
-import * as React from "react";
-import {
-  describeWorkRow,
-  type WorkHint,
-  type WorkPersonView,
-  type WorkRowReader,
-} from "../../lib/work-row";
+import type * as React from "react";
+import { describeWorkRow, type WorkRowReader } from "../../lib/work-row";
 import {
   WORK_STATE_WORDS,
   type WorkGroupDto,
   type WorkGroupId,
   type WorkRowDto,
 } from "../../lib/work-words";
-
-export const WORK_MARKS: Readonly<Record<WorkGroupId, StateMarkState>> = {
-  needs_you: "need",
-  in_progress: "moving",
-  silent: "silent",
-  waits_for_others: "waiting",
-  not_started: "new",
-  finished: "done",
-  closed: "closed",
-};
+import {
+  Hint,
+  Lead,
+  Name,
+  UNKNOWN_RESULT,
+  Way,
+  WORK_MARKS,
+  WorkRowLink,
+} from "./work-row-parts";
 
 export const WORK_COLUMNS = [
   { id: "starter", label: "Asked by", width: "10rem", from: "medium" },
@@ -44,72 +34,6 @@ export const WORK_COLUMNS = [
   { id: "action", label: "", width: "7rem", from: "wide" },
 ] as const satisfies readonly ListColumn[];
 
-const UNKNOWN_RESULT = "The result is unknown. Open it, and send again.";
-
-const HINT_ICONS = {
-  ends: Clock,
-  passed_on: Redo2,
-  fits: Check,
-  closed: null,
-} as const;
-
-function Hint({ hint }: { readonly hint: WorkHint }): React.JSX.Element {
-  const Icon = HINT_ICONS[hint.kind];
-  return (
-    <span className={hint.isUrgent ? "font-medium text-danger" : undefined}>
-      {Icon === null ? null : (
-        <Icon aria-hidden="true" className="mr-1 inline h-3 w-3 align-[-2px]" />
-      )}
-      {hint.text}
-    </span>
-  );
-}
-
-function Name({ name, mustAct }: WorkPersonView): React.JSX.Element {
-  return (
-    <span
-      className={
-        mustAct
-          ? "min-w-0 truncate font-medium text-ink"
-          : "min-w-0 truncate text-ink-muted"
-      }
-    >
-      {name}
-    </span>
-  );
-}
-
-function Way({
-  starter,
-}: {
-  readonly starter: WorkPersonView;
-}): React.JSX.Element {
-  const Icon = starter.mustAct ? ArrowLeft : ArrowRight;
-  return (
-    <Icon aria-hidden="true" className="h-3 w-3 shrink-0 text-ink-muted" />
-  );
-}
-
-function Lead({ row }: { readonly row: WorkRowDto }): React.JSX.Element {
-  if (row.holder === null)
-    return (
-      <span
-        aria-hidden="true"
-        className="h-5 w-5 rounded-full border border-dashed border-edge-strong touch:h-7 touch:w-7"
-      />
-    );
-  const { displayName, participantId, kind, primaryProvider } = row.holder;
-  return (
-    <ParticipantAvatar
-      size="row"
-      displayName={displayName}
-      participantId={participantId}
-      senderKind={kind}
-      primaryProvider={primaryProvider}
-    />
-  );
-}
-
 function WorkListRow({
   row,
   reader,
@@ -117,14 +41,7 @@ function WorkListRow({
   isCurrent,
   hasUnknownResult,
   onOpen,
-}: {
-  readonly row: WorkRowDto;
-  readonly reader: WorkRowReader;
-  readonly href: string;
-  readonly isCurrent: boolean;
-  readonly hasUnknownResult: boolean;
-  readonly onOpen: (event: { readonly detail: number }) => void;
-}): React.JSX.Element {
+}: WorkRowProps): React.JSX.Element {
   const view = describeWorkRow(row, reader);
   const { starter, holder, hint, isForViewer } = view;
   const quietText = hasUnknownResult ? UNKNOWN_RESULT : view.quietText;
@@ -136,18 +53,7 @@ function WorkListRow({
     <ListRow
       id={row.itemId}
       title={row.title}
-      link={
-        <Link
-          href={href}
-          prefetch={false}
-          data-testid="work-row"
-          onClick={(event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey) return;
-            event.preventDefault();
-            onOpen(event);
-          }}
-        />
-      }
+      link={<WorkRowLink href={href} onOpen={onOpen} />}
       state={view.state}
       description={view.description}
       lead={<Lead row={row} />}
@@ -219,19 +125,7 @@ function WorkListRow({
   );
 }
 
-export function WorkRows({
-  groups,
-  reader,
-  activeId,
-  hrefOf,
-  openGroups,
-  isReading,
-  hasMoreOpenItems,
-  unknownResults,
-  onToggleGroup,
-  onShowMore,
-  onOpen,
-}: {
+export interface WorkGroupsProps {
   readonly groups: readonly WorkGroupDto[];
   readonly reader: WorkRowReader;
   readonly activeId: string | null;
@@ -246,71 +140,109 @@ export function WorkRows({
     row: WorkRowDto,
     event: { readonly detail: number },
   ) => void;
+}
+
+export interface WorkRowProps {
+  readonly row: WorkRowDto;
+  readonly reader: WorkRowReader;
+  readonly href: string;
+  readonly isCurrent: boolean;
+  readonly hasUnknownResult: boolean;
+  readonly onOpen: (event: { readonly detail: number }) => void;
+}
+
+const isOfPast = (id: WorkGroupId) => id === "finished" || id === "closed";
+
+export function WorkGroup({
+  group,
+  isFolded,
+  Row,
+  ...page
+}: Omit<WorkGroupsProps, "groups"> & {
+  readonly group: WorkGroupDto;
+  readonly isFolded: boolean;
+  readonly Row: (props: WorkRowProps) => React.JSX.Element;
 }): React.JSX.Element {
+  const { group: id, count, rows } = group;
+  const { isReading } = page;
+  const left = count - rows.length;
+  const isOpen = !isFolded || page.openGroups.has(id);
+  const isFirstRead = isReading && isOfPast(id) && rows.length === 0;
+  return (
+    <ListGroup
+      title={WORK_STATE_WORDS[id]}
+      fact={
+        count === 0 && id === "needs_you"
+          ? "Nothing waits"
+          : page.hasMoreOpenItems && !isOfPast(id)
+            ? `${count} or more`
+            : count
+      }
+      mark={
+        <StateMark
+          state={count === 0 && id === "needs_you" ? "clear" : WORK_MARKS[id]}
+        />
+      }
+      fold={
+        isFolded
+          ? {
+              isOpen,
+              onOpenChange: (next) => page.onToggleGroup(id, next),
+              openWord: "Show",
+              closeWord: "Hide",
+            }
+          : undefined
+      }
+      after={
+        isOpen && left > 0 ? (
+          <ListLine
+            action={
+              <CompactButton
+                variant="ghost"
+                disabled={isReading}
+                onClick={() => page.onShowMore(group)}
+              >
+                {isFirstRead ? "Loading" : `Show more (${left} left)`}
+              </CompactButton>
+            }
+          />
+        ) : undefined
+      }
+    >
+      {isOpen
+        ? rows.map((row) => (
+            <Row
+              key={row.itemId}
+              row={row}
+              reader={page.reader}
+              href={page.hrefOf(row)}
+              isCurrent={row.itemId === page.activeId}
+              hasUnknownResult={page.unknownResults.has(row.itemId)}
+              onOpen={(event) => page.onOpen(row, event)}
+            />
+          ))
+        : null}
+    </ListGroup>
+  );
+}
+
+export function WorkRows({
+  groups,
+  ...page
+}: WorkGroupsProps): React.JSX.Element {
   return (
     <>
-      {groups.map((group) => {
-        const { group: id, count, rows } = group;
-        const isFolded = id === "finished" || id === "closed";
-        if (count === 0 && id !== "needs_you") return null;
-        const left = count - rows.length;
-        const isOpen = !isFolded || openGroups.has(id);
-        return (
-          <ListGroup
-            key={id}
-            title={WORK_STATE_WORDS[id]}
-            fact={
-              count === 0
-                ? "Nothing waits"
-                : hasMoreOpenItems && !isFolded
-                  ? `${count} or more`
-                  : count
-            }
-            mark={<StateMark state={count === 0 ? "clear" : WORK_MARKS[id]} />}
-            fold={
-              isFolded
-                ? {
-                    isOpen,
-                    onOpenChange: (next) => onToggleGroup(id, next),
-                    openWord: "Show",
-                    closeWord: "Hide",
-                  }
-                : undefined
-            }
-            after={
-              isOpen && left > 0 ? (
-                <ListLine
-                  action={
-                    <CompactButton
-                      variant="ghost"
-                      disabled={isReading}
-                      onClick={() => onShowMore(group)}
-                    >
-                      {isReading && isFolded && rows.length === 0
-                        ? "Loading"
-                        : `Show more (${left} left)`}
-                    </CompactButton>
-                  }
-                />
-              ) : undefined
-            }
-          >
-            {isOpen
-              ? rows.map((row) => (
-                  <WorkListRow
-                    key={row.itemId}
-                    row={row}
-                    reader={reader}
-                    href={hrefOf(row)}
-                    isCurrent={row.itemId === activeId}
-                    hasUnknownResult={unknownResults.has(row.itemId)}
-                    onOpen={(event) => onOpen(row, event)}
-                  />
-                ))
-              : null}
-          </ListGroup>
-        );
-      })}
+      {groups
+        .filter(({ count, group }) => count > 0 || group === "needs_you")
+        .map((group) => (
+          <WorkGroup
+            key={group.group}
+            {...page}
+            group={group}
+            isFolded={isOfPast(group.group)}
+            Row={WorkListRow}
+          />
+        ))}
     </>
   );
 }

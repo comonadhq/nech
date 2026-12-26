@@ -45,7 +45,7 @@ import { useStateForKey } from "../list-page/use-state-for-key";
 import { PlainParameters } from "../plain-parameters";
 import { useWorkItem } from "./use-work-item";
 import { WorkItemFoot } from "./work-item-foot";
-import { WORK_MARKS } from "./work-rows";
+import { WORK_MARKS } from "./work-row-parts";
 
 const DAY_MS = 86_400_000;
 
