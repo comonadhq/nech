@@ -11,10 +11,9 @@ import {
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import {
-  MobileNavDrawer,
-  MobileShellBar,
-} from "../src/components/chrome/mobile-shell-bar";
+import { MobileNavDrawer } from "../src/components/chrome/mobile-nav-drawer";
+import { MobileShellBar } from "../src/components/chrome/mobile-shell-bar";
+import { phoneNavigation } from "../src/lib/navigation-model";
 import {
   DESKTOP_MEDIA_QUERY,
   INITIAL_MOBILE_NAV_STATE,
@@ -224,8 +223,6 @@ const ALL_EVENTS: readonly MobileNavEvent[] = [
   { type: "quick_toggled" },
   { type: "route_changed" },
   { type: "nav_link_tapped" },
-  { type: "channel_join_succeeded" },
-  { type: "channel_join_failed" },
   { type: "drawer_exited" },
   { type: "desktop_sidebar_set", mode: "expanded" },
   { type: "desktop_sidebar_set", mode: "minimized" },
@@ -275,11 +272,7 @@ describe("B01 mobile shell model and chrome", () => {
         shouldMountDesktopSidebar(next) ? next.desktopSidebarMode : "unmounted",
       );
 
-      if (
-        event.type === "route_changed" ||
-        event.type === "nav_link_tapped" ||
-        event.type === "channel_join_succeeded"
-      ) {
+      if (event.type === "route_changed" || event.type === "nav_link_tapped") {
         expect(next.drawerOpen).toBe(false);
         expect(next.drawerMounted).toBe(prev.drawerMounted);
       }
@@ -288,9 +281,6 @@ describe("B01 mobile shell model and chrome", () => {
       }
       if (event.type === "drawer_exited") {
         expect(next.drawerMounted).toBe(prev.drawerOpen);
-      }
-      if (event.type === "channel_join_failed") {
-        expect(next).toEqual(prev);
       }
     };
 
@@ -424,11 +414,6 @@ describe("B01 mobile shell model and chrome", () => {
     });
     expect(sameRouteTap.drawerOpen).toBe(false);
 
-    const failedJoin = reduceMobileNavState(mobileOpen, {
-      type: "channel_join_failed",
-    });
-    expect(failedJoin.drawerOpen).toBe(true);
-
     expect(
       resolveMobileHeaderTitle("/w/acme/channels/general", SAMPLE_VIEW, [
         SAMPLE_AGENT_DM,
@@ -483,15 +468,12 @@ describe("B01 mobile shell model and chrome", () => {
       React.createElement(MobileNavDrawer, {
         open: false,
         onOpenChange: () => {},
-        workspaceSlug: "acme",
         view: SAMPLE_VIEW,
-        hasOwnedAgents: true,
-        agentDms: [SAMPLE_AGENT_DM],
+        groups: phoneNavigation({ view: SAMPLE_VIEW, hasOwnedAgents: true }),
         realtimeStatus: "connected",
         signingOut: false,
         onOpenQuickSwitch: () => {},
         onNavigate: () => {},
-        onChannelJoinResult: () => {},
         onDrawerExited: () => {},
         onSignOut: async () => {},
       }),
@@ -502,15 +484,12 @@ describe("B01 mobile shell model and chrome", () => {
       React.createElement(MobileNavDrawer, {
         open: true,
         onOpenChange: () => {},
-        workspaceSlug: "acme",
         view: SAMPLE_VIEW,
-        hasOwnedAgents: true,
-        agentDms: [SAMPLE_AGENT_DM],
+        groups: phoneNavigation({ view: SAMPLE_VIEW, hasOwnedAgents: true }),
         realtimeStatus: "connected",
         signingOut: false,
         onOpenQuickSwitch: () => {},
         onNavigate: () => {},
-        onChannelJoinResult: () => {},
         onDrawerExited: () => {},
         onSignOut: async () => {},
       }),
@@ -519,9 +498,18 @@ describe("B01 mobile shell model and chrome", () => {
     expect(openDrawerHtml).toContain("left-0");
     expect(openDrawerHtml).toContain("border-r");
     expect(openDrawerHtml).toContain('aria-label="Close navigation"');
-    expect(openDrawerHtml).toMatch(
-      /href="\/w\/acme\/communications"[^>]*>See all conversations</,
-    );
+    expect(
+      [...openDrawerHtml.matchAll(/href="(\/w\/acme[^"]*)"/g)].map(
+        ([, href]) => href,
+      ),
+    ).toEqual([
+      "/w/acme",
+      "/w/acme/chats",
+      "/w/acme/work",
+      "/w/acme/agents",
+      "/w/acme/memory",
+      "/w/acme/governance",
+    ]);
     expect(
       openDrawerHtml.match(/<nav[^>]*aria-label="Workspace navigation"/g),
     ).toHaveLength(1);
@@ -649,6 +637,10 @@ describe("B01 mobile shell model and chrome", () => {
     const files = [
       join(APP_COMPONENTS_ROOT, "chrome", "mobile-shell-model.ts"),
       join(APP_COMPONENTS_ROOT, "chrome", "mobile-shell-bar.tsx"),
+      join(APP_COMPONENTS_ROOT, "chrome", "mobile-nav-drawer.tsx"),
+      join(APP_COMPONENTS_ROOT, "chrome", "sidebar-chats.tsx"),
+      join(APP_COMPONENTS_ROOT, "chrome", "workspace-sidebar.tsx"),
+      join(APP_COMPONENTS_ROOT, "chats", "chats-client.tsx"),
       join(APP_COMPONENTS_ROOT, "chrome", "sidebar-rail.tsx"),
       join(APP_COMPONENTS_ROOT, "workspace-chrome.tsx"),
     ];

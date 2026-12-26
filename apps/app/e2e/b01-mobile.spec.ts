@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { assertZeroAxeViolations, test, webOrigin } from "./support/harness";
 import { choosePageAction } from "./support/people";
@@ -133,14 +132,10 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     await assertZeroAxeViolations(page, "/onboarding (390x844)");
   });
 
-  test("[control:b01-same-route-drawer-close] closes mobile drawer on active link tap and keeps drawer open on failed channel join", async ({
+  test("[control:b01-same-route-drawer-close] closes mobile drawer on active link tap", async ({
     page,
     board,
   }) => {
-    const browseConvId = randomUUID();
-    await board.sql`insert into public.conversations(id,workspace_id,kind) values (${browseConvId}::uuid, ${board.id}::uuid, 'public_channel')`;
-    await board.sql`insert into public.channels(conversation_id,workspace_id,slug,name) values (${browseConvId}::uuid, ${board.id}::uuid, 'mobile-join-fail', 'Mobile Join Fail')`;
-
     await board.bob.login(page, "channels/general");
 
     const headingFit = await page
@@ -151,53 +146,13 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
       }));
     expect(headingFit.scrollWidth).toBeLessThanOrEqual(headingFit.clientWidth);
 
+    await page.goto(webOrigin + `/w/${board.slug}/memory`);
     await navigationButton(page).click();
     const drawer = page.getByTestId("mobile-nav-drawer");
     await expect(drawer).toBeVisible();
-
-    await drawer
-      .getByRole("link", { name: /general/i })
-      .first()
-      .click();
+    await drawer.getByRole("link", { name: "Library", exact: true }).click();
     await expect(drawer).not.toBeVisible();
-    expect(new URL(page.url()).pathname).toBe(
-      `/w/${board.slug}/channels/general`,
-    );
-
-    await page.route(
-      `**/api/workspaces/${encodeURIComponent(board.slug)}/channels/join`,
-      async (route) => {
-        await route.fulfill({
-          status: 500,
-          contentType: "application/json",
-          body: JSON.stringify({
-            error: { message: "Join failed for mobile drawer check." },
-          }),
-        });
-      },
-    );
-
-    try {
-      await navigationButton(page).click();
-      await expect(drawer).toBeVisible();
-      const joinRow = drawer
-        .locator("li")
-        .filter({ hasText: "mobile-join-fail" });
-      await expect(joinRow).toBeVisible();
-      await joinRow.getByRole("button", { name: "Join" }).click();
-
-      await expect(
-        drawer.getByText("Join failed for mobile drawer check."),
-      ).toBeVisible();
-      await expect(drawer).toBeVisible();
-
-      await drawer.getByTestId("mobile-nav-close").click();
-      await expect(drawer).not.toBeVisible();
-    } finally {
-      await page.unroute(
-        `**/api/workspaces/${encodeURIComponent(board.slug)}/channels/join`,
-      );
-    }
+    expect(new URL(page.url()).pathname).toBe(`/w/${board.slug}/memory`);
 
     await page.goto(webOrigin + `/w/${board.slug}/connections`);
     await expect(
@@ -211,7 +166,7 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     page,
     board,
   }) => {
-    await board.alice.login(page, "channels/general");
+    await board.alice.login(page, "memory");
 
     const drawer = page.getByTestId("mobile-nav-drawer");
     await navigationButton(page).click();
@@ -265,23 +220,11 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     await assertSingleNavLandmark(page);
   });
 
-  test("[control:b03-mobile-onboarding-390] runs collapsible drawer sections, 10-preset member onboarding, and agents connect drawer at 390x844 with zero overflow", async ({
+  test("[control:b03-mobile-onboarding-390] runs 10-preset member onboarding, and agents connect drawer at 390x844 with zero overflow", async ({
     page,
     board,
   }) => {
     await board.bob.login(page, "channels/general");
-
-    await navigationButton(page).click();
-    const drawer = page.getByTestId("mobile-nav-drawer");
-    await expect(drawer).toBeVisible();
-    const channelsToggle = drawer.getByTestId("sidebar-section-channels");
-    await expect(channelsToggle).toHaveAttribute("aria-expanded", "true");
-    await channelsToggle.click();
-    await expect(channelsToggle).toHaveAttribute("aria-expanded", "false");
-    await channelsToggle.click();
-    await expect(channelsToggle).toHaveAttribute("aria-expanded", "true");
-    await drawer.getByTestId("mobile-nav-close").click();
-    await expect(drawer).not.toBeVisible();
 
     await page.goto(webOrigin + `/w/${board.slug}/connections`);
     await expect(

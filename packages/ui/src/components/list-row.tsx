@@ -70,6 +70,7 @@ export interface ListRowProps {
   readonly noteUnderPane?: React.ReactNode;
   readonly cells?: React.ReactNode;
   readonly age?: React.ReactNode;
+  readonly end?: React.ReactNode;
   readonly isCurrent?: boolean | undefined;
   readonly isQuiet?: boolean | undefined;
 }
@@ -88,6 +89,7 @@ export function ListRow({
   noteUnderPane,
   cells,
   age,
+  end,
   isCurrent = false,
   isQuiet = false,
 }: ListRowProps): React.JSX.Element {
@@ -198,16 +200,25 @@ export function ListRow({
         ) : null}
       </div>
       {cells}
-      <div
-        className={cn(
-          AGE_WIDTH,
-          "text-ink-muted",
-          DETAIL_TEXT,
-          hasNarrowNote ? "@max-[32rem]/list:hidden" : null,
-        )}
-      >
-        {age}
-      </div>
+      {end === undefined ? (
+        <div
+          className={cn(
+            AGE_WIDTH,
+            "text-ink-muted",
+            DETAIL_TEXT,
+            hasNarrowNote ? "@max-[32rem]/list:hidden" : null,
+          )}
+        >
+          {age}
+        </div>
+      ) : (
+        <div
+          data-slot="row-end"
+          className="flex shrink-0 items-center gap-1.5 empty:hidden"
+        >
+          {end}
+        </div>
+      )}
       {description === undefined ? null : (
         <span id={descriptionId} hidden>
           {description}

@@ -24,6 +24,7 @@ import { parseAsString, useQueryStates } from "nuqs";
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
 import { isEmptyDraft } from "../lib/chat-memory";
+import { formatDirectMessageLabel } from "../lib/chats-model";
 import type { OpenChat } from "../lib/conversation-head";
 import { firstPlaceOf } from "../lib/first-place";
 import { isInFeed } from "../lib/read-position";
@@ -68,11 +69,7 @@ import {
 } from "./shell/conversation-tabs";
 import { ThreadDrawer } from "./thread-drawer";
 import { useAddressEntry, type AddressPatch } from "./use-address-entry";
-import {
-  formatDirectMessageLabel,
-  useWorkspaceChrome,
-  useWorkspaceEvent,
-} from "./workspace-chrome";
+import { useWorkspaceChrome, useWorkspaceEvent } from "./workspace-chrome";
 
 export type WorkspaceShellRouteKind = "channel" | "dm" | "empty";
 

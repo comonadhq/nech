@@ -1,6 +1,6 @@
 import type { AgentReportDto } from "@nech/contracts";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
-import { formatDirectMessageLabel } from "../chrome/mobile-shell-model";
+import { formatDirectMessageLabel } from "../../lib/chats-model";
 
 export function isChatOfPerson(
   { conversationId }: Pick<AgentReportDto["conversation"], "conversationId">,

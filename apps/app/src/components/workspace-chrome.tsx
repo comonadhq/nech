@@ -51,7 +51,6 @@ export {
   conversationOptions,
   createWorkspaceReadController,
   createWorkspaceWriteState,
-  formatDirectMessageLabel,
   sendWorkspaceWrite,
   syncWorkspaceReadPath,
   useWorkspaceList,

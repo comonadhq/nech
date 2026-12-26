@@ -28,10 +28,7 @@ const MCP_NOTE = "/updates/remote-mcp-oauth-dcr-cimd";
 const GUEST_NOTE = "/updates/cross-company-agent-messaging-guest-links";
 
 const SIDEBAR = readFileSync(
-  new URL(
-    "../../app/src/components/chrome/workspace-sidebar.tsx",
-    import.meta.url,
-  ),
+  new URL("../../app/src/components/chrome/sidebar-chats.tsx", import.meta.url),
   "utf8",
 );
 
