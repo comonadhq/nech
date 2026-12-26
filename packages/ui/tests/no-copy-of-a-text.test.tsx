@@ -36,13 +36,13 @@ const FIELDS: readonly (readonly [string, React.ReactElement])[] = [
   ],
   [
     "TriggerMenuInput",
-    <TriggerMenu key="field">
+    <TriggerMenu key="field" triggers={[]}>
       <TriggerMenuInput />
     </TriggerMenu>,
   ],
   [
     "TriggerMenuInput that grows",
-    <TriggerMenu key="field">
+    <TriggerMenu key="field" triggers={[]}>
       <TriggerMenuInput autoResize />
     </TriggerMenu>,
   ],
