@@ -3,6 +3,7 @@ import { addAi, openDm } from "./support/ai";
 import { addChannel, openDirect, sumOfBadges } from "./support/chats";
 import {
   assertZeroAxeViolations,
+  choose,
   holdPageData,
   leaveBeforeSessionEnds,
   PLACE_IS_STEADY_MS,
@@ -435,4 +436,118 @@ test("[control:phone-tabs-low] a low window has the menu button in place of the 
   await page.setViewportSize({ width: 640, height: 480 });
   await expect(tabs(page)).toBeVisible();
   await expect(menuButton(page)).toBeHidden();
+});
+
+test("[control:phone-tabs-height] only the height of the window decides between the tabs and the menu button", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page, "agents");
+  for (const [width, height, hasTabs] of [
+    [320, 640, true],
+    [390, 664, true],
+    [390, 480, true],
+    [320, 480, true],
+    [390, 479, false],
+    [320, 479, false],
+    [667, 480, true],
+    [667, 375, false],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const [shown, hidden] = hasTabs
+      ? [tabs(page), menuButton(page)]
+      : [menuButton(page), tabs(page)];
+    await expect(shown, `${width} x ${height}`).toBeVisible();
+    await expect(hidden, `${width} x ${height}`).toBeHidden();
+  }
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(
+    page.getByRole("navigation", { name: "Workspace navigation" }),
+  ).toBeVisible();
+  await expect(tabs(page)).toBeHidden();
+  await expect(menuButton(page)).toBeHidden();
+});
+
+test("[control:phone-tabs-turn] a phone on its side has the menu button with the number of new messages, and a turn back brings the tabs with the page, the filter and a typed text", async ({
+  page,
+  board,
+}) => {
+  const { alice, bob } = board;
+  await seedPerson(board, "Dana Driver");
+  await alice.login(page, "agents");
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await choose(page, "Show", "Wrote in the last 15 minutes");
+  await page.keyboard.press("Escape");
+  const search = page.getByRole("searchbox", { name: "Who knows about" });
+  await page.getByRole("button", { name: "Who knows about" }).click();
+  await search.fill("van");
+  const filter = page.getByRole("button", {
+    name: "Remove the filter Wrote in the last 15 minutes",
+  });
+  await expect(filter).toBeVisible();
+  await page.waitForTimeout(PLACE_IS_STEADY_MS);
+  const address = page.url();
+  const same = async () => {
+    await expect(title(page, "People and AI")).toBeVisible();
+    await expect(filter).toBeVisible();
+    await expect(search).toHaveValue("van");
+    expect(page.url()).toBe(address);
+  };
+
+  await page.setViewportSize({ width: 667, height: 375 });
+  await expect(menuButton(page)).toHaveAccessibleName("Open navigation");
+  await same();
+  await bob.write("messages", {
+    conversationId: board.general,
+    blocks: [{ type: "text", text: "@alice please look." }],
+    mentionParticipantIds: [alice.id],
+  });
+  await expect(menuButton(page)).toHaveAccessibleName(
+    "Open navigation, 1 mention",
+  );
+  await expect(menuButton(page)).toHaveText(/^1/u);
+  await assertZeroAxeViolations(page, "the menu button with a number");
+
+  await page.setViewportSize(PHONE);
+  await expect(menuButton(page)).toBeHidden();
+  await expect(tab(page, "Chats")).toHaveText(/^1Chats/u);
+  await same();
+
+  await page.setViewportSize({ width: 667, height: 375 });
+  await menuButton(page).click();
+  await expect(
+    menuOf(page).getByRole("link", { name: /^Chats/u }),
+  ).toContainText("1");
+});
+
+test("[control:phone-turn-text] a text that a person types stays when the phone turns two times", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page, "work?new=request");
+  const task = page.getByLabel("Task", { exact: true });
+  await task.fill("Ask for the price of the van");
+  for (const size of [{ width: 667, height: 375 }, PHONE]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(PLACE_IS_STEADY_MS);
+    await expect(task).toBeVisible();
+    await expect(task).toHaveValue("Ask for the price of the van");
+  }
+});
+
+test("[control:menu-number] the menu button of a page with no tabs shows the number of new messages", async ({
+  page,
+  board,
+}) => {
+  const { alice, bob } = board;
+  await alice.login(page, "memory");
+  await expect(menuButton(page)).toHaveAccessibleName("Open navigation");
+  await bob.write("messages", {
+    conversationId: await openDirect(bob.api, alice.id),
+    blocks: [{ type: "text", text: "The van is here." }],
+  });
+  await expect(menuButton(page)).toHaveAccessibleName(
+    "Open navigation, 1 new direct message",
+  );
+  await assertZeroAxeViolations(page, "the menu button of the Library");
 });

@@ -9,9 +9,10 @@ import {
   ShellFrame,
   useShortcut,
 } from "@nech/ui";
-import { Menu, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { usePathname } from "next/navigation";
 import * as React from "react";
+import { countForYou, type ChatNumbers } from "../../lib/chats-model";
 import type { OversightConversationSummary } from "../../lib/oversight-model";
 import type { RealtimeConnectionStatus } from "../../lib/realtime-client";
 import {
@@ -23,6 +24,7 @@ import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { QuickSwitcher } from "../quick-switcher";
 import { BackToChats } from "./back-to-chats";
 import { FrameNavigationProvider } from "./frame-page-bar";
+import { MenuSign } from "./menu-sign";
 import { MobileNavDrawer } from "./mobile-nav-drawer";
 import {
   DESKTOP_MEDIA_QUERY,
@@ -45,6 +47,7 @@ export interface MobileShellBarProps {
   readonly title: string;
   readonly drawerOpen: boolean;
   readonly backToChats?: ChatSteps | undefined;
+  readonly forYou: ChatNumbers;
   readonly onOpenDrawer: () => void;
   readonly onOpenQuickSwitch: () => void;
 }
@@ -54,6 +57,7 @@ export function MobileShellBar({
   title,
   drawerOpen,
   backToChats,
+  forYou,
   onOpenDrawer,
   onOpenQuickSwitch,
 }: MobileShellBarProps): React.JSX.Element {
@@ -67,13 +71,12 @@ export function MobileShellBar({
           type="button"
           variant="sidebar"
           size="icon"
-          aria-label="Open navigation"
           aria-expanded={drawerOpen}
           data-testid="mobile-nav-trigger"
           onClick={onOpenDrawer}
           className="w-9 shrink-0 justify-center text-sidebar-ink"
         >
-          <Menu className="h-5 w-5" aria-hidden="true" />
+          <MenuSign forYou={forYou} />
         </Button>
       ) : (
         <BackToChats steps={backToChats} />
@@ -187,6 +190,7 @@ export function WorkspaceChromeShell({
 
   const frameRef = usePageNameFocus(pathname, navState);
   const chatSteps = useChatSteps(pathname, workspaceSlug);
+  const forYou = React.useMemo(() => countForYou(view), [view]);
 
   const showAgentDms = hasOwnedAgents || agentDms.length > 0;
   const navigationInput = { view, hasOwnedAgents: showAgentDms };
@@ -201,8 +205,9 @@ export function WorkspaceChromeShell({
       open: () => dispatchNav({ type: "drawer_set", open: true }),
       openQuickSwitch: () => dispatchNav({ type: "quick_set", open: true }),
       chatSteps,
+      forYou,
     }),
-    [chatSteps, navState.drawerOpen],
+    [chatSteps, forYou, navState.drawerOpen],
   );
 
   return (
@@ -284,6 +289,7 @@ export function WorkspaceChromeShell({
           workspaceName={view.workspace.name}
           title={mobileTitle}
           drawerOpen={navState.drawerOpen}
+          forYou={forYou}
           backToChats={
             pathname !== null && isChatPath(pathname, workspaceSlug)
               ? chatSteps
@@ -315,6 +321,7 @@ export function WorkspaceChromeShell({
         </FrameNavigationProvider>
         <PhoneTabs
           view={view}
+          forYou={forYou}
           groups={phoneGroups}
           isMenuOpen={navState.drawerOpen}
           onOpenMenu={frameNavigation.open}

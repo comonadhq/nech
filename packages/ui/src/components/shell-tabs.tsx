@@ -26,6 +26,22 @@ export function ShellTabs({
   );
 }
 
+export function CornerCount({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLSpanElement>): React.JSX.Element {
+  return (
+    <span
+      data-slot="corner-count"
+      className={cn(
+        "absolute -top-1 left-[calc(100%-0.25rem)] min-w-4 rounded-full bg-ink px-1 text-center text-[0.6875rem]/4 font-semibold text-canvas tabular-nums ring-2 forced-colors:border",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 export interface ShellTabProps extends Omit<
   ButtonProps,
   "children" | "size" | "variant"
@@ -49,12 +65,7 @@ export function ShellTab({
       <span aria-hidden="true" className="relative">
         {icon}
         {count === undefined ? null : (
-          <span
-            data-slot="shell-tab-count"
-            className="absolute -top-1 left-[calc(100%-0.25rem)] min-w-4 rounded-full bg-ink px-1 text-center text-[0.6875rem]/4 font-semibold text-canvas tabular-nums ring-2 ring-surface forced-colors:border"
-          >
-            {count}
-          </span>
+          <CornerCount className="ring-surface">{count}</CornerCount>
         )}
       </span>
       <span className="max-w-full truncate">

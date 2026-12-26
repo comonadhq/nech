@@ -115,6 +115,7 @@ export {
   type ShellSidebarProps,
 } from "./components/shell-layout";
 export {
+  CornerCount,
   ShellTab,
   ShellTabs,
   type ShellTabProps,

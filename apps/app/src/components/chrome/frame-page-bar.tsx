@@ -1,9 +1,11 @@
 "use client";
 
 import { CompactButton, PageBar, type PageBarProps } from "@nech/ui";
-import { Menu, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import * as React from "react";
+import type { ChatNumbers } from "../../lib/chats-model";
 import { BackToChats } from "./back-to-chats";
+import { MenuSign } from "./menu-sign";
 import type { ChatSteps } from "./use-chat-steps";
 
 export interface FrameNavigation {
@@ -11,6 +13,7 @@ export interface FrameNavigation {
   readonly open: () => void;
   readonly openQuickSwitch: () => void;
   readonly chatSteps: ChatSteps;
+  readonly forYou: ChatNumbers;
 }
 
 const FrameNavigationContext = React.createContext<FrameNavigation | null>(
@@ -71,13 +74,12 @@ export function FramePageBar({
             <CompactButton
               variant="ghost"
               size="bar-icon"
-              aria-label="Open navigation"
               aria-expanded={navigation.isOpen}
               data-testid="mobile-nav-trigger"
               data-low-window={wayOut === "tabs" ? "" : undefined}
               onClick={navigation.open}
             >
-              <Menu aria-hidden="true" className="h-5 w-5" />
+              <MenuSign forYou={navigation.forYou} />
             </CompactButton>
           )
         }

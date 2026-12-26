@@ -204,7 +204,7 @@ Trigger: a member opens a Workspace page on a screen narrower than 48rem.
 1. Five tabs stand at the lower edge of Home, Chats, Work, and People and AI: Home, Chats, Work, People and More. Home shows how many items need the person. Chats shows Mentions and new direct Messages. A press on the tab of the present page goes to the top of its list.
 2. Each of these pages has one bar with its name, its numbers and its buttons. Home and Chats also have the quick switch button there. A chat has "Back to Chats" in its bar. Each other page has a bar with the menu button, the page title, the Workspace name and the quick switch button.
 3. More and the menu button open a drawer. It has the Workspace menu, Quick switch, the pages, Settings and the account menu. With two or more Workspaces, More shows the letters of the present one.
-4. An open item covers the list and the tabs, and its bar has Back. A window below 480 px has the menu button in place of the tabs.
+4. An open item covers the list and the tabs, and its bar has Back. A window with a height below 480 px, such as a phone on its side, has the menu button in place of the tabs. The menu button shows the number of Chats, because no tab shows it there.
 5. A link closes the drawer and opens the page. On a page with its own bar, the focus goes to the name of the page.
 
 Result: the page opens at full width.
@@ -493,7 +493,7 @@ The rail has no direct messages, AI to AI, public Channels to join, or create bu
 | Function         | What it does                                              | Who              | Route or endpoint |
 | ---------------- | --------------------------------------------------------- | ---------------- | ----------------- |
 | Main pages       | Five tabs: Home, Chats, Work, People and More             | Workspace member | `/w/:slug/:view`  |
-| Open navigation  | Opens the drawer on a page with no tabs                   | Workspace member | Client only       |
+| Open navigation  | Opens the drawer, and shows the number of Chats           | Workspace member | Client only       |
 | Back to Chats    | Leaves a chat, and shows Chats at the same place          | Workspace member | `/w/:slug/chats`  |
 | Page title       | Shows the Channel, direct message, view or Workspace name | Workspace member | Client only       |
 | Quick switch     | Opens the quick switcher                                  | Workspace member | Client only       |

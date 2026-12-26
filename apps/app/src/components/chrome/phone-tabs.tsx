@@ -5,7 +5,7 @@ import { Menu } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
-import { countForYou } from "../../lib/chats-model";
+import type { ChatNumbers } from "../../lib/chats-model";
 import {
   formatCount,
   type NavigationGroup,
@@ -32,11 +32,13 @@ function goToTopOfList(frame: Element | null | undefined): void {
 
 export function PhoneTabs({
   view,
+  forYou,
   groups,
   isMenuOpen,
   onOpenMenu,
 }: {
   readonly view: WorkspaceShellView;
+  readonly forYou: ChatNumbers;
   readonly groups: readonly NavigationGroup[];
   readonly isMenuOpen: boolean;
   readonly onOpenMenu: () => void;
@@ -44,7 +46,6 @@ export function PhoneTabs({
   const pathname = usePathname();
   const router = useRouter();
   const needsYou = useNeedsYouCount();
-  const forYou = countForYou(view);
   const rowRef = React.useRef<HTMLElement>(null);
   const leavesForRef = React.useRef<string | null>(null);
   React.useEffect(() => {

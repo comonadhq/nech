@@ -53,8 +53,9 @@ Home, Chats, Work and People each have a tab. The tab "More" opens the menu with
 
 - The bar of a page has the mark for the tabs. This one mark shows the tabs, sets `--shell-bottom` for the height of the page, and takes the menu button away. An old link of Home that shows a chat has no mark, so it still has a way out.
 - No tab stands below an open item that covers the page, or below a chat. The page then ends at the lower edge.
-- A window below 480 px has the menu button in place of the tabs. At a zoom of 200 percent, or when a keyboard makes the window smaller, the content needs this space. A rule for "while a person writes" moved the page under the finger, because a press takes the focus away.
+- A window with a height below 480 px has the menu button in place of the tabs. A phone on its side, a zoom of 200 percent or a keyboard makes a window so low, and the content then needs the space. The width does not decide, so a phone that stands always has the tabs. From a width of 768 px, a page has the sidebar. A rule for "while a person writes" moved the page under the finger, because a press takes the focus away.
 - Home shows what needs the person. Chats shows Mentions in Channels and new Messages in direct Messages. Work and People show no number, because Home has the one list of what waits.
+- The menu button shows the number of Chats wherever it stands, because no tab shows it there.
 - The number on Chats is the sum of the black badges on its page. A grey badge counts the other new Messages, so no Message counts two times.
 - A press on the tab of the present page goes to the top of its list. It changes no address and closes nothing, because an open form can have a text in it.
 - The page Chats has all Channels, direct Messages and talks of AI to AI. They are not in the menu of a phone any more, so each chat stands in one place. The sidebar of a wide screen has its lists as before, and no word for Chats.

@@ -454,6 +454,7 @@ describe("B01 mobile shell model and chrome", () => {
         workspaceName: "Acme HQ",
         title: "#general",
         drawerOpen: false,
+        forYou: { mentions: 1, directMessages: 0 },
         onOpenDrawer: () => {},
         onOpenQuickSwitch: () => {},
       }),
@@ -462,6 +463,7 @@ describe("B01 mobile shell model and chrome", () => {
     expect(barHtml).toContain('data-testid="mobile-nav-trigger"');
     expect(barHtml).toContain('data-testid="mobile-quick-switch-trigger"');
     expect(barHtml).toContain('aria-expanded="false"');
+    expect(barHtml).toContain("Open navigation, 1 mention");
     expect(barHtml).toContain("#general");
 
     const closedDrawerHtml = renderWithAppContext(
