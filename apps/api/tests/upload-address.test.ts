@@ -404,6 +404,64 @@ test("several uploads to one address at the same moment give one file, and no lo
     expect(api.objects()).toHaveLength(1);
   }));
 
+for (const [what, second] of [
+  ["the same bytes", "chair;240"],
+  ["other bytes", "table;900"],
+] as const)
+  test(`[control:upload-address-two-machines] ${what} from two machines, both in the store before one is saved, leave one file and one object`, async () => {
+    const both = Promise.withResolvers<void>();
+    let inStore = 0;
+    await withApi(
+      async (api, f) => {
+        const opened = await api.runtime.openUploadAddress(
+          await api.secret(),
+          0,
+        );
+        if (!opened.ok) throw new Error("the address is not open");
+        const upload = async (text: string) => {
+          expect(await api.runtime.runTakeUploadTry(opened.value)).toEqual({
+            ok: true,
+            value: true,
+          });
+          return api.runtime.runUploadToAddress(
+            opened.value,
+            null,
+            new TextEncoder().encode(text),
+          );
+        };
+        const uploads = await Promise.all([
+          upload("chair;240"),
+          upload(second),
+        ]);
+        expect(inStore).toBe(2);
+        const stored = uploads.flatMap((one) => (one.ok ? [one.value] : []));
+        const refused = uploads.flatMap((one) =>
+          one.ok ? [] : [one.error._tag],
+        );
+        const versions = await f.admin<{ key: string }[]>`
+          select storage_object_key as key from public.artefact_versions where workspace_id = ${f.ws}`;
+        expect(versions).toHaveLength(1);
+        expect(new Set(stored.map(({ version }) => version.id)).size).toBe(1);
+        expect(refused).toEqual(
+          second === "chair;240" ? [] : ["IdempotencyConflict"],
+        );
+        expect(stored.map(({ replayed }) => replayed).sort()).toEqual(
+          second === "chair;240" ? [false, true] : [false],
+        );
+        expect(api.objects().map((key) => key.split(":").at(-1))).toEqual(
+          versions.map(({ key }) => key),
+        );
+      },
+      {
+        beforeStore: () => {
+          inStore += 1;
+          if (inStore === 2) both.resolve();
+          return both.promise;
+        },
+      },
+    );
+  });
+
 test("[control:upload-address-doors-closed] the secret opens no other door, and no other token opens this door", () =>
   withApi(async (api, f) => {
     const token = await api.secret();
