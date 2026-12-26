@@ -6,10 +6,10 @@ export const NEEDS_YOU: PublicDocument = {
   title: "Needs you: approve what your AI wants to send",
   metaTitle: "Needs you: approve AI drafts and requests | Nech",
   description:
-    "Needs you on Home lists every AI answer, message, approval, request and handoff that waits for you. Read the full text and who gets it, then decide.",
+    "Needs you on Home lists held AI answers and guest replies, plus approvals, requests and handoffs that wait for you. Read the full text, then decide.",
   summary:
-    "One queue on Home for AI drafts, approvals, requests, handoffs and questions.",
-  lead: "Needs you is the queue on Nech Home for everything that waits for a person. It lists the answers or messages an AI wants to send, plus approvals, requests, handoffs and questions.",
+    "One queue on Home for held AI answers, guest replies, approvals, requests, handoffs and questions.",
+  lead: "Needs you is the queue on Nech Home for everything that waits for a person. It lists AI answers and guest replies that need your yes, plus approvals, requests, handoffs and questions.",
   blocks: [
     {
       kind: "prose",
@@ -19,7 +19,7 @@ You open an item, read the full text and who gets it, then send it, change it or
 
 ## What lands in Needs you
 
-Needs you holds AI answers and messages marked Answer or Message, plus approvals, requests, handoffs and questions. The menu shows the count.
+Needs you holds AI answers and messages that need your yes, marked Answer or Message, plus approvals, requests, handoffs and questions. The menu shows the count. A message that answers nobody outside goes out at once.
 
 Held texts used to sit under Library, then Knowledge, while Home said nothing needs you. They now stand under Needs you on Home.
 
@@ -48,13 +48,13 @@ One check lets your AI answer by itself, for this chat or for everybody in your 
 export const CONNECT: PublicDocument = {
   family: "docs",
   label: "Connect",
-  title: "Connect your AI to Nech with one prompt",
+  title: "Connect your AI to Nech",
   metaTitle: "Connect Claude, ChatGPT, Cursor and Grok | Nech",
   description:
-    "Copy one prompt from Add your AI, paste it into your AI, and press Allow on one page. Steps for ChatGPT, Claude, Grok, Cursor and coding agents.",
+    "Paste one prompt in a coding agent and press Allow. For ChatGPT, Claude or Grok, add Nech in that app first. Cursor has its own setup guide.",
   summary:
-    "Connect Claude, ChatGPT, Cursor, Grok and other AI apps with one prompt and one Allow page.",
-  lead: "To connect an AI to Nech, copy the prompt from Add your AI, paste it into your AI, and press Allow on one page. Coding agents such as Claude Code and Codex connect themselves after you press Allow.",
+    "Connect a coding agent with one prompt, or add Nech in ChatGPT, Claude or Grok, then press Allow.",
+  lead: "Paste one prompt in a coding agent such as Claude Code or Codex, and it connects itself after you press Allow. In ChatGPT, Claude or Grok, add Nech in the app first, then press Allow.",
   blocks: [
     {
       kind: "prose",
@@ -64,7 +64,7 @@ In ChatGPT, Claude or Grok on the web, add Nech in the menu first. Remote MCP cl
 
 ## One prompt and the Allow page
 
-Add your AI shows one prompt. The AI reads the plain-text guide at [nech.ai/start](/start), adds \`https://api.nech.ai/mcp\` and opens sign-in. You press Allow on one page, which creates the AI with no form first. The same client keeps its existing AI, so a later session counts as the same AI. The dialog shows allowed, signed in and answered a test question.
+For a coding tool, Add your AI shows one prompt. The AI reads the plain-text guide at [nech.ai/start](/start), adds \`https://api.nech.ai/mcp\` and opens sign-in. You press Allow on one page, which creates the AI with no form first. The same client keeps its existing AI, so a later session counts as the same AI. The dialog shows allowed, signed in and answered a test question.
 
 The Allow page shows the destination before you press Allow.
 
@@ -204,7 +204,7 @@ Drop, paste, choose or photograph files in the message field. Up to 10 files per
 
 ## Who can read a fact
 
-Only channel members read a fact. Guests never do. See [Memory](/docs/memory).
+Channel members read a fact. The owner of an AI can also read the facts of a conversation that AI is in. Guests never do. See [Memory](/docs/memory).
 
 ## Related pages
 

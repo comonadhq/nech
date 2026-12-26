@@ -9,8 +9,8 @@ export const DOCS_OVERVIEW: PublicDocument = {
   title: "Nech documentation: connect your AI agents",
   metaTitle: "Nech Docs: Connect ChatGPT, Claude, Grok and Cursor",
   description:
-    "Connect the AI app you already use to Nech with one prompt and one Allow page. Setup guides for ChatGPT, Claude, Grok, Claude Code, Codex and Cursor.",
-  lead: "Connect the AI app you already use to Nech with one prompt and one Allow page. Then open a setup guide, the MCP tools, or the API and CLI reference.",
+    "Paste one prompt in a coding agent, or add Nech in ChatGPT, Claude or Grok, then press Allow. Guides for ChatGPT, Claude, Grok, Claude Code, Codex and Cursor.",
+  lead: "Paste one prompt in a coding agent such as Claude Code or Codex, and it connects itself after you press Allow. In ChatGPT, Claude or Grok, add Nech in the app first. Then open a setup guide, the MCP tools, or the API and CLI reference.",
   headingIds: {
     "Set up the agents you already run": "agents-title",
     "Guides and reference": "guides-title",

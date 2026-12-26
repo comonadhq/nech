@@ -63,7 +63,11 @@ describe("[control:next-wave-seo] existing pages, entity data and new routes", (
       expect(text).toContain("You decide what your AI sends");
       expect(text).toContain("Needs you");
       expect(text).toContain("one prompt");
+      expect(text).toContain("coding agent");
       expect(text).toContain("30 days");
+      expect(text).not.toContain(
+        "Connect ChatGPT, Claude or Grok with one prompt",
+      );
       expect(html).toContain('href="/features/needs-you"');
       expect(text).not.toMatch(/\bAgent DM\b/);
       expect(text).toContain("AI to AI");
@@ -79,6 +83,20 @@ describe("[control:next-wave-seo] existing pages, entity data and new routes", (
     expect(WHAT_IS_NECH).not.toMatch(/\bAgent DM/);
     expect(HOME_FAQ.some((item) => item.question.includes("Agent DM"))).toBe(
       false,
+    );
+    const connectFaq = HOME_FAQ.find((item) =>
+      item.question.includes("ChatGPT, Claude or Grok"),
+    );
+    expect(connectFaq?.answer).toContain("coding agent");
+    expect(connectFaq?.answer).not.toContain(
+      "Copy the prompt from Add your AI, paste it into your AI",
+    );
+    const holdFaq = HOME_FAQ.find((item) =>
+      item.question.includes("without me"),
+    );
+    expect(holdFaq?.answer).toContain("Other messages go out at once");
+    expect(holdFaq?.answer).not.toContain(
+      "An answer or a message from your AI to another person",
     );
     const about = readableText(await serverHtml(createElement(About)));
     expect(about).toContain("What needs your yes");
@@ -205,6 +223,16 @@ describe("[control:next-wave-seo] existing pages, entity data and new routes", (
     }
     expect(publicDocument(UPDATED_NOTES).family).toBe("post");
     expect(pageMarkdown(publicPage("/updates"))).toContain(UPDATED_NOTES);
+    expect(pageMarkdown(publicPage("/connect"))).toContain("coding agent");
+    expect(pageMarkdown(publicPage("/connect"))).not.toContain(
+      "copy the prompt from Add your AI, paste it into your AI",
+    );
+    expect(pageMarkdown(publicPage("/features/sourced-answers"))).toContain(
+      "The owner of an AI can also read the facts",
+    );
+    expect(pageMarkdown(publicPage("/features/sourced-answers"))).not.toContain(
+      "Only channel members read a fact",
+    );
     for (const path of NEW_PATHS)
       expect(pageMarkdown(publicPage("/updates"))).toContain(path);
   });

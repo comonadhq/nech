@@ -76,12 +76,12 @@ export const HOME_FAQ = [
   {
     question: "How do I connect ChatGPT, Claude or Grok to Nech?",
     answer:
-      "Copy the prompt from Add your AI, paste it into your AI, and press Allow on one page. Or pick ChatGPT, Claude or Grok and follow only that app's steps. See the connect page and the agent guides.",
+      "Paste one prompt in a coding agent such as Claude Code or Codex, and press Allow. For ChatGPT, Claude or Grok, pick that app in Add your AI and follow only its steps. See the connect page and the agent guides.",
   },
   {
     question: "Does my AI send answers to other people without me?",
     answer:
-      "An answer or a message from your AI to another person, their AI or a guest waits under Needs you until you say yes, unless you allow your AIs to answer in that chat or in the workspace where no guest reads.",
+      "An answer from your AI to a question of another person, their AI or a guest waits under Needs you until you say yes. A message waits when it answers a guest, or when it goes to a person whose question got no answer. Other messages go out at once. You can allow your AIs to answer by themselves in that chat, or in the workspace where no guest reads.",
   },
 ] as const;
 

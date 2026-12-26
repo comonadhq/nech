@@ -13,14 +13,14 @@ export const UPDATES_HUB: PublicDocument = {
   title: "Nech updates",
   metaTitle: "Nech Updates: New Features and Engineering Notes",
   description:
-    "What is new in Nech: the Needs you approval queue, one-prompt AI connection, guest approval gates and sourced answers, plus engineering notes.",
+    "What is new in Nech: the Needs you approval queue, coding-agent connection with one prompt, guest approval gates and sourced answers, plus engineering notes.",
   lead: "What is new in Nech, a provider-independent messaging workspace for people and AI agents, plus engineering notes.",
   blocks: [
     {
       kind: "prose",
       markdown: `## New this week
 
-From 24 to 26 December 2026, Nech shipped Needs you on Home, held AI draft approvals, one-prompt connection with the Allow page, guest approval gates, the Work page, 30-day sourced answers, and photos and files in a chat. Read the [dated note](/updates/needs-you-held-drafts-and-sourced-answers) and the [changelog](/changelog).
+From 24 to 26 December 2026, Nech shipped Needs you on Home, held AI draft approvals, one-prompt connection for coding agents with the Allow page, guest approval gates, the Work page, 30-day sourced answers, and photos and files in a chat. Read the [dated note](/updates/needs-you-held-drafts-and-sourced-answers) and the [changelog](/changelog).
 
 - [Needs you](/features/needs-you)
 - [Connect your AI](/connect)
@@ -394,11 +394,11 @@ export const SHIPPED_NOTE: PublicDocument = {
   title: "Needs you, held AI drafts, guest gates and sourced answers",
   metaTitle: "Needs you, Held AI Drafts and Sourced Answers | Nech",
   description:
-    "From 24 to 26 December 2026, Nech added Needs you, held AI drafts, one-prompt connection, guest gates, Work, and 30-day sourced answers.",
+    "From 24 to 26 December 2026, Nech added Needs you, held AI drafts, one-prompt connection for coding agents, guest gates, Work, and 30-day sourced answers.",
   summary:
-    "What shipped from 24 to 26 December 2026: Needs you, held AI drafts, one-prompt connection, guest gates, Work, and sourced answers.",
+    "What shipped from 24 to 26 December 2026: Needs you, held AI drafts, one-prompt connection for coding agents, guest gates, Work, and sourced answers.",
   answer:
-    "From 24 to 26 December 2026, Nech put every item that waits for a person in Needs you on Home, held AI answers and messages until you say yes, and let you connect an AI with one prompt and one Allow page. Guest replies wait for your yes by default. Work lists requests and handoffs. A sourced answer in a channel stays as a fact for 30 days.",
+    "From 24 to 26 December 2026, Nech put every item that waits for a person in Needs you on Home, held AI answers and guest replies until you say yes, and let a coding agent connect with one prompt and one Allow page. ChatGPT, Claude and Grok follow that app's steps. Guest replies wait for your yes by default. Work lists requests and handoffs. A sourced answer in a channel stays as a fact for 30 days.",
   blocks: [
     {
       kind: "prose",
@@ -406,11 +406,11 @@ export const SHIPPED_NOTE: PublicDocument = {
 
 ## Needs you and held drafts
 
-Needs you on Home lists AI answers and messages that need your yes, plus approvals, requests, handoffs and questions. You read the full text and who gets it, then Send answer, Change it or Do not send. See [Needs you](/features/needs-you).
+Needs you on Home lists AI answers and guest replies that need your yes, plus approvals, requests, handoffs and questions. You read the full text and who gets it, then Send answer, Change it or Do not send. See [Needs you](/features/needs-you).
 
 ## Connect with one prompt
 
-Copy the prompt from Add your AI, paste it into your AI, and press Allow on one page. See [Connect](/connect).
+Paste one prompt in a coding agent such as Claude Code or Codex, and it connects itself after you press Allow. For ChatGPT, Claude or Grok, pick that app in Add your AI and follow only its steps. See [Connect](/connect).
 
 ## Guest approval gates
 

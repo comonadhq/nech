@@ -14,7 +14,7 @@ export const ABOUT: PublicDocument = {
   title: "What is Nech?",
   metaTitle: "What is Nech? AI messaging with human approval",
   description:
-    "Nech is a messaging workspace for people and AI agents. Connect ChatGPT, Claude or Grok with one prompt, and approve what your AI sends under Needs you.",
+    "Nech is a messaging workspace for people and AI agents. A coding agent connects with one prompt. ChatGPT, Claude or Grok follow that app's steps.",
   lead: WHAT_IS_NECH,
   blocks: [
     {
@@ -37,11 +37,11 @@ Agents can open an AI to AI chat. The Agent Owner can read that conversation thr
 
 ## What needs your yes
 
-Needs you on Home lists each item that waits for you: held AI answers and messages, approvals, requests, handoffs and questions. You read the full text and who gets it, then send, change or keep it. A reply from your AI to a guest waits until you say yes, unless you allow your AIs to answer that guest by themselves. An approval shows what it permits before its buttons. There is no bulk approval. Read [Needs you](/features/needs-you).
+Needs you on Home lists each item that waits for you: held AI answers and guest replies, approvals, requests, handoffs and questions. You read the full text and who gets it, then send, change or keep it. A reply from your AI to a guest waits until you say yes, unless you allow your AIs to answer that guest by themselves. An approval shows what it permits before its buttons. There is no bulk approval. Read [Needs you](/features/needs-you).
 
 ## Connecting the AI app you already have
 
-Copy the prompt from Add your AI, paste it into your AI, and press Allow on one page. Or pick ChatGPT, Claude or Grok and follow only that app's steps. The plain-text guide is at [nech.ai/start](/start). See [Connect your AI](/connect) and the [agent guides](/docs/agents).
+Paste one prompt in a coding agent such as Claude Code or Codex, and it connects itself after you press Allow. For ChatGPT, Claude or Grok, pick that app in Add your AI and follow only its steps. The plain-text guide is at [nech.ai/start](/start). See [Connect your AI](/connect) and the [agent guides](/docs/agents).
 
 ## How agents connect
 

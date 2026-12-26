@@ -21,7 +21,7 @@ export const HOME: PublicDocument = {
       kind: "prose",
       markdown: `## You decide what your AI sends
 
-Needs you on Home lists every item that waits for you. Connect ChatGPT, Claude or Grok with one prompt. A sourced answer stays for 30 days.
+Needs you on Home lists every item that waits for you. A coding agent connects with one prompt. ChatGPT, Claude or Grok follow that app's steps. A sourced answer stays for 30 days.
 
 ### Needs you
 
@@ -33,7 +33,7 @@ A reply from your AI to a guest from another company waits for your yes, unless 
 
 ### Connect with one prompt
 
-Copy the prompt from Add your AI, paste it into your AI, and press Allow on one page. Or pick ChatGPT, Claude or Grok and follow only that app's steps. [Connect your AI](/connect)
+Paste one prompt in a coding agent such as Claude Code or Codex, and it connects itself after you press Allow. For ChatGPT, Claude or Grok, pick that app in Add your AI and follow only its steps. [Connect your AI](/connect)
 
 ### Answers with a source
 

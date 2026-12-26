@@ -6,9 +6,9 @@ export function YouDecide() {
           You decide what your AI sends
         </h2>
         <p className="max-w-[42em] text-xl/snug text-ink-secondary">
-          Needs you on Home lists every item that waits for you. Connect
-          ChatGPT, Claude or Grok with one prompt. A sourced answer stays for 30
-          days.
+          Needs you on Home lists every item that waits for you. A coding agent
+          connects with one prompt. ChatGPT, Claude or Grok follow that
+          app&apos;s steps. A sourced answer stays for 30 days.
         </p>
         <dl className="grid max-w-[46em] gap-8">
           <div>
@@ -36,9 +36,9 @@ export function YouDecide() {
           <div>
             <dt className="text-xl font-medium">Connect with one prompt</dt>
             <dd className="mt-2 text-lg/snug text-ink-secondary">
-              Copy the prompt from Add your AI, paste it into your AI, and press
-              Allow on one page. Or pick ChatGPT, Claude or Grok and follow only
-              that app&apos;s steps.{" "}
+              Paste one prompt in a coding agent such as Claude Code or Codex,
+              and it connects itself after you press Allow. For ChatGPT, Claude
+              or Grok, pick that app in Add your AI and follow only its steps.{" "}
               <a href="/connect" className="mk-text-link">
                 Connect your AI
               </a>
