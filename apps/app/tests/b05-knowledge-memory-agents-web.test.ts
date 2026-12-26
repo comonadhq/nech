@@ -39,6 +39,7 @@ import {
   deriveConversationPermissions,
   filterAddableParticipants,
 } from "../src/components/conversations/conversation-panels-model";
+import { DecisionStoresProvider } from "../src/components/home/decision-store";
 import {
   AskQuestion,
   KnowledgePanel,
@@ -416,7 +417,11 @@ function renderWithProviders(
     React.createElement(
       WorkspaceChromeProvider,
       { value: CHROME_VALUE },
-      React.createElement(QueryClientProvider, { client }, element),
+      React.createElement(
+        QueryClientProvider,
+        { client },
+        React.createElement(DecisionStoresProvider, null, element),
+      ),
     ),
   );
   if (options.withNuqs === false) {

@@ -531,7 +531,7 @@ test("[control:b22-e2e-news-on-home] news about a decision that is not done move
   await expect(dismiss).toBeVisible();
   await goTo("Home");
   await expect(homeNotice(page)).toHaveText(
-    `The result is unknown. Open it, and send again. (${DEPLOY.consequences})`,
+    `The result is unknown. Open it, and try again. (${DEPLOY.consequences})`,
   );
   await expect(dismiss).toHaveCount(0);
   await row(page, INVOICE.consequences).click();
@@ -541,7 +541,7 @@ test("[control:b22-e2e-news-on-home] news about a decision that is not done move
   await goTo("Home");
   releases.shift()?.();
   await expect(homeNotice(page)).toHaveText(
-    `The result is unknown. Open it, and send again. (${INVOICE.consequences})`,
+    `The result is unknown. Open it, and try again. (${INVOICE.consequences})`,
   );
   await expect(dismiss).toHaveCount(0);
 });
@@ -1164,7 +1164,7 @@ test("[control:b22-e2e-unknown-over] when the server has the decision but its an
   await expect(paneTitle(page)).toHaveText(INVOICE.consequences);
   release();
   await expect(homeNotice(page)).toHaveText(
-    /^(The result is unknown\. Open it, and send again|This no longer waits for you\. Open it to see the result)\. \(Customers get the new version\./,
+    /^(The result is unknown\. Open it, and try again|This no longer waits for you\. Open it to see the result)\. \(Customers get the new version\./,
   );
   await expect(homeNotice(page)).toContainText(
     `This no longer waits for you. Open it to see the result. (${DEPLOY.consequences})`,
@@ -1369,7 +1369,7 @@ test("[control:b05-e2e-back-to-list] on a phone a lost answer shows in the list,
   await expect(pane(page)).toHaveCount(0);
   release();
   await expect(homeNotice(page)).toHaveText(
-    `The result is unknown. Open it, and send again. (${DEPLOY.consequences})`,
+    `The result is unknown. Open it, and try again. (${DEPLOY.consequences})`,
   );
   await expect(homeNotice(page)).toBeInViewport();
   await expect(row(page, DEPLOY.consequences)).toContainText(

@@ -61,9 +61,11 @@ function SourceFacts({
 export function PendingAnswerFacts({
   pending,
   isChanged,
+  hasEnd,
 }: {
   readonly pending: PendingItem;
   readonly isChanged: boolean;
+  readonly hasEnd: boolean;
 }): React.JSX.Element {
   return (
     <dl className="grid grid-cols-[5rem_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2 [overflow-wrap:anywhere]">
@@ -85,7 +87,11 @@ export function PendingAnswerFacts({
           </ul>
         </Fact>
       )}
-      <Fact label="Ends">{formatUtcDateTime(pending.item.expiresAt)} UTC</Fact>
+      {hasEnd ? (
+        <Fact label="Ends">
+          {formatUtcDateTime(pending.item.expiresAt)} UTC
+        </Fact>
+      ) : null}
     </dl>
   );
 }

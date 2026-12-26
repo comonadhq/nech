@@ -2,6 +2,7 @@ import {
   findReportTag,
   readAgentReport,
   type AgentReportDto,
+  type HeldTextDto,
   type ListAgentReportsResponseDto,
   type ReportTag,
   type RichTextDocument,
@@ -73,6 +74,11 @@ export type HomeRow = {
       readonly item: WaitingItemDto;
       readonly isGone: boolean;
     }
+  | {
+      readonly kind: "held";
+      readonly held: HeldTextDto;
+      readonly isGone: boolean;
+    }
 );
 
 export function toTaskRow(report: AgentReportDto): HomeRow {
@@ -88,6 +94,18 @@ export function toItemRow(item: WaitingItemDto): HomeRow {
     group: "needs_you",
     newestAt,
     item,
+    isGone: false,
+  };
+}
+
+export function toHeldRow(held: HeldTextDto): HomeRow {
+  const { heldTextId: id, newestAt } = held;
+  return {
+    kind: "held",
+    id,
+    group: "needs_you",
+    newestAt,
+    held,
     isGone: false,
   };
 }
@@ -121,12 +139,12 @@ function orderKey(sections: readonly HomeSection[]): string {
 }
 
 function keepGoneRow(row: HomeRow): HomeRow {
-  return row.kind === "item"
-    ? { ...row, isGone: true }
-    : {
+  return row.kind === "task"
+    ? {
         ...row,
         report: { ...row.report, need: null, group: "in_progress" },
-      };
+      }
+    : { ...row, isGone: true };
 }
 
 export function holdRowOrder(
@@ -180,13 +198,16 @@ export function dropDecidedItem(
   pages: readonly HomePage[],
   itemId: string,
 ): readonly HomePage[] {
-  const isThere = pages.some((page) =>
-    page.waiting?.some((item) => item.itemId === itemId),
+  const isThere = pages.some(
+    ({ waiting = [], held = [] }) =>
+      waiting.some((item) => item.itemId === itemId) ||
+      held.some(({ heldTextId }) => heldTextId === itemId),
   );
   if (!isThere) return pages;
   return pages.map((page) => ({
     ...page,
     waiting: (page.waiting ?? []).filter((item) => item.itemId !== itemId),
+    held: (page.held ?? []).filter(({ heldTextId }) => heldTextId !== itemId),
     counts: { ...page.counts, needs_you: page.counts.needs_you - 1 },
   }));
 }
@@ -199,8 +220,8 @@ export function findClockOffsetMs(pages: readonly HomePage[]): number {
 }
 
 export function findNextExpiryMs(pages: readonly HomePage[]): number | null {
-  const ends = pages.flatMap(({ waiting = [] }) =>
-    waiting.flatMap(({ closesAt }) =>
+  const ends = pages.flatMap(({ waiting = [], held = [] }) =>
+    [...waiting, ...held].flatMap(({ closesAt }) =>
       closesAt === null ? [] : [Date.parse(closesAt)],
     ),
   );
@@ -306,6 +327,7 @@ export function buildReportsQuery(
   const query = new URLSearchParams({
     audience: filters.whose,
     includeWaiting: "true",
+    includeHeld: "true",
     includeSteps: "true",
   });
   if (filters.ai !== null) query.set("aiParticipantId", filters.ai);
@@ -332,11 +354,12 @@ export function mergeHomePages(
   pages: readonly ListAgentReportsResponseDto[],
 ): readonly HomeRow[] {
   const byId = new Map<string, HomeRow>();
-  for (const { reports, waiting = [] } of pages) {
+  for (const { reports, waiting = [], held = [] } of pages) {
     const tasks = reports.map(toTaskRow);
     const needs = [
       ...tasks.filter((row) => row.group === "needs_you"),
       ...waiting.map(toItemRow),
+      ...held.map(toHeldRow),
     ].sort(compareRows);
     const others = tasks.filter((row) => row.group !== "needs_you");
     for (const row of [...needs, ...others])

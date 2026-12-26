@@ -40,11 +40,16 @@ export async function GET(
       buildListQuery(query),
       parseListAgentReportsResponse,
     );
-  const { includeSteps, ...withoutSteps } = input;
-  const result = await read(input);
-  const isPerhapsAnOlderApi =
-    includeSteps === true && !result.ok && result.status === 400;
-  return relayApiResult(
-    isPerhapsAnOlderApi ? await read(withoutSteps) : result,
-  );
+  const { includeHeld, ...withoutHeld } = input;
+  const { includeSteps, ...withoutBoth } = withoutHeld;
+  const formsForAnOlderApi = [
+    ...(includeHeld === true ? [withoutHeld] : []),
+    ...(includeSteps === true ? [withoutBoth] : []),
+  ];
+  let result = await read(input);
+  for (const form of formsForAnOlderApi) {
+    if (result.ok || result.status !== 400) break;
+    result = await read(form);
+  }
+  return relayApiResult(result);
 }

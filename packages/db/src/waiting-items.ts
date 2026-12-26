@@ -71,6 +71,23 @@ export interface WaitingItemFactsPage {
   readonly isReadOnly: boolean;
 }
 
+export interface HeldTextRecord {
+  readonly heldTextId: string;
+  readonly form: "answer" | "message";
+  readonly ai: AgentReportAiRecord;
+  readonly asker: WaitingPartyRecord;
+  readonly conversation: AgentReportConversationRecord;
+  readonly title: string | null;
+  readonly originMessageId: MessageId | null;
+  readonly newestAt: Date;
+  readonly closesAt: Date;
+}
+
+export interface HeldTextPage {
+  readonly texts: readonly HeldTextRecord[];
+  readonly hasMoreTexts: boolean;
+}
+
 interface ItemColumns {
   readonly status: SQL;
   readonly asker: SQL;
@@ -476,9 +493,113 @@ export async function listWaitingItemFactsInTx(
   return { ok: true, value: { facts, hasMoreItems, isReadOnly } };
 }
 
+const CONVERSATION_KINDS = [
+  "public_channel",
+  "private_channel",
+  "dm",
+  "group_dm",
+] as const satisfies readonly AgentReportConversationRecord["kind"][];
+
+const isTextOrNull = (value: unknown): value is string | null =>
+  value === null || typeof value === "string";
+
+interface StoredHeldText extends Omit<HeldTextRecord, "ai" | "asker"> {
+  readonly aiId: ParticipantId;
+  readonly askerId: ParticipantId;
+}
+
+function parseHeldText(row: unknown): StoredHeldText | undefined {
+  if (
+    !isRecord(row) ||
+    typeof row.held_text_id !== "string" ||
+    (row.form !== "answer" && row.form !== "message") ||
+    typeof row.conversation_id !== "string" ||
+    typeof row.agent_participant_id !== "string" ||
+    typeof row.asker_participant_id !== "string" ||
+    !isTextOrNull(row.channel_slug) ||
+    !isTextOrNull(row.channel_name) ||
+    !isTextOrNull(row.title) ||
+    !isTextOrNull(row.origin_message_id) ||
+    typeof row.is_archived !== "boolean" ||
+    typeof row.waits_since_ms !== "number" ||
+    typeof row.closes_at_ms !== "number"
+  )
+    return undefined;
+  const kind = CONVERSATION_KINDS.find(
+    (known) => known === row.conversation_kind,
+  );
+  const conversationId = parseConversationId(row.conversation_id);
+  const aiId = parseParticipantId(row.agent_participant_id);
+  const askerId = parseParticipantId(row.asker_participant_id);
+  const origin =
+    row.origin_message_id === null
+      ? null
+      : parseMessageId(row.origin_message_id);
+  if (
+    kind === undefined ||
+    !conversationId.ok ||
+    !aiId.ok ||
+    !askerId.ok ||
+    origin?.ok === false
+  )
+    return undefined;
+  return {
+    heldTextId: row.held_text_id,
+    form: row.form,
+    aiId: aiId.value,
+    askerId: askerId.value,
+    conversation: {
+      conversationId: conversationId.value,
+      kind,
+      channelSlug: row.channel_slug,
+      channelName: row.channel_name,
+      archived: row.is_archived,
+    },
+    title: row.title === null ? null : shorten(row.title),
+    originMessageId: origin?.value ?? null,
+    newestAt: new Date(row.waits_since_ms),
+    closesAt: new Date(row.closes_at_ms),
+  };
+}
+
+export async function listHeldTextsInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  places: HomePlaces,
+): Promise<StorageResult<HeldTextPage>> {
+  const rows = await tx.execute(sql`
+    select held_text_id::text, form, conversation_id::text, conversation_kind, channel_slug, channel_name, is_archived,
+      agent_participant_id::text, asker_participant_id::text, title, origin_message_id::text,
+      floor(extract(epoch from waits_since) * 1000)::float8 as waits_since_ms,
+      floor(extract(epoch from closes_at) * 1000)::float8 as closes_at_ms
+    from private.list_held_texts_in_tx(${MAX_WAITING_ITEMS_PER_KIND + 1})`);
+  const stored: StoredHeldText[] = [];
+  for (const row of rows.slice(0, MAX_WAITING_ITEMS_PER_KIND)) {
+    const text = parseHeldText(row);
+    if (text === undefined) return corrupt("held text");
+    stored.push(text);
+  }
+  const people = await loadPeopleInTx(tx, principal, [
+    ...new Set(stored.map(({ askerId }) => askerId)),
+  ]);
+  if (!people.ok) return people;
+  const texts: HeldTextRecord[] = [];
+  for (const { aiId, askerId, ...text } of stored) {
+    const ai = places.ais.get(aiId);
+    const asker = people.value.get(askerId) ?? places.ais.get(askerId);
+    if (ai === undefined || asker === undefined) return corrupt("held text");
+    texts.push({ ...text, ai, asker });
+  }
+  return {
+    ok: true,
+    value: { texts, hasMoreTexts: rows.length > MAX_WAITING_ITEMS_PER_KIND },
+  };
+}
+
 export interface HomeFactsPage {
   readonly tasks: AgentReportFactsPage;
   readonly items: WaitingItemFactsPage;
+  readonly held: HeldTextPage;
 }
 
 export async function listHomeFactsInTx(
@@ -487,6 +608,7 @@ export async function listHomeFactsInTx(
   query: {
     readonly audience: "mine" | "all";
     readonly includeWaiting: boolean;
+    readonly includeHeld: boolean;
   },
 ): Promise<Result<HomeFactsPage, MessageQueryFailure | StorageFailure>> {
   const places = await loadHomePlacesInTx(tx, principal);
@@ -498,18 +620,21 @@ export async function listHomeFactsInTx(
     places.value,
   );
   if (!tasks.ok) return tasks;
-  if (!query.includeWaiting)
-    return {
-      ok: true,
-      value: {
-        tasks: tasks.value,
-        items: { facts: [], hasMoreItems: false, isReadOnly: false },
-      },
-    };
-  const items = await listWaitingItemFactsInTx(tx, principal, places.value);
-  return items.ok
-    ? { ok: true, value: { tasks: tasks.value, items: items.value } }
-    : items;
+  const items: StorageResult<WaitingItemFactsPage> = query.includeWaiting
+    ? await listWaitingItemFactsInTx(tx, principal, places.value)
+    : {
+        ok: true,
+        value: { facts: [], hasMoreItems: false, isReadOnly: false },
+      };
+  if (!items.ok) return items;
+  const held: StorageResult<HeldTextPage> = query.includeHeld
+    ? await listHeldTextsInTx(tx, principal, places.value)
+    : { ok: true, value: { texts: [], hasMoreTexts: false } };
+  if (!held.ok) return held;
+  return {
+    ok: true,
+    value: { tasks: tasks.value, items: items.value, held: held.value },
+  };
 }
 
 export async function listWaitingItemFacts(

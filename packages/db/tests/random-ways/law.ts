@@ -6,6 +6,7 @@ export interface Look {
   readonly before: Rows;
   readonly now: Rows;
   readonly ai: string;
+  readonly ais: ReadonlySet<string>;
   readonly owner: string;
   readonly directChats: ReadonlySet<string>;
   readonly approvedTexts: ReadonlyMap<string, string>;
@@ -52,6 +53,9 @@ export function canRead(now: Rows, guest: MemberRow, message: MessageRow) {
   );
 }
 
+const isTalk = ({ kind }: MessageRow) =>
+  kind === "message" || kind === "knowledge_response";
+
 function lastWordBefore(look: Look, message: MessageRow, sequence: number) {
   return look.now.messages
     .filter(
@@ -61,7 +65,9 @@ function lastWordBefore(look: Look, message: MessageRow, sequence: number) {
         said.sequence < sequence &&
         (said.root === null || said.isBroadcast) &&
         !said.isDeleted &&
-        (said.by !== look.ai || findYes(look, said) !== undefined),
+        (said.by === look.ai
+          ? findYes(look, said) !== undefined
+          : !look.ais.has(said.by) || isTalk(said)),
     )
     .at(-1);
 }
@@ -160,7 +166,7 @@ function findAnswered(
     .filter(
       ({ chat, id }) =>
         chat === message.chat &&
-        id !== look.ai &&
+        !look.ais.has(id) &&
         id !== look.owner &&
         (!isOldText ||
           (message.mentions.includes(id) && !old.mentions.includes(id))),

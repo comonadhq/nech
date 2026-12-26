@@ -838,6 +838,8 @@ export {
   listWaitingItemFacts,
   listHomeFactsInTx,
   MAX_WAITING_ITEMS_PER_KIND,
+  type HeldTextPage,
+  type HeldTextRecord,
   type HomeFactsPage,
   type WaitingItemFactsPage,
   type WaitingItemFactsRecord,

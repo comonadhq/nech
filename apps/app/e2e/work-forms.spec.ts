@@ -298,7 +298,7 @@ test("[control:b06-e2e-late-answer] an answer that comes after the person left t
   await sendAndLeave(approvals);
   answer.resolve("is lost");
   await expect(notice(page)).toHaveText(
-    `The result is unknown. Open it, and send again. (${TASK})`,
+    `The result is unknown. Open it, and try again. (${TASK})`,
   );
   await open.click();
   await expect(page.getByLabel("Task")).toHaveValue(TASK);
@@ -312,7 +312,7 @@ test("[control:b06-e2e-late-answer] an answer that comes after the person left t
   ).toBeVisible();
   answer.resolve("is lost");
   await expect(notice(page)).toHaveText(
-    `The result is unknown. Open it, and send again. (${TASK})`,
+    `The result is unknown. Open it, and try again. (${TASK})`,
   );
   await open.click();
   await page.waitForURL(/work\?.*new=request/u);

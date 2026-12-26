@@ -245,6 +245,7 @@ export function HomeClient({
     if (firstPage === undefined) return null;
     return (
       <MissingRow
+        left={store.heldTexts.read(openId)?.result ?? null}
         isSearching={isSearching}
         hasMore={data.hasMore}
         isLoadingMore={data.loadingMore}

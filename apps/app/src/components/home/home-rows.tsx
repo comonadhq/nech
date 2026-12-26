@@ -38,6 +38,7 @@ import {
   type TimeBand,
 } from "../../lib/time-band";
 import {
+  describeHeldText,
   describeItem,
   findApprovalsWithEqualWords,
   verbOf,
@@ -118,6 +119,20 @@ function viewRow(
         history === undefined ? "" : describeTimeBand(history, state, nowMs),
     };
   }
+  if (row.kind === "held") {
+    const { held } = row;
+    const { ai, conversation, newestAt } = held;
+    const words = describeHeldText(held, nowMs, view.viewer.participantId);
+    return {
+      ...words,
+      party: ai,
+      place: formatConversationName(conversation, view),
+      verb: "Decide",
+      band: buildItemBand(newestAt, words.kindWord, nowMs),
+      bandState: row.isGone ? "moving" : "need",
+      bandWords: words.kindWord,
+    };
+  }
   const { item } = row;
   const { title, kindWord, next: line } = describeItem(item, nowMs);
   const next = hasTwin
@@ -193,7 +208,7 @@ function HomeListRow({
   const age = formatAge(nowMs - Date.parse(row.newestAt));
   const isUnknown = hasUnknownResult && isWaiting;
   const news = isUnknown
-    ? "The result is unknown. Open it, and send again."
+    ? "The result is unknown. Open it, and try again."
     : wasDone
       ? needWords.over
       : next;
@@ -222,7 +237,7 @@ function HomeListRow({
           href={href}
           prefetch={false}
           data-report-row={row.id}
-          data-row-kind={row.kind === "task" ? "task" : row.item.kind}
+          data-row-kind={row.kind === "item" ? row.item.kind : row.kind}
           data-testid="report-row"
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey) return;

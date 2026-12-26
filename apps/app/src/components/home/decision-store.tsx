@@ -8,6 +8,7 @@ import {
   describeNotDecided,
   type NotDecidedItem,
 } from "../../lib/decision-news";
+import type { HeldDraft } from "../../lib/held-draft";
 import type { ItemDraft } from "../../lib/item-draft";
 import { createItemMemory, type ItemMemory } from "../../lib/item-memory";
 import type { NewWorkDrafts } from "../../lib/new-work-state";
@@ -17,6 +18,7 @@ export interface DecisionStore {
   readonly approvals: ItemMemory<DecisionDraft>;
   readonly items: ItemMemory<ItemDraft>;
   readonly questions: ItemMemory<KnowledgeDraft>;
+  readonly heldTexts: ItemMemory<HeldDraft>;
   readonly replies: ItemMemory<string>;
   readonly newRequests: ItemMemory<NewWorkDrafts["request"]>;
   readonly newHandoffs: ItemMemory<NewWorkDrafts["handoff"]>;
@@ -40,6 +42,7 @@ export function createDecisionStore(): DecisionStore {
     approvals: createItemMemory(),
     items: createItemMemory(),
     questions: createItemMemory(),
+    heldTexts: createItemMemory(),
     replies: createItemMemory(),
     newRequests: createItemMemory(),
     newHandoffs: createItemMemory(),
@@ -138,6 +141,7 @@ export function useUnknownResults(store: DecisionStore): ReadonlySet<string> {
         ...store.approvals.entries().filter(([, d]) => d.unresolved !== null),
         ...store.items.entries().filter(([, d]) => d.unresolved !== null),
         ...store.questions.entries().filter(([, d]) => d.isUnknown),
+        ...store.heldTexts.entries().filter(([, d]) => d.unresolved !== null),
       ]
         .map(([itemId]) => itemId)
         .join(),

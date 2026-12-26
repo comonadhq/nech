@@ -15,6 +15,7 @@ export interface Place {
   readonly alice: Somebody;
   readonly bob: Somebody;
   readonly claude: Somebody;
+  readonly codex: Somebody;
   readonly dana: Somebody;
   readonly eli: Somebody;
 }
