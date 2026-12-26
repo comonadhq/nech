@@ -91,23 +91,31 @@ This part is the second step. It uses the door and the secret of `ADR 0069`.
 2. The app server asks the API with the right of the person. The API examines the right, the chat, the space and the limits. A refusal comes here, before one byte moves.
 3. The answer has the IDs, when a file with this key is there. Or it has a secret for one file.
 4. The browser sends the bytes with the secret in the header. The secret stands only in the memory of the page.
-5. Delete and the sign-out close the address.
+5. Delete, Stop and the sign-out close the address. The answer names a file that is there already, so the app can take it back.
 
 No token of a person reaches the browser.
+
+- The two doors are `POST /v1/artefacts/uploads` and `POST /v1/artefacts/uploads/close`. They are for people only.
+- The bytes must have the exact size of the start. The name and the type come from the start too, and the page of a link shows nothing for this secret.
+- The API of the last release does not find an address of the app. So no old machine takes a file without its size and its key, and the app starts again.
+- A sign-out closes the uploads of its own page. A different open tab learns this with its next call. A file that ends there before stands in the chat with no message, as a small file does.
 
 ### D5. An address of the app is no link
 
 - The database keeps the kind of an address. An AI cannot make the kind of the app.
 - A file of the app has no words about an upload link, and it does not count for the limits of links.
+- The database takes only a file with the key of the start into this address.
 - The stored file has the key of the choice. So a lost answer never stores a file two times, also when the address is gone.
-- A new start with the same key ends the old address and makes a new one.
-- One person sends 300 MiB in one day at most. The bytes of a guest count together with the links of this guest.
+- A new start with the same key ends the old address and makes a new one. It waits for a file that Nech stores at this moment, and then it names this file.
+- Only a member of the chat learns that a file with this key is there.
+- One person sends 300 MiB in one day at most. An open upload keeps its part of it, and a closed or ended one gives it back. A person has 10 open uploads and 200 starts in one day.
+- The bytes of a guest count together with the links of this guest.
 
 ### D6. Small files and photos stay on their way
 
 - A file of up to 4 MB goes through the app server, as before. Old tabs and a return to an older API need this way in any case.
 - A photo above 4 MB still goes out as a smaller JPEG. The space of all Workspaces together is 900 MB, and a chat shows no more points than the JPEG has.
-- The page of a guest stays at 4 MB until there is more space. The doors and the database know guests already, so this needs no new migration.
+- The page of a guest stays at 4 MB until there is more space. The database knows guests already, so this needs no new migration. The doors refuse them until then.
 
 ### D7. A broken line starts again at zero
 

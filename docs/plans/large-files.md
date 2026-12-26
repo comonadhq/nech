@@ -7,7 +7,7 @@ tracker: none
 delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: [S1]
+execute: [S2]
 reviewed: 2026-12-26
 terms: [Workspace, Participant, Conversation, Message, Artefact, External Contact]
 ---
@@ -62,36 +62,36 @@ rung R4
 
 ### S1 A slow line holds no place
 
+State. done
+
+### S2 The API starts and closes an upload of the app
+
 State. now
-Depends on. None.
+Depends on. S1.
 Exit.
-- `[criterion:LARGE-SLOW-01]` Given ten slow senders with links, when somebody uploads a small file, then it gets its place at once.
-- `[criterion:LARGE-FLOW-01]` Given a slow disk, when the API reads or writes a file there, then other calls get their answer meanwhile.
-- `[criterion:LARGE-END-01]` Given a sender, when the line ends, then the slot is free, the disk has no byte and no child process had the file.
-- `[criterion:LARGE-LATE-01]` Given an address near its end, when its late time is over, then the receiving stops and the answer says why.
-- `[criterion:LARGE-SAME-01]` Given a file through a link, when it arrives, then its type, bytes, rights and tries are as before.
-- `[criterion:LARGE-TIMES-01]` Given a file of a member or their AI, when Nech stores it, then the answer names the time of each part.
+- `[criterion:LARGE-START-01]` Given no space, no right or a wrong size, when a person starts an upload, then the refusal comes before the first byte.
+- `[criterion:LARGE-AI-01]` Given an AI, when it asks for an address of the app, then the API refuses it.
+- `[criterion:LARGE-AGAIN-01]` Given a lost answer, when the app starts again with this key, then no byte goes out again and one file is there.
+- `[criterion:LARGE-CLOSE-01]` Given an upload, when the person closes it, then its bytes store nothing.
+- `[criterion:LARGE-APART-01]` Given files of the app and files through links, when one kind reaches its limit, then the other kind goes on.
+- `[criterion:LARGE-OLD-01]` Given an API of the last release, when it gets the secret of the app, then it finds no address.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
-Baseline. 25 MiB at 2 Mbit each second hold a place for 109 seconds, and one Workspace has one such place on each machine.
+Baseline. A person can send 4 MB from the app.
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Receive the bytes into a file with no name | W1 | d | apps/api/src/file-receiver.ts, apps/api/tests/file-receiver.test.ts | D1, D2 | `[control:file-receiver-end]` passes | `bun test ./apps/api/tests/file-receiver.test.ts` | report |
-| 2 | Use the receiver in the door of the address, and take its class out of the places | W2 | d | apps/api/src/upload-address.ts, apps/api/src/file-places.ts | D1, D2 | `[control:file-receiver-slow]` and `[control:file-receiver-late]` pass | `bun test ./apps/api/tests` | report |
-| 3 | Measure each part of the work, and name the times in the answer | W3 | d | packages/domain/src/artefacts.ts, packages/application/src/artefacts.ts, apps/api/src/upload-address.ts | D3 | `[control:file-receiver-times]` passes | `bun test ./apps/api/tests/file-receiver.test.ts` | report |
-| 4 | Say the new times on the page and in the documents | W3 | d | apps/app/src/lib/upload-address.ts, apps/web/src/content/artefacts.ts, docs/ | D2 | `[control:upload-address-page]` passes | `bun test ./apps/app/tests/upload-address.test.tsx` | report |
-| 5 | Record the model and the proof | W4 | integrator | formal/, .astack/ | D1, D2 | All gates pass | `bun run check:all` | report |
+| 1 | Keep the kind, the key and the size of an address | W1 | d | packages/supabase/supabase/, packages/db/src/app-uploads.ts, packages/db/tests/ | D4, D5 | `[control:app-upload-again]` and `[control:app-upload-close]` pass | `bun test ./packages/db/tests/app-uploads.test.ts` | report |
+| 2 | Open the two doors and take the bytes with their exact size | W2 | d | apps/api/src/, packages/domain/src/, packages/application/src/, packages/runtime/src/ | D4, D5 | `[control:app-upload-door]` and `[control:app-upload-size]` pass | `bun test ./apps/api/tests/app-uploads.test.ts` | report |
+| 3 | Record the model and the proof | W3 | integrator | docs/, formal/, .astack/ | D4, D5 | All gates pass | `bun run check:all` | report |
 
-### S2 A person sends 25 MB from the app
+### S3 A person sends 25 MB from the app
 
 State. later
-Depends on. S1.
+Depends on. S2.
 Exit.
 - Given a file of 25 MiB, when a person sends it, then the tile shows the percent and the file arrives.
-- Given no space or no right, when the person presses Send, then the refusal comes before the first byte.
-- Given a lost answer, when the app tries again, then no byte goes out two times and one file is there.
 - Given an upload, when the person stops, deletes or signs out, then the bytes stop and no file stays.
-- Given an AI, when it asks for an address of the app, then the API refuses it.
+- Given a broken line, when the app starts again, then it first asks if the file is there.
 - Given an old tab or an older API, when a person sends a small file, then it arrives as before.
 
 ## Proof
@@ -109,8 +109,8 @@ Exit.
 
 - A phone with a dark screen can stop its upload. Ticket 213 has the test with a real iPhone.
 - One member can still fill the space of all with small files.
-- A browser shows an early refusal only after its last byte. S2 asks before the first byte. The page of a link keeps this limit.
-- S1 starts after the address for one file is on `main`. S2 starts after the times of S1 from the live API.
+- A browser shows an early refusal only after its last byte. S3 asks before the first byte. The page of a link keeps this limit.
+- S1 starts after the address for one file is on `main`. S3 starts after the times of S1 from the live API.
 
 ## Gates
 
