@@ -1,4 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import { submitMessageEdit } from "../src/components/feed/message-card-api";
+import { submitPublishChannelInstructions } from "../src/components/conversations/conversation-panels-api";
 import {
   readMessageEdit,
   startMessageEdit,
@@ -27,6 +29,16 @@ describe("the edit of a message that somebody else changes in the meantime", () 
     expect(written.revision).toBe(0);
   });
 
+  test("is gone when the message has the text of a save with a lost answer", () => {
+    const lost = {
+      ...startMessageEdit(before),
+      text: "The van comes on Monday.",
+      save: { kind: "failed", message: "No answer." },
+    } as const;
+    expect(readMessageEdit(lost, after)).toBeNull();
+    expect(readMessageEdit(lost, before)).toBe(lost);
+  });
+
   test("waits for the answer of its own save, also when the new text shows first", () => {
     const sent = {
       ...startMessageEdit(before),
@@ -41,4 +53,46 @@ describe("the edit of a message that somebody else changes in the meantime", () 
     expect(readMessageEdit(edit, before)).toBe(edit);
     expect(readMessageEdit(null, after)).toBeNull();
   });
+});
+
+test("[control:save-time-limit] a save that gets no answer ends, and the text is open again", async () => {
+  const limit = spyOn(AbortSignal, "timeout").mockReturnValue(
+    AbortSignal.abort(),
+  );
+  const request = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      (_: unknown, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          if (init?.signal?.aborted === true) reject(init.signal.reason);
+        }),
+      { preconnect: globalThis.fetch.preconnect },
+    ),
+  );
+  try {
+    const place = { workspaceSlug: "acme", conversationId: "general" };
+    expect(
+      await submitMessageEdit({
+        ...place,
+        messageId: "message",
+        blocks: [{ type: "text", text: "The van comes on Monday." }],
+        expectedRevision: 0,
+        explicitMentionIds: [],
+      }),
+    ).toEqual({
+      ok: false,
+      unauthorized: false,
+      message:
+        "Nech does not know if your change is saved. Check your connection and try again.",
+    });
+    expect(
+      await submitPublishChannelInstructions({ ...place, body: "Ask Bob." }),
+    ).toEqual({
+      ok: false,
+      message:
+        "Nech does not know if your text is published. Check your connection and try again.",
+    });
+  } finally {
+    limit.mockRestore();
+    request.mockRestore();
+  }
 });

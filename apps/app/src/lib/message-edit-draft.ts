@@ -46,9 +46,9 @@ export function readMessageEdit(
     Pick<WebConversationMessage, "status">,
 ): MessageEditDraft | null {
   if (draft === null || message.status === "deleted") return null;
-  return draft.save.kind === "runs" ||
-    draft.revision === message.revisionCount ||
-    hasChangedText(draft)
-    ? draft
-    : startMessageEdit(message);
+  if (draft.save.kind === "runs" || draft.revision === message.revisionCount)
+    return draft;
+  const latest = startMessageEdit(message);
+  if (!hasChangedText(draft)) return latest;
+  return draft.text === latest.text ? null : draft;
 }
