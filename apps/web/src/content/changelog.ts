@@ -12,6 +12,13 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 241,
       },
       {
+        id: "a-text-stays-when-you-press-early",
+        label: "Better",
+        title: "A message stays in its field when you press Send early",
+        text: "On a slow phone you can press Send before the page is ready. Your text now stays in its field, and a second press sends it.",
+        pullRequest: 241,
+      },
+      {
         id: "sign-out-names-a-typed-message",
         label: "Better",
         title: "“Sign out” asks before it deletes a message that you typed",
