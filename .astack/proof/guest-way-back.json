@@ -1,0 +1,234 @@
+{
+  "version": 1,
+  "change": "guest-way-back",
+  "base": "7dc3df3ee211056874e989221e90e86272b59d50",
+  "scope": [
+    {
+      "path": ".astack/archive/people-page.json",
+      "obligation": "GUEST-BACK-01"
+    },
+    {
+      "path": ".astack/guest-chat-links.json",
+      "obligation": "GUEST-BACK-01"
+    },
+    {
+      "path": ".astack/proof/guest-way-back.json",
+      "obligation": "GUEST-BACK-01"
+    },
+    {
+      "path": ".astack/proof/people-page.json",
+      "obligation": "GUEST-BACK-01"
+    },
+    {
+      "path": "apps/app/e2e/guest-way-back.spec.ts",
+      "obligation": "GUEST-BACK-01"
+    },
+    {
+      "path": "apps/app/src/app/connect/[token]/not-found.tsx",
+      "obligation": "GUEST-BACK-01"
+    },
+    {
+      "path": "apps/app/src/app/connect/[token]/page.tsx",
+      "obligation": "GUEST-BACK-02"
+    },
+    {
+      "path": "apps/app/src/components/connect/chat-here-notice.tsx",
+      "obligation": "GUEST-BACK-02"
+    },
+    {
+      "path": "apps/app/src/components/connect/connect-redeem-view.tsx",
+      "obligation": "GUEST-BACK-02"
+    },
+    {
+      "path": "apps/app/src/components/connect/lost-link.tsx",
+      "obligation": "GUEST-BACK-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/use-connect-join.ts",
+      "obligation": "GUEST-BACK-03"
+    },
+    {
+      "path": "apps/app/src/components/reload-button.tsx",
+      "obligation": "GUEST-BACK-03"
+    },
+    {
+      "path": "apps/app/src/lib/find-guest-chat-here.ts",
+      "obligation": "GUEST-BACK-01"
+    },
+    {
+      "path": "apps/app/src/lib/guest-chat-here.ts",
+      "obligation": "GUEST-BACK-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "GUEST-BACK-02"
+    },
+    {
+      "path": "apps/app/tests/brand-mark.test.ts",
+      "obligation": "GUEST-BACK-02"
+    },
+    {
+      "path": "apps/app/tests/connect-page.test.ts",
+      "obligation": "GUEST-BACK-01"
+    },
+    {
+      "path": "apps/app/tests/share-images.test.ts",
+      "obligation": "GUEST-BACK-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B23.md",
+      "obligation": "GUEST-BACK-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/index.md",
+      "obligation": "GUEST-BACK-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "GUEST-BACK-01"
+    },
+    {
+      "path": "formal/GuestWayBack.cfg",
+      "obligation": "GUEST-BACK-01"
+    },
+    {
+      "path": "formal/GuestWayBack.tla",
+      "obligation": "GUEST-BACK-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "GUEST-BACK-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B23.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/guest-chat-here.ts",
+      "symbol": "GuestChatHere"
+    },
+    "terms": ["Workspace", "Invitation", "External Contact"],
+    "invariants": [
+      {
+        "name": "A dead link leads to the chat of this browser",
+        "modelRef": "ADeadLinkLeadsToTheChatOfThisBrowser"
+      },
+      {
+        "name": "A dead link tells no cause",
+        "modelRef": "ADeadLinkTellsNoCause"
+      },
+      {
+        "name": "A browser loses no chat before the page named it",
+        "modelRef": "NoChatGoesAwayUnnamed"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/guest-chat-links.json",
+      "criteria": ["GUEST-BACK-01", "GUEST-BACK-02", "GUEST-BACK-03"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0039-one-invitation-link-for-each-client.md",
+        "decision": "D3"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How a browser keeps the chat of a guest, and when that cookie is over or not from this server.",
+    "callersKnow": [
+      "findGuestChatHere gives the names of one chat, or null.",
+      "A page with null shows the same words as before."
+    ],
+    "deletionTest": "Without findGuestChatHere, both pages of a link decode the cookie and each one must know when it is over.",
+    "alternatives": [
+      {
+        "name": "A look at the server from each page of a link",
+        "rejectedBecause": "It is slower and can fail, and the page of the chat says the state anyway."
+      },
+      {
+        "name": "A redirect from a dead link to the chat",
+        "rejectedBecause": "A guest who got a new link that is cut short then lands in the old chat without a word."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/connect/lost-link.tsx",
+          "symbol": "LostLink"
+        },
+        "modelAction": "OpenDeadLink"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/connect/chat-here-notice.tsx",
+          "symbol": "ChatHereNotice"
+        },
+        "modelAction": "OpenInvitation"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/connect/use-connect-join.ts",
+          "symbol": "useConnectJoin"
+        },
+        "modelAction": "LoseTheAnswerOfAJoin"
+      }
+    ],
+    "omitted": [
+      "Two open tabs. A guest who joins in one tab does not change the page of the other one.",
+      "A guest whose access ended on the server. The page of the chat says it."
+    ]
+  },
+  "model": {
+    "module": "formal/GuestWayBack.tla",
+    "config": "formal/GuestWayBack.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One browser with one tab, three links, and each order of open, join, a lost answer, stop and leave."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "ADeadLinkLeadsToTheChatOfThisBrowser",
+      "ADeadLinkTellsNoCause",
+      "NoChatGoesAwayUnnamed"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/GuestWayBack.tla",
+      "action": "OpenDeadLink",
+      "original": "  /\\ page' = \"dead link\"\n  /\\ opened' = one\n  /\\ named' = here\n  /\\ cause' = \"none\"\n",
+      "replacement": "  /\\ page' = \"dead link\"\n  /\\ opened' = one\n  /\\ named' = Nobody\n  /\\ cause' = \"none\"\n",
+      "defect": "N01: A page of a dead link that does not know the chat of this browser",
+      "expect": {
+        "kind": "invariant",
+        "name": "ADeadLinkLeadsToTheChatOfThisBrowser"
+      }
+    },
+    {
+      "file": "formal/GuestWayBack.tla",
+      "action": "OpenDeadLink",
+      "original": "  /\\ page' = \"dead link\"\n  /\\ opened' = one\n  /\\ named' = here\n  /\\ cause' = \"none\"\n",
+      "replacement": "  /\\ page' = \"dead link\"\n  /\\ opened' = one\n  /\\ named' = here\n  /\\ cause' = link[one]\n",
+      "defect": "N02: A page of a dead link that says why it is dead",
+      "expect": {
+        "kind": "invariant",
+        "name": "ADeadLinkTellsNoCause"
+      }
+    },
+    {
+      "file": "formal/GuestWayBack.tla",
+      "action": "OpenInvitation",
+      "original": "  /\\ page' = \"invitation\"\n  /\\ opened' = one\n  /\\ named' = here\n",
+      "replacement": "  /\\ page' = \"invitation\"\n  /\\ opened' = one\n  /\\ named' = Nobody\n",
+      "defect": "N03: A second link that closes a chat without its name",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoChatGoesAwayUnnamed"
+      }
+    }
+  ],
+  "limits": ["The browser controls ran in Chromium only."]
+}
