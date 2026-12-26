@@ -25,6 +25,7 @@ import {
 import { Download, FileText, Upload } from "lucide-react";
 import * as React from "react";
 import { appUploadRefusal, fileStateWords } from "../../lib/file-words";
+import type { FormSendResult } from "../../lib/form-send";
 import { describeUnsentFile } from "../../lib/guest-notices";
 import type { GuestSessionPublicView } from "../../lib/guest-session-model";
 import { artefactScanTone, formatByteSize } from "../../lib/m4-client-model";
@@ -32,7 +33,7 @@ import {
   buildUploadSignature,
   canDownloadArtefactVersion,
 } from "../artefacts/artefacts-model";
-import { useFormSend, type FormSendResult } from "./use-form-send";
+import { useFormSend } from "./use-form-send";
 
 export interface UploadDraft {
   readonly file: File | null;
@@ -82,16 +83,18 @@ export function GuestArtefactsPanel({
   const { file: selectedFile, title, description } = draft;
   const [fileInputKey, setFileInputKey] = React.useState(0);
   const [localError, setLocalError] = React.useState<string | null>(null);
+  const content =
+    selectedFile === null
+      ? null
+      : buildUploadSignature({
+          conversationId: session.conversationId,
+          file: selectedFile,
+          title,
+          description,
+        });
   const { notice, send } = useFormSend({
-    content:
-      selectedFile === null
-        ? null
-        : buildUploadSignature({
-            conversationId: session.conversationId,
-            file: selectedFile,
-            title,
-            description,
-          }),
+    content,
+    shown: content,
     endsKeysWhenEmpty: false,
     describe: describeUnsentFile,
   });

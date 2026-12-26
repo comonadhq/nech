@@ -20,6 +20,7 @@ import {
   createSseParser,
   parseRealtimeEventFrame,
 } from "../../lib/realtime-client";
+import type { FormSendResult } from "../../lib/form-send";
 import { createSendOnce } from "../../lib/send-once";
 import { isRecord } from "../../lib/shared";
 import {
@@ -44,7 +45,6 @@ import {
   publishGuestArtefactJson,
   uploadGuestArtefactMultipart,
 } from "./guest-api";
-import type { FormSendResult } from "./use-form-send";
 
 export type GuestTerminalReason =
   "missing" | "revoked" | "blocked" | "expired" | "replaced" | "logged_out";

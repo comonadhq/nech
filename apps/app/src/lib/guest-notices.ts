@@ -14,11 +14,8 @@ const CODES_AFTER_THE_KEY: ReadonlySet<string> = new Set([
   "MESSAGE_UNAVAILABLE",
 ]);
 
-const hasNoAnswer = (status: number): boolean =>
-  status === 0 || status === 408 || status >= 500;
-
-export const hasNoClearAnswer = ({ status }: GuestSendFailure): boolean =>
-  status === 429 || hasNoAnswer(status);
+export const hasNoAnswer = ({ status }: GuestSendFailure): boolean =>
+  status === 429 || status === 0 || status === 408 || status >= 500;
 
 export const provesNothingArrived = ({ code }: GuestSendFailure): boolean =>
   CODES_AFTER_THE_KEY.has(code);
@@ -38,11 +35,12 @@ export function describeClosedStart(
 }
 
 export function describeUnloaded(
-  { status }: GuestSendFailure,
+  failure: GuestSendFailure,
   what: "messages" | "files",
 ): string {
-  if (status === 429) return `${BUSY} Wait a minute, then press "Refresh".`;
-  return hasNoAnswer(status)
+  if (failure.status === 429)
+    return `${BUSY} Wait a minute, then press "Refresh".`;
+  return hasNoAnswer(failure)
     ? `Nech could not load the ${what}. Check your connection, then press "Refresh".`
     : `Nech could not load the ${what}. Press "Refresh" to try again.`;
 }
@@ -53,7 +51,7 @@ export function describeUnsentMessage(
 ): string {
   if (failure.status === 429)
     return `${BUSY} Wait a minute, then press "Send message" again.`;
-  if (hasNoAnswer(failure.status))
+  if (hasNoAnswer(failure))
     return 'No answer from the server. Press "Send message" again. The same text arrives only once.';
   if (failure.code === "MESSAGE_UNAVAILABLE")
     return "The first message of this thread is not here any more, so nobody can answer in it.";
@@ -70,7 +68,7 @@ export function describeUnsentFile(
 ): string {
   if (failure.status === 429)
     return `${BUSY} Wait a minute, then press "Upload file" again.`;
-  if (hasNoAnswer(failure.status))
+  if (hasNoAnswer(failure))
     return 'No answer from the server. Press "Upload file" again. The same file arrives only once. If this happens again, choose the file again or take a smaller one.';
   if (hadNoAnswerBefore)
     return "Nech did not take this file now. An earlier try can be in the list already. Look there before you upload it again.";

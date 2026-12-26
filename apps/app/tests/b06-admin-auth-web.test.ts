@@ -65,7 +65,7 @@ import {
   isAdminConnectionsTab,
   memberCredentialStatus,
 } from "../src/components/connections/connections-view-model";
-import type { FormSendResult } from "../src/components/guest/use-form-send";
+import type { FormSendResult } from "../src/lib/form-send";
 import { useGuestSession } from "../src/components/guest/use-guest-session";
 import {
   GUEST_CONTACT_HEADER,

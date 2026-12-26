@@ -20,6 +20,7 @@ import {
 } from "@nech/ui";
 import { Lock, MessageSquare, Paperclip, Send } from "lucide-react";
 import * as React from "react";
+import type { FormSendResult } from "../../lib/form-send";
 import { describeUnsentMessage } from "../../lib/guest-notices";
 import {
   resolveGuestThreadTarget,
@@ -44,7 +45,7 @@ import { MessageFiles } from "../files/message-files";
 import { PictureGallery } from "../files/picture-gallery";
 import { RichTextView } from "../rich-message/rich-text-view";
 import { useWorkspaceOrigins } from "../rich-message/use-workspace-origins";
-import { useFormSend, type FormSendResult } from "./use-form-send";
+import { useFormSend } from "./use-form-send";
 
 const MAX_FILES_OF_MESSAGE = 10;
 
@@ -206,6 +207,10 @@ export function GuestMessagesPanel({
   };
   const { notice, send } = useFormSend({
     content: hasContent ? JSON.stringify(message) : null,
+    shown:
+      text === "" && tickedVersionIds.length === 0
+        ? null
+        : JSON.stringify([text, targetThreadId, tickedVersionIds]),
     endsKeysWhenEmpty: true,
     describe: describeUnsentMessage,
   });
@@ -497,11 +502,11 @@ export function GuestMessagesPanel({
                 </fieldset>
               ) : null}
 
-              {hasLostFile ? (
+              {hasLostFile && notice === null ? (
                 <Alert tone="warning">
                   <AlertDescription>
-                    A file that you chose is not in the list any more. Your
-                    message goes out without it.
+                    A file that you chose is not in the list any more.
+                    {hasContent ? " Your message goes out without it." : null}
                   </AlertDescription>
                 </Alert>
               ) : null}
