@@ -51,8 +51,13 @@ UseFile ==
   /\ step' = [step EXCEPT ![Fact] = "done"]
   /\ UNCHANGED <<asked, owns, seen, file>>
 
+Rest ==
+  /\ \A s \in Sessions : step[s] = "done"
+  /\ UNCHANGED vars
+
 Next ==
   \/ UseFile
+  \/ Rest
   \/ \E s \in Sessions : LockFile(s)
   \/ \E m \in Messages : ReadUses(m) \/ DeleteMessage(m)
 
