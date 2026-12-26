@@ -7,13 +7,13 @@ import {
   openNamelessFile,
   RECEIVER_LIMITS,
   type FileReceiver,
+  type Received,
   type NamelessFile,
   type ReceiverLimits,
   type Sender,
 } from "../src/file-receiver";
 
 const MAX_BYTES = 1_000;
-const AT_NO_SPEED = { afterMs: 5_000, bytesInOneSecond: 0 };
 const isLinux = process.platform === "linux";
 
 const senderOf = (
@@ -71,7 +71,6 @@ const receive = (
     sender: senderOf("w", "a"),
     maxBytes: MAX_BYTES,
     lateAt: Date.now() + 60_000,
-    slowest: AT_NO_SPEED,
     mayStart: () => Promise.resolve(true),
     ...options,
   });
@@ -144,7 +143,7 @@ describe("[control:file-receiver-end] Each end", () => {
   };
   const steps: readonly {
     readonly name: string;
-    readonly kind: string;
+    readonly kind: Received["kind"];
     readonly limits?: Partial<ReceiverLimits>;
     readonly openFile?: (folder: string) => Promise<NamelessFile>;
     readonly options?: () => Partial<Parameters<FileReceiver["receive"]>[1]>;
@@ -176,13 +175,13 @@ describe("[control:file-receiver-end] Each end", () => {
     {
       name: "a sender that stops",
       kind: "too_slow",
-      options: () => ({ slowest: { afterMs: 40, bytesInOneSecond: 1 } }),
+      limits: { slowest: { afterMs: 40, bytesInOneSecond: 1 } },
       send: (line) => line.enqueue(Buffer.from("x")),
     },
     {
       name: "a sender that creeps",
       kind: "too_slow",
-      options: () => ({ slowest: { afterMs: 60, bytesInOneSecond: 10_000 } }),
+      limits: { slowest: { afterMs: 60, bytesInOneSecond: 10_000 } },
       send: (line) => {
         const timer = setInterval(() => {
           try {

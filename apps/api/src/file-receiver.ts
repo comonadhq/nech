@@ -2,12 +2,17 @@ import { randomUUID } from "node:crypto";
 import { open, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readPart, type SlowestSpeed } from "./file-places";
+import { readPart } from "./file-places";
 
 export interface Sender {
   readonly workspaceId: string;
   readonly callerId: string;
   readonly isGuest: boolean;
+}
+
+export interface SlowestSpeed {
+  readonly afterMs: number;
+  readonly bytesInOneSecond: number;
 }
 
 export interface ReceiverLimits {
@@ -16,6 +21,7 @@ export interface ReceiverLimits {
   readonly slotsOfOneMember: number;
   readonly slotsOfOneGuest: number;
   readonly longestMs: number;
+  readonly slowest: SlowestSpeed;
 }
 
 export const RECEIVER_LIMITS: ReceiverLimits = {
@@ -24,6 +30,7 @@ export const RECEIVER_LIMITS: ReceiverLimits = {
   slotsOfOneMember: 2,
   slotsOfOneGuest: 1,
   longestMs: 600_000,
+  slowest: { afterMs: 15_000, bytesInOneSecond: 32_768 },
 };
 
 export interface NamelessFile {
@@ -55,7 +62,6 @@ export interface ReceiveOptions {
   readonly sender: Sender;
   readonly maxBytes: number;
   readonly lateAt: number;
-  readonly slowest: SlowestSpeed;
   readonly mayStart: () => Promise<boolean>;
 }
 
@@ -137,8 +143,9 @@ export function createFileReceiver({
   const receiveInto = async (
     file: NamelessFile,
     request: Request,
-    { maxBytes, lateAt, slowest }: ReceiveOptions,
+    { maxBytes, lateAt }: ReceiveOptions,
   ): Promise<number | Exclude<Received["kind"], "received">> => {
+    const { slowest } = limits;
     const declared = request.headers.get("content-length");
     const reader = request.body?.getReader();
     const end = new AbortController();

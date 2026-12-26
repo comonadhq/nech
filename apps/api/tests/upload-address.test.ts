@@ -26,7 +26,11 @@ import {
   createTestHumanJwtVerifier,
   signHumanTestJwt,
 } from "../../../packages/db/tests/test-env";
-import { SLOWEST_UPLOAD, type SlowestSpeed } from "../src/file-places";
+import {
+  createFileReceiver,
+  RECEIVER_LIMITS,
+  type FileReceiver,
+} from "../src/file-receiver";
 import { atMostOncePerDay, createApiApp, serveApi } from "../src/main";
 import { createAppRouter, listProjectedDoors } from "../src/router";
 import { field, record } from "./b17-connect-routes.test";
@@ -83,7 +87,7 @@ interface Options {
   readonly beforeStore?: () => Promise<void>;
   readonly onStorageNearlyFull?: () => void;
   readonly log?: (line: unknown) => void;
-  readonly slowestUpload?: SlowestSpeed;
+  readonly fileReceiver?: FileReceiver;
 }
 
 async function withApi(
@@ -150,7 +154,7 @@ async function openApi(f: Fixture, options: Options) {
     jwtVerifier: createTestHumanJwtVerifier(),
     webOrigin: WEB_ORIGIN,
     trustProxy: true,
-    slowestUpload: options.slowestUpload,
+    fileReceiver: options.fileReceiver,
     ...(options.log
       ? {
           logger: createLogger({
@@ -857,7 +861,7 @@ test("[control:upload-address-guest-day] a guest reaches its smaller day, and a 
   ));
 
 test("[control:upload-address-slow-door] the door ends a body that creeps, and the address then takes the file", () => {
-  expect(SLOWEST_UPLOAD).toEqual({
+  expect(RECEIVER_LIMITS.slowest).toEqual({
     afterMs: 15_000,
     bytesInOneSecond: 32_768,
   });
@@ -884,7 +888,134 @@ test("[control:upload-address-slow-door] the door ends a body that creeps, and t
       expect(api.objects()).toEqual([]);
       expect((await api.put(token, "x")).status).toBe(201);
     },
-    { slowestUpload: { afterMs: 200, bytesInOneSecond: 1_000 } },
+    {
+      fileReceiver: createFileReceiver({
+        limits: {
+          ...RECEIVER_LIMITS,
+          slowest: { afterMs: 200, bytesInOneSecond: 1_000 },
+        },
+      }),
+    },
+  );
+});
+
+function heldLine() {
+  const line =
+    Promise.withResolvers<ReadableStreamDefaultController<Uint8Array>>();
+  const body = new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      controller.enqueue(new TextEncoder().encode("a"));
+      line.resolve(controller);
+    },
+  });
+  return { body, line: line.promise };
+}
+
+async function untilTrue(isTrue: () => boolean) {
+  const end = performance.now() + 5_000;
+  while (!isTrue() && performance.now() < end) await Bun.sleep(5);
+  expect(isTrue()).toBe(true);
+}
+
+test("[control:file-receiver-slow] ten slow senders with links hold no place, and a small file arrives at once", async () => {
+  const fileReceiver = createFileReceiver();
+  await withApi(
+    async (api, f) => {
+      const waiting: {
+        readonly line: ReadableStreamDefaultController<Uint8Array>;
+        readonly answer: Promise<number>;
+      }[] = [];
+      const refused: Response[] = [];
+      for (let sender = 0; sender < 5; sender += 1) {
+        const ai = await agentToken(f);
+        for (const token of [
+          await api.secret(ai.token),
+          await api.secret(ai.token),
+        ]) {
+          const { body, line } = heldLine();
+          const before = fileReceiver.senders();
+          const call = Promise.resolve(api.put(token, body));
+          const first = await Promise.race([
+            call,
+            untilTrue(() => fileReceiver.senders() > before).then(
+              () => "holds a slot" as const,
+            ),
+          ]);
+          if (first === "holds a slot")
+            waiting.push({
+              line: await line,
+              answer: call.then(({ status }) => status),
+            });
+          else refused.push(first);
+        }
+      }
+      expect([waiting.length, refused.length]).toEqual([4, 6]);
+      for (const response of refused) {
+        expect(response.status).toBe(503);
+        expect(response.headers.get("retry-after")).toBe("5");
+      }
+
+      const small = new FormData();
+      small.append("file", new Blob(["chair;240"]), "offer.csv");
+      small.append("conversationId", f.conv);
+      small.append("idempotencyKey", randomUUID());
+      small.append("title", "Offer");
+      const startedAt = performance.now();
+      const stored = await api.app.request("/v1/artefacts/upload", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${api.human}`,
+          "x-nech-workspace-id": f.ws,
+        },
+        body: small,
+      });
+      expect(stored.status).toBe(201);
+      expect(performance.now() - startedAt).toBeLessThan(10_000);
+
+      for (const { line } of waiting) line.close();
+      expect(await Promise.all(waiting.map((one) => one.answer))).toEqual([
+        201, 201, 201, 201,
+      ]);
+      expect(fileReceiver.senders()).toBe(0);
+    },
+    { fileReceiver },
+  );
+});
+
+test("[control:file-receiver-late] the bytes stop three minutes after the end of the link, and the answer says it", async () => {
+  const inner = createFileReceiver();
+  const lateTimes: number[] = [];
+  const fileReceiver: FileReceiver = {
+    ...inner,
+    receive: (request, options) => {
+      lateTimes.push(options.lateAt);
+      return inner.receive(request, {
+        ...options,
+        lateAt: Date.now() + 100,
+      });
+    },
+  };
+  await withApi(
+    async (api, f) => {
+      const token = await api.secret();
+      const [row] = await f.admin<{ late: number }[]>`
+        select extract(epoch from expires_at + interval '3 minutes')::float8 * 1000 as late
+          from private.upload_addresses where workspace_id = ${f.ws}`;
+      const late = await answer(await api.put(token, heldLine().body));
+      expect(late).toEqual({
+        status: 404,
+        body: {
+          error: {
+            code: "ARTEFACT_UNAVAILABLE",
+            message:
+              "This upload link ended before the file was complete. Nothing was saved. Ask for a new link.",
+          },
+        },
+      });
+      expect(lateTimes).toEqual([Math.floor(row?.late ?? 0)]);
+      expect([api.objects(), inner.senders()]).toEqual([[], 0]);
+    },
+    { fileReceiver },
   );
 });
 

@@ -7,7 +7,6 @@ export const MAX_SMALL_JSON_BYTES = 65_536;
 export interface FileCaller {
   readonly workspaceId: string;
   readonly callerId: string;
-  readonly isUploadAddress?: boolean;
 }
 
 export interface FilePlace {
@@ -27,10 +26,7 @@ export interface FilePlaceLimits {
   readonly places: number;
   readonly placesOfOneWorkspace: number;
   readonly placesOfOneCaller: number;
-  readonly placesOfUploadAddresses: number;
-  readonly uploadAddressesOfOneWorkspace: number;
   readonly waitingOfOneCaller: number;
-  readonly waitingOfOneUploadAddress: number;
   readonly longestWaitMs: number;
   readonly longestHoldMs: number;
 }
@@ -41,10 +37,7 @@ export const FILE_PLACE_LIMITS: FilePlaceLimits = {
   places: 3,
   placesOfOneWorkspace: 2,
   placesOfOneCaller: 1,
-  placesOfUploadAddresses: 2,
-  uploadAddressesOfOneWorkspace: 1,
   waitingOfOneCaller: 20,
-  waitingOfOneUploadAddress: 2,
   longestWaitMs: 30_000,
   longestHoldMs: 120_000,
 };
@@ -76,16 +69,6 @@ export function createFilePlaces(
     const sameCaller = sameWorkspace.filter(
       ({ callerId }) => callerId === caller.callerId,
     );
-    if (caller.isUploadAddress === true) {
-      const addresses = [...held].filter((other) => other.isUploadAddress);
-      if (
-        addresses.length >= limits.placesOfUploadAddresses ||
-        addresses.filter(
-          ({ workspaceId }) => workspaceId === caller.workspaceId,
-        ).length >= limits.uploadAddressesOfOneWorkspace
-      )
-        return false;
-    }
     return (
       held.size < limits.places &&
       sameWorkspace.length < limits.placesOfOneWorkspace &&
@@ -124,11 +107,7 @@ export function createFilePlaces(
           waiting.caller.workspaceId === caller.workspaceId &&
           waiting.caller.callerId === caller.callerId,
       );
-      const mostWaiting =
-        caller.isUploadAddress === true
-          ? limits.waitingOfOneUploadAddress
-          : limits.waitingOfOneCaller;
-      if (ownWaiting.length >= mostWaiting) {
+      if (ownWaiting.length >= limits.waitingOfOneCaller) {
         return Promise.resolve(null);
       }
       return new Promise((resolve) => {
@@ -188,16 +167,6 @@ export function fileCallerOf(principal: {
   };
 }
 
-export function uploadAddressCallerOf(
-  principal: Parameters<typeof fileCallerOf>[0],
-): FileCaller {
-  return {
-    workspaceId: principal.workspaceId,
-    callerId: `${principal.participantId}:upload-address`,
-    isUploadAddress: true,
-  };
-}
-
 export type FileBody =
   | {
       readonly kind: "read";
@@ -209,27 +178,15 @@ export type FileBody =
   | { readonly kind: "broken" }
   | { readonly kind: "too_slow" };
 
-export interface SlowestSpeed {
-  readonly afterMs: number;
-  readonly bytesInOneSecond: number;
-}
-
-export const SLOWEST_UPLOAD: SlowestSpeed = {
-  afterMs: 15_000,
-  bytesInOneSecond: 32_768,
-};
-
 export async function readBodyInPlace(
   request: Request,
   {
     maxBytes,
     bytesWithoutPlace,
     takePlace,
-    slowest,
   }: {
     readonly maxBytes: number;
     readonly bytesWithoutPlace: number;
-    readonly slowest?: SlowestSpeed;
     readonly takePlace: (bytes: number) => Promise<FilePlace | null>;
   },
 ): Promise<FileBody> {
@@ -251,22 +208,12 @@ export async function readBodyInPlace(
   };
   const parts: Uint8Array[] = [];
   let length = 0;
-  const start = performance.now();
-  const isTooSlow = (): boolean => {
-    if (slowest === undefined) return false;
-    const passedMs = performance.now() - start;
-    return (
-      passedMs >= slowest.afterMs &&
-      length < (passedMs / 1_000) * slowest.bytesInOneSecond
-    );
-  };
   while (reader !== undefined) {
-    const part = await readPart(reader, place?.ended, slowest?.afterMs);
+    const part = await readPart(reader, place?.ended);
     if (part === "too_slow" || part === "broken") return stop(part);
     if (part === "end") break;
     length += part.length;
     if (length > maxBytes) return stop("too_large");
-    if (isTooSlow()) return stop("too_slow");
     if (needsPlace(length)) {
       place = await takePlace(possibleBytes);
       if (place === null) return stop("no_place");
@@ -289,7 +236,7 @@ interface BodyReader {
 export async function readPart(
   reader: BodyReader,
   ended: AbortSignal | undefined,
-  longestPauseMs: number | undefined,
+  longestPauseMs?: number,
 ): Promise<Uint8Array | "end" | "broken" | "too_slow"> {
   if (ended?.aborted === true) return "too_slow";
   const { promise: timeIsOver, resolve } = Promise.withResolvers<
