@@ -3,8 +3,8 @@
 import type { ListAdaptersResponseDto } from "@nech/contracts";
 import { Button } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { usePageRefresh } from "../chrome/page-refresh";
 import { useOptionalQueryClient } from "../providers";
 import { Check, Choice, TextField } from "../workspace-chrome";
 import { saveAdapterSettings } from "./adapters-api";
@@ -18,7 +18,7 @@ export function AdapterFormCard({
   readonly workspaceSlug: string;
   readonly adapter?: Adapter;
 }) {
-  const router = useRouter();
+  const refreshPage = usePageRefresh();
   const queryClient = useOptionalQueryClient();
   const [kind, setKind] = useState(adapter?.kind ?? "email");
   const [displayName, setName] = useState(adapter?.displayName ?? "");
@@ -57,7 +57,7 @@ export function AdapterFormCard({
     });
     if (outcome.kind === "saved") {
       setMessage("Adapter saved.");
-      router.refresh();
+      refreshPage();
     } else {
       setMessage(outcome.message);
     }

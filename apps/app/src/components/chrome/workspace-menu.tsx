@@ -55,6 +55,7 @@ import {
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { CreateWorkspaceForm } from "../create-workspace-form";
 import { WorkspaceInvitesDialog } from "../dialogs/workspace-invites-dialog";
+import { usePageRefresh } from "./page-refresh";
 
 export interface WorkspaceMenuProps {
   readonly view: WorkspaceShellView;
@@ -68,6 +69,7 @@ export function WorkspaceMenu({
   onNavigate,
 }: WorkspaceMenuProps): React.JSX.Element {
   const router = useRouter();
+  const refreshPage = usePageRefresh();
   const queryClient = useQueryClient();
   const isOwner = view.viewer.role === "owner";
   const [renameOpen, setRenameOpen] = React.useState(false);
@@ -167,7 +169,7 @@ export function WorkspaceMenu({
           `/w/${encodeURIComponent(receipt.workspaceSlug)}`,
         );
       } else {
-        router.refresh();
+        refreshPage();
       }
     },
     onError: (err) => {
