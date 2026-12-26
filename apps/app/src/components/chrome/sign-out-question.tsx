@@ -41,8 +41,8 @@ export function lossWords({
       ? []
       : [
           notOut === 1
-            ? "1 message did not go out yet. When you sign out, Nech deletes it and takes its files back."
-            : `${notOut} messages did not go out yet. When you sign out, Nech deletes them and takes their files back.`,
+            ? "1 message did not go out yet. When you sign out, Nech deletes it and tries to take its files back."
+            : `${notOut} messages did not go out yet. When you sign out, Nech deletes them and tries to take their files back.`,
         ]),
     ...(unconfirmed === 0
       ? []

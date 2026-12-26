@@ -512,8 +512,8 @@ describe("a message in a chat that the person lost", () => {
 describe("the question before a sign-out", () => {
   test("[control:message-files-sign-out-words] it says what happens to an unsent message, also when that message has no text", () => {
     const DELETED = [
-      "1 message did not go out yet. When you sign out, Nech deletes it and takes its files back.",
-      "2 messages did not go out yet. When you sign out, Nech deletes them and takes their files back.",
+      "1 message did not go out yet. When you sign out, Nech deletes it and tries to take its files back.",
+      "2 messages did not go out yet. When you sign out, Nech deletes them and tries to take their files back.",
     ];
     const UNKNOWN = [
       "Nech does not know if 1 message arrived. After a sign-out, you cannot retry it.",
