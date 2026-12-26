@@ -1,24 +1,12 @@
 "use client";
 
-import type { ListPendingAnswersResponseDto } from "@nech/contracts";
 import { Alert, Button } from "@nech/ui";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
-import { useOptionalWorkspaceId } from "../providers";
-import { useWorkspaceEvent } from "../workspace-chrome";
+import type { HeldDraft } from "../../lib/held-draft";
+import type { ItemMemory } from "../../lib/item-memory";
 import { PendingAnswerCard } from "./pending-answer-card";
-import { fetchPendingAnswers } from "./pending-answers-api";
 import type { PendingItem } from "./pending-item";
-
-const toPendingItems = (
-  data: ListPendingAnswersResponseDto | undefined,
-): readonly PendingItem[] => [
-  ...(data?.items ?? []).map((item) => ({ kind: "answer" as const, item })),
-  ...(data?.messages ?? []).map((item) => ({
-    kind: "message" as const,
-    item,
-  })),
-];
+import { usePendingAnswers } from "./use-pending-answers";
 
 const countText = (count: number, hasMore: boolean): string => {
   if (count === 0) return "No text needs your yes now";
@@ -29,30 +17,18 @@ const countText = (count: number, hasMore: boolean): string => {
 
 export function PendingAnswers({
   workspace,
+  memory,
   onDecided,
 }: {
   readonly workspace: { readonly slug: string; readonly name: string };
+  readonly memory?: ItemMemory<HeldDraft>;
   readonly onDecided: () => void;
 }): React.JSX.Element | null {
-  const client = useQueryClient();
+  const { query, waiting, refresh } = usePendingAnswers(workspace.slug);
   const [decidedIds, setDecidedIds] = React.useState<ReadonlySet<string>>(
     () => new Set(),
   );
   const [seen, setSeen] = React.useState<readonly PendingItem[]>([]);
-  const queryKey = [
-    "pending-answers",
-    useOptionalWorkspaceId() ?? workspace.slug,
-  ];
-  const query = useQuery({
-    queryKey,
-    retry: false,
-    refetchOnWindowFocus: true,
-    queryFn: ({ signal }) => fetchPendingAnswers(workspace.slug, signal),
-  });
-  const refresh = () => void client.invalidateQueries({ queryKey });
-  useWorkspaceEvent(["knowledge"], refresh);
-
-  const waiting = React.useMemo(() => toPendingItems(query.data), [query.data]);
   const waitingIds = new Set(waiting.map(({ item }) => item.id));
   const openCount = waiting.filter(
     ({ item }) => !decidedIds.has(item.id),
@@ -86,6 +62,7 @@ export function PendingAnswers({
           pending={pending}
           isWaiting={waitingIds.has(pending.item.id)}
           workspace={workspace}
+          memory={memory}
           onDecided={() => {
             setDecidedIds((earlier) => new Set([...earlier, pending.item.id]));
             refresh();

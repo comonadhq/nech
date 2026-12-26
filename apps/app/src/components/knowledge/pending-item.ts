@@ -25,6 +25,7 @@ export type PendingItem =
   | { readonly kind: "message"; readonly item: PendingMessage };
 
 export interface PendingWords {
+  readonly lead: string;
   readonly place: string;
   readonly title: string;
   readonly details: readonly string[];
@@ -110,9 +111,11 @@ function messageWords(item: PendingMessage): PendingWords {
   const to = nameOf(item.asker);
   const blocker = messageBlockerText(item);
   const nobody = "After “Do not send”, nobody gets a message.";
+  const title = `${agent} wants to send this to ${to}`;
   return {
+    lead: title,
     place: `In ${chatOf(item.chat)}`,
-    title: `${agent} wants to send this to ${to}`,
+    title,
     details: [reasonOf(item)],
     askerText:
       item.askerText === null ? null : showHiddenCharacters(item.askerText),
@@ -149,8 +152,10 @@ function messageWords(item: PendingMessage): PendingWords {
 
 function answerWords(item: PendingAnswer): PendingWords {
   const why = whyItWaits(item);
+  const lead = `${nameOf(item.asker)} asks ${agentOf(item)}`;
   return {
-    place: `${nameOf(item.asker)} asks ${agentOf(item)} in ${chatOf(item.chat)}`,
+    lead,
+    place: `${lead} in ${chatOf(item.chat)}`,
     title: showHiddenCharacters(item.question),
     details: [
       showHiddenCharacters(item.purpose),
@@ -170,6 +175,11 @@ function answerWords(item: PendingAnswer): PendingWords {
     tryAgain: tryAgainText,
   };
 }
+
+export const readOnlyTextOf = ({ kind }: Pick<PendingItem, "kind">): string =>
+  kind === "answer"
+    ? "This Workspace is read-only now. You can decide when it is not."
+    : "This Workspace is read-only now. You can only select “Do not send”.";
 
 export const wordsOf = (pending: PendingItem): PendingWords =>
   pending.kind === "answer"

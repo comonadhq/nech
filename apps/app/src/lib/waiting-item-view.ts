@@ -1,6 +1,12 @@
-import type { WaitingItemDto } from "@nech/contracts";
-import { nameApproval, REMOVED_TEXT, showStoredText } from "./approval-text";
+import type { HeldTextDto, WaitingItemDto } from "@nech/contracts";
+import {
+  nameApproval,
+  REMOVED_TEXT,
+  showHiddenCharacters,
+  showStoredText,
+} from "./approval-text";
 import { formatShortExpiry } from "./item-words";
+import { namePartyFor } from "./sender-person";
 import { WORK_KIND_WORDS } from "./work-words";
 
 export const KIND_WORDS = {
@@ -8,6 +14,11 @@ export const KIND_WORDS = {
   ...WORK_KIND_WORDS,
   knowledge_request: "Question",
 } as const satisfies Readonly<Record<WaitingItemDto["kind"], string>>;
+
+export const HELD_WORDS = {
+  answer: "Answer",
+  message: "Message",
+} as const satisfies Readonly<Record<HeldTextDto["form"], string>>;
 
 const KIND_PAGES = {
   approval: ["work", "approvalId"],
@@ -165,6 +176,28 @@ export function describeItem(
     title: nameWaitingItem(item),
     kindWord: KIND_WORDS[item.kind],
     next: words.length === 0 ? null : words.join(". "),
+  };
+}
+
+export function nameHeldText({
+  form,
+  title,
+  asker,
+}: Pick<HeldTextDto, "form" | "title" | "asker">): string {
+  return showStoredText(title ?? `${HELD_WORDS[form]} to ${asker.displayName}`);
+}
+
+export function describeHeldText(
+  held: HeldTextDto,
+  nowMs: number,
+  viewerParticipantId: string,
+): ItemDescription {
+  const { form, asker, closesAt } = held;
+  const name = showHiddenCharacters(namePartyFor(viewerParticipantId, asker));
+  return {
+    title: nameHeldText(held),
+    kindWord: HELD_WORDS[form],
+    next: `${name} gets the ${form} after your yes. ${formatShortExpiry(closesAt, nowMs)}`,
   };
 }
 

@@ -7,6 +7,7 @@ import type { NotDecided } from "../../lib/decision-news";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import type { DecisionStore } from "./decision-store";
 import { PaneFrame } from "../list-page/pane-frame";
+import { HeldTextDetail } from "./held-text-detail";
 import { ReportDetail } from "./report-detail";
 import { WaitingDetail } from "./waiting-detail";
 
@@ -94,6 +95,24 @@ export function HomePane({
   readonly onNotDecided: (news: NotDecided) => void;
   readonly onChanged: () => void;
 }): React.JSX.Element {
+  if (row.kind === "held")
+    return (
+      <HeldTextDetail
+        held={row.held}
+        isGone={isListed ? row.isGone : isListComplete}
+        isReadOnly={isReadOnly}
+        mayUseKeys={mayUseKeys}
+        view={view}
+        nowMs={nowMs}
+        memory={store.heldTexts}
+        headingRef={headingRef}
+        onShowNext={onShowNext}
+        onClose={onClose}
+        onDecided={onDecided}
+        onNotDecided={onNotDecided}
+        onChanged={onChanged}
+      />
+    );
   return row.kind === "item" ? (
     <WaitingDetail
       item={row.item}

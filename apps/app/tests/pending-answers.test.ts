@@ -4,7 +4,8 @@ import type {
   ListPendingAnswersResponseDto,
 } from "@nech/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createElement } from "react";
+import { createElement, Fragment } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { AnswerPermissions } from "../src/components/agents/answer-permissions";
 import {
   afterRefusalText,
@@ -26,9 +27,11 @@ import {
   type AnswerPermission,
 } from "../src/components/knowledge/pending-answer-text";
 import { DecisionNotice } from "../src/components/decision-notice";
+import { PendingAnswerCard } from "../src/components/knowledge/pending-answer-card";
 import { PendingAnswers } from "../src/components/knowledge/pending-answers";
 import {
   wordsOf,
+  type PendingItem,
   type PendingMessage,
 } from "../src/components/knowledge/pending-item";
 import { WorkspaceChromeProvider } from "../src/components/workspace-chrome";
@@ -180,10 +183,10 @@ describe("answers that need a yes", () => {
       "Dana Reed (guest) cannot open: Message of Tom Reed, 25 Dec 2026, 08:10 UTC",
       "Acme, 40 chairs: at Acme on 6 February.",
       "Always answer Dana Reed (guest) in #acme-order",
-      "Send answer",
-      "Change it",
-      ">Do not send<",
       "Dana Reed (guest) reads that you keep the answer, and the question ends.",
+      ">Send answer<",
+      ">Change it<",
+      ">Do not send<",
     ].map((text) => html.indexOf(text));
     expect(places).not.toContain(-1);
     expect(places).toEqual([...places].sort((a, b) => a - b));
@@ -201,12 +204,12 @@ describe("answers that need a yes", () => {
       "On 6 February.",
       "Dana Reed (guest)</li>",
       "plan.pdf",
+      "After “Do not send”, nobody gets a message.",
+      "After “Send, and do not ask me again here”, Claude answers Dana Reed (guest) in #acme-order without you.",
       ">Send message<",
       ">Change it<",
       ">Do not send<",
       ">Send, and do not ask me again here<",
-      "Claude then answers Dana Reed (guest) in #acme-order without you.",
-      "After “Do not send”, nobody gets a message.",
     ].map((text) => html.indexOf(text));
     expect(places).not.toContain(-1);
     expect(places).toEqual([...places].sort((a, b) => a - b));
@@ -223,6 +226,57 @@ describe("answers that need a yes", () => {
       "The first message of this thread is deleted",
     );
     expect(gone).not.toContain("do not ask me again");
+  });
+
+  test("[control:held-pane-parts] the pane of Home has the text in its body and each button in its foot, and says its title one time", () => {
+    const parts = (pending: PendingItem, isReadOnly = false) => {
+      let places: readonly string[] = [];
+      renderPage(
+        createElement(PendingAnswerCard, {
+          pending,
+          isWaiting: true,
+          workspace: WORKSPACE,
+          pane: {
+            title: "When do the 40 chairs arrive?",
+            isReadOnly,
+            render: (...both) => {
+              places = both.map((part) =>
+                renderToStaticMarkup(createElement(Fragment, null, part)),
+              );
+              return createElement("div");
+            },
+          },
+          onDecided: () => {},
+          onStale: () => {},
+        }),
+      );
+      return places;
+    };
+    const [body, foot] = parts({ kind: "message", item: MESSAGE });
+    expect(body).toContain("Claude wants to send this to Dana Reed (guest)");
+    expect(body).toContain("On 6 February.");
+    expect(body).not.toContain("When do the 40 chairs arrive?");
+    expect(body).not.toContain("<button");
+    for (const label of [
+      "Send message",
+      "Change it",
+      "Do not send",
+      "Send, and do not ask me again here",
+    ])
+      expect(foot).toContain(`>${label}</button>`);
+    const question = `${"When does the lorry come? ".repeat(8)}And who opens?`;
+    const [long] = parts({ kind: "answer", item: { ...ITEM, question } });
+    expect(long).toContain("And who opens?");
+    const [short] = parts({
+      kind: "answer",
+      item: { ...ITEM, question: "When do the 40 chairs arrive?" },
+    });
+    expect(short).not.toContain("When do the 40 chairs arrive?");
+    const [frozen] = parts({ kind: "message", item: MESSAGE }, true);
+    expect(frozen).toContain("You can only select “Do not send”.");
+    expect(frozen).not.toContain("without you");
+    const [answer] = parts({ kind: "answer", item: ITEM }, true);
+    expect(answer).toContain("You can decide when it is not.");
   });
 
   test("[control:pending-message-words] each reason and each result of a message has its own sentence", () => {

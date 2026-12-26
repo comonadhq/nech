@@ -1,8 +1,9 @@
 # Home
 
 Home is the first screen of a Workspace. It shows what waits for you, what each AI did and what it does next.
-One row is one task of an AI, or one item that waits for you. A task is one Thread. An item is an Approval, a Request, a Handoff or a question.
-[ADR 0041](../../adr/0041-home-shows-one-row-for-each-task-of-an-ai.md) and [ADR 0054](../../adr/0054-needs-you-has-each-item-that-waits-for-the-person.md) hold the decisions.
+One row is one task of an AI, or one item that waits for you. A task is one Thread.
+An item is an Approval, a Request, a Handoff, a question, or a text of your AI that Nech holds until you say yes.
+[ADR 0041](../../adr/0041-home-shows-one-row-for-each-task-of-an-ai.md), [ADR 0054](../../adr/0054-needs-you-has-each-item-that-waits-for-the-person.md) and [ADR 0072](../../adr/0072-held-texts-stand-in-needs-you.md) hold the decisions.
 
 ## Who uses it
 
@@ -18,19 +19,22 @@ One row is one task of an AI, or one item that waits for you. A task is one Thre
 
 These items are in Needs you only for the person who must act:
 
-| Item     | It is in Needs you when                                                                        |
-| -------- | ---------------------------------------------------------------------------------------------- |
-| Approval | You are its approver and it is open, or its requester answered your question                   |
-| Approval | You requested it, and the approver asked you a question                                        |
-| Request  | Somebody gave it to you, sent it back to you, or sent you a question or a result for your task |
-| Handoff  | Somebody gave it to you, or sent you a question or a result for yours                          |
-| Question | Somebody asked you, and you did not answer                                                     |
+| Item     | It is in Needs you when                                                                                                   |
+| -------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Approval | You are its approver and it is open, or its requester answered your question                                              |
+| Approval | You requested it, and the approver asked you a question                                                                   |
+| Request  | Somebody gave it to you, sent it back to you, or sent you a question or a result for your task                            |
+| Handoff  | Somebody gave it to you, or sent you a question or a result for yours                                                     |
+| Question | Somebody asked you, and you did not answer                                                                                |
+| Answer   | Your AI answered a question, and [the answer needs your yes](./knowledge-and-external.md#say-yes-to-an-answer-of-your-ai) |
+| Message  | Your AI wrote a Message, and [the Message needs your yes](./knowledge-and-external.md#say-yes-to-a-message-of-your-ai)    |
 
 - An item goes away when it expires, and when you cannot act on it any more. In an archived Channel, only an Approval stays, and it waits for its approver.
 - When the other person or AI left, or an admin blocked the guest, an item stays only while you can still do something with it. The pane then offers fewer choices.
 - When you asked a question and nobody can answer it any more, the item comes back to you.
 - In a read-only Workspace the items stay. Home says so, and the pane shows only the actions that end an item, such as "Decline".
 - An item that you sent is not in Needs you when its recipient left. You can still cancel it on its page. Only an owner or an admin can cancel a Handoff in a direct chat with an AI that left.
+- An answer or a Message of your AI is also here when you are not in its chat. For a service, an owner or an admin sees it.
 - Proposed Memory Records and pending External Contacts are not here.
 
 A task of an AI is in one of four groups:
@@ -117,6 +121,22 @@ Edge: each action has its own text. So a reason for "Decline" never goes with a 
 Edge: a result that goes back after its deadline gets 3 more days.
 Edge: the buttons have the same 0.7 seconds as an Approval.
 
+### Say yes to a text of your AI
+
+Trigger: the person selects a row with the kind "Answer" or "Message". The row says who gets the text after the yes.
+
+1. The title is the question, or what the guest wrote. Below it stand who asked, the full text, who reads it, and its sources or files.
+2. The person selects "Send answer" or "Send message", "Change it", or "Do not send". The buttons and their results are those of [Knowledge](./knowledge-and-external.md#say-yes-to-an-answer-of-your-ai).
+3. When the server confirms, the row goes away, a line says what happened, and the next row opens.
+
+Result: the person decides about a text of their AI in the same place as each other item.
+Edge: when the text does not fit, the send button waits until the person saw its end. "Show the rest" goes there. "Do not send" does not wait.
+Edge: a changed text stays while the person looks at a different row or page, and it is the same text on the Knowledge page. A reload or a sign-out clears it.
+Edge: when somebody new can read the chat, the buttons wait until the person selects "These readers are right". For a changed text, this is also true when the reader came while the pane was closed.
+Edge: with an unknown result, the row says so. The second press sends the same decision with the same key.
+Edge: "Open in chat" is only there when the person is in the chat.
+Edge: when more texts wait than one read gives, the pane asks the person to decide the oldest ones first.
+
 ### Read a task
 
 Trigger: the person selects a row of a task.
@@ -165,32 +185,34 @@ Edge: with no match, the page offers "Clear filters".
 
 ## Functions
 
-| Function                         | What it does                                                                                                                                                                      | Route                                                     |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| List the rows                    | One page of 50 rows, the counts and filter options                                                                                                                                | `GET /v1/reports?includeWaiting=true&includeSteps=true`   |
-| Show more                        | Adds the next page                                                                                                                                                                | `GET /v1/reports?cursor=`                                 |
-| Number in the navigation         | The count of "For you". It reads again at most once in 10 seconds on Home and after your own change, and once in 30 seconds on other pages. A tab in the background does not read | The same read                                             |
-| Read an Approval                 | Reads the action, the parameters and the state                                                                                                                                    | `GET /v1/approvals/get`                                   |
-| Approve, decline, ask a question | Stores one decision                                                                                                                                                               | `POST /v1/approvals/decide`                               |
-| Act on a Request                 | Accept, decline, answer, send a result, say that it failed, accept a result, or send back. Cancel it when the other person left                                                   | `POST /v1/requests/...`                                   |
-| Act on a Handoff                 | Accept, decline, ask, answer, or accept a result                                                                                                                                  | `POST /v1/handoffs/...`                                   |
-| Answer a question                | Stores one answer                                                                                                                                                                 | `POST /v1/knowledge/requests/answer`                      |
-| Read the Thread of a task        | Reads the first Message and up to 1,000 replies                                                                                                                                   | `GET /v1/messages/thread`                                 |
-| Send reply                       | Adds a reply to the Thread                                                                                                                                                        | `POST /v1/messages`                                       |
-| Add your AI                      | Opens the setup dialog                                                                                                                                                            | See [Agents and connections](./agents-and-connections.md) |
+| Function                         | What it does                                                                                                                                                                      | Route                                                                    |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| List the rows                    | One page of 50 rows, the counts and filter options                                                                                                                                | `GET /v1/reports?includeWaiting=true&includeHeld=true&includeSteps=true` |
+| Show more                        | Adds the next page                                                                                                                                                                | `GET /v1/reports?cursor=`                                                |
+| Number in the navigation         | The count of "For you". It reads again at most once in 10 seconds on Home and after your own change, and once in 30 seconds on other pages. A tab in the background does not read | The same read                                                            |
+| Read an Approval                 | Reads the action, the parameters and the state                                                                                                                                    | `GET /v1/approvals/get`                                                  |
+| Approve, decline, ask a question | Stores one decision                                                                                                                                                               | `POST /v1/approvals/decide`                                              |
+| Act on a Request                 | Accept, decline, answer, send a result, say that it failed, accept a result, or send back. Cancel it when the other person left                                                   | `POST /v1/requests/...`                                                  |
+| Act on a Handoff                 | Accept, decline, ask, answer, or accept a result                                                                                                                                  | `POST /v1/handoffs/...`                                                  |
+| Answer a question                | Stores one answer                                                                                                                                                                 | `POST /v1/knowledge/requests/answer`                                     |
+| Read a text of your AI           | Reads the texts that wait for your yes, with their readers and sources                                                                                                            | `GET /v1/knowledge/pending-answers`                                      |
+| Send, change or refuse it        | Stores one decision                                                                                                                                                               | `POST /v1/knowledge/pending-answers/decide`                              |
+| Read the Thread of a task        | Reads the first Message and up to 1,000 replies                                                                                                                                   | `GET /v1/messages/thread`                                                |
+| Send reply                       | Adds a reply to the Thread                                                                                                                                                        | `POST /v1/messages`                                                      |
+| Add your AI                      | Opens the setup dialog                                                                                                                                                            | See [Agents and connections](./agents-and-connections.md)                |
 
 One read checks at most 1,500 first Messages of AI and 500 items of each kind. When there are more, the page says that it has only the newest part.
 
 ## Keyboard
 
-| Key                      | Action                                                                   |
-| ------------------------ | ------------------------------------------------------------------------ |
-| `J` and `K`              | Next and previous row                                                    |
-| `Enter`                  | Open the row                                                             |
-| `Esc`                    | Close the row                                                            |
-| `A`                      | Go to the approve or accept button, or to the button that opens the text |
-| `D`                      | Go to "Decline"                                                          |
-| `Mod+Enter` in the field | Send the reply to a task                                                 |
+| Key                      | Action                                                                         |
+| ------------------------ | ------------------------------------------------------------------------------ |
+| `J` and `K`              | Next and previous row                                                          |
+| `Enter`                  | Open the row                                                                   |
+| `Esc`                    | Close the row                                                                  |
+| `A`                      | Go to the approve, accept or send button, or to the button that opens the text |
+| `D`                      | Go to "Decline" or "Do not send"                                               |
+| `Mod+Enter` in the field | Send the reply to a task                                                       |
 
 `A` and `D` never decide. After them, only `Enter` presses the button. Single keys do nothing while a person types, and while a list or a menu is open.
 
@@ -215,6 +237,7 @@ One read checks at most 1,500 first Messages of AI and 500 items of each kind. W
 | Text of an Approval                | `src/lib/approval-text.ts`, `src/lib/approval-talk.ts`                                                                                           |
 | Protection of a press              | `src/lib/decision-guard.ts`, `src/lib/steady-place.ts`, `src/lib/typing-watch.ts`, `src/lib/focus-place.ts`, `src/components/use-press-check.ts` |
 | Words and actions                  | `src/lib/item-words.ts`, `src/lib/item-actions.ts`, `src/lib/item-content.ts`                                                                    |
+| Text of an AI that waits for a yes | `src/components/home/held-text-detail.tsx`, `src/components/knowledge/pending-answer-card.tsx`, `src/components/knowledge/use-held-decision.ts`  |
 | Text, key and result of a decision | `src/lib/item-memory.ts`                                                                                                                         |
 | Groups, order, pages               | `packages/domain/src/agent-reports.ts`, `packages/domain/src/waiting-items.ts`                                                                   |
 | Read                               | `packages/db/src/agent-reports.ts`, `packages/db/src/waiting-items.ts`                                                                           |

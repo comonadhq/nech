@@ -5,6 +5,7 @@ import { parseAsString, useQueryState } from "nuqs";
 import * as React from "react";
 import { UUID_PATTERN } from "../lib/return-url";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
+import { useDecisionStores } from "./home/decision-store";
 import { AskQuestion } from "./knowledge/ask-question-dialog";
 import { ensureDirectMessage } from "./knowledge/knowledge-api";
 import { KnowledgeDetailCard } from "./knowledge/knowledge-detail-card";
@@ -39,6 +40,10 @@ function KnowledgePanelBody({
   onSelect,
 }: KnowledgePanelBodyProps): React.JSX.Element {
   const [asking, setAsking] = React.useState(false);
+  const { heldTexts } = useDecisionStores().find(
+    view.workspace.id,
+    view.viewer.participantId,
+  );
   const data = useKnowledgeData({
     workspaceSlug: view.workspace.slug,
     conversationId,
@@ -66,6 +71,7 @@ function KnowledgePanelBody({
       {conversationId === undefined ? (
         <PendingAnswers
           workspace={view.workspace}
+          memory={heldTexts}
           onDecided={data.refreshAll}
         />
       ) : null}
