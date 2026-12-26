@@ -1,7 +1,7 @@
 {
   "version": 1,
   "change": "phone-tabs-and-chats",
-  "base": "d3939b1177e29283c5f87ecaa2412a1209ec384f",
+  "base": "dea09ef31c1550430bcdbcb93de76924c64f17f7",
   "scope": [
     {
       "path": ".agents/skills/nech-app-ui/references/data-and-address.md",
@@ -469,6 +469,10 @@
     },
     {
       "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/web/tests/next-wave-seo.test.ts",
       "obligation": "PHONE-TAB-01"
     },
     {
