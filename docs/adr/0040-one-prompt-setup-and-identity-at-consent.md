@@ -46,6 +46,11 @@ Nech stores no fact for a read, so the page does not claim that the AI looked ar
 The page sends one Knowledge Request as the person. Its idempotency key comes from the approval, so a retry adds no second question.
 The question asks for facts that the AI can give only after it reads the Workspace.
 
+Amended on 2026-12-26. A reply with no topics does not end the setup.
+The page can then ask the same question again, and the new key names the question before it.
+Topics count for each of the last two questions.
+A page that opens again first reads the questions of this approval, and it sends one only when there is none.
+
 ## Domain and effects
 
 Terms. Workspace, Participant, Connection, Agent Owner, Knowledge Request, Quota

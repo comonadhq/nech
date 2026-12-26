@@ -72,13 +72,13 @@ function newCall(scene: Scene, by: Somebody): Call {
     : null;
   const own = rows.files.filter((file) => file.by === by.id);
   const file =
-    chat === place.room && random.chance(0.5)
+    chat === place.room && random.chance(0.65)
       ? (random.pick([...rows.files, ...own, ...own])?.id ?? null)
       : null;
   return {
     by,
     chat,
-    text: file !== null && random.chance(0.7) ? null : textFrom(scene),
+    text: file !== null && random.chance(0.85) ? null : textFrom(scene),
     root,
     isBroadcast: root !== null && random.chance(0.25),
     cause: random.chance(0.2) ? (random.pick(said)?.id ?? null) : null,

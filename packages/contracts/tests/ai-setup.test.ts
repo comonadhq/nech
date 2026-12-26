@@ -130,11 +130,16 @@ test("[control:b18-recorded-progress] a step shows only after its stored row exi
   expect(progress(approval(), null, START + 70_000).kind).toBe(
     "sign_in_stopped",
   );
-  expect(progress(signedIn, { status: "open" })).toMatchObject({
+  expect(progress(signedIn, null, START + 600_000)).toMatchObject({
     kind: "signed_in",
     quiet: false,
   });
-  expect(progress(signedIn, { status: "open" }, START + 72_000)).toMatchObject({
+  const asked = { status: "open", askedAt: at(100) } as const;
+  expect(progress(signedIn, asked, START + 159_999)).toMatchObject({
+    kind: "signed_in",
+    quiet: false,
+  });
+  expect(progress(signedIn, asked, START + 160_000)).toMatchObject({
     kind: "signed_in",
     quiet: true,
   });

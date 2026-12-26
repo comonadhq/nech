@@ -24,6 +24,7 @@ import {
 } from "@nech/contracts";
 import { Data, Effect, Schema } from "effect";
 import type { ArtefactUnavailable } from "./artefacts";
+import { isServerKey } from "./message-keys";
 import { MAX_PICTURE_POINTS } from "./pictures";
 
 export const MAX_MESSAGE_MENTIONS = 50;
@@ -509,6 +510,8 @@ export const ArtefactVersionIdsInputSchema = Schema.Array(
 );
 
 const TEXT_OR_FILE_RULE = "Write a text or add a file";
+const SERVER_KEY_RULE =
+  "idempotencyKey has the form of a key that Nech makes for its own messages. Use a new key, such as a UUID";
 
 const hasTextOrFile = (input: {
   readonly blocks: readonly unknown[];
@@ -1360,6 +1363,8 @@ export function parseSendMessageCommand(
   const parsedKey = parseIdempotencyKey(input.idempotencyKey);
   if (!parsedKey.ok) {
     issues.push(parsedKey.error);
+  } else if (isServerKey(parsedKey.value)) {
+    issues.push(SERVER_KEY_RULE);
   }
   if (!hasTextOrFile(input)) issues.push(TEXT_OR_FILE_RULE);
   function reference(
