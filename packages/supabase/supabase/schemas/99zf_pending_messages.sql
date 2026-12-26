@@ -486,27 +486,24 @@ begin
       select last_word.sender_participant_id, last_word.id, 'next'::text
         from (values (p_sequence), (case when p_scope = 'edit' then 9223372036854775807 end)) as place(before_sequence)
        cross join lateral (
-         select recent.id, recent.sender_participant_id
-           from (
-             select said.id, said.sequence, said.sender_participant_id, said.kind
-               from public.messages said
-              where said.workspace_id = v_workspace_id
-                and said.conversation_id = p_conversation_id
-                and said.sequence < place.before_sequence
-                and said.id <> p_message_id
-                and (said.thread_root_message_id is null or said.broadcast_to_channel)
-                and said.deleted_at is null
-              order by said.sequence desc
-              limit 50
-           ) recent
-          where recent.sender_participant_id <> p_agent_participant_id
-             or recent.kind = 'knowledge_response'
-             or exists (
-               select 1 from private.pending_answers pa
-                where pa.workspace_id = v_workspace_id
-                  and pa.message_id = recent.id
-             )
-          order by recent.sequence desc
+         select said.id, said.sender_participant_id
+           from public.messages said
+          where said.workspace_id = v_workspace_id
+            and said.conversation_id = p_conversation_id
+            and said.sequence < place.before_sequence
+            and said.id <> p_message_id
+            and (said.thread_root_message_id is null or said.broadcast_to_channel)
+            and said.deleted_at is null
+            and (
+              said.sender_participant_id <> p_agent_participant_id
+              or said.kind = 'knowledge_response'
+              or exists (
+                select 1 from private.pending_answers pa
+                 where pa.workspace_id = v_workspace_id
+                   and pa.message_id = said.id
+              )
+            )
+          order by said.sequence desc
           limit 1
        ) last_word
        where last_word.sender_participant_id = any(v_guests);

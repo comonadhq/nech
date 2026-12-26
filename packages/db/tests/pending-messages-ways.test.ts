@@ -171,6 +171,23 @@ test("[control:pending-message-next] the reason next sees a broadcast, skips the
     );
   }));
 
+test("[control:pending-message-next-far] many own questions of the AI after the words of a guest do not hide the guest", () =>
+  fixture(async (f) => {
+    const { alice, ai, chat, guest } = await office(f);
+    const claude = await ai(alice);
+    const codex = await ai(alice);
+    const room = await chat(alice, claude, codex);
+    const dana = await guest(room);
+    await idOf(say(f, dana, room, { text: "When is she away?" }));
+    for (let n = 0; n < 51; n += 1) {
+      if (n % 25 === 0)
+        await f.admin`delete from private.policy_buckets where workspace_id = ${f.ws}`;
+      await ask(f, claude, codex, room);
+    }
+    expect(await fateOf(say(f, claude, room))).toBe("waits");
+    expect((await onlyWaiting(f, alice)).reason).toBe("next");
+  }));
+
 test("[control:pending-message-refused-words] a refused text gets the same clear words in an edit and in a link", () =>
   fixture(async (f) => {
     const { alice, person, ai, chat, guest } = await office(f);
