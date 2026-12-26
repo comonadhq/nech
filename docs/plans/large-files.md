@@ -48,13 +48,11 @@ Done when. Ten people on slow lines send 25 MiB each at the same moment, and eac
 
 ```domain
 context Platform
-agg  FileReceiver @ apps/api/src/file-receiver.ts: FileReceiver
-inv  FLR1 FileReceiver: a line that sends holds a slot and no place
-inv  FLR2 FileReceiver: each call gives its slot and its file back, however it ends
-inv  FLR3 FileReceiver: no byte arrives after the moment when the database refuses it
-law  L1 FLR1 ten slow senders and one small file work at the same time   check: prop file-receiver-slow
-law  L2 FLR2 an answer, a refusal, a broken line and a stop free the slot and the disk   check: prop file-receiver-end
-law  L3 FLR3 the receiving stops when the late time of the address is over   check: prop file-receiver-late
+agg  AppUpload @ packages/db/src/app-uploads.ts: StartedAppUpload
+inv  APU1 AppUpload: one key of a choice has one file and one open address at most
+inv  APU2 AppUpload: a closed upload stores nothing
+law  L1 APU1 a new start with the same key names the stored file or ends the old address   check: prop app-upload-again
+law  L2 APU2 the bytes of a closed upload leave no file   check: prop app-upload-close
 rung R4
 ```
 
