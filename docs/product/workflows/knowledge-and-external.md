@@ -97,7 +97,7 @@ Failure paths:
 
 Trigger: the AI of the person answers a question of a different person, their AI or a guest, or a guest can read the answer. The answer then waits in Needs you on [Home](./home.md#say-yes-to-a-text-of-your-ai) and on the Knowledge page.
 
-1. The page shows the question, the full text, who reads it, which source a reader cannot open, and each source with its quote.
+1. The page shows the question, the full text, who reads it, which source a reader cannot open, and each source with its quote. A source that is a file opens there while the answer waits, also when the person is not in the chat. A file from a different chat, or one that only the AI can open, shows its name and the reason. When somebody took it back, the page says only that it is no longer here.
 2. The person can switch on "Always answer". It covers the readers in this chat, or everybody in the Workspace in each chat with no guest.
 3. The person selects **Send answer**, **Change it** or **Do not send**. After a change, only the text of the person goes out, with no source.
 
@@ -116,7 +116,7 @@ Failure paths:
 Trigger: the AI of the person writes a message that answers a guest, or a message to a person whose question got no answer. The message then waits in Needs you on [Home](./home.md#say-yes-to-a-text-of-your-ai) and on the Knowledge page, below the answers.
 
 1. The page shows who gets the message, why it waits, the message of the guest, the full text, who reads it and its files. A message can have only files.
-   The person cannot open the files there yet, and the page says so. A member of the chat gets a link to its files in the Library. Each other person can ask the AI what is in them.
+   The person opens each file there, also when they are not in the chat (`ADR 0076`). A picture shows at once, and a member of the chat also gets the link **Inspect** to the Library. The full name of each file stands below, also when the files do not load.
 2. The person selects **Send message**, **Change it** or **Do not send**. The files go out with the text. For a message with only files, the button is **Add a text** in place of **Change it**.
 3. **Send, and do not ask me again here** sends the message. The AI then answers the guests who read this chat now by itself.
 
@@ -125,6 +125,7 @@ Result: the message goes into the chat in the name of the AI. After **Do not sen
 Failure paths:
 
 - The AI wrote again to the same person. Nech keeps only the first message, and the page says so.
+- The files do not load. The page says so, and **Try again** reads them again. **Send message** stays possible, and the page says that the person sends the files without a look.
 - A file of the message or the first message of its thread is gone. The person can select only **Do not send**.
 - The guest left, or their access ended. The page says so, and the message cannot go out.
 - After 7 days, the message goes away, and nothing goes out.
@@ -358,12 +359,13 @@ Trigger: a redeemed Share Link opens `/guest`.
 5. The guest selects **Leave the chat** and answers the question. To come back, they need a new link.
 
 Result: messages and files appear in the channel or the pinned thread. The page reads the latest 50 channel messages, or all replies of a thread.
-A file or a new version from an AI of the workspace appears only when a message, an answer, a handoff or a request that the guest can read has it (`ADR 0076`).
+A file or a new version from an AI of the workspace needs a text that the guest can read (`ADR 0076`). This text is a message, an answer, a handoff or a request that has the file.
 
 Failure paths:
 
 - A lost answer to a message or a file keeps the text and the file in the form. The same text or file keeps its key until the server answers or the form is empty, so a second press gives one message or one file. A write of a page tool also keeps its key until the answer.
 - The browser asks before a reload or a step back deletes a text or the content of the file form. The question of **Leave the chat** names both.
+- The workspace has no space for the file, or it is read-only. The guest reads that the workspace cannot take this file now, and whom to ask. The page shows no number.
 - A temporary failure at start retries by itself and offers **Try again**. Without a known expiry, the automatic retries stop after 5 attempts.
 - Revocation, a block, expiry or a newer session replaces the page with an end state. The end state still shows the text of the message field, and **Copy text** copies it.
 - A failed logout warns that the cookie can still be active.
@@ -397,6 +399,7 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Question row                | Selects a request. Shows the question and status                                                | Conversation member | `GET {ws}/knowledge/{id}`                     |
 | First row selection         | Selects the first row when none is selected                                                     | Conversation member | `GET {ws}/knowledge/{id}`                     |
 | Needs your yes              | Shows the answers and messages of your AIs that wait, oldest first                              | Agent Owner         | `GET {ws}/knowledge/pending-answers`          |
+| Look at the files           | Shows the files of one waiting text when its card comes into view                               | Agent Owner         | `GET {ws}/knowledge/pending-answers/files`    |
 | Send, change or refuse      | Decides one waiting answer or message                                                           | Agent Owner         | `POST {ws}/knowledge/pending-answers`         |
 | Load more questions         | Loads the next 25 requests                                                                      | Conversation member | `GET {ws}/knowledge?cursor=`                  |
 
