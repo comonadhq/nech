@@ -19,6 +19,7 @@ const MAX_GOAL = 2_000;
 const MAX_EXPECTED = 4_000;
 const MAX_LINE = 500;
 const MAX_LINES = 50;
+export const USUAL_RESULT = "Say when it is finished, and what the result is.";
 
 export interface PickedFile {
   readonly id: string;
@@ -47,6 +48,7 @@ export interface PickedFact {
 export interface LinkedWork {
   readonly id: string;
   readonly title: string;
+  readonly goal: string | null;
   readonly chat: ChatChoice;
 }
 
@@ -56,8 +58,8 @@ export interface NewHandoffDraft {
   readonly personId: string | null;
   readonly chatId: string | null;
   readonly summary: string;
-  readonly objective: string;
-  readonly expectedResult: string;
+  readonly objective: string | null;
+  readonly expectedResult: string | null;
   readonly decisions: string;
   readonly constraints: string;
   readonly files: readonly PickedFile[];
@@ -70,13 +72,31 @@ export const EMPTY_HANDOFF: NewHandoffDraft = {
   personId: null,
   chatId: null,
   summary: "",
-  objective: "",
-  expectedResult: "",
+  objective: null,
+  expectedResult: null,
   decisions: "",
   constraints: "",
   files: [],
   facts: [],
 };
+
+export const readGoal = ({ objective, work, title }: NewHandoffDraft): string =>
+  objective ?? work?.goal ?? title;
+
+export const readExpectedResult = ({
+  expectedResult,
+}: NewHandoffDraft): string => expectedResult ?? USUAL_RESULT;
+
+export function hasMoreThanNeeded(draft: NewHandoffDraft): boolean {
+  return (
+    draft.objective !== null ||
+    draft.expectedResult !== null ||
+    draft.decisions !== "" ||
+    draft.constraints !== "" ||
+    draft.files.length > 0 ||
+    draft.facts.length > 0
+  );
+}
 
 export function buildHandoffMessage(
   draft: NewHandoffDraft,
@@ -86,9 +106,9 @@ export function buildHandoffMessage(
     recipientParticipantId: draft.personId,
     ...(draft.work === null ? {} : { requestId: draft.work.id }),
     title: draft.title.trim(),
-    objective: draft.objective.trim(),
+    objective: readGoal(draft).trim(),
     summary: draft.summary.trim(),
-    expectedResult: draft.expectedResult.trim(),
+    expectedResult: readExpectedResult(draft).trim(),
     decisions: parseNewlineItems(draft.decisions),
     constraints: parseNewlineItems(draft.constraints),
     ...(draft.facts.length === 0
@@ -118,6 +138,16 @@ function findLinesRule(text: string): string | null {
     : null;
 }
 
+const FIELDS_IN_MORE: readonly HandoffField[] = [
+  "objective",
+  "expectedResult",
+  "facts",
+  "decisions",
+  "constraints",
+];
+export const isInMore = (field: HandoffField): boolean =>
+  FIELDS_IN_MORE.includes(field);
+
 export type HandoffField =
   | "title"
   | "person"
@@ -129,8 +159,8 @@ export type HandoffField =
   | "decisions"
   | "constraints";
 
-const keepShort = (text: string, limit: number): string =>
-  findLimitProblem(text, limit) === null ? text.trim() : "";
+const isShort = (text: string, limit: number): boolean =>
+  findLimitProblem(text, limit) === null;
 
 export function startFromRequest(
   { request, responses }: GetRequestStatusResponseDto,
@@ -138,13 +168,13 @@ export function startFromRequest(
 ): NewHandoffDraft {
   const { id, title, body } = request;
   const newest = responses.toSorted((a, b) => a.attempt - b.attempt).at(-1);
+  const summary = newest?.text?.trim() ?? "";
   return {
     ...EMPTY_HANDOFF,
-    work: { id, title, chat },
+    work: { id, title, goal: isShort(body, MAX_GOAL) ? body : null, chat },
     title,
     chatId: chat.id,
-    summary: keepShort(newest?.text ?? "", MAX_LONG_TEXT),
-    objective: body.trim() === title ? "" : keepShort(body, MAX_GOAL),
+    summary: isShort(summary, MAX_LONG_TEXT) ? summary : "",
   };
 }
 
@@ -152,17 +182,16 @@ export function startFromHandoff(
   { handoff }: GetHandoffResponseDto,
   chat: ChatChoice,
 ): NewHandoffDraft {
-  const { requestId, title, summary, resultSummary } = handoff;
+  const { requestId, title, objective, resultSummary } = handoff;
+  const summary = [handoff.summary, resultSummary ?? ""].join("\n\n").trim();
   return {
     ...EMPTY_HANDOFF,
-    work: requestId === null ? null : { id: requestId, title, chat },
+    work:
+      requestId === null ? null : { id: requestId, title, goal: null, chat },
     title,
     chatId: chat.id,
-    summary: keepShort(
-      [summary, resultSummary ?? ""].join("\n\n"),
-      MAX_LONG_TEXT,
-    ),
-    objective: handoff.objective,
+    summary: isShort(summary, MAX_LONG_TEXT) ? summary : handoff.summary,
+    objective,
     expectedResult: handoff.expectedResult,
     decisions: handoff.decisions.join("\n"),
     constraints: handoff.constraints.join("\n"),
@@ -195,11 +224,11 @@ export function findHandoffProblem(
         MAX_LONG_TEXT,
       ),
     ],
-    ["objective", findTextRule(draft.objective, "Write the goal.", MAX_GOAL)],
+    ["objective", findTextRule(readGoal(draft), "Write the goal.", MAX_GOAL)],
     [
       "expectedResult",
       findTextRule(
-        draft.expectedResult,
+        readExpectedResult(draft),
         "Write what must come back to you.",
         MAX_EXPECTED,
       ),

@@ -24,6 +24,7 @@ export function toLinkedWork(
   return {
     id: itemId,
     title,
+    goal: null,
     chat: {
       id: conversation.conversationId,
       label: formatConversationName(conversation, view),

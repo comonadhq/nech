@@ -49,6 +49,7 @@ export function NewWorkPane<Field extends string>({
   readonly onClose: () => void;
   readonly children: (
     problemOf: (field: Field) => string | null,
+    problemField: Field | null,
   ) => React.ReactNode;
 }): React.JSX.Element {
   const formId = React.useId();
@@ -75,7 +76,7 @@ export function NewWorkPane<Field extends string>({
     const found = findProblem();
     setProblem(found);
     if (found === null) onSend();
-    else focusField(formRef.current, found.field);
+    else requestAnimationFrame(() => focusField(formRef.current, found.field));
   }
 
   const hasNoPopup = () => !hasOpenPopup();
@@ -162,7 +163,10 @@ export function NewWorkPane<Field extends string>({
         className="mt-4 grid gap-4 text-sm text-ink"
         onSubmit={submit}
       >
-        {children((field) => (problem?.field === field ? problem.text : null))}
+        {children(
+          (field) => (problem?.field === field ? problem.text : null),
+          problem?.field ?? null,
+        )}
       </form>
     </PaneFrame>
   );

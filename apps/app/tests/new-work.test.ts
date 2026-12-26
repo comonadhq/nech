@@ -3,7 +3,9 @@ import {
   buildHandoffMessage,
   EMPTY_HANDOFF,
   findHandoffProblem,
+  hasMoreThanNeeded,
   listFactsFor,
+  readGoal,
   startFromRequest,
 } from "../src/lib/new-handoff";
 import {
@@ -208,7 +210,7 @@ describe("work that goes on to somebody", () => {
   test("[control:b06-pass-on-body] the server gets the linked task, each limit as one line, and the version of each fact", () => {
     const complete = {
       ...draft,
-      work: { id: "r1", title: "Trip", chat: channel },
+      work: { id: "r1", title: "Trip", goal: null, chat: channel },
       decisions: "Near the fair\n\n At most 120 euros ",
       files: [
         { id: "f1", name: "a.pdf", versionId: "v1", conversationId: "c9" },
@@ -307,19 +309,30 @@ describe("work that goes on to somebody", () => {
   } as const;
   const detail = { historyTruncated: false, transitions: [], responses: [] };
 
-  test("[control:b06-pass-on-from-request] the form starts with the task, its chat and its text, and a text that only repeats the title is no goal", () => {
-    expect(startFromRequest({ ...detail, request }, channel)).toEqual({
+  test("[control:b06-pass-on-from-request] the form starts with the task and its chat, the text of the task is the goal, and nothing opens the longer part", () => {
+    const started = startFromRequest({ ...detail, request }, channel);
+    expect(started).toEqual({
       ...EMPTY_HANDOFF,
-      work: { id: "r1", title: "Trip", chat: channel },
+      work: { id: "r1", title: "Trip", goal: request.body, chat: channel },
       title: "Trip",
       chatId: "c1",
-      objective: "Five rooms near the fair.",
     });
-    for (const body of ["Trip", "x".repeat(2_001)])
-      expect(
-        startFromRequest({ ...detail, request: { ...request, body } }, channel)
-          .objective,
-      ).toBe("");
+    expect(hasMoreThanNeeded(started)).toBe(false);
+    expect(readGoal(started)).toBe("Five rooms near the fair.");
+    expect(readGoal({ ...started, objective: "Three rooms" })).toBe(
+      "Three rooms",
+    );
+    expect(readGoal({ ...EMPTY_HANDOFF, title: "Order paper" })).toBe(
+      "Order paper",
+    );
+    expect(
+      readGoal(
+        startFromRequest(
+          { ...detail, request: { ...request, body: "x".repeat(2_001) } },
+          channel,
+        ),
+      ),
+    ).toBe("Trip");
   });
 
   test("[control:b06-pass-on-facts] a fact of one chat does not go to a different chat", () => {
@@ -327,6 +340,20 @@ describe("work that goes on to somebody", () => {
     expect(listFactsFor([fact, own], channel)).toEqual([fact, own]);
     expect(listFactsFor([fact, own], direct)).toEqual([fact]);
     expect(listFactsFor([fact, own], null)).toEqual([fact]);
+  });
+
+  test("[control:b06-pass-on-short] four fields are enough, and the server gets a goal and an expected result", () => {
+    const short = {
+      ...EMPTY_HANDOFF,
+      title: "Trip",
+      personId: "bob",
+      summary: "Flights are done.",
+    };
+    expect(findHandoffProblem(short, channel)).toBeNull();
+    expect(buildHandoffMessage(short, channel).payload).toMatchObject({
+      objective: "Trip",
+      expectedResult: "Say when it is finished, and what the result is.",
+    });
   });
 
   test("[control:b06-pass-on-ready] complete work has no problem", () => {

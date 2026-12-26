@@ -10,8 +10,11 @@ import {
 import { notice, openWork, pane, paneButton, row, rows } from "./support/work";
 
 const TASK = "Compare the electricity bills";
+const DONE = "What is done, and what is still open";
 const WHO = "Name of the person or AI";
 const readers = (page: Page) => page.getByTestId("new-work-readers");
+const more = (page: Page) =>
+  pane(page).getByRole("button", { name: "Add more", exact: true });
 const newRequest = (page: Page) =>
   page.getByRole("button", { name: "New request", exact: true });
 
@@ -275,13 +278,16 @@ test("[control:b06-e2e-pass-on] a person passes on a task that they have, and th
   await expect(page.getByLabel("Name of the work")).toHaveValue(
     "Trip to the fair",
   );
+  await expect(pane(page)).toContainText("This is your task in #general.");
+  await expect(page.getByLabel(DONE)).toBeVisible();
+  await expect(page.getByLabel("Goal")).toHaveCount(0);
+  await more(page).click();
   await expect(page.getByLabel("Goal")).toHaveValue(
     "Five rooms near the fair.",
   );
-  await expect(
-    page.getByRole("combobox", { name: "Work", exact: true }),
-  ).toHaveText(/Trip to the fair/);
-  await expect(page.getByLabel("Done, and still open")).toBeVisible();
+  await expect(page.getByLabel("What comes back to you")).toHaveValue(
+    "Say when it is finished, and what the result is.",
+  );
   await paneButton(page, "Close").click();
   await expect(pane(page).getByRole("heading", { level: 2 })).toHaveText(
     "Trip to the fair",
@@ -290,8 +296,7 @@ test("[control:b06-e2e-pass-on] a person passes on a task that they have, and th
   const who = page.getByRole("combobox", { name: "Who continues" });
   await who.fill("A");
   await page.getByRole("option", { name: /^Alpha Bot/u }).click();
-  await page.getByLabel("Done, and still open").fill("Flights are done.");
-  await page.getByLabel("What comes back to you").fill("Name of the hotel");
+  await page.getByLabel(DONE).fill("Flights are done.");
   await press(paneButton(page, "Pass it on"));
   await expect(notice(page)).toHaveText("Passed on. Trip to the fair");
   await expect(page).toHaveURL(/handoffId=/);
@@ -300,10 +305,54 @@ test("[control:b06-e2e-pass-on] a person passes on a task that they have, and th
       title: "Trip to the fair",
       goal: "Five rooms near the fair.",
       summary: "Flights are done.",
-      result: "Name of the hotel",
+      result: "Say when it is finished, and what the result is.",
       decisions: [],
       request: requestId,
       recipient: board.bot,
+      conversation: board.general,
+    },
+  ]);
+});
+
+test("[control:b06-e2e-pass-on-short] four fields are enough, and the name field offers the tasks of the person", async ({
+  page,
+  board,
+}) => {
+  const asked = await board.bob.write("requests", {
+    conversationId: board.general,
+    assigneeParticipantId: board.alice.id,
+    title: "Trip to the fair",
+    body: "Five rooms near the fair.",
+  });
+  const requestId = field(asked.request);
+  await board.alice.write("requests/accept", { requestId });
+  await board.alice.login(page);
+  await openWork(page, board, "?new=handoff");
+  const name = page.getByRole("combobox", { name: "Name of the work" });
+  await name.fill("Order paper");
+  await page.getByRole("combobox", { name: "Who continues" }).fill("Bob");
+  await page.getByRole("option", { name: /^Bob Member/u }).click();
+  await expect(name).toHaveValue("Order paper");
+  await page.getByLabel(DONE).fill("The list is ready.");
+  await press(paneButton(page, "Pass it on"));
+  await expect(notice(page)).toHaveText("Passed on. Order paper");
+  await openWork(page, board, "?new=handoff");
+  await name.fill("trip");
+  await page.getByRole("option", { name: /^Trip to the fair/u }).click();
+  await expect(pane(page)).toContainText("This is your task in #general.");
+  await name.fill("Rooms for the fair");
+  await expect(pane(page)).toContainText("This is your task in #general.");
+  await page.getByRole("combobox", { name: "Who continues" }).fill("Bob");
+  await page.getByRole("option", { name: /^Bob Member/u }).click();
+  await page.getByLabel(DONE).fill("Flights are done.");
+  await press(paneButton(page, "Pass it on"));
+  await expect(notice(page)).toHaveText("Passed on. Rooms for the fair");
+  expect(await readHandoffs(board)).toMatchObject([
+    { title: "Order paper", goal: "Order paper", request: null },
+    {
+      title: "Rooms for the fair",
+      goal: "Rooms for the fair",
+      request: requestId,
       conversation: board.general,
     },
   ]);
@@ -322,7 +371,8 @@ test("[control:b06-e2e-pass-on-fact] a fact that changed before the send is show
   await page.keyboard.type("Trip");
   await page.getByRole("combobox", { name: "Who continues" }).fill("Bob");
   await page.getByRole("option", { name: /^Bob Member/u }).click();
-  await page.getByLabel("Done, and still open").fill("Flights are done.");
+  await page.getByLabel(DONE).fill("Flights are done.");
+  await more(page).click();
   await page.getByLabel("Goal").fill("Five rooms");
   await page.getByLabel("What comes back to you").fill("Name of the hotel");
   await page.getByRole("combobox", { name: "Add a fact or a file" }).click();
@@ -330,7 +380,6 @@ test("[control:b06-e2e-pass-on-fact] a fact that changed before the send is show
   await expect(
     paneButton(page, "Remove The fair starts on 12 February"),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Decisions and limits" }).click();
   await page
     .getByLabel("What is decided, one line for each")
     .fill("Near the fair\nAt most 120 euros");
@@ -391,7 +440,7 @@ test("[control:b06-e2e-pass-on-again] work that came back wrong goes out again w
     'To ask for a change, select "Pass it on again" in the menu.',
   );
   await openPassOn(page, "Pass it on again");
-  await expect(page.getByLabel("Done, and still open")).toHaveValue(
+  await expect(page.getByLabel(DONE)).toHaveValue(
     "Flights are done.\n\nHotel Mirador has three rooms.",
   );
   await expect(
@@ -440,13 +489,16 @@ for (const theme of ["light", "dark"] as const)
           });
         await openWork(page, board, `?new=handoff&in=${board.general}`);
         await page.getByLabel("Name of the work").fill(TASK);
-        await page
-          .getByRole("button", { name: "Decisions and limits" })
-          .click();
+        const shot = (name: string) =>
+          process.env.WORK_SHOTS === undefined
+            ? Promise.resolve()
+            : page.screenshot({
+                path: `${process.env.WORK_SHOTS}/${name}-${theme}-${width}.png`,
+              });
+        await shot("pass");
+        await more(page).click();
+        await expect(page.getByLabel("Goal")).toHaveValue(TASK);
         await assertZeroAxeViolations(page, `pass work on ${theme} ${width}`);
-        if (process.env.WORK_SHOTS !== undefined)
-          await page.screenshot({
-            path: `${process.env.WORK_SHOTS}/pass-${theme}-${width}.png`,
-          });
+        await shot("pass-more");
       });
     });

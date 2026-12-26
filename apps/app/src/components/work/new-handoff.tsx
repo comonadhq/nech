@@ -9,7 +9,11 @@ import {
   buildHandoffMessage,
   EMPTY_HANDOFF,
   findHandoffProblem,
+  hasMoreThanNeeded,
+  isInMore,
   listFactsFor,
+  readExpectedResult,
+  readGoal,
   startFromHandoff,
   startFromRequest,
   type NewHandoffDraft,
@@ -22,7 +26,6 @@ import { submitHandoffCreate } from "../handoffs/handoffs-api";
 import { DetailFailure } from "../list-page/detail-states";
 import { PaneFrame } from "../list-page/pane-frame";
 import { useOptionalWorkspaceId } from "../providers";
-import { Choice } from "../workspace-chrome";
 import { GoesWithIt } from "./goes-with-it";
 import {
   ChatField,
@@ -39,11 +42,11 @@ import {
 } from "./use-new-work-choices";
 import { toLinkedWork, useOwnTasks } from "./use-own-tasks";
 import { repairFacts } from "./use-things-to-add";
+import { WorkNameField } from "./work-name-field";
 import { readWorkItem } from "./use-work-item";
 
 const KIND = "Pass work on";
 const ICON = <Redo2 aria-hidden="true" className="h-4 w-4" />;
-const NOT_LINKED = "not-linked";
 
 interface NewHandoffProps {
   readonly view: WorkspaceShellView;
@@ -89,12 +92,6 @@ function HandoffForm({
   const { change } = work;
   const linked = work.draft.work;
   const tasks = useOwnTasks(view);
-  const options = [
-    ...(linked === null || tasks.some(({ id }) => id === linked.id)
-      ? []
-      : [linked]),
-    ...tasks,
-  ];
   const directory = usePersonChoices(view);
   const person =
     directory.people?.find(({ id }) => id === work.draft.personId) ?? null;
@@ -120,20 +117,10 @@ function HandoffForm({
     facts: listFactsFor(work.draft.facts, chat),
   };
   const isReadOnly = work.isBusy || work.isUnknown;
-  const [areLimitsOpen, setAreLimitsOpen] = React.useState(
-    draft.decisions !== "" || draft.constraints !== "",
+  const [isMoreOpen, setIsMoreOpen] = React.useState(() =>
+    hasMoreThanNeeded(draft),
   );
-
-  function linkTo(workId: string) {
-    const next = options.find(({ id }) => id === workId) ?? null;
-    const hasOwnTitle =
-      draft.title.trim() !== "" && draft.title !== (linked?.title ?? "");
-    change({
-      work: next,
-      ...(hasOwnTitle ? {} : { title: next?.title ?? "" }),
-      ...(next === null ? {} : { chatId: next.chat.id }),
-    });
-  }
+  const needsLook = draft.facts.some(({ check }) => check !== null);
 
   return (
     <NewWorkPane
@@ -149,129 +136,118 @@ function HandoffForm({
       }}
       onClose={onClose}
     >
-      {(problemOf) => {
-        const limitProblem = problemOf("decisions") ?? problemOf("constraints");
-        return (
-          <>
-            {options.length === 0 ? null : (
-              <div>
-                <Choice
-                  label="Work"
-                  value={linked?.id ?? NOT_LINKED}
-                  options={[
-                    { id: NOT_LINKED, label: "Something new" },
-                    ...options.map(({ id, title }) => ({ id, label: title })),
-                  ]}
-                  disabled={isReadOnly}
-                  onChange={linkTo}
-                />
-                {linked === null ? null : (
-                  <p className="mt-1.5 text-xs text-ink-secondary">
-                    The request stays with you. The result comes back to you,
-                    and then you answer the request.
-                  </p>
-                )}
-              </div>
-            )}
-            <FormText
-              name="title"
-              label="Name of the work"
-              value={draft.title}
+      {(problemOf, problemField) => (
+        <>
+          <div className="grid gap-1.5">
+            <WorkNameField
+              title={draft.title}
+              linked={linked}
+              tasks={tasks}
               problem={problemOf("title")}
-              isReadOnly={isReadOnly}
-              onChange={(title) => change({ title })}
-            />
-            <PersonField
-              label="Who continues"
-              people={people}
-              person={draft.personId === null ? null : person}
-              problem={problemOf("person")}
-              failure={directory.error}
-              isReadOnly={isReadOnly}
-              onRetry={() => void directory.refresh()}
-              onChange={(personId) => change({ personId })}
-            />
-            <div>
-              <ChatField
-                chats={linked === null ? choices.chats : [linked.chat]}
-                chat={chat}
-                hasPerson={person !== null}
-                hasFailed={linked === null && choices.hasFailed}
-                isReadOnly={isReadOnly || linked !== null}
-                onRetry={choices.refresh}
-                onChange={(chatId) => change({ chatId })}
-              />
-            </div>
-            <FormText
-              name="summary"
-              label="Done, and still open"
-              rows={4}
-              value={draft.summary}
-              problem={problemOf("summary")}
-              isReadOnly={isReadOnly}
-              onChange={(summary) => change({ summary })}
-            />
-            <FormText
-              name="objective"
-              label="Goal"
-              rows={2}
-              value={draft.objective}
-              problem={problemOf("objective")}
-              isReadOnly={isReadOnly}
-              onChange={(objective) => change({ objective })}
-            />
-            <FormText
-              name="expectedResult"
-              label="What comes back to you"
-              rows={2}
-              value={draft.expectedResult}
-              problem={problemOf("expectedResult")}
-              isReadOnly={isReadOnly}
-              onChange={(expectedResult) => change({ expectedResult })}
-            />
-            <GoesWithIt
-              workspaceSlug={workspaceSlug}
-              chatId={chat === null || chat.kind === "new" ? null : chat.id}
-              facts={draft.facts}
-              files={draft.files}
               isReadOnly={isReadOnly}
               onChange={change}
             />
-            <Collapsible
-              open={areLimitsOpen || limitProblem !== null}
-              onOpenChange={setAreLimitsOpen}
-            >
-              <CollapsibleTrigger className="min-h-10 w-auto justify-start gap-1.5 text-ink-secondary">
-                <ChevronDown aria-hidden="true" className="h-4 w-4" />
-                Decisions and limits
-              </CollapsibleTrigger>
-              <CollapsiblePanel>
-                <div className="grid gap-4 pt-2">
-                  <FormText
-                    name="decisions"
-                    label="What is decided, one line for each"
-                    rows={2}
-                    value={draft.decisions}
-                    problem={problemOf("decisions")}
-                    isReadOnly={isReadOnly}
-                    onChange={(decisions) => change({ decisions })}
-                  />
-                  <FormText
-                    name="constraints"
-                    label="What must stay as it is, one line for each"
-                    rows={2}
-                    value={draft.constraints}
-                    problem={problemOf("constraints")}
-                    isReadOnly={isReadOnly}
-                    onChange={(constraints) => change({ constraints })}
-                  />
-                </div>
-              </CollapsiblePanel>
-            </Collapsible>
-            <ReadersLine chat={chat} readers={readers} viewerId={viewerId} />
-          </>
-        );
-      }}
+            {linked === null ? null : (
+              <p className="text-xs text-ink-secondary">
+                This is your task in {linked.chat.label}. It stays with you, and
+                the result comes back to you.
+              </p>
+            )}
+          </div>
+          <PersonField
+            label="Who continues"
+            people={people}
+            person={draft.personId === null ? null : person}
+            problem={problemOf("person")}
+            failure={directory.error}
+            isReadOnly={isReadOnly}
+            onRetry={() => void directory.refresh()}
+            onChange={(personId) => change({ personId })}
+          />
+          <div>
+            <ChatField
+              chats={linked === null ? choices.chats : [linked.chat]}
+              chat={chat}
+              hasPerson={person !== null}
+              hasFailed={linked === null && choices.hasFailed}
+              isReadOnly={isReadOnly || linked !== null}
+              onRetry={choices.refresh}
+              onChange={(chatId) => change({ chatId })}
+            />
+          </div>
+          <FormText
+            name="summary"
+            label="What is done, and what is still open"
+            rows={6}
+            value={draft.summary}
+            problem={problemOf("summary")}
+            isReadOnly={isReadOnly}
+            onChange={(summary) => change({ summary })}
+          />
+          <Collapsible
+            open={
+              isMoreOpen ||
+              needsLook ||
+              (problemField !== null && isInMore(problemField))
+            }
+            onOpenChange={setIsMoreOpen}
+          >
+            <CollapsibleTrigger className="min-h-10 w-auto justify-start gap-1.5 text-ink-secondary">
+              <ChevronDown aria-hidden="true" className="h-4 w-4" />
+              Add more
+            </CollapsibleTrigger>
+            <CollapsiblePanel>
+              <div className="grid gap-4 pt-2">
+                <FormText
+                  name="objective"
+                  label="Goal"
+                  rows={2}
+                  value={readGoal(draft)}
+                  problem={problemOf("objective")}
+                  isReadOnly={isReadOnly}
+                  onChange={(objective) => change({ objective })}
+                />
+                <FormText
+                  name="expectedResult"
+                  label="What comes back to you"
+                  rows={2}
+                  value={readExpectedResult(draft)}
+                  problem={problemOf("expectedResult")}
+                  isReadOnly={isReadOnly}
+                  onChange={(expectedResult) => change({ expectedResult })}
+                />
+                <GoesWithIt
+                  workspaceSlug={workspaceSlug}
+                  chatId={chat === null || chat.kind === "new" ? null : chat.id}
+                  facts={draft.facts}
+                  files={draft.files}
+                  isReadOnly={isReadOnly}
+                  onChange={change}
+                />
+                <FormText
+                  name="decisions"
+                  label="What is decided, one line for each"
+                  rows={2}
+                  value={draft.decisions}
+                  problem={problemOf("decisions")}
+                  isReadOnly={isReadOnly}
+                  onChange={(decisions) => change({ decisions })}
+                />
+                <FormText
+                  name="constraints"
+                  label="What must stay as it is, one line for each"
+                  rows={2}
+                  value={draft.constraints}
+                  problem={problemOf("constraints")}
+                  isReadOnly={isReadOnly}
+                  onChange={(constraints) => change({ constraints })}
+                />
+              </div>
+            </CollapsiblePanel>
+          </Collapsible>
+          <ReadersLine chat={chat} readers={readers} viewerId={viewerId} />
+        </>
+      )}
     </NewWorkPane>
   );
 }
