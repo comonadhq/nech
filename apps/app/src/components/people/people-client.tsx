@@ -1,0 +1,257 @@
+"use client";
+
+import { CompactButton, ListPage, NoticeLine, useShortcut } from "@nech/ui";
+import * as React from "react";
+import type { AiSetupLinks } from "../../lib/env";
+import { createItemMemory } from "../../lib/item-memory";
+import type { PeoplePlace } from "../../lib/people-address";
+import {
+  findPeopleRow,
+  type PeopleGroup,
+  type PeopleRow,
+} from "../../lib/people-list";
+import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { AiSetupDialog } from "../ai-setup/ai-setup-dialog";
+import { ShareDialog } from "../contacts/share-dialog";
+import { useListFocus } from "../list-page/use-list-focus";
+import { useMayUseKeys } from "../list-page/use-may-use-keys";
+import { useRowKeys } from "../list-page/use-row-keys";
+import { useHeldWork } from "../work/use-held-work";
+import { useNow } from "../use-now";
+import { useWorkspaceChrome } from "../workspace-chrome";
+import { GuestPane } from "./guest-pane";
+import { LinksPane } from "./links-pane";
+import type { PeopleNews } from "./pane-props";
+import { ParticipantPane } from "./participant-pane";
+import { PeopleBar, PeopleFilterLine } from "./people-header";
+import { PeopleRows } from "./people-rows";
+import { NobodyMatches, PeopleFailed, PeopleLoading } from "./people-states";
+import { startProfileDraft, type ProfileDraft } from "./profile-draft";
+import { usePageWidth } from "../list-page/use-page-width";
+import { usePeopleAddress } from "./use-people-address";
+import { usePeopleList } from "./use-people-list";
+import { useStartProfileEdit } from "./use-profile";
+
+const PHONE_BELOW_PX = 512;
+
+export interface PeopleClientProps {
+  readonly view: WorkspaceShellView;
+  readonly aiSetupLinks: AiSetupLinks;
+}
+
+export function PeopleClient({
+  view: firstView,
+  aiSetupLinks,
+}: PeopleClientProps): React.JSX.Element {
+  const chrome = useWorkspaceChrome();
+  const view = chrome.status === "ready" ? chrome.sidebar : firstView;
+  const viewerId = view.viewer.participantId;
+  const slug = view.workspace.slug;
+  const address = usePeopleAddress();
+  const { filters, open: place, openKey } = address;
+  const [news, setNews] = React.useState<PeopleNews | null>(null);
+  const [drafts] = React.useState(createItemMemory<ProfileDraft>);
+  const [isAddingAi, setIsAddingAi] = React.useState(false);
+  const [pageWidth, measurePage] = usePageWidth();
+  const isPhone = pageWidth !== null && pageWidth < PHONE_BELOW_PX;
+  const nowMs = useNow() ?? 0;
+  const { list, guests, connections, openLinkCount, error, refresh } =
+    usePeopleList(view, filters, nowMs, setNews);
+  const focus = useListFocus({
+    openId: openKey,
+    hasRows: list !== undefined,
+  });
+  const held = useHeldWork<PeopleRow, PeopleGroup>({
+    latest: list?.shown,
+    isSettled: true,
+    viewKey: address.viewKey,
+    isItemOpen: openKey !== null && !address.isClosing,
+    listRef: focus.listRef,
+  });
+  const mayUseKeys = useMayUseKeys();
+  useRowKeys(focus.listRef, openKey, mayUseKeys);
+  useShortcut("escape", address.goToList, { when: () => openKey !== null });
+  const startEdit = useStartProfileEdit(view, (profile) =>
+    drafts.write(profile.participantId, startProfileDraft("details", profile)),
+  );
+
+  function open(
+    next: PeoplePlace,
+    { detail }: { readonly detail: number } = { detail: 0 },
+  ) {
+    if (detail > 0) focus.openWithOnePress();
+    setNews(null);
+    address.openPlace(next);
+  }
+  const openParticipant = (participantId: string) =>
+    open({ kind: "participant", participantId });
+
+  async function editProfile() {
+    openParticipant(viewerId);
+    await startEdit();
+  }
+
+  const mayAddAi = view.viewer.role !== "contact";
+  const managedChannels = view.channels
+    .filter(
+      ({ archivedAt, conversationId }) =>
+        archivedAt === null && guests.managed.has(conversationId),
+    )
+    .map(({ conversationId, name }) => ({ conversationId, name }));
+  const header = {
+    slug,
+    filters,
+    numbers: list?.numbers,
+    topics: list?.topics ?? [],
+    isPhone,
+    mayAddAi,
+    mayManageGuests: guests.mayManage,
+    openLinkCount,
+    invite:
+      managedChannels.length === 0 ? null : (
+        <ShareDialog
+          workspaceSlug={slug}
+          channels={managedChannels}
+          triggerLabel="Invite"
+          onChanged={() => void guests.refresh()}
+        />
+      ),
+    titleRef: focus.summaryRef,
+    onChange: address.changeFilters,
+    onClear: address.clearFilters,
+    onAddAi: () => setIsAddingAi(true),
+    onEditProfile: () => void editProfile(),
+    onOpenLinks: () => open({ kind: "links" }, { detail: 1 }),
+  };
+
+  function renderPane(): React.ReactNode {
+    if (place === null) return null;
+    const common = {
+      view,
+      headingRef: focus.headingRef,
+      nowMs,
+      hrefOf: address.hrefOf,
+      onOpen: (next: PeoplePlace) => open(next, { detail: 1 }),
+      onClose: address.goToList,
+      onNews: setNews,
+      onChanged: refresh,
+    };
+    if (place.kind === "links")
+      return (
+        <LinksPane
+          {...common}
+          links={guests.links}
+          managed={guests.managed}
+          isBusy={guests.isBusy}
+          error={guests.failureOf("links")}
+          onStop={guests.stopLink}
+        />
+      );
+    const { participantId } = place;
+    const row = findPeopleRow(list?.all ?? [], participantId);
+    if (row?.type === "guest")
+      return (
+        <GuestPane
+          key={participantId}
+          {...common}
+          guest={row.guest}
+          isBusy={guests.isBusy}
+          error={guests.failureOf(participantId)}
+          onAct={guests.act}
+        />
+      );
+    return (
+      <ParticipantPane
+        key={participantId}
+        {...common}
+        participantId={participantId}
+        drafts={drafts}
+        person={row?.type === "person" ? row.person : null}
+        ai={row?.type === "ai" ? row.ai : null}
+        trouble={row?.type === "ai" ? row.trouble : null}
+        tasks={row?.type === "ai" ? row.tasks : null}
+        connections={connections?.filter(
+          (connection) => connection.participantId === participantId,
+        )}
+      />
+    );
+  }
+
+  const failure = list === undefined || error === "" ? guests.readError : error;
+  const changes =
+    held.changes === 0
+      ? ""
+      : held.changes === 1
+        ? "One row changed."
+        : `${held.changes} rows changed.`;
+  const noticeAction =
+    news?.action ??
+    (failure !== ""
+      ? { label: "Try again", onPress: () => void refresh() }
+      : held.changes > 0
+        ? { label: "Show", onPress: held.takeNewOrder }
+        : null);
+
+  return (
+    <div ref={measurePage} className="h-full">
+      <ListPage
+        pane={renderPane()}
+        bar={<PeopleBar {...header} />}
+        filterLine={<PeopleFilterLine {...header} />}
+        notice={
+          <NoticeLine
+            text={[news?.text ?? "", failure, changes]
+              .filter((part) => part !== "")
+              .join(" ")}
+            action={
+              noticeAction === null ? null : (
+                <CompactButton variant="inverse" onClick={noticeAction.onPress}>
+                  {noticeAction.label}
+                </CompactButton>
+              )
+            }
+          />
+        }
+      >
+        <div ref={focus.listRef}>
+          {list === undefined ? (
+            error === "" ? (
+              <PeopleLoading />
+            ) : (
+              <PeopleFailed text={error} onRetry={() => void refresh()} />
+            )
+          ) : held.groups.length === 0 ? (
+            <NobodyMatches
+              about={filters.about}
+              onClearFilters={address.clearFilters}
+            />
+          ) : (
+            <PeopleRows
+              groups={held.groups}
+              viewerId={viewerId}
+              nowMs={nowMs}
+              activeId={place === null ? null : openKey}
+              showsEach={address.hasFilter}
+              openLinkCount={openLinkCount}
+              hrefOf={address.hrefOf}
+              onOpen={open}
+            />
+          )}
+        </div>
+      </ListPage>
+      {guests.dialog}
+      {mayAddAi ? (
+        <AiSetupDialog
+          open={isAddingAi}
+          onOpenChange={setIsAddingAi}
+          workspaceSlug={slug}
+          links={aiSetupLinks}
+          onClosed={async (participantId) => {
+            await refresh();
+            if (participantId !== null) openParticipant(participantId);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}

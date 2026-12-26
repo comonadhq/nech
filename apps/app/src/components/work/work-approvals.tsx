@@ -12,6 +12,7 @@ import { statuses } from "../../lib/approvals-model";
 import type { WorkChip, WorkPlace } from "../../lib/work-address";
 import { formatWorkParty } from "../../lib/work-row";
 import { forgetDecidedItem, useKnownReports } from "../home/use-agent-reports";
+import { FilterPopover } from "../list-page/filter-popover";
 import { useOptionalWorkspaceId } from "../providers";
 import { Choice } from "../workspace-chrome";
 import { ApprovalPane } from "./approval-pane";
