@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { contentOf, newestOf, refusedKey } from "./law";
 import type { FileRow, MessageRow, QuestionRow } from "./rows";
 import {
@@ -137,7 +136,7 @@ async function ask(scene: Scene) {
     (sp) => sp<Outcome[]>`
       select outcome from private.ask_knowledge_in_tx(
         ${isDirect ? place.directChat : place.room}::uuid, ${asked.id}::uuid, 'When is she away?',
-        'Plan the visit', '{}'::text[], true, true, 'none', 3600, ${randomUUID()})`,
+        'Plan the visit', '{}'::text[], true, true, 'none', 3600, ${scene.newId()})`,
   );
   return `${nameOf(scene, asker.id)} asks ${nameOf(scene, asked.id)}${isDirect ? " in the direct chat" : ""}: ${outcomeOf(result)}`;
 }
@@ -149,7 +148,7 @@ async function askAsSecondAi(scene: Scene) {
     codex,
     (sp) => sp<Outcome[]>`
       select outcome from private.ask_knowledge_in_tx(${room}::uuid, ${alice.id}::uuid, 'Is it done?', 'Go on',
-        '{}'::text[], true, true, 'none', 3600, ${randomUUID()})`,
+        '{}'::text[], true, true, 'none', 3600, ${scene.newId()})`,
   );
   return `Codex asks Alice: ${outcomeOf(result)}`;
 }
@@ -169,7 +168,7 @@ async function askManyTimes(scene: Scene) {
               from generate_series(1, 26) n
              cross join lateral private.ask_knowledge_in_tx(
                ${place.room}::uuid, ${place.alice.id}::uuid, 'Is it done?', 'Go on', '{}'::text[], true, true,
-               'none', 3600, ${randomUUID()} || n::text) asked`,
+               'none', 3600, ${scene.newId()} || n::text) asked`,
         ),
       ),
     );
@@ -223,7 +222,7 @@ async function answer(scene: Scene) {
       (sp) => sp<Outcome[]>`
         select outcome from private.answer_or_replace_in_tx(
           ${question.id}::uuid, ${outcome}, ${text}, ${note},
-          ${file === undefined ? "[]" : sourceOf(file.id)}::text::jsonb, '{}'::text[], null, ${randomUUID()}, false)`,
+          ${file === undefined ? "[]" : sourceOf(file.id)}::text::jsonb, '{}'::text[], null, ${scene.newId()}, false)`,
     ),
   );
   if (text !== null) tellAnswer(scene, by, question, text, result);
@@ -236,13 +235,13 @@ async function writeAsAi(scene: Scene) {
     scene.random.pick([claude, claude, claude, claude, codex, codex, cursor]) ??
     claude;
   const call = newCall(scene, by);
-  const key = `${scene.random.chance(0.05) ? "share-notice:" : ""}${randomUUID()}`;
+  const key = `${scene.random.chance(0.05) ? "share-notice:" : ""}${scene.newId()}`;
   scene.calls.push({ key, call });
   return `${tell(scene, call)}: ${await send(scene, key, call)}`;
 }
 
 async function writeCall(scene: Scene, call: Call) {
-  const key = randomUUID();
+  const key = scene.newId();
   scene.calls.push({ key, call });
   return `${tell(scene, call)}: ${await send(scene, key, call)}`;
 }
@@ -299,7 +298,7 @@ const askAgainInVain =
       (sp) => sp<(Outcome & { readonly id: string })[]>`
         select outcome, knowledge_request_id as id from private.ask_knowledge_in_tx(
           ${older.chat}::uuid, ${older.ai}::uuid, 'And when is she back?', 'Plan the visit', '{}'::text[],
-          true, true, 'none', 3600, ${randomUUID()})`,
+          true, true, 'none', 3600, ${scene.newId()})`,
     );
     if (typeof asked === "string" || asked.outcome !== "ok") return null;
     const declined = await as(
@@ -307,7 +306,7 @@ const askAgainInVain =
       scene.place.claude,
       (sp) => sp<Outcome[]>`
         select outcome from private.answer_or_replace_in_tx(
-          ${asked.id}::uuid, 'declined', null, null, '[]'::jsonb, '{}'::text[], null, ${randomUUID()}, false)`,
+          ${asked.id}::uuid, 'declined', null, null, '[]'::jsonb, '{}'::text[], null, ${scene.newId()}, false)`,
     );
     await endTimeOf(scene, older.id);
     return `${nameOf(scene, asker.id)} asks again, Claude declines: ${outcomeOf(declined)}, and the time of ${numberOf(scene, older.origin)} ends`;
@@ -384,7 +383,7 @@ async function writeAsPerson(scene: Scene) {
   const by = pickPresent(scene, [dana, dana, eli, bob, bob, cursor, alice]);
   const said = newCall(scene, by);
   const call = said.text === null ? said : { ...said, text: "Any news?" };
-  return `${tell(scene, call)}: ${await send(scene, randomUUID(), call)}`;
+  return `${tell(scene, call)}: ${await send(scene, scene.newId(), call)}`;
 }
 
 async function edit(scene: Scene) {
@@ -487,7 +486,7 @@ async function answerFromFile(scene: Scene, version: string) {
     (sp) => sp<(Outcome & { readonly id: string })[]>`
       select outcome, knowledge_request_id as id
         from private.ask_knowledge_in_tx(${room}::uuid, ${alice.id}::uuid, 'Which sign?', 'Print it',
-          '{}'::text[], true, true, 'none', 3600, ${randomUUID()})`,
+          '{}'::text[], true, true, 'none', 3600, ${scene.newId()})`,
   );
   if (typeof asked === "string" || asked.outcome !== "ok") return asked;
   return as(
@@ -496,7 +495,7 @@ async function answerFromFile(scene: Scene, version: string) {
     (sp) => sp<Outcome[]>`
       select outcome from private.answer_knowledge_request_in_tx(
         ${asked.id}::uuid, 'answered', 'This one.', null, ${sourceOf(version)}::text::jsonb, '{}'::text[], null,
-        ${randomUUID()})`,
+        ${scene.newId()})`,
   );
 }
 
@@ -521,17 +520,17 @@ async function useVersion(
       case "fact":
         return sp<Outcome[]>`
           select outcome from private.create_memory_in_tx('personal', null, 'fact', 'active', 'The sign', null, null,
-            '{}', '{}', ${sourceOf(version)}::text::jsonb, null, ${randomUUID()})`;
+            '{}', '{}', ${sourceOf(version)}::text::jsonb, null, ${scene.newId()})`;
       case "approval":
         return sp<Outcome[]>`
           select outcome from private.request_approval_in_tx(${room}::uuid, ${alice.id}::uuid, 'publish', '{}',
-            ${"a".repeat(64)}, 'Publish', 'Everybody sees it', ${randomUUID()}, ${version}::uuid, ${"a".repeat(64)})`;
+            ${"a".repeat(64)}, 'Publish', 'Everybody sees it', ${scene.newId()}, ${version}::uuid, ${"a".repeat(64)})`;
       case "handoff":
         return sp<Outcome[]>`
           select outcome from private.create_handoff_in_tx(${room}::uuid, ${alice.id}::uuid, null, 'The sign', 'Print it',
             'It is done', 'A printed sign', '[]', '[]', '[]', '[]', jsonb_build_array(jsonb_build_object(
               'itemKind', 'artefact_version', 'sourceConversationId', ${room}::uuid, 'artefactId', ${artefact}::uuid,
-              'artefactVersionId', ${version}::uuid)), ${randomUUID()})`;
+              'artefactVersionId', ${version}::uuid)), ${scene.newId()})`;
     }
   });
   return `Bob uses ${nameOfFile(scene, version)} for a ${use}: ${outcomeOf(result)}`;
@@ -545,14 +544,14 @@ async function addVersion(scene: Scene) {
   if (file === undefined) return null;
   const newest = newestOf(rows.files, file) ?? file;
   const by = random.chance(0.7) ? file.by : place.bob.id;
-  const id = randomUUID();
+  const id = scene.newId();
   await tx`
     insert into public.artefact_versions (id, workspace_id, conversation_id, artefact_id, version_number,
       uploaded_by_participant_id, filename, declared_mime_type, detected_mime_type, size_bytes, sha256, storage_bucket,
       storage_object_key, scan_status, scanned_at, idempotency_key, payload_hash)
     select ${id}, workspace_id, conversation_id, artefact_id, version_number + 1, ${by}, filename, declared_mime_type,
         detected_mime_type, size_bytes, sha256, storage_bucket, concat_ws('/', workspace_id, artefact_id, ${id}::text), 'clean', now(),
-        ${randomUUID()}, payload_hash
+        ${scene.newId()}, payload_hash
       from public.artefact_versions where id = ${newest.id}`;
   await tx`update public.artefacts set latest_version_number = ${newest.number + 1} where id = ${file.artefact}`;
   return `${nameOf(scene, by)} adds a version of ${nameOfFile(scene, newest.id)}`;
@@ -600,10 +599,10 @@ async function sayYesOrNo(
       isAnswer
         ? sp<Outcome[]>`
             select outcome from private.decide_pending_answer_in_tx(
-              ${item.id}::uuid, ${decision}, ${changed}, ${always}, ${item.seen}, ${randomUUID()})`
+              ${item.id}::uuid, ${decision}, ${changed}, ${always}, ${item.seen}, ${scene.newId()})`
         : sp<Outcome[]>`
             select outcome from private.decide_pending_message_in_tx(
-              ${item.id}::uuid, ${decision}, ${changed}, ${always}, ${item.seen}, ${randomUUID()})`,
+              ${item.id}::uuid, ${decision}, ${changed}, ${always}, ${item.seen}, ${scene.newId()})`,
     ),
   );
   if (result === "ok" && isYes)
@@ -679,7 +678,7 @@ async function report(scene: Scene) {
     mentions: [],
     file: null,
   };
-  return `${tell(scene, call)}: ${await send(scene, randomUUID(), call, true)}`;
+  return `${tell(scene, call)}: ${await send(scene, scene.newId(), call, true)}`;
 }
 
 async function bobLeavesOrReturns(scene: Scene) {
@@ -797,7 +796,7 @@ async function answerWithRefusedWords(scene: Scene) {
         place.claude,
         (sp) => sp<Outcome[]>`
           select outcome from private.answer_or_replace_in_tx(
-            ${question.id}::uuid, 'answered', ${words}, null, '[]'::jsonb, '{}'::text[], null, ${randomUUID()}, false)`,
+            ${question.id}::uuid, 'answered', ${words}, null, '[]'::jsonb, '{}'::text[], null, ${now.newId()}, false)`,
       ),
     );
     tellAnswer(now, place.claude, question, words, result);
@@ -808,7 +807,7 @@ async function answerWithRefusedWords(scene: Scene) {
     place.bob,
     (sp) => sp<Outcome[]>`
       select outcome from private.ask_knowledge_in_tx(${place.room}::uuid, ${place.claude.id}::uuid,
-        'Is it so?', 'Plan the visit', '{}'::text[], true, true, 'none', 3600, ${randomUUID()})`,
+        'Is it so?', 'Plan the visit', '{}'::text[], true, true, 'none', 3600, ${scene.newId()})`,
   );
   return `Bob asks Claude again: ${outcomeOf(asked)}`;
 }
@@ -863,7 +862,7 @@ async function tryAgainAfterNo(scene: Scene) {
       mentions: [],
       file: null,
     };
-    return `${tell(now, call)}: ${await send(now, randomUUID(), call)}`;
+    return `${tell(now, call)}: ${await send(now, now.newId(), call)}`;
   };
   const answerWith =
     (outcome: string, text: string | null): Take =>
@@ -874,7 +873,7 @@ async function tryAgainAfterNo(scene: Scene) {
           by,
           (sp) => sp<Outcome[]>`
             select outcome from private.answer_or_replace_in_tx(
-              ${question.id}::uuid, ${outcome}, ${text}, null, '[]'::jsonb, '{}'::text[], null, ${randomUUID()}, false)`,
+              ${question.id}::uuid, ${outcome}, ${text}, null, '[]'::jsonb, '{}'::text[], null, ${now.newId()}, false)`,
         ),
       );
       if (text !== null) tellAnswer(now, by, question, text, result);
@@ -934,7 +933,7 @@ async function yesToSomethingElse(scene: Scene) {
   scene.plan.push(
     async (now) => {
       const said = { ...call, by: asker, text: "Is it green?" };
-      return `${tell(now, said)}: ${await send(now, randomUUID(), said)}`;
+      return `${tell(now, said)}: ${await send(now, now.newId(), said)}`;
     },
     (now) =>
       writeCall(now, {
@@ -965,7 +964,7 @@ async function yesToSomethingElse(scene: Scene) {
     asker,
     (sp) => sp<Outcome[]>`
       select outcome from private.ask_knowledge_in_tx(${room}::uuid, ${asked.id}::uuid,
-        'Is it so?', 'Plan the visit', '{}'::text[], true, true, 'none', 3600, ${randomUUID()})`,
+        'Is it so?', 'Plan the visit', '{}'::text[], true, true, 'none', 3600, ${scene.newId()})`,
   );
   return `${nameOf(scene, asker.id)} asks ${nameOf(scene, asked.id)}: ${outcomeOf(result)}`;
 }
@@ -1009,7 +1008,7 @@ async function writeWhileAskerIsAway(scene: Scene) {
     bob,
     (sp) => sp<Outcome[]>`
       select outcome from private.ask_knowledge_in_tx(${room}::uuid, ${claude.id}::uuid,
-        'Is it so?', 'Plan the visit', '{}'::text[], true, true, 'none', 3600, ${randomUUID()})`,
+        'Is it so?', 'Plan the visit', '{}'::text[], true, true, 'none', 3600, ${scene.newId()})`,
   );
   return `Bob asks Claude: ${outcomeOf(result)}`;
 }
@@ -1047,7 +1046,7 @@ async function answerInBetween(scene: Scene) {
       };
       return text === null
         ? await writeCall(now, call)
-        : `${tell(now, call)}: ${await send(now, randomUUID(), call)}`;
+        : `${tell(now, call)}: ${await send(now, now.newId(), call)}`;
     };
   scene.plan.push(
     writeThere(by, "What can you pay?"),
@@ -1059,7 +1058,7 @@ async function answerInBetween(scene: Scene) {
         codex,
         (sp) => sp<Outcome[]>`
           select outcome from private.answer_or_replace_in_tx(
-            ${question.id}::uuid, 'unknown', null, null, '[]'::jsonb, '{}'::text[], null, ${randomUUID()}, false)`,
+            ${question.id}::uuid, 'unknown', null, null, '[]'::jsonb, '{}'::text[], null, ${now.newId()}, false)`,
       );
       return `Codex answers ${numberOf(now, question.origin)} with unknown: ${outcomeOf(result)}`;
     },
@@ -1070,7 +1069,7 @@ async function answerInBetween(scene: Scene) {
     claude,
     (sp) => sp<Outcome[]>`
       select outcome from private.ask_knowledge_in_tx(${room}::uuid, ${codex.id}::uuid,
-        'Is it so?', 'Plan the visit', '{}'::text[], true, true, 'none', 3600, ${randomUUID()})`,
+        'Is it so?', 'Plan the visit', '{}'::text[], true, true, 'none', 3600, ${scene.newId()})`,
   );
   return `Claude asks Codex: ${outcomeOf(asked)}`;
 }
@@ -1119,7 +1118,7 @@ const endTimeOf = (scene: Scene, questionId: string) =>
     scene,
     (sp) => sp`
       update public.knowledge_requests set created_at = created_at - interval '2 hours',
-          expires_at = clock_timestamp() - interval '1 millisecond' where id = ${questionId}`,
+          expires_at = clock_timestamp() where id = ${questionId}`,
   );
 
 async function endQuestion(scene: Scene) {

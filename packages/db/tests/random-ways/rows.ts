@@ -103,8 +103,9 @@ export async function readRows(tx: TransactionSql, workspaceId: string) {
             'text', coalesce(said.text, ''),
             'files', said.files,
             'mentions', array(select mm.mentioned_participant_id from public.message_mentions mm
-              where mm.message_id = m.id order by 1)) order by m.sequence), '[]')
+              where mm.message_id = m.id order by 1)) order by c.created_at, m.sequence), '[]')
           from public.messages m
+          join public.conversations c on c.workspace_id = m.workspace_id and c.id = m.conversation_id
          cross join lateral (
            select string_agg(b ->> 'text', E'\n\n') filter (where b ->> 'type' = 'text') as text,
                string_agg('only ' || (b ->> 'versionId'), ' ') filter (where b ->> 'type' = 'artefact_ref') as files
@@ -121,7 +122,7 @@ export async function readRows(tx: TransactionSql, workspaceId: string) {
                 'text', nullif(concat_ws(' ', r.answer, r.note), ''),
                 'ago', extract(epoch from now.at - r.created_at))
               from public.knowledge_responses r where r.knowledge_request_id = q.id))
-            order by q.created_at), '[]')
+            order by q.created_at, o.sequence), '[]')
           from public.knowledge_requests q
           left join public.messages o on o.workspace_id = q.workspace_id and o.id = q.origin_message_id
          where q.workspace_id = ${workspaceId}),
@@ -138,15 +139,21 @@ export async function readRows(tx: TransactionSql, workspaceId: string) {
       'permissions', (
         select coalesce(json_agg(json_build_object(
             'id', a.id, 'ai', a.agent_participant_id, 'audience', a.audience,
-            'chat', a.conversation_id, 'guest', a.guest_participant_id)), '[]')
-          from private.answer_permissions a where a.workspace_id = ${workspaceId} and a.ended_at is null),
+            'chat', a.conversation_id, 'guest', a.guest_participant_id)
+            order by ai.created_at, a.audience, a.conversation_id is null, guest.created_at), '[]')
+          from private.answer_permissions a
+          join public.participants ai on ai.workspace_id = a.workspace_id and ai.id = a.agent_participant_id
+          left join public.participants guest on guest.workspace_id = a.workspace_id and guest.id = a.guest_participant_id
+         where a.workspace_id = ${workspaceId} and a.ended_at is null),
       'members', (
         select coalesce(json_agg(json_build_object(
             'chat', cm.conversation_id, 'id', cm.participant_id, 'isGuest', p.kind = 'external_contact',
             'history', cm.history_mode, 'floor', cm.history_floor_sequence::int, 'pinned', cm.pinned_thread_root_id,
             'chosen', array(select s.root_message_id from private.contact_history_selections s
-              where s.conversation_id = cm.conversation_id and s.participant_id = cm.participant_id))), '[]')
+              where s.conversation_id = cm.conversation_id and s.participant_id = cm.participant_id))
+            order by c.created_at, p.created_at), '[]')
           from public.conversation_members cm
+          join public.conversations c on c.workspace_id = cm.workspace_id and c.id = cm.conversation_id
           join public.participants p on p.workspace_id = cm.workspace_id and p.id = cm.participant_id
          where cm.workspace_id = ${workspaceId} and cm.revoked_at is null and p.revoked_at is null),
       'removed', array(select p.id from public.participants p

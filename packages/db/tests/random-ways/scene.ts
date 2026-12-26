@@ -43,6 +43,7 @@ export interface Scene {
   readonly tx: TransactionSql;
   readonly place: Place;
   readonly random: ReturnType<typeof randomFrom>;
+  readonly newId: () => string;
   readonly approvedTexts: Map<string, string>;
   readonly refusedTexts: Map<string, number>;
   readonly replacedTexts: Map<string, number>;
@@ -72,6 +73,14 @@ export function randomFrom(seed: number) {
     chance: (part: number) => next() < part,
   };
 }
+
+export const idsFrom = (seed: number, { workspaceId }: Place) => {
+  const { next } = randomFrom(~seed);
+  return () =>
+    `${Math.floor(next() * 2 ** 32)
+      .toString(16)
+      .padStart(8, "0")}${workspaceId.slice(8)}`;
+};
 
 const AUTH_MODES = {
   human: "supabase-jwt",

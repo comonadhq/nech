@@ -10,7 +10,46 @@ const STEPS = 14;
 const LIMIT_MS = 60_000 + WALKS * 400;
 const FIRST_SEED = Number(process.env.NECH_RANDOM_SEED ?? 1);
 
+const SAME_SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
 class Undo extends Error {}
+
+const walkInNewPlace = async (settings: readonly string[]) => {
+  const walks: string[] = [];
+  await fixture(async (f) => {
+    const place = await furnish(f);
+    for (const seed of SAME_SEEDS)
+      await f.admin
+        .begin(async (tx) => {
+          for (const setting of settings) await tx.unsafe(setting);
+          const { steps } = await walk(tx, place, seed, STEPS);
+          walks.push(
+            steps.join("\n").replace(/[0-9a-f]{8}(-[0-9a-f]{4,12}){4}/g, "ID"),
+          );
+          throw new Undo();
+        })
+        .catch((error: unknown) => {
+          if (!(error instanceof Undo)) throw error;
+        });
+  });
+  return walks;
+};
+
+test(
+  "one seed is one walk, with new IDs and with a different plan of the database",
+  async () => {
+    const [usual, byIndex] = await Promise.all([
+      walkInNewPlace([]),
+      walkInNewPlace([
+        "set local enable_seqscan = off",
+        "set local enable_bitmapscan = off",
+      ]),
+    ]);
+    expect(usual).toHaveLength(SAME_SEEDS.length);
+    expect(byIndex).toEqual(usual);
+  },
+  LIMIT_MS,
+);
 
 test(
   `[control:pending-message-law] [control:message-file-law] ${THE_RULE}, and no deletion closes a file that something uses`,
