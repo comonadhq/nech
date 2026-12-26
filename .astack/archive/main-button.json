@@ -1,0 +1,241 @@
+{
+  "version": 1,
+  "change": "main-button",
+  "base": "7dc3df3ee211056874e989221e90e86272b59d50",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-app-ui/references/parts-and-tokens.md",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": ".astack/archive/people-page.json",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": ".astack/phone-tabs-links.json",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": ".astack/proof/main-button.json",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": ".astack/proof/people-page.json",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": "apps/app/e2e/main-button.spec.ts",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": "apps/app/e2e/needs-you.spec.ts",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": "apps/app/src/components/governance/guest-limits-card.tsx",
+      "obligation": "LATE-READ-01"
+    },
+    {
+      "path": "apps/app/src/components/governance/use-guest-limits.ts",
+      "obligation": "LATE-READ-01"
+    },
+    {
+      "path": "apps/app/src/components/home/held-text-detail.tsx",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/waiting-detail.tsx",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/profile-form.tsx",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/use-guests.tsx",
+      "obligation": "LATE-READ-02"
+    },
+    {
+      "path": "apps/app/src/components/work/approval-pane.tsx",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/new-work-pane.tsx",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-item-foot.tsx",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": "apps/app/tests/guest-limits.test.tsx",
+      "obligation": "LATE-READ-01"
+    },
+    {
+      "path": "apps/app/tests/people-guest-results.test.tsx",
+      "obligation": "LATE-READ-02"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B21.md",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/index.md",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": "docs/product/workflows/governance-and-admin.md",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": "formal/SecondRead.cfg",
+      "obligation": "LATE-READ-02"
+    },
+    {
+      "path": "formal/SecondRead.tla",
+      "obligation": "LATE-READ-02"
+    },
+    {
+      "path": "packages/ui/src/components/button.tsx",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "PHONE-SIZE-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B21.md",
+    "aggregate": {
+      "path": "apps/app/src/components/governance/use-guest-limits.ts",
+      "symbol": "GuestLimitsDraft"
+    },
+    "terms": ["Workspace", "External Contact", "Approval"],
+    "invariants": [
+      {
+        "name": "A number that a person typed stays until Nech knows if it is saved",
+        "modelRef": "TheNewestNumberStays"
+      },
+      {
+        "name": "One action runs until its result is known",
+        "modelRef": "OneActionAtATime"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/phone-tabs-links.json",
+      "criteria": ["LATE-READ-01", "LATE-READ-02", "PHONE-SIZE-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0027-ui-sdk-hard-gate-and-beta-26-primitives.md",
+        "decision": "D1"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "That a lost answer needs a second read before Nech knows the result.",
+    "callersKnow": [
+      "isSaving and isBusy are true until the result is known.",
+      "The size lg of Button is 44 px high for a finger."
+    ],
+    "deletionTest": "Without the read inside the mutation, each form needs a second state for the time between the lost answer and the result.",
+    "alternatives": [
+      {
+        "name": "A second state for the read",
+        "rejectedBecause": "Two states can disagree, and a new form forgets the second one."
+      },
+      {
+        "name": "Keep a draft that is newer than the sent one",
+        "rejectedBecause": "The page then says that it saved, beside a number that it did not save."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/governance/use-guest-limits.ts",
+          "symbol": "useGuestLimits"
+        },
+        "modelAction": "SecondReadEnds"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/people/use-guests.tsx",
+          "symbol": "useGuests"
+        },
+        "modelAction": "Save"
+      }
+    ],
+    "omitted": [
+      "The height of the main button and of the foot. The control main-button-size measures them in a browser.",
+      "A second window of the same person."
+    ]
+  },
+  "model": {
+    "module": "formal/SecondRead.tla",
+    "config": "formal/SecondRead.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One form, three numbers, and each order of a save, a lost answer and the end of the second read."
+    ],
+    "fairness": [],
+    "invariants": ["TypeOK", "TheNewestNumberStays", "OneActionAtATime"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/SecondRead.tla",
+      "action": "Type",
+      "original": "Type ==\n  /\\ phase = \"open\"\n",
+      "replacement": "Type ==\n  /\\ phase # \"sending\"\n",
+      "defect": "N01: Fields that open during the second read, so a new number goes away",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheNewestNumberStays"
+      }
+    },
+    {
+      "file": "formal/SecondRead.tla",
+      "action": "Save",
+      "original": "Save ==\n  /\\ phase = \"open\"\n",
+      "replacement": "Save ==\n  /\\ phase # \"sending\"\n",
+      "defect": "N02: Buttons that open during the second read, so a second press repeats the action",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneActionAtATime"
+      }
+    },
+    {
+      "file": "formal/SecondRead.tla",
+      "action": "SecondReadFails",
+      "original": "  /\\ field' = field\n",
+      "replacement": "  /\\ field' = stored\n",
+      "defect": "N03: A failed second read that puts the old number back",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheNewestNumberStays"
+      }
+    }
+  ],
+  "limits": [
+    "The browser controls ran in Chromium only.",
+    "Nobody saw the sizes on a real phone."
+  ]
+}

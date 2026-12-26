@@ -104,6 +104,7 @@ export function GuestLimitsCard({
         <form
           method="post"
           className="space-y-4"
+          data-testid="guest-limits-form"
           onSubmit={(event) => {
             event.preventDefault();
             void page.save();

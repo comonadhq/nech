@@ -86,9 +86,7 @@ export function ApprovalPane({
       headingRef={headingRef}
       chatHref={row === null ? null : findChatPath(view, row.conversationId)}
       foot={
-        foot === null ? null : (
-          <div className="min-w-0 basis-full py-2">{foot}</div>
-        )
+        foot === null ? null : <div className="min-w-0 basis-full">{foot}</div>
       }
       onClose={onClose}
       facts={

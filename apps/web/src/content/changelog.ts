@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "larger-buttons-for-a-finger",
+        label: "Better",
+        title: "The main button is larger for your finger",
+        text: "On a phone and a tablet, buttons such as Approve and Send answer are easier to hit. The row below an open item is lower, so you see more of its text.",
+        pullRequest: 196,
+      },
+      {
         id: "one-page-for-people-ais-and-guests",
         label: "New",
         title: "One page shows your people, their AIs and your guests",
