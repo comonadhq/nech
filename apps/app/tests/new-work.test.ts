@@ -292,7 +292,7 @@ describe("work that goes on to somebody", () => {
     requestMessageId: "message",
     latestResponseId: null,
     latestResponseAt: null,
-    input: null,
+    input: {},
     conversationId: "c1",
     correlationId: "talk",
     createdAt: AT,
