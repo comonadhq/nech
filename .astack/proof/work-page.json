@@ -1,0 +1,1014 @@
+{
+  "version": 1,
+  "change": "work-page",
+  "base": "afff98f7bfd1ca5de3b41fa7128e080ac4a20a7f",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-app-ui/references/data-and-address.md",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": ".agents/skills/nech-app-ui/references/pictures-and-tests.md",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": ".astack/app-redesign-b05-links.json",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": ".astack/archive/chat-field.json",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": ".astack/b04-s1-links.json",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": ".astack/proof/chat-field.json",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": ".astack/proof/work-page.json",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": ".astack/work-page-links.json",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": ".gitignore",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "apps/app/e2e/b01-mobile.spec.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/b03-oversight.spec.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/b15-handoff-memories.spec.ts",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/e2e/b16-memory.spec.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/b16-pool-claims.spec.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/b16-threads.spec.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/b21-approvals.spec.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/chat-files.spec.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/home-reports.spec.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/m4-workflows.spec.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/needs-you.spec.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/support/work.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/work-board.spec.ts",
+      "obligation": "WORK-PAGE-05"
+    },
+    {
+      "path": "apps/app/e2e/work-forms.spec.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/work.spec.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/work/[kind]/[itemId]/route.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/work/chats/route.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/work/route.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/approvals/page.tsx",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/channels/[channelSlug]/page.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/communications/[conversationId]/not-found.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/dm/[conversationId]/page.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/handoffs/page.tsx",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/requests/page.tsx",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/work/page.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals-client.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approval-card.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approval-content.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approval-text-view.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approvals-api.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/approvals-view.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/approvals/use-approval-detail.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-block-renderer.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/handoffs/create-handoff-card.tsx",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/handoffs/handoff-detail-card.tsx",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/handoffs/handoff-exports-tab.tsx",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/handoffs/handoff-memory-pins-field.tsx",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/handoffs/handoff-overview-tab.tsx",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/handoffs/handoff-transitions-panel.tsx",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/handoffs/handoffs-api.ts",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/handoffs/handoffs-list-card.tsx",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/handoffs/handoffs-model.ts",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/handoffs/use-handoffs-data.ts",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/home/decision-store.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/detail-states.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-client.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-header.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-news.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-pane.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-rows.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/item-decision.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/needs-you.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/pane-frame.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/pane-party.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/party-name.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/read-workspace.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/report-conversation.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/report-detail.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-agent-reports.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-home-address.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-home-focus.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-home-rows.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-may-use-keys.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-state-for-key.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/waiting-detail.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/list-page/conversation-name.ts",
+      "obligation": "WORK-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/list-page/detail-states.tsx",
+      "obligation": "WORK-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/list-page/pane-frame.tsx",
+      "obligation": "WORK-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/list-page/pane-party.tsx",
+      "obligation": "WORK-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/list-page/party-name.tsx",
+      "obligation": "WORK-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/list-page/read-workspace.ts",
+      "obligation": "WORK-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/list-page/use-decision-keys.ts",
+      "obligation": "WORK-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/list-page/use-is-tab-visible.ts",
+      "obligation": "WORK-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/list-page/use-list-focus.ts",
+      "obligation": "WORK-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/list-page/use-may-use-keys.ts",
+      "obligation": "WORK-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/list-page/use-open-item-history.ts",
+      "obligation": "WORK-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/list-page/use-query-refresh.ts",
+      "obligation": "WORK-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/list-page/use-row-keys.ts",
+      "obligation": "WORK-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/list-page/use-slow-refresh.ts",
+      "obligation": "WORK-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/list-page/use-state-for-key.ts",
+      "obligation": "WORK-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/m4-handoffs-client.tsx",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/m4-requests-client.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-conversation-client.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-conversation-views.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/quick-switcher.tsx",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "apps/app/src/components/requests/create-request-card.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/requests/request-detail-card.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/requests/request-timeline.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/requests/request-transitions-panel.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/requests/requests-api.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/requests/requests-list-card.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/requests/requests-model.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/requests/use-requests-data.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/conversation-header.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/use-is-on-page.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/approval-pane.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/approval-rows.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/goes-with-it.tsx",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/work/handoff-package.tsx",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/work/new-handoff.tsx",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/work/new-request.tsx",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/work/new-work-fields.tsx",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/work/new-work-pane.tsx",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/work/read-approvals.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/use-approvals.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/use-held-work.ts",
+      "obligation": "WORK-PAGE-03"
+    },
+    {
+      "path": "apps/app/src/components/work/use-new-work-choices.ts",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/work/use-new-work.ts",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/work/use-own-tasks.ts",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/work/use-parties.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/use-things-to-add.ts",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/work/use-work-address.ts",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "apps/app/src/components/work/use-work-frame.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/use-work-item.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/use-work-names.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/use-work-news.ts",
+      "obligation": "WORK-PAGE-03"
+    },
+    {
+      "path": "apps/app/src/components/work/use-work.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-approvals.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-board.tsx",
+      "obligation": "WORK-PAGE-05"
+    },
+    {
+      "path": "apps/app/src/components/work/work-client.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-filters.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-header.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-item-content.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-item-foot.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-item.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-name-field.tsx",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/work/work-row-parts.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-rows.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-states.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-tasks.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/approval-rows.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/approval-text.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/approvals-model.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/decision-news.ts",
+      "obligation": "WORK-PAGE-03"
+    },
+    {
+      "path": "apps/app/src/lib/dto-guards.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/handoff-package.ts",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/lib/item-actions.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/item-content.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/item-draft.ts",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/lib/m4-client-model.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/m5-client-model.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/navigation-model.ts",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "apps/app/src/lib/new-handoff.ts",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/lib/new-work-state.ts",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/lib/new-work.ts",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/lib/old-work-addresses.ts",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "apps/app/src/lib/return-url.ts",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "apps/app/src/lib/sender-person.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/uuid-pattern.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/waiting-item-view.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/work-actions.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/work-address.ts",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "apps/app/src/lib/work-content.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/work-doors.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/work-order.ts",
+      "obligation": "WORK-PAGE-03"
+    },
+    {
+      "path": "apps/app/src/lib/work-row.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/work-words.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-route.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/approval-rows.test.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/b04-workflow-feed-web.test.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/b05-approval-protection.test.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/b05-item-actions.test.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/b21-approvals-web.test.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/b21-navigation.test.ts",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "apps/app/tests/handoff-package.test.ts",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/tests/m4-web.test.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/navigation-model.test.ts",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "apps/app/tests/new-work.test.ts",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "apps/app/tests/old-work-addresses.test.ts",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "apps/app/tests/read-approvals.test.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/work-actions.test.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/work-doors.test.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/work-order.test.ts",
+      "obligation": "WORK-PAGE-03"
+    },
+    {
+      "path": "apps/app/tests/work-page-model.test.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/workspace-shell-route.test.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/web/src/content/handoffs.ts",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "docs/design/app-redesign/work-page.md",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "docs/plans/app-redesign/B06.md",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "docs/product/workflows/governance-and-admin.md",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "docs/product/workflows/home.md",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "docs/product/workflows/work.md",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
+      "path": "formal/WorkForm.cfg",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "formal/WorkForm.tla",
+      "obligation": "WORK-PAGE-04"
+    },
+    {
+      "path": "packages/ui/src/components/board.tsx",
+      "obligation": "WORK-PAGE-05"
+    },
+    {
+      "path": "packages/ui/src/index.ts",
+      "obligation": "WORK-PAGE-05"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "WORK-PAGE-02"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B06.md",
+    "aggregate": {
+      "path": "packages/domain/src/work-items.ts",
+      "symbol": "WorkItem"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Request",
+      "Handoff",
+      "Approval",
+      "Work Item",
+      "Memory Record",
+      "Artefact"
+    ],
+    "invariants": [
+      {
+        "name": "One text makes one task, also after a lost answer and a second send",
+        "modelRef": "ATextIsStoredOneTime"
+      },
+      {
+        "name": "A task goes to the chat that the form showed, also when the person leaves other chats",
+        "modelRef": "ATextGoesToTheChatThatTheFormShowed"
+      },
+      {
+        "name": "A person gets a fact only in the form that the sender saw",
+        "modelRef": "APersonGetsOnlyAFactThatTheSenderSaw"
+      },
+      {
+        "name": "A form lets a text go only after the server confirmed it",
+        "modelRef": "ATextEndsOnlyAfterItIsStored"
+      },
+      {
+        "name": "A send with no answer stops each other send of the same form",
+        "modelRef": "AnUnknownResultStopsAnOtherSend"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/work-page-links.json",
+      "criteria": [
+        "WORK-PAGE-01",
+        "WORK-PAGE-02",
+        "WORK-PAGE-03",
+        "WORK-PAGE-04",
+        "WORK-PAGE-05"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0055-one-list-of-requests-and-handoffs.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0055-one-list-of-requests-and-handoffs.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0055-one-list-of-requests-and-handoffs.md",
+        "decision": "D7"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The key of a send, the chat that both people share, the version of each fact, and what a form does after an answer that never came.",
+    "callersKnow": [
+      "useNewWork gives one state for a text: it is written, it is on its way, or its result is unknown.",
+      "pickChat gives the chat that the form shows and that the send uses.",
+      "holdWorkOrder keeps the place of each row until the person asks for the new order."
+    ],
+    "deletionTest": "Without useNewWork, the form of a request and the form of a passed task each keep the key, the lost answer and the refusal again.",
+    "alternatives": [
+      {
+        "name": "One dialog for each kind of task",
+        "rejectedBecause": "A dialog hides the list, and its text goes away with it."
+      },
+      {
+        "name": "A list that follows each change at once",
+        "rejectedBecause": "A row moves away under the pointer of the person."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/work/use-new-work.ts",
+          "symbol": "useNewWork"
+        },
+        "modelAction": "PressSend"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/new-work.ts",
+          "symbol": "pickChat"
+        },
+        "modelAction": "ChooseChat"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/work/use-things-to-add.ts",
+          "symbol": "repairFacts"
+        },
+        "modelAction": "LookAtFact"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/new-work-state.ts",
+          "symbol": "startNewWork"
+        },
+        "modelAction": "WriteText"
+      }
+    ],
+    "omitted": [
+      "The groups and numbers of the list. The controls of session 1 compare them with the rows of PostgreSQL.",
+      "The place of a row that is held. The control b06-held-order compares it for random changes.",
+      "The layout and the focus. The browser controls examine them at 390, 1024 and 1440 px."
+    ]
+  },
+  "model": {
+    "module": "formal/WorkForm.tla",
+    "config": "formal/WorkForm.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two chats, two people, one fact with two versions, two texts and four keys."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "ATextIsStoredOneTime",
+      "ATextGoesToTheChatThatTheFormShowed",
+      "APersonGetsOnlyAFactThatTheSenderSaw",
+      "ATextEndsOnlyAfterItIsStored",
+      "AnUnknownResultStopsAnOtherSend"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/WorkForm.tla",
+      "action": "PressSend",
+      "original": "key |-> keyOfText + 1, chat |-> Shown",
+      "replacement": "key |-> keyOfText + 1, chat |-> CHOOSE c \\in Chats : c # Shown",
+      "defect": "N01: A form that sends to a chat that it did not show",
+      "expect": {
+        "kind": "invariant",
+        "name": "ATextGoesToTheChatThatTheFormShowed"
+      }
+    },
+    {
+      "file": "formal/WorkForm.tla",
+      "action": "SendAgain",
+      "original": "sending' = unknown /\\ unknown' = None",
+      "replacement": "sending' = [unknown EXCEPT !.key = keyOfText + 1] /\\ unknown' = None",
+      "defect": "N02: A second send with a new key, which stores the task two times",
+      "expect": {
+        "kind": "invariant",
+        "name": "ATextIsStoredOneTime"
+      }
+    },
+    {
+      "file": "formal/WorkForm.tla",
+      "action": "ConfirmMessage",
+      "original": "sending # None /\\ IsStored(sending)",
+      "replacement": "sending # None",
+      "defect": "N03: A form that lets a text go before the server stored it",
+      "expect": {
+        "kind": "invariant",
+        "name": "ATextEndsOnlyAfterItIsStored"
+      }
+    },
+    {
+      "file": "formal/WorkForm.tla",
+      "action": "PressSend",
+      "original": "isOpen /\\ Free /\\ HasText",
+      "replacement": "isOpen /\\ sending = None /\\ HasText",
+      "defect": "N04: A new send while the result of the first send is unknown",
+      "expect": {
+        "kind": "invariant",
+        "name": "AnUnknownResultStopsAnOtherSend"
+      }
+    },
+    {
+      "file": "formal/WorkForm.tla",
+      "action": "PressSend",
+      "original": "person |-> person, shown |-> Shown, fact |-> seenFact",
+      "replacement": "person |-> person, shown |-> Shown, fact |-> fact",
+      "defect": "N05: A form that sends the new words of a fact that the sender did not see",
+      "expect": {
+        "kind": "invariant",
+        "name": "APersonGetsOnlyAFactThatTheSenderSaw"
+      }
+    }
+  ],
+  "limits": [
+    "The model has one form with two texts, and not two open windows of one person.",
+    "The browser controls ran in Chromium only."
+  ]
+}
