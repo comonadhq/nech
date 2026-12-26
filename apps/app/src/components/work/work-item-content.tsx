@@ -66,7 +66,7 @@ export function History({
         </p>
       ) : null}
       <ol className="space-y-1.5" data-testid="work-steps">
-        {steps.map(({ id, at, text }) => (
+        {steps.map(({ id, at, text, note }) => (
           <li key={id} className="flex gap-3">
             <time
               dateTime={at}
@@ -75,7 +75,14 @@ export function History({
             >
               {formatMoment(at, nowMs)}
             </time>
-            <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {text}
+              {note === null ? null : (
+                <span className="block whitespace-pre-wrap text-ink-secondary [unicode-bidi:plaintext]">
+                  {showHiddenCharacters(note)}
+                </span>
+              )}
+            </span>
           </li>
         ))}
       </ol>

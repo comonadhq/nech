@@ -227,41 +227,40 @@ test("[control:b06-item-content] the newest result or question stands last, dire
     ["alice", "You"],
     ["claude", "Claude"],
   ]);
-  const content = readRequestContent(
-    {
-      historyTruncated: false,
-      request: {
-        id: "item",
-        title: "Insurance",
-        body: "Find two offers",
-        input: {},
-        status: "needs_input",
-        awaiting: "assignee",
-        assigneeParticipantId: "claude",
-        requesterParticipantId: "alice",
-        claimable: false,
-        conversationId: "office",
-        correlationId: "talk",
-        createdAt: AT,
-        updatedAt: AT,
-        expiresAt: AT,
-        terminalAt: null,
-        lease: null,
-        overdue: false,
-        requiredCapabilities: [],
-        requiresReview: true,
-        transitionCount: 4,
-      },
-      responses: [response(2, "Northgate"), response(1, "Harbour")],
-      transitions: [
-        step(4, "return", "alice", "Say the price too"),
-        step(1, "create", "alice"),
-        step(2, "accept", "claude"),
-        step(3, "respond", "claude"),
-      ],
+  const task: GetRequestStatusResponseDto = {
+    historyTruncated: false,
+    request: {
+      id: "item",
+      title: "Insurance",
+      body: "Find two offers",
+      input: {},
+      status: "needs_input",
+      awaiting: "assignee",
+      assigneeParticipantId: "claude",
+      requesterParticipantId: "alice",
+      claimable: false,
+      conversationId: "office",
+      correlationId: "talk",
+      createdAt: AT,
+      updatedAt: AT,
+      expiresAt: AT,
+      terminalAt: null,
+      lease: null,
+      overdue: false,
+      requiredCapabilities: [],
+      requiresReview: true,
+      transitionCount: 4,
     },
-    (id) => names.get(id ?? "") ?? "Somebody",
-  );
+    responses: [response(2, "Northgate"), response(1, "Harbour")],
+    transitions: [
+      step(4, "return", "alice", "Say the price too"),
+      step(1, "create", "alice"),
+      step(2, "accept", "claude"),
+      step(3, "respond", "claude"),
+    ],
+  };
+  const nameOf = (id: string | null) => names.get(id ?? "") ?? "Somebody";
+  const content = readRequestContent(task, nameOf);
   const show = (sections: typeof content.newest) =>
     sections.map((section) => [
       section.label,
@@ -273,12 +272,36 @@ test("[control:b06-item-content] the newest result or question stands last, dire
     ["Result", "Northgate"],
     ["What must change", "Say the price too"],
   ]);
-  expect(content.steps.map(({ text }) => text)).toEqual([
-    "You asked for this",
-    "Claude accepted",
-    "Claude sent a result",
-    "You sent it back",
+  expect(content.steps.map(({ text, note }) => [text, note])).toEqual([
+    ["You asked for this", null],
+    ["Claude accepted", null],
+    ["Claude sent a result", null],
+    ["You sent it back", null],
   ]);
+  const answered = readRequestContent(
+    {
+      ...task,
+      request: { ...task.request, status: "accepted", awaiting: null },
+      transitions: [
+        ...task.transitions,
+        step(5, "ask_input", "claude", "Which month?"),
+        step(6, "provide_input", "alice", "December, only shop 2"),
+      ],
+    },
+    nameOf,
+  );
+  expect(show(answered.newest)).toEqual([
+    ["Result", "Northgate"],
+    ["Question", "Which month?"],
+    ["Answer", "December, only shop 2"],
+  ]);
+  expect(answered.steps.slice(3).map(({ text, note }) => [text, note])).toEqual(
+    [
+      ["You sent it back", "Say the price too"],
+      ["Claude asked a question", null],
+      ["You answered", null],
+    ],
+  );
 });
 
 test.each([

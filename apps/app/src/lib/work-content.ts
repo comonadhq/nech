@@ -13,6 +13,7 @@ export interface WorkStep {
   readonly id: string;
   readonly at: string;
   readonly text: string;
+  readonly note: string | null;
 }
 
 export interface WorkContent {
@@ -102,6 +103,42 @@ const REASON_ACTIONS: readonly string[] = [
   "release",
 ];
 
+const ANSWERS: Readonly<Record<string, string>> = {
+  provide_input: "ask_input",
+  provide_clarification: "ask_clarification",
+};
+
+interface StoredStep {
+  readonly action: string;
+  readonly note: string | null;
+}
+
+const findNote =
+  (steps: readonly StoredStep[]) =>
+  (...actions: readonly string[]) =>
+    steps.findLast(({ action }) => actions.includes(action))?.note;
+
+function writeAnswer(steps: readonly StoredStep[]): readonly ItemSection[] {
+  const newest = steps.at(-1);
+  const question = ANSWERS[newest?.action ?? ""];
+  return question === undefined
+    ? []
+    : [
+        ...writeText("Question", findNote(steps)(question)),
+        ...writeText("Answer", newest?.note),
+      ];
+}
+
+const readOtherNote = (
+  { note }: StoredStep,
+  shown: readonly ItemSection[],
+): string | null =>
+  note === null ||
+  note.trim() === "" ||
+  shown.some((section) => section.kind === "text" && section.text === note)
+    ? null
+    : note;
+
 export function readRequestContent(
   {
     request,
@@ -112,13 +149,24 @@ export function readRequestContent(
   nameOf: NameOf,
 ): WorkContent {
   const steps = transitions.toSorted((a, b) => a.seq - b.seq);
-  const lastNote = (...actions: readonly string[]) =>
-    steps.findLast(({ action }) => actions.includes(action))?.note;
+  const lastNote = findNote(steps);
   const results = responses.toSorted((a, b) => a.attempt - b.attempt);
   const result = results.at(-1);
   const isClosed = request.terminalAt !== null;
   const hasQuestion = request.awaiting === "requester";
   const hasChanges = request.awaiting === "assignee";
+  const newest: readonly ItemSection[] = [
+    ...(result === undefined
+      ? []
+      : [
+          ...writeText("Result", result.text),
+          ...writeData("Data of the result", result.data),
+        ]),
+    ...writeText("Question", hasQuestion ? lastNote("ask_input") : null),
+    ...writeAnswer(steps),
+    ...writeText("What must change", hasChanges ? lastNote("return") : null),
+    ...writeText("Reason", isClosed ? lastNote(...REASON_ACTIONS) : null),
+  ];
   return {
     version: `${request.status}.${request.awaiting}.${request.transitionCount}`,
     leaseToken: request.lease?.token ?? null,
@@ -133,21 +181,12 @@ export function readRequestContent(
     earlier: results
       .slice(0, -1)
       .flatMap(({ attempt, text }) => writeText(`Result ${attempt}`, text)),
-    newest: [
-      ...(result === undefined
-        ? []
-        : [
-            ...writeText("Result", result.text),
-            ...writeData("Data of the result", result.data),
-          ]),
-      ...writeText("Question", hasQuestion ? lastNote("ask_input") : null),
-      ...writeText("What must change", hasChanges ? lastNote("return") : null),
-      ...writeText("Reason", isClosed ? lastNote(...REASON_ACTIONS) : null),
-    ],
+    newest,
     steps: steps.map((step) => ({
       id: step.id,
       at: step.occurredAt,
       text: describeRequestStep(step, nameOf),
+      note: readOtherNote(step, newest),
     })),
     isHistoryCut: historyTruncated,
   };
@@ -160,8 +199,23 @@ export function readHandoffContent(
   const steps = transitions.toSorted(
     (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt),
   );
-  const lastNote = (...actions: readonly string[]) =>
-    steps.findLast(({ action }) => actions.includes(action))?.note;
+  const lastNote = findNote(steps);
+  const newest: readonly ItemSection[] = [
+    ...writeText("Result", handoff.resultSummary),
+    ...writeAnswer(steps),
+    ...writeText(
+      "Question",
+      handoff.status === "needs_clarification"
+        ? lastNote("ask_clarification")
+        : null,
+    ),
+    ...writeText(
+      "Reason",
+      handoff.status === "declined" || handoff.status === "cancelled"
+        ? lastNote(...REASON_ACTIONS)
+        : null,
+    ),
+  ];
   return {
     version: `${handoff.status}.${handoff.updatedAt}`,
     leaseToken: null,
@@ -175,25 +229,12 @@ export function readHandoffContent(
       ...writeList("Open questions", handoff.openQuestions),
     ],
     earlier: [],
-    newest: [
-      ...writeText("Result", handoff.resultSummary),
-      ...writeText(
-        "Question",
-        handoff.status === "needs_clarification"
-          ? lastNote("ask_clarification")
-          : null,
-      ),
-      ...writeText(
-        "Reason",
-        handoff.status === "declined" || handoff.status === "cancelled"
-          ? lastNote(...REASON_ACTIONS)
-          : null,
-      ),
-    ],
+    newest,
     steps: steps.map((step) => ({
       id: step.id,
       at: step.createdAt,
       text: describeHandoffStep(step, nameOf),
+      note: readOtherNote(step, newest),
     })),
     isHistoryCut: false,
   };
