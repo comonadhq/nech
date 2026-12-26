@@ -255,6 +255,7 @@ export {
 } from "./components/drawer";
 export {
   createFileInputController,
+  FileDropArea,
   FileInput,
   FileInputDropzone,
   FileInputItem,
@@ -262,6 +263,7 @@ export {
   FileInputList,
   FileInputTrigger,
   formatFileSize,
+  type FileDropAreaProps,
   type FileInputDropzoneProps,
   type FileInputItemProps,
   type FileInputItemRemoveProps,
@@ -466,6 +468,11 @@ export {
   type ListLineProps,
 } from "./components/list-group";
 export { ListPage, type ListPageProps } from "./components/list-page";
+export { announce } from "@ui-sdk/core";
+export {
+  MessageField,
+  type MessageFieldProps,
+} from "./components/message-field";
 export {
   ListRow,
   type ListRowProps,

@@ -4,6 +4,10 @@ import { Button, cn, isElementVisibleInScrollAncestors } from "@nech/ui";
 import * as React from "react";
 
 export const COLLAPSE_MAX_HEIGHT_PX = 320;
+export const FOLDED_TEXT = {
+  maxHeightPx: COLLAPSE_MAX_HEIGHT_PX,
+  buttonHeightPx: 32,
+} as const;
 
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? React.useLayoutEffect : React.useEffect;
@@ -108,6 +112,20 @@ export function CollapsibleMessageBody({
     expanded,
   });
 
+  useIsomorphicLayoutEffect(() => {
+    const region = contentRef.current?.parentElement;
+    if (!canMeasure || region === null || region === undefined) return;
+    region.style.removeProperty("overflow-y");
+    if (region.scrollTop > 0 || region.contains(document.activeElement))
+      setExpanded(true);
+    region.parentElement?.style.removeProperty("padding-bottom");
+  }, [canMeasure]);
+
+  useIsomorphicLayoutEffect(() => {
+    const region = contentRef.current?.parentElement;
+    if (!expanded && canMeasure && region) region.scrollTop = 0;
+  }, [canMeasure, expanded]);
+
   if (!enabled) {
     return (
       <div data-testid={bodyTestId} className={cn("space-y-2", bodyClassName)}>
@@ -117,8 +135,9 @@ export function CollapsibleMessageBody({
   }
 
   return (
-    <div data-testid="collapsible-message-run">
+    <div data-testid="collapsible-message-run" suppressHydrationWarning>
       <div
+        suppressHydrationWarning
         id={regionId}
         data-testid={bodyTestId}
         data-clipped={clipped ? "true" : "false"}

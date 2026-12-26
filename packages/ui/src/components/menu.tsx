@@ -70,7 +70,7 @@ export function MenuItem({
   return (
     <UiMenuItem
       className={cn(
-        "flex cursor-pointer select-none items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm text-ink outline-none data-[highlighted]:bg-surface-hover data-[destructive]:text-danger data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+        "flex cursor-pointer select-none items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm text-ink outline-none touch:min-h-10 data-[highlighted]:bg-surface-hover data-[destructive]:text-danger data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
         className,
       )}
       {...props}

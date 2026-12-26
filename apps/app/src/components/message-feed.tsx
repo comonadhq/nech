@@ -11,16 +11,19 @@ import {
 } from "../lib/message-feed-model";
 import {
   countRetried,
+  isBehindFiles,
   EMPTY_OUTBOX,
   nextFailedKey,
   type Outbox,
 } from "../lib/outbox";
+import { firstPlaceOf } from "../lib/first-place";
 import { isInFeed, type UnreadMessage } from "../lib/read-position";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import { ArtefactAttachmentPicker } from "./feed/artefact-attachment-picker";
 import { MessageCard } from "./feed/message-card";
 import { FeedDayDivider, FeedNewLine } from "./feed/message-card-header";
-import { UnsentMessage } from "./feed/unsent-message";
+import type { ChosenFile } from "../lib/chosen-files";
+import { focusAfterUnsent, UnsentMessage } from "./feed/unsent-message";
 import { useFeedHistory } from "./feed/use-feed-history";
 import { useMessageScroll } from "./feed/use-message-scroll";
 import type { Reading } from "./feed/use-reading";
@@ -55,6 +58,9 @@ export interface MessageFeedProps {
   readonly onMutated: () => Promise<void>;
   readonly onRetryUnsent?: ((key: string) => void) | undefined;
   readonly onDeleteUnsent?: ((key: string) => void) | undefined;
+  readonly onStopUnsent?: ((key: string) => void) | undefined;
+  readonly onSendWithout?:
+    ((key: string, files: readonly ChosenFile[]) => void) | undefined;
 }
 
 export function MessageFeed({
@@ -71,6 +77,8 @@ export function MessageFeed({
   onMutated,
   onRetryUnsent,
   onDeleteUnsent,
+  onStopUnsent,
+  onSendWithout,
 }: MessageFeedProps): React.JSX.Element {
   const [place, setPlace] = React.useState<FeedPlace>(() => ({
     kind: "seeking",
@@ -113,15 +121,16 @@ export function MessageFeed({
       });
     }
   }
-  const { contentRef, showMessage, showEnd, focusView } = useMessageScroll({
-    isReady: place.kind === "ready",
-    isUnseen: reading.isUnseen,
-    onSeen: reading.reportSeen,
-    onViewChange: (next) => {
-      isAtEndRef.current = next.isAtEnd;
-      reading.reportView(next);
-    },
-  });
+  const { contentRef, showMessage, showEnd, focusView, keepPlaceOfPerson } =
+    useMessageScroll({
+      isReady: place.kind === "ready",
+      isUnseen: reading.isUnseen,
+      onSeen: reading.reportSeen,
+      onViewChange: (next) => {
+        isAtEndRef.current = next.isAtEnd;
+        reading.reportView(next);
+      },
+    });
 
   const oldest = orderedMessages[0];
   const mustLoadOlder =
@@ -145,18 +154,26 @@ export function MessageFeed({
 
   React.useLayoutEffect(() => {
     if (place.kind !== "seeking" || mustLoadOlder) return;
-    const { target } = place;
-    if (target === null) {
-      showEnd();
-    } else {
-      const shown =
-        orderedMessages.find(
-          (message) => BigInt(message.sequence) >= BigInt(target.sequence),
-        ) ?? orderedMessages.at(-1);
-      if (shown !== undefined) showMessage(shown.id);
+    const first = firstPlaceOf({
+      messages: orderedMessages,
+      target: place.target,
+      hasOlder: false,
+    });
+    if (keepPlaceOfPerson()) {
+      setPlace({ kind: "ready" });
+      return;
     }
+    if (first.kind === "message") showMessage(first.messageId);
+    else showEnd();
     setPlace({ kind: "ready" });
-  }, [mustLoadOlder, orderedMessages, place, showEnd, showMessage]);
+  }, [
+    keepPlaceOfPerson,
+    mustLoadOlder,
+    orderedMessages,
+    place,
+    showEnd,
+    showMessage,
+  ]);
 
   const writtenCount = React.useRef(outbox.length);
   React.useLayoutEffect(() => {
@@ -165,19 +182,8 @@ export function MessageFeed({
   }, [outbox.length, showEnd]);
 
   const isTouch = useIsTouchScreen();
-  const keepFocus = (unsentKey: string | null): void => {
-    requestAnimationFrame(() => {
-      const nextButton =
-        unsentKey === null
-          ? null
-          : document.querySelector<HTMLElement>(
-              `[data-unsent-key="${CSS.escape(unsentKey)}"] button`,
-            );
-      if (nextButton !== null) nextButton.focus();
-      else if (isTouch) focusView();
-      else document.getElementById(COMPOSER_INPUT_ID)?.focus();
-    });
-  };
+  const keepFocus = (key: string | null): void =>
+    focusAfterUnsent({ key, inputId: COMPOSER_INPUT_ID, isTouch, focusView });
 
   if (orderedMessages.length === 0 && outbox.length === 0) {
     return (
@@ -280,6 +286,7 @@ export function MessageFeed({
                     key={key}
                     entry={row.entry}
                     retriedCount={countRetried(outbox, key)}
+                    isBehindFiles={isBehindFiles(outbox, row.entry)}
                     onRetry={() => {
                       onRetryUnsent?.(key);
                       keepFocus(null);
@@ -287,6 +294,12 @@ export function MessageFeed({
                     onDelete={() => {
                       onDeleteUnsent?.(key);
                       keepFocus(nextFailedKey(outbox, key));
+                    }}
+                    onStop={() => onStopUnsent?.(key)}
+                    onStopLeaves={() => keepFocus(key)}
+                    onSendWithout={(files) => {
+                      onSendWithout?.(key, files);
+                      keepFocus(null);
                     }}
                   />
                 );

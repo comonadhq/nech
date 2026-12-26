@@ -6,6 +6,7 @@ import {
   AlertDescription,
   AlertTitle,
   Button,
+  createFileInputController,
   Label,
   Resizable,
   ResizableHandle,
@@ -24,6 +25,10 @@ import { useRouter } from "next/navigation";
 import { parseAsString, useQueryStates } from "nuqs";
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
+import { isEmptyDraft } from "../lib/chat-memory";
+import { firstPlaceOf } from "../lib/first-place";
+import { isInFeed } from "../lib/read-position";
+import type { Readers } from "../lib/readers";
 import { fetchWorkspaceApi } from "../lib/workspace-fetch";
 import {
   filterAttachableCleanArtefacts,
@@ -49,11 +54,14 @@ import { shareThreadRootsOf } from "./contacts/share-model";
 import { KnowledgePanel } from "./knowledge-client";
 import { RequestsPanel } from "./m4-requests-client";
 import { MemoryPanel } from "./memory-client";
+import { COMPOSER_INPUT_ID } from "./message-composer";
 import { MessageFeed } from "./message-feed";
 import { MessageRevisionsDialog } from "./message-revisions-dialog";
 import { useChatMemory, useOutbox } from "./chat-memory-provider";
+import { FirstPlaceScript } from "./feed/first-place-script";
 import { UnreadNoticeBar } from "./feed/unread-notice-bar";
 import { useReading } from "./feed/use-reading";
+import { ChatFileDrop } from "./shell/chat-file-drop";
 import { ConversationComposerFooter } from "./shell/conversation-composer-footer";
 import { ConversationHeader } from "./shell/conversation-header";
 import { ThreadDrawer } from "./thread-drawer";
@@ -273,6 +281,11 @@ export function WorkspaceShellClient({
     readonly newFromMessageId: string | null;
   } | null>(null);
   const [threadOpenedCount, setThreadOpenedCount] = React.useState(0);
+  const [seenUrlThread, setSeenUrlThread] = React.useState(urlThreadRootId);
+  if (seenUrlThread !== urlThreadRootId) {
+    setSeenUrlThread(urlThreadRootId);
+    if (urlThreadRootId !== null) setLocalThread(null);
+  }
 
   const activeThreadRootId = localThread?.rootId ?? urlThreadRootId;
   const activeThreadTargetMessageId =
@@ -303,6 +316,7 @@ export function WorkspaceShellClient({
     ],
   );
   const outbox = useOutbox(scope);
+  const [fileController] = React.useState(createFileInputController);
   const isFeedShown = activeTab === "threads";
   React.useEffect(
     () => (isFeedShown ? memory.openChat(scope) : undefined),
@@ -354,7 +368,7 @@ export function WorkspaceShellClient({
       return;
     }
     const expectedPath = `/w/${encodeURIComponent(workspaceSlug)}/channels/${encodeURIComponent(activeChannelSlug)}`;
-    if (memory.getDraft(scope).text === "") {
+    if (isEmptyDraft(memory.getDraft(scope))) {
       router.replace(expectedPath);
     } else if (
       typeof window !== "undefined" &&
@@ -418,6 +432,7 @@ export function WorkspaceShellClient({
   }, [activeConvId]);
 
   function openThread(rootId: string): void {
+    if (urlThreadRootId !== null) void setUrlState({ thread: "", message: "" });
     setThreadOpenedCount((count) => count + 1);
     const firstUnread =
       reading.unreadThreads.get(rootId)?.firstMessageId ?? null;
@@ -489,8 +504,22 @@ export function WorkspaceShellClient({
 
   const showThreadPanel = activeThreadRootId !== null && activeConvId !== null;
 
+  const isFieldDisabled =
+    !view.viewer.canSend || activeIsArchived || !conversationReady;
+  const readers: Readers = {
+    members: activeMemberOptions,
+    viewerParticipantId: view.viewer.participantId,
+    channelLabel: activeChannel === null ? null : activeLabel,
+    isPrivate: activeChannel?.kind !== "public_channel",
+  };
   const feedAndComposer = (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <ChatFileDrop
+      scope={scope}
+      inputId={COMPOSER_INPUT_ID}
+      controller={fileController}
+      readers={readers}
+      disabled={isFieldDisabled}
+    >
       <ScrollArea className="flex-1 px-4 py-4 sm:px-6 sm:py-5">
         {activeIsArchived ? (
           <div className="mb-4">
@@ -516,6 +545,8 @@ export function WorkspaceShellClient({
           outbox={outbox}
           onRetryUnsent={(key) => memory.retry(scope, key)}
           onDeleteUnsent={(key) => memory.remove(scope, key)}
+          onStopUnsent={(key) => memory.stop(scope, key)}
+          onSendWithout={(key, files) => memory.sendWithout(scope, key, files)}
           onOpenThread={openThread}
           onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
           onMutated={refreshShell}
@@ -533,16 +564,20 @@ export function WorkspaceShellClient({
         view={view}
         activeLabel={activeLabel}
         activeIsArchived={activeIsArchived}
-        conversationReady={conversationReady}
-        activeMemberOptions={activeMemberOptions}
+        isDisabled={isFieldDisabled}
+        readers={readers}
+        fileController={fileController}
         attachableArtefacts={attachableArtefacts}
       />
-    </div>
+    </ChatFileDrop>
   );
 
   const threadDrawerNode =
     showThreadPanel && activeConvId !== null && activeThreadRootId !== null ? (
       <ThreadDrawer
+        chatScope={scope}
+        isPrivate={readers.isPrivate}
+        attachableArtefacts={attachableArtefacts}
         workspaceSlug={workspaceSlug}
         view={view}
         conversationId={activeConvId}
@@ -614,7 +649,7 @@ export function WorkspaceShellClient({
         onNewThread={() => {
           void setUrlState({ view: "" });
           requestAnimationFrame(() =>
-            document.getElementById("channel-message-input")?.focus(),
+            document.getElementById(COMPOSER_INPUT_ID)?.focus(),
           );
         }}
       />
@@ -708,19 +743,29 @@ export function WorkspaceShellClient({
               </ResizablePanel>
               {showThreadPanel && !isMobile ? (
                 <>
-                  <ResizableHandle aria-label="Resize thread panel" />
+                  <ResizableHandle
+                    aria-label="Resize thread panel"
+                    className="max-md:hidden"
+                  />
                   <ResizablePanel
                     id="workspace-thread-panel"
                     defaultSize={40}
                     minSize={25}
                     maxSize={55}
-                    className="flex min-h-0 flex-col border-l border-edge"
+                    className="flex min-h-0 flex-col border-l border-edge max-md:hidden"
                   >
                     {threadDrawerNode}
                   </ResizablePanel>
                 </>
               ) : null}
             </Resizable>
+            <FirstPlaceScript
+              place={firstPlaceOf({
+                messages: view.messages,
+                target: reading.unseen.find(isInFeed) ?? null,
+                hasOlder: view.nextBeforeSequence !== null,
+              })}
+            />
             {isMobile ? threadDrawerNode : null}
           </TabsPanel>
 

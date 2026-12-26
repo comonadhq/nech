@@ -38,6 +38,7 @@ import {
 import { WorkspaceChromeShell } from "./chrome/mobile-shell-bar";
 import { fetchOversightSidebarData } from "./chrome/workspace-data-hooks";
 import { NeedsYouProvider } from "./home/needs-you";
+import { useSignOutQuestion } from "./chrome/sign-out-question";
 import { useClearUnsent, WorkspaceIdentityProvider } from "./providers";
 
 export {
@@ -349,6 +350,8 @@ function LiveWorkspace({
     }
   }
 
+  const signOut = useSignOutQuestion(handleSignOut);
+
   if (signingOut) return <main>Signing out…</main>;
   return (
     <WorkspaceIdentityProvider value={workspaceId}>
@@ -374,10 +377,11 @@ function LiveWorkspace({
             agentDms={agentDms}
             realtimeStatus={realtimeStatus}
             signingOut={signingOut}
-            onSignOut={handleSignOut}
+            onSignOut={signOut.ask}
           >
             {children}
           </WorkspaceChromeShell>
+          {signOut.question}
         </NeedsYouProvider>
       </WorkspaceChromeProvider>
     </WorkspaceIdentityProvider>

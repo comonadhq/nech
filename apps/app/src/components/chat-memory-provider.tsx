@@ -10,10 +10,25 @@ import {
   type ChatScope,
   type Draft,
 } from "../lib/chat-memory";
+import type { ChosenFile } from "../lib/chosen-files";
+import {
+  createFileSending,
+  type FileProgress,
+  type FileSending,
+} from "../lib/file-sending";
+import { browserFileEffects, sendWithFiles } from "../lib/file-upload";
 import type { Outbox } from "../lib/outbox";
 import { sendChatMessage } from "../lib/send-message";
+import { tabPerson } from "../lib/tab-person";
+import type { AttachableArtefactOption } from "../lib/m4-client-model";
+import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 
-const ChatMemoryContext = React.createContext<ChatMemory | null>(null);
+interface ChatStores {
+  readonly memory: ChatMemory;
+  readonly files: FileSending;
+}
+
+const ChatMemoryContext = React.createContext<ChatStores | null>(null);
 
 export function ChatMemoryProvider({
   children,
@@ -24,22 +39,62 @@ export function ChatMemoryProvider({
   const router = useRouter();
   const routerRef = React.useRef(router);
   routerRef.current = router;
-  const [memory] = React.useState(() =>
-    createChatMemory({
-      send: sendChatMessage,
+  const [stores] = React.useState((): ChatStores => {
+    const currentHref = (scope: ChatScope): string => {
+      const sidebar = queryClient.getQueryData<WorkspaceShellView>([
+        "workspace-shell",
+        scope.workspaceId,
+        "sidebar",
+      ]);
+      const channel = sidebar?.channels.find(
+        ({ conversationId }) => conversationId === scope.conversationId,
+      );
+      return channel === undefined
+        ? scope.href
+        : scope.href.replace(
+            /\/channels\/[^/?]+/,
+            `/channels/${encodeURIComponent(channel.slug)}`,
+          );
+    };
+    const files = createFileSending({
+      ...browserFileEffects,
+      tellNotTakenBack: ({ label }, name) => {
+        toast.error(`${name} can still be in ${label}`, {
+          description:
+            "Nech could not take it back. Look in the Library, and revoke it there.",
+          duration: Infinity,
+        });
+      },
+    });
+    const memory = createChatMemory({
+      send: sendWithFiles(files, sendChatMessage),
+      dropFiles: files.takeBack,
+      nameFiles: files.name,
+      forgetFiles: files.clear,
       refreshFeed: ({ workspaceId }) => {
         void queryClient.invalidateQueries({
           queryKey: ["workspace-shell", workspaceId],
         });
       },
-      tellFailedElsewhere: ({ label, href }) => {
+      tellRefused: ({ label }, text) => {
+        toast.error(`Nech did not send your message to ${label}`, {
+          description: `You cannot write there any more. Your text: ${text}`,
+          duration: Infinity,
+          action: {
+            label: "Copy the text",
+            onAction: () => void navigator.clipboard.writeText(text),
+          },
+        });
+      },
+      tellFailedElsewhere: (scope) => {
+        const { label, href } = scope;
         toast.error(`A Message to ${label} was not sent`, {
           id: `unsent:${href}`,
           description: "The text waits there with Retry and Delete.",
           duration: Infinity,
           action: {
             label: "Open",
-            onAction: () => routerRef.current.push(href),
+            onAction: () => routerRef.current.push(currentHref(scope)),
           },
         });
       },
@@ -50,19 +105,65 @@ export function ChatMemoryProvider({
         queryClient.clear();
         window.location.assign("/login");
       },
-    }),
-  );
+    });
+    return { memory, files };
+  });
+  React.useEffect(() => {
+    const askBeforeLoss = (event: BeforeUnloadEvent): void => {
+      if (stores.memory.hasUnsentWork() && !tabPerson.isLeaving())
+        event.preventDefault();
+    };
+    window.addEventListener("beforeunload", askBeforeLoss);
+    return () => window.removeEventListener("beforeunload", askBeforeLoss);
+  }, [stores]);
   return (
-    <ChatMemoryContext.Provider value={memory}>
+    <ChatMemoryContext.Provider value={stores}>
       {children}
     </ChatMemoryContext.Provider>
   );
 }
 
+function useChatStores(): ChatStores {
+  const stores = React.useContext(ChatMemoryContext);
+  if (stores === null) throw new Error("ChatMemoryProvider is missing");
+  return stores;
+}
+
 export function useChatMemory(): ChatMemory {
-  const memory = React.useContext(ChatMemoryContext);
-  if (memory === null) throw new Error("ChatMemoryProvider is missing");
-  return memory;
+  return useChatStores().memory;
+}
+
+export function useFreeArtefacts(
+  artefacts: readonly AttachableArtefactOption[] | null,
+): readonly AttachableArtefactOption[] | null {
+  const { files } = useChatStores();
+  const readHeld = () =>
+    (artefacts ?? [])
+      .filter(({ versionId }) => files.isHeld(versionId))
+      .map(({ versionId }) => versionId)
+      .join();
+  const held = React.useSyncExternalStore(files.subscribe, readHeld, readHeld);
+  return held === "" || artefacts === null
+    ? artefacts
+    : artefacts.filter(({ versionId }) => !held.includes(versionId));
+}
+
+const NO_PROGRESS: readonly FileProgress[] = [];
+
+export function useFilesProgress(
+  files: readonly ChosenFile[],
+): readonly FileProgress[] {
+  const { files: sending } = useChatStores();
+  const last = React.useRef(NO_PROGRESS);
+  const read = () => {
+    const next = files.map(({ id }) => sending.getProgress(id));
+    const isSame =
+      next.length === last.current.length &&
+      next.every((item, index) => item === last.current[index]);
+    if (!isSame) last.current = next;
+    return last.current;
+  };
+  return React.useSyncExternalStore(sending.subscribe, read, read);
 }
 
 export function useDraft(scope: ChatScope): Draft {

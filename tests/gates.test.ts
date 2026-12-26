@@ -275,9 +275,12 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/temporary-objects.json",
       ".astack/archive/home-steps.json",
       ".astack/archive/app-redesign-b06.json",
+      ".astack/archive/files-picture-in-chat.json",
+      ".astack/archive/new-home.json",
       ".astack/archive/conversation-read-rules.json",
       ".astack/archive/pending-answers.json",
       ".astack/archive/scanner-stays-up.json",
+      ".astack/archive/pending-messages.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
@@ -515,7 +518,6 @@ describe("PR CI workflow security and pin invariants", () => {
 
     for (const path of [
       "apps/app/src/components/dialogs/workspace-invites-dialog.tsx",
-      "apps/app/src/components/thread-drawer.tsx",
       "apps/app/src/components/memory/memory-editor.tsx",
     ]) {
       const source = read(path);

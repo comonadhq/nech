@@ -268,6 +268,7 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
 
     await expect(page.getByTestId("request-card").first()).toBeVisible();
     await page.getByRole("button", { name: "Attach files" }).click();
+    await page.getByRole("menuitem", { name: "From this chat" }).click();
     const attachChip = page
       .getByTestId("attach-artefact-chip")
       .filter({ hasText: "release-notes.txt (v1)" })

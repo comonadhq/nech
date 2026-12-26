@@ -1,0 +1,1190 @@
+import { describe, expect, test } from "bun:test";
+import {
+  createChatMemory,
+  EMPTY_DRAFT,
+  threadScopeOf,
+  type ChatScope,
+  type SendOutcome,
+} from "../src/lib/chat-memory";
+import type { ChosenFile } from "../src/lib/chosen-files";
+import {
+  createFileSending,
+  type FileSendingEffects,
+  type StoredFile,
+  type UploadOutcome,
+} from "../src/lib/file-sending";
+import { browserFileEffects, sendWithFiles } from "../src/lib/file-upload";
+import type { FileScan } from "../src/lib/file-words";
+import { countRetried, isBehindFiles, STOPPED_REASON } from "../src/lib/outbox";
+import {
+  createPendingSubmission,
+  type PendingSubmission,
+} from "../src/lib/pending-send";
+
+const office: ChatScope = {
+  workspaceId: "w1",
+  workspaceSlug: "northwind",
+  participantId: "alice",
+  conversationId: "office",
+  label: "#office",
+  href: "/w/northwind/channels/office",
+};
+
+const fileOf = (id: string): ChosenFile => ({
+  id,
+  file: new File(["x"], `${id}.jpg`),
+  name: `${id}.jpg`,
+  refusal: null,
+});
+const storedOf = (id: string): StoredFile => ({
+  artefactId: `artefact-${id}`,
+  versionId: `version-${id}`,
+});
+const stored = (id: string): UploadOutcome => ({
+  kind: "stored",
+  stored: storedOf(id),
+});
+const CLEAN: FileScan = {
+  scanStatus: "clean",
+  scanVerdict: null,
+  revoked: false,
+};
+const VIRUS: FileScan = {
+  scanStatus: "quarantined",
+  scanVerdict: "Eicar",
+  revoked: false,
+};
+const CHECKING: FileScan = {
+  scanStatus: "scanning",
+  scanVerdict: null,
+  revoked: false,
+};
+const FAILED_CHECK: FileScan = {
+  scanStatus: "scan_failed",
+  scanVerdict: null,
+  revoked: false,
+};
+
+const STOPPED = {
+  kind: "failed",
+  reason: STOPPED_REASON,
+  isStopped: true,
+} as const;
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+type Upload = FileSendingEffects["upload"];
+
+function createHarness({
+  upload = async (_scope, file) => stored(file.id),
+  scanOf = () => CLEAN,
+  answers = [],
+  isTakenBack = true,
+  onLook = () => undefined,
+  waitsUntilStopped = false,
+}: {
+  readonly upload?: Upload;
+  readonly scanOf?: (versionId: string, read: number) => FileScan;
+  readonly answers?: readonly (SendOutcome | Promise<SendOutcome>)[];
+  readonly isTakenBack?: boolean;
+  readonly onLook?: (files: readonly StoredFile[]) => void;
+  readonly waitsUntilStopped?: boolean;
+} = {}) {
+  const calls: string[] = [];
+  const messages: PendingSubmission[] = [];
+  const uploaded = new Set<string>();
+  const queue = [...answers];
+  let reads = 0;
+  let waited = 0;
+  const files = createFileSending({
+    upload: async (scope, file, key, signal) => {
+      calls.push(`upload ${key}`);
+      const outcome = await upload(scope, file, key, signal);
+      if (outcome.kind === "stored") uploaded.add(outcome.stored.versionId);
+      return outcome;
+    },
+    readScans: async (_scope, waiting) => {
+      reads += 1;
+      onLook(waiting);
+      return {
+        kind: "read",
+        scans: new Map([...uploaded].map((id) => [id, scanOf(id, reads)])),
+      };
+    },
+    takeBack: async (_scope, { artefactId }) => {
+      calls.push(`take back ${artefactId}`);
+      return isTakenBack;
+    },
+    tellNotTakenBack: (_scope, name) => {
+      calls.push(`still there ${name}`);
+    },
+    wait: async (ms, signal) => {
+      waited += ms;
+      if (waitsUntilStopped && !signal.aborted)
+        await new Promise((resolve) => {
+          signal.addEventListener("abort", resolve, { once: true });
+        });
+    },
+  });
+  const memory = createChatMemory({
+    send: sendWithFiles(files, async (_scope, submission) => {
+      messages.push(submission);
+      calls.push("message");
+      return queue.shift() ?? { kind: "sent", messageId: "m1", sequence: "8" };
+    }),
+    dropFiles: files.takeBack,
+    nameFiles: files.name,
+    forgetFiles: files.clear,
+    refreshFeed: () => undefined,
+    tellRefused: ({ label }, text) => {
+      calls.push(`refused in ${label}: ${text}`);
+    },
+    tellFailedElsewhere: () => undefined,
+    forgetFailedElsewhere: () => undefined,
+    leave: () => {
+      calls.push("leave");
+    },
+  });
+  const writeAs = (key: string, text: string, ...ids: readonly string[]) =>
+    memory.write(
+      office,
+      createPendingSubmission({
+        idempotencyKey: key,
+        conversationId: "office",
+        channelSlug: "office",
+        channelName: "Office",
+        text,
+        artefactVersionIds: ["from-the-chat"],
+        files: ids.map(fileOf),
+      }),
+      "7",
+    );
+  const write = (...ids: readonly string[]) =>
+    writeAs("key", "The window of today", ...ids);
+  return {
+    memory,
+    files,
+    calls,
+    messages,
+    write,
+    writeAs,
+    listOpenFiles: () =>
+      [...uploaded]
+        .map((versionId) => versionId.replace("version-", ""))
+        .filter((id) => !calls.includes(`take back artefact-${id}`)),
+    countWaited: () => waited,
+    status: () => memory.getOutbox(office)[0]?.status,
+    kinds: (...ids: readonly string[]) =>
+      ids.map((id) => files.getProgress(id).kind),
+  };
+}
+
+describe("A reply of a Thread", () => {
+  test("[control:reply-draft-scope] a reply belongs to its own Thread, and the chat and the other Threads do not have it", () => {
+    const { memory } = createHarness();
+    const invoice = threadScopeOf(office, "invoice");
+    memory.setDraft(invoice, { text: "I have it", isAlsoForChannel: true });
+    memory.setDraft(office, { text: "Good morning" });
+    expect(memory.getDraft(invoice)).toMatchObject({
+      text: "I have it",
+      isAlsoForChannel: true,
+    });
+    expect(memory.getDraft(office).text).toBe("Good morning");
+    expect(memory.getDraft(threadScopeOf(office, "trip"))).toBe(EMPTY_DRAFT);
+    expect(invoice.href).toBe("/w/northwind/channels/office?thread=invoice");
+    expect(memory.getDraft({ ...invoice, participantId: "bob" })).toBe(
+      EMPTY_DRAFT,
+    );
+    memory.clear();
+    expect(memory.getDraft(invoice)).toBe(EMPTY_DRAFT);
+  });
+});
+
+describe("A Thread that opens again", () => {
+  test("[control:reply-sent-while-away] a reply that was sent before stands no longer beside the replies, and a failed one stays", async () => {
+    const run = createHarness({
+      answers: [
+        { kind: "sent", messageId: "m1", sequence: "8" },
+        { kind: "failed", reason: "Offline", mayHaveArrived: false },
+      ],
+    });
+    const write = (key: string) =>
+      run.memory.write(
+        office,
+        createPendingSubmission({
+          idempotencyKey: key,
+          conversationId: "office",
+          channelSlug: "office",
+          channelName: "Office",
+          text: key,
+        }),
+        "7",
+      );
+    write("first");
+    write("second");
+    await settle();
+    run.memory.forgetSent(office);
+    expect(
+      run.memory
+        .getOutbox(office)
+        .map(({ submission, status }) => [submission.text, status.kind]),
+    ).toEqual([["second", "failed"]]);
+  });
+});
+
+describe("A message with files", () => {
+  test("[control:chat-files-draft] a chosen file starts no upload, a new text keeps it, and a new file keeps the text", async () => {
+    const { memory, calls } = createHarness();
+    memory.setDraft(office, { files: [fileOf("a")] });
+    memory.setDraft(office, { text: "The window" });
+    memory.setDraft(office, { files: [fileOf("a"), fileOf("b")] });
+    const { text, files } = memory.getDraft(office);
+    expect(text).toBe("The window");
+    expect(files.map(({ id }) => id)).toEqual(["a", "b"]);
+    await settle();
+    expect(calls).toEqual([]);
+  });
+
+  test("[control:chat-files-order] the files go up one after the other, and the message leaves after the last check", async () => {
+    const run = createHarness({
+      scanOf: (_id, read) => (read < 3 ? CHECKING : CLEAN),
+    });
+    run.write("a", "b");
+    await settle();
+    expect(run.calls).toEqual(["upload a:0", "upload b:0", "message"]);
+    expect(run.messages[0]?.artefactVersionIds).toEqual([
+      "from-the-chat",
+      "version-a",
+      "version-b",
+    ]);
+    expect(run.status()?.kind).toBe("sent");
+  });
+
+  test("[control:chat-files-one-fails] one refused file stops the message, the text stays, and it can go without that file", async () => {
+    const run = createHarness({
+      scanOf: (id) => (id === "version-b" ? VIRUS : CLEAN),
+    });
+    run.write("a", "b", "c");
+    await settle();
+    expect(run.messages).toEqual([]);
+    expect(run.status()).toEqual({
+      kind: "failed",
+      reason: "Nech cannot send one of the files.",
+    });
+    expect(run.memory.getOutbox(office)[0]?.submission.text).toBe(
+      "The window of today",
+    );
+    expect(run.kinds("a", "b", "c")).toEqual(["ready", "failed", "ready"]);
+    run.memory.sendWithout(office, "key", [fileOf("b")]);
+    await settle();
+    expect(run.messages[0]?.artefactVersionIds).toEqual([
+      "from-the-chat",
+      "version-a",
+      "version-c",
+    ]);
+    expect(run.calls.filter((call) => call.startsWith("upload"))).toHaveLength(
+      3,
+    );
+  });
+
+  test("[control:chat-files-retry] a lost answer repeats the same upload with the same key, and no file goes up two times", async () => {
+    let isOnline = false;
+    const run = createHarness({
+      upload: async (_scope, file) =>
+        file.id === "b" && !isOnline ? { kind: "no-answer" } : stored(file.id),
+    });
+    run.write("a", "b", "c");
+    await settle();
+    expect(run.status()).toEqual({
+      kind: "failed",
+      reason:
+        "Nech did not get the files. Check your connection and try again.",
+    });
+    expect(run.kinds("a", "b", "c")).toEqual(["checking", "failed", "waiting"]);
+    isOnline = true;
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.calls).toEqual([
+      "upload a:0",
+      "upload b:0",
+      "upload b:0",
+      "upload c:0",
+      "message",
+    ]);
+  });
+
+  test("[control:chat-files-new-check] a file whose check failed goes up again as a new file", async () => {
+    let isBroken = true;
+    const run = createHarness({
+      scanOf: () => (isBroken ? FAILED_CHECK : CLEAN),
+    });
+    run.write("a");
+    await settle();
+    expect(run.kinds("a")).toEqual(["failed"]);
+    isBroken = false;
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.calls).toEqual(["upload a:0", "upload a:1", "message"]);
+  });
+
+  test("[control:chat-files-busy] a busy server gets the file again after a wait, and the wait has an end", async () => {
+    let left = 2;
+    const run = createHarness({
+      upload: async (_scope, file) =>
+        left-- > 0 ? { kind: "busy" } : stored(file.id),
+    });
+    run.write("a");
+    await settle();
+    expect(run.status()?.kind).toBe("sent");
+
+    const always = createHarness({ upload: async () => ({ kind: "busy" }) });
+    always.write("a");
+    await settle();
+    expect(always.calls).toHaveLength(5);
+    expect(always.countWaited()).toBe(30_000);
+    expect(always.status()?.kind).toBe("failed");
+  });
+
+  test("[control:chat-files-slow-check] a check that does not end stops after three minutes, and Retry goes on with the same file", async () => {
+    let isSlow = true;
+    const run = createHarness({
+      scanOf: () => (isSlow ? CHECKING : CLEAN),
+    });
+    run.write("a");
+    await settle();
+    expect(run.countWaited()).toBe(182_000);
+    expect(run.status()).toEqual({
+      kind: "failed",
+      reason: "The virus check needs more time. Try again in a minute.",
+    });
+    isSlow = false;
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.calls).toEqual(["upload a:0", "message"]);
+  });
+
+  test("[control:chat-files-stop] Stop ends the message at once, and Delete takes back each file that went up, also a late one", async () => {
+    const gate = Promise.withResolvers<void>();
+    const run = createHarness({
+      upload: async (_scope, file) => {
+        if (file.id === "b") await gate.promise;
+        return stored(file.id);
+      },
+    });
+    run.write("a", "b", "c");
+    await settle();
+    expect(run.kinds("a", "b", "c")).toEqual([
+      "checking",
+      "uploading",
+      "waiting",
+    ]);
+    run.memory.stop(office, "key");
+    await settle();
+    expect(run.status()).toEqual(STOPPED);
+    run.memory.remove(office, "key");
+    gate.resolve();
+    await settle();
+    expect(run.calls).toEqual([
+      "upload a:0",
+      "upload b:0",
+      "take back artefact-a",
+      "take back artefact-b",
+    ]);
+    expect(run.memory.getOutbox(office)).toEqual([]);
+    expect(run.messages).toEqual([]);
+  });
+
+  test("[control:chat-files-stop-waiting] Stop also ends a message that waits behind the files of another one", async () => {
+    const gate = Promise.withResolvers<void>();
+    const run = createHarness({
+      upload: async (_scope, file) => {
+        await gate.promise;
+        return stored(file.id);
+      },
+    });
+    run.write("a");
+    run.memory.write(
+      office,
+      createPendingSubmission({
+        idempotencyKey: "next",
+        conversationId: "office",
+        channelSlug: "office",
+        channelName: "Office",
+        text: "And one more thing",
+      }),
+      "7",
+    );
+    const outbox = run.memory.getOutbox(office);
+    expect(outbox.map((entry) => isBehindFiles(outbox, entry))).toEqual([
+      false,
+      true,
+    ]);
+    run.memory.stop(office, "next");
+    gate.resolve();
+    await settle();
+    expect(run.messages.map(({ text }) => text)).toEqual([
+      "The window of today",
+    ]);
+    expect(run.memory.getOutbox(office)[1]?.status).toEqual(STOPPED);
+  });
+
+  test("[control:chat-files-stop-retry] Retry after Stop waits for the upload that still runs", async () => {
+    const gate = Promise.withResolvers<void>();
+    const run = createHarness({
+      upload: async (_scope, file) => {
+        await gate.promise;
+        return stored(file.id);
+      },
+    });
+    run.write("a");
+    await settle();
+    run.memory.stop(office, "key");
+    await settle();
+    run.memory.retry(office, "key");
+    gate.resolve();
+    await settle();
+    expect(run.calls).toEqual(["upload a:0", "message"]);
+  });
+
+  test("[control:chat-files-keep-arrived] Delete takes no file back when the message can be in the chat already, and it names the file", async () => {
+    const run = createHarness({
+      answers: [{ kind: "failed", reason: "No answer", mayHaveArrived: true }],
+    });
+    run.write("a");
+    await settle();
+    run.memory.remove(office, "key");
+    await settle();
+    expect(run.calls).toEqual(["upload a:0", "message", "still there a.jpg"]);
+  });
+
+  test("[control:chat-files-not-taken-back] a file that Nech could not take back is named", async () => {
+    const run = createHarness({
+      isTakenBack: false,
+      answers: [
+        { kind: "failed", reason: "Not allowed", mayHaveArrived: false },
+      ],
+    });
+    run.write("a");
+    await settle();
+    run.memory.remove(office, "key");
+    await settle();
+    expect(run.calls.slice(-2)).toEqual([
+      "take back artefact-a",
+      "still there a.jpg",
+    ]);
+  });
+
+  test("[control:chat-files-receiver] files and text go to the chat and the Thread where the person pressed Send, also when a different chat is open then", async () => {
+    const gate = Promise.withResolvers<void>();
+    const uploads: string[] = [];
+    const sent: string[] = [];
+    const placeOf = ({ workspaceSlug, conversationId }: ChatScope) =>
+      `${workspaceSlug}/${conversationId}`;
+    const files = createFileSending({
+      upload: async (scope, file) => {
+        await gate.promise;
+        uploads.push(`${file.id} to ${placeOf(scope)}`);
+        return stored(file.id);
+      },
+      readScans: async () => ({
+        kind: "read",
+        scans: new Map(
+          ["chat", "reply"].map((id) => [storedOf(id).versionId, CLEAN]),
+        ),
+      }),
+      takeBack: async () => true,
+      tellNotTakenBack: () => undefined,
+      wait: async () => undefined,
+    });
+    const memory = createChatMemory({
+      send: sendWithFiles(files, async (scope, submission) => {
+        sent.push(
+          `${submission.text} to ${placeOf(scope)}, ${submission.conversationId}, ${submission.threadRootMessageId ?? "no thread"}, ${submission.artefactVersionIds?.join()}`,
+        );
+        return { kind: "sent", messageId: submission.text, sequence: "8" };
+      }),
+      dropFiles: files.takeBack,
+      nameFiles: files.name,
+      tellRefused: () => undefined,
+      forgetFiles: files.clear,
+      refreshFeed: () => undefined,
+      tellFailedElsewhere: () => undefined,
+      forgetFailedElsewhere: () => undefined,
+      leave: () => undefined,
+    });
+    const invoice = threadScopeOf(office, "invoice");
+    const press = (scope: ChatScope, text: string) =>
+      memory.write(
+        scope,
+        createPendingSubmission({
+          idempotencyKey: `key-${text}`,
+          conversationId: scope.conversationId,
+          channelSlug: "office",
+          channelName: "Office",
+          text,
+          threadRootMessageId: scope.threadRootMessageId,
+          files: [fileOf(text)],
+        }),
+        "7",
+      );
+    const closeOffice = memory.openChat(office);
+    const closeInvoice = memory.openChat(invoice);
+    press(office, "chat");
+    press(invoice, "reply");
+    closeOffice();
+    closeInvoice();
+    const money: ChatScope = {
+      ...office,
+      workspaceId: "w2",
+      workspaceSlug: "harbour",
+      conversationId: "money",
+      label: "#money",
+      href: "/w/harbour/channels/money",
+    };
+    memory.openChat(money);
+    memory.setDraft(money, { text: "Something else" });
+    gate.resolve();
+    await settle();
+    expect(uploads).toEqual([
+      "chat to northwind/office",
+      "reply to northwind/office",
+    ]);
+    expect(sent).toEqual([
+      "chat to northwind/office, office, no thread, version-chat",
+      "reply to northwind/office, office, invoice, version-reply",
+    ]);
+    expect(memory.getOutbox(money)).toEqual([]);
+    expect(memory.getDraft(money).text).toBe("Something else");
+  });
+
+  test("[control:chat-files-unknown] Delete names a file whose upload got no answer, because Nech can have it", async () => {
+    const run = createHarness({ upload: async () => ({ kind: "no-answer" }) });
+    run.write("a", "b");
+    await settle();
+    run.memory.remove(office, "key");
+    expect(run.calls).toEqual(["upload a:0", "still there a.jpg"]);
+
+    const refused = createHarness({
+      upload: async () => ({ kind: "refused", reason: "Too large" }),
+    });
+    refused.write("a");
+    await settle();
+    refused.memory.remove(office, "key");
+    expect(refused.calls).toEqual(["upload a:0"]);
+  });
+
+  test("[control:chat-files-stopped-stays] a message that the person stopped goes out only with its own Retry", async () => {
+    const gate = Promise.withResolvers<void>();
+    const run = createHarness({
+      upload: async (_scope, file) => {
+        if (file.id === "salaries") await gate.promise;
+        return file.id === "old"
+          ? { kind: "refused", reason: "Too old" }
+          : stored(file.id);
+      },
+    });
+    run.writeAs("wrong", "Wrong chat", "salaries");
+    await settle();
+    run.memory.stop(office, "wrong");
+    await settle();
+    gate.resolve();
+    run.writeAs("offer", "The offer", "new", "old");
+    await settle();
+    expect(countRetried(run.memory.getOutbox(office), "offer")).toBe(1);
+    run.memory.sendWithout(office, "offer", [fileOf("old")]);
+    await settle();
+    expect(run.messages.map(({ text }) => text)).toEqual(["The offer"]);
+    expect(run.memory.getOutbox(office)[0]?.status).toEqual(STOPPED);
+    run.memory.retry(office, "wrong");
+    await settle();
+    expect(run.messages.map(({ text }) => text)).toEqual([
+      "The offer",
+      "Wrong chat",
+    ]);
+  });
+
+  test("[control:chat-files-lost-after-stop] a file whose answer got lost after Stop is named, before and after Delete", async () => {
+    for (const isDeletedFirst of [true, false]) {
+      const gate = Promise.withResolvers<void>();
+      const run = createHarness({
+        upload: async () => {
+          await gate.promise;
+          return { kind: "no-answer" };
+        },
+      });
+      run.write("a");
+      await settle();
+      run.memory.stop(office, "key");
+      await settle();
+      if (isDeletedFirst) run.memory.remove(office, "key");
+      gate.resolve();
+      await settle();
+      if (!isDeletedFirst) run.memory.remove(office, "key");
+      expect(run.calls).toEqual(["upload a:0", "still there a.jpg"]);
+    }
+  });
+
+  test("[control:chat-files-lost-then-retry] a lost upload is named also when Retry stops before its turn", async () => {
+    const gate = Promise.withResolvers<void>();
+    let isSecondTry = false;
+    const run = createHarness({
+      upload: async (_scope, file) => {
+        if (file.id === "b") return { kind: "no-answer" };
+        if (isSecondTry) await gate.promise;
+        return isSecondTry
+          ? stored(file.id)
+          : { kind: "refused", reason: "Not now" };
+      },
+    });
+    run.write("a", "b");
+    await settle();
+    isSecondTry = true;
+    run.memory.retry(office, "key");
+    await settle();
+    run.memory.stop(office, "key");
+    await settle();
+    run.memory.remove(office, "key");
+    gate.resolve();
+    await settle();
+    expect(run.calls).toEqual([
+      "upload a:0",
+      "upload b:0",
+      "upload a:0",
+      "still there b.jpg",
+      "take back artefact-a",
+    ]);
+  });
+
+  test("[control:chat-files-busy-after-stop] Retry after Stop tries again when the server was busy for the first try", async () => {
+    const gate = Promise.withResolvers<void>();
+    let isFirst = true;
+    const run = createHarness({
+      upload: async (_scope, file) => {
+        if (!isFirst) return stored(file.id);
+        isFirst = false;
+        await gate.promise;
+        return { kind: "busy" };
+      },
+    });
+    run.write("a");
+    await settle();
+    run.memory.stop(office, "key");
+    await settle();
+    run.memory.retry(office, "key");
+    gate.resolve();
+    await settle();
+    expect(run.calls).toEqual(["upload a:0", "upload a:0", "message"]);
+  });
+
+  test("[control:chat-files-held] a file of an unsent message is held for it, and it is free after the message arrived", async () => {
+    const run = createHarness({
+      answers: [
+        { kind: "failed", reason: "Not now", mayHaveArrived: false },
+        { kind: "sent", messageId: "m1", sequence: "8" },
+      ],
+    });
+    run.write("a");
+    await settle();
+    expect(run.files.isHeld("version-a")).toBe(true);
+    expect(run.files.isHeld("version-of-bob")).toBe(false);
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.files.isHeld("version-a")).toBe(false);
+  });
+
+  test("[control:chat-files-no-access] when the person cannot write there any more, the text goes into a note, and the files go back", async () => {
+    const lost = createHarness({ upload: async () => ({ kind: "no-access" }) });
+    lost.write("a");
+    await settle();
+    expect(lost.calls).toEqual([
+      "upload a:0",
+      "refused in #office: The window of today",
+    ]);
+    expect(lost.memory.hasUnsentWork()).toBe(false);
+
+    const open = createHarness({
+      answers: [
+        {
+          kind: "failed",
+          reason: "Archived",
+          mayHaveArrived: false,
+          isRefused: true,
+        },
+      ],
+    });
+    const close = open.memory.openChat(office);
+    open.write("a");
+    await settle();
+    expect(open.status()?.kind).toBe("failed");
+    close();
+    const closeAgain = open.memory.openChat(office);
+    await settle();
+    expect(open.status()?.kind).toBe("failed");
+    closeAgain();
+    await settle();
+    expect(open.memory.getOutbox(office)).toEqual([]);
+    expect(open.calls.slice(2)).toEqual([
+      "take back artefact-a",
+      "refused in #office: The window of today",
+    ]);
+  });
+
+  test("[control:chat-files-sign-out] before a sign-out, each stored file of an unsent message goes back", async () => {
+    const gate = Promise.withResolvers<void>();
+    const run = createHarness({
+      upload: async (_scope, file) => {
+        if (file.id === "b") await gate.promise;
+        return stored(file.id);
+      },
+    });
+    run.write("a", "b");
+    await settle();
+    expect(run.memory.countUnsent()).toBe(1);
+    const end = run.memory.takeAllFilesBack();
+    gate.resolve();
+    await end;
+    expect(run.calls.slice(0, 4)).toEqual([
+      "upload a:0",
+      "upload b:0",
+      "take back artefact-a",
+      "take back artefact-b",
+    ]);
+    expect(run.messages).toEqual([]);
+  });
+
+  test("[control:chat-files-access-again] after a refused access, Retry uploads the file again", async () => {
+    const outcomes: UploadOutcome[] = [{ kind: "no-access" }];
+    const run = createHarness({
+      upload: async () => outcomes.shift() ?? stored("a"),
+    });
+    run.memory.openChat(office);
+    run.write("a");
+    await settle();
+    expect(run.status()).toMatchObject({
+      kind: "failed",
+      reason: "You cannot write in this chat any more.",
+    });
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.status()?.kind).toBe("sent");
+    expect(run.calls).toEqual(["upload a:0", "upload a:0", "message"]);
+  });
+
+  test("[control:chat-files-own-check] the check asks for each file by its own number, and one file with no answer does not stop the others", async () => {
+    const own = "0b8f1c6e-52a7-4f3d-9a10-3f1f5f0a7c21";
+    const other = "7d2f6a34-91c5-4e0b-8c77-5a0c1f3b2e90";
+    const time = "2026-12-26T00:55:14.000Z";
+    const asked: string[] = [];
+    const browserFetch = globalThis.fetch;
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof fetch>[0]) => {
+        const address = String(input);
+        asked.push(address);
+        if (address.endsWith(other))
+          return Response.json(
+            { error: { code: "NOT_FOUND" } },
+            { status: 404 },
+          );
+        return Response.json({
+          artefact: {
+            id: own,
+            conversationId: "office",
+            requestId: null,
+            sourceMessageId: null,
+            title: "a.jpg",
+            description: null,
+            latestVersionNumber: 1,
+            createdByParticipantId: "alice",
+            revokedAt: null,
+            revokedByParticipantId: null,
+            revokeReason: null,
+            isRestricted: false,
+            createdAt: time,
+            updatedAt: time,
+          },
+          versions: [
+            {
+              id: "version-a",
+              artefactId: own,
+              versionNumber: 1,
+              filename: "a.jpg",
+              declaredMimeType: "image/jpeg",
+              detectedMimeType: "image/jpeg",
+              sizeBytes: 1,
+              sha256: "0",
+              scanStatus: "clean",
+              scanEngine: "http-v1",
+              scanVerdict: null,
+              scannedAt: time,
+              uploadedByParticipantId: "alice",
+              revokedAt: null,
+              revokedByParticipantId: null,
+              revokeReason: null,
+              createdAt: time,
+              updatedAt: time,
+            },
+          ],
+          content: null,
+          contentEncoding: null,
+          contentTruncated: false,
+          contentVersionNumber: null,
+          previewUnavailableReason: null,
+        });
+      },
+      { preconnect: browserFetch.preconnect },
+    );
+    try {
+      const outcome = await browserFileEffects.readScans(
+        office,
+        [
+          { artefactId: own, versionId: "version-a" },
+          { artefactId: other, versionId: "version-b" },
+        ],
+        new AbortController().signal,
+      );
+      expect(asked).toEqual(
+        [own, other].map((id) => `/api/workspaces/northwind/artefacts/${id}`),
+      );
+      expect(outcome).toEqual({
+        kind: "read",
+        scans: new Map([["version-a", CLEAN]]),
+      });
+    } finally {
+      globalThis.fetch = browserFetch;
+    }
+  });
+
+  test("[control:chat-files-check-waiting] each look asks only for the files that still wait", async () => {
+    const asked: string[][] = [];
+    const run = createHarness({
+      scanOf: (versionId, read) =>
+        versionId === "version-b" && read === 1 ? CHECKING : CLEAN,
+      onLook: (files) => asked.push(files.map(({ versionId }) => versionId)),
+    });
+    run.write("a", "b");
+    await settle();
+    expect(run.status()?.kind).toBe("sent");
+    expect(asked).toEqual([["version-a", "version-b"], ["version-b"]]);
+  });
+
+  describe("[control:chat-files-sign-out-table] what a sign-out leaves in the chat", () => {
+    const trip: ChatScope = {
+      ...office,
+      conversationId: "trip",
+      label: "#trip",
+    };
+    const signOut = (run: ReturnType<typeof createHarness>) =>
+      run.memory.takeAllFilesBack().then(run.memory.clear);
+    const slowUpload = () => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      return {
+        answer: resolve,
+        upload: async (_scope: ChatScope, file: ChosenFile) => {
+          await promise;
+          return stored(file.id);
+        },
+      };
+    };
+
+    test("a chosen file that did not start: nothing goes up", async () => {
+      const run = createHarness();
+      run.memory.setDraft(office, { files: [fileOf("a")] });
+      await signOut(run);
+      expect(run.calls).toEqual([]);
+    });
+
+    test("an upload that runs and gets its answer in time: the file goes back", async () => {
+      const { upload, answer } = slowUpload();
+      const run = createHarness({ upload });
+      run.write("a", "b");
+      await settle();
+      const end = signOut(run);
+      await settle();
+      answer();
+      await end;
+      await settle();
+      expect(run.listOpenFiles()).toEqual([]);
+      expect(run.calls).toEqual(["upload a:0", "take back artefact-a"]);
+    });
+
+    test("an upload with no answer in time: the sign-out ends, and nothing more goes up", async () => {
+      const { upload, answer } = slowUpload();
+      const run = createHarness({ upload });
+      run.write("a", "b");
+      await settle();
+      void run.memory.takeAllFilesBack();
+      await settle();
+      run.memory.clear();
+      answer();
+      await settle();
+      expect(run.calls).toEqual(["upload a:0"]);
+      expect(run.memory.getOutbox(office)).toEqual([]);
+    });
+
+    test("a busy server and a wait for the next try: there is no next try", async () => {
+      const run = createHarness({
+        upload: async () => ({ kind: "busy" }),
+        waitsUntilStopped: true,
+      });
+      run.write("a");
+      await settle();
+      await signOut(run);
+      expect(run.calls).toEqual(["upload a:0"]);
+    });
+
+    test("a file in the check and a ready one: both go back", async () => {
+      const run = createHarness({
+        scanOf: (versionId) => (versionId === "version-a" ? CLEAN : CHECKING),
+      });
+      run.write("a", "b");
+      await settle();
+      expect(run.kinds("a", "b")).toEqual(["ready", "checking"]);
+      await signOut(run);
+      expect(run.listOpenFiles()).toEqual([]);
+      expect(run.messages).toEqual([]);
+    });
+
+    test("a refused file that Nech stored: it goes back", async () => {
+      const run = createHarness({ scanOf: () => VIRUS });
+      run.write("a");
+      await settle();
+      expect(run.kinds("a")).toEqual(["failed"]);
+      await signOut(run);
+      expect(run.listOpenFiles()).toEqual([]);
+    });
+
+    test("a file with no answer: Nech names it, because it can be there", async () => {
+      const run = createHarness({
+        upload: async () => ({ kind: "no-answer" }),
+      });
+      run.write("a");
+      await settle();
+      await signOut(run);
+      expect(run.calls).toEqual(["upload a:0", "still there a.jpg"]);
+    });
+
+    test("two chats at the same time: each one by its own rule", async () => {
+      const { upload, answer } = slowUpload();
+      const message = Promise.withResolvers<SendOutcome>();
+      const run = createHarness({
+        upload: (scope, file) =>
+          scope.conversationId === "trip"
+            ? upload(scope, file)
+            : Promise.resolve(stored(file.id)),
+        answers: [message.promise],
+      });
+      run.write("a");
+      run.memory.write(
+        trip,
+        createPendingSubmission({
+          idempotencyKey: "trip",
+          conversationId: "trip",
+          channelSlug: "trip",
+          channelName: "Trip",
+          text: "The tickets",
+          files: [fileOf("b")],
+        }),
+        "0",
+      );
+      await settle();
+      const end = signOut(run);
+      await settle();
+      message.resolve({ kind: "sent", messageId: "m1", sequence: "8" });
+      await settle();
+      answer();
+      await end;
+      await settle();
+      expect(run.listOpenFiles()).toEqual(["a"]);
+      expect(run.messages).toHaveLength(1);
+    });
+
+    test("Stop with an upload that runs, and then the sign-out: the file goes back", async () => {
+      const { upload, answer } = slowUpload();
+      const run = createHarness({ upload });
+      run.write("a");
+      await settle();
+      run.memory.stop(office, "key");
+      await settle();
+      expect(run.status()).toEqual(STOPPED);
+      const end = signOut(run);
+      await settle();
+      answer();
+      await end;
+      await settle();
+      expect(run.listOpenFiles()).toEqual([]);
+    });
+
+    test("Delete with an upload that runs, and then the sign-out: the file goes back", async () => {
+      const { upload, answer } = slowUpload();
+      const run = createHarness({ upload });
+      run.write("a");
+      await settle();
+      run.memory.stop(office, "key");
+      await settle();
+      run.memory.remove(office, "key");
+      expect(run.memory.hasUnsentWork()).toBe(false);
+      const end = signOut(run);
+      await settle();
+      answer();
+      await end;
+      await settle();
+      expect(run.listOpenFiles()).toEqual([]);
+    });
+  });
+
+  test("[control:chat-files-sign-out-message] a sign-out waits for the answer to a message, and takes its files back only when Nech refused it", async () => {
+    const cases: readonly {
+      readonly answer: SendOutcome;
+      readonly callsAfter: readonly string[];
+    }[] = [
+      {
+        answer: { kind: "sent", messageId: "m1", sequence: "8" },
+        callsAfter: [],
+      },
+      {
+        answer: { kind: "failed", reason: "No answer", mayHaveArrived: true },
+        callsAfter: ["still there a.jpg"],
+      },
+      {
+        answer: { kind: "failed", reason: "Refused", mayHaveArrived: false },
+        callsAfter: ["take back artefact-a"],
+      },
+    ];
+    for (const { answer, callsAfter } of cases) {
+      const gate = Promise.withResolvers<SendOutcome>();
+      const run = createHarness({ answers: [gate.promise] });
+      run.write("a");
+      await settle();
+      const end = run.memory.takeAllFilesBack();
+      await settle();
+      expect(run.calls).toEqual(["upload a:0", "message"]);
+      gate.resolve(answer);
+      await end;
+      expect(run.calls.slice(2)).toEqual([...callsAfter]);
+    }
+  });
+
+  test("[control:chat-files-sign-out-next] after the start of a sign-out, no other message goes out", async () => {
+    const gate = Promise.withResolvers<SendOutcome>();
+    const run = createHarness({ answers: [gate.promise] });
+    run.write("a");
+    run.writeAs("second", "The prices", "b");
+    await settle();
+    const end = run.memory.takeAllFilesBack();
+    gate.resolve({ kind: "sent", messageId: "m1", sequence: "8" });
+    await end;
+    await settle();
+    expect(run.messages).toHaveLength(1);
+    expect(run.calls).toEqual(["upload a:0", "message"]);
+  });
+
+  test("[control:chat-files-refused-later] a message that perhaps arrived keeps its files, also when the chat ends before the next try", async () => {
+    const run = createHarness({
+      answers: [
+        { kind: "failed", reason: "No answer", mayHaveArrived: true },
+        {
+          kind: "failed",
+          reason: "Archived",
+          mayHaveArrived: false,
+          isRefused: true,
+        },
+      ],
+    });
+    run.write("a");
+    await settle();
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.memory.getOutbox(office)).toEqual([]);
+    expect(run.listOpenFiles()).toEqual(["a"]);
+    expect(run.calls).toEqual([
+      "upload a:0",
+      "message",
+      "message",
+      "still there a.jpg",
+      "refused in #office: The window of today",
+    ]);
+  });
+
+  test("[control:chat-files-endless-answer] Stop and the time limit end an answer whose text never ends", async () => {
+    const browserFetch = globalThis.fetch;
+    globalThis.fetch = Object.assign(
+      async (_input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+        new Response(
+          new ReadableStream({
+            start: (stream) => {
+              init?.signal?.addEventListener("abort", () => {
+                stream.error(new DOMException("Stopped", "AbortError"));
+              });
+            },
+          }),
+          { status: 201 },
+        ),
+      { preconnect: browserFetch.preconnect },
+    );
+    try {
+      for (const ask of [
+        (signal: AbortSignal) =>
+          browserFileEffects.upload(office, fileOf("a"), "a:0", signal),
+        (signal: AbortSignal) =>
+          browserFileEffects.readScans(office, [storedOf("a")], signal),
+      ]) {
+        const control = new AbortController();
+        const answer = ask(control.signal);
+        await Bun.sleep(20);
+        control.abort();
+        expect(
+          await Promise.race([
+            answer,
+            Bun.sleep(500).then(() => "it still reads"),
+          ]),
+        ).toEqual({ kind: "no-answer" });
+      }
+    } finally {
+      globalThis.fetch = browserFetch;
+    }
+  });
+
+  test("[control:chat-files-changed] a file that changed on the disk after the choice says so and reaches no server", async () => {
+    const changed = Object.assign(new File(["x"], "plan.csv"), {
+      slice: () => ({ arrayBuffer: () => Promise.reject(new Error("gone")) }),
+    });
+    expect(
+      await browserFileEffects.upload(
+        office,
+        { id: "a", file: changed, name: "plan.csv", refusal: null },
+        "a:0",
+        new AbortController().signal,
+      ),
+    ).toEqual({
+      kind: "refused",
+      reason: "This file changed after you chose it. Add it again",
+    });
+  });
+
+  test("[control:chat-files-signed-out] the end of the session stops the upload and forgets the files", async () => {
+    const signals: AbortSignal[] = [];
+    const run = createHarness({
+      upload: (_scope, _file, _key, signal) => {
+        signals.push(signal);
+        return new Promise(() => undefined);
+      },
+    });
+    run.memory.setDraft(office, { files: [fileOf("draft")] });
+    run.write("a", "b");
+    await settle();
+    expect(run.memory.hasUnsentWork()).toBe(true);
+    run.memory.clear();
+    expect(signals.map(({ aborted }) => aborted)).toEqual([true]);
+    expect(run.memory.hasUnsentWork()).toBe(false);
+    expect(run.kinds("a")).toEqual(["waiting"]);
+    await settle();
+    expect(run.calls).toEqual(["upload a:0"]);
+
+    const ended = createHarness({
+      upload: async () => ({ kind: "signed-out" }),
+    });
+    ended.write("a");
+    await settle();
+    expect(ended.calls).toEqual(["upload a:0", "leave"]);
+  });
+});

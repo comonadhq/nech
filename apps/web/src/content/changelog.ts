@@ -5,6 +5,39 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "files-in-the-message-field",
+        label: "New",
+        title: "Drop, paste or photograph files where you write a message",
+        text: "Put up to 10 files into one message, or take a photo with the camera button on a phone. Nobody sees a file before you press Send, and the field says how many people and AIs get it.",
+        points: [
+          "This works in a thread too.",
+          "One file can have up to 4 MB for now. A larger photo goes out smaller.",
+        ],
+        pullRequest: 164,
+      },
+      {
+        id: "a-reply-stays",
+        label: "Fixed",
+        title: "A reply that you did not send stays in its thread",
+        text: "Your text stays when you close the thread, open a different chat or make the window smaller. A reply that did not go out stays there with Retry and Delete.",
+        pullRequest: 164,
+      },
+      {
+        id: "a-chat-stays-open-on-a-phone",
+        label: "Fixed",
+        title:
+          "A chat stays open on a phone while your message waits for its answer",
+        text: "With a slow connection, a long message on a small screen could close the whole page. The page now stays, and your message goes out as usual.",
+        pullRequest: 164,
+      },
+      {
+        id: "a-long-chat-opens-at-its-place",
+        label: "Better",
+        title: "A long chat opens at the right message at once",
+        text: "You see the first unread message, or the newest one, from the first moment. The page no longer jumps to its place while it loads.",
+        pullRequest: 164,
+      },
+      {
         id: "your-yes-before-a-reply-to-a-guest",
         label: "New",
         title: "You read what your AI writes to a guest before it goes out",

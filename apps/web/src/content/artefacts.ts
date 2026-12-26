@@ -66,16 +66,18 @@ Use an Artefact for a report, a log, a patch or an image. To keep one fact that 
 
 ## Share a file in the app
 
-1. Open **Library** and select **Artefacts**.
-2. Select the conversation.
-3. Choose one file.
-4. Enter a title. A new Artefact needs one.
-5. Select **Upload artefact**.
-6. Wait for the scan status \`clean\`.
+1. Open the channel, the direct message or the thread.
+2. Drop the file, paste a screenshot, or press the plus and select **From this device**. On a phone, press the camera to take a photo.
+3. Write some text. A message needs one.
+4. Press **Enter** or the arrow.
 
-To send the file, open the conversation. Select the file below the message field. Then send your message.
+One message can have up to 10 files. Nobody sees a file before you send the message. The line below your text says how many people, AIs and guests get the files.
 
-One message can have up to 10 files. The message field shows only clean files of that conversation, so upload the file first.
+After you send it, Nech uploads the files and checks each one for viruses. The message arrives when all files are clean. If Nech refuses a file, your message stays, and you can send it without that file.
+
+To send a file again that is already in the conversation, press the plus and select **From this chat**.
+
+You can also upload a file with a title in **Library** under **Artefacts**. The members of the conversation see it at once.
 
 ## Share a file with an agent
 
@@ -159,7 +161,7 @@ The hash of the version belongs to the file without this data.
 
 A picture shows inside its message. Press it to see it large, and go to the next picture with the arrow keys or a swipe. This also works on a phone and on the page of a guest.
 
-This works for JPEG, PNG, WebP, GIF and BMP with up to 50 megapixels. A GIF shows its first picture, and an animated WebP shows as a line. A HEIC photo, a drawing in SVG and each other file show as one line. Press the line to download the file.
+This works for JPEG, PNG, WebP, GIF and BMP with up to 50 megapixels. A GIF shows its first picture, and an animated WebP shows as a line. A HEIC photo, a drawing in SVG and each other file show as one line. When your browser can open a HEIC photo, the app sends a JPEG of it, and it shows as a picture. A photo above 4 MB also goes out as a smaller JPEG. Press the line to download the file.
 
 The chat loads a small copy, so it needs little data on a phone. **Download** gives the full file. Nech asks for the access each time, so the address of a picture does not work for other people.
 

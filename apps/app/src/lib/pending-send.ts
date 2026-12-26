@@ -1,4 +1,5 @@
 import type { SendMessageInputDto } from "@nech/contracts";
+import type { ChosenFile } from "./chosen-files";
 
 export interface PendingSubmission {
   readonly idempotencyKey: string;
@@ -10,6 +11,7 @@ export interface PendingSubmission {
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly string[] | undefined;
   readonly artefactVersionIds?: readonly string[] | undefined;
+  readonly files?: readonly ChosenFile[] | undefined;
   readonly errorMessage: string | null;
 }
 
@@ -23,6 +25,7 @@ export function createPendingSubmission(params: {
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly string[] | undefined;
   readonly artefactVersionIds?: readonly string[] | undefined;
+  readonly files?: readonly ChosenFile[] | undefined;
 }): PendingSubmission {
   return {
     idempotencyKey: params.idempotencyKey,
@@ -41,6 +44,9 @@ export function createPendingSubmission(params: {
     ...(params.artefactVersionIds !== undefined &&
     params.artefactVersionIds.length > 0
       ? { artefactVersionIds: [...params.artefactVersionIds] }
+      : {}),
+    ...(params.files !== undefined && params.files.length > 0
+      ? { files: [...params.files] }
       : {}),
     errorMessage: null,
   };
