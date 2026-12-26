@@ -61,6 +61,12 @@ export function HeldTextDetail({
   const found = waiting.find(({ item }) => item.id === heldTextId);
   const [known, setKnown] = React.useState<PendingItem | undefined>(found);
   if (found !== undefined && found !== known) setKnown(found);
+  const [missingId, setMissingId] = React.useState<string | null>(null);
+  const isMissing =
+    found === undefined &&
+    (missingId === heldTextId || (query.isSuccess && !query.isFetching));
+  const newMissingId = isMissing ? heldTextId : null;
+  if (newMissingId !== missingId) setMissingId(newMissingId);
   const pending = found ?? known;
   const paneRef = React.useRef<HTMLDivElement>(null);
   useDecisionKeys(paneRef, mayUseKeys);
@@ -123,9 +129,9 @@ export function HeldTextDetail({
     return (
       <PendingAnswerCard
         pending={pending}
-        isWaiting={!isGone && (found !== undefined || query.isFetching)}
+        isWaiting={!isGone && !isMissing}
         workspace={view.workspace}
-        isInChat={isChatOfPerson(conversation, view)}
+        isChatOfPerson={(chat) => isChatOfPerson(chat, view)}
         memory={memory}
         pane={{ title, isReadOnly, render }}
         onDecided={(text) => {
@@ -147,7 +153,7 @@ export function HeldTextDetail({
       />,
       null,
     );
-  if (query.data === undefined || query.isFetching)
+  if (query.data === undefined || !isMissing)
     return render(
       <p className="text-ink-secondary">Loading the {form}</p>,
       null,

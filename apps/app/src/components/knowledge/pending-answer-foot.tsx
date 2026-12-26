@@ -14,7 +14,7 @@ const FOOT_BUTTON =
   "h-auto min-h-10 whitespace-normal [overflow-wrap:anywhere]";
 
 function describeReadiness(
-  { isSending, text, press, isReady, hasNewReaders }: HeldDecision,
+  { isSending, text, hint, isReady, hasNewReaders }: HeldDecision,
   filesLook: FilesLook,
   {
     isInFoot,
@@ -27,11 +27,11 @@ function describeReadiness(
 ): string {
   if (isSending) return "Your decision is on its way.";
   if (!canRefuse) return "Nobody can decide this now.";
-  if (!canSendAtAll) return press.hint ?? "You can only select “Do not send”.";
+  if (!canSendAtAll) return hint ?? "You can only select “Do not send”.";
   const length = countCharacters(text ?? "");
   if (length > MAX_ANSWER_CHARACTERS)
     return `This text has ${length.toLocaleString("en-GB")} characters. Nech takes ${MAX_ANSWER_CHARACTERS.toLocaleString("en-GB")} at most.`;
-  if (press.hint !== null) return press.hint;
+  if (hint !== null) return hint;
   if (text?.trim() === "") return "Write your text first.";
   if (hasMoreBelow) return "There is more below.";
   if (filesLook.kind !== "free") return filesLook.words;
@@ -144,7 +144,8 @@ export function PendingAnswerFoot({
             {...nameOf(change)}
             variant="secondary"
             disabled={isLocked}
-            onClick={() => {
+            onClick={(event) => {
+              if (!press.isMeant(event)) return;
               if (text === null) onChangeText();
               else decision.changeText(null);
             }}

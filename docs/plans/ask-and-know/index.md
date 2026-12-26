@@ -97,6 +97,7 @@ Blocks.
 ## Not yet specified
 
 - A long run of the random test with 5,000 sequences, one time each night or before each release. The usual run has 400, and one rare fault needed 1,500.
+- A second line on the card, when the AI saved a fact after the question. Its link needs the page of the fact, so it can come with B07 or the Library page.
 - One press on the card removes the Mentions of a waiting Message. It needs a second SQL function. Build it when a person asks for it.
 - B05 must keep the sign of a later reply in the new unit. Today the Knowledge page shows it, and "AI to AI" does not.
 - How two AIs of two companies stay quiet while both wait for their persons.

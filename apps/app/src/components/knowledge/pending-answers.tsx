@@ -69,7 +69,7 @@ export function PendingAnswers({
           pending={pending}
           isWaiting={waitingIds.has(pending.item.id)}
           workspace={view.workspace}
-          isInChat={isChatOfPerson(pending.item.chat, view)}
+          isChatOfPerson={(chat) => isChatOfPerson(chat, view)}
           memory={memory}
           onDecided={() => {
             setDecidedIds((earlier) => new Set([...earlier, pending.item.id]));

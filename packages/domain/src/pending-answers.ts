@@ -60,6 +60,13 @@ const AnswerChatSchema = Schema.Struct({
   channelName: Schema.NullOr(Schema.String),
 });
 
+const AlsoWroteSchema = Schema.Struct({
+  agent: AnswerPartySchema,
+  messageId: UuidStringSchema,
+  threadRootMessageId: Schema.NullOr(UuidStringSchema),
+  chat: AnswerChatSchema,
+});
+
 const PendingAnswerSourceSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("url"), url: Schema.String }),
   Schema.Struct({
@@ -96,6 +103,7 @@ export const PendingAnswerSchema = Schema.Struct({
   sources: Schema.Array(PendingAnswerSourceSchema),
   readers: Schema.Array(AnswerReaderSchema),
   moreReaderCount: Schema.optionalKey(CountSchema),
+  alsoWrote: Schema.optionalKey(Schema.NullOr(AlsoWroteSchema)),
   mayPermitWorkspace: Schema.Boolean,
   blockedBy: Schema.NullOr(Schema.Literals(ANSWER_BLOCKERS)),
   seenKey: Schema.String,
@@ -125,6 +133,7 @@ export const PendingMessageSchema = Schema.Struct({
   newerTextAt: Schema.NullOr(IsoUtcTimestampSchema),
   readers: Schema.Array(AnswerReaderSchema),
   moreReaderCount: Schema.optionalKey(CountSchema),
+  alsoWrote: Schema.optionalKey(Schema.NullOr(AlsoWroteSchema)),
   goesOut: Schema.optionalKey(GoesOutSchema),
   mayPermitWorkspace: Schema.Boolean,
   blockedBy: Schema.NullOr(
@@ -137,6 +146,7 @@ export const PendingMessageSchema = Schema.Struct({
 export const ListPendingAnswersInputSchema = Schema.Struct({
   includeMessages: Schema.optionalKey(Schema.Boolean),
   includeWhatGoesOut: Schema.optionalKey(Schema.Boolean),
+  includeAlsoWrote: Schema.optionalKey(Schema.Boolean),
   limit: Schema.optionalKey(
     Schema.Int.check(
       Schema.isGreaterThanOrEqualTo(1),

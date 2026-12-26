@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "see-where-your-ai-also-wrote",
+        label: "New",
+        title: "See if your AI also wrote somewhere else",
+        text: "When an answer of your AI waits for your yes, the card now says if one of your AIs wrote a message after the question that the asker can read. One press opens this message.",
+        pullRequest: 226,
+      },
+      {
         id: "tabs-and-chats-on-a-phone",
         label: "New",
         title: "On a phone, each main page is one press away",

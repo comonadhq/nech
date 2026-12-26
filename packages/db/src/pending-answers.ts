@@ -516,6 +516,58 @@ export async function readHeldMessageExtrasInTx(
     : { ok: true, value: new Map(extras) };
 }
 
+export interface TextAfterQuestionRecord {
+  readonly writerParticipantId: ParticipantId;
+  readonly messageId: MessageId;
+  readonly threadRootMessageId: MessageId | null;
+  readonly chat: AnswerChatRecord;
+}
+
+function readTextAfterQuestion(
+  row: unknown,
+): readonly [string, TextAfterQuestionRecord] | undefined {
+  if (!isRecord(row)) return undefined;
+  const writerParticipantId = readId(
+    row.writer_participant_id,
+    parseParticipantId,
+  );
+  const messageId = readId(row.message_id, parseMessageId);
+  const threadRootMessageId =
+    row.thread_root_message_id === null
+      ? null
+      : readId(row.thread_root_message_id, parseMessageId);
+  const chat = readChat(row);
+  return typeof row.pending_answer_id !== "string" ||
+    writerParticipantId === undefined ||
+    messageId === undefined ||
+    threadRootMessageId === undefined ||
+    chat === undefined
+    ? undefined
+    : [
+        row.pending_answer_id,
+        { writerParticipantId, messageId, threadRootMessageId, chat },
+      ];
+}
+
+export async function findTextsAfterQuestionInTx(
+  tx: RlsTx,
+  pendingAnswerIds: readonly string[],
+): Promise<DbResult<ReadonlyMap<string, TextAfterQuestionRecord>>> {
+  if (pendingAnswerIds.length === 0) return { ok: true, value: new Map() };
+  let rows: Iterable<unknown>;
+  try {
+    rows = await tx.execute(
+      sql`select * from private.find_text_after_question(${toPgUuidArrayLiteral(pendingAnswerIds)}::uuid[])`,
+    );
+  } catch (error) {
+    return toFailure(error);
+  }
+  const texts = readAll(Array.from(rows), readTextAfterQuestion);
+  return texts === undefined
+    ? corrupt("the text after a question")
+    : { ok: true, value: new Map(texts) };
+}
+
 export async function listPendingMessagesInTx(
   tx: RlsTx,
   limit: number,

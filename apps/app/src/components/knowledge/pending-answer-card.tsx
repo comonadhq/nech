@@ -16,6 +16,7 @@ import type { ItemMemory } from "../../lib/item-memory";
 import { useSeenEnd } from "../approvals/use-seen-end";
 import { Check } from "../workspace-chrome";
 import { HeldFiles } from "./held-files";
+import { AlsoWrote } from "./also-wrote";
 import { PendingAnswerFacts } from "./pending-answer-facts";
 import { PendingAnswerFoot } from "./pending-answer-foot";
 import {
@@ -23,6 +24,7 @@ import {
   limitsOf,
   reachInChat,
   reachInWorkspace,
+  type PendingAnswer,
 } from "./pending-answer-text";
 import {
   fileNamesOf,
@@ -46,7 +48,7 @@ export function PendingAnswerCard({
   pending,
   isWaiting,
   workspace,
-  isInChat,
+  isChatOfPerson,
   memory,
   pane,
   onDecided,
@@ -56,7 +58,7 @@ export function PendingAnswerCard({
   readonly pending: PendingItem;
   readonly isWaiting: boolean;
   readonly workspace: { readonly slug: string; readonly name: string };
-  readonly isInChat: boolean;
+  readonly isChatOfPerson: (chat: PendingAnswer["chat"]) => boolean;
   readonly memory?: ItemMemory<HeldDraft> | undefined;
   readonly pane?: HeldPane;
   readonly onDecided: (text: string) => void;
@@ -163,7 +165,7 @@ export function PendingAnswerCard({
         kind: "held",
         workspaceSlug: workspace.slug,
         pendingAnswerId: item.id,
-        isInChat,
+        isInChat: isChatOfPerson(item.chat),
       }}
       state={isOpen ? files.state : { kind: "none" }}
       fileCount={fileNames.length}
@@ -252,6 +254,12 @@ export function PendingAnswerCard({
         )}
       </div>
       {pending.kind === "message" ? heldFiles : null}
+      <AlsoWrote
+        what={pending.kind === "answer" ? "question" : "message"}
+        item={item}
+        workspaceSlug={workspace.slug}
+        isChatOfPerson={isChatOfPerson}
+      />
       <PendingAnswerFacts
         pending={pending}
         filenames={namesInOrder(files.state, fileNames)}
@@ -266,16 +274,17 @@ export function PendingAnswerCard({
       ) : isOpen ? (
         <>
           {lastingYes.length === 0 ? null : (
-            <div className="space-y-2">
+            <div ref={decision.tickPress.placeRef} className="space-y-2">
               {lastingYes.map((choice) => (
                 <Check
                   key={choice.always}
                   label={`Always answer ${choice.whom}`}
                   checked={always === choice.always}
                   disabled={isLocked || hasNewReaders}
-                  onChange={(isOn) =>
-                    decision.setAlways(isOn ? choice.always : undefined)
-                  }
+                  onChange={(isOn, tick) => {
+                    if (decision.tickPress.isMeant(tick))
+                      decision.setAlways(isOn ? choice.always : undefined);
+                  }}
                 />
               ))}
             </div>
