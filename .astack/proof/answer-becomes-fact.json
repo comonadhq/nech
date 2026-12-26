@@ -1,0 +1,527 @@
+{
+  "version": 1,
+  "change": "answer-becomes-fact",
+  "base": "7322d9ead76114f6d9c0e6e94810f2fbcfab5e27",
+  "scope": [
+    {
+      "path": ".astack/answer-becomes-fact-links.json",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": ".astack/archive/message-files.json",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": ".astack/proof/answer-becomes-fact.json",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": ".astack/proof/message-files.json",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/api/tests/ai-tools.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/api/tests/kept-answers.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/api/tests/pending-answers.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/app/e2e/kept-answers.spec.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/app/e2e/support/ai.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/knowledge/[knowledgeRequestId]/route.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/memories/[memoryId]/route.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/ask-question-dialog.tsx",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-api.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-detail-card.tsx",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/use-knowledge-data.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/memory/fact-state.tsx",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/memory/fact-text.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/memory/memory-api.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/memory/memory-detail.tsx",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-consent-types.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/app/src/lib/m5-client-model.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/app/src/lib/read-with-fact.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/app/tests/b05-knowledge-memory-agents-web.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/app/tests/b21-bff-routes.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/app/tests/memory-fact.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/web/src/content/memory.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "docs/adr/0067-an-answer-with-a-source-becomes-a-fact.md",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "docs/plans/ask-and-know/B06.md",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "docs/plans/ask-and-know/index.md",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "formal/KeptAnswer.cfg",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "formal/KeptAnswer.tla",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/application/src/memory.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/contracts/src/agent-presets.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/contracts/src/mcp-instructions.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/contracts/src/project-steering.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/db/src/memory.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/db/src/schema/workspaces.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/db/tests/kept-answers-files.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/db/tests/kept-answers-fixture.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/db/tests/kept-answers-gone.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/db/tests/kept-answers-sources.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/db/tests/kept-answers-ways.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/db/tests/kept-answers.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/db/tests/pending-messages-fixture.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/db/tests/until-blocked.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/domain/src/knowledge.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/domain/src/memory.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/domain/tests/knowledge.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/domain/tests/memory.test.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270118000100_kept_answers.sql",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270118000200_kept_answers_validate.sql",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zg_kept_answers.sql",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zh_kept_answers_validate.sql",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "FACT-SAVE-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "FACT-SAVE-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/ask-and-know/B06.md",
+    "aggregate": {
+      "path": "packages/domain/src/memory.ts",
+      "symbol": "MemoryRecordAggregate"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Channel",
+      "Message",
+      "External Contact",
+      "Knowledge Request",
+      "Pending Answer",
+      "Memory Record"
+    ],
+    "invariants": [
+      {
+        "name": "A fact that nobody confirmed ends",
+        "modelRef": "NobodyReadsAnEndedFact"
+      },
+      {
+        "name": "A redacted fact has no text",
+        "modelRef": "NobodyReadsARedactedFact"
+      },
+      {
+        "name": "Only members of the Channel read a fact",
+        "modelRef": "OnlyMembersRead"
+      },
+      {
+        "name": "An answer that cites a fact makes no new fact",
+        "modelRef": "ACitedFactMakesNoNewFact"
+      },
+      {
+        "name": "An AI does not change a confirmed fact",
+        "modelRef": "NoAiChangesAConfirmedFact"
+      },
+      {
+        "name": "Nobody writes a text into a redacted fact",
+        "modelRef": "ARedactedFactStaysEmpty"
+      },
+      {
+        "name": "Nobody reads a fact whose last source is gone",
+        "modelRef": "NobodyReadsAFactWithoutASource"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/answer-becomes-fact-links.json",
+      "criteria": [
+        "FACT-SAVE-01",
+        "FACT-SKIP-01",
+        "FACT-END-01",
+        "FACT-PERSON-01",
+        "FACT-FIND-01",
+        "FACT-ERASE-01",
+        "FACT-PAGE-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0067-an-answer-with-a-source-becomes-a-fact.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0067-an-answer-with-a-source-becomes-a-fact.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0067-an-answer-with-a-source-becomes-a-fact.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0067-an-answer-with-a-source-becomes-a-fact.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0067-an-answer-with-a-source-becomes-a-fact.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0067-an-answer-with-a-source-becomes-a-fact.md",
+        "decision": "D6"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "When an answer becomes a fact, when the fact ends, and which facts are similar to a question.",
+    "callersKnow": [
+      "An answer names the fact that it made.",
+      "A question gives at most three similar facts, and the server does not judge them."
+    ],
+    "deletionTest": "Without the module, each AI must decide to save its answer, and each door must compare the end and the sources itself.",
+    "alternatives": [
+      {
+        "name": "A tool that the AI calls after its answer",
+        "rejectedBecause": "Most AIs do not save, which is the fault of today."
+      },
+      {
+        "name": "A job that archives old facts",
+        "rejectedBecause": "Each change of a Memory Record needs an author, and a date in the read is enough."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/knowledge.ts",
+          "symbol": "answerKnowledgeRequestInTx"
+        },
+        "modelAction": "Answer"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/memory.ts",
+          "symbol": "findFactsForQuestionsInTx"
+        },
+        "modelAction": "Read"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/memory.ts",
+          "symbol": "transitionMemoryInTx"
+        },
+        "modelAction": "Confirm"
+      }
+    ],
+    "omitted": [
+      "Two facts that do not agree. The database tests cover the pair.",
+      "Two transactions at the same time. The tests with two connections cover them.",
+      "The pages. The browser tests cover them."
+    ]
+  },
+  "model": {
+    "module": "formal/KeptAnswer.tla",
+    "config": "formal/KeptAnswer.cfg",
+    "dependencies": [],
+    "bounds": ["One question, two answers, two members and three days."],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "NobodyReadsAnEndedFact",
+      "NobodyReadsARedactedFact",
+      "OnlyMembersRead",
+      "ACitedFactMakesNoNewFact",
+      "NoAiChangesAConfirmedFact",
+      "ARedactedFactStaysEmpty",
+      "NobodyReadsAFactWithoutASource"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/KeptAnswer.tla",
+      "action": "Read",
+      "original": "  /\\ IsKnown\n",
+      "replacement": "  /\\ state = \"active\" /\\ text = \"answer\"\n",
+      "defect": "N01: A read that forgets the end",
+      "expect": {
+        "kind": "invariant",
+        "name": "NobodyReadsAnEndedFact"
+      }
+    },
+    {
+      "file": "formal/KeptAnswer.tla",
+      "action": "Answer",
+      "original": "IF citesTheFact\n     THEN UNCHANGED <<state, age, text, copies, confirmed>>\n     ELSE /\\ state = \"none\"",
+      "replacement": "IF FALSE\n     THEN UNCHANGED <<state, age, text, copies, confirmed>>\n     ELSE /\\ TRUE",
+      "defect": "N02: An answer that cites a fact and makes a new one",
+      "expect": {
+        "kind": "invariant",
+        "name": "ACitedFactMakesNoNewFact"
+      }
+    },
+    {
+      "file": "formal/KeptAnswer.tla",
+      "action": "ChangeByAi",
+      "original": "  /\\ confirmed = \"nobody\"\n  /\\ state' = \"replaced\"",
+      "replacement": "  /\\ state' = \"replaced\"",
+      "defect": "N03: An AI that replaces a confirmed fact",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoAiChangesAConfirmedFact"
+      }
+    },
+    {
+      "file": "formal/KeptAnswer.tla",
+      "action": "WriteText",
+      "original": "  /\\ text # \"redacted\"\n",
+      "replacement": "",
+      "defect": "N04: A text that comes back after a redaction",
+      "expect": {
+        "kind": "invariant",
+        "name": "ARedactedFactStaysEmpty"
+      }
+    },
+    {
+      "file": "formal/KeptAnswer.tla",
+      "action": "Confirm",
+      "original": "  /\\ source = \"there\"\n",
+      "replacement": "",
+      "defect": "N05: A person who confirms a fact with no source",
+      "expect": {
+        "kind": "invariant",
+        "name": "NobodyReadsAFactWithoutASource"
+      }
+    },
+    {
+      "file": "formal/KeptAnswer.tla",
+      "action": "Leave",
+      "original": "{read \\in shown : read.person # person}",
+      "replacement": "shown",
+      "defect": "N06: A fact that stays for a person who left",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyMembersRead"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the order of the steps, and not the rights of the database.",
+    "The comparison of words is not in the model. Database tests prove it with examples."
+  ]
+}
