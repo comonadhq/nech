@@ -136,8 +136,11 @@ export function useSignOutQuestion(signOut: () => Promise<SignOutOutcome>): {
   const memory = useChatMemory();
   const stores = useDecisionStores();
   const topics = useAiTopicsDrafts();
+  const [step, setStep] = React.useState<Step>("closed");
+  const isAsking = step === "asks";
   const subscribe = React.useCallback(
     (listener: () => void) => {
+      if (!isAsking) return () => undefined;
       const ends = [memory, stores, topics].map((one) =>
         one?.subscribe(listener),
       );
@@ -145,7 +148,7 @@ export function useSignOutQuestion(signOut: () => Promise<SignOutOutcome>): {
         for (const end of ends) end?.();
       };
     },
-    [memory, stores, topics],
+    [isAsking, memory, stores, topics],
   );
   const readLost = (): string => {
     const texts = [
@@ -158,8 +161,12 @@ export function useSignOutQuestion(signOut: () => Promise<SignOutOutcome>): {
       ...(texts.length > 0 ? [describeLostTexts(texts)] : []),
     ].join(" ");
   };
-  const lost = React.useSyncExternalStore(subscribe, readLost, readLost);
-  const [step, setStep] = React.useState<Step>("closed");
+  const readWhileAsking = () => (isAsking ? readLost() : "");
+  const lost = React.useSyncExternalStore(
+    subscribe,
+    readWhileAsking,
+    readWhileAsking,
+  );
 
   async function leave(): Promise<void> {
     setStep("leaves");

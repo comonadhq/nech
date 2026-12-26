@@ -1078,6 +1078,33 @@ function SignOutPage({
   );
 }
 
+function LateReply() {
+  const { replies } = useDecisionStores().find(WORKSPACE, MAYA);
+  return (
+    <>
+      <button type="button" onClick={() => replies.write(id(30), "Paid")}>
+        Write a reply
+      </button>
+      <button type="button" onClick={() => replies.forget(id(30))}>
+        The reply goes out
+      </button>
+    </>
+  );
+}
+
+function LateStorePage() {
+  const [isOpen, setIsOpen] = React.useState(false);
+  return (
+    <>
+      <SignOutButton onSignOut={() => undefined} />
+      <button type="button" onClick={() => setIsOpen(true)}>
+        Open the workspace
+      </button>
+      {isOpen ? <LateReply /> : null}
+    </>
+  );
+}
+
 function SignOutButton({ onSignOut }: { readonly onSignOut: () => void }) {
   const { ask, question } = useSignOutQuestion(async () => {
     onSignOut();
@@ -1308,6 +1335,20 @@ describe("a sign-out", () => {
     }
     expect(app.textOf("sign-out-question")).toContain(
       "Sign out?Nothing waits to go out any more. You can sign out now.",
+    );
+  });
+
+  test("[control:sign-out-late-store] the open question also hears a store that came after its first drawing", async () => {
+    const app = await openApp(<LateStorePage />);
+    await app.press("Open the workspace");
+    await app.press("Write a reply");
+    await app.press("Leave");
+    expect(app.textOf("sign-out-question")).toContain(
+      "You did not send or save a reply.",
+    );
+    await app.press("The reply goes out");
+    expect(app.textOf("sign-out-question")).toContain(
+      "Nothing waits to go out any more.",
     );
   });
 
