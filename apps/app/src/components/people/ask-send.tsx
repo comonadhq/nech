@@ -2,7 +2,9 @@
 
 import type { ParticipantProfileDto } from "@nech/contracts";
 import { useRouter } from "next/navigation";
+import { HAS_NEWER_TEXT } from "../../lib/decision-news";
 import type { ItemMemory } from "../../lib/item-memory";
+import { describeGoneQuestion } from "../../lib/new-question";
 import { findLimitProblem } from "../../lib/item-actions";
 import { isAmbiguousSubmissionStatus } from "../../lib/m4-client-model";
 import { buildPeopleHref } from "../../lib/people-address";
@@ -157,6 +159,17 @@ export function useAsk({
     });
   }
 
+  function bringBack(gone: AskDraft) {
+    if (readAsk(read()).text.trim() === "") {
+      write(gone);
+      onNews({ text: "Your question is back." });
+    } else
+      onNews({
+        text: HAS_NEWER_TEXT,
+        action: { label: "Bring back", onPress: () => bringBack(gone) },
+      });
+  }
+
   const tellSent = (knowledgeRequestId: string) =>
     onNews({
       text: "Your question is sent.",
@@ -233,6 +246,13 @@ export function useAsk({
     change: (text: string) => {
       if (readAsk(read()).state === "typing") write({ ...EMPTY_ASK, text });
     },
-    discard: forget,
+    discard: () => {
+      const gone = readAsk(read());
+      forget();
+      onNews({
+        text: describeGoneQuestion(gone.state === "unknown"),
+        action: { label: "Bring back", onPress: () => bringBack(gone) },
+      });
+    },
   };
 }

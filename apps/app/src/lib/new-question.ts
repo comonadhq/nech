@@ -25,6 +25,11 @@ export const hasQuestionText = ({
 const addDomains = ({ domains }: QuestionDraft) =>
   addTypedTags(domains, MAX_DOMAINS);
 
+export const describeGoneQuestion = (isUnknown: boolean): string =>
+  isUnknown
+    ? "Your text is gone. Nech does not know if the question arrived. The page Knowledge shows each question that did."
+    : "Your text is gone.";
+
 export function findQuestionFormProblem(
   draft: QuestionDraft,
   isDirect: boolean,

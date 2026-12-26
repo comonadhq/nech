@@ -761,6 +761,35 @@ describe("who can read a question", () => {
     );
   });
 
+  test("[control:people-question-gone] a question that the person discards after a lost answer can come back with its key, and never over a newer one", async () => {
+    const server = startServer([maya], ({ name }) =>
+      name === "POST /knowledge" ? "no answer" : null,
+    );
+    const app = await openApp({ participantId: MAYA });
+    await app.type(ASK_MAYA, QUESTION);
+    await app.submit("ask-field");
+    await app.press("Discard");
+    expect(app.get(ASK_MAYA).value).toBe("");
+    expect(app.text()).toContain(
+      "Your text is gone. Nech does not know if the question arrived. The page Knowledge shows each question that did.",
+    );
+    await app.type(ASK_MAYA, "Which van is free?");
+    await app.press("Bring back");
+    expect(app.get(ASK_MAYA).value).toBe("Which van is free?");
+    expect(app.text()).toContain(
+      "You have a newer text here. Nech did not replace it.",
+    );
+    await app.type(ASK_MAYA, "");
+    await app.press("Bring back");
+    expect(app.get(ASK_MAYA).value).toBe(QUESTION);
+    await app.press("Send again");
+    const keys = server.calls.flatMap(({ name, body }) =>
+      name === "POST /knowledge" && isRecord(body) ? [body.idempotencyKey] : [],
+    );
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
+  });
+
   test("[control:people-new-person-not-read] nothing goes to an own AI when Nech cannot read whose AI it is", async () => {
     let isDown = false;
     const server = startServer([claude], ({ name }) =>

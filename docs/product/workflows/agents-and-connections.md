@@ -66,6 +66,7 @@ Failure paths:
 - A failed read of a profile shows "Nech could not read this profile. It can be gone, or the connection has a problem."
 - When the server refuses a question, the pane says why and keeps the text. With no answer from the server, "Send again" uses the same key, so one question arrives.
 - When a question fails after the person left the page, a notice says so, and "Open" goes back to the text.
+- After an unknown result, "Discard" empties the field. The page says that the question can still have arrived, and "Bring back" returns it with the same key.
 - Before a question to an own AI, the app reads the AI again. When it belongs to a different person now, the app sends nothing and says who can read it.
 - An AI with no active Connection has no field. The pane says "It has no access now, so it cannot read a question."
 - A failed direct message shows "Nech could not open the chat." with "Try again".

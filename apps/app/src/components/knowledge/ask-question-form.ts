@@ -6,6 +6,7 @@ import * as React from "react";
 import { HAS_NEWER_TEXT } from "../../lib/decision-news";
 import {
   buildQuestionMessage,
+  describeGoneQuestion,
   findQuestionFormProblem,
   type QuestionDraft,
 } from "../../lib/new-question";
@@ -85,7 +86,7 @@ export function useQuestionForm({
     },
     onNotSent: tellNotSent,
     onDiscarded: (bringBack) =>
-      setDiscarded({ text: "Your text is gone.", bringBack }),
+      setDiscarded({ text: describeGoneQuestion(work.isUnknown), bringBack }),
   });
   const { draft } = work;
 
