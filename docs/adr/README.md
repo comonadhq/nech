@@ -74,3 +74,4 @@
 | [0071](./0071-a-reply-in-the-thread-of-a-question-is-its-answer.md)                    | A reply in the Thread of a question is its answer                                                             | Accepted |
 | [0072](./0072-held-texts-stand-in-needs-you.md)                                        | Held texts stand in Needs you                                                                                 | Accepted |
 | [0076](./0076-a-guest-reads-a-version-with-its-message.md)                             | A guest reads a version of an AI with the message that has it                                                 | Accepted |
+| [0078](./0078-a-large-file-goes-directly-to-the-api.md)                                | A large file goes directly to the API, and a slow line holds no place                                         | Accepted |

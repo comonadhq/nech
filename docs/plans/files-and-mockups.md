@@ -124,7 +124,8 @@ State. later
 Depends on. S3, S4.
 Exit.
 - A file from an address that nobody used for 7 days goes away, and a person can keep it before. A use is a message, a handoff, an approval, an answer or a fact.
-- The app takes a file of 25 MiB, and one CLI command uploads a file. No secret goes into an argument or an error.
+- The app takes a file of 25 MiB. Its plan is `large-files`.
+- One CLI command uploads a file. No secret goes into an argument or an error.
 
 ## Proof
 

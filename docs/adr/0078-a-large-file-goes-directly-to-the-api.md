@@ -1,0 +1,129 @@
+# 0078. A large file goes directly to the API, and a slow line holds no place
+
+Status: Accepted
+Date: 2026-12-26
+Supersedes: none
+Amends: 0061, 0069
+
+## Context
+
+A person sends a film of 18 MB from a phone. The app refuses it, because the host of the app server takes no body above 4.5 MB. REST and an upload address take 25 MiB directly at the API (`ADR 0069`).
+
+Each machine of the API has three places for complete files, because the check of a file needs all of its bytes in memory (`docs/plans/file-places.md`). Today a call takes its place before the first byte.
+The app server takes the slow line of a phone and passes the file on fast. So a place is free again after a short time.
+
+An upload that goes directly to the API brings the slow line with it. At 2 Mbit each second, 25 MiB hold a place for 109 seconds. When ten people send at the same moment, six of them get no place.
+
+## Decisions
+
+### D1. The API receives the bytes first and works after the last byte
+
+The API writes the bytes of an upload address into a temporary file. This needs a receiving slot and no place. After the last byte, the API asks for the rights again and takes a place. Then the order of `ADR 0069` runs with no change.
+
+- The API opens the temporary file, removes its name at once and keeps only the open file. So only the running process can read it, and it ends with the process.
+- The file is part of the work and no storage. Nech still removes the place of a photo before it stores the file (`ADR 0061` D2).
+- A line that breaks costs one try of the address and no place.
+- The limit of one place for the addresses of a Workspace goes away. An address now holds a place for the time of the work only, like each other upload.
+
+### D2. The receiving has its own limits
+
+| Limit                        | Number                              |
+| ---------------------------- | ----------------------------------- |
+| Slots of one machine         | 16                                  |
+| Slots of one Workspace       | 10                                  |
+| Slots of one member          | 2                                   |
+| Slots of one guest           | 1                                   |
+| Slots for the links of an AI | 8, and 4 of one Workspace           |
+| Longest time for the bytes   | 600 seconds                         |
+| Slowest line                 | 32 KiB each second after 15 seconds |
+
+- So 25 MiB need a line of 0.35 Mbit each second, and not 1.8.
+- The links have their own part of the slots. So a stolen link never stops the files of the people.
+- The database takes bytes for three minutes after the end of an address (`ADR 0069` D4). The receiving stops at this moment too, so nobody sends bytes that Nech then refuses. The answer says that the link ended.
+- When no slot is free, the API answers `503` with `Retry-After` and reads no byte.
+
+### D3. The API measures each part of the work
+
+The metrics have these times:
+
+- the receiving of the bytes
+- the wait for a place
+- the read of the temporary file, the rights, the private data, the hash, the storage and the transaction
+
+They also count broken lines, slow lines and calls with no slot. They name no Workspace and no file.
+
+The second step of this decision needs these numbers. When the work takes more than 7.5 seconds, the last of ten people on one machine gets no place in its 30 seconds.
+
+### D4. The app server asks for the address, and the browser sends the bytes
+
+This part is the second step. It uses the door and the secret of `ADR 0069`.
+
+1. The browser asks the app server to start, with the chat, the name, the type, the exact size and the key of the choice.
+2. The app server asks the API with the right of the person. The API examines the right, the chat, the space and the limits. A refusal comes here, before one byte moves.
+3. The answer has the IDs, when a file with this key is there. Or it has a secret for one file.
+4. The browser sends the bytes with the secret in the header. The secret stands only in the memory of the page.
+5. Delete and the sign-out close the address.
+
+No token of a person reaches the browser.
+
+### D5. An address of the app is no link
+
+- The database keeps the kind of an address. An AI cannot make the kind of the app.
+- A file of the app has no words about an upload link, and it does not count for the limits of links.
+- The stored file has the key of the choice. So a lost answer never stores a file two times, also when the address is gone.
+- A new start with the same key ends the old address and makes a new one.
+- One person sends 300 MiB in one day at most. The bytes of a guest count together with the links of this guest.
+
+### D6. Small files and photos stay on their way
+
+- A file of up to 4 MB goes through the app server, as before. Old tabs and a return to an older API need this way in any case.
+- A photo above 4 MB still goes out as a smaller JPEG. The space of all Workspaces together is 900 MB, and a chat shows no more points than the JPEG has.
+- The page of a guest stays at 4 MB until there is more space. The doors and the database know guests already, so this needs no new migration.
+
+### D7. A broken line starts again at zero
+
+The app starts again two times by itself, and then the person decides. It first asks if the file is there, so no byte goes out two times after a lost answer.
+A release of the API also breaks an upload that needs more than ten seconds.
+
+## The attack cases
+
+| Attack                                    | What happens                                                                                                 |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Many slow senders hold all slots          | Only large files and links wait. Small files, messages and pictures go on                                    |
+| Somebody fills the disk of a machine      | 16 slots hold 400 MiB at most. The API stops above the declared size                                         |
+| Somebody reads a raw photo on the disk    | The file has no name, and only the running process has it open. It is gone when the work or the process ends |
+| Somebody steals the secret of the app     | They store one file of the exact size in one chat, for 15 minutes. They read nothing                         |
+| An AI wants the limits of a person        | The start refuses each AI, and the kind of an address comes from the server                                  |
+| A person fills the space with small files | This gap stays. The present way and REST have no limit for one day                                           |
+
+## Domain and effects
+
+Terms. Artefact, Conversation, Participant, Workspace
+
+```domain
+context Platform
+agg  FileReceiver @ apps/api/src/file-receiver.ts: FileReceiver
+inv  FLR1 FileReceiver: a line that sends holds a slot and no place
+inv  FLR2 FileReceiver: each call gives its slot and its file back, however it ends
+inv  FLR3 FileReceiver: no byte arrives after the moment when the database refuses it
+law  L1 FLR1 ten slow senders and one small file work at the same time   check: prop file-receiver-slow
+law  L2 FLR2 an answer, a refusal, a broken line and a stop free the slot and the disk   check: prop file-receiver-end
+law  L3 FLR3 the receiving stops when the late time of the address is over   check: prop file-receiver-late
+rung R4
+```
+
+## Consequences
+
+- A link of an AI works on a slow phone, and it no longer waits behind one other link of its Workspace.
+- The raw bytes of an upload touch the disk of the machine for the time of the upload.
+- The disk of a machine writes 16 MiB each second for all slots together. When the lines are faster than the disk, the senders wait.
+- A wrong file costs the complete time of its line, because the API examines its content after the last byte.
+- REST with a personal token still holds a place while its bytes arrive.
+
+## Alternatives considered
+
+- Parts through the app server. Rejected because the parts put a raw photo into the storage before Nech removes its place. Each file also crosses the network six times.
+- A closed room in the storage with a signed address. Rejected for the same reason, and because nobody can end one signed address.
+- The bytes in memory in place of the disk. Rejected because four uploads then take the memory that pictures need.
+- A place for each sender. Rejected because more places need more memory for the work.
+- A longer wait of a release for uploads. Rejected for now, because each live stream counts as a call that runs.
