@@ -12,6 +12,7 @@ import {
   describeUnsentMessage,
 } from "../src/lib/guest-notices";
 import type { GuestSessionPublicView } from "../src/lib/guest-session-model";
+import { createFormSender, type FormSendResult } from "../src/lib/form-send";
 import { createSendOnce, type SendResult } from "../src/lib/send-once";
 import { renderPage } from "./render-page";
 
@@ -214,6 +215,73 @@ test("[control:guest-earlier-try] a refusal after a lost answer says that an ear
     expect(describeUnsentMessage({ status: 404, code }, true)).toBe(
       describeUnsentMessage({ status: 404, code }, false),
     );
+});
+
+describe("[control:guest-form-send] a form knows if an earlier try can be there already", () => {
+  const refuse = (status: number, code: string) =>
+    ({ ok: false, status, code, hasEnded: false }) as const;
+  const lost = refuse(0, "NETWORK_ERROR");
+  const busy = refuse(429, "RATE_LIMITED");
+  const archived = refuse(404, "CONVERSATION_UNAVAILABLE");
+  const full = refuse(402, "QUOTA_EXCEEDED");
+  const gone = refuse(404, "ARTEFACT_UNAVAILABLE");
+
+  async function press(answers: readonly FormSendResult[]) {
+    let count = 0;
+    const keys: string[] = [];
+    const left = [...answers];
+    const sender = createFormSender(() => `key-${(count += 1)}`);
+    const presses: string[] = [];
+    while (left.length > 0) {
+      const outcome = await sender.send("A", async (key) => {
+        keys.push(key);
+        return left.shift() ?? lost;
+      });
+      presses.push(
+        outcome.kind === "sent"
+          ? "sent"
+          : `${outcome.kind}, ${outcome.hadNoAnswerBefore ? "can be there" : "is not there"}`,
+      );
+    }
+    return { keys, presses };
+  }
+
+  test.each([
+    ["a refusal of a first try", [archived], ["refused, is not there"]],
+    [
+      "a refusal after a lost answer",
+      [lost, archived],
+      ["unclear, is not there", "unclear, can be there"],
+    ],
+    [
+      "a limit is no lost answer",
+      [busy, archived],
+      ["refused, is not there", "refused, is not there"],
+    ],
+    [
+      "a limit after a lost answer",
+      [lost, busy, archived],
+      [
+        "unclear, is not there",
+        "unclear, can be there",
+        "unclear, can be there",
+      ],
+    ],
+    [
+      "a full workspace after a lost answer",
+      [lost, full],
+      ["unclear, is not there", "refused, is not there"],
+    ],
+    [
+      "a closed file after a lost answer",
+      [lost, gone],
+      ["unclear, is not there", "refused, is not there"],
+    ],
+  ] as const)("%s", async (_case, answers, expected) => {
+    const { keys, presses } = await press(answers);
+    expect(presses).toEqual([...expected]);
+    expect(new Set(keys).size).toBe(1);
+  });
 });
 
 test("[control:guest-leave-words] the question before a guest leaves says only what they lose", () => {

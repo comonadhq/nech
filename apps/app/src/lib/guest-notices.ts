@@ -12,10 +12,11 @@ const FILE_GONE_CODES: ReadonlySet<string> = new Set([
 const CODES_AFTER_THE_KEY: ReadonlySet<string> = new Set([
   ...FILE_GONE_CODES,
   "MESSAGE_UNAVAILABLE",
+  "QUOTA_EXCEEDED",
 ]);
 
 export const hasNoAnswer = ({ status }: GuestSendFailure): boolean =>
-  status === 429 || status === 0 || status === 408 || status >= 500;
+  status === 0 || status === 408 || status >= 500;
 
 export const provesNothingArrived = ({ code }: GuestSendFailure): boolean =>
   CODES_AFTER_THE_KEY.has(code);
