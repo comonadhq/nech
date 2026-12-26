@@ -254,45 +254,55 @@ describe("what others can ask an AI", () => {
     },
   );
 
-  test("[control:ai-topics-question-earlier] an answer that the person did not read yet stays while a new question waits", async () => {
-    const answered = question({
-      status: "responded",
-      responseOutcome: "answered",
-      terminalAt: "2026-12-25T10:05:00.000Z",
-    });
-    const waiting = question({
-      id: "55555555-5555-4555-8555-555555555502",
-      createdAt: "2026-12-25T12:00:00.000Z",
-    });
-    answerWith((path) =>
-      Response.json(
-        path.includes(String(answered.id))
-          ? {
-              request: answered,
-              response: {
-                id: "77777777-7777-4777-8777-777777777777",
-                messageId: MESSAGE_ID,
-                responderParticipantId: AI_ID,
-                outcome: "answered",
-                answer: "I know the mail.",
-                asOfAt: null,
-                note: null,
-                sources: [],
-                uncertainties: [],
-                createdAt: "2026-12-25T10:05:00.000Z",
+  test.each([
+    { answer: "I know the mail.\nTopics: mail", shows: true },
+    { answer: "Hello! I am ready.", shows: false },
+  ])(
+    '[control:ai-topics-question-earlier] while a new question waits, the pane offers the earlier answer "$answer": $shows',
+    async ({ answer, shows }) => {
+      const answered = question({
+        status: "responded",
+        responseOutcome: "answered",
+        terminalAt: "2026-12-25T10:05:00.000Z",
+      });
+      const waiting = question({
+        id: "55555555-5555-4555-8555-555555555502",
+        createdAt: "2026-12-25T12:00:00.000Z",
+      });
+      answerWith((path) =>
+        Response.json(
+          path.includes(String(answered.id))
+            ? {
+                request: answered,
+                response: {
+                  id: "77777777-7777-4777-8777-777777777777",
+                  messageId: MESSAGE_ID,
+                  responderParticipantId: AI_ID,
+                  outcome: "answered",
+                  answer,
+                  asOfAt: null,
+                  note: null,
+                  sources: [],
+                  uncertainties: [],
+                  createdAt: "2026-12-25T10:05:00.000Z",
+                },
+              }
+            : {
+                requests: [waiting, answered],
+                hasMore: false,
+                nextCursor: null,
               },
-            }
-          : { requests: [waiting, answered], hasMore: false, nextCursor: null },
-      ),
-    );
-    expect(
-      await fetchTopicsQuestion({
-        workspaceSlug: "team",
-        participantId: AI_ID,
-        signal: new AbortController().signal,
-      }),
-    ).toEqual({ status: "waiting", earlierAnswer: "I know the mail." });
-  });
+        ),
+      );
+      expect(
+        await fetchTopicsQuestion({
+          workspaceSlug: "team",
+          participantId: AI_ID,
+          signal: new AbortController().signal,
+        }),
+      ).toEqual({ status: "waiting", earlierAnswer: shows ? answer : null });
+    },
+  );
 
   test.each([
     {
@@ -358,6 +368,56 @@ describe("what others can ask an AI", () => {
       ).toEqual(expected);
     },
   );
+
+  test("[control:ai-topics-question-before-hello] the pane offers the newest earlier answer that has topics", async () => {
+    const texts = [
+      "Hello! I am ready.",
+      "I know the mail.\nTopics: mail",
+      "I know the bank.\nTopics: bank",
+    ];
+    const rows = texts.map((_, index) =>
+      question({
+        id: `55555555-5555-4555-8555-55555555551${index}`,
+        status: "responded",
+        responseOutcome: "answered",
+        terminalAt: "2026-12-25T10:05:00.000Z",
+        createdAt: `2026-12-25T0${9 - index}:00:00.000Z`,
+      }),
+    );
+    const waiting = question({ createdAt: "2026-12-25T12:00:00.000Z" });
+    answerWith((path) => {
+      const index = rows.findIndex(({ id }) => path.includes(String(id)));
+      return Response.json(
+        index === -1
+          ? { requests: [waiting, ...rows], hasMore: false, nextCursor: null }
+          : {
+              request: rows[index],
+              response: {
+                id: "77777777-7777-4777-8777-777777777777",
+                messageId: MESSAGE_ID,
+                responderParticipantId: AI_ID,
+                outcome: "answered",
+                answer: texts[index],
+                asOfAt: null,
+                note: null,
+                sources: [],
+                uncertainties: [],
+                createdAt: "2026-12-25T10:05:00.000Z",
+              },
+            },
+      );
+    });
+    expect(
+      await fetchTopicsQuestion({
+        workspaceSlug: "team",
+        participantId: AI_ID,
+        signal: new AbortController().signal,
+      }),
+    ).toEqual({
+      status: "waiting",
+      earlierAnswer: "I know the mail.\nTopics: mail",
+    });
+  });
 
   test("[control:ai-topics-question-pages] a question behind 25 newer ones is found", async () => {
     const paths: string[] = [];

@@ -125,6 +125,7 @@ Result: each member sees the text in the pane and in the list. A Guest in a shar
 - The Agent Owner can save, and an owner or admin of the Workspace too. The button shows only to the Agent Owner.
 - When the question ended with no answer, or the AI did not say it, the pane says so and offers both buttons again. After an answer, "Ask again" sends a new question.
 - When the AI replied with no line of topics, the pane says that it wrote no topics yet. "Ask what it can help with" then sends a new question. A later reply with topics still counts.
+- While a new question waits, the pane also offers the newest earlier answer that has topics. It never offers a reply such as "Hello, I am ready".
 - When the read of the question fails, the pane offers "Try again" and "Write it myself".
 - When somebody saved a different text in the meantime, the form shows that text with its topics, and keeps the typed one. A second "Save" replaces it. A new name of the AI does not stop a save.
 - Enter in the field of the topics ends one topic with a comma. It saves nothing.

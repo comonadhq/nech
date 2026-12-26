@@ -3,7 +3,7 @@ import {
   AI_SETUP_QUESTION_PURPOSE,
   type AskKnowledgeResponseDto,
 } from "@nech/contracts";
-import { isEarlyTopicsReply } from "../../lib/early-topics-reply";
+import { hasTopics, isEarlyTopicsReply } from "../../lib/early-topics-reply";
 import { parseGetParticipantResponse } from "../../lib/m5-client-model";
 import { readApiError, readJsonSafe } from "../../lib/shared";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
@@ -74,6 +74,7 @@ export type TopicsQuestion =
   | { readonly status: "answered"; readonly answer: string };
 
 const QUESTION_PAGES = 8;
+const EARLIER_QUESTIONS = 3;
 
 export async function fetchTopicsQuestion({
   workspaceSlug,
@@ -121,9 +122,14 @@ async function readTopicsQuestion(
   const read = ({ id }: TopicsRequest) =>
     fetchKnowledgeDetail({ workspaceSlug, knowledgeRequestId: id, signal });
   const readEarlier = async (): Promise<string | null> => {
-    const earlier = older.find(({ status }) => status === "responded");
-    if (earlier === undefined) return null;
-    return (await read(earlier)).response?.answer ?? null;
+    const responded = older
+      .filter(({ status }) => status === "responded")
+      .slice(0, EARLIER_QUESTIONS);
+    for (const earlier of responded) {
+      const answer = (await read(earlier)).response?.answer ?? null;
+      if (hasTopics(answer)) return answer;
+    }
+    return null;
   };
   switch (newest.status) {
     case "cancelled":
