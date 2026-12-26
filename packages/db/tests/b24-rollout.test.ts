@@ -28,41 +28,42 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(58);
-    const addMetadata = files.at(-34);
-    const validateMetadata = files.at(-33);
-    const addCimd = files.at(-32);
-    const validateCimd = files.at(-31);
-    const addWorkspaceIdentity = files.at(-30);
-    const addSenderHarness = files.at(-29);
-    const validateSenderHarness = files.at(-28);
-    const addChatExperience = files.at(-27);
-    const addClientApprovals = files.at(-26);
-    const restrictConsent = files.at(-25);
-    const restrictExports = files.at(-24);
-    const endForeignAccess = files.at(-23);
-    const decideChannelPolicy = files.at(-22);
-    const replaceGuestToken = files.at(-21);
-    const limitEventSubscriptions = files.at(-20);
-    const keepAdapterAccount = files.at(-19);
-    const readOncePerStatement = files.at(-18);
-    const readWithOneCall = files.at(-17);
-    const describeAgents = files.at(-16);
-    const limitTemporaryObjects = files.at(-15);
-    const readRequestsOnce = files.at(-14);
-    const readTransitionsOnce = files.at(-13);
-    const readHandoffsOnce = files.at(-12);
-    const keepPictureShape = files.at(-11);
-    const validatePictureShape = files.at(-10);
-    const readChatsOnce = files.at(-9);
-    const readChannelsOnce = files.at(-8);
-    const readMembersOnce = files.at(-7);
-    const holdOutsideAnswers = files.at(-6);
-    const holdOutsideMessages = files.at(-5);
-    const listHeldTexts = files.at(-4);
-    const closeMessageFiles = files.at(-3);
-    const keepAnswers = files.at(-2);
-    const checkKeptAnswers = files.at(-1);
+    expect(files).toHaveLength(59);
+    const addMetadata = files.at(-35);
+    const validateMetadata = files.at(-34);
+    const addCimd = files.at(-33);
+    const validateCimd = files.at(-32);
+    const addWorkspaceIdentity = files.at(-31);
+    const addSenderHarness = files.at(-30);
+    const validateSenderHarness = files.at(-29);
+    const addChatExperience = files.at(-28);
+    const addClientApprovals = files.at(-27);
+    const restrictConsent = files.at(-26);
+    const restrictExports = files.at(-25);
+    const endForeignAccess = files.at(-24);
+    const decideChannelPolicy = files.at(-23);
+    const replaceGuestToken = files.at(-22);
+    const limitEventSubscriptions = files.at(-21);
+    const keepAdapterAccount = files.at(-20);
+    const readOncePerStatement = files.at(-19);
+    const readWithOneCall = files.at(-18);
+    const describeAgents = files.at(-17);
+    const limitTemporaryObjects = files.at(-16);
+    const readRequestsOnce = files.at(-15);
+    const readTransitionsOnce = files.at(-14);
+    const readHandoffsOnce = files.at(-13);
+    const keepPictureShape = files.at(-12);
+    const validatePictureShape = files.at(-11);
+    const readChatsOnce = files.at(-10);
+    const readChannelsOnce = files.at(-9);
+    const readMembersOnce = files.at(-8);
+    const holdOutsideAnswers = files.at(-7);
+    const holdOutsideMessages = files.at(-6);
+    const listHeldTexts = files.at(-5);
+    const closeMessageFiles = files.at(-4);
+    const keepAnswers = files.at(-3);
+    const checkKeptAnswers = files.at(-2);
+    const limitGuestFiles = files.at(-1);
     if (
       addMetadata !== "20261226000100_mcp_connection_metadata.sql" ||
       validateMetadata !==
@@ -103,12 +104,13 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
       listHeldTexts !== "20270117000200_held_texts.sql" ||
       closeMessageFiles !== "20270117000300_message_files.sql" ||
       keepAnswers !== "20270118000100_kept_answers.sql" ||
-      checkKeptAnswers !== "20270118000200_kept_answers_validate.sql"
+      checkKeptAnswers !== "20270118000200_kept_answers_validate.sql" ||
+      limitGuestFiles !== "20270118000300_guest_file_versions.sql"
     )
       throw new Error(
-        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), event subscription access (39), Adapter account (40), Message read rule (41), Message read in one call (42), agent topics (43), temporary objects (44), Work read rules (45, 46, 47), picture shape (48, 49), the read rules of Conversations (50), Channels (51), members (52), Pending Answers (53), waiting Messages (54), held texts (55), message files (56), kept answers (57), and their checks (58) migrations",
+        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), event subscription access (39), Adapter account (40), Message read rule (41), Message read in one call (42), agent topics (43), temporary objects (44), Work read rules (45, 46, 47), picture shape (48, 49), the read rules of Conversations (50), Channels (51), members (52), Pending Answers (53), waiting Messages (54), held texts (55), message files (56), kept answers (57), their checks (58), and the files of a guest (59) migrations",
       );
-    for (const file of files.slice(0, -34)) await apply(file);
+    for (const file of files.slice(0, -35)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();
     const creatorUserId = crypto.randomUUID();
@@ -235,6 +237,7 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
     await apply(closeMessageFiles);
     await apply(keepAnswers);
     await apply(checkKeptAnswers);
+    await apply(limitGuestFiles);
     expect([
       ...(await db`select id,created_slug,created_name from public.workspaces where id=${workspaceId}`),
     ]).toEqual([
