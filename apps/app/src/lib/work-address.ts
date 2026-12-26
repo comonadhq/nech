@@ -68,8 +68,9 @@ export function nameWorkPlace({ open, form }: WorkPlace): string | null {
 
 export function keepFiltersFor(
   view: WorkAddress["view"],
-  { show, who }: WorkFilters,
+  { show, who, ...now }: WorkAddress,
 ): Partial<WorkFilters> {
+  if ((view === "approvals") === (now.view === "approvals")) return {};
   if (view !== "approvals") return { answer: null, holder: null };
   const isWaiting = show === "waiting";
   return {

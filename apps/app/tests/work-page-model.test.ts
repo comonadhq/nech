@@ -3,6 +3,7 @@ import {
   buildWorkQuery,
   describeWorkFilters,
   goToWorkPlace,
+  keepFiltersFor,
   NO_WORK_FILTERS,
   nameWorkPlace,
   readWorkAddress,
@@ -452,6 +453,35 @@ describe("the address of Work", () => {
       open: approval,
       form: null,
     });
+  });
+
+  test("[control:b06-view-filters] the list and the board share each filter, and only the way to the approvals and back clears the ones with a different meaning", () => {
+    const list = readWorkAddress({
+      in: id(20),
+      holder: id(3),
+      state: "silent",
+      show: "waiting",
+      who: id(2),
+    });
+    const goTo = (address: typeof list, view: (typeof list)["view"]) => ({
+      ...address,
+      ...keepFiltersFor(view, address),
+      view,
+    });
+    const board = goTo(list, "board");
+    expect(board).toEqual({ ...list, view: "board" });
+    expect(goTo(board, "list")).toEqual(list);
+    const approvals = goTo({ ...board, holder: id(3) }, "approvals");
+    expect(approvals).toEqual({
+      ...NO_WORK_FILTERS,
+      view: "approvals",
+      open: null,
+      form: null,
+      chat: id(20),
+      show: "waiting",
+      who: id(2),
+    });
+    expect(goTo({ ...approvals, holder: id(4) }, "list").holder).toBeNull();
   });
 
   test("[control:b06-form-address] a form has its own place, also with the task that it passes on", () => {
