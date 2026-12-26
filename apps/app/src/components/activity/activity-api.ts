@@ -14,6 +14,7 @@ import {
   parseRetention,
   parseRetentionUpdate,
 } from "../../lib/compliance-model";
+import type { RetentionValues } from "../../lib/retention-change";
 
 export const ACTIVITY_TABS = [
   "audit",
@@ -76,7 +77,7 @@ export function fetchRetention(
 
 export function saveRetentionWindows(
   workspaceSlug: string,
-  values: Readonly<Record<string, number>>,
+  values: RetentionValues,
 ) {
   return complianceRequest(
     complianceBase(workspaceSlug) + "/retention",

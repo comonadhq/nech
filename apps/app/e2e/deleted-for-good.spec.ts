@@ -14,6 +14,16 @@ const planned = async (board: Board) => {
   return row?.planned;
 };
 
+const keptDays = async (board: Board) => {
+  const [row] = await board.sql<{ files: number; messages: number }[]>`
+    select revoked_blob_retention_days as files, deleted_message_retention_days as messages
+    from public.workspace_retention_settings where workspace_id = ${board.id}`;
+  return row;
+};
+
+const days = (page: Page, name: string) =>
+  page.getByRole("spinbutton", { name: new RegExp(name, "u") });
+
 const question = (page: Page) => page.getByTestId("danger-question");
 
 for (const width of [390, 1280])
@@ -57,6 +67,59 @@ for (const width of [390, 1280])
     expect(await planned(board)).toBe(false);
   });
 
+test("[control:retention-two-admins] a save changes only the number of the person, and a shorter time asks first", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page, "activity?tab=retention");
+  const changeElsewhere = async (messages: number) => {
+    const answer = await page.request.patch(
+      `${webOrigin}${board.base}compliance/retention`,
+      {
+        headers: {
+          origin: webOrigin,
+          [EXPECTED_PERSON_ID_HEADER]: board.alice.user,
+        },
+        data: { deletedMessageRetentionDays: messages },
+      },
+    );
+    expect(answer.status()).toBe(200);
+  };
+  const save = page.getByRole("button", { name: "Save retention" });
+  const saved = page
+    .getByRole("status")
+    .filter({ hasText: "Retention saved." });
+  await days(page, "revokedBlob").fill("45");
+  await changeElsewhere(60);
+  await save.click();
+  await expect(saved).toBeVisible();
+  expect(await keptDays(board)).toEqual({ files: 45, messages: 60 });
+  await expect(days(page, "deletedMessage")).toHaveValue("60");
+
+  await days(page, "deletedMessage").fill("50");
+  await changeElsewhere(75);
+  await save.click();
+  await expect(
+    page.getByText(
+      "deletedMessageRetentionDays changed to 75 days after you opened this page. You wrote 50.",
+    ),
+  ).toBeVisible();
+  expect(await keptDays(board)).toEqual({ files: 45, messages: 75 });
+
+  await save.click();
+  await expect(question(page)).toContainText(
+    "The earlier versions of messages that somebody deleted more than 50 days ago.",
+  );
+  await assertZeroAxeViolations(page, "the question of a shorter time");
+  await question(page).getByRole("button", { name: "Keep the data" }).click();
+  expect(await keptDays(board)).toEqual({ files: 45, messages: 75 });
+  await save.click();
+  await question(page).getByRole("button", { name: "Delete and save" }).click();
+  await expect(saved).toBeVisible();
+  await expect(question(page)).toHaveCount(0);
+  expect(await keptDays(board)).toEqual({ files: 45, messages: 50 });
+});
+
 test("[control:deletion-unknown] a plan from elsewhere stays, and with no connection the page says that it does not know", async ({
   page,
   board,
@@ -90,4 +153,41 @@ test("[control:deletion-unknown] a plan from elsewhere stays, and with no connec
   await expect(page.getByText(/7 days remaining/u)).toBeVisible();
   await page.waitForTimeout(PLACE_IS_STEADY_MS);
   expect(await planned(board)).toBe(true);
+});
+
+test("[control:retention-lost-answer] while a save runs the numbers are closed, and after a lost answer the page says what is stored", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page, "activity?tab=retention");
+  const messages = days(page, "deletedMessage");
+  const save = page.getByRole("button", { name: "Save retention" });
+  const isHeld = Promise.withResolvers<void>();
+  let isStored = true;
+  await page.route("**/compliance/retention", async (route) => {
+    if (route.request().method() === "GET") {
+      await isHeld.promise;
+      await route.continue();
+      return;
+    }
+    if (isStored) await route.fetch();
+    await route.abort();
+  });
+  await messages.fill("60");
+  await save.press("Enter");
+  await expect(messages).toHaveAttribute("readonly", "");
+  await expect(save).toBeFocused();
+  isHeld.resolve();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Retention saved." }),
+  ).toBeVisible();
+  expect(await keptDays(board)).toEqual({ files: 30, messages: 60 });
+  await expect(messages).not.toHaveAttribute("readonly");
+
+  isStored = false;
+  await messages.fill("80");
+  await save.click();
+  await expect(page.locator("main").getByRole("alert")).toBeVisible();
+  expect(await keptDays(board)).toEqual({ files: 30, messages: 60 });
+  await expect(messages).toHaveValue("80");
 });

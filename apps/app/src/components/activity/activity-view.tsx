@@ -9,7 +9,7 @@ import { Alert, Tabs, TabsList, TabsPanel, TabsTab } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useRef, useState } from "react";
-import { retentionBound } from "../../lib/compliance-model";
+import type { RetentionValues } from "../../lib/retention-change";
 import { useOptionalQueryClient, useServerSeededQuery } from "../providers";
 import {
   ACTIVITY_TABS,
@@ -24,7 +24,8 @@ import {
 import { ChannelAuditPanel } from "./channel-audit-panel";
 import { DeletionTabPanel } from "./deletion-tab-panel";
 import { ExportsTabPanel } from "./exports-tab-panel";
-import { RETENTION_WINDOWS, RetentionTabPanel } from "./retention-tab-panel";
+import { RetentionTabPanel } from "./retention-tab-panel";
+import { useRetentionSave } from "./use-retention-save";
 
 export interface ActivityClientProps {
   readonly workspaceSlug: string;
@@ -56,11 +57,6 @@ export function ActivityClient({
     : "audit";
   const activeTab: ActivityTab = urlTab ?? fallbackTab;
 
-  const [draft, setDraft] = useState<Readonly<Record<string, string>>>(() =>
-    Object.fromEntries(
-      RETENTION_WINDOWS.map((k) => [k, String(firstRetention[k])]),
-    ),
-  );
   const retentionQuery = useServerSeededQuery<GetRetentionResponseDto>({
     queryClient,
     queryKeyPrefix: ["compliance-retention", workspaceSlug],
@@ -85,7 +81,7 @@ export function ActivityClient({
   const retentionMutation = useMutation(
     {
       networkMode: "always",
-      mutationFn: (values: Readonly<Record<string, number>>) =>
+      mutationFn: (values: RetentionValues) =>
         saveRetentionWindows(workspaceSlug, values),
     },
     queryClient,
@@ -144,26 +140,13 @@ export function ActivityClient({
     return data;
   }
 
-  async function handleSaveRetention() {
-    await runAction(async () => {
-      const values: Record<string, number> = {};
-      for (const k of RETENTION_WINDOWS) {
-        const bound = retentionBound(retention.bounds[k]);
-        const value = Number(draft[k]);
-        if (
-          !bound ||
-          !Number.isSafeInteger(value) ||
-          value < bound.min ||
-          value > bound.max
-        ) {
-          throw Error("Invalid retention window: " + k);
-        }
-        values[k] = value;
-      }
-      await retentionMutation.mutateAsync(values);
-      setNotice("Retention saved.");
-    });
-  }
+  const change = useRetentionSave({
+    facts: retention,
+    isFresh: !retentionQuery.isRefetchError,
+    readAgain: readRetention,
+    send: (values) => retentionMutation.mutateAsync(values),
+    onSaved: setNotice,
+  });
 
   async function handleCreateExport() {
     await runAction(async () => {
@@ -217,10 +200,9 @@ export function ActivityClient({
         <TabsPanel value="retention">
           <RetentionTabPanel
             retention={retention}
-            draft={draft}
-            setDraft={setDraft}
+            change={change}
             busy={busy}
-            onSave={handleSaveRetention}
+            onSave={(mayDelete) => void runAction(() => change.save(mayDelete))}
           />
         </TabsPanel>
         <TabsPanel value="exports">
